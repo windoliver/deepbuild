@@ -1,9 +1,13 @@
 import { hubSlots } from '@deepbuild/contracts';
+import type { LeaseTable } from '@deepbuild/leases';
 import type { RecordStore } from '@deepbuild/record';
 import type { Ext } from './host-types.js';
+import type { Binding } from './lifecycle.js';
 import type { ScheduleDecl } from './schedule-types.js';
 
-export interface Tally { package: string; version: string; slots: Record<string, number>; handlers: number; schedules: number; processes: number }
+export interface Tally { package: string; version: string; slots: Record<string, number>; handlers: number; schedules: number; chords: Record<string, number>; calls: number; leases: number; processes: number }
+interface Held { exts: Ext[]; schedules: ScheduleDecl[]; bindings: Binding[]; leases: LeaseTable | undefined; record: RecordStore; version: (id: string) => string }
+interface TallyReport { verdict: 'PASS' | 'FAIL'; failures: string[] }
 
 const HELD: Record<string, (ext: Ext, variant: string | null) => number> = {
   'deep.registerCheck': (ext) => ext.kinds.length,
@@ -21,6 +25,7 @@ const HELD: Record<string, (ext: Ext, variant: string | null) => number> = {
   'deep.registerStateSource': (ext) => ext.stateSources.length,
   'deep.registerPort': (ext) => ext.ports.size,
 };
+const slotName = (row: { method: string; variant: string | null }): string => (row.variant ? `${row.method}/${row.variant}` : row.method);
 
 async function running(record: RecordStore, run: string | null): Promise<number> {
   if (!run) return 0;
@@ -33,17 +38,47 @@ async function running(record: RecordStore, run: string | null): Promise<number>
   return live.size;
 }
 
-export function tally(exts: Ext[], schedules: ScheduleDecl[], record: RecordStore): Promise<Tally[]> {
+export async function tally(held: Held): Promise<Tally[]> {
   const rows = hubSlots();
-  return Promise.all(exts.map(async (ext) => ({
-    package: ext.entry.id,
-    version: ext.entry.version,
+  const leases = held.leases ? (await held.leases.leases()).filter((l) => l.state === 'held').map((l) => l.lease.holder) : [];
+  const owner = (b: Binding): { id: string; version: string } => (b.holder ? b.holder.entry : { id: b.extension, version: b.version });
+  const count = (id: string, version: string, ext: Ext | null): Promise<Tally> => (async () => ({
+    package: id,
+    version,
     slots: Object.fromEntries(rows.flatMap((row) => {
-      const held = HELD[row.method];
-      return held ? [[row.variant ? `${row.method}/${row.variant}` : row.method, held(ext, row.variant)]] : [];
+      const reads = HELD[row.method];
+      return reads ? [[slotName(row), ext ? reads(ext, row.variant) : 0]] : [];
     })),
-    handlers: ext.subscribed.size,
-    schedules: schedules.filter((decl) => decl.plugin === ext.entry.id).length,
-    processes: await running(record, ext.run),
-  })));
+    handlers: ext?.subscribed.size ?? 0,
+    schedules: held.schedules.filter((decl) => decl.plugin === id && (ext !== null || !held.exts.some((e) => e.entry.id === id))).length,
+    chords: held.bindings.filter((b) => owner(b).id === id && owner(b).version === version).reduce<Record<string, number>>((n, b) => ({ ...n, [b.chord]: (n[b.chord] ?? 0) + 1 }), {}),
+    calls: ext?.calling ?? 0,
+    leases: ext || !held.exts.some((e) => e.entry.id === id) ? leases.filter((holder) => holder === `ext:${id}`).length : 0,
+    processes: ext ? await running(held.record, ext.run) : 0,
+  }))();
+  const loaded = new Set(held.exts.map((ext) => `${ext.entry.id}@${ext.entry.version}`));
+  const left = new Map<string, { id: string; version: string }>();
+  const leave = (id: string, version: string): void => { if (!loaded.has(`${id}@${version}`)) left.set(`${id}@${version}`, { id, version }); };
+  for (const b of held.bindings) leave(owner(b).id, owner(b).version);
+  for (const id of [...held.schedules.map((decl) => decl.plugin), ...leases.filter((h) => h.startsWith('ext:')).map((h) => h.slice(4))]) if (!held.exts.some((e) => e.entry.id === id)) leave(id, held.version(id));
+  return Promise.all([...held.exts.map((ext) => count(ext.entry.id, ext.entry.version, ext)), ...[...left.values()].map((l) => count(l.id, l.version, null))]);
+}
+
+export function compareTally(expected: Tally[], read: Tally[], options: { slots?: readonly string[] } = {}): TallyReport {
+  const slots = options.slots ?? hubSlots().map(slotName);
+  const failures: string[] = [];
+  const key = (r: Tally): string => `${r.package}@${r.version}`;
+  const numbers = (r: Tally | undefined): Map<string, number> => new Map(r ? [
+    ...Object.entries(r.slots), ['handlers', r.handlers], ['schedules', r.schedules], ['processes', r.processes], ['leases', r.leases ?? 0], ['calls', r.calls ?? 0],
+    ...Object.entries(r.chords ?? {}).map(([chord, n]) => [`chord ${chord}`, n] as const),
+  ] : []);
+  for (const r of read) for (const slot of slots) if (typeof r.slots[slot] !== 'number') failures.push(`${key(r)} has no count for the slot ${slot}`);
+  for (const at of new Set([...expected, ...read].map(key))) {
+    const want = numbers(expected.find((r) => key(r) === at));
+    const got = numbers(read.find((r) => key(r) === at));
+    for (const name of new Set([...want.keys(), ...got.keys()])) {
+      if ((want.get(name) ?? 0) !== (got.get(name) ?? 0)) failures.push(`${at} ${name}: ${got.get(name) ?? 0} held, ${want.get(name) ?? 0} expected`);
+    }
+  }
+  return { verdict: failures.length ? 'FAIL' : 'PASS', failures };
 }
