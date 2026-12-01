@@ -380,7 +380,7 @@ fn hard_link_of(written: &Path, globs: &[Vec<String>], cwd: Option<&Path>) -> bo
         }) else {
             return false;
         };
-        if !g.starts_with('/') {
+        if !g.starts_with('/') && !Path::new(&g).is_absolute() {
             return false;
         }
         if !expands(g.as_bytes()) {
