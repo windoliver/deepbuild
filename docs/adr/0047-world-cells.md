@@ -1,4 +1,4 @@
-# 0045: `world.cells@1`, a cell map the logic module keeps active from a logic array
+# 0047: `world.cells@1`, a cell map the logic module keeps active from a logic array
 
 Status: accepted (#3969). The design states `world.cells@1` under Logic: world pages (`docs/canvas-primitives.md`), and the suite's surface is in `tests/acceptance/3969/README.md`. The decisions below are the ones written nowhere else.
 
