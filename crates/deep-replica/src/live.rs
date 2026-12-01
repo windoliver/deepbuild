@@ -69,6 +69,7 @@ mod tests {
             "the wait names the app's focus: {none}"
         );
         assert!(ready(true, true, Some("session:01A"), Some("card-option:yes")).is_err());
+        assert!(ready(true, true, Some("card-option:yes"), None).is_err());
     }
 }
 
@@ -148,8 +149,8 @@ mod live {
     /// After the first frame: fix the content size, activate accessibility, then give the window
     /// a few frames so the tree it hands AccessKit is the one drawn at the reference size. A
     /// next-frame callback runs before that frame draws, so each callback clears the canvas items
-    /// and asks for a frame, and the one after the last asked-for frame captures what that frame
-    /// drew: its tree and its items, both.
+    /// and asks for a frame. From the last settling frame on, the first frame whose window is ready
+    /// (docs/evidence/3488/README.md) captures what the frame before it drew: its tree and items.
     fn settle(window: &mut Window, cx: &mut App, out: PathBuf, frame: usize) {
         if frame == 0 {
             if window.viewport_size() != window_size() {

@@ -19,3 +19,5 @@
 - `mac-r4-858be136d/`: r4 at 858be136d (2026-11-29 PST). Plain PASS; hide-show and kept-hidden INCONCLUSIVE, no try counted (the hide came after the file). See its `RESULT.txt` and `RULE.txt`.
 - `mac-r5-11b1ca39c/`: r5 at 11b1ca39c (2026-11-30 PST), rule fixed before the run (`RULE.txt`). Step VALID; hide-show and kept-hidden INCONCLUSIVE, no try counted in 3 each (a deep-live window was on screen for 0.07-0.16 s right after the first hide in every try). See its `RESULT.txt`.
 - Captures: every deep-live and replica capture of a round was byte-identical, so each folder keeps one and lists all of them in `captures.sha256` (the hashes of the files as the Mac wrote them).
+- r4's `idle.txt` has 11 HID samples from 22:25:35 to 22:25:46: 22:25:39 is missing and sampling stops before the step's end (22:25:53), so RULE 1's "every 1 s from start to end" holds only for 22:25:35–22:25:46. The counted plain try is inside it.
+- r4's `exits.txt` lines 1–2 named the owner's front app at clone time; it is redacted to "another app".
