@@ -114,14 +114,14 @@ impl Hub<'_> {
                 "read" => &["example", "guide", "offset"],
                 "gallery" => &["cursor"],
                 "sheet" => &["offset"],
-                "step_ceilings" => &[],
+                "step_ceilings" | "logic_threads" => &[],
                 "field" => &["path"],
                 "closure" => &["list"],
                 "bindings" => &["doc", "item", "language"],
                 _ => return refused(
                     "enum",
                     "/op",
-                    "Give op as one of list, word, search, read, gallery, sheet, step_ceilings, field, closure or bindings.",
+                    "Give op as one of list, word, search, read, gallery, sheet, step_ceilings, logic_threads, field, closure or bindings.",
                     op,
                 ),
             };
@@ -208,6 +208,10 @@ impl Hub<'_> {
             "step_ceilings" => json!({"step_ceilings": deep_logic::budget::ceilings(
                 self.kinds_planted() == Some(Planted::StepCeilingsCap)
             )}),
+            "logic_threads" => deep_logic::world::step_blocks::logic_threads_table(
+                (self.kinds_planted() == Some(Planted::LogicThreadsCores))
+                    .then(|| std::thread::available_parallelism().map_or(1, |n| n.get())),
+            ),
             _ => self.kinds_sheet(c.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize),
         }
     }

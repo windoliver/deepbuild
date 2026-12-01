@@ -182,3 +182,23 @@ fn a_child_box_rides_its_parent_once() {
         [x, y, z]
     );
 }
+
+#[test]
+fn a_mesh_asset_of_lines_alone_is_refused_under_mode_unread_naming_its_primitive() {
+    let look = crate::look::Look3::read(&json!({"roles": {}})).unwrap();
+    let file = json!({"scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "mode": 1}]}],
+        "accessors": [{"componentType": 5126, "count": 2}]});
+    let read = |_: &str| Some(file.to_string().into_bytes());
+    for node in [json!(0), json!({"scene": 0})] {
+        let lines =
+            json!({"kind": "mesh.asset@1", "params": {"sha256": "0".repeat(64), "node": node}});
+        let doc = json!({"size": [400, 300], "camera": "cam", "items": {"lines": lines,
+            "cam": {"kind": "camera@1", "params": {"projection": "perspective",
+                "position": [0, 2, 10], "target": [0, 0, 0], "fov": 40}}}});
+        let refused =
+            evaluate_with(&doc, 0, &look, &mut Labels::new(), &read).expect_err("a refusal");
+        assert_eq!(refused.code, "mode_unread", "node {node}");
+        assert!(refused.path.contains("primitive 0/0"), "{}", refused.path);
+    }
+}

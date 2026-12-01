@@ -4,7 +4,7 @@
 // replaying it. An event's ID is its identity; its `seq` is its order within its session; its `log_pos`
 // is its position in the log, assigned here at append inside the commit that writes it.
 import { ulid } from '@deepbuild/record/ids';
-import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
@@ -12,7 +12,7 @@ import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyMessages, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
+import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
@@ -175,6 +175,8 @@ export interface RecordStore {
    * it holds every event committed before it began, while appends go on, and never a commit half landed.
    */
   backup(path: string): Promise<void>;
+  storage(): Promise<{ ledger_bytes: number; dead_bytes: number; wal_bytes: number }>;
+  compact(): ReturnType<RecordStore['storage']>;
   close(): Promise<void>;
 }
 
@@ -1076,8 +1078,7 @@ class SqliteRecord implements RecordStore {
   }
 
   indexTranscripts(): Promise<void> {
-    // One refresh at a time; each commits a session's rows on its own, so appends go between them.
-    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, (sha) => copyMessages(this.options.evidence, this.options.readers ?? [], sha), (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
+    this.indexing = this.indexing.catch(() => undefined).then(() => refreshIndex(this.db, { parts: (sha) => copyParts(this.options.evidence, sha), lines: (parts, from, lines) => copyLines(this.options.evidence!, this.options.readers ?? [], parts, from, lines) }, (work) => this.backend.commit(this.db, 'normal', work), () => this.closing !== undefined));
     return this.indexing;
   }
 
@@ -1131,6 +1132,26 @@ class SqliteRecord implements RecordStore {
   async backup(path: string): Promise<void> {
     if (this.closing) throw new RecordError('closed', 'the record is closed');
     await this.db.backup(path);
+  }
+
+  async storage(): ReturnType<RecordStore['storage']> {
+    if (this.closing) throw new RecordError('closed', 'the record is closed');
+    const bytes = (file: string) => statSync(file, { throwIfNoEntry: false })?.size ?? 0;
+    const free = Number(this.db.pragma('freelist_count', { simple: true })) * Number(this.db.pragma('page_size', { simple: true }));
+    return { ledger_bytes: bytes(this.options.path), dead_bytes: free, wal_bytes: bytes(`${this.options.path}-wal`) };
+  }
+
+  async compact(): ReturnType<RecordStore['storage']> {
+    if (this.closing) throw new RecordError('closed', 'the record is closed');
+    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.waiting.length) await new Promise<void>((resolve) => setImmediate(resolve));
+    const tip = () => JSON.stringify(this.db.prepare('SELECT count(*) AS n, (SELECT seq FROM events ORDER BY log_pos DESC LIMIT 1) AS seq FROM events').safeIntegers(true).get(), (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
+    const before = tip();
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+    this.db.exec('VACUUM');
+    this.db.pragma('wal_checkpoint(TRUNCATE)');
+    const after = tip();
+    if (after !== before) throw new RecordError('storage', `the log read ${before} before compaction and ${after} after`);
+    return this.storage();
   }
 
   /**

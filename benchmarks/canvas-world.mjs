@@ -19,6 +19,9 @@ const TESTS = {
   'tests/acceptance/3530/ac4-metering.test.ts': '#3530.80a29246',
   'tests/acceptance/307/ac2-budget.test.ts': '#307.3fbf67ca',
   'tests/acceptance/543/ac07-budgets.test.ts': '#543.f5ff3dd2',
+  'tests/acceptance/291/ac07-budgets.test.ts': '#291.f8f02fbf',
+  'tests/acceptance/212/ac9-merge.test.ts': '#212.bc3751ef',
+  'tests/acceptance/212/ac9-copy-on-write.test.ts': '#212.bc3751ef',
 };
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url));
 

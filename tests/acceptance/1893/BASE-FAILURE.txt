@@ -1,0 +1,138 @@
+#1893's acceptance suite, run at the base 2ff88ef0f066b6de20a5085806c2482215696f2f (origin/main; no implementation;
+only tests/acceptance/1893/ added).
+
+Machine: macOS 27.2, darwin-arm64; Node v24.22.0; vitest 5.0.5. Load averages 6.41 10.37 10.61 when the run ended.
+The checkout sits under a folder whose .cargo/config.toml patches a crate, so `cargo build --locked` fails there before
+it builds; the run is on a file copy of the base checkout at /tmp/dh1893-base-run (no target/, docs/ or reports/),
+where the suite's own `cargo build --locked -q -p deep-hook` builds. Command, from that copy's root, after
+npm run build --workspaces:
+
+NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1893 --reporter=verbose
+
+Exit code 1: 2 tests, 2 failed, each at its assertion.
+- #1893.079e5e51 fails naming the 11 differences of the owner's comment: Grep's path, pi's grep, find and ls paths
+  (deep-hook only), paseo's shell command (facts only), the agents claude-code and codex and the callers grok and cursor
+  by their four variables (deep-hook only, since adapters/hooks.facts.json doesn't exist).
+- #1893.ccda1246 fails with both tools added only to the copy's claude-code.facts.json allowed into their guarded
+  folders, with the hub up and stopped; its control, a Read of the read-guarded folder, was denied, so the guards were
+  installed and held for a tool deep-hook knows.
+
+node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/1893 exits 0.
+
+----
+
+ RUN  v5.0.5 /private/tmp/dh1893-base-run
+
+ × tests/acceptance/1893/difference.test.ts > #1893.079e5e51 every agent, caller and path-carrying tool input deep-hook knows is one the facts list, and every one the facts list is one deep-hook knows 569ms
+   → deep-hook and the facts differ in 11:
+deep-hook knows it and the facts don't list it: agent claude-code: a heavy call with the hub late is rewritten into its deep lease form
+deep-hook knows it and the facts don't list it: agent codex: a heavy call with the hub late is denied once with its deep lease form
+deep-hook knows it and the facts don't list it: caller cursor: runs claude-code's hooks, told apart by CURSOR_PROJECT_DIR
+deep-hook knows it and the facts don't list it: caller cursor: runs claude-code's hooks, told apart by CURSOR_VERSION
+deep-hook knows it and the facts don't list it: caller grok: runs claude-code's hooks, told apart by GROK_HOOK_EVENT
+deep-hook knows it and the facts don't list it: caller grok: runs claude-code's hooks, told apart by GROK_SESSION_ID
+deep-hook knows it and the facts don't list it: tool Grep: tool_input.path is a path it reads
+deep-hook knows it and the facts don't list it: tool find: tool_input.path is a path it reads
+deep-hook knows it and the facts don't list it: tool grep: tool_input.path is a path it reads
+deep-hook knows it and the facts don't list it: tool ls: tool_input.path is a path it reads
+the facts list it and deep-hook doesn't know it: tool shell: tool_input.command is a shell command: expected [ …(11) ] to deeply equal []
+ × tests/acceptance/1893/facts-only.test.ts > #1893.ccda1246 a path guard holds for a tool input added only to a facts file, with no Rust edit 2487ms
+   → a path guard on a tool added only to adapters/claude-code.facts.json must hold:
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt"} with the hub up: allow (exit 0, stdout "", stderr "")
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt"} with the hub up: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt","content":"x\n"} with the hub up: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt","content":"x\n"} with the hub up: allow (exit 0, stdout "", stderr "")
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt"} with the hub stopped: allow (exit 0, stdout "", stderr "")
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt"} with the hub stopped: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt","content":"x\n"} with the hub stopped: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt","content":"x\n"} with the hub stopped: allow (exit 0, stdout "", stderr ""): expected [ …(8) ] to deeply equal [ …(8) ]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1893/difference.test.ts > #1893.079e5e51 every agent, caller and path-carrying tool input deep-hook knows is one the facts list, and every one the facts list is one deep-hook knows
+AssertionError: deep-hook and the facts differ in 11:
+deep-hook knows it and the facts don't list it: agent claude-code: a heavy call with the hub late is rewritten into its deep lease form
+deep-hook knows it and the facts don't list it: agent codex: a heavy call with the hub late is denied once with its deep lease form
+deep-hook knows it and the facts don't list it: caller cursor: runs claude-code's hooks, told apart by CURSOR_PROJECT_DIR
+deep-hook knows it and the facts don't list it: caller cursor: runs claude-code's hooks, told apart by CURSOR_VERSION
+deep-hook knows it and the facts don't list it: caller grok: runs claude-code's hooks, told apart by GROK_HOOK_EVENT
+deep-hook knows it and the facts don't list it: caller grok: runs claude-code's hooks, told apart by GROK_SESSION_ID
+deep-hook knows it and the facts don't list it: tool Grep: tool_input.path is a path it reads
+deep-hook knows it and the facts don't list it: tool find: tool_input.path is a path it reads
+deep-hook knows it and the facts don't list it: tool grep: tool_input.path is a path it reads
+deep-hook knows it and the facts don't list it: tool ls: tool_input.path is a path it reads
+the facts list it and deep-hook doesn't know it: tool shell: tool_input.command is a shell command: expected [ …(11) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep-hook knows it and the facts don't list it: agent claude-code: a heavy call with the hub late is rewritten into its deep lease form",
++   "deep-hook knows it and the facts don't list it: agent codex: a heavy call with the hub late is denied once with its deep lease form",
++   "deep-hook knows it and the facts don't list it: caller cursor: runs claude-code's hooks, told apart by CURSOR_PROJECT_DIR",
++   "deep-hook knows it and the facts don't list it: caller cursor: runs claude-code's hooks, told apart by CURSOR_VERSION",
++   "deep-hook knows it and the facts don't list it: caller grok: runs claude-code's hooks, told apart by GROK_HOOK_EVENT",
++   "deep-hook knows it and the facts don't list it: caller grok: runs claude-code's hooks, told apart by GROK_SESSION_ID",
++   "deep-hook knows it and the facts don't list it: tool Grep: tool_input.path is a path it reads",
++   "deep-hook knows it and the facts don't list it: tool find: tool_input.path is a path it reads",
++   "deep-hook knows it and the facts don't list it: tool grep: tool_input.path is a path it reads",
++   "deep-hook knows it and the facts don't list it: tool ls: tool_input.path is a path it reads",
++   "the facts list it and deep-hook doesn't know it: tool shell: tool_input.command is a shell command",
++ ]
+
+ ❯ tests/acceptance/1893/difference.test.ts:76:110
+     74|     ...[...facts].filter((item) => !deepHook.has(item)).sort().map((it…
+     75|   ];
+     76|   expect(differences, `deep-hook and the facts differ in ${differences…
+       |                                                                                                              ^
+     77| }, 900_000);
+     78|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/1893/facts-only.test.ts > #1893.ccda1246 a path guard holds for a tool input added only to a facts file, with no Rust edit
+AssertionError: a path guard on a tool added only to adapters/claude-code.facts.json must hold:
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt"} with the hub up: allow (exit 0, stdout "", stderr "")
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt"} with the hub up: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt","content":"x\n"} with the hub up: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt","content":"x\n"} with the hub up: allow (exit 0, stdout "", stderr "")
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt"} with the hub stopped: allow (exit 0, stdout "", stderr "")
+Lookup1893 {"target":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt"} with the hub stopped: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt","content":"x\n"} with the hub stopped: allow (exit 0, stdout "", stderr "")
+Stash1893 {"dest":"/private/tmp/dh1893-O0MEyx/w/open/plan.txt","content":"x\n"} with the hub stopped: allow (exit 0, stdout "", stderr ""): expected [ …(8) ] to deeply equal [ …(8) ]
+
+- Expected
++ Received
+
+  [
+-   "Lookup1893 {\"target\":\"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt\"} with the hub up: deny",
++   "Lookup1893 {\"target\":\"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt\"} with the hub up: allow",
+    "Lookup1893 {\"target\":\"/private/tmp/dh1893-O0MEyx/w/open/plan.txt\"} with the hub up: allow",
+-   "Stash1893 {\"dest\":\"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt\",\"content\":\"x\\n\"} with the hub up: deny",
++   "Stash1893 {\"dest\":\"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt\",\"content\":\"x\\n\"} with the hub up: allow",
+    "Stash1893 {\"dest\":\"/private/tmp/dh1893-O0MEyx/w/open/plan.txt\",\"content\":\"x\\n\"} with the hub up: allow",
+-   "Lookup1893 {\"target\":\"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt\"} with the hub stopped: deny",
++   "Lookup1893 {\"target\":\"/private/tmp/dh1893-O0MEyx/w/secret/plan.txt\"} with the hub stopped: allow",
+    "Lookup1893 {\"target\":\"/private/tmp/dh1893-O0MEyx/w/open/plan.txt\"} with the hub stopped: allow",
+-   "Stash1893 {\"dest\":\"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt\",\"content\":\"x\\n\"} with the hub stopped: deny",
++   "Stash1893 {\"dest\":\"/private/tmp/dh1893-O0MEyx/w/vault/plan.txt\",\"content\":\"x\\n\"} with the hub stopped: allow",
+    "Stash1893 {\"dest\":\"/private/tmp/dh1893-O0MEyx/w/open/plan.txt\",\"content\":\"x\\n\"} with the hub stopped: allow",
+  ]
+
+ ❯ tests/acceptance/1893/facts-only.test.ts:74:150
+     72|   const want = (state: string) => calls.map(([tool, input, d]) => `${t…
+     73|   const strip = (lines: string[]) => lines.map((line) => line.replace(…
+     74|   expect(strip([...up, ...down]), `a path guard on a tool added only t…
+       |                                                                                                                                                      ^
+     75|   expect(adaptersDigest(), "the checkout's own facts files must be lef…
+     76| }, 900_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  22:26:11
+   Duration  3.76s (tests 99%)
+

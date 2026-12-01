@@ -102,10 +102,7 @@ pub fn turned(shape: &Shape, m: &[V3; 3], pivot: V3) -> Shape {
         // #2014: a terrain is ground; nothing tilts it.
         Shape::Heights(_) => shape.clone(),
         Shape::Plate { corners, half } => Shape::Plate {
-            corners: corners
-                .iter()
-                .map(|p| turned_point(m, pivot, *p))
-                .collect(),
+            corners: corners.iter().map(|p| turned_point(m, pivot, *p)).collect(),
             half: *half,
         },
     }

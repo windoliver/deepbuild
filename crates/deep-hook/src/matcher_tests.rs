@@ -2,7 +2,6 @@ use super::*;
 
 fn bash(line: &str) -> Call {
     Call::new(
-        "Bash",
         Some(line),
         (&[], &[], Names::Writes),
         Some(Path::new("/w")),
@@ -21,7 +20,6 @@ fn the_shipped_service_rule_guards_what_changes_the_hub_s_environment() {
         .unwrap();
     let written = |path: &str| {
         let call = Call::new(
-            "Write",
             None,
             (&[path.to_string()], &[], Names::Writes),
             Some(Path::new("/w")),
@@ -186,7 +184,6 @@ fn a_pattern_or_a_hard_link_reaches_a_guarded_file_on_disk() {
     let at = |line: &str| {
         let hub = home.join(".deepbuild/hub.sock");
         Call::new(
-            "Bash",
             Some(line),
             (&[], &[], Names::Writes),
             Some(&work),
@@ -895,7 +892,6 @@ fn a_folder_made_at_the_checkouts_top_is_new() {
     fs::create_dir_all(repo.join("src")).unwrap();
     let call = |line: &str| {
         Call::new(
-            "Bash",
             Some(line),
             (&[], &[], Names::Writes),
             Some(&repo),
@@ -928,7 +924,6 @@ fn a_patch_writes_the_files_it_names() {
     let paths = patched(patch);
     assert_eq!(paths, ["src/a.rs", ".mcp.json"]);
     let call = Call::new(
-        "apply_patch",
         None,
         (&paths, &[], Names::Writes),
         Some(Path::new("/repo")),
@@ -1055,7 +1050,6 @@ fn a_stash_drop_names_its_entry() {
 /// A call in `cwd`, a fresh checkout under `/w`'s stand-in: no `.git` on disk, so the folder is the worktree.
 fn bash_in(line: &str, cwd: &Path, home: &Path) -> Call {
     Call::new(
-        "Bash",
         Some(line),
         (&[], &[], Names::Writes),
         Some(cwd),
