@@ -1,0 +1,11 @@
+import { readFileSync } from 'node:fs';
+
+interface Served { name: string; endpoint: string; host?: string }
+const probe: { models: Served[] } = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+export default async function (deep: any): Promise<void> {
+  for (const model of probe.models) {
+    if (model.host === undefined) await deep.registerModel(model.name, model.endpoint);
+    else await deep.registerModel(model.name, model.endpoint, model.host);
+  }
+}
