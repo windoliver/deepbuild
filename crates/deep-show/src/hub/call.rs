@@ -175,6 +175,7 @@ pub enum Call {
     },
     /// #518: the encode job kind's qualification run on one tool, by name@version.
     EncodeQualify(String),
+    ExportPlan,
     /// #501: the cross-machine audio check on two float WAVs.
     CrossMachine([String; 2]),
     /// #1897: the GPU pixel hash on frames from the evidence store, beside its CPU twin.
@@ -453,6 +454,7 @@ pub struct Scenario {
     pub displays: Vec<placement::Display>,
     /// A layout an earlier run saved, which the app reopens from (#400).
     pub layout: Option<placement::Layout>,
+    pub keys: crate::input::actions::Given,
     /// #400's wrong programs.
     pub placement_planted: placement::Planted,
     pub fault: Option<Fault>,

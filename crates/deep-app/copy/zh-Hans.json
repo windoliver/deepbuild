@@ -811,6 +811,10 @@
     "text": "规则",
     "source": "4228aeb07c410ffc9d15b458bf7c2bf8d9dfa7af632f2c339e69f8cb54654da3"
   },
+  "installed.update_failed": {
+    "text": "{0} 无法更新，因此显示上次正常的视图，并标为过时：{1}",
+    "source": "c108b2937e9d99cba6c032f6fde711058c0cd60f184e491bfd02d82d44b12d5b"
+  },
   "kinds.approve_runs": {
     "text": {
       "other": "批准：运行 {0} 个步骤中的 {1} 个 · {2} 个不可撤销"

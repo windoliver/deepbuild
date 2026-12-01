@@ -206,6 +206,24 @@ impl Hub<'_> {
         tools
     }
 
+    pub(crate) fn export_plan(&mut self) -> Value {
+        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone());
+        let blocked = match adapter {
+            Some(_) => None,
+            None => super::bundled_adapter_removed(),
+        };
+        let tools = self.encode_tools();
+        let first = |codec: &str| {
+            let registers = |t: &&Tool| !t.pinned_only && t.codecs.iter().any(|c| c == codec);
+            tools.iter().find(registers).map(|t| {
+                let (name, version) = t.name_version();
+                json!({"name": name, "version": version, "hardware": t.hardware})
+            })
+        };
+        json!({"outcome": "planned", "adapter": adapter.as_ref().map(super::adapter_named), "blocked": blocked,
+            "encoders": {"h264": first("h264"), "png_seq": first("png_seq")}})
+    }
+
     /// #231: the first encode tool that registers `codec` and takes GPU surfaces, by its ID.
     pub(crate) fn surface_tool(&self, codec: &str) -> Option<String> {
         let tools = self.encode_tools();

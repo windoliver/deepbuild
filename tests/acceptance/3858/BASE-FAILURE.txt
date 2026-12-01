@@ -1,0 +1,123 @@
+Base run of tests/acceptance/3858 (blind suite, before any fix), run 2026-11-30 20:01-20:04Z on the Spark
+(Linux, Node 24.22.0) in a fresh GitHub clone, unit i3858-base2 under a throttle build grant.
+head 9650e27c2c237f0ffd4671e869a908af08fc4d02 origin/main 5977257fffb511a883128413629253aca3b09969 merge-base 9650e27c2c237f0ffd4671e869a908af08fc4d02
+Command: node node_modules/vitest/vitest.mjs run tests/acceptance/3858/targets.test.ts --reporter=verbose
+Result: 4 of 4 tests fail, each at its assertion. tsc -p tests/acceptance/3858/tsconfig.json: exit 0.
+
+
+ RUN  v5.0.5 <repo>
+
+ × tests/acceptance/3858/targets.test.ts > #3858.3b779852 a redirection word is skipped wherever it stands in a push > #3858.3b779852 `git push upstream main 2>&1`, `git push 2>&1 upstream main`, `git push &>/dev/null upstream main` and `git push >&2 upstream` each read as going to upstream 7ms
+   → expected [ [ …(2) ], [ …(2) ], [ …(2) ], …(1) ] to deeply equal [ [ …(2) ], [ …(2) ], [ …(2) ], …(1) ]
+ × tests/acceptance/3858/targets.test.ts > #3858.928a8605 a -c remote.pushDefault before the push > #3858.928a8605 `git -c remote.pushDefault=fork push` reads as going to fork 1ms
+   → expected [ { kind: 'remote', ref: 'origin' } ] to deeply equal [ { kind: 'remote', ref: 'fork' } ]
+ × tests/acceptance/3858/targets.test.ts > #3858.15324085 a -c remote.origin.pushurl before the push > #3858.15324085 `git -c remote.origin.pushurl=https://elsewhere.test/x.git push` does not read as going to origin 1ms
+   → git -c remote.origin.pushurl=https://elsewhere.test/x.git push names origin as its target: expected [ 'origin' ] to not include 'origin'
+ × tests/acceptance/3858/targets.test.ts > #3858.91df0242 the card of a held push names the push's target > #3858.91df0242 the card of a held `git push 2>&1 upstream main` names upstream as its target, never origin 84ms
+   → the card of git push 2>&1 upstream main names its targets: expected [ 'origin' ] to include 'upstream'
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3858/targets.test.ts > #3858.3b779852 a redirection word is skipped wherever it stands in a push > #3858.3b779852 `git push upstream main 2>&1`, `git push 2>&1 upstream main`, `git push &>/dev/null upstream main` and `git push >&2 upstream` each read as going to upstream
+AssertionError: expected [ [ …(2) ], [ …(2) ], [ …(2) ], …(1) ] to deeply equal [ [ …(2) ], [ …(2) ], [ …(2) ], …(1) ]
+
+- Expected
++ Received
+
+@@ -11,28 +11,28 @@
+    [
+      "git push 2>&1 upstream main",
+      [
+        {
+          "kind": "remote",
+-         "ref": "upstream",
++         "ref": "origin",
+        },
+      ],
+    ],
+    [
+      "git push &>/dev/null upstream main",
+      [
+        {
+          "kind": "remote",
+-         "ref": "upstream",
++         "ref": "origin",
+        },
+      ],
+    ],
+    [
+      "git push >&2 upstream",
+      [
+        {
+          "kind": "remote",
+-         "ref": "upstream",
++         "ref": "origin",
+        },
+      ],
+    ],
+  ]
+
+ ❯ tests/acceptance/3858/targets.test.ts:15:60
+     13|   it('#3858.3b779852 `git push upstream main 2>&1`, `git push 2>&1 ups…
+     14|     const lines = ['git push upstream main 2>&1', 'git push 2>&1 upstr…
+     15|     expect(lines.map((line) => [line, pushTargets(line)])).toEqual(lin…
+       |                                                            ^
+     16|   });
+     17| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/3858/targets.test.ts > #3858.928a8605 a -c remote.pushDefault before the push > #3858.928a8605 `git -c remote.pushDefault=fork push` reads as going to fork
+AssertionError: expected [ { kind: 'remote', ref: 'origin' } ] to deeply equal [ { kind: 'remote', ref: 'fork' } ]
+
+- Expected
++ Received
+
+  [
+    {
+      "kind": "remote",
+-     "ref": "fork",
++     "ref": "origin",
+    },
+  ]
+
+ ❯ tests/acceptance/3858/targets.test.ts:21:64
+     19| describe('#3858.928a8605 a -c remote.pushDefault before the push', () …
+     20|   it('#3858.928a8605 `git -c remote.pushDefault=fork push` reads as go…
+     21|     expect(pushTargets('git -c remote.pushDefault=fork push')).toEqual…
+       |                                                                ^
+     22|   });
+     23| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/3858/targets.test.ts > #3858.15324085 a -c remote.origin.pushurl before the push > #3858.15324085 `git -c remote.origin.pushurl=https://elsewhere.test/x.git push` does not read as going to origin
+AssertionError: git -c remote.origin.pushurl=https://elsewhere.test/x.git push names origin as its target: expected [ 'origin' ] to not include 'origin'
+ ❯ tests/acceptance/3858/targets.test.ts:28:66
+     26|   it('#3858.15324085 `git -c remote.origin.pushurl=https://elsewhere.t…
+     27|     const line = 'git -c remote.origin.pushurl=https://elsewhere.test/…
+     28|     expect(refs(line), `${line} names origin as its target`).not.toCon…
+       |                                                                  ^
+     29|   });
+     30| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/3858/targets.test.ts > #3858.91df0242 the card of a held push names the push's target > #3858.91df0242 the card of a held `git push 2>&1 upstream main` names upstream as its target, never origin
+AssertionError: the card of git push 2>&1 upstream main names its targets: expected [ 'origin' ] to include 'upstream'
+ ❯ tests/acceptance/3858/targets.test.ts:61:63
+     59|       const card = await asks.card(`ask:${ask!.id}`);
+     60|       const named = card.targets.map((target) => target.ref);
+     61|       expect(named, `the card of ${label} names its targets`).toContai…
+       |                                                               ^
+     62|       expect(named, `the card of ${label} names origin`).not.toContain…
+     63|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  12:04:05
+   Duration  1.33s (transform 78%, tests 11%, import 11%)
+

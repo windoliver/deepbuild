@@ -465,6 +465,16 @@ impl Program {
             let read = crate::view::hover(&self.motion.control_defaults, h);
             inputs_of.push((h.name.as_str(), read));
         }
+        let (text, blocks) =
+            crate::view::rewrite_blocks(&text).map_err(|why| refused("bad_doc", why))?;
+        for b in &blocks {
+            if !crate::view::names_text(doc, &b.item) {
+                let why = format!("text_at({}) names no text item", b.item);
+                return Err(refused("ref_unresolved", why));
+            }
+            let read = crate::view::block(&self.motion.control_defaults, b);
+            inputs_of.push((b.name.as_str(), read));
+        }
         for (name, input) in &driver.inputs {
             let input = match input {
                 doc::DriverInput::List(_) => continue,

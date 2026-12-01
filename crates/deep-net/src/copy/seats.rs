@@ -643,7 +643,7 @@ impl<S: Stepper> Copy<S> {
                 break;
             };
             let m = m.encode();
-            if steps.len() == STEPS_PER_FRAME || (bytes + 2 + m.len()) as u64 > wire::FRAME_BYTES {
+            if steps.len() == STEPS_PER_FRAME || !self.kept.holds(bytes + 2 + m.len()) {
                 self.forwarded(p, first, std::mem::take(&mut steps));
                 first = k;
                 bytes = wire::HEADER;
@@ -670,10 +670,10 @@ impl<S: Stepper> Copy<S> {
     /// What the copy has to send beside its tick's frame: relay@2 messages, and frames of other
     /// players' messages, each to the match's other copies.
     pub fn sends(&mut self) -> (Vec<Value>, Vec<Vec<u8>>) {
-        (
-            std::mem::take(&mut self.seats.out),
-            std::mem::take(&mut self.seats.frames),
-        )
+        let mut frames = std::mem::take(&mut self.seats.frames);
+        let go = self.paced(&mut frames);
+        self.seats.frames = frames;
+        (std::mem::take(&mut self.seats.out), go)
     }
 
     /// The seats its track holds, `{step, player, state}`, and each catch-up it ran.
