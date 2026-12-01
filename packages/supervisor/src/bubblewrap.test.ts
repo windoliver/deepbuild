@@ -2,8 +2,9 @@
 // (tests/acceptance/236/suite.test.ts): every case holds on bubblewrap, each planted twin fails its own case and no
 // other, and a run through the supervisor is scanned, refused and recorded as the seam promises.
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import net from 'node:net';
+import { constants } from 'node:os';
 import { join } from 'node:path';
 import { openAsks } from '@deepbuild/asks';
 import { openRecord, type Event } from '@deepbuild/record';
@@ -245,6 +246,79 @@ describe.skipIf(!linux)('a run through the supervisor on Linux', () => {
       // Refused by the helper's filter, or before it by Ubuntu's AppArmor profile for bwrap: either way the send fails and the port sees nothing.
       const tries = readFileSync(join(out, 'tries.json'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as { op: string; ok: boolean });
       expect({ tries: tries.map((t) => `${t.op} ${t.ok ? 'allowed' : 'refused'}`), reached }).toEqual({ tries: ['tfo refused'], reached: 0 });
+    } finally {
+      await sup.close();
+      await record.close();
+    }
+  }, 60_000);
+
+  test('a Unix bind is made where the grant writes with the program\'s umask, one outside it is refused and recorded, and a granted port still listens (#2127)', async () => {
+    const dir = tempDir();
+    const [out, outside] = ['out', 'outside'].map((n) => { mkdirSync(join(dir, n)); return join(dir, n); }) as [string, string];
+    const free = net.createServer();
+    await new Promise<void>((done) => free.listen(0, '127.0.0.1', done));
+    const port = (free.address() as net.AddressInfo).port;
+    await new Promise((done) => free.close(done));
+    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+    try {
+      const perl = `use IO::Socket::UNIX; use IO::Socket::INET; umask 077; open(my $o, '>', 'tries.txt') or die;
+        sub t { my ($n, $s) = @_; print $o "$n ", ($s ? 'ok' : 'refused ' . ($! + 0)), "\\n"; }
+        t('inside', IO::Socket::UNIX->new(Local => 'in.sock', Listen => 1));
+        t('outside', IO::Socket::UNIX->new(Local => '${outside}/o.sock', Listen => 1));
+        t('port', IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => ${port}, Listen => 1, ReuseAddr => 1));`;
+      const started = await sup.start({ run: 'run:UNIXBIND', argv: ['/usr/bin/perl', '-e', perl], cwd: out, grant: { write: [out], listen: [`127.0.0.1:${port}`] } });
+      expect(started.status).toBe('started');
+      await sup.wait('run:UNIXBIND');
+      const tries = readFileSync(join(out, 'tries.txt'), 'utf8').split('\n').filter(Boolean);
+      expect(tries).toEqual(['inside ok', `outside refused ${constants.errno.EACCES}`, 'port ok']);
+      expect({ inside: statSync(join(out, 'in.sock')).mode & 0o777, outside: existsSync(join(outside, 'o.sock')) }).toEqual({ inside: 0o700, outside: false });
+      const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => e.data as { run: string; operation: string; target: string });
+      expect(denied).toContainEqual({ run: 'run:UNIXBIND', operation: 'file-write-create', target: join(outside, 'o.sock') });
+    } finally {
+      await sup.close();
+      await record.close();
+    }
+  }, 60_000);
+
+  test('a folder named with a trailing slash is made and renamed onto, and a file is changed through the program\'s own /proc/self/fd (#2127)', async () => {
+    const dir = tempDir();
+    const out = join(dir, 'out');
+    mkdirSync(out);
+    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+    try {
+      const script = 'mkdir made/; mkdir -p deep/er/; mkdir first; mv first moved/; umask 077; exec 9> held.txt; chmod 644 /proc/self/fd/9';
+      const started = await sup.start({ run: 'run:SLASH', argv: ['/bin/sh', '-c', script], cwd: out, grant: { write: [out] } });
+      expect(started.status).toBe('started');
+      await sup.wait('run:SLASH');
+      const folders = ['made', 'deep/er', 'moved', 'first'].filter((name) => existsSync(join(out, name)));
+      expect({ folders, held: statSync(join(out, 'held.txt')).mode & 0o777 }).toEqual({ folders: ['made', 'deep/er', 'moved'], held: 0o644 });
+      const denied = ((await record.read({ after: 0, limit: 10_000 })) as Event[]).filter((e) => e.kind === 'sandbox.denied').map((e) => e.data as { operation: string; target: string });
+      expect(denied).toEqual([]);
+    } finally {
+      await sup.close();
+      await record.close();
+    }
+  }, 60_000);
+
+  test('the agents\' hook and MCP files a write grant holds are mounted read-only in the run (#2127)', async () => {
+    const dir = tempDir();
+    const checkout = join(dir, 'checkout');
+    mkdirSync(join(checkout, '.claude'), { recursive: true });
+    writeFileSync(join(checkout, '.mcp.json'), '{}\n');
+    const record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
+    const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
+    const sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 86_400_000 } } } });
+    try {
+      const started = await sup.start({ run: 'run:ROMOUNT', argv: ['/bin/sh', '-c', '/bin/cat /proc/self/mountinfo > mounts.txt'], cwd: checkout, grant: { write: [checkout] } });
+      expect(started.status).toBe('started');
+      await sup.wait('run:ROMOUNT');
+      const mounts = readFileSync(join(checkout, 'mounts.txt'), 'utf8').split('\n').map((l) => l.split(' '));
+      const readOnly = ['.claude', '.mcp.json', 'mounts.txt'].map((name) => mounts.find((m) => m[4] === join(checkout, name))?.[5]?.split(',').includes('ro'));
+      expect(readOnly).toEqual([true, true, undefined]);
     } finally {
       await sup.close();
       await record.close();
