@@ -640,6 +640,9 @@ static int real_of_fd(int fd, char *out) {
  * about to be made. Symlinks in the last component are followed unless `nofollow`.
  */
 static int locate(pid_t tid, int dirfd, const char *path, int nofollow, int parent_ok, char *real, int *fd_out) {
+  char own[PATH_MAX];
+  if (!strncmp(path, "/proc/self", 10) && (path[10] == '/' || !path[10])) { snprintf(own, sizeof own, "/proc/%d%s", tgid_of(tid), path + 10); path = own; }
+  else if (!strncmp(path, "/proc/thread-self", 17) && (path[17] == '/' || !path[17])) { snprintf(own, sizeof own, "/proc/%d/task/%d%s", tgid_of(tid), tid, path + 17); path = own; }
   int base = base_of(tid, dirfd, path);
   if (base == -1) return -1;
   int basefd = base == -2 ? AT_FDCWD : base;
@@ -647,6 +650,7 @@ static int locate(pid_t tid, int dirfd, const char *path, int nofollow, int pare
   if (fd < 0 && errno == ENOENT && parent_ok) {
     char copy[PATH_MAX];
     snprintf(copy, sizeof copy, "%s", path);
+    for (size_t n = strlen(copy); n > 1 && copy[n - 1] == '/'; n--) copy[n - 1] = 0;
     char *slash = strrchr(copy, '/');
     const char *name = slash ? slash + 1 : copy;
     const char *dir = slash ? (slash == copy ? "/" : (*slash = 0, copy)) : ".";
