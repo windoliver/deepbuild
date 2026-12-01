@@ -60,6 +60,7 @@ import { CORE, CALL_MS, HostFiles, Overran, within, stretchable, isPlain, texts,
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { tally, type Tally } from './tally.js';
 import type { Plant } from './plants.js';
+export type { Plant } from './plants.js';
 import { checkReply, join as joinReplies } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
 import { Schedules, HostSchedules, type Ended, type RunEvent, type ScheduleDecl, type ScheduleRow, type ScheduleRun, type Settings, type Verdict } from './schedules.js';
