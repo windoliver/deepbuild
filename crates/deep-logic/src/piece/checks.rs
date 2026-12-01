@@ -1440,3 +1440,10 @@ fn rewind_of(r: &Value, items: &[Item]) -> Result<Rewind, Refused> {
         seen,
     })
 }
+
+pub(super) fn device_form(control: &Value) -> (u32, &'static str) {
+    match control.get("class").and_then(Value::as_str) {
+        Some("viewer") => (0, "viewer"),
+        _ => (super::slot(256), "device"),
+    }
+}

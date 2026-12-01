@@ -126,7 +126,6 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<RingCall> {
             manifest: c.get("manifest")?.clone(),
         },
         "bridge" => RingCall::Bridge(c.clone()),
-        "seam_suite" => RingCall::SeamSuite(c.clone()),
         "attempts" => RingCall::Attempts(s("panel")?),
         "focus" => RingCall::Focus,
         "clipboard" => RingCall::Clipboard,

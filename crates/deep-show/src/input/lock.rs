@@ -178,18 +178,11 @@ mod macos {
         }
         let mut at = before;
         for (_, d) in motions {
-            at = [at[0] + d[0], at[1] + d[1]];
+            if attached {
+                at = [at[0] + d[0], at[1] + d[1]];
+            }
             post(at, *d);
             settle();
-            if !attached {
-                unsafe {
-                    CGWarpMouseCursorPosition(CGPoint {
-                        x: before[0],
-                        y: before[1],
-                    })
-                };
-                at = before;
-            }
         }
         settle();
         let after = pointer();

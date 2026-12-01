@@ -49,10 +49,7 @@ pub fn form(control: &Value) -> (u32, &'static str) {
         Some("actions") => (slot(16), "action"),
         // #542: a scroll's `i32 position, i32 delta`.
         Some("scroll") => (slot(8), "scroll"),
-        Some("device") if control.get("class").and_then(Value::as_str) == Some("viewer") => {
-            (0, "viewer")
-        }
-        Some("device") => (slot(256), "device"),
+        Some("device") => checks::device_form(control),
         Some("text") => {
             let max = control
                 .pointer("/text/max_bytes")

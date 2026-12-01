@@ -41,7 +41,7 @@ impl Hub<'_> {
         issues.extend(deep_canvas_input::actions::check(&form, sources));
         issues.extend(deep_canvas_input::device::check(
             &form,
-            &crate::input::device::backed(),
+            &crate::input::device::admitted(),
         ));
         // #903: the tour's keys.
         issues.extend(deep_canvas_input::tour::check(&form));

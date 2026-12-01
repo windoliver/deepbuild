@@ -34,6 +34,13 @@ pub(crate) fn backed() -> Vec<&'static str> {
         .collect()
 }
 
+pub(crate) fn admitted() -> Vec<&'static str> {
+    match planted("opens_without_backend") {
+        true => vec!["pen@1", "touches@1", "motion@1", "midi@1"],
+        false => backed(),
+    }
+}
+
 pub(crate) fn replayed(read: &[Value], reads_the_device: bool) -> Vec<Value> {
     let mut out = read.to_vec();
     if !reads_the_device {
@@ -185,11 +192,11 @@ impl Hub<'_> {
         if pen {
             return None;
         }
-        let mut reply = json!({"serial": serial, "appended": appended});
-        if g.timings {
-            reply["timings"] = json!({"backend_ns": (started.elapsed().as_nanos() as u64).max(1)});
+        let took = (started.elapsed().as_nanos() as u64).max(1);
+        if let Some(scope) = self.scopes.get_mut(panel).filter(|_| g.timings) {
+            scope.timings.insert("backend_ns".into(), json!(took));
         }
-        Some(reply)
+        Some(json!({"serial": serial, "appended": appended}))
     }
 
     fn append_device(&mut self, doc: &str, entry: Entry) -> Value {
