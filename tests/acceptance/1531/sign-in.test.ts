@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
   agentLog, askText, asks, byId, card, cleanup, closingOf, copyRecord, events, feedPastHold, handleOf, hook, hubCall, ID, listRows, MINUTE, openAsks, openWorld, pageOf, PLANT,
-  quoteAll, Replica, said, SECOND, sessionOf, signIn, signOut, sleep, SURFACE, waitFor, type Ev, type Line, type World,
+  quoteAll, Replica, said, SECOND, sessionOf, signIn, signOut, SURFACE, waitFor, type Ev, type Line, type World,
 } from './helpers.ts';
 
 afterAll(cleanup, 5 * MINUTE);
@@ -19,7 +19,8 @@ async function lapsedSignIn(plant?: string): Promise<{ failures: string[]; page?
   await hook(w, s, 'StopFailure', { error: 'authentication_failed' });
   const failures: string[] = [];
   if (!(await waitFor(async () => fresh(await events(w)).length > 0, 2 * MINUTE, 1000))) return { failures: ['the lapsed sign-in raised no row in Needs you within 2 minutes'] };
-  await sleep(10 * SECOND);
+  const raisedAt = agentLog(w).length;
+  await waitFor(() => agentLog(w).slice(raisedAt).filter((l) => /^auth status \d+ out$/.test(l)).length >= 2, 2 * MINUTE, 250);
   const rows = fresh(await events(w));
   const signIns = rows.filter((a) => SURFACE.words.signIn.test(askText(a)));
   if (rows.length !== 1 || signIns.length !== 1) failures.push(`the lapsed sign-in raised ${rows.length} rows, not one sign-in row: ${rows.map((a) => `${handleOf(a)} "${askText(a)}"`).join('; ')}`);

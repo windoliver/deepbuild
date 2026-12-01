@@ -200,8 +200,8 @@ wire (#16's `sendHook`), `notifications.report`, `signin.open`, the sign-in task
 - **AC11**: the count is the menu bar's title on #1807's one-open-ask record with notifications denied: a number, under
   five words.
 - **AC12**: a session mid-turn; the listener closes; `StopFailure` `server_error`; the hub's test clock steps 10
-  minutes (20 steps of 30 s, 1.5 s of real time between, so the hub's 5 s checks run); then the row, the asks and the
-  attempt count are read, and the listener opens again.
+  minutes (20 steps of 30 s, each acknowledged by the hub's clock and followed by reads until the row, the asks and the
+  attempt count settle); then the row, the asks and the attempt count are read, and the listener opens again.
 - **AC13**: the AC9 world holds 2 GiB of sparse files in `~/.deepbuild/cache/`; the size named is checked before the
   press, and the files under `~/.deepbuild` after it.
 
@@ -246,6 +246,15 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/1531/tsconfig.json
   the hub's socket, not the window clearing.
 - The scope lines no criterion names (the 10 s restart that says so, the low-disk row's own usage, the debug bundle sent
   nowhere, a fix's `changed` list) aren't judged beyond what the criteria above read.
+
+## Redraft
+
+The blind redraft, from main's head `774f8c737`, changed only how `offline.test.ts` and `sign-in.test.ts` wait, since
+the wait ratchet judges a new suite from zero and a test waits for an event, never for time: the offline run waits for
+the mid-turn hook's event in the record, then for the stop's event and the hub's reading of it (the row reads offline,
+an attempt or an ask), then after each acknowledged clock step for two reads of the row, the asks and the attempt count
+that agree, and at the end for the hub's try to reach the reopened listener; the sign-in run waits for two more probe
+readings of signed out after the row came. The criteria, values, titles and plants are unchanged.
 
 ## Files
 

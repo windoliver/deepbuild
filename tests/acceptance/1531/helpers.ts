@@ -276,9 +276,10 @@ export async function hubNow(w: World): Promise<number> {
   const reply = await hubCall(w, 'test.clock', { advance_ms: 0 });
   return typeof reply.result?.now === 'number' ? reply.result.now : Date.now();
 }
-export async function stepClock(w: World, ms: number): Promise<void> {
+export async function stepClock(w: World, ms: number): Promise<number> {
   const reply = await hubCall(w, 'test.clock', { advance_ms: ms });
-  if (reply.error) blocked(`the hub's test clock didn't step (DEEP_HUB_TEST_CLOCK_STEPS=1): ${said(reply.error)}`);
+  if (reply.error || typeof reply.result?.now !== 'number') blocked(`the hub's test clock didn't step (DEEP_HUB_TEST_CLOCK_STEPS=1): ${said(reply.error ?? reply.result)}`);
+  return reply.result!.now as number;
 }
 export async function events(w: World): Promise<Ev[]> {
   const out: Ev[] = [];
@@ -680,17 +681,19 @@ export function loginService(w: World, state: { loaded: boolean; allowed: boolea
   writeFileSync(w.loginService, `${JSON.stringify(state)}\n`);
 }
 
-export async function listener(): Promise<{ port: number; open(): Promise<void>; close(): Promise<void> }> {
+export async function listener(): Promise<{ port: number; accepted(): number; open(): Promise<void>; close(): Promise<void> }> {
   let server: net.Server | undefined;
+  let accepted = 0;
   const sockets = new Set<net.Socket>();
   const listen = (port: number): Promise<number> => new Promise((resolve, reject) => {
-    server = net.createServer((sock) => { sockets.add(sock); sock.on('close', () => sockets.delete(sock)); sock.on('error', () => undefined); });
+    server = net.createServer((sock) => { accepted++; sockets.add(sock); sock.on('close', () => sockets.delete(sock)); sock.on('error', () => undefined); });
     server.once('error', reject);
     server.listen(port, '127.0.0.1', () => resolve((server!.address() as net.AddressInfo).port));
   });
   const port = await listen(0);
   return {
     port,
+    accepted: () => accepted,
     open: async () => { if (!server?.listening) await listen(port); },
     close: () => new Promise((resolve) => { for (const s of sockets) s.destroy(); if (server?.listening) server.close(() => resolve()); else resolve(); }),
   };
