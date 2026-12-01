@@ -1464,7 +1464,7 @@ for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChe
 // plug-in, and 20 runs of the 2-minute maze on four replicas as a multiple of real time (benchmarks/playtest.mjs).
 for (const task of ['playtest-maze', 'playtest-throughput', 'playtest-crawler']) workloads[task] = async () => (await import('./playtest.mjs')).playtest({ root, release, task, planted: planted() });
 workloads.catalog = async () => (await import('./catalog.mjs')).catalogBudgets({ root, release, once }); // #194's budgets
-workloads['draw-finish'] = async () => (await import('./draw-finish.mjs')).drawFinish({ root, release, runs }); // #3617's budget
+for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
 
 const task = process.argv[2];
 if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);

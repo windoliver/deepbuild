@@ -256,6 +256,16 @@ pub fn ceilings(cap: bool) -> Value {
     Value::Object(table)
 }
 
+fn counted(piece: &Piece, rec: &Record, at: (usize, i64), fuel: i64, host: &str) -> i64 {
+    use crate::world::step_blocks::{critical_path, verdict};
+    match rec.blocks.get(&at.0).and_then(|steps| steps.get(&at.1)) {
+        Some(blocks) if host == "app" => {
+            critical_path(fuel, blocks, verdict().logic_threads(piece.class))
+        }
+        _ => fuel,
+    }
+}
+
 /// logic.budget over a bake's record (the #532 acceptance README: logic.budget): `{ok, kind,
 /// verdict, failures, blocked, report}`. A busiest step's share is stated to 4 decimal places.
 /// Every step whose fuel passes its item's ceiling on a host in `on` fails, from the bake's fuel
@@ -281,15 +291,24 @@ pub fn budget(
         else {
             continue;
         };
-        let share = fuel as f64 / item.fuel as f64;
+        let sum = item
+            .parallel
+            .as_ref()
+            .map_or(item.fuel, |p| p.sum(item.fuel));
+        let share = fuel as f64 / sum as f64;
         let held: serde_json::Map<String, Value> = on
             .iter()
             .map(|h| (h.clone(), json!(held(piece.class, item, h))))
             .collect();
-        items.insert(
-            item.id.clone(),
-            json!({"step": k, "fuel": fuel, "share": (share * 1e4).round() / 1e4, "ceiling": held, "pipelined": pipelined(item)}),
-        );
+        let mut row = json!({"step": k, "fuel": fuel, "share": (share * 1e4).round() / 1e4, "ceiling": held, "pipelined": pipelined(item)});
+        if item.parallel.is_some() {
+            let counts: serde_json::Map<String, Value> = on
+                .iter()
+                .map(|h| (h.clone(), json!(counted(piece, rec, (i, k), fuel, h))))
+                .collect();
+            row["counted"] = Value::Object(counts);
+        }
+        items.insert(item.id.clone(), row);
         if share > fuel_share {
             failures.push(json!({"rule": "fuel_share", "item": item.id, "step": k, "fuel": fuel, "share": share}));
         }
@@ -303,11 +322,12 @@ pub fn budget(
             } else {
                 held(piece.class, item, host)
             };
-            for &(k, fuel) in rec
+            for (k, fuel) in rec
                 .fuel
                 .get(&i)
                 .into_iter()
                 .flatten()
+                .map(|&(k, fuel)| (k, counted(piece, rec, (i, k), fuel, host)))
                 .filter(|(_, f)| *f > c)
             {
                 failures.push(json!({"rule": "ceiling", "item": item.id, "step": k, "host": host, "ceiling": c, "fuel": fuel}));
@@ -335,7 +355,7 @@ pub fn budget(
                 for &(k, fuel) in rec.fuel.get(&i).into_iter().flatten() {
                     let f = frames.entry(k * item.step / FRAME).or_default();
                     f.0 += 1;
-                    f.1 += fuel;
+                    f.1 += counted(piece, rec, (i, k), fuel, host);
                 }
             }
             if let Some((frame, ns)) = frames

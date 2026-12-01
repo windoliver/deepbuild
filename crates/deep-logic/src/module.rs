@@ -48,7 +48,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 28] = [
+const PARAMS: [(&str, &str); 29] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -88,7 +88,7 @@ const PARAMS: [(&str, &str); 28] = [
         "profile",
         "{arrays: {name → {type, count?: u32}}, request: name}",
     ),
-    ("settings", "{name → default number}"),
+    ("settings", "{name → number}"),
     (
         "preview",
         "{reads?: [control ID | path], writes?: {name → {type, count?: u32}}}",
@@ -104,6 +104,10 @@ const PARAMS: [(&str, &str); 28] = [
     (
         "pages",
         "{max: u32, slots: u16, moves?: u8, lead?: u8, init?: zero | {asset: asset ID} | {gen: <pack>.<provider>, params}, written_max?: integer, web_max?: integer}",
+    ),
+    (
+        "parallel",
+        "{blocks: u8, out?: [{at: name, stride: integer}], scratch?: [{at: name, bytes: integer}], fuel?: integer}",
     ),
     // process@1's kind names, which its kind rules read (#980).
     ("process", "{kinds: [name]}"),

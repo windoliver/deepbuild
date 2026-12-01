@@ -8,7 +8,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claimPair, isBay } from './bays.mjs';
-import { listed } from './lanes.mjs';
+import { knownFailures, listed } from './lanes.mjs';
 import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
 import { acquire, release } from './throttle.mjs';
 import { addedLines, git, isTestFile, listFiles, named, outsideTests, relativeImports, resolveModule, RUNNER_CONFIG, show, spans, tagsIn, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
@@ -669,10 +669,13 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   };
   const reached = new Map(files.map((path) => [path, [...testImports(root, null, path).keys()].some((file) => touched.has(file) && bare(change.base, file) !== bare(null, file))]));
   const declaredSkipped = ({ path, name }) => sourceSpans.get(path).some((span) => span.leaf && span.skipped && span.name === name);
-  runs.tests = [...runs.head.results.entries()].map(([key, result]) => {
+  const retired = new Map((knownFailures(root).skips ?? []).filter(({ redraft }) => redraft).map(({ id, redraft }) => [id, redraft]));
+  const reportedTests = [...runs.head.results.entries()].map(([key, result]) => {
     const isChanged = changed(result);
     return { key, ...result, changed: isChanged, declaredSkipped: declaredSkipped(result), reached: isChanged || reached.get(result.path), tags: tagsIn(result.name).filter((tag) => counts(tag, result.path)) };
   }).filter(({ tags }) => tags.length);
+  runs.retired = reportedTests.filter(({ key }) => retired.has(key)).map(({ key, tags }) => ({ key, tags, redraft: retired.get(key) }));
+  runs.tests = reportedTests.filter(({ key }) => !retired.has(key));
   // A tagged test the source declares and doesn't skip must show in the runner's report: one the
   // runner never reached is no test that passed. A helper's test may run under a suite around its
   // call, so a reported name ending in the declared one counts; a test that skips itself as it runs
@@ -790,6 +793,7 @@ function wrongProgram(runs, test) {
 export function before(runs, kills, say, print) {
   const proven = new Set();
   for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
+  for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
   if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);
   for (const [path, cause] of runs.head.fileErrors) say('FAIL', 'before', `${path}: fails on the change outside its tests (${cause})`, BEFORE_FIX);
   const unrunState = (cause) => cause.startsWith('INCONCLUSIVE no grant:') ? 'INCONCLUSIVE' : 'BLOCKED';
