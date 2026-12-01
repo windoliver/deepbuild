@@ -5,7 +5,7 @@ import type { AdapterRegistry } from '@deepbuild/adapters';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { isObj } from './model.js';
-import type { Ask, Obj } from './model.js';
+import type { Ask, Obj, WindowReading, WindowReadings } from './model.js';
 
 /** How old a stop may be, by deep-hook's stamp, when the core sees it, for an automatic continue (design: 10 minutes). */
 export const CONTINUE_WINDOW = 10 * 60_000;
@@ -96,6 +96,15 @@ export function signInText(agent: string, lapsed: boolean): { question: string; 
     steps, where: `${name}'s own window or browser page`, why: lapsed ? `${name} stopped: its sign-in lapsed` : `Your first request needs ${name}, which reads not signed in`,
   };
 }
+
+const SPENT_SHARE = 95;
+export const planWindowSignature = (account: string): string => `sig:${sha256Hex(new TextEncoder().encode(`plan-window:${account}`)).slice(0, 16)}`;
+export const spentWindows = (windows: WindowReadings, now: number, share = SPENT_SHARE): [string, WindowReading][] =>
+  [...windows].filter(([, w]) => w.resets !== null && w.resets > now && w.used >= share).sort(([, a], [, b]) => a.resets! - b.resets!);
+export const windowHasRoomSince = (windows: WindowReadings | undefined, since: number, now: number): boolean => {
+  const read = [...(windows ?? [])];
+  return read.some(([, w]) => w.at > since) && spentWindows(read, now).length === 0;
+};
 
 const STEPS = ['agent.stop', 'session.continued', 'tool.before', 'user.ask', 'claim.made', 'tool.after'];
 const LIFE = ['session.start', 'session.end', 'session.gone'];
