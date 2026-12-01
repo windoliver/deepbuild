@@ -1,0 +1,274 @@
+2026-12-01T11:05Z
+
+ RUN  v5.0.5 <the base checkout>/tests/acceptance/1069
+
+ ❯ ac2-gap.test.ts (4 tests | 4 failed) 468882ms
+   ❯ #1069.df70aa3c the jumper's graph links a gap its jump carries, and jumpers at jitter 0 reach the gap course every run (4)
+     × #1069.df70aa3c with run 6 m/s, jump 2.5 m and g = 9.81 m/s² at 60 Hz a jump stays airborne 87 steps and carries 8.70 m, so the jumper's graph holds a jump link across a 7.0 m gap and none across a 10.0 m gap, and a planted graph that counts only the rise (4.3 m) holds none across the 7.0 m gap 437ms
+     × #1069.df70aa3c jumpers at jitter 0 reach a three-region course over the 7.0 m gap, a one-way ledge and the ladder in 20 of 20 runs, writing move, jump and climb entries as the bot 37801ms
+     × #1069.df70aa3c a planted jumper whose graph counts only the rise fails playtest.goal_missed, naming the gap 13ms
+     × #1069.df70aa3c a planted piece whose jump action does nothing leaves every run stuck, naming the step its unit last moved and the step it was found stuck 199ms
+ ❯ ac3-replay.test.ts (3 tests | 3 failed) 7729ms
+   ❯ #1069.87c2a731 every jumper run replays from its track alone and costs the piece no fuel, and its jitter is drawn by the link, not the step (3)
+     × #1069.87c2a731 every jumper run replays without the bot to the same full-state hashes at every checkpoint, and the logic fuel at each step equals that of a policy bot sending the same entries 6345ms
+     × #1069.87c2a731 a planted jumper hosted in the piece's logic charges its search to the piece and fails, naming the first step whose fuel differs 14ms
+     × #1069.87c2a731 at jitter 15 the same of 20 runs cross the gap when the piece's first entry shifts 1 step later, and a planted jumper that draws its jitter by hash(the run's seed, the step) changes which cross and fails, naming the first run that differs 168ms
+ ❯ ac4-take-off.test.ts (2 tests | 2 failed) 6457ms
+   ❯ #1069.095e4306 a jump link holds only where the speed the body reaches on its take-off span carries it (2)
+     × #1069.095e4306 with air 0 and a take-off span 0.2 m long after a standing start the body leaves at about 4.0 m/s and carries about 5.8 m over 87 steps, so the jumper's graph holds no link across the 7.0 m gap, and a planted graph that assumes full run speed links it 452ms
+     × #1069.095e4306 a planted jumper whose graph assumes full run speed jumps the 7.0 m gap from the 0.2 m span, falls and fails playtest.goal_missed, naming the gap 5405ms
+ ❯ ac1-space.test.ts (1 test | 1 failed) 7280ms
+   ❯ #1069.ef9de6af the jumper plays only the side form (1)
+     × #1069.ef9de6af a playtest that names the jumper on a space interface is refused at check before any run, naming the space form or the jumper 6077ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-space.test.ts > #1069.ef9de6af the jumper plays only the side form > #1069.ef9de6af a playtest that names the jumper on a space interface is refused at check before any run, naming the space form or the jumper
+AssertionError: the jumper on a space interface: no replica call played a step: expected [ 3910861726718138, …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   3910861726718138,
++   4988315521521486,
++   4988315521521486,
++   3910861726718138,
++ ]
+
+ ❯ refusedBeforeAnyRun stage.ts:92:97
+     90|   expect(r.outcome, `${what} doesn't pass: ${shown(r)}`).not.toBe('pas…
+     91|   expect(r.testsRun, `${what} counts no run: ${shown(r)}`).toBe(0);
+     92|   expect(stepped(s, from).map((p) => p.call['seed']), `${what}: no rep…
+       |                                                                                                 ^
+     93|   expect(r.failures.length, `${what} says why: ${shown(r)}`).toBeGreat…
+     94|   return r.failures.map((f) => f.message).join(' | ');
+ ❯ ac1-space.test.ts:17:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac2-gap.test.ts > #1069.df70aa3c the jumper's graph links a gap its jump carries, and jumpers at jitter 0 reach the gap course every run > #1069.df70aa3c with run 6 m/s, jump 2.5 m and g = 9.81 m/s² at 60 Hz a jump stays airborne 87 steps and carries 8.70 m, so the jumper's graph holds a jump link across a 7.0 m gap and none across a 10.0 m gap, and a planted graph that counts only the rise (4.3 m) holds none across the 7.0 m gap
+AssertionError: deep-logic answers jump_graph for the course over the 7.0 m gap: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ graphOf helpers.ts:35:84
+     33|
+     34| function graphOf(reply: JsonObject, what: string): Graph {
+     35|   expect(reply['ok'], `deep-logic answers jump_graph for ${what}: ${sh…
+       |                                                                                    ^
+     36|   const spans = arr(reply['spans'], `${what}: spans`).map((s, i) => {
+     37|     const o = obj(s, `${what}: spans[${i}]`);
+ ❯ helpers.ts:50:32
+ ❯ graphsOf helpers.ts:50:18
+ ❯ ac2-gap.test.ts:28:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac2-gap.test.ts > #1069.df70aa3c the jumper's graph links a gap its jump carries, and jumpers at jitter 0 reach the gap course every run > #1069.df70aa3c jumpers at jitter 0 reach a three-region course over the 7.0 m gap, a one-way ledge and the ladder in 20 of 20 runs, writing move, jump and climb entries as the bot
+AssertionError: each of the 20 runs holds the jumper's entries with the writer bot: expected [] to deeply equal [ Array(20) ]
+
+- Expected
++ Received
+
+- [
+-   0,
+-   1,
+-   2,
+-   3,
+-   4,
+-   5,
+-   6,
+-   7,
+-   8,
+-   9,
+-   10,
+-   11,
+-   12,
+-   13,
+-   14,
+-   15,
+-   16,
+-   17,
+-   18,
+-   19,
+- ]
++ []
+
+ ❯ ac2-gap.test.ts:47:155
+     45|     const r = await playtest(s, courseInput(at, await lockedSide(GAP_C…
+     46|     const runs = runsOf(s, at, from, RUNS);
+     47|     expect(runs.filter((x) => botEntries(x.run.reply).length > 0).map(…
+       |                                                                                                                                                           ^
+     48|     expect([r.outcome, r.testsRun, r.failures.map((f) => f.message)], …
+     49|     expect(runs.length, 'the replica played 20 runs of the jumper').to…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac2-gap.test.ts > #1069.df70aa3c the jumper's graph links a gap its jump carries, and jumpers at jitter 0 reach the gap course every run > #1069.df70aa3c a planted jumper whose graph counts only the rise fails playtest.goal_missed, naming the gap
+AssertionError: the replica takes the plant jumper-counts-rise (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-counts-rise: {"ready":false,"error":"no planted replica jumper-counts-rise"} 
+ ❯ planted stage.ts:35:19
+     33|     return await plantedStages.get(plant)!;
+     34|   } catch (e) {
+     35|     return expect.fail(`the replica takes the plant ${plant} (DEEP_DRI…
+       |                   ^
+     36|   }
+     37| }
+ ❯ ac2-gap.test.ts:57:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac2-gap.test.ts > #1069.df70aa3c the jumper's graph links a gap its jump carries, and jumpers at jitter 0 reach the gap course every run > #1069.df70aa3c a planted piece whose jump action does nothing leaves every run stuck, naming the step its unit last moved and the step it was found stuck
+AssertionError: the jumper presses jump in each of the 20 runs: expected [] to deeply equal [ Array(20) ]
+
+- Expected
++ Received
+
+- [
+-   0,
+-   1,
+-   2,
+-   3,
+-   4,
+-   5,
+-   6,
+-   7,
+-   8,
+-   9,
+-   10,
+-   11,
+-   12,
+-   13,
+-   14,
+-   15,
+-   16,
+-   17,
+-   18,
+-   19,
+- ]
++ []
+
+ ❯ ac2-gap.test.ts:76:137
+     74|     const r = await playtest(s, courseInput(at, await lockedSide(GAP_C…
+     75|     const runs = runsOf(s, at, from, RUNS);
+     76|     expect(runs.filter((x) => botEntries(x.run.reply).some(isPress)).m…
+       |                                                                                                                                         ^
+     77|     for (const x of runs) {
+     78|       const xy = positions(x.run.reply);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac3-replay.test.ts > #1069.87c2a731 every jumper run replays from its track alone and costs the piece no fuel, and its jitter is drawn by the link, not the step > #1069.87c2a731 every jumper run replays without the bot to the same full-state hashes at every checkpoint, and the logic fuel at each step equals that of a policy bot sending the same entries
+AssertionError: each of the 20 runs holds the jumper's entries: failed, testsRun 20; failures: [goal gap] playtest.goal_missed: no run reached gap: expected [] to deeply equal [ Array(20) ]
+
+- Expected
++ Received
+
+- [
+-   0,
+-   1,
+-   2,
+-   3,
+-   4,
+-   5,
+-   6,
+-   7,
+-   8,
+-   9,
+-   10,
+-   11,
+-   12,
+-   13,
+-   14,
+-   15,
+-   16,
+-   17,
+-   18,
+-   19,
+- ]
++ []
+
+ ❯ ac3-replay.test.ts:48:152
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac3-replay.test.ts > #1069.87c2a731 every jumper run replays from its track alone and costs the piece no fuel, and its jitter is drawn by the link, not the step > #1069.87c2a731 a planted jumper hosted in the piece's logic charges its search to the piece and fails, naming the first step whose fuel differs
+AssertionError: the replica takes the plant jumper-in-piece (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-in-piece: {"ready":false,"error":"no planted replica jumper-in-piece"} 
+ ❯ planted stage.ts:35:19
+     33|     return await plantedStages.get(plant)!;
+     34|   } catch (e) {
+     35|     return expect.fail(`the replica takes the plant ${plant} (DEEP_DRI…
+       |                   ^
+     36|   }
+     37| }
+ ❯ ac3-replay.test.ts:64:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac3-replay.test.ts > #1069.87c2a731 every jumper run replays from its track alone and costs the piece no fuel, and its jitter is drawn by the link, not the step > #1069.87c2a731 at jitter 15 the same of 20 runs cross the gap when the piece's first entry shifts 1 step later, and a planted jumper that draws its jitter by hash(the run's seed, the step) changes which cross and fails, naming the first run that differs
+AssertionError: each run holds the jumper's entries: expected 20 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 20
+
+ ❯ ac3-replay.test.ts:84:109
+     82|     const [onTime, late] = [await crossings(s, 0), await crossings(s, …
+     83|     expect([onTime.runs.length, late.runs.length], `each piece plays $…
+     84|     expect(onTime.firsts.filter((k) => !Number.isFinite(k)).length, 'e…
+       |                                                                                                             ^
+     85|     expect(late.firsts, 'on the twin each run\'s first entry is 1 step…
+     86|     expect([onTime.crossed.includes(true), onTime.crossed.includes(fal…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac4-take-off.test.ts > #1069.095e4306 a jump link holds only where the speed the body reaches on its take-off span carries it > #1069.095e4306 with air 0 and a take-off span 0.2 m long after a standing start the body leaves at about 4.0 m/s and carries about 5.8 m over 87 steps, so the jumper's graph holds no link across the 7.0 m gap, and a planted graph that assumes full run speed links it
+AssertionError: deep-logic answers jump_graph for the course with a 0.2 m take-off span and air 0: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ graphOf helpers.ts:35:84
+     33|
+     34| function graphOf(reply: JsonObject, what: string): Graph {
+     35|   expect(reply['ok'], `deep-logic answers jump_graph for ${what}: ${sh…
+       |                                                                                    ^
+     36|   const spans = arr(reply['spans'], `${what}: spans`).map((s, i) => {
+     37|     const o = obj(s, `${what}: spans[${i}]`);
+ ❯ helpers.ts:50:32
+ ❯ graphsOf helpers.ts:50:18
+ ❯ ac4-take-off.test.ts:24:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac4-take-off.test.ts > #1069.095e4306 a jump link holds only where the speed the body reaches on its take-off span carries it > #1069.095e4306 a planted jumper whose graph assumes full run speed jumps the 7.0 m gap from the 0.2 m span, falls and fails playtest.goal_missed, naming the gap
+AssertionError: the replica takes the plant jumper-assumes-run-speed (DEEP_DRIVE_PLANT, the env-plants build): deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=jumper-assumes-run-speed: {"ready":false,"error":"no planted replica jumper-assumes-run-speed"} 
+ ❯ planted stage.ts:35:19
+     33|     return await plantedStages.get(plant)!;
+     34|   } catch (e) {
+     35|     return expect.fail(`the replica takes the plant ${plant} (DEEP_DRI…
+       |                   ^
+     36|   }
+     37| }
+ ❯ ac4-take-off.test.ts:36:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  10 failed (10)
+   Start at  03:05:52
+   Duration  491.35s (tests 100%)
+
+exit 1 2026-12-01T11:14Z
