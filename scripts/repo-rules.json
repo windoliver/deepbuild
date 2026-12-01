@@ -2940,6 +2940,18 @@
         }
       }
     },
+    "tests/acceptance/293/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #293's blind suite: its own assembler for the fixtures, a copy of #544's, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #293's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
     "tests/acceptance/545/wat/Cargo.toml": {
       "dependencies": {
         "wat": {
