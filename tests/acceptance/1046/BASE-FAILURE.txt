@@ -1,0 +1,97 @@
+What was run at the base, 91f756592 (macOS arm64, 18 cores, shared with other sessions' builds), on 2026-11-30.
+The runs' own words, trimmed; <checkout> is the checkout's folder. No test is judged here.
+
+== not-live.test.ts, once, as it is left
+
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run \
+  --root tests/acceptance/1046 not-live.test.ts --testTimeout=600000 --hookTimeout=180000 --no-file-parallelism
+
+The checkout: the base, with tests/acceptance/533/wat/Cargo.lock as the caller regenerated it with cargo (it lists
+the six unused patches it lacked; see the history below). Built before the run, under one build grant, into the
+checkout's target/, which was empty: deep-show full (12 m 42 s), deep-drive with env-plants (5 m 07 s), deep-logic
+(7 s) and #533's assembler (28 s); npm run build --workspaces had exited 0. The run waited 10 m 38 s for its test
+grant, started at 17:08:16 and ran 58.98 s.
+
+ ❯ not-live.test.ts (4 tests | 4 failed) 58587ms
+   ❯ #1046.07e414c3 a tour-only fallback, a video or a still as the subject fails with playtest.not_live before any run, and the maze's document and its web player bundle pass (4)
+     × #1046.07e414c3 the maze's web export opened with WebGPU off, whose receipt reads tour_only, fails with playtest.not_live before any run, naming tour_only 50114ms
+     × #1046.07e414c3 an MP4 of a logic-bot run fails with playtest.not_live before any run, naming the video 219ms
+     × #1046.07e414c3 a still of the logic-bot run's last frame fails with playtest.not_live before any run, naming the still 214ms
+     × #1046.07e414c3 the maze's document passes, and its web player bundle passes with each run played from the document the bundle holds 540ms
+
+ FAIL  … the maze's web export opened with WebGPU off, whose receipt reads tour_only, fails with playtest.not_live before any run, naming tour_only
+AssertionError: the playtest of the page the maze's web export opened with WebGPU off fails with playtest.not_live before any run, naming tour_only; it answered passed, testsRun 3; failures: (none):
+  the check's outcome is passed, not failed
+  the check counts 3 runs, not 0
+  no failure's message starts with playtest.not_live
+  6 plays ran steps before the subject failed, the first: a play at seed 7058503038805662 ran 7200 steps: expected [ …(4) ] to deeply equal []
+ ❯ none ../184/helpers.ts:68:73
+ ❯ not-live.test.ts:39:5
+
+ FAIL  … an MP4 of a logic-bot run fails with playtest.not_live before any run, naming the video
+AssertionError: the playtest of the MP4 of a logic-bot run fails with playtest.not_live before any run, naming the video; it answered passed, testsRun 3; failures: (none):
+  the check's outcome is passed, not failed
+  the check counts 3 runs, not 0
+  no failure's message starts with playtest.not_live
+  6 plays ran steps before the subject failed, the first: a play at seed 6867866276499973 ran 7200 steps: expected [ …(4) ] to deeply equal []
+ ❯ none ../184/helpers.ts:68:73
+ ❯ not-live.test.ts:47:5
+
+ FAIL  … a still of the logic-bot run's last frame fails with playtest.not_live before any run, naming the still
+AssertionError: the playtest of the still of the run's last frame fails with playtest.not_live before any run, naming the still; it answered passed, testsRun 3; failures: (none):
+  the check's outcome is passed, not failed
+  the check counts 3 runs, not 0
+  no failure's message starts with playtest.not_live
+  6 plays ran steps before the subject failed, the first: a play at seed 7058503038805662 ran 7200 steps: expected [ …(4) ] to deeply equal []
+ ❯ none ../184/helpers.ts:68:73
+ ❯ not-live.test.ts:55:5
+
+ FAIL  … the maze's document passes, and its web player bundle passes with each run played from the document the bundle holds
+AssertionError: the playtest of the maze's web player bundle passes, each run and its replay played from the bundle; it answered passed, testsRun 3; failures: (none):
+  run 0 (seed 7058503038805662)'s play wasn't handed the subject: it was handed null
+  run 0 (seed 7058503038805662)'s replay wasn't handed the subject: it was handed null
+  run 0 (seed 7058503038805662)'s replay wasn't handed the subject: it was handed null
+  run 0 (seed 7058503038805662)'s replay wasn't handed the subject: it was handed null
+  run 1 (seed 6867866276499973)'s play wasn't handed the subject: it was handed null
+  run 1 (seed 6867866276499973)'s replay wasn't handed the subject: it was handed null
+  run 1 (seed 6867866276499973)'s replay wasn't handed the subject: it was handed null
+  run 1 (seed 6867866276499973)'s replay wasn't handed the subject: it was handed null
+  run 2 (seed 7776574090082201)'s play wasn't handed the subject: it was handed null
+  run 2 (seed 7776574090082201)'s replay wasn't handed the subject: it was handed null
+  run 2 (seed 7776574090082201)'s replay wasn't handed the subject: it was handed null
+  run 2 (seed 7776574090082201)'s replay wasn't handed the subject: it was handed null: expected [ …(12) ] to deeply equal []
+ ❯ none ../184/helpers.ts:68:73
+ ❯ not-live.test.ts:67:5
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  17:08:16
+   Duration  58.98s (tests 100%)
+
+The three runs record one track, the route bot's ten presses, so each run's line names all three replays of it.
+
+== History: the first run, the same day, before the caller regenerated tests/acceptance/533/wat/Cargo.lock
+
+The same command, the same eight files but for this one; 3.67 s. Each of the four tests failed with the same words:
+
+Error: BLOCKED: this suite's assembler (tests/acceptance/533/wat) didn't build: cargo build --locked --manifest-path <checkout>/tests/acceptance/533/wat/Cargo.toml failed:
+error: cannot update the lock file <checkout>/tests/acceptance/533/wat/Cargo.lock because --locked was passed to prevent this
+ ❯ assembler ../533/helpers.ts:150:14
+ ❯ assemble ../533/helpers.ts:163:27
+ ❯ layoutsOf ../184/programs.ts:111:17
+ ❯ mazeProgram ../184/programs.ts:137:13
+ ❯ mazeDocument maze.ts:21:19
+
+The lock file listed 10 unused patches where .cargo/config.toml holds 16 since 081821cbd. The caller then regenerated
+it with cargo (cargo metadata --offline on that manifest, no hand edit), and lands it as its own commit ahead of this
+suite. With it the assembler builds with --locked, as the run above shows.
+
+Before that, a first start of the file with the workspace not yet built collected no test, in 1.24 s:
+
+Error: ENOENT: no such file or directory, open '<checkout>/packages/evidence/dist/patterns.json'
+ ❯ loadRules ../../../packages/evidence/src/patterns.ts:16:28
+
+== Not run
+
+Nothing of the suite. A run with the extension's two fixture files standing in for #184's programs, started while
+the assembler couldn't build, got no test grant and was stopped by PID; it is no part of the suite.

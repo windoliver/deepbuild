@@ -17,6 +17,7 @@ import { declared, goalTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outO
 import { firstDiffering, goalSteps, outcomeOf, rulesRead, startOf, type Broken, type Judged, type Rules } from './judge.ts';
 import { actingSteps, modelReplies, type Ask } from './model.ts';
 import { onReferenceMac, soakFailure, windowsOf } from './soak.ts';
+import { unplayable } from './subject.ts';
 import type { Bot, Outcome, Play, PlayAnswer, PlaytestInput, Span } from './types.ts';
 
 const FLICKS = 705_600_000;
@@ -52,7 +53,11 @@ export function said(e: unknown): string {
 /** A run as the result lists it (#1048): counted false for a model bot's, whose runs count only through replay. */
 export interface RunShown { test: string; seed: number; track: string; outcome: Outcome; replay: string; frames: string[]; counted: boolean }
 
-export async function runPlaytest(input: PlaytestInput, play: Play, ask?: Ask, ruleSteps?: (play: PlayAnswer, goals: Judged[]) => number[]): Promise<CheckResult & { runs: RunShown[] }> {
+export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask, ruleSteps?: (play: PlayAnswer, goals: Judged[]) => number[]): Promise<CheckResult & { runs: RunShown[] }> {
+  const { subject } = input;
+  const unplayed = subject && unplayable(subject);
+  if (unplayed) return { ...ended([failure('subject', unplayed, unplayed.startsWith('playtest.not_live'))]), runs: [] };
+  const play: Play = subject ? (piece, run) => replica(piece, { ...run, subject }) : replica;
   const runs = input.runs ?? 20;
   const span = input.span ?? 120;
   const iface = input.play;

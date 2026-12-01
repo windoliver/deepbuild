@@ -27,11 +27,13 @@ export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
 export type Span = number | { steps: number };
+export interface Subject { export: Record<string, unknown>; page?: string }
 
 /** Check input: playtest, as the spec's `play` holds it. */
 export interface PlaytestInput {
   piece: string;
   build?: string;
+  subject?: Subject;
   bots: Bot[];
   runs?: number;
   seed: number;
@@ -73,7 +75,7 @@ export interface PlayAnswer {
 }
 /** `deep.canvas.play`'s run. */
 export interface PlayRun {
-  seed: number; piece_seed?: 'own' | 'run'; span?: Span; bot?: Lowered; track?: Record<string, unknown>[]; values: string[]; frames: number[]; play?: PlayIface;
+  seed: number; piece_seed?: 'own' | 'run'; span?: Span; bot?: Lowered; track?: Record<string, unknown>[]; values: string[]; frames: number[]; play?: PlayIface; subject?: Subject;
   /** #1047: the save the play starts from, the input's: its first checkpoint is then the save's step, and what it records for each step starts there. */
   from?: { save: string };
   /** #556: array paths recorded only at step 0 and at the steps they change, so a grid isn't copied at every step. */
