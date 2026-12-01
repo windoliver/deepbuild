@@ -39,6 +39,7 @@ import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refu
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { writeSynced } from './vfs.js';
 import { restoreShippedEntries, writeHookTables } from './guards.js';
+import { ASKED, CLOSE_AFTER_PASS, mayBreakForm, ONE_PR } from './rule-drafts.js';
 import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
@@ -98,7 +99,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // Every agent's memory: the ranked list, and your keep or remove of a lesson (#111).
   ['memory.list', ['cli']], ['memory.act', ['cli']],
   // The rules page (#344): written from your rule files, a scope's reach before you save it, who a rule reached, a session's set.
-  ['rules.sync', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
+  ['rules.sync', ['app', 'cli']], ['rules.draft', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
   // The blind acceptance job (#1328).
   ['acceptance.start', ['cli']], ['acceptance.status', ['app', 'cli']], ['acceptance.dispute', ['cli']], ['acceptance.ended', ['cli']],
   // Landing in turn (#1331): from your own terminal only.
@@ -187,7 +188,8 @@ function scopeOf(given: unknown): Scope | undefined | Refused {
 interface Sub { conn: Conn; id: unknown; queued: number; bytes: number; held: string[]; next: number; since: number; watch?: NodeJS.Timeout | undefined }
 /** What the hub reads of a guard@1 entry in rules.json. */
 /** The defaults the core decides from the thread's prompts (#84), each with what it does. */
-const NAMED_RULES: Record<string, 'push' | 'pr' | 'merge'> = { 'push-needs-ask': 'push', 'pr-needs-ask': 'pr', 'merge-needs-ask': 'merge', 'merge-names-head': 'merge' };
+const NAMED_RULES: Record<string, 'push' | 'pr' | 'merge' | 'commit' | 'send' | 'delete'> = { 'push-needs-ask': 'push', 'pr-needs-ask': 'pr', 'merge-needs-ask': 'merge', 'merge-names-head': 'merge', 'send-needs-ask': 'send', 'delete-needs-ask': 'delete', ...ASKED };
+const namedEffect = (n: string): NonNullable<Gated['named']>[number]['effect'] | undefined => NAMED_RULES[n] ?? (n === ONE_PR ? 'pr' : n === CLOSE_AFTER_PASS ? 'close' : undefined);
 /** What a merge names (#84): deep-hook's read of a shell call, or the MCP tool's own `sha` and pull request number. */
 function mergeNamed(meta: HookMeta, data: Obj): NonNullable<Gated['merge']> {
   const read = Object.values(meta.notes ?? {}).find((n) => n.startsWith('merge'));
@@ -755,8 +757,8 @@ class Hub {
     }
     // The planted wrong program for #1523 holds every call to the programs the new forms run, as a push.
     if (this.plant === 'holds-every-program' && /^\s*(?:jj|gt|sl|glab|git[\s-]town|gh\s+api)\b/.test(String(data.command ?? ''))) matched = [...matched, 'push-needs-ask'];
-    const shell = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (matched.includes(rule) ? [{ rule, effect }] : []));
-    const tool = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (effect === data.effect ? [{ rule, effect }] : []));
+    const shell = matched.flatMap((rule) => { const effect = namedEffect(rule); return effect ? [{ rule, effect }] : []; });
+    const tool = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (effect === data.effect && ['push', 'pr', 'merge'].includes(effect) && !(rule in ASKED) ? [{ rule, effect }] : []));
     return [...shell, ...tool.filter((t) => !shell.some((s) => s.rule === t.rule))].filter((n) => blocks(n.rule));
   }
   /** Whether a hook is a permission prompt the hub holds for its ask: its own adapter's can be answered, in a session its facts cover, gates on. */
@@ -881,7 +883,7 @@ class Hub {
     // installs), and a stop whose turn did work is held for the one line the chat shows of it (#83), which the core
     // reads from the record at once. The planted wrong program holds every stop, as gates on unapproved checks would.
     // A test's planted sorter (#321) may answer any stop "proceed".
-    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !this.worked.has(meta.session) && !this.sawWork.has(meta.session) && !process.env.DEEP_HUB_TEST_SORTER) return null;
+    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !this.worked.has(meta.session) && !this.sawWork.has(meta.session) && !process.env.DEEP_HUB_TEST_SORTER && !mayBreakForm(meta.fields?.last_assistant_message ?? '')) return null;
     return now + Math.min(STOP_HOLD, relation.timeoutS * 1000 - HOLD_MARGIN_MS);
   }
   /** The sessions whose next stop the stop rule would read as a claim, as the core tells it beside `asking`: it is held for its line (#83). */
@@ -978,7 +980,7 @@ class Hub {
     // With the hub up, a dependency or a cloud resource the plan doesn't name is a decision: answered by your
     // standing rule or asked at the gate (#23), after every other guard.
     // A destructive command is staged or asked about at the gate (#347, #1294, #1507), never blocked outright.
-    const decided = (n: string) => !watching && (n in NAMED_RULES || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
+    const decided = (n: string) => !watching && (namedEffect(n) !== undefined || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;
