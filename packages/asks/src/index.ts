@@ -59,12 +59,7 @@ import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
 import { answeredBy, APPROVAL_SOURCE, firstRoute, nextRoute, secondRouteDue } from './routes.js';
 import { readThreads } from './chat-threads.js';
-
-/** Waits for every write to settle, then throws the first refusal: a write still under way never outlives the asks' lock. */
-async function allThrough(writes: readonly unknown[]): Promise<void> {
-  const refused = (await Promise.allSettled(writes)).find((w): w is PromiseRejectedResult => w.status === 'rejected');
-  if (refused) throw refused.reason;
-}
+import { allThrough, without } from './util.js';
 
 /** Once a thread holds this many open asks, its further asks fold into one exception, unless settings say otherwise. */
 const FOLD_AT = 5;
@@ -119,6 +114,7 @@ class AsksCore implements Asks {
   /** Each block's signature by the key its task is raised under, and the open task of each signature. */
   private readonly signatures = new Map<string, string>();
   private readonly blockTasks = new Map<string, Ask>();
+  private readonly offline = new Map<string, string>(); private reached = -Infinity;
   /** Each agent by its sign-in signature (#1349), so a sign-in task the hub raised before any stop is a block task too. */
   private readonly signInAgents = new Map<string, string>();
   /** Each agent's newest sign-in probe reading. */
@@ -237,7 +233,7 @@ class AsksCore implements Asks {
       const input = isObj(filled) && isObj(filled.subject) && SUBJECT_KINDS.has(String(filled.kind)) ? { ...filled, key: subjectKey(filled, this.threadOf(connection.session)) } : filled;
       // Every ask is held to @6 (#1581): what each kind's newest earlier version holds it to, and the declaration of
       // what may answer it, which has no default, so one raised without it is refused, naming its raiser.
-      const v = 6;
+      const v = isObj(filled) && ('fix' in filled || 'bundle' in filled) ? 7 : 6;
       const event = { v, id, kind: 'ask.created', writer: connection.writer, actor: connection.actor, scope: connection.scope, ts: now, data: input as JsonValue };
       const checked = validate(`ask.created@${v}`, event);
       if (!checked.ok) {
@@ -620,7 +616,7 @@ class AsksCore implements Asks {
   }
 
   batchDue(): Promise<boolean> { return this.exclusive(async () => this.showing.batchDue(this.options.now())); }
-  routeDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); const now = this.options.now(); return this.open().some((a) => secondRouteDue(a, now)); }); }
+  routeDue(): Promise<boolean> { return this.exclusive(async () => { await this.sync(); const now = this.options.now(); return this.offline.size > 0 || this.open().some((a) => secondRouteDue(a, now)); }); }
 
   card(handle: string): Promise<Card> {
     return this.exclusive(async () => {
@@ -740,10 +736,11 @@ class AsksCore implements Asks {
     });
   }
 
-  stillFails(check: string, reasons: string[]): Promise<void> {
+  stillFails(check: string, reasons: string[], cleared?: string): Promise<void> {
     return this.exclusive(async () => {
       await this.sync();
-      for (const a of this.open()) if (a.data.kind === 'unblock' && a.data.proves === check) a.missing = { check, reasons: [...reasons], link: null };
+      for (const a of this.open()) if (a.data.kind === 'unblock' && a.data.proves === check) { if (cleared) a.pending.moot ??= { because: 'item_cleared', item: cleared }; else a.missing = { check, reasons: [...reasons], link: null }; }
+      if (cleared) await this.settle();
     });
   }
 
@@ -1656,7 +1653,7 @@ class AsksCore implements Asks {
         if (ask.pending.superseded) {
           await this.options.record.append(as, { ...base, kind: 'ask.superseded', data: { by: ask.pending.superseded } });
         } else if (ask.pending.moot) {
-          await this.options.record.append(as, { ...base, v: MOOT_V2.has(String(ask.pending.moot.because)) ? 2 : 1, kind: 'ask.moot', data: ask.pending.moot });
+          await this.options.record.append(as, { ...base, v: ask.pending.moot.because === 'item_cleared' ? 3 : MOOT_V2.has(String(ask.pending.moot.because)) ? 2 : 1, kind: 'ask.moot', data: ask.pending.moot });
         } else if (ask.pending.dropped) {
           // The agent read your message and ended its turn without raising this again: it no longer stands (#84).
           await this.options.record.append(as, { ...base, kind: 'ask.cancelled', data: { answer: ask.data.default as string, plan_hash: null, decision: 'none' } });
@@ -1842,10 +1839,12 @@ class AsksCore implements Asks {
    */
   private async stopsSettled(now: number): Promise<boolean> {
     let acted = false;
+    for (const [session, id] of [...this.offline]) { const stop = this.newest(session); if (stop?.id === id && !this.typedAfter(stop) && this.reached < stop.ts) continue; this.offline.delete(session); if (stop?.id === id && !this.typedAfter(stop)) { await this.continueFrom(stop, 'transient', null, now); acted = true; } }
     for (const session of [...this.fresh]) {
       this.fresh.delete(session);
       const stop = this.newest(session);
       if (!stop || this.wasContinued(stop) || this.typedAfter(stop)) continue;
+      if (stop.cause === 'timed_out' && stop.owner === 'you') { if (this.options.plant === 'offline-spends-attempts') { await this.continueFrom(stop, 'transient', null, now); acted = true; } else this.offline.set(session, stop.id); continue; }
       if (stop.owner === 'you' || stop.cause === 'plan_window_spent') {
         if (this.covered.has(stop.id)) continue;
         if (await this.raiseBlock(stop, now)) { acted = true; if (this.options.plant === 'continues-before-reset' && stop.cause === 'plan_window_spent') await this.continueFrom(stop, 'transient', null, now); }
@@ -1930,8 +1929,9 @@ class AsksCore implements Asks {
   /** Each open network task's check: a failed try is what's missing; the first that succeeds closes the task. */
   private readNetwork(): void {
     const tasks = [...this.blockTasks.values()].filter((t) => [...t.block!.stops.values()].some((id) => this.stopIds.get(id)?.cause === 'timed_out'));
-    const tried = tasks.length ? this.options.network?.read() : null;
+    const tried = tasks.length || this.offline.size ? this.options.network?.read() : null;
     if (!tried) return;
+    if (tried.reached) this.reached = Math.max(this.reached, tried.at);
     for (const task of tasks) {
       // A try from before the task says nothing of the block that raised it.
       if (tried.at < task.created) continue;
@@ -2018,12 +2018,6 @@ const STATES = new Set<string>(['active', 'frozen', 'revoked']);
 const VERDICT_STATE: Readonly<Record<Judgment['verdict'], RuleState>> = { widen: 'active', undecided: 'frozen', FAIL: 'revoked' };
 /** Who judges a standing rule: resolver-decisions, or the core on its timer. */
 const JUDGES = new Set(['ext:resolver-decisions', 'core']);
-
-const without = <T>(table: Map<string, T[]>, key: string, item: T): void => {
-  const rest = (table.get(key) ?? []).filter((x) => x !== item);
-  if (rest.length) table.set(key, rest);
-  else table.delete(key);
-};
 
 export async function openAsks(options: AsksOptions): Promise<Asks> {
   const core = new AsksCore(options);

@@ -771,6 +771,42 @@
     "text": "你的话没有送达：投递超时",
     "source": "8cc9b2fc1077fe30b69ddb1e30a91ddd190a620f159535ec14b7443e8513af03"
   },
+  "hub_down.disk": {
+    "text": "磁盘快满了：DeepBuild 保存记录的位置只剩 {0}。",
+    "source": "bad5245fb7e917d2c5ec1a36780030ea0400569fcf6b0222a3808e4745d13362"
+  },
+  "hub_down.login_item": {
+    "text": "DeepBuild 的登录项在系统设置中已关闭，因此中心无法启动。",
+    "source": "5190023c091dacf3f0ddf54ad884e9b1e06ed49a5ede21161d38d1fb13d8d7e3"
+  },
+  "hub_down.login_items": {
+    "text": "打开登录项",
+    "source": "d1cbe3d0b25285ea056aeec78ec857ea4e47eb163647e60f1c900001cc6d3fd4"
+  },
+  "hub_down.network": {
+    "text": "这台 Mac 没有网络。",
+    "source": "144ff1e9a9037e712c3ac72693eadd88d4484c298449b9846b76df33c2a7049c"
+  },
+  "hub_down.not_back": {
+    "text": "重新启动后 10 秒内中心仍未恢复：{0}",
+    "source": "dcec5e3fe7cb0216a3f5e51a8b7638ccca68f063b8cce25006187c2933d510f8"
+  },
+  "hub_down.not_back_none": {
+    "text": "重新启动后 10 秒内中心仍未恢复，应用能检查的项目都无法说明原因。",
+    "source": "4a101c08fea406c1dce8c2c1ef6a8c9fd7ab99b824bb577ee4918f1dd9fd2de9"
+  },
+  "hub_down.not_loaded": {
+    "text": "中心的登录服务未加载。",
+    "source": "649d4435ea159d269200a29bb6803e831e5899d9bedf6e3e028258f5b7b6e0eb"
+  },
+  "hub_down.program": {
+    "text": "中心的登录服务所运行的程序已不存在：{0}",
+    "source": "2dabb1d09ff73fca8392cbda8942b12a85d463335714f067464c6b95be33fca4"
+  },
+  "hub_down.restart": {
+    "text": "重新启动中心",
+    "source": "2afe87316594f5592b2118dd22e5e537e8f2fbdec2b9cfe10dc5ebe025f805ef"
+  },
   "installed.agents": {
     "text": "智能体",
     "source": "279b44d2ab4b40c0fc132f8f3051293544cca91de9c8aa14f2cd29adb132b0ee"
@@ -1115,10 +1151,6 @@
     "text": "中枢没有响应",
     "source": "a1d82a6828abb769e306dd353c8888a9538ece1a7bb1b95e9eaaf87e0ba2a18b"
   },
-  "notify.notifications_off": {
-    "text": "通知已关闭",
-    "source": "44a3728738655ebd53d72c8b38dad2014fc7f64cf5af3f5a5224025704838ffe"
-  },
   "notify.state_count": {
     "text": {
       "other": "{1} {0} 个"
@@ -1237,6 +1269,10 @@
     "text": "{0} · {1}",
     "source": "cd55a9d95751fb9bb9e4a0988dd7ae3b08c7b49d0a28ba51cd94d9bafe6a27d0"
   },
+  "question.bundle": {
+    "text": "DeepBuild 对此没有自带的修复。已脱敏的调试包可以发送：{0}，位于 {1}。DeepBuild 不会把它发送到任何地方。",
+    "source": "1441ecad5238773d8ccfdd35ed4a42a2529da3418465cd93292747c0fffa8fe6"
+  },
   "question.default_at": {
     "text": "默认：{0} · {1} 生效",
     "source": "14b1857fae9dade75836409ad71f6c40a319e1b9dc01028d0c0431a37087f8c6"
@@ -1248,6 +1284,14 @@
   "question.field": {
     "text": "{0}：{1}",
     "source": "fb62fe2ae6b2ae6cd472717ded838cce62600f4789e31aa5873e7e69407848bc"
+  },
+  "question.fix": {
+    "text": "修复",
+    "source": "21f1595b614ffc31c2693545a5ccb27559edf20c53cdd21099bc83b743313fd8"
+  },
+  "question.fix_failed": {
+    "text": "修复没有成功：{0} 仍然失败。",
+    "source": "79574cf82d4b7965824979b8f00d8480332fa2b8f61293057b8ccc4d899b11d5"
   },
   "question.holds_escapes": {
     "text": "这里含有看不见的字符，每个都显示为它的转义序列",
@@ -1262,6 +1306,10 @@
       "other": "还有 {0} 个选项"
     },
     "source": "b167c9801fc31995beeea015b8a927e18fd01d1e256d21c9ce813e638324ac94"
+  },
+  "question.no_fix": {
+    "text": "DeepBuild 对此没有自带的修复。",
+    "source": "dadc86988d9f8dd1c4343281e36a69a82d0ffc06bdc50e117d36a4f56b734b6d"
   },
   "question.open_the_fold": {
     "text": "请先展开全部选项",

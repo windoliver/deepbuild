@@ -2117,7 +2117,6 @@ impl Render for Shipped {
                                     .into_any_element(),
                                 );
                                 if matches!(empty, crate::empties::Empty::Unreachable { .. }) {
-                                    // #2026's planted section says nothing needs you while the hub is down.
                                     let planted = "Nothing needs you"; // copy-exception: planted wrong program
                                     let (nothing, empty) = if planted_nothing {
                                         (planted, crate::empties::Empty::Nothing)
@@ -2128,6 +2127,7 @@ impl Render for Shipped {
                                         empty_line("list-empty", nothing, empty, now, chrome)
                                             .into_any_element(),
                                     );
+                                    drawn.extend(crate::hub_down::section(chrome));
                                 }
                                 // An older hub gets the one screen naming it and its fix (#41), in place of rows.
                                 drawn.extend(crate::record::older().map(|screen| {

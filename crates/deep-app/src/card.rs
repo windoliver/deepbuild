@@ -458,6 +458,7 @@ impl Card {
             Target::Send => "card-send".to_owned(),
             Target::Undo => "card-undo".to_owned(),
             Target::SignIn => "card-sign-in".to_owned(),
+            Target::Fix => "card-fix".to_owned(),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
             Target::Lines(file) => format!("card-lines:{file}"),
@@ -481,6 +482,7 @@ impl Card {
                         Row::Send => Some(Target::Send),
                         Row::Undo => Some(Target::Undo),
                         Row::SignIn => Some(Target::SignIn),
+                        Row::Fix => Some(Target::Fix),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
                         Row::Lines { file, .. } => Some(Target::Lines(*file)),
@@ -643,6 +645,8 @@ impl Card {
         match did {
             Did::NeedsConfirmation(reason) => self.confirm(reason, cx),
             Did::SignIn(ask) => self.sign_in(ask, cx),
+            Did::Fix(_, recipe) if recipe == "notifications" => crate::opened::url(cx, crate::opened::NOTIFICATIONS),
+            Did::Fix(ask, _) => self.fix(ask, cx),
             // The maker's own price page, in your browser (#1349): it answers nothing.
             Did::Page(page) => cx.open_url(&page),
             _ => {}
@@ -686,6 +690,22 @@ impl Card {
                 })
                 .await;
             if let Err(error) = started {
+                let _ = card.update(cx, |card, cx| {
+                    card.failed = Some(why(&error).into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn fix(&mut self, ask: String, cx: &mut Context<Self>) {
+        self.failed = None;
+        cx.spawn(async move |card, cx| {
+            let ran = cx
+                .background_spawn(async move { crate::answer::fix(&serde_json::json!({ "ask": ask })) })
+                .await;
+            if let Err(error) = ran {
                 let _ = card.update(cx, |card, cx| {
                     card.failed = Some(why(&error).into());
                     cx.notify();
@@ -777,6 +797,7 @@ impl Card {
             Row::Send => (Some(Control::Main), Some(Target::Send)),
             Row::Undo => (Some(Control::Plain), Some(Target::Undo)),
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
+            Row::Fix => (Some(Control::Main), Some(Target::Fix)),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
             Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),

@@ -22,6 +22,10 @@ pub fn undo(params: &Value) -> Result<Value, HubError> {
     signed("ask.undo", params)
 }
 
+pub fn fix(params: &Value) -> Result<Value, HubError> {
+    signed("doctor.fix", params)
+}
+
 /// Signs `params` for `method` on this hub as the device you paired, and sends them.
 fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
     // A replica's copy of the hub takes the call as the card wrote it: it has no device to pair (#1462).

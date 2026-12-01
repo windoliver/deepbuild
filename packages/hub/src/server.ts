@@ -2,6 +2,7 @@
 // port. The event loop only reads lines, acknowledges, routes and writes replies: parser workers parse and scrub
 // each line, and the core, in a worker of its own, owns the record. Every connection takes one role from the
 // credential it presents in its first line, and every event takes its writer from that role.
+import { RECORD_FLOOR, recordRoom } from './disk.js';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -119,7 +120,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A session's name from the Session menu's Rename, and why a session reads as it does, for `deep status <session> --why` (#2018).
   ['session.rename', ['app']], ['row.why', ['app', 'cli', 'person']],
   // A sign-in task's one button (#1349): the agent's own sign-in command, started from the app alone.
-  ['signin.open', ['app']],
+  ['signin.open', ['app']], ['doctor.fix', ['app']],
   // A send-back planted for a session's next stop, served only to a hub a test started with DEEP_HUB_TEST_SEND_BACK=1 (#25).
   ['test.send_back', ['cli']],
   // The hub's clock stepped forward, served only to a hub a test started with DEEP_HUB_TEST_CLOCK_STEPS=1 (#965).
@@ -664,7 +665,7 @@ class Hub {
     // The writer is the connection's, whatever the payload says. Posted in the same step as the reply, before any
     // other line is read, so a deep_* call that follows this hook finds its stamp.
     const writer = this.plant === 'writer-from-payload' && meta.payloadWriter ? meta.payloadWriter : 'hook';
-    this.core.post({ op: 'hook', drafts: parsed.drafts, meta, writer });
+    if (this.plant !== 'starts-on-full-disk' || recordRoom(this.root.dir) >= RECORD_FLOOR) this.core.post({ op: 'hook', drafts: parsed.drafts, meta, writer });
     if (this.rulesRewritten && meta.session) {
       this.core.post({ op: 'line', session: meta.session, agent: meta.agent, text: this.rulesRewritten });
       this.rulesRewritten = undefined;

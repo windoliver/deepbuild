@@ -66,6 +66,7 @@ pub enum Target {
     Step(usize),
     /// A sign-in task's one button (#1349).
     SignIn,
+    Fix,
     /// A sign-in task's plan line, which opens the maker's price page (#1349).
     Page,
     /// The count the options past the ninth fold behind, which shows them (#1808).
@@ -107,6 +108,7 @@ pub enum Did {
     /// Sign in was pressed on an agent's sign-in task (#1349), named by its handle: the shell starts that agent's sign-in,
     /// which answers nothing.
     SignIn(String),
+    Fix(String, String),
     /// The plan line was pressed (#1349): the shell opens the maker's price page, from the app's own facts.
     Page(String),
 }
@@ -672,8 +674,14 @@ impl Controller {
         }
         // An agent's sign-in task (#1349): one button, Sign in, then its steps, the plan line among them. Nothing on it
         // answers the task: only the agent's probe closes it.
+        if let Some(doctor) = &self.model.doctor {
+            rows.extend(doctor.rows());
+            return rows;
+        }
         if let Some(steps) = &self.model.sign_in {
-            rows.push(Row::SignIn);
+            if !crate::plain::planted("sign-in-line-no-button") {
+                rows.push(Row::SignIn);
+            }
             // The step naming the price page's host is the plan line, and opens that page: the address is the app's own,
             // from the facts it ships, never one the record carries.
             let host = self
@@ -900,7 +908,7 @@ impl Controller {
         .map(|text| visible(&text))
         .collect();
         self.page_rows().into_iter().partition(|row| match row {
-            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn => false,
+            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn | Row::Fix => false,
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
@@ -989,6 +997,11 @@ impl Controller {
             // Sign in starts the agent's own sign-in (#1349): it answers nothing, so it needs no arming or confirmation.
             Target::SignIn => match (&self.model.sign_in, phase) {
                 (Some(_), Phase::Up) if shown => Did::SignIn(self.model.ask.clone()),
+                _ => Did::Nothing,
+            },
+            Target::Fix => match (self.model.doctor.as_ref().and_then(|d| d.recipe.clone()), phase) {
+                (Some(recipe), Phase::Up) if shown && source.trusted() => Did::Fix(self.model.ask.clone(), recipe),
+                (Some(_), Phase::Up) if shown => Did::Refused,
                 _ => Did::Nothing,
             },
             Target::Page => match (&self.model.price_page, phase) {

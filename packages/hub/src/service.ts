@@ -234,7 +234,7 @@ const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const quoted = (s: string) => `"${s.replace(/(["\\])/g, '\\$1')}"`;
 
 /** The login service's definition: where it goes, and what it holds. It runs `deep hub run`. */
-function definition(program: string[], logs: string): { file: string; text: string } {
+export function definition(program: string[], logs: string): { file: string; text: string } {
   // HOME too: launchd and systemd start a job with the user's own, so a hub set up in another home would read and
   // write ~/.deepbuild there instead.
   const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: homedir() };

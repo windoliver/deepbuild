@@ -97,7 +97,8 @@ impl NotificationSetting {
     fn off(self) -> bool {
         self != NotificationSetting::Allowed
             && !(self == NotificationSetting::NotAsked
-                && crate::plain::planted("notifications-asked-at-first-post"))
+                && (crate::plain::planted("notifications-asked-at-first-post")
+                    || crate::plain::planted("not-asked-reads-allowed")))
     }
 }
 
@@ -131,18 +132,6 @@ impl Reach {
             NotificationSetting::Denied => Some(copy::text("notify.denied")),
             NotificationSetting::AlertsNone => Some(copy::text("notify.alerts_none")),
         }
-    }
-
-    /// The menu bar's room for the same: `None` when there's nothing to say.
-    pub fn short(&self) -> Option<&'static str> {
-        if self.hub_down {
-            return Some(copy::text(HUB_DOWN));
-        }
-        matches!(
-            self.setting,
-            NotificationSetting::Denied | NotificationSetting::AlertsNone
-        )
-        .then(|| copy::text("notify.notifications_off"))
     }
 
     /// Whether `ask`'s row says it wasn't notified.

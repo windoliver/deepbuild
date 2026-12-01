@@ -79,6 +79,7 @@ import { Writes } from './receipts.js';
 import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
 import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
+import { DoctorTasks } from './doctor-tasks.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -299,6 +300,7 @@ export class HubControl {
       case 'start.approve': return this.options.services.sessionStarts.approve(params, context);
       case 'start.session':
         { const held = this.drain.read(); if (held) throw refuse('unavailable', '/method', `${drainWords(drainFor(held, context.role))} Start it again then.`, method, true); }
+        { const low = this.options.settings.plant === 'starts-on-full-disk' ? undefined : this.doctor().diskLow(); if (low) throw refuse('unavailable', '/method', low, method, true); }
         return this.options.services.sessionStarts.startSession(params, context);
       // A promotion (#1334): the run pauses and its running turns are counted until none is left; the fixture claim
       // judged by this build's own verdict engine; and, on the build that came back, the rollback's one notice.
@@ -389,6 +391,12 @@ export class HubControl {
         await this.options.services.asks.notifications(setting !== 'allowed');
         return { reported: true };
       }
+      case 'doctor.fix': {
+        const handle = params.ask;
+        if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw refuse('handle_syntax', '/params/ask', 'Name the task by its handle, ask:<id>.', handle);
+        await this.authority.trusted(method, params, context, `run DeepBuild's fix for ${handle}`, handle, 'fix');
+        return this.doctor().fix(handle);
+      }
       // The sign-in task's one button (#1349): the agent's own sign-in command, started on the trusted path; it closes nothing.
       case 'signin.open': {
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app starts an agent\'s sign-in.', method);
@@ -441,10 +449,23 @@ export class HubControl {
   async notifierGone(): Promise<void> { return this.readings.notifierGone(); }
 
   async health(role: string): Promise<Obj> {
-    const health = await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined);
+    const health = { ...(await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined)), doctor: this.doctor().items };
     const held = this.drain.read();
     return held ? { ...health, drain: drainHealth(drainFor(held, role)) } : health;
   }
+
+  private doctorTasks: DoctorTasks | undefined;
+  private doctor(): DoctorTasks {
+    const s = this.options.services;
+    return this.doctorTasks ??= new DoctorTasks({
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(),
+      raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
+      cleared: (proves, item) => s.asks.stillFails(proves, [], item),
+      stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
+      fixed: (data) => this.options.events.appendCore('doctor.fixed', data, { v: 1, subject: String(data.ask) }),
+    });
+  }
+  doctorTick(): Promise<void> { return this.doctor().tick(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
 
