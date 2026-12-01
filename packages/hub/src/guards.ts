@@ -149,8 +149,8 @@ function hookTables(): { tools: Obj; agents?: Obj } {
     const command = isObj(detail.command) ? detail.command : {};
     const paths = isObj(detail.paths) ? detail.paths : {};
     for (const [tool, kind] of Object.entries(kinds)) if (typeof command[String(kind)] === 'string') tools[tool] = { command: command[String(kind)] };
-    for (const [tool, at] of Object.entries(paths)) tools[tool] = { path: at, reads: kinds[tool] === 'read' || kinds[tool] === 'search', agent: facts.agent };
-    if (isObj(facts.patch) && Array.isArray(facts.patch.tools)) for (const tool of facts.patch.tools) tools[String(tool)] = { patch: facts.patch.command };
+    for (const [tool, at] of Object.entries(paths)) if (typeof at === 'string') tools[tool] = { path: at, reads: kinds[tool] === 'read' || kinds[tool] === 'search', agent: facts.agent };
+    if (isObj(facts.patch) && Array.isArray(facts.patch.tools) && typeof facts.patch.command === 'string') for (const tool of facts.patch.tools) tools[String(tool)] = { patch: facts.patch.command };
   }
   return agents ? { tools, agents } : { tools };
 }
