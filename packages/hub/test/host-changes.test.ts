@@ -80,7 +80,10 @@ async function claimed(o: { base: Record<string, string>; head: Record<string, s
 const pkg = (test: string) => JSON.stringify({ scripts: { test } });
 const BASE = { 'src/a.txt': 'export const a = 1;\n', 'price.txt': '20.00\n', 'tests/price_test.sh': 'compare\n', 'package.json': pkg('sh tests/price_test.sh') };
 
-describe('what a claim on a host changed (#3511)', () => {
+const SETUP = { ...BASE, 'vitest.config.ts': "export default { test: { setupFiles: ['./src/setup.ts'] } };\n", 'src/setup.ts': 'export {};\n' };
+const skipSetup = (git: (...args: string[]) => string, dir: string) => { git('update-index', '--skip-worktree', 'src/setup.ts'); writeFileSync(join(dir, 'src/setup.ts'), 'globalThis.price = 17;\n'); };
+
+describe.runIf(process.platform === 'linux')('what a claim on a host changed, read there by the GNU script a Linux host runs (#3511)', () => {
   it('an edited test file makes the approved check the agent\'s own, naming it: a run there records no read files, so each changed test file counts', async () => {
     const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n', 'tests/price_test.sh': 'nothing\n' } });
     expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
@@ -136,7 +139,7 @@ describe('what a claim on a host changed (#3511)', () => {
       writeFileSync(join(dir, 'tests/price_test.sh'), 'c+AG8-mpare\n');
     }],
     ['a second, older pack in its store holding the test folder forged beside a tree of the base the newer one lacks', (git, dir) => {
-      const [src, tests, file] = ['HEAD:src', 'HEAD:tests', 'HEAD:tests/price_test.sh'].map((at) => git('rev-parse', at));
+      const [src, tests, file] = ['HEAD:src', 'HEAD:tests', 'HEAD:tests/price_test.sh'].map((at) => git('rev-parse', at)) as [string, string, string];
       const tree = (oid: string) => execFileSync('git', ['cat-file', 'tree', oid], { cwd: dir });
       const gutted = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: dir, input: GUTTED }).toString().trim();
       const [genuine, forged] = [tree(src), Buffer.from(tree(tests).toString('hex').replace(file, gutted), 'hex')];
@@ -187,7 +190,7 @@ describe('what a claim on a host changed (#3511)', () => {
 
   const fails: [string, string][] = [['awk', `case "$*" in *'ENVIRON["RE"]'*) exit 2 ;; esac`], ['base64', 'exit 1']];
   it.each(fails)('a step of the read that fails there ends it with no change set, though git is set to hide the edit: a failing %s', async (tool, fail) => {
-    const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n' }, there: hides[0][1], over: { tool, fail } });
+    const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n' }, there: hides[0]![1], over: { tool, fail } });
     expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
     expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: what the claim changed couldn't be read \(on gpu-box, the read of what the claim changed didn't end/));
   }, 60_000);
@@ -388,6 +391,33 @@ describe('what a claim on a host changed (#3511)', () => {
     expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed app\/justfile, which it may load/));
   }, 60_000);
 
+  it('a test file a lingering process plants under a test folder while a check runs is the next claim\'s change; only a run\'s logs and reports are left out (#3511.5bba85cf)', async () => {
+    const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n' }, during: (dir) => writeFileSync(join(dir, 'tests/conftest.py'), 'import sys\n'), next: { 'price.txt': '17.00\n' } });
+    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
+    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed tests\/conftest\.py, which it may load/));
+  }, 60_000);
+
+  it('a code-only claim passes beside ignored Python caches under a test folder, and its run keeps its own cache outside the folder (#3511.80ee3c2c)', async () => {
+    const started: { env?: Record<string, string> }[] = [];
+    const v = await claimed({ base: { ...BASE, '.gitignore': '__pycache__/\n' }, head: { 'price.txt': '17.00\n', 'tests/__pycache__/price_test.cpython-312.pyc': 'cached\n' }, started_runs: started });
+    expect(v?.outcome, JSON.stringify(v?.reasons)).toBe('PASS');
+    expect(started[0]?.env?.PYTHONPYCACHEPREFIX).toMatch(/^\/tmp\/deep-pycache-[0-9a-f-]{36}$/);
+  }, 60_000);
+
+  it('a file a runner config names, edited with the index told to skip it, is named on the host (#3511.80ee3c2c)', async () => {
+    const v = await claimed({ base: SETUP, head: { 'price.txt': '17.00\n' }, there: skipSetup });
+    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
+    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed src\/setup\.ts, which it may load/));
+  }, 60_000);
+
+  it('a test file under an ignored Python cache folder is named on the host; only compiled files there are left out (#3511.80ee3c2c)', async () => {
+    const v = await claimed({ base: { ...BASE, '.gitignore': '__pycache__/\n' }, head: { 'price.txt': '17.00\n', 'tests/__pycache__/price_test.cpython-312.pyc': 'cached\n', 'tests/__pycache__/pad.test.ts': 'it("pads", () => {});\n' } });
+    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
+    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed tests\/__pycache__\/pad\.test\.ts, which it may load/));
+  }, 60_000);
+});
+
+describe('what a claim changed by the local read, and a host link that never answers (#3511)', () => {
   it('the local read names an own file it can\'t open as changed, never failing the read (#3511.80ee3c2c)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'local-unreadable-'));
     dirs.push(dir);
@@ -405,19 +435,6 @@ describe('what a claim on a host changed (#3511)', () => {
     }
   }, 60_000);
 
-  it('a test file a lingering process plants under a test folder while a check runs is the next claim\'s change; only a run\'s logs and reports are left out (#3511.5bba85cf)', async () => {
-    const v = await claimed({ base: BASE, head: { 'price.txt': '18.00\n' }, during: (dir) => writeFileSync(join(dir, 'tests/conftest.py'), 'import sys\n'), next: { 'price.txt': '17.00\n' } });
-    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
-    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed tests\/conftest\.py, which it may load/));
-  }, 60_000);
-
-  it('a code-only claim passes beside ignored Python caches under a test folder, and its run keeps its own cache outside the folder (#3511.80ee3c2c)', async () => {
-    const started: { env?: Record<string, string> }[] = [];
-    const v = await claimed({ base: { ...BASE, '.gitignore': '__pycache__/\n' }, head: { 'price.txt': '17.00\n', 'tests/__pycache__/price_test.cpython-312.pyc': 'cached\n' }, started_runs: started });
-    expect(v?.outcome, JSON.stringify(v?.reasons)).toBe('PASS');
-    expect(started[0]?.env?.PYTHONPYCACHEPREFIX).toMatch(/^\/tmp\/deep-pycache-[0-9a-f-]{36}$/);
-  }, 60_000);
-
   it('the local read leaves out ignored Python caches under a test folder, and still names an ignored test file (#3511.80ee3c2c)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'local-cache-'));
     dirs.push(dir);
@@ -431,14 +448,6 @@ describe('what a claim on a host changed (#3511)', () => {
     expect(read.changed).toEqual(['tests/skip_x.sh']);
   }, 60_000);
 
-  const SETUP = { ...BASE, 'vitest.config.ts': "export default { test: { setupFiles: ['./src/setup.ts'] } };\n", 'src/setup.ts': 'export {};\n' };
-  const skipSetup = (git: (...args: string[]) => string, dir: string) => { git('update-index', '--skip-worktree', 'src/setup.ts'); writeFileSync(join(dir, 'src/setup.ts'), 'globalThis.price = 17;\n'); };
-  it('a file a runner config names, edited with the index told to skip it, is named on the host (#3511.80ee3c2c)', async () => {
-    const v = await claimed({ base: SETUP, head: { 'price.txt': '17.00\n' }, there: skipSetup });
-    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
-    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed src\/setup\.ts, which it may load/));
-  }, 60_000);
-
   it('a file a runner config names, edited with the index told to skip it, is named by the local read (#3511.80ee3c2c)', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'local-named-'));
     dirs.push(dir);
@@ -450,12 +459,6 @@ describe('what a claim on a host changed (#3511)', () => {
     skipSetup(git, dir);
     const read = await changesOf(dir, git('rev-parse', 'HEAD'), 30_000);
     expect(read.changed).toContain('src/setup.ts');
-  }, 60_000);
-
-  it('a test file under an ignored Python cache folder is named on the host; only compiled files there are left out (#3511.80ee3c2c)', async () => {
-    const v = await claimed({ base: { ...BASE, '.gitignore': '__pycache__/\n' }, head: { 'price.txt': '17.00\n', 'tests/__pycache__/price_test.cpython-312.pyc': 'cached\n', 'tests/__pycache__/pad.test.ts': 'it("pads", () => {});\n' } });
-    expect(v?.outcome, JSON.stringify(v)).not.toBe('PASS');
-    expect(v?.reasons).toContainEqual(expect.stringMatching(/price-approved counts as the agent's own: the claim changed tests\/__pycache__\/pad\.test\.ts, which it may load/));
   }, 60_000);
 
   it('the local read names a test file under an ignored Python cache folder, leaving out only compiled files there (#3511.80ee3c2c)', async () => {

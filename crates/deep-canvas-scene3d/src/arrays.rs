@@ -118,7 +118,7 @@ pub fn check(doc: &Value, entries: &[SealedEntry]) -> Vec<Issue> {
                 ));
                 continue;
             };
-            for (step, row, value) in columns::excursions(&read, array) {
+            for (step, row, value) in crate::cycle::excursions(arrays, item, &r, &read, array) {
                 issues.push(columns::out_of_range(
                     id, &r.name, &r.path, row, value, step,
                 ));
@@ -130,6 +130,7 @@ pub fn check(doc: &Value, entries: &[SealedEntry]) -> Vec<Issue> {
         }
         if item["kind"].as_str() == Some("instance@1") {
             issues.extend(crate::slots::check(id, &item["params"], &counts));
+            issues.extend(crate::cycle::check(id, &item["params"]));
         }
     }
     issues.extend(crate::logic_mesh::check(doc, entries));
@@ -159,7 +160,8 @@ pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
                 continue;
             };
             let k = t.div_euclid(every(map, &r));
-            for (step, row, value) in columns::excursions(&read, array) {
+            let arrays = map.get("arrays").unwrap_or(&Value::Null);
+            for (step, row, value) in crate::cycle::excursions(arrays, item, &r, &read, array) {
                 if step == k {
                     out.push(columns::out_of_range(
                         id, &r.name, &r.path, row, value, step,

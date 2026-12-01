@@ -19,12 +19,14 @@ pub struct Mesh {
     pub indices: wgpu::Buffer,
     pub count: u32,
     pub chunk: Option<(Shape, u64)>,
+    pub cycle: Option<wgpu::Buffer>,
 }
 
 impl Mesh {
     /// The bytes its buffers hold on the device.
     pub fn bytes(&self) -> u64 {
-        self.vertices.size() + self.indices.size()
+        let cycle = self.cycle.as_ref().map_or(0, wgpu::Buffer::size);
+        self.vertices.size() + self.indices.size() + cycle
     }
 }
 
@@ -260,12 +262,15 @@ impl Mesh {
     /// A builder's mesh, in its item's space (#420), with its texture coordinates and tangents
     /// (#423).
     pub fn of(device: &Device, m: &deep_canvas_scene3d::geom::Mesh) -> Mesh {
-        Mesh::upload(
-            device,
-            &vertices(m),
-            &m.indices,
-            wgpu::BufferUsages::empty(),
-        )
+        Mesh {
+            cycle: (m.cycle.as_ref()).map(|frames| crate::cycle::frames(device, frames)),
+            ..Mesh::upload(
+                device,
+                &vertices(m),
+                &m.indices,
+                wgpu::BufferUsages::empty(),
+            )
+        }
     }
 
     /// A swaying builder's mesh (#2016), whose vertices the sway pass writes at every frame.
@@ -289,6 +294,7 @@ impl Mesh {
             }),
             count: i.len() as u32,
             chunk: None,
+            cycle: None,
         }
     }
 }

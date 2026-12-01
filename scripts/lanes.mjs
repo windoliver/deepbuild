@@ -867,12 +867,13 @@ export function readRun(results, status, cwd, timed) {
   const { failures = [], passed = [], skips = [], noGrant } = results ?? {};
   const baseline = knownFailures(cwd);
   const { covered, open } = readSkips(skips, baseline.skips, timed);
-  const known = failures.filter(({ id, state }) => state === 'FAIL' && Object.hasOwn(baseline.failures ?? {}, id));
-  const listedFailures = new Map(known.map(({ id }) => [id, baseline.failures[id]]));
+  const retired = new Map((baseline.skips ?? []).filter(({ redraft }) => redraft).map(({ id, reason }) => [id, reason]));
+  const known = failures.filter(({ id, state }) => state === 'FAIL' && (Object.hasOwn(baseline.failures ?? {}, id) || retired.has(id)));
+  const listedFailures = new Map(known.map(({ id }) => [id, Object.hasOwn(baseline.failures ?? {}, id) ? baseline.failures[id] : retired.get(id)]));
   const stated = failures.filter(({ state }) => state !== 'FAIL'), unsure = [...stated, ...open];
   const row = ({ id, state, message }) => state === 'FAIL' && listedFailures.has(id) ? { id, state: 'LISTED', note: listedFailures.get(id) } : { id, state, note: message };
   return {
-    tests: [...passed.map((id) => ({ id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
+    tests: [...passed.map((id) => (retired.has(id) ? { id, state: 'LISTED', note: retired.get(id) } : { id, state: 'PASS' })), ...failures.map(row), ...open.map((skip) => ({ ...row(skip), skipped: true })), ...covered.map(({ id, note }) => ({ id, state: 'LISTED', note, skipped: true }))],
     unsure, covered: [...covered, ...known.map(({ id, message }) => ({ id, note: message, reason: listedFailures.get(id) }))],
     explained: status !== null && status < 128 && (Boolean(noGrant) || (failures.length > 0 && stated.length + known.length === failures.length)),
     found: noGrant ? { state: 'INCONCLUSIVE', error: noGrant } : unsure.length ? { state: worst(unsure.map(({ state }) => state)), error: `${unsure.length} ${unsure.length === 1 ? 'test' : 'tests'} proved nothing` } : undefined,

@@ -69,6 +69,7 @@ pub struct Mesh {
     /// grid), or none.
     pub horizon: Option<std::sync::Arc<crate::horizon::Horizon>>,
     pub chunk: Option<Chunk>,
+    pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -500,7 +501,7 @@ impl Mesh {
 
     /// Its bounds with room for its sway (#2016): a swaying vertex moves up to `amount` m.
     pub fn reach(&self) -> [V3; 2] {
-        let [lo, hi] = self.bounds();
+        let [lo, hi] = (self.cycle.as_ref()).map_or_else(|| self.bounds(), |c| c.bounds);
         let a = self.sway.as_ref().map_or(0.0, |s| s.amount.abs());
         [lo.map(|x| x - a), hi.map(|x| x + a)]
     }

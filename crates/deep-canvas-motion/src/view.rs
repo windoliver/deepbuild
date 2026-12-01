@@ -13,13 +13,18 @@ use serde_json::{Map, Value};
 use crate::program::CoreInput;
 
 const CALL: &str = "hover_at";
+const BLOCK_CALL: &str = "text_at";
 
 /// The first `hover_at(<id>)` in `text`: where it starts, where it ends and its item.
 fn call(text: &str) -> Result<Option<(usize, usize, &str)>, String> {
+    call_of(text, CALL)
+}
+
+fn call_of<'a>(text: &'a str, name: &str) -> Result<Option<(usize, usize, &'a str)>, String> {
     let mut from = 0;
-    while let Some(i) = text[from..].find(CALL) {
+    while let Some(i) = text[from..].find(name) {
         let at = from + i;
-        from = at + CALL.len();
+        from = at + name.len();
         let before = text[..at].chars().next_back();
         let after = text[from..].trim_start();
         if before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
@@ -29,12 +34,12 @@ fn call(text: &str) -> Result<Option<(usize, usize, &str)>, String> {
         }
         let open = text.len() - after.len() + 1;
         let Some(close) = text[open..].find(')') else {
-            return Err(format!("{CALL}( is never closed"));
+            return Err(format!("{name}( is never closed"));
         };
         let id = text[open..open + close].trim();
         let named = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
         if id.is_empty() || !id.chars().all(named) {
-            return Err(format!("{CALL}: `{id}` is not an item's ID"));
+            return Err(format!("{name}: `{id}` is not an item's ID"));
         }
         return Ok(Some((at, open + close + 1, id)));
     }
@@ -80,10 +85,60 @@ pub(crate) fn rewrite(text: &str) -> Result<(String, Vec<Hover>), String> {
 /// and none where it calls `hover_at`, whose item is no var, so each compiles through the core's
 /// expressions.
 pub(crate) fn steps(text: &str) -> Vec<ExprStep> {
-    match call(text) {
-        Ok(None) => postfix(text).unwrap_or_default(),
+    match (call(text), call_of(text, BLOCK_CALL)) {
+        (Ok(None), Ok(None)) => postfix(text).unwrap_or_default(),
         _ => Vec::new(),
     }
+}
+
+pub(crate) struct Block {
+    pub name: String,
+    pub item: String,
+}
+
+pub(crate) fn rewrite_blocks(text: &str) -> Result<(String, Vec<Block>), String> {
+    let mut out = String::new();
+    let mut found: Vec<Block> = Vec::new();
+    let mut rest = text;
+    while let Some((at, end, id)) = call_of(rest, BLOCK_CALL)? {
+        let k = found.iter().position(|b| b.item == id).unwrap_or_else(|| {
+            found.push(Block {
+                name: format!("_block{}", found.len()),
+                item: id.to_string(),
+            });
+            found.len() - 1
+        });
+        out.push_str(&rest[..at]);
+        out.push_str(&found[k].name);
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    Ok((out, found))
+}
+
+pub(crate) fn names_text(doc: &Map<String, Value>, id: &str) -> bool {
+    let items = doc.get("items").and_then(Value::as_object);
+    let kind = |item: &Value, kind: &str| item.get("kind").and_then(Value::as_str) == Some(kind);
+    let own = items
+        .and_then(|i| i.get(id))
+        .is_some_and(|i| kind(i, "text@1"));
+    let mut insets = items
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| kind(i, "inset@1"))
+        .peekable();
+    let entry = format!("/params/content/{id}");
+    own || insets.peek().is_none()
+        || insets.any(|(_, i)| i.pointer(&entry).is_some_and(|e| kind(e, "text@1")))
+}
+
+pub(crate) fn block(defaults: &[(String, f64)], b: &Block) -> CoreInput {
+    read(
+        defaults,
+        &format!("{BLOCK_CALL}/{}", b.item),
+        0.0,
+        (0.0, 65_536.0),
+    )
 }
 
 /// Each item a driver's `hover_at` names in `doc`: what a live view writes the pointer's place on.
@@ -106,6 +161,13 @@ pub fn hovered(doc: &Value) -> Vec<String> {
 /// `items/<id>/edge_angle` and `items/<id>/hover_at/<axis>`.
 pub(crate) fn defaults(doc: &Map<String, Value>) -> Vec<(String, f64)> {
     let mut out = Vec::new();
+    let open = doc
+        .get("lens")
+        .and_then(|l| l.get("block"))
+        .and_then(Value::as_str);
+    if let Some((item, n)) = open.and_then(|id| id.split_once("#line:")) {
+        out.push((format!("{BLOCK_CALL}/{item}"), n.parse().unwrap_or(0.0)));
+    }
     for (id, item) in doc
         .get("items")
         .and_then(Value::as_object)

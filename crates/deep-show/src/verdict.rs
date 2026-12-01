@@ -262,7 +262,19 @@ impl<'a> Hub<'a> {
         } else {
             c
         };
-        let read = self.evaluated_reads(c);
+        let mut read = self.evaluated_reads(c);
+        let balanced = |r: &Requirement| r.check["kind"] == crate::physics::LAB_BALANCE;
+        if c.requirements.iter().any(balanced) {
+            let allowed = c.brief.as_ref().and_then(|b| b.pointer("/balance/within"));
+            let most = allowed.and_then(Value::as_f64).unwrap_or(0.01);
+            let judged: Vec<Vec<Value>> = (c.deliverables.iter())
+                .filter_map(|d| self.balances_judged(d, most))
+                .collect();
+            if !judged.is_empty() {
+                let raised = Value::Array(judged.concat());
+                read.insert(crate::physics::LAB_BALANCE.into(), raised);
+            }
+        }
         // #1938: the frames each pixel check reads, drawn before judging.
         let pixels = self.pixel_runs(c);
         let determinism = self.determinism_runs(c);
@@ -321,7 +333,11 @@ impl<'a> Hub<'a> {
                         reviews[&r.id].clone()
                     }
                     (_, Some(a), _) if !missing && !docs.is_empty() => {
-                        film_row(r, &a.issues, &a.blocked, &a.not_run)
+                        let mut row = film_row(r, &a.issues, &a.blocked, &a.not_run);
+                        if !a.lens.is_empty() {
+                            row["lens"] = json!(a.lens);
+                        }
+                        row
                     }
                     (_, _, Some((f, counters))) if !missing && !docs.is_empty() => {
                         let mut row = match f {
@@ -824,6 +840,19 @@ impl<'a> Hub<'a> {
         {
             let refusal = json!({"code": "display_only", "snapshot": sha});
             return done(row, "INVALID", vec![refusal]);
+        }
+        if kind == crate::physics::LAB_BALANCE {
+            let raised: Vec<Value> = read
+                .get(crate::physics::LAB_BALANCE)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if read.get(crate::physics::LAB_BALANCE).is_none() {
+                return done(row, "INCONCLUSIVE", Vec::new());
+            }
+            let failed = raised.iter().any(|i| i["severity"] == "error");
+            row.insert("issues".into(), Value::Array(raised));
+            return done(row, if failed { "FAIL" } else { "PASS" }, Vec::new());
         }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };

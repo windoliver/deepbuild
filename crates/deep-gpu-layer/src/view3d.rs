@@ -237,7 +237,7 @@ fn run_view(
     let mut moved: Option<u32> = None;
     let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
     if let Some(w) = &args.window {
-        deep_app::gpu_view::watch(&ui);
+        crate::window::watch(&ui);
         app.window(w.size)?;
         let win = app.window.as_ref().expect("opened above");
         let mut p = win.paint.borrow_mut();
@@ -547,7 +547,7 @@ fn run_view(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
-            pictures.paint(&mut scene)?;
+            args.look.lens = views::lensed(&mut pictures, &args, n, &composed, &mut scene)?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
@@ -804,7 +804,7 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(gpui_kit::RenderImage::new([image::Frame::new(frame)])),
+                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(frame)])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -820,7 +820,7 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(gpui_kit::RenderImage::new([image::Frame::new(
+                                image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
                                     image,
                                 )])),
                             })
@@ -1982,7 +1982,7 @@ fn run_view(
         Ok(())
     })();
     if args.window.is_some() {
-        deep_app::gpu_view::unwatch(&ui);
+        crate::window::unwatch(&ui);
         if let Some(win) = app.window.as_ref() {
             let mut p = win.paint.borrow_mut();
             p.ui = None;

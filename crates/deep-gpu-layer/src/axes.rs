@@ -29,6 +29,7 @@ pub(crate) fn plant_name(planted: Option<Planted>) -> Option<&'static str> {
         // #3036: scene3d keeps a plate's surface from the frame before.
         Planted::TracksKeepLastFrame => Some(deep_canvas_scene3d::tracks::KEEPS_LAST_FRAME),
         Planted::Named(n) if deep_canvas_scene3d::logic_mesh::PLANTED.contains(&n) => Some(n),
+        Planted::Named(name) if deep_canvas_scene3d::cycle::PLANTED.contains(&name) => Some(name),
         _ => None,
     }
 }

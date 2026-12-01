@@ -48,6 +48,8 @@ pub struct Memo {
     pub tracks: BTreeMap<String, Vec<f64>>,
     pub logic: BTreeMap<String, crate::logic_mesh::Held>,
     pub logic_bakes: BTreeMap<String, std::sync::Arc<crate::logic_mesh::Bake>>,
+    pub(crate) cycled: Option<(i64, i64, i64)>,
+    pub(crate) sequences: Vec<crate::cycle::Kept>,
 }
 
 impl Memo {
