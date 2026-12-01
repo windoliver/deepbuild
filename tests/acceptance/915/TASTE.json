@@ -1,0 +1,18 @@
+{
+  "issue": 915,
+  "criterion": "#915.1b6d99d8",
+  "verdict": "looks_right",
+  "who": "An AI coding agent, on the owner's standing delegation of taste criteria (AGENTS.md, Delivery)",
+  "maker": {
+    "agent": {
+      "model": "Claude Opus 5.5",
+      "session": null
+    }
+  },
+  "when": "2026-12-01T03:35:00-08:00",
+  "screenshots": {
+    "lamp.png": "3cb611410b4eb3d1d41769d979a6b9e4e9b967b5eb50bc983cadb5cbda941aaf",
+    "slider.apng": "a981792a93c345da546f030c72a4b7ea02d452919b928159f44af8ff66034fef"
+  },
+  "note": "Looked at lamp.png and at frames 1, 15, 30 and 60 of slider.apng. The lamp: a 60 W band enters the source from the left at its full 120 px, and leaves it as a thin 12 px band on top to light and a 108 px band below to thermal, each with a smooth S-shaped end meeting its sink's side; the 60 W, 6 W and 54 W labels read their values. The recording: every band narrows and widens with the slider, nothing reorders, and the labels count with it (30 W, 3 W and 27 W at frame 30). Plain, not wrong, in two places. Nodes and bands share the one accent fill, so a node reads only as the straight edge where its bands meet, not as a bar of its own: the base fills a path that also has a stroke in the stroke's ink, so the graph can't outline its nodes until that is fixed. And the suite places the sinks' labels about 230 px right of the sinks, at the heights of their bands."
+}
