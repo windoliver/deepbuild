@@ -35,6 +35,7 @@ pub mod deps;
 mod entries;
 mod inputs;
 pub mod module_fields;
+pub use module_fields::Ran;
 mod moved;
 mod parser;
 mod parts;
@@ -89,6 +90,7 @@ pub struct Planted {
     pub orphan_drops: bool,
     /// #1961: that load hands the broken-out ID to the new expansion, which writes it.
     pub orphan_hands_id: bool,
+    pub module: Option<&'static str>,
     /// #222: a canvas module's planted wrong expansion of its own kind, by name.
     pub expander: Option<&'static str>,
     /// #1857: the expansion's count refuses nothing until everything is expanded.
@@ -377,20 +379,14 @@ pub fn section_of(op: &str) -> Option<&'static str> {
 /// The pack check (Pack: checked once per version). Refuses with the issues at the manifest's
 /// paths; a module the build lacks is `module_missing` naming it.
 pub fn check_pack(manifest: &Value, sealed: &Sealed, planted: Planted) -> Result<Pack, Vec<Issue>> {
-    run_check(manifest, sealed, planted, None, &mut Ran::default())
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Ran {
-    pub kits: u64,
-    pub fields: u64,
+    run_check(manifest, sealed, planted, (None, None), &mut Ran::default())
 }
 
 fn run_check(
     manifest: &Value,
     sealed: &Sealed,
     planted: Planted,
-    left: Option<&Value>,
+    (left, pool): (Option<&Value>, Option<&dyn crate::schedule::Pool>),
     ran: &mut Ran,
 ) -> Result<Pack, Vec<Issue>> {
     let mut issues = Vec::new();
@@ -617,7 +613,7 @@ fn run_check(
     for key in fields.keys().filter(|k| !PACK_KEYS.contains(&k.as_str())) {
         if left.is_none() {
             ran.fields += 1;
-            issues.extend(module_fields::check(sealed, manifest, key));
+            issues.extend(module_fields::check(sealed, manifest, key, pool));
         }
     }
     if !issues.is_empty() {
@@ -1506,6 +1502,7 @@ pub struct Packs {
     /// The versions uninstalled while something names them: kept, and taking no new instance.
     retired: BTreeSet<String>,
     pub planted: Planted,
+    pub pool: Option<std::sync::Arc<dyn crate::schedule::Pool>>,
     /// The host's reader of assets and records, for a module's expansion (#1518).
     pub reads: Option<super::expands::Reader>,
 }
@@ -1557,8 +1554,9 @@ impl Packs {
         // The pack check, its place in the pack graph (#1957), then each kind's kit (#202), which
         // checks documents of the pack beside the versions it requires.
         let mut ran = self.ran;
+        let lent = (None, self.pool.as_deref());
         let checked =
-            run_check(manifest, sealed, self.planted, None, &mut ran).and_then(|mut pack| {
+            run_check(manifest, sealed, self.planted, lent, &mut ran).and_then(|mut pack| {
                 deps::cycle(self, &pack)?;
                 // Each move followed to a kind that exists, and no kind dropped silently (#1962).
                 moved::check(self, &pack)?;
@@ -1613,7 +1611,7 @@ impl Packs {
     pub fn admit_kept(&mut self, manifest: &Value, sealed: &Sealed, left: &Value) -> Option<&Pack> {
         let key = manifest_id(manifest).filter(|k| !self.by_id.contains_key(k))?;
         let mut ran = Ran::default();
-        let pack = run_check(manifest, sealed, self.planted, Some(left), &mut ran);
+        let pack = run_check(manifest, sealed, self.planted, (Some(left), None), &mut ran);
         self.ran.kits += ran.kits;
         let mut pack = pack.ok().filter(|_| ran == Ran::default())?;
         deps::cycle(self, &pack).ok()?;

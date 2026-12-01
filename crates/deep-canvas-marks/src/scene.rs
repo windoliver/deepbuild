@@ -1538,7 +1538,7 @@ pub struct Frame {
 
 /// The object at `v`, or an empty one when `v` is missing or isn't an object.
 pub fn object_or_empty(v: Option<&Value>) -> &Map<String, Value> {
-    static EMPTY: OnceLock<Map<String, Value>> = OnceLock::new();
+    static EMPTY: OnceLock<Map<String, Value>> = OnceLock::new(); // cache: entries 0, bytes 0
     v.and_then(Value::as_object)
         .unwrap_or_else(|| EMPTY.get_or_init(Map::new))
 }

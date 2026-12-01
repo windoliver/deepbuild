@@ -100,6 +100,8 @@ impl Hub<'_> {
         if job.software && !self.draws_on_software_adapter() {
             return Err(no_software_adapter());
         }
+        let module = self.scenario.module_planted.as_deref();
+        let (rides_gain, sidecar_24) = (module == Some(NORMALIZER), module == Some(SIDECAR_24));
         if job.codec == "pdf" {
             return self.export_pdf(job, &doc);
         }
@@ -459,7 +461,7 @@ impl Hub<'_> {
                 self.span_start(frames.start, frame, hz),
                 self.span_start(frames.end, frame, hz),
             );
-            let planted = crate::mixdown::export_planted(self.scenario.planted);
+            let planted = crate::mixdown::export_planted(self.scenario);
             let pass = |db: f64| {
                 let mut player = Player::new(mix.clone(), planted);
                 player.delivery = amp(db);
@@ -476,10 +478,7 @@ impl Hub<'_> {
             };
             let (master, _) = pass(0.0);
             // Planted: no static gain; the normalizer rides the master instead.
-            if let Some(g) = profile
-                .gain(master.integrated)
-                .filter(|_| !deep_canvas_media::planted(NORMALIZER))
-            {
+            if let Some(g) = profile.gain(master.integrated).filter(|_| !rides_gain) {
                 let (read, cut) = pass(g);
                 gain = if cut && !profile.holds(read.integrated) {
                     g + target_lufs - read.integrated
@@ -555,7 +554,7 @@ impl Hub<'_> {
                 pcm_hashes.extend(hashes);
                 cut |= c;
             }
-            if before.is_some() && deep_canvas_media::planted(NORMALIZER) {
+            if before.is_some() && rides_gain {
                 ride_gain(&mut pcm, hz);
             }
             let samples: Vec<f32> = pcm
@@ -742,7 +741,7 @@ impl Hub<'_> {
         let mut sidecars: Vec<(PathBuf, PathBuf)> = Vec::new();
         if let Some(l) = &laid {
             for kind in &job.captions.files {
-                let cues = sidecar_cues(&l.captions, frame);
+                let cues = sidecar_cues(&l.captions, frame, sidecar_24);
                 let text = if kind == "srt" {
                     captions::srt(&cues)
                 } else {

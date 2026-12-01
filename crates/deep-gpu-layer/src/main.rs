@@ -1073,6 +1073,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .find(|p| *p == name)?,
                 )
@@ -1119,6 +1120,7 @@ pub struct App {
     pub relation_reads: std::collections::BTreeSet<&'static str>,
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
+    pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
 }
 
 pub fn refused(code: &str, reason: impl Into<String>) -> Value {
@@ -1461,6 +1463,7 @@ fn main() {
         made: Default::default(),
         relation_reads: Default::default(),
         lane_adapter: None,
+        memo: Arc::default(),
     };
     serve(|out, call| app.call(out, call));
 }

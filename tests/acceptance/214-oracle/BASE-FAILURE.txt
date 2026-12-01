@@ -1,0 +1,17 @@
+#214 Oracle lane at the base, 58c845f6b ("Merge pull request #3122"), before any implementation, on 2026-11-30, an
+arm64 Mac (Mac17,10, 18 cores, a one-minute load of about 27), with the base's debug deep-show built beforehand in
+<checkout> and #544's assembler in <checkout>/target/acceptance-214-wat:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/214-oracle out-of-range.test.ts --testTimeout=600000 --no-file-parallelism
+
+Test Files 1 failed (1); Tests 1 failed (1); 4 s. `npx tsc --noEmit -p tests/acceptance/214-oracle` exits 0.
+
+out-of-range.test.ts (1 failed of 1)
+- The carried numbers agree with each other (upstream's element 5 holds 5, past 3, the greatest index 4 vertices
+  give; its three floats aren't finite), and the judge's self-checks passed: the four issues upstream's reports stand
+  for pass; a run without the index's issue, one naming another element, one with a clamped value and one naming
+  the chunk in range each fail.
+- Then the program was assembled and shown, and the test failed at out-of-range.test.ts:44 (`none`): "the mesh is
+  presented: the mesh of five chunks: the check doesn't know [["unknown_kind","items/probe/kind"]]". The base skips
+  the `mesh.logic@1` item; a probe's `eval` there raises no `mesh.out_of_range` at step 2 or 3.
