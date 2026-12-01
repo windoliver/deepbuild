@@ -1096,3 +1096,7 @@ byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 byHand.push('tests/acceptance/669-redraft-1716/', 'tests/acceptance/1156-redraft-1716/', 'tests/acceptance/1716-redraft-ea8fdc65/');
 redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
+// #1821: the first draft's bell test read the kit fixture's name as `bell` where the manifest names it
+// `parity/media/bell.scene`; its blind redraft runs in its place.
+redrafted['tests/acceptance/1821/bell.test.ts'] = 'tests/acceptance/1821-redraft-ac2/';
+byHand.push('tests/acceptance/1821/bell.test.ts');

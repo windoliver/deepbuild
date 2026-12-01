@@ -125,7 +125,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
         "R6",
     );
     // A bell on a box, so the kit checks a document with strips and an emitter (#427). It and the
-    // reverb board need scene3d's box, so a build without scene3d leaves them out (#1821).
+    // reverb board declare scene3d, so a build without scene3d leaves them out (#1821).
     r.fixture("bell", crate::fixtures::bell(), None)
         .sidecar(json!({"codes": []}));
     r.fixture("reverb", crate::fixtures::reverb_board(), None)
