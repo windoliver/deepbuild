@@ -274,7 +274,6 @@ export class Canvas {
     return ++this.arrivals;
   }
 
-  /** Plays one call in its turn; a session's whole document supersedes its older waiting revisions of that document. */
   call(world: CanvasWorld, call: CanvasCall, arrived = this.arrival()): Promise<{ reply: Obj; presented?: Obj }> {
     const lane = typeof call.session === 'string' ? call.session : isObj(call.peer) ? 'you' : '';
     const revises = SHOWS.has(String(call.call)) && typeof call.doc === 'string' && (call.document !== undefined || call.patch !== undefined) ? call.doc : undefined;
