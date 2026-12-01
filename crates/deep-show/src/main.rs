@@ -18,6 +18,7 @@ mod costs;
 mod counting;
 mod data_hash;
 mod defaults;
+mod delta;
 mod determinism;
 mod efficiency;
 mod entries;

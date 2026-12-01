@@ -716,11 +716,13 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod back;
 mod bands;
 mod call;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
+pub(crate) use back::whole_of;
 mod revise;
 pub use call::*;
 use pack_order::required_first;
@@ -746,6 +748,7 @@ pub struct Row {
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
+    pub(crate) back: Option<back::Back>,
 }
 
 /// A document's current revision among `revisions`.
@@ -2042,6 +2045,7 @@ impl<'a> Hub<'a> {
                 hash,
                 state: if error { "refused" } else { "current" },
                 doc: doc.clone(),
+                back: None,
             };
             self.push_row(&show.doc, row);
         }

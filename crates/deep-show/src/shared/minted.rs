@@ -162,10 +162,10 @@ impl Shared {
 
     /// Takes a row made without a patch here: a whole revision, or one the record holds. Each entry
     /// it changed is in its writer's layer.
-    fn take(&mut self, row: &Row, issues: Vec<Issue>) {
+    fn take(&mut self, row: &Row, doc: &Value, issues: Vec<Issue>) {
         let layer = row.writer.layer_id();
         let envelope_before = Some(self.envelope());
-        let prev = std::mem::replace(&mut self.doc, row.doc.clone());
+        let prev = std::mem::replace(&mut self.doc, doc.clone());
         let changed = changed_between(&prev, &self.doc);
         for (map, id) in ID_MAPS
             .iter()
@@ -341,11 +341,13 @@ impl Hub<'_> {
         let at = shared.current().rev;
         let new = |r: &Row| r.state != "refused" && r.rev > at;
         for (k, row) in rows.iter().enumerate().filter(|(_, r)| new(r)) {
+            let doc =
+                crate::hub::whole_of(rows, row).expect("a kept row's chain ends at a whole one");
             let issues = match k == newest {
-                true => check_packed(&row.doc, &self.startup.sealed, &self.packs).issues,
+                true => check_packed(&doc, &self.startup.sealed, &self.packs).issues,
                 false => Vec::new(),
             };
-            shared.take(row, issues);
+            shared.take(row, &doc, issues);
             shared.find_older();
         }
         self.minted.insert(id.to_string(), shared);

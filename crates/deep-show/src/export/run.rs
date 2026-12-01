@@ -951,10 +951,8 @@ impl Hub<'_> {
             hash,
             state: "current",
             doc: baked,
+            back: None,
         };
-        for r in rows.iter_mut().filter(|r| r.state == "current") {
-            r.state = "superseded";
-        }
-        rows.push(row);
+        self.push_row(id, row);
     }
 }
