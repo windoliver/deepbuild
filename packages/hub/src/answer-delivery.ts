@@ -73,6 +73,12 @@ schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
 
 }
 
+const paseoSteers = (provider: unknown): boolean => {
+  const providers = (registry().get('paseo').facts as Obj).providers;
+  const entry = isObj(providers) && typeof provider === 'string' ? providers[provider] : undefined;
+  return isObj(entry) && entry.steer === true;
+};
+
 /** AnswerDelivery: owns its domain state; services are resolved only when used. */
 export class AnswerDelivery {
   constructor(private readonly options: AnswerDeliveryOptions) {}
@@ -1058,6 +1064,10 @@ export class AnswerDelivery {
       const unbound = this.options.state().waiterUnbound(session, context.parent);
       if (unbound?.ended) return { exit: unbound.why };
       if (unbound) throw refuse('role', '/params/session', `This waiter's binding to session ${session} has ended: ${unbound.why}`, session);
+    }
+    if (paseoSteers(params.provider)) {
+      const answer = await this.waitAnswer({ ...params, provider: undefined }, context);
+      return typeof answer.text === 'string' ? { ...answer, steer: true } : answer;
     }
     const r = this.routesOf(session, typeof params.cwd === 'string' ? params.cwd : '');
     // paseo's plugin on deep-hook's behalf, for a session deep-hook gates inside paseo (#55).

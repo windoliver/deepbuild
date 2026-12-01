@@ -46,3 +46,17 @@ test('a Claude Code API error entry in the turn names the cause, as the StopFail
   assert.equal(stopOf('claude-code', payload, [{ type: 'user', promptId: 'p' }, entry('rate_limit')]).data.usage, null);
   assert.equal(stopOf('claude-code', payload, [{ type: 'user', promptId: 'o' }, entry('rate_limit'), { type: 'user', promptId: 'p' }]).data.cause, 'unknown');
 });
+
+test('a Claude Code error that reads unknown leaves the cause to the next record that names one', () => {
+  const file = facts('claude-code');
+  const entry = (error) => ({ type: 'assistant', isApiErrorMessage: true, error, message: { id: `m-${error}`, model: '<synthetic>', usage: { input_tokens: 0, output_tokens: 0 } } });
+  const failed = (error, transcript) => {
+    const payload = { session_id: 's', transcript_path: '/t.jsonl', cwd: '/w', prompt_id: 'p', hook_event_name: 'StopFailure', error };
+    const [replayed] = replaySession({ facts: file, version: '2.1.308', payloads: [payload], transcript }).payloads;
+    return replayed.events.find((event) => event.kind === 'agent.stop').data.cause;
+  };
+  assert.equal(failed('unknown', [{ type: 'user', promptId: 'p' }, entry('rate_limit')]), 'rate_limited');
+  assert.equal(failed('invalid_request', [{ type: 'user', promptId: 'p' }, entry('authentication_failed')]), 'sign_in_required');
+  assert.equal(failed('unknown', [{ type: 'user', promptId: 'p' }, entry('invalid_request'), entry('server_error')]), 'timed_out');
+  assert.equal(failed('invalid_request', [{ type: 'user', promptId: 'p' }]), 'unknown');
+});

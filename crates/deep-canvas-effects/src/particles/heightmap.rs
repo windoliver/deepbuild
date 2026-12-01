@@ -117,59 +117,7 @@ pub fn bake(triangles: &[[V3; 3]], cell: f64, path: &str, id: &str) -> Result<Ma
 /// the cell is a polygon whose highest point is a vertex, a triangle corner inside the cell, a
 /// cell corner inside the triangle, or an edge's crossing of the cell's border.
 fn highest_in(t: &[V3; 3], cx: [f64; 2], cz: [f64; 2]) -> Option<f64> {
-    let inside = |p: &V3| p[0] >= cx[0] && p[0] <= cx[1] && p[2] >= cz[0] && p[2] <= cz[1];
-    let mut best: Option<f64> = None;
-    let mut take = |y: f64| {
-        if best.is_none_or(|b| y > b) {
-            best = Some(y);
-        }
-    };
-    for p in t.iter().filter(|p| inside(p)) {
-        take(p[1]);
-    }
-    // Each edge's crossings of the cell's four border lines, where they lie on the border.
-    for k in 0..3 {
-        let (a, b) = (t[k], t[(k + 1) % 3]);
-        for (axis, value) in [(0, cx[0]), (0, cx[1]), (2, cz[0]), (2, cz[1])] {
-            let d = b[axis] - a[axis];
-            if d == 0.0 {
-                continue;
-            }
-            let s = (value - a[axis]) / d;
-            if (0.0..=1.0).contains(&s) {
-                let p = [
-                    a[0] + (b[0] - a[0]) * s,
-                    a[1] + (b[1] - a[1]) * s,
-                    a[2] + (b[2] - a[2]) * s,
-                ];
-                let eps = 1e-12 * (1.0 + value.abs());
-                if p[0] >= cx[0] - eps
-                    && p[0] <= cx[1] + eps
-                    && p[2] >= cz[0] - eps
-                    && p[2] <= cz[1] + eps
-                {
-                    take(p[1]);
-                }
-            }
-        }
-    }
-    // The cell's corners inside the triangle's projection, at the triangle's plane.
-    let (ax, az) = (t[1][0] - t[0][0], t[1][2] - t[0][2]);
-    let (bx, bz) = (t[2][0] - t[0][0], t[2][2] - t[0][2]);
-    let det = ax * bz - az * bx;
-    if det != 0.0 {
-        for x in cx {
-            for z in cz {
-                let (px, pz) = (x - t[0][0], z - t[0][2]);
-                let u = (px * bz - pz * bx) / det;
-                let v = (ax * pz - az * px) / det;
-                if u >= 0.0 && v >= 0.0 && u + v <= 1.0 {
-                    take(t[0][1] + u * (t[1][1] - t[0][1]) + v * (t[2][1] - t[0][1]));
-                }
-            }
-        }
-    }
-    best
+    super::landmaps::span_in(&t.map(|p| [p[0], p[2], p[1]]), cx, cz).map(|(_, highest)| highest)
 }
 
 impl Map {

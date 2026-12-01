@@ -1,0 +1,12 @@
+{
+  "crates/deep-panel-host/src/main.rs": [
+    {
+      "find": [
+        "    rquickjs_jit::deny_native_code();"
+      ],
+      "wrong": [
+        "    let _ = rquickjs_jit::deny_native_code as fn();"
+      ]
+    }
+  ]
+}

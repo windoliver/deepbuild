@@ -78,6 +78,7 @@ pub enum Planted {
     VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
     CountsGeneratedSentence,
     KeepsGeneratedKindLine,
+    LogicThreadsCores,
 }
 
 impl Planted {
@@ -95,6 +96,7 @@ impl Planted {
             "step_ceilings_publish_fuel_cap" => Planted::StepCeilingsCap,
             "guide_dice_rolls_from_step_seed" => Planted::DiceFromStepSeed,
             "field_listing_without_corner" => Planted::FieldWithoutCorner,
+            "logic_threads_publish_core_count" => Planted::LogicThreadsCores,
             "field_line_600_bytes" => Planted::FieldLine600Bytes,
             "field_object_by_name" => Planted::FieldObjectByName,
             "patches_guide_without_reorder" => Planted::PatchesWithoutReorder,

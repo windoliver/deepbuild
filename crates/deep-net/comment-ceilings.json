@@ -1,0 +1,21 @@
+{
+  "crates/deep-net/src/card.rs": 20,
+  "crates/deep-net/src/checks.rs": 46,
+  "crates/deep-net/src/copy.rs": 240,
+  "crates/deep-net/src/copy/draws.rs": 8,
+  "crates/deep-net/src/copy/feel.rs": 29,
+  "crates/deep-net/src/copy/profile.rs": 8,
+  "crates/deep-net/src/copy/rollback.rs": 52,
+  "crates/deep-net/src/copy/room.rs": 55,
+  "crates/deep-net/src/copy/seats.rs": 97,
+  "crates/deep-net/src/copy/tests.rs": 14,
+  "crates/deep-net/src/draw.rs": 36,
+  "crates/deep-net/src/feel.rs": 23,
+  "crates/deep-net/src/kind.rs": 60,
+  "crates/deep-net/src/lib.rs": 9,
+  "crates/deep-net/src/locate.rs": 27,
+  "crates/deep-net/src/message.rs": 27,
+  "crates/deep-net/src/play.rs": 133,
+  "crates/deep-net/src/prompt.rs": 21,
+  "crates/deep-net/src/window.rs": 59
+}
