@@ -1,0 +1,20 @@
+{
+  "packages/hub/src/path-leases.ts": [
+    {
+      "find": [
+        "    if (!ended && !turn && this.o.now() - (this.compared.get(me.id) ?? 0) < COMPARE_AGAIN_MS) return;"
+      ],
+      "wrong": [
+        "    if (!ended || meta.event !== 'PostToolUse') return;"
+      ]
+    },
+    {
+      "find": [
+        "      if (me && waiting.some((p) => p.background && !this.o.background(session, p.call))) this.compare(me, (p) => p.background && !this.o.background(session, p.call));"
+      ],
+      "wrong": [
+        "      if (!me) continue;"
+      ]
+    }
+  ]
+}
