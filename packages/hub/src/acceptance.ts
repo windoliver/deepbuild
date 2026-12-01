@@ -121,8 +121,8 @@ export class Acceptance {
   /** What the record holds: a job a stopped hub left is judged when it ends, and what waited for a slot still waits. */
   async open(): Promise<void> {
     await readSince(this.o.record, 0, ['acceptance.state'], (event) => {
-      const d = event.data as unknown as { issue: string; entry: Entry };
-      this.entries.set(d.issue, d.entry);
+      const d = event.data as unknown as { issue: string; entry: Partial<Entry> };
+      this.entries.set(d.issue, { design: [], inputs: [], jobs: [], runs: [], disputes: [], result: null, why: null, branch: null, commit: null, ...d.entry } as Entry);
     });
     for (const e of this.entries.values()) {
       if (e.jobs.length && !e.result) this.judging(e);
