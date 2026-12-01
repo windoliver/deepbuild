@@ -1,0 +1,95 @@
+Base 91f756592ce521baf526015ce5dd0047ba37b5bd, Node 24.22.0, macOS: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/3919 (exit 1)
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/3919/restart.test.ts (3 tests | 3 failed) 1413ms
+   × #3919.f30021ec the ask closes as decided_for_you on restart 492ms
+   × #3919.f30021ec the ask never reaches shown 428ms
+   × #3919.f30021ec the ask accepts no second answer 415ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3919/restart.test.ts > #3919.f30021ec the ask closes as decided_for_you on restart
+AssertionError: ask:01M8P574D1SV89PWRZKTNPG03Y, raised before the stop, after the restart and three ticks: expected { inbox: 'unanswered', …(2) } to deeply equal { inbox: 'decided_for_you', …(2) }
+
+- Expected
++ Received
+
+  {
+-   "inbox": "decided_for_you",
+-   "record": "decided_for_you",
+-   "status": "closed",
++   "inbox": "unanswered",
++   "record": "unanswered",
++   "status": "shown",
+  }
+
+ ❯ tests/acceptance/3919/restart.test.ts:108:6
+    106|   const recorded = (await record.table('asks')).rows.find((r) => r.id …
+    107|   expect({ inbox: row?.outcome, status: row?.status, record: recorded …
+    108|     .toEqual({ inbox: 'decided_for_you', status: 'closed', record: 'de…
+       |      ^
+    109| }, 120_000);
+    110|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/3919/restart.test.ts > #3919.f30021ec the ask never reaches shown
+AssertionError: ask:01M8P574D15AG8GMX9EG04ZYBY: where its inbox row read shown, where Needs you held it, and the record's ask.batched events naming it: expected { …(3) } to deeply equal { Object (shown, needsYou, ...) }
+
+- Expected
++ Received
+
+  {
+-   "batched": 0,
+-   "needsYou": [],
+-   "shown": [],
++   "batched": 1,
++   "needsYou": [
++     "the core opened",
++     "tick 1",
++     "tick 2",
++     "tick 3",
++   ],
++   "shown": [
++     "the core opened",
++     "tick 1",
++     "tick 2",
++     "tick 3",
++   ],
+  }
+
+ ❯ tests/acceptance/3919/restart.test.ts:115:6
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/3919/restart.test.ts > #3919.f30021ec the ask accepts no second answer
+AssertionError: your answer blue to ask:01M8P574D1JRYJGN1PP8RZWVSM after the restart, and the record's ask.answered events for it: expected { second: 'accepted', answered: 1 } to deeply equal { second: 'refused', answered: +0 }
+
+- Expected
++ Received
+
+  {
+-   "answered": 0,
+-   "second": "refused",
++   "answered": 1,
++   "second": "accepted",
+  }
+
+ ❯ tests/acceptance/3919/restart.test.ts:122:125
+    120|   const second = await asks.answer(card, ask, { option: 'blue' }).then…
+    121|   const answered = (await events(record, 'ask.answered')).filter((e) =…
+    122|   expect({ second, answered }, `your answer blue to ${ask} after the r…
+       |                                                                                                                             ^
+    123| }, 120_000);
+    124|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  12:56:12
+   Duration  2.07s (tests 75%, transform 17%, import 8%, setup 1%)
+
