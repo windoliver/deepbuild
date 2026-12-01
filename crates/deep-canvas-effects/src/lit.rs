@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::ops;
 use serde_json::{json, Value};
 
 use crate::shipped::{param, pass, texture, G};
@@ -87,18 +88,14 @@ fn common(light: &Light) -> Vec<f32> {
                 spread_deg,
                 intensity,
             }) => {
-                let n = direction
-                    .iter()
-                    .map(|d| d * d)
-                    .sum::<f32>()
-                    .sqrt()
+                let n = (ops::sqrt(f64::from(direction.iter().map(|d| d * d).sum::<f32>())) as f32)
                     .max(1e-6);
                 [
                     1.0,
                     direction[0] / n,
                     direction[1] / n,
                     direction[2] / n,
-                    spread_deg.to_radians().tan(),
+                    ops::tan(f64::from(spread_deg.to_radians())) as f32,
                     *intensity,
                 ]
             }
