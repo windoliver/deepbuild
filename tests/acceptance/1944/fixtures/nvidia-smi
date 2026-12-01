@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+import sys
+
+GPUS = [
+    {"index": "0", "uuid": "GPU-19440000-0000-4000-8000-000000000000", "name": "NVIDIA Stand-In 1944", "memory.total": "24576", "memory.used": "512", "memory.free": "24064", "driver_version": "570.86.15", "utilization.gpu": "0", "utilization.memory": "0", "temperature.gpu": "41", "pci.bus_id": "00000000:01:00.0", "serial": "19440000", "count": "2"},
+    {"index": "1", "uuid": "GPU-19440000-0000-4000-8000-000000000001", "name": "NVIDIA Stand-In 1944", "memory.total": "24576", "memory.used": "512", "memory.free": "24064", "driver_version": "570.86.15", "utilization.gpu": "0", "utilization.memory": "0", "temperature.gpu": "41", "pci.bus_id": "00000000:02:00.0", "serial": "19440001", "count": "2"},
+]
+ALIASES = {"gpu_name": "name", "gpu_uuid": "uuid", "gpu_bus_id": "pci.bus_id", "gpu_serial": "serial"}
+UNITS = {"memory.total": " MiB", "memory.used": " MiB", "memory.free": " MiB", "utilization.gpu": " %", "utilization.memory": " %"}
+
+args = sys.argv[1:]
+query = next((a.split("=", 1)[1] for a in args if a.startswith("--query-gpu=")), None)
+form = next((a.split("=", 1)[1] for a in args if a.startswith("--format=")), "csv")
+picked = next((a.split("=", 1)[1] for a in args if a.startswith("--id=")), None)
+if picked is None and "-i" in args and args.index("-i") + 1 < len(args):
+    picked = args[args.index("-i") + 1]
+gpus = [g for g in GPUS if picked is None or g["index"] in picked.split(",") or g["uuid"] in picked.split(",")]
+
+if query is not None:
+    fields = [f.strip() for f in query.split(",") if f.strip()]
+    options = [o.strip() for o in form.split(",")]
+    if "noheader" not in options:
+        print(", ".join(f + ("" if "nounits" in options else {" MiB": " [MiB]", " %": " [%]"}.get(UNITS.get(ALIASES.get(f, f), ""), "")) for f in fields))
+    for gpu in gpus:
+        cells = []
+        for field in fields:
+            key = ALIASES.get(field, field)
+            cells.append(gpu[key] + ("" if "nounits" in options else UNITS.get(key, "")) if key in gpu else "[N/A]")
+        print(", ".join(cells))
+elif "-L" in args or "--list-gpus" in args:
+    for gpu in gpus:
+        print("GPU %s: %s (UUID: %s)" % (gpu["index"], gpu["name"], gpu["uuid"]))
+else:
+    print("NVIDIA-SMI 570.86.15    Driver Version: 570.86.15    CUDA Version: 12.8")
+    for gpu in gpus:
+        print("| %s  %s  %sMiB / %sMiB |" % (gpu["index"], gpu["name"], gpu["memory.used"], gpu["memory.total"]))

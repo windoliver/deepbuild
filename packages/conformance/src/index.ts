@@ -20,6 +20,7 @@ export { CHECK_RUNTIME } from './slots/check-kind.js';
 export type { StateChange, StateDiff, StateItem, StatePlan, StateSource, StateSourceFill, StateUndo } from './slots/state-source.js';
 export type { ChannelCtx, ChannelFill, ChannelItem, Delivered as ChannelDelivered, Received as ChannelReceived } from './slots/channel.js';
 export type { EnvironmentFill, EnvSpec as EnvironmentSpec, Handle as EnvironmentHandle, Lease as EnvironmentLease } from './slots/environment.js';
+export { MODEL_FAILURES, type ModelAnswer, type ModelAnswered, type ModelFailure, type ModelFill, type ModelJob } from './slots/model.js';
 export { kitProblems, runKit } from './dispatch.js';
 export { proveFake, replay, worst } from './runner.js';
 export { seededCases, stalePaths } from './slot-runner.js';

@@ -1,6 +1,7 @@
 // Internal host primitives shared by the loading, source and job seams.
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { SlotFill, SlotKit } from '@deepbuild/conformance';
 import type { Connection } from '@deepbuild/record';
 import { after } from '@deepbuild/supervisor';
 
@@ -13,6 +14,15 @@ export function trustedPath(connection: Connection, what: string): void {
   if ((connection.writer !== 'app' && connection.writer !== 'cli') || connection.session !== undefined) {
     throw Error(`${what} only on your trusted path, the app or the CLI, not by ${connection.writer}${connection.session ? ` in session ${connection.session}` : ''}`);
   }
+}
+
+export async function heldToKit<F extends SlotFill>(slot: string, what: string, fill: (revision: number) => F): Promise<string[]> {
+  const { runKit, slotKits } = await import('@deepbuild/conformance');
+  const kit = slotKits().find((k) => k.slot === slot) as SlotKit<F> | undefined;
+  if (!kit) return [`the conformance package ships no ${slot} kit, so its ${what} is unkitted`];
+  const report = await runKit(kit, fill(kit.revision), { parts: ['fixed'] });
+  const failed = report.cases.find((c) => c.outcome !== 'PASS');
+  return report.verdict === 'PASS' ? [] : [`its ${what} reads ${report.verdict} on ${slot}'s kit${failed ? ` at ${failed.id}: ${failed.message}` : ''}`];
 }
 
 /** The host's existing atomic JSON files, kept under extensions/. */
@@ -53,6 +63,15 @@ export const installedIds = (home: string): string[] => Object.keys(new HostFile
 export class Overran extends Error {}
 export async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
   return stretchable(ms, what, work).done;
+}
+export function withinClock<T>(now: () => number, ms: number, what: string, work: Promise<T>): Promise<T> {
+  const end = now() + ms;
+  let settled = false;
+  const late = new Promise<never>((_, reject) => {
+    const look = (): void => { if (!settled) { if (now() >= end) reject(new Overran(`${what} took longer than ${ms} ms`)); else after(Math.min(100, end - now()), look); } };
+    look();
+  });
+  return Promise.race([work, late]).finally(() => { settled = true; });
 }
 /** A running model job can extend its enclosing action's deadline. */
 export function stretchable<T>(ms: number, what: string, work: Promise<T>): { done: Promise<T>; until: (ms: number) => void } {

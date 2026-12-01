@@ -26,6 +26,8 @@ mod graph_layouts;
 mod make;
 mod mesh;
 mod providers;
+mod shipped;
+pub use shipped::shipped;
 
 /// How long a check-time run may take before it is stopped as one that never ends.
 const DEADLINE: Duration = Duration::from_secs(60);
@@ -1495,18 +1497,4 @@ fn decode_data(ran: &Ran, cap: u64) -> Result<Vec<u8>, String> {
         ));
     }
     out_bytes(ran, 4 + len).map(|b| b[4..].to_vec())
-}
-
-/// A shipped module as the build seals it: #192's test builds raise only the logic module's
-/// version (`test-logic-version-bump`) or only the sandbox module's (`test-sandbox-version-bump`).
-pub fn shipped(mut m: deep_canvas::registry::Module) -> deep_canvas::registry::Module {
-    let bump = match m.manifest.name.as_str() {
-        "logic" => cfg!(feature = "test-logic-version-bump"),
-        "sandbox" => cfg!(feature = "test-sandbox-version-bump"),
-        _ => false,
-    };
-    if bump {
-        m.manifest.version.minor += 1;
-    }
-    m
 }

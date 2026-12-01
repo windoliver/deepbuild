@@ -151,8 +151,9 @@ export function contribute(server: Server): () => void {
           if (s && !open && (s.status === 'idle' || (s.status === 'running' && a.held.every((w) => w.steer)))) {
             const words = a.held.splice(0);
             const asks = words.flatMap((w) => w.asks);
-            await handle(a)!.send(words.map((w) => w.text).join('\n\n'), { activeTurnBehavior: 'steer' }).catch(() => { a.held.unshift(...words); });
-            if (asks.length && !a.owner && !a.held.length) await report(a, asks, s.status === 'running' ? 'steer' : 'next_prompt');
+            const sent = await handle(a)!.send(words.map((w) => w.text).join('\n\n'), { activeTurnBehavior: 'steer' }).then(() => true, () => { a.held.unshift(...words); return false; });
+            if (sent && asks.length && !a.owner) await report(a, asks, s.status === 'running' ? 'steer' : 'next_prompt');
+            if (!sent) await sleep(POLL_MS);
             continue;
           }
           if (!s) return;
