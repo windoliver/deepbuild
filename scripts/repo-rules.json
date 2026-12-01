@@ -1355,6 +1355,10 @@
         "ignore": {
           "spec": "^0.4",
           "why": "Issue #3299: the build script's source digest skips what the workspace's .gitignore names, by git's own rules; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4076: the build script reads the player's sets.json, which names each set's bytes by SHA-256 and the commit that holds them; already in the lockfile."
         }
       },
       "dependencies": {
