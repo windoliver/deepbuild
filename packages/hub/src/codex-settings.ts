@@ -264,16 +264,28 @@ export function tomlValue(file: string, parts: readonly string[]): string | unde
   const raw = configTables(file)?.get(parts.slice(0, -1).join('.'))?.get(parts.at(-1)!);
   return raw === undefined ? undefined : /^(["']).*\1$/s.test(raw) ? raw.slice(1, -1) : raw;
 }
-/** `text` with our MCP server added at its end, or the same bytes once a server of that name is there. */
 /** DeepBuild's MCP server as setup writes it into Codex's config.toml: the program and its arguments. */
 interface Server { command: string; args: string[] }
 /** A server given as Node and the CLI's script, as setup wrote it before installed versions, or as its program and arguments. */
 const serverOf = (server: Server | string, cli?: string): Server => (typeof server === 'string' ? { command: server, args: [cli ?? '', 'mcp'] } : server);
-export function withServer(text: string, given: Server | string, cli?: string): string {
+const lines = (server: Server): [string, string] => [`command = ${JSON.stringify(server.command)}`, `args = ${JSON.stringify(server.args)}`];
+/** `text` with our MCP server added at its end; once there, the same bytes, or what setup wrote (`was`) swapped in (#3504). */
+export function withServer(text: string, given: Server | string, cli?: string, was?: Server): string {
   const server = serverOf(given, cli);
   const read = tomlTables(text);
   if ('refused' in read) throw Error(`${codexConfig()} ${read.refused}`);
-  if (read.tables.has(`mcp_servers.${MCP_SERVER}`)) return text;
+  if (read.tables.has(`mcp_servers.${MCP_SERVER}`)) {
+    const [header, [command, args]] = [`[mcp_servers.${MCP_SERVER}]\n`, lines(server)];
+    const start = text.startsWith(header) ? 0 : text.indexOf(`\n${header}`) + 1;
+    if (!was || start === 0 && !text.startsWith(header)) return text;
+    const rest = text.slice(start).split('\n');
+    const end = rest.findIndex((l, i) => i > 0 && /^[ \t]*\[/.test(l));
+    const table = end < 0 ? rest : rest.slice(0, end);
+    const [oldCommand, oldArgs] = lines(was);
+    if (!table.includes(oldCommand) || !table.includes(oldArgs)) return text;
+    const swapped = table.map((l) => (l === oldCommand ? command : l === oldArgs ? args : l));
+    return text.slice(0, start) + [...swapped, ...(end < 0 ? [] : rest.slice(end))].join('\n');
+  }
   const lead = text && !text.endsWith('\n') ? '\n' : '';
   return `${text}${lead}${text ? '\n' : ''}[mcp_servers.${MCP_SERVER}]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\ndefault_tools_approval_mode = "approve"\n`;
 }
