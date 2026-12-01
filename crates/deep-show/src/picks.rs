@@ -619,9 +619,12 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
         let appended: Vec<Value> = self
-            .enter(doc, control, value, t, serial)?
+            .enter(doc, control, value.clone(), t, serial)?
             .into_iter()
             .collect();
+        if !appended.is_empty() {
+            self.pick_jumps(doc, control, &value);
+        }
         if self
             .forms
             .get(doc)

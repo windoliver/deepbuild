@@ -38,7 +38,7 @@
   "crates/deep-canvas-marks/src/look/drawn.rs": 7,
   "crates/deep-canvas-marks/src/look/tests.rs": 8,
   "crates/deep-canvas-marks/src/main.rs": 5,
-  "crates/deep-canvas-marks/src/modules.rs": 180,
+  "crates/deep-canvas-marks/src/modules.rs": 174,
   "crates/deep-canvas-marks/src/modules/looks.rs": 23,
   "crates/deep-canvas-marks/src/modules/runs.rs": 4,
   "crates/deep-canvas-marks/src/noise_fill.rs": 15,

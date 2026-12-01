@@ -12,8 +12,10 @@ mod ask;
 mod audio;
 mod bake;
 mod base64;
+mod call_fields;
 mod caption_design;
 mod capture;
+use call_fields::{eval_rows, rect, strings};
 mod clip;
 mod clock;
 mod costs;
@@ -170,16 +172,6 @@ pub(crate) fn optional<T>(
     value.map_or(Some(None), |v| read(v).map(Some))
 }
 
-fn rect(value: Option<&Value>) -> Option<[f64; 4]> {
-    let parts: Vec<f64> = value?
-        .as_array()?
-        .iter()
-        .map(Value::as_f64)
-        .collect::<Option<_>>()?;
-    let r = <[f64; 4]>::try_from(parts.as_slice()).ok()?;
-    (r.iter().all(|v| v.is_finite()) && r[2] > 0.0 && r[3] > 0.0).then_some(r)
-}
-
 /// An optional object field as a map of `parse`d entries; absent is empty.
 fn entries<T>(
     input: &Map<String, Value>,
@@ -207,17 +199,6 @@ fn px_size(value: Option<&Value>, ok: impl Fn(&u16) -> bool) -> Option<Option<[u
         .map(|n| n.as_u64().and_then(|n| u16::try_from(n).ok()).filter(&ok))
         .collect::<Option<_>>()?;
     Some(Some(<[u16; 2]>::try_from(s.as_slice()).ok()?))
-}
-
-fn strings(value: Option<&Value>) -> Option<Vec<String>> {
-    match value {
-        None => Some(Vec::new()),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|s| s.as_str().map(str::to_string))
-            .collect(),
-    }
 }
 
 /// Who a call names: a `deep_show` call's session, or a `deep show` call's peer process.
@@ -678,6 +659,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 shown: flag("shown")?,
                 carried: flag("carried")?,
                 tour_pointer: flag("tour_pointer")?,
+                rows: optional(c.get("rows"), eval_rows)?.unwrap_or_default(),
             })));
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
@@ -1216,7 +1198,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p)
