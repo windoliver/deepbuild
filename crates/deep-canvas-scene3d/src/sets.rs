@@ -123,7 +123,7 @@ pub(crate) fn read_light_in(
     if from_file {
         // The reader took the default's 800 lm; the range follows the lumens the file states.
         l.intensity *= table.lumens / DEFAULT_LUMENS;
-        if params.get("range").is_none() {
+        if num(params.get("range")).is_none() {
             l.range *= ops::sqrt(table.lumens / DEFAULT_LUMENS);
         }
     }
