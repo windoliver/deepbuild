@@ -22,6 +22,7 @@ use serde_json::{json, Map, Value};
 
 use providers::{pack_runs, PROVIDER_KEYS};
 
+mod graph_layouts;
 mod make;
 mod mesh;
 mod providers;
@@ -64,6 +65,7 @@ pub struct Host {
     /// Each pack version whose providers passed its check, by its manifest's hash.
     vetted: std::collections::BTreeSet<String>,
     key_planted: Option<String>,
+    laid: BTreeMap<String, Vec<(String, String, Value)>>,
     /// Each hash `put` kept, in order (#1172: a check's are given to the next host).
     kept: std::cell::RefCell<Vec<String>>,
 }
@@ -79,7 +81,12 @@ pub struct Made {
 }
 
 /// #192's planted content keys: one leaving out the params, one naming the logic module's version.
-pub const PLANTED: &[&str] = &["provider_key_omits_params", "provider_key_names_logic"];
+pub const PLANTED: &[&str] = &[
+    "provider_key_omits_params",
+    "provider_key_names_logic",
+    "mech_straight_teeth",
+    "mech_other_table",
+];
 
 /// An asset's bytes, from the hex the pack loader read it into.
 fn asset(manifest: &Value, sha: &str) -> Option<Vec<u8>> {
@@ -566,6 +573,9 @@ impl Host {
         if issues.is_empty() {
             self.packs.insert(pack.id.text(), manifest.clone());
             issues.extend(self.vet_providers(manifest, sealed, &mut entries));
+        }
+        if issues.is_empty() {
+            issues.extend(self.vet_layouts(manifest, pack, sealed, &mut entries));
         }
         if issues.is_empty() {
             self.layout_entries.extend(entries);
@@ -1086,6 +1096,7 @@ impl Host {
                 else {
                     continue;
                 };
+                let spec = self.planted_program(&manifest, gen, spec);
                 let given = value["params"].as_object().cloned().unwrap_or_default();
                 let bound = providers::bound(doc, &path, &given);
                 if !bound.is_empty() {
@@ -1116,6 +1127,28 @@ impl Host {
                         continue;
                     }
                 };
+                let uses = (gen, id.as_str(), path.as_str());
+                let Some(graphs) = graph_layouts::graphs_in(doc, &value, uses, &mut issues) else {
+                    provided.push(json!({"item": id, "provider": gen, "key": null, "trap": null, "out": null}));
+                    continue;
+                };
+                let tables = match providers::tables(&value) {
+                    Ok(t) => t,
+                    Err(why) => {
+                        issues.push(Issue::envelope(
+                            "provider_table",
+                            path,
+                            json!({"provider": gen, "item": id, "why": why}),
+                            &format!("provider `{gen}` of item `{id}` is given a table it can't read: {why}"),
+                        ));
+                        provided.push(json!({"item": id, "provider": gen, "key": null, "trap": null, "out": null}));
+                        continue;
+                    }
+                };
+                let keys: Vec<String> = keys
+                    .into_iter()
+                    .chain(graphs.iter().chain(&tables).map(|read| hash(read)))
+                    .collect();
                 let seed = value
                     .get("seed")
                     .and_then(Value::as_i64)
@@ -1126,7 +1159,8 @@ impl Host {
                     None => {
                         let m = match providers::meshes(doc, &value) {
                             Ok(meshes) => {
-                                self.make(sealed, &manifest, &spec, &given, seed, &meshes)
+                                let read = [meshes, graphs, tables].concat();
+                                self.make(sealed, &manifest, &spec, &given, seed, &read)
                             }
                             Err(e) => Made {
                                 trap: json!({"kind": "mesh_in", "what": e}),
@@ -1174,6 +1208,7 @@ impl Host {
         }
         self.provided.insert(doc_id.to_string(), provided);
         issues.extend(self.layouts_named(sealed, doc));
+        issues.extend(self.lay_out(sealed, doc_id, doc));
         issues
     }
 
@@ -1209,6 +1244,56 @@ impl Host {
             _ => {}
         }
         hash(terms.to_string().as_bytes())
+    }
+
+    pub fn kit_builds(
+        &mut self,
+        manifest: &Value,
+        pack: &Pack,
+        sealed: &Sealed,
+        packs: &deep_canvas::document::Packs,
+    ) -> Vec<Issue> {
+        const KIT: &str = "kit";
+        let mut issues = Vec::new();
+        for (name, kind) in &pack.kinds {
+            let clean = kind.examples.iter().map(|(sha, _)| sha);
+            for sha in clean.chain(kind.twins.iter().map(|(sha, _, _)| sha)) {
+                let held =
+                    asset(manifest, sha).and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+                let Some(doc) = held else {
+                    continue;
+                };
+                let checked = deep_canvas::document::check_packed(&doc, sealed, packs);
+                let drawn = crate::packs::drawn(&doc, &checked.expansions);
+                let build = |host: &mut Host| {
+                    let failed = host.provide(sealed, KIT, &drawn);
+                    let rows = host.provided.remove(KIT).unwrap_or_default();
+                    let trapped = !failed.is_empty() || rows.iter().any(|r| !r["trap"].is_null());
+                    (trapped, rows)
+                };
+                let (trapped, first) = build(self);
+                for key in first.iter().filter_map(|r| r["key"].as_str()) {
+                    self.outputs.remove(key);
+                }
+                let (_, second) = build(self);
+                let outs =
+                    |rows: &[Value]| rows.iter().map(|r| r["out"].clone()).collect::<Vec<_>>();
+                let fault = match (trapped, outs(&first) == outs(&second)) {
+                    (true, _) => "doesn't build",
+                    (false, false) => "builds to other bytes the second time",
+                    (false, true) => continue,
+                };
+                issues.push(Issue::envelope(
+                    "out_of_range",
+                    format!("kinds/{name}"),
+                    json!({"kind": name, "part": "determinism", "example": sha}),
+                    &format!(
+                        "kind `{name}` fails its kit's determinism part: example `{sha}` {fault}"
+                    ),
+                ));
+            }
+        }
+        issues
     }
 
     /// The providers of an installed pack, by `owner/name@version`, as `deep_kinds` lists them:
@@ -1287,9 +1372,15 @@ impl Host {
                 else {
                     continue;
                 };
-                let Ok(keys) = providers::mesh_in(&doc, value) else {
+                let (Ok(keys), Ok(tables)) =
+                    (providers::mesh_in(&doc, value), providers::tables(value))
+                else {
                     continue;
                 };
+                let keys: Vec<String> = keys
+                    .into_iter()
+                    .chain(tables.iter().map(|t| hash(t)))
+                    .collect();
                 let given = value["params"].as_object().cloned().unwrap_or_default();
                 let seed = value
                     .get("seed")
@@ -1312,7 +1403,27 @@ impl Host {
             .filter(|p| PackId::parse(p).is_some_and(|id| id.name == pack_name))
             .find_map(|p| self.packs.get(p))?;
         let spec = manifest.pointer(&format!("/providers/{provider}"))?;
-        Some((manifest.clone(), spec.clone()))
+        Some((
+            manifest.clone(),
+            self.planted_program(manifest, gen, spec.clone()),
+        ))
+    }
+
+    fn planted_program(&self, manifest: &Value, gen: &str, mut spec: Value) -> Value {
+        let Some((pack, provider)) = gen.split_once('.') else {
+            return spec;
+        };
+        let plant = self
+            .key_planted
+            .as_deref()
+            .and_then(|p| p.strip_prefix(pack)?.strip_prefix('_'));
+        let path = plant.map(|p| format!("plants/{p}/{provider}.wasm"));
+        let mut assets = manifest["assets"].as_array().into_iter().flatten();
+        let held = assets.find(|a| path.is_some() && a["path"].as_str() == path.as_deref());
+        if let Some(sha) = held.and_then(|a| a.get("sha256")) {
+            spec["program"] = sha.clone();
+        }
+        spec
     }
 
     /// An output made under `key`, in this process or kept in the `--cache` folder.

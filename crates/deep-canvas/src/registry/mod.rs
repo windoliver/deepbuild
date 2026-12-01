@@ -18,10 +18,15 @@ mod check_kinds;
 pub mod core_lists;
 pub mod fields;
 mod implementation;
+mod known;
 pub mod lists;
+mod operators;
 pub mod paths;
 mod semver;
 mod shapes;
+
+mod frames;
+pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -30,6 +35,7 @@ use crate::kinds::Entry;
 use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
+use known::KNOWN_MODULES;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 pub use semver::{Range, Semver};
@@ -156,36 +162,6 @@ impl BuildSet {
 /// The canvas modules every build set holds: a status mark needs text's shaper and look's status
 /// map (Registry and seal: `build_set`), so a build that leaves one out is refused at startup.
 pub const CORE_MODULES: [&str; 2] = ["look", "text"];
-
-/// The canvas modules the design names, with the build set each first appears in, so a kind
-/// family of a module this build lacks is refused with `module_missing` and never `unknown_kind`
-/// (technical design: Canvas modules, the module table).
-const KNOWN_MODULES: &[(&str, BuildSet)] = &[
-    ("text", BuildSet::Core),
-    ("look", BuildSet::Core),
-    ("marks2d", BuildSet::R1),
-    ("data", BuildSet::R1),
-    ("graph", BuildSet::R1),
-    ("record", BuildSet::R1),
-    ("sheet", BuildSet::R1),
-    ("motion", BuildSet::R1),
-    ("vector", BuildSet::R2),
-    ("cells", BuildSet::R2),
-    ("scene3d", BuildSet::R2),
-    ("effects", BuildSet::R2),
-    ("input", BuildSet::Full),
-    ("raytrace", BuildSet::Full),
-    ("building", BuildSet::Full),
-    ("voxels", BuildSet::Full),
-    ("skin", BuildSet::Full),
-    ("physics", BuildSet::Full),
-    ("sandbox", BuildSet::Full),
-    ("logic", BuildSet::Full),
-    ("net", BuildSet::Full),
-    ("media", BuildSet::Full),
-    ("export", BuildSet::Full),
-    ("loop", BuildSet::Full),
-];
 
 /// One dependency of a manifest.
 #[derive(Clone, Debug)]
@@ -515,6 +491,7 @@ pub struct Operator {
     pub rate: Option<StepRate>,
     /// It isn't thread-safe: its nodes run only on the scheduler's own thread (#857).
     pub serial: bool,
+    pub blocks: Option<usize>,
     /// Its determinism class (Determinism class): `exact` for CPU work and GPU work of integer
     /// steps only, `same_machine` for any GPU float work, as its steps compute it (#411).
     pub determinism: &'static str,
@@ -630,64 +607,6 @@ pub struct Check {
     /// each next frame), and its run on the frames the host drew, in place of `report`. Its
     /// result holds on the machine that drew them.
     pub frames: Option<(u8, FramesRun)>,
-}
-
-/// One frame a host drew for a check that reads pixels (#1938), at the document's size, as
-/// render-back draws it: rows top-down.
-#[derive(Clone, Debug, Default)]
-pub struct Frame {
-    pub t: i64,
-    pub size: [u32; 2],
-    /// The linear image the output pass reads, before exposure: RGBA per px.
-    pub linear: Vec<f32>,
-    /// The exposure it was drawn at, a scale on `linear`.
-    pub exposure: f64,
-    /// The frame as shown: straight RGBA8, sRGB-encoded.
-    pub rgba: Vec<u8>,
-    /// The object-ID pass: each px's pick, 0 where no surface drew, and the item each pick is.
-    pub ids: Vec<u32>,
-    pub picks: BTreeMap<u32, String>,
-    /// The look's roles it was drawn in, sRGB.
-    pub roles: BTreeMap<String, [u8; 3]>,
-    /// #2513: the light of its px reduced on the GPU that drew it, which render.exposure reads in
-    /// place of `linear`, then left empty: a few KB cross to the CPU, never its px.
-    pub reduce: Option<Reduce>,
-}
-
-/// What render.exposure asks of a frame's px (#2513): those whose pick is one of `picks`
-/// (sorted; `None`, every px), each px's linear RGB times `exposure`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LightQuery {
-    pub picks: Option<Vec<u32>>,
-    pub exposure: f64,
-    /// A px is over when its brightest exposed channel is above `white`, under when below `black`.
-    pub white: f64,
-    pub black: f64,
-    /// Its luminance, `weights` over its exposed RGB, is floored at `floor` before its log2.
-    pub weights: [f64; 3],
-    pub floor: f64,
-}
-
-/// The px a [`LightQuery`] read, those over and under, and the sum of their luminances' log2.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct LightSums {
-    pub px: u64,
-    pub over: u64,
-    pub under: u64,
-    pub log2: f64,
-}
-
-/// What a host's reduction runs: a query in, its sums out.
-pub type Reducing = dyn Fn(&LightQuery) -> Option<LightSums> + Send + Sync;
-
-/// A host's reduction of one frame it drew (#2513), run on the GPU that drew it.
-#[derive(Clone)]
-pub struct Reduce(pub std::sync::Arc<Reducing>);
-
-impl std::fmt::Debug for Reduce {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Reduce")
-    }
 }
 
 /// A pixel check's run: the lowered document, the check input and the frames drawn for it.
@@ -1010,31 +929,6 @@ impl Registrar {
             last.make = Some(make);
         }
         self
-    }
-
-    pub fn operator(
-        &mut self,
-        name: &str,
-        phase: &str,
-        reads: &[&str],
-        writes: &[&str],
-    ) -> &mut Operator {
-        self.operators.push(Operator {
-            name: name.into(),
-            phase: phase.into(),
-            reads: reads.iter().map(|s| s.to_string()).collect(),
-            writes: writes.iter().map(|s| s.to_string()).collect(),
-            per: Per::Item,
-            applies: None,
-            run: None,
-            step: None,
-            rate: None,
-            serial: false,
-            determinism: "exact",
-            keyed: None,
-            cost: None,
-        });
-        self.operators.last_mut().expect("just pushed")
     }
 
     /// A fixture document, with the record's readings its bound values read.

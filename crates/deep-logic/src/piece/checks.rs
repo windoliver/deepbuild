@@ -18,6 +18,7 @@ pub(super) struct Declared {
     links: Vec<(String, String)>,
     saves: Option<Value>,
     pages: Option<Value>,
+    parallel: Option<Value>,
     carry: Option<Value>,
     carry_in: Option<crate::carry::CarryIn>,
     profile: Option<Value>,
@@ -46,9 +47,6 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         logic_refused(id, vec![refusal("field", what, json!({"field": field}))])
     };
     for k in params.keys() {
-        if LATER.contains(&k.as_str()) {
-            return Err(bad(k, format!("{k} isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)")));
-        }
         if ![
             "program",
             "debug",
@@ -74,6 +72,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "mirrors",
             "preview",
             "pages",
+            "parallel",
             "lanes",
             // #552: a fog grid, which gates its occurrences' readers on each copy.
             "fog",
@@ -351,6 +350,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         assets,
         saves: params.get("saves").cloned(),
         pages: params.get("pages").cloned(),
+        parallel: params.get("parallel").cloned(),
         carry: params.get("carry").cloned(),
         carry_in: match params.get("carry_in") {
             None => None,
@@ -497,6 +497,10 @@ pub(super) fn region_map(
                     read.clone(),
                 ),
                 Read::Centre => (24, "vec3".to_string(), Read::Centre),
+                Read::Rows => {
+                    let size = 8 + super::PER_STEP * crate::track::ROW_BYTES;
+                    (size as u32, "rows".to_string(), Read::Rows)
+                }
                 other => (4, "i32".to_string(), other.clone()),
             }
         } else if let Some((other, "hover")) =
@@ -835,7 +839,12 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
     {
         sources.insert(name.to_string(), Read::World);
     }
-    for (field, read) in [("count_reads", Read::Count), ("centre_reads", Read::Centre)] {
+    let published = [
+        ("count_reads", Read::Count),
+        ("centre_reads", Read::Centre),
+        ("occurrence_reads", Read::Rows),
+    ];
+    for (field, read) in published {
         let names = piece.get(field).and_then(Value::as_array);
         for name in names.into_iter().flatten().filter_map(Value::as_str) {
             sources.insert(name.to_string(), read.clone());
@@ -1215,6 +1224,17 @@ pub fn check_in(
                 }
             },
         };
+        let parallel =
+            match d.parallel.as_ref().map(|v| {
+                crate::world::step_blocks::of(v, &given, memory, d.fuel, planted.step_blocks)
+            }) {
+                None => None,
+                Some(Ok(p)) => Some(p),
+                Some(Err(r)) => {
+                    refused.push(r);
+                    None
+                }
+            };
         let carry = match d
             .carry
             .as_ref()
@@ -1308,6 +1328,7 @@ pub fn check_in(
             mirrors,
             preview,
             pages,
+            parallel,
             lanes,
             process: d.process.clone(),
             separation,

@@ -153,42 +153,41 @@ fn prism_depth(x: &Shape, t: &[V3; 3], floor: f64) -> f64 {
         Shape::Ball { c, r } => r - prism_sdf(*c, t),
         Shape::Capsule { a, b, r } => r - least(|s| prism_sdf(lerp(*a, *b, s), t)),
         Shape::Obb { c, axes, half } => {
-            let mut boxed = Vec::with_capacity(8);
-            for k in 0..8 {
-                let s = |j: usize| if k >> j & 1 == 1 { half[j] } else { -half[j] };
-                boxed.push(
-                    [0, 1, 2]
-                        .map(|i| c[i] + axes[0][i] * s(0) + axes[1][i] * s(1) + axes[2][i] * s(2)),
-                );
-            }
-            let mut prism: Vec<V3> = t.to_vec();
-            prism.extend(t.iter().map(|q| [q[0], floor, q[2]]));
-            let up = [0.0, 1.0, 0.0];
-            let edges = [sub(t[1], t[0]), sub(t[2], t[1]), sub(t[0], t[2]), up];
-            let mut normals: Vec<V3> = axes.to_vec();
-            normals.extend(unit(cross(edges[0], edges[1])));
-            normals.extend(edges[..3].iter().filter_map(|e| unit(cross(*e, up))));
-            normals.push(up);
-            for a in axes {
-                normals.extend(edges.iter().filter_map(|e| unit(cross(*a, *e))));
-            }
-            let span = |pts: &[V3], l: V3| {
-                pts.iter()
-                    .map(|q| dot(*q, l))
-                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
-                        (lo.min(x), hi.max(x))
-                    })
-            };
-            normals
-                .iter()
-                .map(|l| {
-                    let ((alo, ahi), (blo, bhi)) = (span(&boxed, *l), span(&prism, *l));
-                    (ahi - blo).min(bhi - alo)
-                })
-                .fold(f64::INFINITY, f64::min)
+            hull_under(&crate::plate::of_box(*c, axes, *half), t, floor)
+        }
+        Shape::Plate { corners, half } => {
+            hull_under(&crate::plate::of_plate(corners, *half), t, floor)
         }
         Shape::Heights(_) => f64::NEG_INFINITY,
     }
+}
+
+fn hull_under(hull: &crate::plate::Hull, t: &[V3; 3], floor: f64) -> f64 {
+    let mut prism: Vec<V3> = t.to_vec();
+    prism.extend(t.iter().map(|q| [q[0], floor, q[2]]));
+    let up = [0.0, 1.0, 0.0];
+    let edges = [sub(t[1], t[0]), sub(t[2], t[1]), sub(t[0], t[2]), up];
+    let mut normals: Vec<V3> = hull.normals.clone();
+    normals.extend(unit(cross(edges[0], edges[1])));
+    normals.extend(edges[..3].iter().filter_map(|e| unit(cross(*e, up))));
+    normals.push(up);
+    for a in &hull.edges {
+        normals.extend(edges.iter().filter_map(|e| unit(cross(*a, *e))));
+    }
+    let span = |pts: &[V3], l: V3| {
+        pts.iter()
+            .map(|q| dot(*q, l))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                (lo.min(x), hi.max(x))
+            })
+    };
+    normals
+        .iter()
+        .map(|l| {
+            let ((alo, ahi), (blo, bhi)) = (span(&hull.points, *l), span(&prism, *l));
+            (ahi - blo).min(bhi - alo)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 impl Heights {

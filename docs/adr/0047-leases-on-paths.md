@@ -1,4 +1,4 @@
-# 0040: Leases on paths
+# 0047: Leases on paths
 
 Status: accepted (#354). The design says what a path lease is, what is denied before a call and what is compared after it, under Sessions that know about each other (Hard stops), Before each command and Lease; the decisions below are the ones written nowhere else.
 

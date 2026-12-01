@@ -353,6 +353,22 @@ pub fn replay(occurrences: &[i64], ends: &[i64], before: i64, after: i64, rate: 
     segs
 }
 
+pub(crate) fn ends_of(
+    input: &[crate::input::Entry],
+    controls: Option<&serde_json::Map<String, serde_json::Value>>,
+    deaf: bool,
+) -> Vec<i64> {
+    let writes_document = |control: &serde_json::Value| match control["class"].as_str() {
+        Some(class) => class == "document",
+        None => control.get("variant").is_none() && control["kind"] != "scroll",
+    };
+    let ends = |e: &&crate::input::Entry| {
+        let control = controls.and_then(|c| c.get(&e.control));
+        !deaf && control.is_some_and(writes_document)
+    };
+    input.iter().filter(ends).map(|e| e.t).collect()
+}
+
 /// `scrub {control}`: child time is the control's value in seconds, held between its entries.
 pub fn scrub(entries: &[(i64, f64)], default: f64) -> Vec<Seg> {
     let flicks = |v: f64| (v * FLICKS_PER_SECOND as f64).floor() as i64;

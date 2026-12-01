@@ -56,7 +56,7 @@ export async function coreInline(options: CoreOptions, onFrame: OnFrame, onFatal
       else if (message.op === 'replayed') void core.replayed(message.drafts, message.meta).catch(() => undefined);
       else if (message.op === 'waiter-gone') core.waiterGone(message.key);
       else if (message.op === 'notifier-gone') void core.notifierGone();
-      else if (message.op === 'hook-gone') core.hookGone(message.id, message.session);
+      else if (message.op === 'hook-gone') core.hookGone(message.id, message.session, message.sent === true);
       else if (message.op === 'overrun') void core.overrun(message).catch(() => undefined);
       else if (message.op === 'later') core.later(message.session, message.cwd, message.text);
       else if (message.op === 'line') void core.line(message.session, message.agent, message.text).catch(() => undefined);

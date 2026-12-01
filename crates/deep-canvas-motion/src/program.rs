@@ -217,6 +217,8 @@ pub enum Planted {
     PlacementF32Seconds,
     /// #492: a replay that runs at rate 1, whatever its rate says.
     ReplayAtRate1,
+    ReplayIgnoresEntries,
+    ChartKeepsRowsOnSeek,
     /// #492: rotations blended per component, signs unaligned.
     BlendPerComponent,
     /// #492: rotations slerped the long way round.
@@ -1066,17 +1068,8 @@ impl Program {
                     } else {
                         *rate
                     };
-                    let class = |e: &&Entry| {
-                        controls.and_then(|c| c.get(&e.control)?.get("class")?.as_str())
-                            == Some("document")
-                    };
-                    let ends: Vec<i64> = self
-                        .options
-                        .input
-                        .iter()
-                        .filter(class)
-                        .map(|e| e.t)
-                        .collect();
+                    let deaf = self.options.planted == Planted::ReplayIgnoresEntries;
+                    let ends = remap::ends_of(&self.options.input, controls, deaf);
                     remap::replay(&list, &ends, *before, *after, rate)
                 }
                 Pending::Scrub { control } => {

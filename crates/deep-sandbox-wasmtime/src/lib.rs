@@ -186,6 +186,10 @@ impl Program {
         Ok(program)
     }
 
+    pub fn lent(&self) -> Result<Lent, String> {
+        self.runner().map(Lent)
+    }
+
     /// A fresh instance, in the state the module starts in.
     pub fn runner(&self) -> Result<Runner, String> {
         let mut store = Store::new(&self.engine, ());
@@ -203,6 +207,35 @@ impl Program {
             written: self.written,
             faults: self.faults,
         })
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub struct Lent(Runner);
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe impl Send for Lent {}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Lent {
+    pub fn runner(&mut self) -> &mut Runner {
+        &mut self.0
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct Borrowed<'a>(&'a mut Runner);
+
+#[cfg(not(target_arch = "wasm32"))]
+unsafe impl Send for Borrowed<'_> {}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub type Job<'a, T> = Box<dyn FnOnce(&mut Runner) -> T + Send + 'a>;
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Borrowed<'_> {
+    fn run<T>(self, job: Job<'_, T>) -> T {
+        job(self.0)
     }
 }
 
@@ -272,6 +305,28 @@ impl Runner {
             written: self.written,
             faults: self.faults,
         }
+    }
+
+    pub fn each<'a, T: Send>(jobs: Vec<(&'a mut Runner, Job<'a, T>)>) -> Vec<T> {
+        if jobs.len() < 2 || jobs.iter().any(|(r, _)| Rc::strong_count(&r.store) != 1) {
+            return jobs.into_iter().map(|(r, job)| job(r)).collect();
+        }
+        std::thread::scope(|scope| {
+            let running: Vec<_> = jobs
+                .into_iter()
+                .map(|(r, job)| {
+                    let lent = Borrowed(r);
+                    scope.spawn(move || lent.run(job))
+                })
+                .collect();
+            running
+                .into_iter()
+                .map(|thread| match thread.join() {
+                    Ok(done) => done,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                })
+                .collect()
+        })
     }
 
     /// Sets an exported mutable global.

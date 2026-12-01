@@ -103,7 +103,13 @@ enum Want {
     /// One number a step: a bool, an i32 or an f64.
     Number,
     /// i32s, `count` of them when given, a multiple of `every` otherwise.
-    I32 { count: Option<u32>, every: u32 },
+    I32 {
+        count: Option<u32>,
+        every: u32,
+    },
+    Vec2 {
+        or_vec3: bool,
+    },
 }
 
 fn missing(name: &str, what: String) -> Value {
@@ -128,12 +134,14 @@ fn resolve(piece: &Piece, name: &str, v: &Value, want: Want) -> Result<At, Value
         Want::I32 { count, every } => {
             w.ty == Ty::I32 && count.map_or(w.count % every == 0 && w.count > 0, |c| w.count == c)
         }
+        Want::Vec2 { or_vec3 } => w.ty == Ty::Vec2 || (or_vec3 && w.ty == Ty::Vec3),
     };
     if !ok {
         let need = match want {
             Want::Number => "a bool, an i32 or an f64".to_string(),
             Want::I32 { count: Some(c), .. } => format!("{c} i32"),
             Want::I32 { every, .. } => format!("i32 in groups of {every}"),
+            Want::Vec2 { .. } => "a vec2 a unit".to_string(),
         };
         return Err(missing(
             name,
@@ -146,10 +154,64 @@ fn resolve(piece: &Piece, name: &str, v: &Value, want: Want) -> Result<At, Value
     })
 }
 
+fn side_names(
+    side: &Value,
+    piece: &Piece,
+    pos_takes_vec3: bool,
+) -> Result<Vec<(String, At)>, Value> {
+    let unit = |k: &str| side.pointer(&format!("/units/{k}"));
+    let pos = resolve(
+        piece,
+        "units.pos",
+        unit("pos").unwrap_or(&Value::Null),
+        Want::Vec2 {
+            or_vec3: pos_takes_vec3,
+        },
+    )?;
+    let publisher = &piece.items[pos.item];
+    let level = side.get("level").and_then(Value::as_str);
+    if !publisher
+        .assets
+        .iter()
+        .any(|(sha, _)| Some(sha.as_str()) == level)
+    {
+        let named: Vec<&str> = publisher
+            .assets
+            .iter()
+            .map(|(sha, _)| sha.as_str())
+            .collect();
+        return Err(json!({"ok": false, "code": "bad_input", "what": format!(
+            "the side interface's level is {}, and the logic item {} that publishes units.pos names {}",
+            level.map_or("no asset".to_string(), |l| format!("the asset {l}")),
+            publisher.id,
+            if named.is_empty() { "no asset".to_string() } else { format!("the asset {}", named.join(", ")) },
+        )}));
+    }
+    let mut names = vec![("units.pos".to_string(), pos)];
+    if let Some(v) = unit("facing") {
+        let facing = Want::I32 {
+            count: None,
+            every: 1,
+        };
+        names.push((
+            "units.facing".into(),
+            resolve(piece, "units.facing", v, facing)?,
+        ));
+    }
+    for k in ["alive", "side", "hp"] {
+        if let Some(v) = unit(k) {
+            let label = format!("units.{k}");
+            let at = resolve(piece, &label, v, Want::Number)?;
+            names.push((label, at));
+        }
+    }
+    Ok(names)
+}
+
 impl Iface {
     /// The interface `play` resolved against `piece`, or `play.missing` naming the first declared
     /// name the piece publishes no array of the right type for.
-    pub fn of(play: &Value, piece: &Piece) -> Result<Iface, Value> {
+    pub fn of(play: &Value, piece: &Piece, side_pos_takes_vec3: bool) -> Result<Iface, Value> {
         let obj = |k: &str| play.get(k).and_then(Value::as_object);
         // Every name the interface declares, each checked even when no bot reads it.
         let mut named: Vec<(String, &Value, Want)> = Vec::new();
@@ -171,6 +233,9 @@ impl Iface {
         let mut names = Vec::new();
         for (label, at, _) in &named {
             names.push((label.clone(), resolve(piece, label, at, Want::Number)?));
+        }
+        if let Some(side) = play.get("side") {
+            names.extend(side_names(side, piece, side_pos_takes_vec3)?);
         }
         let legal = |k: &str| play.pointer(&format!("/legal/{k}"));
         let rows = play

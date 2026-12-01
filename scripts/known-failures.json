@@ -42,7 +42,6 @@
     "canvas-lint: crates/deep-canvas-media/src/lib.rs a static item, state a check could carry between runs": 1,
     "canvas-lint: crates/deep-canvas-sandbox/src/check.rs a macro definition, whose expansion the scan never reads": 1,
     "canvas-lint: crates/deep-canvas-scene3d/src/geom.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-scene3d/src/lod.rs a static item, state a check could carry between runs": 1,
     "canvas-lint: crates/deep-canvas-scene3d/src/look.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 4,
     "canvas-lint: crates/deep-canvas-scene3d/src/sets.rs a static item, state a check could carry between runs": 1,
     "canvas-lint: crates/deep-canvas-scene3d/src/shore.rs a static item, state a check could carry between runs": 1,
@@ -79,7 +78,6 @@
     "canvas-lint: crates/deep-canvas-media/src/lib.rs a static item, state a check could carry between runs": "PLANTED_NOW, the planted-program switch deep-show's scenario sets (#2381, added 2026-11-26)",
     "canvas-lint: crates/deep-canvas-sandbox/src/check.rs a macro definition, whose expansion the scan never reads": "the operator classifier over wasmparser's pinned operator list (#2381, added 2026-11-26)",
     "canvas-lint: crates/deep-canvas-scene3d/src/geom.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-scene3d/src/lod.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
     "canvas-lint: crates/deep-canvas-scene3d/src/look.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": "a unit test's fixture, in this repository outside the crate (#2381, added 2026-11-26)",
     "canvas-lint: crates/deep-canvas-scene3d/src/sets.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
     "canvas-lint: crates/deep-canvas-scene3d/src/shore.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
@@ -103,7 +101,12 @@
   },
   "timing": [],
   "skips": [
-    {"id": "tests/acceptance/2063/ac1-recorded-tracker.test.mjs › #2063.1fc4ef66 criterion 1: on the recorded tracker copy (77 open issues of November 14) the lane fails with an empty list, naming plan.overlay, move.feel, process.conserve, archive.scene and stack.slot with their issues, and passes with the list recorded that day, which holds each name beside a recorded issue that names it", "note": "", "reason": "retired with the owner's approval on #2063's PR #2572: its recorded list holds brief.uncited, which the owner ruled an event kind; ac1-recorded-tracker-exact.test.mjs is criterion 1's test", "approval": "#2063, owner's ruling on brief.uncited"},
+    {
+      "id": "tests/acceptance/2063/ac1-recorded-tracker.test.mjs › #2063.1fc4ef66 criterion 1: on the recorded tracker copy (77 open issues of November 14) the lane fails with an empty list, naming plan.overlay, move.feel, process.conserve, archive.scene and stack.slot with their issues, and passes with the list recorded that day, which holds each name beside a recorded issue that names it",
+      "note": "",
+      "reason": "retired with the owner's approval on #2063's PR #2572: its recorded list holds brief.uncited, which the owner ruled an event kind; ac1-recorded-tracker-exact.test.mjs is criterion 1's test",
+      "approval": "#2063, owner's ruling on brief.uncited"
+    },
     {
       "id": "packages/pi/test/lifecycle.test.ts › the pi package › a hub restarted mid-turn leaves the turn's stop judged",
       "note": "",
@@ -415,6 +418,27 @@
       "note": "",
       "reason": "retired by the owner's ruling \"Keep GitHub's hash\": a spine row names the merge commit GitHub records, which for PRs merged before the 2026-11-09 history rewrite is not in main's history (#13's 96ee0fc4d, as #1831 AC2 requires); 33/redraft-ac8/spine-list.test.ts is AC8's offline test",
       "approval": "#33, the owner's ruling on #13's spine row, 2026-11-19 (the owner's touch-key tag on this commit)"
+    },
+    {
+      "id": "tests/acceptance/313/generator.test.ts › AC15 a generator draws valid instances and four mutations for every schema, at 1,000 cases from the recorded seed › AC15 each mutation names its kind, its code (required, enum, range, unlisted_field) and a JSON Pointer; every kind the schema affords is drawn",
+      "note": "",
+      "reason": "retired by #2560: vitest's default 5 s judges it, and its walk over every schema's 1,000 draws takes longer (11–12 s on the Spark): 313-redraft-2560/generator.test.ts is its test, with the neighbouring AC15 test's 600 s. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#3673, the owner's approval of a way for a retired test that still runs to read as retired (2026-11-30, relayed)",
+      "redraft": "tests/acceptance/313-redraft-2560/generator.test.ts"
+    },
+    {
+      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the panel host's fresh run of gpui-shell's own benchmark source is 443 nodes, across a process with the JIT off, and lands on the same side of 4 ms as the record",
+      "note": "",
+      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
+      "redraft": "tests/acceptance/358-redraft-2956/"
+    },
+    {
+      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the cost measures the script: a panel that burns its update reports over 4 ms and doesn't fit, and a one-node panel costs less than the 443-node one",
+      "note": "",
+      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
+      "redraft": "tests/acceptance/358-redraft-2956/"
     }
   ]
 }
