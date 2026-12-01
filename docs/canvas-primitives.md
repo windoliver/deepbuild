@@ -1562,6 +1562,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `instance@1.attrs.<name>.as` | `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, `f64` | closed: determinism | a logic array holds a value type none of the seven is | leave `as` out to read the array as its own type |
 | `instance@1.attrs.<name>.part` | `x`, `y`, `z`, `w` | closed: determinism | never: x, y, z and w name every part of a vector | nothing |
+| `instance@1.cycle.phase` | `hashed` | closed: determinism | an element's phase needs a source that is neither a hash of its seed nor a column | a `phase` column, written or read from a logic array |
 | `instance@1.pos.as` | `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, `f64` | closed: determinism | a logic array holds a value type none of the seven is | leave `as` out to read the array as its own type |
 | `instance@1.pos.part` | `x`, `y`, `z`, `w` | closed: determinism | never: x, y, z and w name every part of a vector | nothing |
 | `instance@1.proto.as` | `bool`, `u8`, `u16`, `u32`, `i32`, `f32`, `f64` | closed: determinism | a logic array holds a value type none of the seven is | leave `as` out to read the array as its own type |
