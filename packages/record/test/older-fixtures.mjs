@@ -155,7 +155,7 @@ const record = await openRecord({ path, now: () => at });
 let kept = 0;
 const refused = [];
 for (const item of plan.events) {
-  if (plan.want !== null && kept >= plan.want) break;
+  if (plan.want !== null && Number((await record.raw('SELECT count(*) AS n FROM events'))[0].n) >= plan.want) break;
   at = item.event.ts;
   let why = '';
   let done = false;
@@ -263,12 +263,13 @@ function olderFold(source) {
     const fill = Array.from({ length: FOLD_EVENTS }, (_, i) => ({ ...commitMade, data: { ...commitMade.data, sha: (i + 1).toString(16).padStart(40, '0') } }));
     const events = [...mixed, ...fill].map((fixture, n) => planned(fixture, n));
     const written = write(dir, events, FOLD_EVENTS);
-    if (written.kept !== FOLD_EVENTS) throw Error(`build ${commit} with the planted fold recorded ${written.kept} events, not ${FOLD_EVENTS}`);
+    const recorded = new Database(written.record, { readonly: true }).prepare('SELECT count(*) AS n FROM events').get().n;
+    if (recorded !== FOLD_EVENTS) throw Error(`build ${commit} with the planted fold recorded ${recorded} events, not ${FOLD_EVENTS}`);
     rmSync(OLDER_FOLD, { recursive: true, force: true });
     mkdirSync(OLDER_FOLD, { recursive: true });
     copyFileSync(written.record, join(OLDER_FOLD, 'record.db'));
-    writeFileSync(join(OLDER_FOLD, 'projection.json'), `${JSON.stringify({ commit, plant: FOLD_PLANT, events: written.kept, tables: dumpOf(written.record) })}\n`);
-    process.stdout.write(`older-fold: build ${commit} with the planted fold, ${written.kept} events recorded\n`);
+    writeFileSync(join(OLDER_FOLD, 'projection.json'), `${JSON.stringify({ commit, plant: FOLD_PLANT, events: recorded, tables: dumpOf(written.record) })}\n`);
+    process.stdout.write(`older-fold: build ${commit} with the planted fold, ${recorded} events recorded\n`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
