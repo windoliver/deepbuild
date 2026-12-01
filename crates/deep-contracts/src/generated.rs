@@ -862,6 +862,61 @@ impl Contract for AdapterCaps {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterCapsV2 {
+    pub holdStop: bool,
+    pub wakeIdle: bool,
+    pub steer: bool,
+    pub followUp: bool,
+    pub answerPermission: bool,
+    pub nativeTools: bool,
+    pub mcp: bool,
+    pub rewrite: bool,
+    pub editInput: bool,
+    pub errorTurnHook: bool,
+    pub startTurn: bool,
+    pub versionFromProcess: bool,
+    pub replyUnseen: bool,
+}
+
+impl Contract for AdapterCapsV2 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["holdStop", "wakeIdle", "steer", "followUp", "answerPermission", "nativeTools", "mcp", "rewrite", "editInput", "errorTurnHook", "startTurn", "versionFromProcess", "replyUnseen"])?;
+        Ok(Self {
+            holdStop: deep_contracts::required(members, at, "holdStop")?,
+            wakeIdle: deep_contracts::required(members, at, "wakeIdle")?,
+            steer: deep_contracts::required(members, at, "steer")?,
+            followUp: deep_contracts::required(members, at, "followUp")?,
+            answerPermission: deep_contracts::required(members, at, "answerPermission")?,
+            nativeTools: deep_contracts::required(members, at, "nativeTools")?,
+            mcp: deep_contracts::required(members, at, "mcp")?,
+            rewrite: deep_contracts::required(members, at, "rewrite")?,
+            editInput: deep_contracts::required(members, at, "editInput")?,
+            errorTurnHook: deep_contracts::required(members, at, "errorTurnHook")?,
+            startTurn: deep_contracts::required(members, at, "startTurn")?,
+            versionFromProcess: deep_contracts::required(members, at, "versionFromProcess")?,
+            replyUnseen: deep_contracts::required(members, at, "replyUnseen")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("holdStop".to_string(), self.holdStop.to_json()));
+        members.push(("wakeIdle".to_string(), self.wakeIdle.to_json()));
+        members.push(("steer".to_string(), self.steer.to_json()));
+        members.push(("followUp".to_string(), self.followUp.to_json()));
+        members.push(("answerPermission".to_string(), self.answerPermission.to_json()));
+        members.push(("nativeTools".to_string(), self.nativeTools.to_json()));
+        members.push(("mcp".to_string(), self.mcp.to_json()));
+        members.push(("rewrite".to_string(), self.rewrite.to_json()));
+        members.push(("editInput".to_string(), self.editInput.to_json()));
+        members.push(("errorTurnHook".to_string(), self.errorTurnHook.to_json()));
+        members.push(("startTurn".to_string(), self.startTurn.to_json()));
+        members.push(("versionFromProcess".to_string(), self.versionFromProcess.to_json()));
+        members.push(("replyUnseen".to_string(), self.replyUnseen.to_json()));
+        Value::Object(members)
+    }
+}
+
 static PATTERN_17: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
@@ -129806,6 +129861,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "action.entered@1" => <ActionEntered as Contract>::from_json(&value, "")?.to_json(),
         "action.reported@1" => <ActionReported as Contract>::from_json(&value, "")?.to_json(),
         "adapter.caps@1" => <AdapterCaps as Contract>::from_json(&value, "")?.to_json(),
+        "adapter.caps@2" => <AdapterCapsV2 as Contract>::from_json(&value, "")?.to_json(),
         "adapter.event@1" => <AdapterEvent as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@1" => <AdapterFacts as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@10" => <AdapterFactsV10 as Contract>::from_json(&value, "")?.to_json(),
