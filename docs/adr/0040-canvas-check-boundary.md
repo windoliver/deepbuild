@@ -23,6 +23,16 @@ Status: accepted (#2381). The canvas lint refuses state a check could carry betw
 - **The media module's planted program has no static.** `crates/deep-canvas-media/src/module.rs`, `linked_fields`, `av_link` and `av_link_strip`; `crates/deep-canvas-media/src/cut.rs`, `plan`, `lower` and `Plants::of`. Under `av_link_compares_start_only` or `av_link_start_only` the av-link check compares `start` alone. `cut::plan` and `cut::lower` take the program from their caller, and `cut.words`'s expansion from its request. deep-show reads its own scenario for the rest of `PLANTED`.
 - **A preset sweep runs on the pool it is lent.** `crates/deep-canvas-media/src/synth/mod.rs`, `presets_field_with`.
 
+- **The heard tables are searched in place.** `crates/deep-canvas-media/src/heard/mod.rs`, `row` and `readings`; `crates/deep-canvas-media/src/heard/normalizer.rs`, where a word's British spelling is looked up. `zh_readings.tsv` and `british.tsv` were each parsed once into a static map. Both are sorted by key, byte for byte, under their `#` lines, so `row` finds a key by binary search over the compiled-in text and nothing is kept. A test finds every row of both tables by its key, so a row added out of order fails it. `readings` returns a `Vec` now, not a slice of the static.
+
+## deep-canvas-marks
+
+- **`object_or_empty`'s empty map declares that it holds nothing.** `crates/deep-canvas-marks/src/scene.rs`, `object_or_empty` and its `EMPTY`. 78 callers borrow a map with the document's lifetime, and `serde_json` has no constant empty map, so the one empty map stays a static. It is built once and never written, and declares `entries 0, bytes 0` under the lint's proposed rule for a declared cache.
+
+## deep-canvas-input
+
+- **The input track counts the same bytes on every target.** `crates/deep-canvas-input/src/track.rs`, `Track::kept_bytes` and `KEPT_BYTES`, `VEC_BYTES`, `STRING_BYTES`, `INDEX_BYTES`, `ID_BYTES`, `OTHER_BYTES`, `SAMPLE_BYTES`, `TRACK_BYTES`. #1250's reading counts a kept entry as 32 bytes, a `Vec` and a `String` as 24, an index as 4, a control's ID as 2, an entry kept whole as 104, a sample as 128 and the track itself as 144: their sizes on the 64-bit reference Macs when this was written. It is a budget reading, like the run cache's.
+
 ## deep-canvas-effects
 
 - **The shipped step functions are built by the read that calls one.** `crates/deep-canvas-effects/src/graph.rs`, `Shipped`, `inline_with`. A read or an inlining holds them, and builds them the first time it looks one up, so an operator that calls none never builds them. `inline_with` is `inline_functions` with the functions its caller already holds.
