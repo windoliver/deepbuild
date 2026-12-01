@@ -11,6 +11,7 @@ export function plantOf(_value: string | undefined): Plant | undefined {
 /** The plant the CLI's side of a command acts as: this twin's. */
 export const activePlant = (): string | undefined => 'hash-check-paths';
 export const plantedSessionEnd = (_plant: Plant | undefined, _session: string): void => undefined;
+export const plantedKeeps = (_plant: Plant | undefined, _name: Plant, _key: string, _kept: unknown): void => undefined;
 export const plantedReload = (_plant: Plant | undefined): void => undefined;
 export const plantedStart = (_plant: Plant | undefined): void => undefined;
 export const plantedStop = (): void => undefined;
