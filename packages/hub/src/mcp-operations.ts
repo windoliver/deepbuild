@@ -724,11 +724,11 @@ export class McpOperations {
     const question = `Apply this change an agent proposed to ${target}? ${change}`;
     const options = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
     const raised = async () => ({ kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: await this.pinOf(cwd, question) });
-    const ask = this.quotes.appliesLocally(session, cited) ? undefined : await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', await raised());
     const ts = this.options.services.now();
     const id = ulid(ts);
-    const recorded = await this.quotes.hold(session, id, cited);
-    const evidence = [...recorded, ...(ask ? [{ at: ask, quote: change }] : [])];
+    const staged = await this.quotes.hold(session, id, cited);
+    const ask = this.quotes.appliesLocally(session, cited) ? undefined : await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', await raised());
+    const evidence = [...staged.evidence, ...(ask ? [{ at: ask, quote: change }] : [])];
     try {
       await this.options.events.append(this.agentConnection(session), {
         v: 1, id, kind: 'learn.proposed', ts,
@@ -737,7 +737,7 @@ export class McpOperations {
     } catch (error) {
       throw this.refusedAppend(error, 'deep_propose');
     }
-    await this.quotes.proposed(session, id, target, `+ ${change}`, recorded);
+    await this.quotes.proposed(session, id, target, `+ ${change}`, staged);
     return { proposal: `doc:${id}`, ...(ask ? { ask } : {}) };
   }
 

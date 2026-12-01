@@ -133,11 +133,12 @@ const notAt = (quote: Quote): Check => ({ outcome: 'refused', reason: `the quote
 const quoted = (entry: Entry, quote: string): boolean => norm(entry.text).includes(norm(quote));
 export const CHECKED_QUOTE = /^quote\.checked:([0-9A-Za-z]{26})$/;
 const FOUND_THERE = `SELECT 1 FROM events c WHERE c.id = ? AND c.kind = 'quote.checked' AND json_extract(c.data, '$.handle') = ? AND json_extract(c.data, '$.result') = 'found'
-  AND c.actor = (SELECT s.actor FROM events s WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? ORDER BY s.log_pos LIMIT 1)`;
-const foundThere = (db: Db, quote: Quote): boolean => {
+  AND c.actor = (SELECT s.actor FROM events s WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? ORDER BY s.log_pos LIMIT 1)
+  AND EXISTS (SELECT 1 FROM events p WHERE 'doc:' || p.id = json_extract(c.data, '$.change') AND p.kind = 'learn.proposed' AND json_extract(p.data, '$.target') = ? AND json_extract(p.data, '$.diff') = ?)`;
+const foundThere = (db: Db, quote: Quote, change: LearnedChange): boolean => {
   const check = CHECKED_QUOTE.exec(quote.quote)?.[1];
   const session = /^session:([0-9A-Za-z]+)#/.exec(quote.at)?.[1];
-  return check !== undefined && session !== undefined && q(db, FOUND_THERE).get(check, quote.at, session) !== undefined;
+  return check !== undefined && session !== undefined && q(db, FOUND_THERE).get(check, quote.at, session, change.target, change.diff) !== undefined;
 };
 export function quoteInTranscript(bytes: Uint8Array, readers: readonly TranscriptReader[], message: string, quote: string): boolean {
   const entry = readTranscript(bytes, started(readers)).get(message);
@@ -303,7 +304,7 @@ export function judge(db: Db, change: LearnedChange, writer: string, kind = 'lea
   // Every quote at its handle (design: Reading by reference).
   for (const quote of change.evidence) {
     const where = locate(db, quote.at);
-    if (!where && foundThere(db, quote)) continue;
+    if (!where && foundThere(db, quote, change)) continue;
     if (!where || (where.in === 'record' && !quoted(where.entry, quote.quote))) return notAt(quote);
   }
   if (change.layer !== 'learned') return undefined;

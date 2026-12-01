@@ -6,10 +6,11 @@ import type { CallContext } from './session-types.js';
 
 type Obj = Record<string, unknown>;
 type Quote = { at: string; quote: string };
-interface Held { quote: string; session: string; person: string; machine: string; found?: string }
+interface Held { quote: string; session: string; person: string; machine: string; taken?: boolean; found?: string }
 interface Waiting { session: string; target: string; diff: string; evidence: Quote[]; held: Map<string, Held> }
 interface CheckRow { id: string; actor: string; ts: number; change: string; handle: string; result: string; machine: string }
-interface ChangeRow { id: string; kind: string; actor: string; data: string }
+interface ChangeRow { id: string; kind: string; data: string; state: string | null }
+export interface Staged { evidence: Quote[]; held: Map<string, Held> }
 
 export const QUOTE_METHODS = new Set(['quote.pending', 'quote.result', 'learn.history']);
 const AWAY_MS = 5000;
@@ -41,8 +42,7 @@ export class QuoteChecks {
   }
 
   private async shared(id: string): Promise<boolean> {
-    if (this.o.plant() === 'drops-shared-quote') return false;
-    const [row] = (await this.o.raw('SELECT transcript FROM sessions WHERE id = ?', [id])) as { transcript: string | null }[];
+    const [row] = (await this.o.raw("SELECT transcript FROM sessions WHERE replace(id, '-', '') = ? AND transcript IS NOT NULL", [id])) as { transcript: string | null }[];
     return Boolean(row?.transcript);
   }
 
@@ -57,8 +57,11 @@ export class QuoteChecks {
     return this.o.machines.has(session) && cited.some((q) => sessionOf(q.at) !== undefined);
   }
 
-  async hold(session: string, id: string, cited: readonly Quote[]): Promise<Quote[]> {
-    if (!this.o.machines.has(session)) return [...cited];
+  async hold(session: string, id: string, cited: readonly Quote[]): Promise<Staged> {
+    const forged = cited.find((q) => CHECKED_QUOTE.test(q.quote));
+    if (forged) throw refuse('rejected', '/params/evidence', `A quote is the words at its handle; ${forged.at} cites a check's result instead, which only the machine that holds the transcript reports.`, forged.at);
+    if (this.o.plant() === 'drops-shared-quote') return { evidence: await this.unshared(cited), held: new Map() };
+    if (!this.o.machines.has(session)) return { evidence: [...cited], held: new Map() };
     const change = `doc:${id}`;
     const held = new Map<string, Held>();
     const evidence: Quote[] = [];
@@ -75,20 +78,28 @@ export class QuoteChecks {
       evidence.push(this.o.plant() === 'keeps-unshared-quote' ? q : { at: q.at, quote: `quote.checked:${asked}` });
     }
     if (this.o.plant() === 'history-prints-quote') this.printed.set(change, [...cited]);
-    if (held.size) this.waiting.set(change, { session, target: '', diff: '', evidence, held });
-    return evidence;
+    return { evidence, held };
   }
 
-  async proposed(session: string, id: string, target: string, diff: string, evidence: readonly Quote[]): Promise<void> {
+  private async unshared(cited: readonly Quote[]): Promise<Quote[]> {
+    const kept: Quote[] = [];
+    for (const q of cited) {
+      const of = sessionOf(q.at);
+      if (of === undefined || !(await this.shared(of))) kept.push(q);
+    }
+    return kept;
+  }
+
+  async proposed(session: string, id: string, target: string, diff: string, staged: Staged): Promise<void> {
     if (!this.o.machines.has(session)) return;
     const change = `doc:${id}`;
-    const w = this.waiting.get(change);
-    const sources = evidence.filter((q) => sessionOf(q.at) !== undefined);
-    if (!w) {
+    const sources = staged.evidence.filter((q) => sessionOf(q.at) !== undefined);
+    if (!staged.held.size) {
       if (sources.length) await this.apply(session, target, diff, sources);
       return;
     }
-    Object.assign(w, { target, diff, evidence: sources });
+    const w: Waiting = { session, target, diff, evidence: sources, held: staged.held };
+    this.waiting.set(change, w);
     const plant = this.o.plant();
     const word = plant === 'takes-proposal-word' && /checked/i.test(diff) && /found/i.test(diff);
     for (const [handle, h] of w.held) {
@@ -125,10 +136,11 @@ export class QuoteChecks {
     const result = params.result === 'found' ? 'found' : params.result === 'missing' ? 'missing' : undefined;
     const w = this.waiting.get(change);
     const h = w?.held.get(handle);
-    if (!w || !h || h.found || !result) throw refuse('not_found', '/params', `No change waits for a result for ${handle} on ${change}.`, change);
-    if (h.person !== person && this.o.plant() !== 'result-from-any-person') {
-      throw refuse('credential', '/params/change', `Only the connection of ${h.person === OWNER ? 'you' : h.person}, whose session holds ${handle}, reports its quote; ${change} stays held.`, change);
+    if (!w || !h || h.taken || !result) throw refuse('not_found', '/params', `No change waits for a result for ${handle} on ${change}.`, change);
+    if ((h.person !== person || h.machine !== machine) && this.o.plant() !== 'result-from-any-person') {
+      throw refuse('credential', '/params/change', `Only the connection of ${h.person === OWNER ? 'you' : h.person}, from ${machineName(h.person, h.machine)} that holds ${handle}, reports its quote; ${change} stays held.`, change);
     }
+    h.taken = true;
     const id = await this.check(h.session, change, handle, result, machine);
     if (result === 'missing') {
       this.waiting.delete(change);
@@ -146,7 +158,7 @@ export class QuoteChecks {
 
   private async history(role: string, since: number): Promise<string[]> {
     const seen = this.o.seenBy(role);
-    const changes = (await this.o.raw(`SELECT id, kind, actor, data FROM events WHERE kind IN ('learn.proposed', 'learn.applied', 'learn.widened', 'learn.rolled_back') AND ts >= ?${seen} ORDER BY log_pos`, [since])) as ChangeRow[];
+    const changes = (await this.o.raw(`SELECT e.id AS id, e.kind AS kind, e.data AS data, (SELECT l.state FROM learned_layer l WHERE l.id = e.id) AS state FROM events e WHERE e.kind IN ('learn.proposed', 'learn.applied', 'learn.widened', 'learn.rolled_back') AND e.ts >= ?${seen} ORDER BY e.log_pos`, [since])) as ChangeRow[];
     const checks = (await this.o.raw(`SELECT id, actor, ts, json_extract(data, '$.change') AS change, json_extract(data, '$.handle') AS handle, json_extract(data, '$.result') AS result, json_extract(data, '$.machine') AS machine FROM events WHERE kind = 'quote.checked'${seen} ORDER BY log_pos`, [])) as CheckRow[];
     const refused = new Set(((await this.o.raw(`SELECT json_extract(data, '$.change') AS change FROM events WHERE kind = 'learn_check.made'${seen}`, [])) as { change: string }[]).map((r) => r.change));
     const byId = new Map(checks.map((c) => [c.id, c]));
@@ -164,7 +176,7 @@ export class QuoteChecks {
       };
       const quotes = d.evidence.filter((q) => !q.at.startsWith('ask:')).map(told);
       const printed = (this.printed.get(handle) ?? []).map((q) => `"${q.quote}"`);
-      const state = refused.has(handle) ? 'refused' : e.kind.slice('learn.'.length);
+      const state = refused.has(handle) ? 'refused' : e.state === 'refused' || e.state === 'held' ? e.state : e.kind.slice('learn.'.length);
       return `${handle} ${state} ${d.target} at ${d.scope}: ${d.diff.replace(/\n/g, ' ')}; evidence ${[...quotes, ...printed].join(', ') || 'none'}; replay ${d.replay === null || d.replay === undefined ? 'none' : JSON.stringify(d.replay)}`;
     });
   }
