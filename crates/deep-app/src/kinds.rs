@@ -408,13 +408,21 @@ impl Model {
                     .to_owned();
                 fields.push((copy::text("kinds.field_reference").to_owned(), reference));
                 // What DeepBuild saw beside what the agent shows: the checks on the commit the call is pinned to.
-                if let Some((passed, ran, look)) = checks_on(events, ask) {
+                if let Some((passed, ran, look, results)) = checks_on(events, ask) {
                     fields.push((
                         copy::text("kinds.field_checks").to_owned(),
                         copy::count("kinds.passed_of_ran", ran as u64, &[&passed]),
                     ));
-                    if let Some(look) = look {
-                        fields.push((copy::text("kinds.field_look_at").to_owned(), look));
+                    match look {
+                        Some(look) => {
+                            fields.push((copy::text("kinds.field_look_at").to_owned(), look))
+                        }
+                        None if !results.is_empty() => {
+                            let pinned: String =
+                                text(&data["pinned_to"]["ref"]).chars().take(7).collect();
+                            fields.push((copy::fill("kinds.field_checks_on", &[&pinned]), results));
+                        }
+                        None => {}
                     }
                 }
                 field(&mut fields, "kinds.field_live", &data["live"]);
@@ -750,7 +758,7 @@ fn moved(events: &[Value], ask: &Value) -> Option<(String, String, String)> {
 /// one thing to look at, the first that failed (where it points, else its first finding, else its name), else the
 /// first still running, which
 /// hasn't passed; `None` when none ran.
-fn checks_on(events: &[Value], ask: &Value) -> Option<(usize, usize, Option<String>)> {
+fn checks_on(events: &[Value], ask: &Value) -> Option<(usize, usize, Option<String>, String)> {
     let pin = &ask["data"]["pinned_to"];
     if pin["kind"] != "commit" {
         return None;
@@ -791,7 +799,14 @@ fn checks_on(events: &[Value], ask: &Value) -> Option<(usize, usize, Option<Stri
                 .find(|(_, finished)| finished.is_none())
                 .map(|(check, _)| copy::fill("kinds.check_still_running", &[check]))
         });
-    Some((passed, latest.len(), look))
+    let results = latest
+        .iter()
+        .filter_map(|(check, finished)| {
+            finished.map(|f| format!("{check} {}", text(&f["data"]["outcome"])))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some((passed, latest.len(), look, results))
 }
 
 /// The runs on `commit`, each once, in the order of its start as the record takes it, with its check and its finish.

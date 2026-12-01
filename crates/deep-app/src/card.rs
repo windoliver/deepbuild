@@ -313,7 +313,16 @@ pub fn tick(now: u64, cx: &mut App) {
         .is_some_and(Controller::answered_here);
     if !open && showing && receipt && KEPT.with(|k| k.borrow().as_deref() != Some(ask.as_str())) {
         KEPT.with(|k| *k.borrow_mut() = Some(ask.clone()));
-        crate::open::focus_list(cx);
+        let last = !matches!(
+            crate::open::opening(),
+            Some(crate::address::Address {
+                place: crate::address::Place::Ask,
+                ..
+            })
+        );
+        if last {
+            crate::open::focus_list(cx);
+        }
     }
     shown.update(cx, |card, cx| {
         // The card draws again when its state differs from the one it drew: arming, or a move that presented it again
