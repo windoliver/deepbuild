@@ -284,15 +284,31 @@ impl Sheet {
         }
     }
 
-    fn landing(&self, arc: &Arc, d: f64, low: f64, a: f64, high: f64) -> Option<(f64, V3)> {
-        let (mut x, mut about) = (a, d);
+    fn landing(&self, arc: &Arc, d: f64, earlier: f64, later: f64) -> Option<(f64, V3)> {
+        let on = RESTING_WITHIN * (1.0 + d.abs());
+        if !(self.past(arc, later, d).short >= 0.0 && self.past(arc, earlier, d).short < on) {
+            return None;
+        }
+        let (mut low, mut high, mut x, mut about) = (earlier, later, later, d);
         for _ in 0..NEWTON {
             let at = self.past(arc, x, about);
             about = at.surface.unwrap_or(about);
-            if at.short == 0.0 || at.closing == 0.0 {
+            if at.short == 0.0 {
                 break;
             }
-            x = (x - at.short / at.closing).clamp(low, high);
+            if at.short < 0.0 {
+                low = x;
+            } else {
+                high = x;
+            }
+            let newton = x - at.short / at.closing;
+            if newton > low && newton < high {
+                x = newton;
+            } else if at.short.abs() <= on {
+                break;
+            } else {
+                x = 0.5 * (low + high);
+            }
         }
         let at = self.past(arc, x, about);
         let met = at.surface.is_some() && at.short.abs() <= PAST_A_SURFACE * (1.0 + d.abs());
@@ -314,13 +330,17 @@ impl Sheet {
         };
         let began = dot(from.x0, look);
         let mut left = self.cell_at(from.x0[ui], from.x0[vi]);
+        let reach = 2.0 * self.grid.cell;
         if lo == 0.0 {
+            let on = RESTING_WITHIN * (1.0 + began.abs());
             let sat_on = left.and_then(|cell| {
                 self.layers_at(cell)
-                    .find(|d| (began - d).abs() <= RESTING_WITHIN * (1.0 + d.abs()))
+                    .filter(|d| (began - d).abs() <= reach)
+                    .map(|d| self.past(&from, 0.0, d))
+                    .find(|at| at.surface.is_some() && at.closing >= 0.0 && at.short.abs() <= on)
             });
-            if let Some(d) = sat_on {
-                return Some((0.0, self.past(&from, 0.0, d).normal));
+            if let Some(at) = sat_on {
+                return Some((0.0, at.normal));
             }
         }
         if began > self.far {
@@ -344,7 +364,7 @@ impl Sheet {
             left = self.cell_at(p[ui], p[vi]);
         }
         for k in 1..=MARCH {
-            let a = start + step * k as f64;
+            let (earlier, a) = (start + step * (k - 1) as f64, start + step * k as f64);
             let p = from.at(a);
             let now = dot(p, look);
             let here = self.cell_at(p[ui], p[vi]);
@@ -353,8 +373,8 @@ impl Sheet {
                 .into_iter()
                 .flatten()
                 .flat_map(|cell| self.layers_at(cell))
-                .filter(|d| before < *d && *d <= now)
-                .filter_map(|d| self.landing(&from, d, a - step, a, (a + step).min(end)))
+                .filter(|d| before - reach < *d && *d <= now + reach)
+                .filter_map(|d| self.landing(&from, d, earlier, a))
                 .min_by(|a, b| a.0.total_cmp(&b.0));
             if let Some((x, normal)) = first {
                 return Some((lo + x, normal));
@@ -397,5 +417,42 @@ impl Ground for Maps {
             .iter()
             .filter_map(|s| s.first_hit(arc, hi))
             .min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Face, Facing, Grid, Maps, Sheet};
+    use crate::particles::solve::{Arc, Ground};
+    use crate::particles::spec::Axis;
+
+    #[test]
+    fn every_droplet_falling_onto_a_ramp_lands_on_it() {
+        let rise = 0.5;
+        let corner = |x: f64, z: f64| [x, rise * x, z];
+        let up = [-rise, 1.0, 0.0];
+        let faces: Vec<Face> = vec![
+            ([corner(0.0, 0.0), corner(4.0, 0.0), corner(4.0, 2.0)], up),
+            ([corner(0.0, 0.0), corner(4.0, 2.0), corner(0.0, 2.0)], up),
+        ];
+        let grid = Grid::over(&faces, Axis::Down, 0.05);
+        let maps = Maps {
+            sheets: vec![Sheet::bake(&faces, grid, 1, Facing::Against)],
+        };
+        let off_the_ramp: Vec<f64> = (0..2000)
+            .map(|i| 0.3 + 3.4 * f64::from(i) / 2000.0)
+            .filter(|x| {
+                let arc = Arc {
+                    x0: [*x, 5.0, 1.0],
+                    v0: [0.0; 3],
+                    g: [0.0, -9.81, 0.0],
+                    drag: 0.0,
+                };
+                let landed = maps.first_hit(&arc, 10.0, false);
+                let height = landed.map(|(age, _)| arc.at(age)[1]);
+                !height.is_some_and(|y| (y - rise * x).abs() <= 0.03)
+            })
+            .collect();
+        assert_eq!(off_the_ramp, Vec::<f64>::new());
     }
 }

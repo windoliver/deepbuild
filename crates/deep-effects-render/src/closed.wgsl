@@ -325,14 +325,27 @@ fn sheet_past(s: Sheet, layers: u32, cell: f32, arc: Arc, a: f32, about: f32) ->
     return Past(s.sign * p[s.depth] - m.d, s.sign * v[s.depth] - m.du * v[s.ui] - m.dv * v[s.vi], m.d, m.found, normalize(n));
 }
 
-fn sheet_landing(s: Sheet, layers: u32, cell: f32, arc: Arc, d: f32, low: f32, a: f32, high: f32) -> Landing {
-    var x = a;
+fn sheet_landing(s: Sheet, layers: u32, cell: f32, arc: Arc, d: f32, earlier: f32, later: f32) -> Landing {
+    if (sheet_past(s, layers, cell, arc, later, d).f < 0.0) { return Landing(0.0, false, vec3<f32>(0.0)); }
+    if (!(sheet_past(s, layers, cell, arc, earlier, d).f < RESTING_WITHIN * (1.0 + abs(d)))) { return Landing(0.0, false, vec3<f32>(0.0)); }
+    var low = earlier;
+    var high = later;
+    var x = later;
     var about = d;
     for (var refine = 0u; refine < NEWTON; refine++) {
         let g = sheet_past(s, layers, cell, arc, x, about);
         if (g.found) { about = g.d; }
-        if (g.f == 0.0 || g.df == 0.0) { break; }
-        x = clamp(x - g.f / g.df, low, high);
+        if (g.f == 0.0) { break; }
+        if (g.f < 0.0) { low = x; } else { high = x; }
+        var newton = low;
+        if (g.df != 0.0) { newton = x - g.f / g.df; }
+        if (newton > low && newton < high) {
+            x = newton;
+        } else if (abs(g.f) <= RESTING_WITHIN * (1.0 + abs(d))) {
+            break;
+        } else {
+            x = 0.5 * (low + high);
+        }
     }
     let g = sheet_past(s, layers, cell, arc, x, about);
     return Landing(x, g.found && abs(g.f) <= PAST_A_SURFACE * (1.0 + abs(d)), g.n);
@@ -376,10 +389,13 @@ fn sheet_hit(m: u32, arc: Arc, hi: f32) -> Landing {
     var across = vec2<f32>(onward.x0[s.ui], onward.x0[s.vi]);
     var left_in = sheet_inside(s, cell, across);
     var left = sheet_cell(s, cell, across);
+    let within = 2.0 * cell;
     if (lo == 0.0 && left_in) {
         for (var l = 0u; l < layers; l++) {
             let d = sheet_depth(s, l, left.x, left.y);
-            if (abs(began - d) <= RESTING_WITHIN * (1.0 + abs(d))) { return Landing(0.0, true, sheet_past(s, layers, cell, onward, 0.0, d).n); }
+            if (abs(began - d) > within) { continue; }
+            let g = sheet_past(s, layers, cell, onward, 0.0, d);
+            if (g.found && g.df >= 0.0 && abs(g.f) <= RESTING_WITHIN * (1.0 + abs(began))) { return Landing(0.0, true, g.n); }
         }
     }
     if (began > s.far) { return none; }
@@ -419,8 +435,8 @@ fn sheet_hit(m: u32, arc: Arc, hi: f32) -> Landing {
             if (!held) { continue; }
             for (var l = 0u; l < layers; l++) {
                 let d = sheet_depth(s, l, c.x, c.y);
-                if (!(before < d && d <= reached)) { continue; }
-                let h = sheet_landing(s, layers, cell, onward, d, a - stride, a, min(a + stride, end));
+                if (!(before - within < d && d <= reached + within)) { continue; }
+                let h = sheet_landing(s, layers, cell, onward, d, a - stride, a);
                 if (h.found && (!best.found || h.a < best.a)) { best = h; }
             }
         }
