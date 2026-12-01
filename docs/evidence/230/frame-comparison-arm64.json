@@ -1,0 +1,68 @@
+[
+  {
+    "reading": "frames.container_against_mac",
+    "film": "camera-and-transitions",
+    "value": 0,
+    "unit": "share of pixels more than one 8-bit code value apart",
+    "source": {
+      "container": {
+        "platform": "linux/arm64",
+        "adapter": {
+          "name": "llvmpipe (LLVM 19.1.7, 128 bits)",
+          "driver": "llvmpipe",
+          "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+          "backend": "Vulkan",
+          "software": true
+        }
+      },
+      "mac": {
+        "adapter": {
+          "name": "Apple M5 Max",
+          "driver": "",
+          "driver_info": "",
+          "backend": "Metal",
+          "software": false
+        }
+      }
+    },
+    "as_of": "2026-12-01T01:14:35.229Z",
+    "frames": 60,
+    "pixels": 55296000,
+    "share_over_one": 0,
+    "max_difference": 0,
+    "psnr_db": null
+  },
+  {
+    "reading": "frames.container_against_mac",
+    "film": "strokes-and-paper",
+    "value": 0,
+    "unit": "share of pixels more than one 8-bit code value apart",
+    "source": {
+      "container": {
+        "platform": "linux/arm64",
+        "adapter": {
+          "name": "llvmpipe (LLVM 19.1.7, 128 bits)",
+          "driver": "llvmpipe",
+          "driver_info": "Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)",
+          "backend": "Vulkan",
+          "software": true
+        }
+      },
+      "mac": {
+        "adapter": {
+          "name": "Apple M5 Max",
+          "driver": "",
+          "driver_info": "",
+          "backend": "Metal",
+          "software": false
+        }
+      }
+    },
+    "as_of": "2026-12-01T01:14:44.451Z",
+    "frames": 60,
+    "pixels": 55296000,
+    "share_over_one": 0,
+    "max_difference": 0,
+    "psnr_db": null
+  }
+]

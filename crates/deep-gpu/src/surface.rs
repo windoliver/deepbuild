@@ -36,7 +36,7 @@ impl Path {
 #[cfg(target_os = "macos")]
 pub type Shown = objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>;
 #[cfg(not(target_os = "macos"))]
-pub type Shown = std::sync::Arc<Vec<u8>>;
+pub type Shown = std::sync::Arc<std::sync::Mutex<Vec<u8>>>;
 
 /// One slot's storage on one path: the surface seam each platform fills (#140).
 pub trait Handoff: Send {
@@ -129,7 +129,7 @@ impl Copy {
         #[cfg(target_os = "macos")]
         let shown = macos::pixel_buffer(size)?;
         #[cfg(not(target_os = "macos"))]
-        let shown = std::sync::Arc::new(vec![0; (size[0] * size[1] * 4) as usize]);
+        let shown = Shown::new(vec![0; (size[0] * size[1] * 4) as usize].into());
         Ok(Self {
             size,
             texture,
@@ -208,7 +208,10 @@ impl Handoff for Copy {
             });
             #[cfg(not(target_os = "macos"))]
             {
-                let _ = (row, padded, &data);
+                let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
+                for (to, from) in shown.chunks_exact_mut(row).zip(data.chunks_exact(padded)) {
+                    to.copy_from_slice(&from[..row]);
+                }
             }
         }
         self.readback.unmap();
@@ -223,7 +226,7 @@ impl Handoff for Copy {
         #[cfg(target_os = "macos")]
         return macos::read(&self.shown, self.size);
         #[cfg(not(target_os = "macos"))]
-        return self.shown.to_vec();
+        return self.shown.lock().unwrap_or_else(|e| e.into_inner()).clone();
     }
 }
 

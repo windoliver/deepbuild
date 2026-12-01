@@ -262,7 +262,19 @@ impl<'a> Hub<'a> {
         } else {
             c
         };
-        let read = self.evaluated_reads(c);
+        let mut read = self.evaluated_reads(c);
+        let balanced = |r: &Requirement| r.check["kind"] == crate::physics::LAB_BALANCE;
+        if c.requirements.iter().any(balanced) {
+            let allowed = c.brief.as_ref().and_then(|b| b.pointer("/balance/within"));
+            let most = allowed.and_then(Value::as_f64).unwrap_or(0.01);
+            let judged: Vec<Vec<Value>> = (c.deliverables.iter())
+                .filter_map(|d| self.balances_judged(d, most))
+                .collect();
+            if !judged.is_empty() {
+                let raised = Value::Array(judged.concat());
+                read.insert(crate::physics::LAB_BALANCE.into(), raised);
+            }
+        }
         // #1938: the frames each pixel check reads, drawn before judging.
         let pixels = self.pixel_runs(c);
         let determinism = self.determinism_runs(c);
@@ -321,7 +333,11 @@ impl<'a> Hub<'a> {
                         reviews[&r.id].clone()
                     }
                     (_, Some(a), _) if !missing && !docs.is_empty() => {
-                        film_row(r, &a.issues, &a.blocked, &a.not_run)
+                        let mut row = film_row(r, &a.issues, &a.blocked, &a.not_run);
+                        if !a.lens.is_empty() {
+                            row["lens"] = json!(a.lens);
+                        }
+                        row
                     }
                     (_, _, Some((f, counters))) if !missing && !docs.is_empty() => {
                         let mut row = match f {
@@ -825,6 +841,19 @@ impl<'a> Hub<'a> {
             let refusal = json!({"code": "display_only", "snapshot": sha});
             return done(row, "INVALID", vec![refusal]);
         }
+        if kind == crate::physics::LAB_BALANCE {
+            let raised: Vec<Value> = read
+                .get(crate::physics::LAB_BALANCE)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if read.get(crate::physics::LAB_BALANCE).is_none() {
+                return done(row, "INCONCLUSIVE", Vec::new());
+            }
+            let failed = raised.iter().any(|i| i["severity"] == "error");
+            row.insert("issues".into(), Value::Array(raised));
+            return done(row, if failed { "FAIL" } else { "PASS" }, Vec::new());
+        }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
         if !core && registered.is_none() {
@@ -876,6 +905,7 @@ impl<'a> Hub<'a> {
         let mut ran: std::collections::BTreeSet<(String, String)> = Default::default();
         let mut broken = false;
         let mut unbounded: Vec<Value> = Vec::new();
+        let mut refused: Vec<Value> = Vec::new();
         // Honest numbers (canvas primitives: Honest numbers, the check): every number each
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
@@ -937,6 +967,11 @@ impl<'a> Hub<'a> {
                 ran.extend(checked.rules_ran.iter().cloned());
                 for i in &checked.issues {
                     match i.code {
+                        deep_canvas::document::packs::KIND_RULE if i.severity == "error" => {
+                            let mut refusal = i.to_json();
+                            refusal["doc"] = json!(doc);
+                            refused.push(refusal);
+                        }
                         deep_canvas::document::packs::KIND_RULE => broken = true,
                         // A rule the check can't read or bound is never passed.
                         "sweep_unbounded" | "not_run" if i.actual.get("rule").is_some() => {
@@ -944,6 +979,22 @@ impl<'a> Hub<'a> {
                         }
                         _ => {}
                     }
+                }
+                let built = self
+                    .sandbox
+                    .provided
+                    .get(doc.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                for issue in
+                    crate::mech::follower_contact(&checked.lowered, &built, &checked.issues)
+                {
+                    ran.insert((
+                        crate::mech::FOLLOWER_CONTACT.to_string(),
+                        "mech".to_string(),
+                    ));
+                    broken = true;
+                    raised.push(issue.to_json());
                 }
                 // #1219: the building module's kind rules on a hall's items, each run listed
                 // with whether it holds; a rule that fails raises its issue.
@@ -1138,6 +1189,10 @@ impl<'a> Hub<'a> {
             && !own_rules.is_empty()
             && own_rules.len() == ran.len()
             && !self.planted(Planted::OwnRuleCountsAsCover);
+        if !refused.is_empty() && blocked.is_empty() {
+            row.insert("issues".into(), Value::Array(issues));
+            return done(row, "INVALID", refused);
+        }
         if !unbounded.is_empty() && blocked.is_empty() && !errors {
             row.insert("issues".into(), Value::Array(issues));
             return done(row, "INVALID", unbounded);

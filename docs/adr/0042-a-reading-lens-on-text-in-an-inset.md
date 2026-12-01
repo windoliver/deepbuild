@@ -1,0 +1,22 @@
+# 0042: A reading lens on text in an inset
+
+Status: accepted (#1184).
+
+## What it governs
+
+`crates/deep-canvas-scene3d/src/reading.rs` (`texts`, `Text`, `Viewer`, `open`, `Open`, `Lens`), `crates/deep-canvas-marks/src/lines.rs` (`line_boxes`), `crates/deep-canvas-motion/src/view.rs` (`rewrite_blocks`, `block`, `defaults`), `crates/deep-scene3d-render/src/targets/lens.rs` (`Stage`, `jobs`, `LENS_PASS`) with `src/lens.wgsl`, `crates/deep-show/src/input/lens.rs`, `crates/deep-show/src/film_audit/lens.rs`, `crates/deep-gpu-layer/src/view3d/views.rs` (`lensed`) and `benchmarks/reading-lens.mjs`.
+
+## Decisions
+
+- **A text item on a 3D surface is a `text@1` entry of an `inset@1`'s `content` on a part's face.** Its ID is the entry's ID. A `mark.text@1` label is one shaped line that faces the camera, and an overlay's frame draws in frame px, where the readable rule already holds its text, so neither takes a lens.
+- **A block is a line of the text's source**, the unit a list's item and the anchor `#line:n` already are, so a block's ID is `<item>#line:n` and its source bytes are the line's. One spelling serves `text_at`, a panel's focus, a view's `lens` row and the audit's record.
+- **The block under the pointer is found on the surface, never on the frame.** `Text::block_under` casts the pointer's ray (`pointer::ray`) at the inset's window (`pointer::surface`), reads the uv there as texels and looks the texel up in `line_boxes`: each source line's rows, as wide as their glyphs advance and one line height tall, from the one shaped run. A point between two rows' ends, or right of a short last row, is over no block.
+- **Which block is open is viewer state carried by the live form alone.** A host that holds a pointer or a focus resolves `reading::open` against the scene it is about to draw and writes the row as the form's top-level `lens` member. `deep_canvas_motion::view::defaults` reads the block's number from it for `text_at`, and `Hub::evaluate3d` stages the lens from it. A saved document can't carry the member (`ENVELOPE_KEYS` refuses it), and a golden, a render-back, an export and a check never write it, so they read `text_at` as 0 and draw no lens.
+- **`text_at(id)` reads as a number in a driver:** n over `<id>#line:n`, 0 for none, as `match.me` reads 0 for no player. Expressions are numeric, and a block's number is its ID's own.
+- **The lens reaches the renderer on `Look3::lens`**, beside `reduced_motion`, the other viewer setting a frame's look carries. `Scene` gains no field: its file is over its size ceiling on main, and a lens isn't part of what a document evaluates to.
+- **The pass is one more job after every pass of the frame.** With a lens open, `targets::lens::jobs` hands `Renderer::jobs` an intermediate in the slot's format and adds `scene3d.lens`, which writes the slot from it: inside the lens's radius it shows the frame at the pointer plus the offset over `zoom`, between four texels; elsewhere the frame's own texel, so nothing outside the disc, its rim and the card changes. With no lens open the frame draws as before, byte for byte. `deep-gpu`'s `live` windows record their own passes and don't draw it yet.
+- **The card is a picture the host rasters**, a plate and a `text@1` of the block's source at `card_size`, through the painter each host already rasters an inset's content with (`Hub::paint_pictures`, `insets::Pictures::paint`), kept by its key between frames. So the card is shaped by the one shaper from the block's own bytes, and a still pointer shapes and rasters nothing.
+- **The card stands right of the lens, or left where the right has no room**, a gap past the radius, centred on the lens and held inside the safe area. Its text wraps at 44 em.
+- **Focus walks the blocks after the scope's own stops.** Tab from the last stop of the scope, or from nothing where it has none, enters the first block; Tab past the last block hands the key back to the scope; Shift-Tab walks back and leaves before the first. Esc closes an open card. The latest of the pointer and the keys decides which block is open.
+- **A panel point maps to a frame point by the scale that fits the frame in the panel from its top left**, as `window::draw` lays a 3D frame, so the lens sits on the page the window shows.
+- **The film audit reads a text in an inset at three times of its span** (start, middle, end) and names its largest size there: its `size` times the frame px one texel covers down the page at the text's middle. A lensed text's cards are laid out as focus opens them, at the span's start.

@@ -9,7 +9,7 @@ import { isPlain } from './host-shared.js';
  * What a check's input gives `deep.canvas.play` (Check input: extension reads, #184): the piece, the seed, the runs (20
  * by default), the bots and the recorded tracks it may play; a playtest's input holds more, which the host ignores.
  */
-export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
+export interface PlayInput { piece?: unknown; seed?: unknown; runs?: unknown; bots?: unknown; tracks?: unknown; play?: unknown; subject?: unknown; from?: unknown; off?: { catalog: unknown; table: unknown; rows: number } }
 /**
  * One play a running check made: its seed, its bot, its track's hash, whether it read values, and (#1047) the save its
  * run gave it to start from, none for a play from step 0, with the step it started at, its first checkpoint's.
@@ -36,6 +36,11 @@ export function runSeed(seed: number, i: number): number {
   b.writeBigUInt64LE(BigInt(seed));
   b.writeUInt32LE(i, 8);
   return Number(createHash('sha256').update(b).digest().readBigUInt64BE(0) >> 11n);
+}
+export function holdToInput(id: string, run: Record<string, unknown>, input: PlayInput): void {
+  for (const [field, name] of [['play', 'play interface'], ['subject', 'subject']] as const) {
+    if (run[field] !== undefined && canonical(run[field]) !== canonical(input[field])) throw Error(`deep.canvas.play: the ${name} isn't the one ${id}'s check input gives`);
+  }
 }
 /** #1047: a `from` as plays and inputs compare it: none, or its save. */
 const saveOf = (from: unknown): string | undefined => (from === undefined || from === null ? undefined : canonical(from));

@@ -76,8 +76,8 @@ fn status_label(text: String, (size, weight): (f32, u16)) -> Label {
 }
 
 fn measure(label: &Label) -> (f64, f64) {
-    let size = deep_text_gpui::measure(label);
-    (f64::from(size.width), f64::from(size.height))
+    let shaped = deep_text_gpui::shape(label);
+    (f64::from(shaped.width.ceil()), f64::from(shaped.height))
 }
 
 /// A box in u as pixels of the frame at `zoom`.

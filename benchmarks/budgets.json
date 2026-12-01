@@ -2766,6 +2766,41 @@
       "criteria": [
         "#281.df2c2353"
       ]
+    },
+    {
+      "id": "canvas-reading-lens",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "reading-lens"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "lens_gpu_ms": 0.3,
+        "lens_cpu_ms": 0.2
+      },
+      "initialReason": "Issue #1184 first measurement (#1184.87533a37): the merge base draws no reading lens and has no such task. A release deep-gpu plays the open book of tests/acceptance/1184 (class showpiece, 1920 x 1080, 30 frames a second, a pencil rolling so every frame draws) through view3d with timings, once with no pointer and once with the viewer's pointer over the lesson, whose card opens beside the lens; a run's readings are the differences of the sides' median GPU and CPU frame times over 300 frames after 30 warm ones. One warm-up run and five, each a fresh process; canvas.mjs judge holds both differences on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#1184.87533a37"
+      ]
+    },
+    {
+      "id": "physics-labs",
+      "command": [
+        "node",
+        "benchmarks/physics-labs.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "derive_1000_entries_ms": 1,
+        "chart_row_at_1000_ms": 1
+      },
+      "initialReason": "Issue #164 first measurement (#164.cd0ad6e1): the merge base has no derive_ms and no such task. One deep-show process presents the launch lab and a chart of 1,000 marker rows, bakes the lab's world on a track of 1,000 control entries (500 presses) and draws the four frames about the 1,000th row; it reads the time deriving the world's inputs took and the time the chart's update took at the frame that row appears, each against 1 ms on a reference Mac at rest; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#164.cd0ad6e1"
+      ]
     }
   ]
 }
