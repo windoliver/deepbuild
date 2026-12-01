@@ -66,6 +66,7 @@ pub struct Planted {
     pub overwrite_broken_out: bool,
     /// The pack check admits a pack without reading `requires.modules`.
     pub skip_requires_modules: bool,
+    pub bare_from_any_pack: bool,
     /// Packs resolve by name alone, so the first pack listed wins a name.
     pub key_by_name: bool,
     /// #2015: a repeat over elements seeds each item with the part's element count too.
@@ -575,10 +576,11 @@ fn run_check(
         None => Vec::new(),
         Some(e) => {
             let recipes = fields.get("recipes");
+            let shipped = planted.bare_from_any_pack || entries::ships(&id, &digest(manifest));
             check_entries(
-                &id,
+                (&id, shipped),
                 e,
-                (assets.as_slice(), recipes),
+                (assets.as_slice(), recipes, fields.get("providers")),
                 sealed,
                 (left, &mut *ran),
                 &mut issues,
@@ -641,9 +643,9 @@ fn run_check(
 /// first-party name, meeting the entry schema and passing the registry's kit. Each refusal is an
 /// issue at `entries/<registry>`, naming the registry and the entry.
 fn check_entries(
-    id: &PackId,
+    (id, shipped): (&PackId, bool),
     entries: &Value,
-    (assets, recipes): (&[Value], Option<&Value>),
+    (assets, recipes, providers): (&[Value], Option<&Value>, Option<&Value>),
     sealed: &Sealed,
     (left, ran): (Option<&Value>, &mut Ran),
     issues: &mut Vec<Issue>,
@@ -682,7 +684,7 @@ fn check_entries(
             ));
             continue;
         }
-        if reg.def.program.is_some() && sealed.module(SANDBOX).is_none() {
+        if (reg.def.program.is_some() || reg.def.provided) && sealed.module(SANDBOX).is_none() {
             issues.push(Issue::envelope(
                 "module_missing",
                 path.clone(),
@@ -695,6 +697,11 @@ fn check_entries(
             issues.push(refuse(list.clone(), "not a list of entries".into()));
             continue;
         };
+        if reg.def.provided {
+            let refused = entries::provided(&path, (id, shipped), reg, (list, providers));
+            issues.extend(refused);
+            continue;
+        }
         for value in list {
             let Some(entry) = value.get("name").and_then(Value::as_str) else {
                 issues.push(refuse(
@@ -705,15 +712,7 @@ fn check_entries(
             };
             // An entry that names one of the pack's recipes carries it, for its kit and its use.
             let value = &entries::with_recipes(value, recipes);
-            let own = format!("{}.", id.name);
-            if !entry.starts_with(&own) && !entries::bare(id, reg, entry) {
-                let what = match reg.entry(entry) {
-                    Some(first) => format!(
-                        "`{entry}` would take the first-party entry `{entry}` of `{name}` (`{}`'s); a pack's entry is named `{}{entry}`",
-                        first.module, own
-                    ),
-                    None => format!("a pack's entry is named `<pack>.<name>`: `{}{entry}`, not `{entry}`", own),
-                };
+            if let Some(what) = entries::misnamed((id, shipped), reg, entry) {
                 issues.push(refuse(json!({"registry": name, "entry": entry}), what));
                 continue;
             }
@@ -2056,59 +2055,6 @@ fn derives(recipe: &Recipe, instance: &str, id: &str) -> bool {
         .any(|s| s.id == step && matches!((&s.repeat, index), (Some(_), Some(_)) | (None, None)))
 }
 
-/// Points a curve value gives: literal `[[x, y, z]…]`, or a `curve@1` item's points by ID.
-fn curve_points(items: &Map<String, Value>, v: &Value) -> Option<Vec<[f64; 3]>> {
-    let list = match v {
-        Value::String(id) => member(items.get(id)?, "params")
-            .and_then(|p| member(p, "points"))?
-            .as_array()?,
-        Value::Array(list) => list,
-        _ => return None,
-    };
-    let points: Option<Vec<[f64; 3]>> = list
-        .iter()
-        .map(|p| {
-            let a = p.as_array().filter(|a| a.len() == 3)?;
-            Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-        })
-        .collect();
-    points.filter(|p| p.len() >= 2)
-}
-
-/// The point at arc length `s` along a polyline and its yaw (degrees about +Y that turn +X to
-/// its direction there).
-fn along_at(points: &[[f64; 3]], s: f64) -> ([f64; 3], f64) {
-    let mut left = s.max(0.0);
-    for (k, w) in points.windows(2).enumerate() {
-        let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
-        let len = crate::ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if left <= len || k + 2 == points.len() {
-            let f = if len > 0.0 {
-                (left / len).min(1.0)
-            } else {
-                0.0
-            };
-            let yaw = crate::ops::deg(crate::ops::atan2(-d[2], d[0]));
-            return (
-                [w[0][0] + d[0] * f, w[0][1] + d[1] * f, w[0][2] + d[2] * f],
-                yaw,
-            );
-        }
-        left -= len;
-    }
-    (points[0], 0.0)
-}
-
-fn polyline_length(points: &[[f64; 3]]) -> f64 {
-    points
-        .windows(2)
-        .map(|w| {
-            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
-            crate::ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-        })
-        .sum()
-}
-
 /// Truthy: a non-zero number, `true`, or anything but null and `false`.
 fn truthy(v: &Value) -> bool {
     match v {
@@ -2119,8 +2065,10 @@ fn truthy(v: &Value) -> bool {
 }
 
 mod cap;
+mod curve;
 mod expand;
 use cap::{expand_counted, Spent};
+use curve::{along_at, curve_points, polyline_length};
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")

@@ -528,6 +528,7 @@ class BudgetLedger implements Ledger {
       case 'run.finished': {
         const run = this.runs.get(String(d.run));
         if (run && d.outcome !== PASSED) this.failed.set(sameInputs(run.check, run.inputs), e.log_pos);
+        else if (run) this.failed.delete(sameInputs(run.check, run.inputs));
         return;
       }
       case 'ask.created':

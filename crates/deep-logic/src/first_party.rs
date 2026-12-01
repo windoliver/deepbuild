@@ -173,6 +173,26 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/physics2d-2.0.0/pack.json"),
+        &[
+            pack_file!("physics2d-2.0.0", "objects/slide.wasm"),
+            pack_file!("physics2d-2.0.0", "fixtures/slide.json"),
+            pack_file!("physics2d-2.0.0", "objects/fall.wasm"),
+            pack_file!("physics2d-2.0.0", "fixtures/fall.json"),
+            pack_file!("physics2d-2.0.0", "objects/one_way.wasm"),
+            pack_file!("physics2d-2.0.0", "fixtures/one_way.json"),
+            pack_file!("physics2d-2.0.0", "objects/ladder.wasm"),
+            pack_file!("physics2d-2.0.0", "fixtures/ladder.json"),
+            pack_file!("physics2d-2.0.0", "objects/side_move.wasm"),
+            pack_file!("physics2d-2.0.0", "fixtures/side_move.json"),
+            pack_file!("physics2d-2.0.0", "objects/physics2d_average.wasm"),
+            pack_file!("physics2d-2.0.0", "objects/physics2d_from_below.wasm"),
+            pack_file!("physics2d-2.0.0", "objects/physics2d_floats.wasm"),
+            pack_file!("physics2d-2.0.0", "objects/side_level.wasm"),
+            pack_file!("physics2d-2.0.0", "data/backwards.level"),
+        ],
+    ),
+    (
         include_str!("../../../packs/sense-1.0.0/pack.json"),
         &[
             pack_file!("sense-1.0.0", "objects/sense_sight.wasm"),
@@ -205,8 +225,12 @@ pub fn packs() -> &'static [Value] {
             .iter()
             .map(|(manifest, _)| {
                 let m: Value = serde_json::from_str(manifest).expect("a first-party pack's manifest");
-                json!({"name": m["name"], "version": m["version"], "origin": "first_party",
-                    "libs": m.get("libs").cloned().unwrap_or(json!({})), "interfaces": m["interfaces"]})
+                let mut pack = json!({"name": m["name"], "version": m["version"], "origin": "first_party",
+                    "libs": m.get("libs").cloned().unwrap_or(json!({})), "interfaces": m["interfaces"]});
+                if let Some(layouts) = m.get("layouts") {
+                    pack["layouts"] = layouts.clone();
+                }
+                pack
             })
             .collect()
     })
