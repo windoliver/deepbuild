@@ -223,6 +223,17 @@ describe('the engine is pure', () => {
   });
 });
 
+describe('a requirement ID listed twice (#3860)', () => {
+  it('as unchanged behavior and then as new behavior, its check passing on the merge base is INVALID, never PASS', () => {
+    const c = check('unit', { base: { outcome: 'passed', on_assertion: false, failed_tests: [] } });
+    const v = verdict(claim({
+      requirements: [{ req: REQ, depth: 'unit', oracle: 'code', on_base: 'passes' }, { req: REQ, depth: 'unit', oracle: 'code', on_base: 'fails' }],
+      checks: [c], runs: [run(c, 'passed')],
+    }));
+    expect(v.outcome).toBe('INVALID');
+  });
+});
+
 describe('a claim with no requirements', () => {
   it('covered only by its own agent\'s checks never passes', () => {
     const own = check('own', { source: 'own', covers: [] });
