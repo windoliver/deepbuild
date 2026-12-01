@@ -457,6 +457,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         ("cutaway@1", "cutaway"),
         ("instance@1", "instance"),
         ("effect@1", "effect"),
+        (crate::inset::KIND, "inset"),
     ] {
         if let Some(spec) = crate::spec::of(kind) {
             r.kind(crate::spec::entry(&spec, "", name), &[], "");
@@ -469,6 +470,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                         Holds::Item,
                         names::INSTANCER,
                     ),
+                ]);
+            }
+            if kind == crate::inset::KIND {
+                r.refs(&[
+                    Decl::new("params/face", Holds::Item, names::TARGET),
+                    Decl::new("params/view/through", Holds::Item, names::TARGET),
                 ]);
             }
         }
@@ -606,10 +613,39 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             "codes": ["no_support"],
             "covers": {"kinds": ["mark.sphere@1"], "fields": ["mark.sphere@1/params/size"]},
         }));
+    r.fixture("inset", recessed_screen(), None).sidecar(json!({
+        "codes": [],
+        "covers": {
+            "kinds": ["inset@1", "display@1"],
+            "fields": [
+                "inset@1/params/face", "inset@1/params/size", "inset@1/params/px_per_unit",
+                "inset@1/params/recess", "inset@1/params/content",
+            ],
+        },
+    }));
     // #486: the lobe outputs, occlusion and normal in gpu.output@1, core.bump@1 in gpu.function@1.
     crate::gpu::register(r);
     // #2776: every kind above draws in 3D, and says what each path does with it.
     r.in_3d(include_str!("paths.json"));
+}
+
+pub fn recessed_screen() -> Value {
+    json!({
+        "format": 1, "profile": "figure", "title": "A recessed screen",
+        "description": "A display with a screen set back into its face.",
+        "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                    "params": {"projection": "perspective", "position": [0.4, 0.3, 1.4], "target": [0, 0, 0], "fov": 40}},
+            "monitor": {"id": "monitor", "kind": "display@1", "name": "Monitor", "order": "a1",
+                        "params": {"size": [0.8, 0.5], "bezel": 0.02, "paint": {"fill": {"role": "ink"}}}},
+            "screen": {"id": "screen", "kind": "inset@1", "name": "Screen", "order": "a2",
+                       "params": {"face": "monitor#screen", "size": [0.5, 0.3], "px_per_unit": {"proxy": "auto"},
+                                  "recess": {"depth": 0.03, "bezel": 0.03},
+                                  "content": {"ground": {"kind": "rect@1", "order": "a0",
+                                      "params": {"box": [0, 0, 200, 120], "paint": {"fill": {"role": "accent"}}}}}}},
+        },
+    })
 }
 
 /// A 10 × 10 m plate with bushes and flowers scattered over it at least 0.5 m apart, none in

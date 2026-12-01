@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/scene/leader.rs": [
+    {
+      "find": [
+        "    if hides && !end.is_some_and(|q| inside(within, q)) {"
+      ],
+      "wrong": [
+        "    if hides && end.is_none() {"
+      ]
+    }
+  ]
+}

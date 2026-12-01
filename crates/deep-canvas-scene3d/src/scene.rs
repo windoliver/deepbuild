@@ -553,13 +553,14 @@ pub struct Overlay {
 
 /// An overlay's leader at t (#468; Overlay: `leader`): its line from the overlay's side nearest its
 /// target, less the gap, to the target's anchor projected through the camera at t, in frame px,
-/// `None` while the overlay hides; its width in px, its role's color and whether it ends in a dot.
+/// `None` while the overlay hides; its width in px, its role's color, its end and its dashes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Leader {
     pub points: Option<Vec<[f64; 2]>>,
     pub width: f64,
     pub color: [u8; 3],
-    pub dot: bool,
+    pub end: crate::overlay::End,
+    pub dash: bool,
 }
 
 /// How the depth target is laid out: reversed Z with an infinite far plane (the design's), or
@@ -1658,7 +1659,9 @@ pub fn evaluate_with(
 
 mod clamp;
 pub use clamp::{bound, view_values, Edge};
+mod leader;
 mod reach;
+mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
@@ -2316,7 +2319,9 @@ pub(crate) fn evaluate_compiled(
                 crate::inset::KIND | crate::views::KIND => {}
                 // #1183: an overlay whose `show` is false at t draws nothing.
                 "overlay.text@1" if params.get("show") == Some(&Value::Bool(false)) => {}
-                "overlay.text@1" => readout_items.push((id.clone(), params.clone())),
+                "overlay.text@1" | texts::CONTROLS => {
+                    readout_items.push((id.clone(), params.clone()))
+                }
                 "puff@1" => {
                     let m = world(&items, id);
                     layer
@@ -2716,46 +2721,20 @@ pub(crate) fn evaluate_compiled(
                 .collect()
         })
         .unwrap_or_default();
-    let mut readouts = Vec::new();
-    let mut top = 12.0;
-    for (id, params) in readout_items.iter().chain(card.iter()) {
-        let template = params.get("template").and_then(Value::as_str).unwrap_or("");
-        let filled = shown
-            .as_ref()
-            .and_then(|s| deep_canvas::template::expand_in(s, id, template).ok());
-        let text = filled.as_deref().unwrap_or(template);
-        let size = num(params.get("size")).unwrap_or(13.0);
-        let (run_box, glyphs) = labels.run(text, Role::Body, size as f32);
-        let shaped_at = glyphs.first().map_or(size as f32, |g| g.size);
-        let quad = [
-            run_box[0] * size / f64::from(shaped_at),
-            run_box[1] * size / f64::from(shaped_at),
-        ];
-        let depth = if camera.perspective {
-            2.0 * camera.near
-        } else {
-            camera.near + 0.01
-        };
-        readouts.push(Label {
-            id: id.clone(),
-            text: text.to_string(),
-            role: Role::Body,
-            glyphs,
-            bounds: run_box,
-            pos: camera.unproject(12.0 + quad[0] / 2.0, top + quad[1] / 2.0, depth),
-            em: size,
-            quad,
-            world: false,
-            facing: Facing::Camera,
-            axes: [camera.right, camera.up],
-            color: look
-                .role("stone")
-                .or(look.role("ink"))
-                .unwrap_or([255, 255, 255]),
-            fog: false,
-        });
-        top += quad[1] + 4.0;
-    }
+    let safe = map.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
+    let within = (&camera, safe);
+    let lines = readout_items.iter().chain(card.iter());
+    let texts::Laid {
+        mut readouts,
+        mut overlays,
+    } = texts::laid(
+        &items,
+        (map, shown.as_ref()),
+        lines,
+        within,
+        (look, labels),
+        outlines.planted,
+    )?;
     // Each label's glyphs from the atlas at its size on screen; a frame that found the atlas full
     // starts it over and places them all again.
     labels.begin();
@@ -2777,11 +2756,15 @@ pub(crate) fn evaluate_compiled(
         }
     }
 
-    let mut overlays = Vec::new();
     for (layer, id) in overlay_items {
-        let safe = map.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
-        let view = (&camera, safe);
-        overlays.push(overlay(&items, &layer, &id, view, look, outlines.planted)?);
+        overlays.push(overlay(
+            &items,
+            &layer,
+            &id,
+            within,
+            look,
+            outlines.planted,
+        )?);
     }
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map
@@ -3102,7 +3085,7 @@ fn overlay(
     items: &Items<'_>,
     layer: &str,
     id: &str,
-    (camera, safe): (&Camera, f64),
+    within: (&Camera, f64),
     look: &Look3,
     planted: Option<&str>,
 ) -> Result<Overlay, Refused> {
@@ -3120,124 +3103,9 @@ fn overlay(
             .and_then(|b| num(b.get(k)))
             .unwrap_or(0.0)
     };
-    let (fw, fh) = (size(2), size(3));
-    let offset = xy(params.get("offset")).unwrap_or([0.0; 2]);
-    let anchor = params.get("anchor");
-    let mut view = None;
-    let mut origin = match anchor {
-        Some(Value::String(edge)) => {
-            if !["n", "e", "s", "w", "ne", "nw", "se", "sw"].contains(&edge.as_str()) {
-                return refused("out_of_range", format!("{path}/anchor"));
-            }
-            let margin = num(params.get("margin")).unwrap_or(safe);
-            let [w, h] = camera.size;
-            let along = |near: char, far: char, side: f64, own: f64| {
-                if edge.contains(near) {
-                    margin
-                } else if edge.contains(far) {
-                    side - margin - own
-                } else {
-                    (side - own) / 2.0
-                }
-            };
-            Some([
-                along('w', 'e', w, fw) + offset[0],
-                along('n', 's', h, fh) + offset[1],
-            ])
-        }
-        _ => {
-            let Some(target) = anchor.and_then(|a| a.get("item")).and_then(Value::as_str) else {
-                return refused("out_of_range", format!("{path}/anchor"));
-            };
-            if !items.contains_key(target) {
-                return refused("ref_unresolved", format!("{path}/anchor"));
-            }
-            let local_point = vec3(anchor.and_then(|a| a.get("point"))).unwrap_or([0.0; 3]);
-            let point = apply(&world(items, target), local_point);
-            // #298: on the safe frame's edge while the point is outside it or behind the eye.
-            let within = (camera, safe);
-            match clamp::placed((params, path.as_str()), within, [fw, fh], point, planted)? {
-                Some((at, e)) => {
-                    view = Some(e);
-                    Some(at)
-                }
-                None => camera
-                    .project(point)
-                    .map(|p| [p[0] + offset[0], p[1] + offset[1]]),
-            }
-        }
-    };
-    let clamped = view.is_some_and(|e: Edge| e.clamped) && planted != Some(clamp::LEADER_DRAWS);
-    let leader = match params.get("leader").filter(|l| !l.is_null()) {
-        None => None,
-        Some(l) => {
-            let at = |k: &str| format!("{path}/leader/{k}");
-            let to = l.get("to").and_then(Value::as_str).ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: at("to"),
-            })?;
-            let p = anchor_point(items, to).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: at("to"),
-            })?;
-            let end = (!camera.perspective || camera.to_view(p)[2] > 0.0)
-                .then(|| camera.project(p))
-                .flatten()
-                .map(|q| [q[0], q[1]]);
-            let [w, h] = camera.size;
-            let inside = end.is_some_and(|q| {
-                q[0] >= safe && q[0] <= w - safe && q[1] >= safe && q[1] <= h - safe
-            });
-            let hides = match params.get("hide").and_then(Value::as_str) {
-                None | Some("off_frame") => true,
-                Some("never" | "clamp") => false,
-                Some(_) => return refused("out_of_range", format!("{path}/hide")),
-            };
-            if hides && !inside {
-                origin = None;
-            }
-            let dot = match l.get("end").and_then(Value::as_str) {
-                None | Some("dot") => true,
-                Some("none") => false,
-                Some(_) => return refused("out_of_range", at("end")),
-            };
-            let elbow = match l.get("elbow").and_then(Value::as_str) {
-                None | Some("horizontal") => true,
-                Some("none") => false,
-                Some(_) => return refused("out_of_range", at("elbow")),
-            };
-            let role = l.get("line").and_then(Value::as_str).unwrap_or("ink");
-            let color = look.role(role).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: at("line"),
-            })?;
-            let gap = num(l.get("gap")).unwrap_or(4.0);
-            // From the overlay's side nearest the target, less the gap; with `elbow: horizontal`
-            // it leaves the label level and turns once toward the part. #298: none while clamped.
-            let points = origin.zip(end).filter(|_| !clamped).map(|(o, to)| {
-                let c = [o[0] + fw / 2.0, o[1] + fh / 2.0];
-                let d = [to[0] - c[0], to[1] - c[1]];
-                let half = [fw / 2.0 + gap, fh / 2.0 + gap];
-                if elbow || d[0].abs() * half[1] >= d[1].abs() * half[0] {
-                    let from = [c[0] + half[0].copysign(d[0]), c[1]];
-                    let knee = [from[0] + (12.0f64).copysign(d[0]), c[1]];
-                    if elbow {
-                        vec![from, knee, to]
-                    } else {
-                        vec![from, to]
-                    }
-                } else {
-                    vec![[c[0], c[1] + half[1].copysign(d[1])], to]
-                }
-            });
-            Some(Leader {
-                points,
-                width: num(l.get("width")).unwrap_or(1.5),
-                color,
-                dot,
-            })
-        }
-    };
+    let own = [size(2), size(3)];
+    let (origin, leader, view) =
+        placed(items, (params, &path), (own, None), within, look, planted)?;
     let frame_box = xy(items[frame]["params"]
         .get("box")
         .and_then(|b| {
@@ -3290,6 +3158,83 @@ fn overlay(
         leader,
         edge: view,
     })
+}
+
+type Anchored = (Option<[f64; 2]>, Option<Leader>, Option<Edge>);
+
+fn placed(
+    items: &Items<'_>,
+    (params, path): (&Value, &str),
+    ([fw, fh], fixed): ([f64; 2], Option<[f64; 2]>),
+    (camera, safe): (&Camera, f64),
+    look: &Look3,
+    planted: Option<&str>,
+) -> Result<Anchored, Refused> {
+    let offset = xy(params.get("offset")).unwrap_or([0.0; 2]);
+    let anchor = params.get("anchor");
+    let hides = match params.get("hide").and_then(Value::as_str) {
+        None | Some("off_frame") => true,
+        Some("never" | "clamp") => false,
+        Some(_) => return refused("out_of_range", format!("{path}/hide")),
+    };
+    let margin = match params.get("margin") {
+        None => safe,
+        v => num(v).filter(|m| *m >= 0.0).ok_or_else(|| Refused {
+            code: "out_of_range",
+            path: format!("{path}/margin"),
+        })?,
+    };
+    let line = params.get("leader").filter(|l| !l.is_null());
+    let mut view = None;
+    let mut origin = match anchor {
+        _ if fixed.is_some() => fixed,
+        Some(Value::String(edge)) => {
+            let own = [fw, fh];
+            let Some(at) = crate::placing::against(edge, camera.size, own, margin) else {
+                return refused("out_of_range", format!("{path}/anchor"));
+            };
+            Some([at[0] + offset[0], at[1] + offset[1]])
+        }
+        _ => {
+            let Some(target) = anchor.and_then(|a| a.get("item")).and_then(Value::as_str) else {
+                return refused("out_of_range", format!("{path}/anchor"));
+            };
+            if !items.contains_key(target) {
+                return refused("ref_unresolved", format!("{path}/anchor"));
+            }
+            let local_point = vec3(anchor.and_then(|a| a.get("point"))).unwrap_or([0.0; 3]);
+            let point = apply(&world(items, target), local_point);
+            // #298: on the safe frame's edge while the point is outside it or behind the eye.
+            let within = (camera, safe);
+            match clamp::placed((params, path), within, [fw, fh], point, planted)? {
+                Some((at, e)) => {
+                    view = Some(e);
+                    Some(at)
+                }
+                None => camera
+                    .project(point)
+                    .filter(|p| !hides || line.is_some() || leader::inside(within, [p[0], p[1]]))
+                    .map(|p| [p[0] + offset[0], p[1] + offset[1]]),
+            }
+        }
+    };
+    let clamped = view.is_some_and(|e: Edge| e.clamped) && planted != Some(clamp::LEADER_DRAWS);
+    // From the overlay's side nearest the target, less the gap; with `elbow: horizontal`
+    // it leaves the label level and turns once toward the part. #298: none while clamped.
+    let own = (&mut origin, [fw, fh]);
+    let leader = line
+        .map(|l| {
+            leader::read(
+                items,
+                (l, path),
+                own,
+                (camera, safe),
+                look,
+                (hides, clamped),
+            )
+        })
+        .transpose()?;
+    Ok((origin, leader, view))
 }
 
 /// A label's quad axes on screen: right and up, in world space, as its facing turns it.

@@ -81,6 +81,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0040](0040-relay-bounds-and-a-copys-limits.md): the shipped relay's one thread and what a connection may cost it, a copy under its relay's limits, and each peer's lag
 - [0041](0041-a-carried-release-is-the-listed-package.md): the canvas lint reads a listed release carried under `vendor/` as the package its listing audits, not as source in scope
 - [0042](0042-a-reading-lens-on-text-in-an-inset.md): a reading lens on text in an inset: its blocks, the block under the pointer, the live form's `lens` member, the lens pass and the card
+- [0045](0045-a-recess-in-a-part-and-anchored-text-overlays.md): a recess cut into a part's mesh, an inset's `proxy: auto` density and schema, one placement for frame, text and controls overlays, a text overlay's roles, runs, wrapping and `below`, and a leader's dashes and arrow
 
 ## Open
 
