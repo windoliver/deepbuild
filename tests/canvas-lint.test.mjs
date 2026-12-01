@@ -707,6 +707,42 @@ test("a predicate on a test- feature no shipped build turns on is let through; a
   assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at('// twin: a test build')}:`, 'm'), output);
 });
 
+test('a finding the accepted list counts exactly is let through; one more than it counts, one fewer, a finding it cannot name and an entry with no reason are refused', (t) => {
+  const lib = `${TWIN}\n#[cfg(target_os = "macos")] // plant: target predicate\npub fn mac() {}\n`;
+  const two = `${lib}\n#[cfg(target_os = "linux")] // plant: a second predicate\npub fn linux() {}\n`;
+  const file = 'deep-canvas-planted/src/lib.rs';
+  const at = (source, mark) => source.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const run = (source, entry) => {
+    const root = workspace(source);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'lint', 'canvas'), { recursive: true });
+    writeFileSync(join(root, 'lint', 'canvas', 'accepted.json'), JSON.stringify({ [file]: [entry] }));
+    const done = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return { status: done.status, output: `${done.stdout}\n${done.stderr}` };
+  };
+  const entry = { finding: 'a target predicate', count: 1, why: 'A test stand-in.' };
+  const twin = run(lib, entry);
+  assert.equal(twin.status, 0, twin.output);
+  assert.match(twin.output, /^PASS canvas-lint: .*; 1 finding accepted by lint\/canvas\/accepted\.json$/m, twin.output);
+  const none = lint(t, lib);
+  assert.equal(none.status, 1, none.output);
+  assert.match(none.output, new RegExp(`^FAIL canvas-lint: ${file.replace('.', '\\.')}:${at(lib, '// plant: target predicate')}:\\d+ a target predicate \\(target_os\\)`, 'm'), none.output);
+  const more = run(two, entry);
+  assert.equal(more.status, 1, more.output);
+  for (const mark of ['// plant: target predicate', '// plant: a second predicate']) assert.match(more.output, new RegExp(`^FAIL canvas-lint: ${file.replace('.', '\\.')}:${at(two, mark)}:\\d+ a target predicate \\(target_os\\)`, 'm'), more.output);
+  const fewer = run(lib, { ...entry, count: 2 });
+  assert.equal(fewer.status, 1, fewer.output);
+  assert.match(fewer.output, /^FAIL canvas-lint: lint\/canvas\/accepted\.json accepts 2 of "a target predicate" in deep-canvas-planted\/src\/lib\.rs/m, fewer.output);
+  assert.match(fewer.output, /a target predicate \(target_os\)/, fewer.output);
+  const unnamed = run(`${TWIN}\npub fn read(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n`, { ...entry, finding: 'unsafe code' });
+  assert.notEqual(unnamed.status, 0, unnamed.output);
+  assert.match(unnamed.output, /accepts "unsafe code", which is none of/, unnamed.output);
+  assert.match(unnamed.output, /unsafe code, whose reads/, unnamed.output);
+  const silent = run(lib, { ...entry, why: ' ' });
+  assert.notEqual(silent.status, 0, silent.output);
+  assert.match(silent.output, /gives a target predicate no why/, silent.output);
+});
+
 test('an attribute macro, a derive or an import in the ops module is refused as a macro the lint cannot read', (t) => {
   // An attribute macro (`#[helper::leak(libm)]`) sees the item's tokens, libm included; every
   // path-qualified attribute is refused, so a tool attribute plants the form and still compiles.

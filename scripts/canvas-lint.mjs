@@ -61,6 +61,8 @@ import { stripRust } from './rust-source.mjs';
 const repo = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const configDir = join(repo, 'lint', 'canvas');
 const cratesList = 'lint/canvas/crates.json';
+const acceptedList = 'lint/canvas/accepted.json';
+const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
@@ -70,6 +72,7 @@ const fixes = {
   finding: 'Route the math through the ops module on pinned libm in f64, take time from the input track, draw from the document seed through hash@1, iterate a BTreeMap or a sorted Vec, and keep state out of statics.',
   unlisted: `Audit the crate's source at the resolved version, then add it to ${cratesList} with that version, its equivalence class (what of its output a check could read) and why it's needed.`,
   stale: `Remove the ${cratesList} entry, or make a scope crate depend on it.`,
+  accepted: `Give each ${acceptedList} entry the count the scan finds in its file, or remove it. A new finding is fixed in the code; the owner alone accepts one.`,
   bumped: `Audit the crate's source at the resolved version and set the ${cratesList} entry's version to it, or pin the dependency back to the listed version.`,
   split: 'Pin every crate in scope to the one listed version of the dependency.',
   config: `Repair ${cratesList}: a JSON object mapping each crate name to { "version": "<exact resolved version>", "class": "…", "why": "…" }.`,
@@ -102,6 +105,27 @@ function cargo(cargoArgs) {
   const result = spawnSync('cargo', cargoArgs, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, CLIPPY_CONF_DIR: configDir } });
   if (result.error) throw Error(`cargo ${cargoArgs[0]} could not run (spawn ${result.error.path} ${result.error.code})`);
   return result;
+}
+
+function readAccepted() {
+  let accepted;
+  try {
+    accepted = JSON.parse(readFileSync(join(root, acceptedList), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return { accepted: {} };
+    return { error: `${acceptedList}: ${error.code ? `cannot be read (${error.code})` : error.message}` };
+  }
+  if (!accepted || typeof accepted !== 'object' || Array.isArray(accepted)) return { error: `${acceptedList} is not an object` };
+  for (const [file, entries] of Object.entries(accepted)) {
+    if (!Array.isArray(entries) || !entries.length) return { error: `${acceptedList}: ${file} has no entries` };
+    for (const entry of entries) {
+      if (!acceptable.includes(entry?.finding)) return { error: `${acceptedList}: ${file} accepts ${JSON.stringify(entry?.finding)}, which is none of ${acceptable.join(', ')}` };
+      if (!Number.isInteger(entry.count) || entry.count < 1) return { error: `${acceptedList}: ${file} gives ${entry.finding} no count` };
+      if (typeof entry.why !== 'string' || !entry.why.trim()) return { error: `${acceptedList}: ${file} gives ${entry.finding} no why` };
+    }
+    if (new Set(entries.map((entry) => entry.finding)).size !== entries.length) return { error: `${acceptedList}: ${file} names one finding twice` };
+  }
+  return { accepted };
 }
 
 function readList() {
@@ -207,6 +231,8 @@ function readScope(list) {
 // a file. A build script is refused outright: its output and its build dependencies compile into
 // the crate, and neither clippy nor this scan reads them.
 let tracked = null;
+let accepted = {};
+const met = new Set();
 
 function scanLibm(scope) {
   for (const { name, root: crateRoot, libmNames, depNames, buildScript, procMacro, targetRoots, testRoots, binRoots, targetDeps, testFeatures } of scope) {
@@ -398,9 +424,11 @@ function scanLibm(scope) {
       };
       // The blanked text has the source's length, so an index in it reads the source too.
       const code = stripRust(source);
+      const held = new Map();
+      const hold = (finding, message, fix) => held.set(finding, [...(held.get(finding) ?? []), [message, fix]]);
       // A macro defined in scope expands to code the scan never reads: `cfg!($p)` names no
       // predicate where the scan looks, and `platform!(unix)` holds no `cfg`.
-      for (const match of code.matchAll(macroDefinition)) report('FAIL', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
+      for (const match of code.matchAll(macroDefinition)) hold('a macro definition', `${where(match.index)} a macro definition, whose expansion the scan never reads`, fixes.finding);
       const lines = source.split('\n');
       const boundedCache = (index) => {
         if (/^static\s+mut\b/.test(code.slice(index, index + 16))) return false;
@@ -426,7 +454,7 @@ function scanLibm(scope) {
         tests.push([match.index, end + 1]);
       }
       const inTest = (index) => tests.some(([start, end]) => index >= start && index < end);
-      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index) && !inTest(match.index)) report('FAIL', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
+      for (const match of code.matchAll(staticItem)) if (!boundedCache(match.index) && !inTest(match.index)) hold('a static item', `${where(match.index)} a static item, state a check could carry between runs`, fixes.finding);
       for (const match of code.matchAll(unsafeCode)) report('FAIL', `${where(match.index)} unsafe code, whose reads (an address, a transmute, a union) the scan can't bound`, fixes.finding);
       for (const match of code.matchAll(unionDecl)) report('FAIL', `${where(match.index)} a union, whose fields alias one address`, fixes.finding);
       for (const match of code.matchAll(foreignBlock)) report('FAIL', `${where(match.index)} a foreign function block, which can import the platform's math library`, fixes.libm);
@@ -441,11 +469,11 @@ function scanLibm(scope) {
         const [module, item] = match[1] ? [match[1], match[2]] : [match[3], match[4]];
         if (!ownInput(module, item, { binary, integrationTest }) && !(module === 'thread' && inTest(match.index))) report('FAIL', `${where(match.index)} the ${module} module, ambient input a check never reads`, fixes.finding);
       }
-      for (const match of code.matchAll(targetPredicate)) report('FAIL', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
+      for (const match of code.matchAll(targetPredicate)) hold('a target predicate', `${where(match.index)} a target predicate (${match[0]}), code that computes differently per platform`, fixes.finding);
       for (const match of code.matchAll(cfgCall)) {
         const tokens = macroTokens(code, match.index + match[0].length - 1);
         const family = familyPredicate.exec(tokens);
-        if (family) report('FAIL', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
+        if (family) hold('a target predicate', `${where(match.index)} a target predicate (${family[1]}), code that computes differently per platform`, fixes.finding);
         const predicate = match[0].includes('_attr') ? cfgPredicate(tokens) : tokens;
         const others = [...predicate.matchAll(predicateName)].map((name) => name[0]).filter((name) => !predicateWord.test(name));
         const open = match.index + match[0].length - 1;
@@ -461,7 +489,12 @@ function scanLibm(scope) {
         if (integrationTest && match[1] === 'env' && binaryHandle.test(macroTokens(source, match.index + match[0].length - 1))) continue;
         report('FAIL', `${where(match.index)} the ${match[1]}! macro, the building machine's environment compiled into the check`, fixes.finding);
       }
-      for (const match of code.matchAll(rawPointer)) report('FAIL', `${where(match.index)} a raw pointer (${match[0].replace(/\s+/g, '')}), an address that differs per process and target`, fixes.finding);
+      for (const match of code.matchAll(rawPointer)) hold('a raw pointer', `${where(match.index)} a raw pointer (${match[0].replace(/\s+/g, '')}), an address that differs per process and target`, fixes.finding);
+      for (const [finding, messages] of held) {
+        const file = relativeFile(path);
+        if (accepted[file]?.find((entry) => entry.finding === finding)?.count === messages.length) met.add(`${file} ${finding}`);
+        else for (const [message, fix] of messages) report('FAIL', message, fix);
+      }
       for (const match of code.matchAll(rootAlias)) report('FAIL', `${where(match.index)} an alias of ${match[1]}, which would hide its modules from the scan`, fixes.finding);
       for (const match of code.matchAll(rootGroup)) {
         if (selfAlias.test(macroTokens(code, match.index + match[0].length - 1))) report('FAIL', `${where(match.index)} an alias of ${match[1]}, which would hide its modules from the scan`, fixes.finding);
@@ -577,14 +610,23 @@ function clippyRun(cargoArgs, base, own = null) {
 try {
   if (!existsSync(join(root, 'Cargo.toml'))) throw Error(`${root} has no Cargo.toml`);
   const { list, error } = readList();
+  const listing = readAccepted();
+  accepted = listing.accepted ?? {};
   const { crates, scope, thirdParty } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
+  if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
   else {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
+    let lines = 0;
+    for (const [file, entries] of Object.entries(accepted))
+      for (const { finding, count } of entries) {
+        if (met.has(`${file} ${finding}`)) lines += count;
+        else report('FAIL', `${acceptedList} accepts ${count} of "${finding}" in ${file}, which is not what the scan finds there`, fixes.accepted);
+      }
     runClippy(scope);
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed`);
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);
