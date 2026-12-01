@@ -2410,11 +2410,11 @@ export class Core {
   private readonly abandoned = new Set<string>();
   /** The hooks whose reply the core is building, by event ID. */
   private readonly replying = new Set<string>();
-  /** A held hook whose deep-hook is gone: its stop hold ends at once and delivers nothing, and an answer its reply carried reads stalled. */
-  hookGone(id: string, session: string): void {
+  /** A held hook whose deep-hook is gone ends its stop hold at once and an answer its reply carried reads stalled; one `sent` to Codex delivered it. */
+  hookGone(id: string, session: string, sent = false): void {
     if (this.replying.has(id)) this.abandoned.add(id);
-    this.delivery.hookGone(id, session);
-    this.siblings.gone(id);
+    this.delivery.hookGone(id, session, sent);
+    if (!sent) this.siblings.gone(id);
   }
   /**
    * A deep mcp call cancelled, or its connection `closed` (#1923): it leaves the job it waits on. A cancel stops the job
