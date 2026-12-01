@@ -78,6 +78,8 @@ const RUSSIAN: [(&str, &str); 33] = [
 pub struct Given {
     pub layout: Layout,
     pub saves_dir: Option<PathBuf>,
+    pub reduced_motion: bool,
+    pub inside: Vec<String>,
 }
 
 fn relabelled(keys: &[(&str, &str)]) -> Layout {
@@ -96,7 +98,18 @@ pub fn given(input: &Map<String, Value>) -> Option<Given> {
     let saves_dir = crate::optional(input.get("saves_dir"), |dir| {
         Some(PathBuf::from(dir.as_str()?))
     })?;
-    Some(Given { layout, saves_dir })
+    let reduced_motion = crate::optional(input.get("reduced_motion"), Value::as_bool)?;
+    let docs = input.get("docs").and_then(Value::as_object);
+    let inside = docs.into_iter().flatten();
+    Some(Given {
+        layout,
+        saves_dir,
+        reduced_motion: reduced_motion.unwrap_or(false),
+        inside: inside
+            .filter(|(_, shown)| shown.get("inside").is_some_and(Value::is_string))
+            .map(|(doc, _)| doc.clone())
+            .collect(),
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -105,6 +118,7 @@ pub struct Raw {
     pub up: bool,
     pub pad: Option<Reading>,
     pub family: Option<String>,
+    pub motion: Option<[f64; 2]>,
 }
 
 pub fn raw(v: &Value) -> Raw {
@@ -129,14 +143,16 @@ pub fn raw(v: &Value) -> Raw {
         up: key && name("phase") == Some("up"),
         pad: pad().filter(|_| name("type") == Some("pad")),
         family: name("family").map(str::to_string),
+        motion: (v.get("delta").and_then(super::point)).filter(|_| name("type") == Some("motion")),
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Viewer {
-    live: Option<Live>,
+    pub(super) live: Option<Live>,
     baked: usize,
     devices: Vec<(i64, String, Device)>,
+    pub(super) look: super::look::Held,
 }
 
 pub(crate) fn profiles(dir: &Path, world: &mut World) -> Value {
@@ -176,7 +192,7 @@ impl Hub<'_> {
         }
     }
 
-    fn live_with(
+    pub(super) fn live_with(
         &mut self,
         panel: &str,
         doc: &str,
@@ -197,7 +213,7 @@ impl Hub<'_> {
             .map_or_else(Vec::new, |live| act(live, form, now))
     }
 
-    fn action_entries(
+    pub(super) fn action_entries(
         &mut self,
         panel: &str,
         doc: &str,

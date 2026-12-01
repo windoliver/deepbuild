@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 
-use deep_canvas::columns::element_at;
+use deep_canvas::columns::{element_at, source};
 use deep_canvas::document::Issue;
+use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
 use crate::keys::{bound_by, chord_label, pad_glyph, Bound, Layout};
+use crate::look::{Lock, Sums, RELEASE_KEY};
 use crate::pads::{pulled, Reading, Stick, STICKS, TRIGGERS};
 
 pub const KIND: &str = "actions";
@@ -45,6 +47,7 @@ pub struct Spec {
     pub bindings: Option<String>,
     pub sticks: [Option<Stick>; 2],
     pub triggers: [Option<f64>; 2],
+    pub look: Option<Vec<String>>,
     pub step: Option<i64>,
 }
 
@@ -178,6 +181,7 @@ impl Spec {
             bindings: field("bindings"),
             sticks: STICKS.map(stick),
             triggers: TRIGGERS.map(trigger),
+            look: crate::look::buttons(control),
             step: step_of(doc, id),
             actions,
         })
@@ -464,9 +468,10 @@ fn written_as(doc: &Value, path: &str, count: usize) -> bool {
     declared["type"] == "i32" && declared["count"].as_u64() == Some(count as u64)
 }
 
-pub fn check(doc: &Value) -> Vec<Issue> {
-    let mut out = Vec::new();
+pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
     let specs = controls(doc);
+    let baked = (&doc["arrays"], doc.get("worlds").unwrap_or(&Value::Null));
+    let mut out = crate::look::check(doc, &specs);
     for spec in &specs {
         let control = &doc["controls"][&spec.id];
         let at = |field: &str| format!("controls/{}/{field}", spec.id);
@@ -555,7 +560,12 @@ pub fn check(doc: &Value) -> Vec<Issue> {
             ),
         ];
         for (field, path, count) in read {
-            if path.is_some_and(|path| !written_as(doc, path, count)) {
+            let named = path.map(|path| source(baked, sources, &spec.id, &at(field), path));
+            if let Some(Err(lacking)) =
+                named.filter(|n| n.as_ref().is_err_and(|i| i.code == "module_missing"))
+            {
+                out.push(*lacking);
+            } else if path.is_some_and(|path| !written_as(doc, path, count)) {
                 let what = format!("{field} names an i32 array of count {count} that a logic item of the document writes, as <logic>.<name>");
                 out.push(Issue::error(
                     "ref_unresolved",
@@ -672,6 +682,8 @@ pub struct Live {
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
     triggers: Vec<[Axis<i32>; 2]>,
+    lock: Lock,
+    looks: Sums,
 }
 
 impl Live {
@@ -684,7 +696,45 @@ impl Live {
             down: BTreeSet::new(),
             held: Vec::new(),
             pending: Vec::new(),
+            lock: Lock::default(),
+            looks: Sums::default(),
         }
+    }
+
+    pub fn locked(&self) -> bool {
+        self.lock.held()
+    }
+
+    pub fn looks_with(&self, button: &str) -> Option<&str> {
+        let takes = |spec: &&Spec| {
+            spec.look
+                .as_ref()
+                .is_some_and(|b| b.iter().any(|b| b == button))
+        };
+        self.specs.iter().find(takes).map(|spec| spec.id.as_str())
+    }
+
+    pub fn lock_on(&mut self, button: &str) -> bool {
+        self.looks_with(button).is_some() && self.lock.take()
+    }
+
+    pub fn unlock(&mut self) -> bool {
+        let closed = self.looks.all(&self.specs);
+        self.pending.extend(closed);
+        self.lock.end()
+    }
+
+    pub fn motion(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+        match self.lock.delivers() {
+            true => self.look(px, t, serial),
+            false => self.due(t),
+        }
+    }
+
+    pub fn look(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+        let closed = self.looks.add(&self.specs, px, t, serial);
+        self.pending.extend(closed);
+        self.due(t)
     }
 
     pub fn due(&mut self, t: i64) -> Vec<Wrote> {
@@ -694,8 +744,10 @@ impl Live {
             pending,
             sticks,
             triggers,
+            looks,
             ..
         } = self;
+        pending.extend(looks.before(specs, t));
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
                 if let Some((at, pair, serial)) = axis.due(t, spec.step) {
@@ -753,6 +805,9 @@ impl Live {
     }
 
     pub fn key(&mut self, doc: &Value, code: &str, down: bool, t: i64, serial: u32) -> Vec<Wrote> {
+        if down && code == RELEASE_KEY && self.unlock() {
+            return self.due(t);
+        }
         let mut out = self.due(t);
         if !down {
             self.down.remove(code);
@@ -1034,19 +1089,43 @@ mod tests {
             "actions": {"north": {"keys": ["KeyW"]}, "up": {"keys": ["KeyW"]}, "sprint": {"keys": ["KeyW"], "pad": ["south"]}},
             "contexts": {"walk": walk, "menu": ["up"]}})
         };
-        assert_eq!(check(&piece(control(json!(["north"])), json!({}))).len(), 0);
-        let issues = check(&piece(control(json!(["north", "sprint"])), json!({})));
+        assert_eq!(
+            check(&piece(control(json!(["north"])), json!({})), &[]).len(),
+            0
+        );
+        let issues = check(&piece(control(json!(["north", "sprint"])), json!({})), &[]);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].code, SHARED_CHORD);
         assert_eq!(issues[0].actual["actions"], json!(["north", "sprint"]));
         let unwritten = json!({"kind": "actions", "context": "rules.missing", "actions": {"north": {"keys": ["KeyW"]}}});
+        let lacking = check(&piece(unwritten.clone(), json!({})), &[]);
+        assert_eq!(lacking[0].code, "module_missing");
+        assert_eq!(lacking[0].actual["module"], "logic");
+        let logic_arrays = SealedEntry {
+            name: "logic.array@1".into(),
+            registry: deep_canvas::columns::REGISTRY.into(),
+            origin: "first_party",
+            module: "logic".into(),
+            pack: String::new(),
+            value: json!({"form": "<logic>.<name>"}),
+            since: "R6".into(),
+            digest: String::new(),
+            kit: deep_canvas::registry::lists::KitResult {
+                entry: "logic.array@1".into(),
+                rules: Vec::new(),
+            },
+            twin: None,
+        };
         assert_eq!(
-            check(&piece(unwritten, json!({})))[0].code,
+            check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,
             "ref_unresolved"
         );
         let narrow =
             json!({"kind": "actions", "sticks": {"left": {"dead_zone": 0.5, "outer": 0.5}}});
-        assert_eq!(check(&piece(narrow, json!({})))[0].code, "out_of_range");
+        assert_eq!(
+            check(&piece(narrow, json!({})), &[])[0].code,
+            "out_of_range"
+        );
     }
 
     #[test]

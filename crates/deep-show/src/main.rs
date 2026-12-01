@@ -117,7 +117,8 @@ mod track_call;
     feature = "test-threads",
     feature = "test-scene3d-tie-by-order",
     feature = "test-scene3d-reads-vector",
-    feature = "test-data-reads-logic-array"
+    feature = "test-data-reads-logic-array",
+    feature = "test-actions-reads-logic-array"
 ))]
 mod twins;
 mod verdict;
@@ -457,7 +458,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 panel: c.get("panel")?.as_str()?.to_string(),
                 event: input::event(c.get("event")?)?,
                 t: optional(c.get("event")?.get("t"), Value::as_i64)?,
-                gesture: points::gesture(c.get("event")?),
+                gesture: points::gesture_of(c)?,
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
@@ -495,7 +496,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "window_caps" => return Some(Call::WindowCaps),
         "windows" => return Some(Call::Windows),
         "layout" => return Some(Call::Layout),
-        "card" => return Some(Call::CardState),
+        "card" | "pointer_lock" => return Some(Call::held(name)),
         "press" => {
             if c.get("source")?.as_str()? != "hid" {
                 return None;
@@ -2013,10 +2014,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_media::module::module()
         });
         // Issue #308: controls and the input track's handling, with control@1.
-        out.extend([
-            deep_canvas_input::module::module(),
-            deep_canvas_export::module::module(),
-        ]);
+        out.extend([input::module(), deep_canvas_export::module::module()]);
         out.extend(physics::module().into_iter().chain(net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
@@ -2634,8 +2632,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "constraint_reads_previous_output" => Ok(StartPlanted::Constraints(
             deep_canvas_motion::kit::Planted::PreviousFrame,
         )),
-        "input_drag_along_recompute" => Ok(StartPlanted::Input("drag_along_recompute")),
-        "input_tool_stamps_you" => Ok(StartPlanted::Input("tool_stamps_you")),
+        t if input::plant(t).is_some() => Ok(StartPlanted::Input(input::plant(t).unwrap_or(""))),
         "control_kind_recompute"
         | "control_kind_reads_modifiers"
         | "control_kind_no_keyboard"

@@ -78,6 +78,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0037](0037-the-actions-control.md): the actions control: its one machine, repeats and steps, a stick with no `outer`, the code table, rebinding, prompts and what the hosts keep
 - [0038](0038-cycles-on-instancers.md): how an instancer plays a mesh sequence per element: where its frames live, how a frame is picked on the GPU, what a cycle column raises, and what a proxy band draws
 - [0039](0039-slices-link-onward.md): what a slice links and its line, how links share the cap, what an ask and a run read as, and what a link delivers
+- [0040](0040-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
 
 ## Open
 

@@ -35,7 +35,9 @@ impl Hub<'_> {
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
-        issues.extend(deep_canvas_input::actions::check(&form));
+        let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
+        let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());
+        issues.extend(deep_canvas_input::actions::check(&form, sources));
         // #903: the tour's keys.
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits

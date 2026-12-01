@@ -34,6 +34,15 @@ pub struct Gesture {
     /// serial.
     pub synthetic: bool,
     pub action: crate::input::actions::Raw,
+    pub timings: bool,
+}
+
+pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {
+    let timings = crate::optional(call.get("timings"), Value::as_bool)?;
+    Some(Gesture {
+        timings: timings.unwrap_or(false),
+        ..gesture(call.get("event")?)
+    })
 }
 
 pub fn gesture(v: &Value) -> Gesture {
@@ -57,6 +66,7 @@ pub fn gesture(v: &Value) -> Gesture {
         momentum: v.get("momentum").and_then(Value::as_bool) == Some(true),
         synthetic: v.get("source").and_then(Value::as_str) == Some("synthetic"),
         action: crate::input::actions::raw(v),
+        timings: false,
     }
 }
 
@@ -212,7 +222,8 @@ impl Hub<'_> {
         let held = self.scopes.get(panel).and_then(|s| s.points.press.clone());
         let now = self.now;
         let find = |name: &str| controls.iter().find(|c| c.id == name).cloned();
-        match (event, held) {
+        let aimed = self.look_aimed(panel, event);
+        match (aimed.as_ref().unwrap_or(event), held) {
             (Event::Down { pos, .. }, None) => {
                 let button = g.button.clone().unwrap_or_else(|| "primary".into());
                 let Some(c) = controls.iter().find(|c| c.takes(&button)).cloned() else {
@@ -364,7 +375,10 @@ impl Hub<'_> {
             _ => None,
         };
         if let Some(g) = &ground {
-            if let Some(p) = pointer::ground(g, &ray, planted) {
+            let started = std::time::Instant::now();
+            let met = pointer::ground(g, &ray, planted);
+            self.timed(panel, "point_ns", started);
+            if let Some(p) = met {
                 v["ground"] = json!(p);
             }
         }
@@ -435,6 +449,9 @@ impl Hub<'_> {
         press: [f64; 2],
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
+        if self.point_jumps(panel, doc, &c.id, &value) {
+            return Ok(Vec::new());
+        }
         let t = self.presented_doc(doc).map_or(t, |f| stamp(&f, t));
         if self
             .planted_name()

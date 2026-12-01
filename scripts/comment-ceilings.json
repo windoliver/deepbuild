@@ -280,7 +280,7 @@
   "crates/deep-canvas-graph/src/view.rs": 18,
   "crates/deep-canvas-graph/tests/memory.rs": 5,
   "crates/deep-canvas-graph/tests/own.rs": 7,
-  "crates/deep-canvas-input/src/kit.rs": 32,
+  "crates/deep-canvas-input/src/kit.rs": 31,
   "crates/deep-canvas-input/src/lib.rs": 6,
   "crates/deep-canvas-input/src/module.rs": 11,
   "crates/deep-canvas-input/src/point.rs": 29,

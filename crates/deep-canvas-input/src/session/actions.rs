@@ -79,6 +79,16 @@ impl Session {
         Ok(self.wrote(wrote))
     }
 
+    pub(super) fn looked(&mut self, op: &Map<String, Value>, t: i64) -> Result<Value, Refused> {
+        let delta = pair(op.get("delta")).ok_or_else(|| refused("bad_input", "delta"))?;
+        self.advance(t, true);
+        let serial = self.next_serial();
+        let wrote = self.actions.live.look(delta, t, serial);
+        let mut done = self.wrote(wrote);
+        done["input_work"] = json!(1);
+        Ok(done)
+    }
+
     pub(super) fn pad(&mut self, op: &Map<String, Value>, t: i64) -> Result<Value, Refused> {
         let bad = |what: &'static str| refused("bad_input", what);
         self.advance(t, true);

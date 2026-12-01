@@ -165,6 +165,13 @@ pub struct LogicCall {
     /// #277: logic.determinism's `compare: "web"`, with the web player's run's golden (`web`).
     pub web: Option<Option<Value>>,
     pub prompts: Map<String, Value>,
+    pub timings: bool,
+}
+
+fn fill_ns(rec: &Record, step: &Value) -> u64 {
+    let items = step["step"].as_i64().and_then(|k| rec.rows().get(&k));
+    let reads = items.into_iter().flat_map(|row| row.0.values());
+    reads.filter_map(|item| item.get("read_ns")?.as_u64()).sum()
 }
 
 pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
@@ -221,6 +228,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         },
         web,
         prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
+        timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
     })
 }
 
@@ -527,10 +535,13 @@ impl Hub<'_> {
             _ => return Ok(Vec::new()),
         };
         let all = self.rows_now(panel, self.planted_is("hit_ignores_alive"));
-        let hits: Vec<Option<Drawn>> = pickers
+        let rows: Vec<Vec<Drawn>> = pickers.iter().map(|p| of(p, &all)).collect();
+        let started = std::time::Instant::now();
+        let hits: Vec<Option<Drawn>> = rows
             .iter()
-            .map(|p| self.hit(panel, doc, &of(p, &all), pos))
+            .map(|rows| self.hit(panel, doc, rows, pos))
             .collect();
+        self.timed(panel, "pick_ns", started);
         let hit = pickers
             .iter()
             .zip(&hits)
@@ -710,7 +721,9 @@ impl Hub<'_> {
         );
         let list: Vec<Row> = rows.iter().map(|d| d.row.clone()).collect();
         if let Some(at) = rows.iter().position(|r| r.id == here.id) {
+            let started = std::time::Instant::now();
             let to = rows::moved(&list, at, m);
+            self.timed(panel, "focus_ns", started);
             if to != at {
                 self.focus_on(panel, &control, Some(rows[to].clone()));
             }
@@ -723,6 +736,7 @@ impl Hub<'_> {
     pub(crate) fn viewer_into(&self, panel: &str, form: &mut Value) {
         // #542: its text fields.
         self.fields_into(panel, form);
+        self.camera_into(panel, form);
         // #298: the pointer's place over each item a driver's `hover_at` names.
         self.hover_at_into(panel, form);
         let Some(v) = self.scopes.get(panel).map(|s| &s.picks) else {
@@ -831,6 +845,7 @@ impl Hub<'_> {
         panel: &str,
         t: i64,
     ) -> Option<crate::snapshot::Drawn> {
+        self.settle_camera(panel, t);
         let mut form = self.played_form(doc)?;
         let before = form.clone();
         self.viewer_into(panel, &mut form);
@@ -930,6 +945,9 @@ impl Hub<'_> {
             world.held = Some(Vec::new());
         }
         let (mut steps, trap) = step_rows(&mut world, &mut rec, &piece, l.steps, true);
+        for step in steps.iter_mut().filter(|_| l.timings) {
+            step["fill_ns"] = json!(fill_ns(&rec, step));
+        }
         // Planted (#1500): each step a carried-on run ran, taken from that run.
         let capture = crate::hub::Planted::Join(crate::joins::Planted::ChecksReadCarriedRun);
         let ran = self

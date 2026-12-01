@@ -106,6 +106,10 @@ impl Given {
             let (tag, values) = (1, [int("x")?, int("y")?]);
             return Some(Given::Action { tag, of, values });
         }
+        if let (Some(dx), Some(dy)) = (int("dx"), int("dy")) {
+            let (tag, of, values) = (2, 0, [dx, dy]);
+            return Some(Given::Action { tag, of, values });
+        }
         let (tag, of, values) = (5, side("trigger", ["l2", "r2"])?, [int("value")?, 0]);
         Some(Given::Action { tag, of, values })
     }
@@ -145,6 +149,7 @@ impl Given {
                 let stick = ["left", "right"][*of as usize % 2];
                 json!({"stick": stick, "x": values[0], "y": values[1]})
             }
+            Given::Action { tag: 2, values, .. } => json!({"dx": values[0], "dy": values[1]}),
             Given::Action { of, values, .. } => {
                 let trigger = ["l2", "r2"][*of as usize % 2];
                 json!({"trigger": trigger, "value": values[0]})

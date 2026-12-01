@@ -10,6 +10,7 @@
 //! past a limit the anchor moves by the overshoot; ⌘ snaps to `increment`.
 
 mod actions;
+mod game;
 mod scrolls;
 
 use std::collections::BTreeMap;
@@ -246,6 +247,7 @@ pub struct Session {
     /// #542: the document's scroll controls.
     scrolls: scrolls::Scrolls,
     actions: actions::Actions,
+    games: game::Games,
 }
 
 /// A refusal: the code and what it names.
@@ -316,6 +318,7 @@ impl Session {
             built: BTreeMap::new(),
             scrolls: scrolls::Scrolls::of(doc),
             actions: actions::Actions::of(doc),
+            games: game::Games::of(doc),
         })
     }
 
@@ -626,6 +629,9 @@ impl Session {
         let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
         let t = op.get("t").and_then(Value::as_i64);
         let need_t = || t.ok_or_else(|| refused("bad_input", "t"));
+        if let Some(done) = self.game_op(kind, op, t) {
+            return done;
+        }
         match kind {
             "pointer" => {
                 let phase = op.get("phase").and_then(Value::as_str).unwrap_or("");
@@ -665,6 +671,7 @@ impl Session {
             }
             "scroll" => self.scroll(op, need_t()?),
             "pad" => self.pad(op, need_t()?),
+            "look" => self.looked(op, need_t()?),
             "advance" => {
                 let (frames, work, appended) = self.advance(need_t()?, true);
                 let appended = appended + self.actions_due(need_t()?);
