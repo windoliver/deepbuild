@@ -142,6 +142,7 @@ pub struct Lighted<'a> {
     pub material: usize,
     pub ink: Hsla,
     pub floor: f64,
+    pub texts: Vec<[f32; 4]>,
 }
 
 pub fn face(l: Lighted<'_>) -> Effect {
@@ -154,6 +155,8 @@ pub fn face(l: Lighted<'_>) -> Effect {
         ink: rgba(Rgba::from(l.ink)),
         floor: l.floor as f32,
         glare: GLARING.load(Ordering::Relaxed),
+        texts: std::array::from_fn(|k| l.texts.get(k).copied().unwrap_or([0.0; 4])),
+        text_count: l.texts.len().min(lit::TEXTS),
     };
     Effect {
         name: l.name.to_string().into(),

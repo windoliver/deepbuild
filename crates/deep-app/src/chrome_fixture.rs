@@ -353,6 +353,11 @@ fn lit_face(n: &Value) -> Option<chrome_fx::Effect> {
         material,
         ink: ROLES.with(|r| r.get()).ink_secondary,
         floor: chrome_fx::INK_FLOORS.0,
+        texts: {
+            let mut rects = Vec::new();
+            texts(n, &mut rects);
+            rects
+        },
     }))
 }
 

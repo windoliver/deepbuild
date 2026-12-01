@@ -19,6 +19,7 @@ const KD: [f64; 4] = [0.8, 0.92, 0.95, 1.0];
 const KS: [f64; 4] = [0.6, 0.3, 0.5, 0.03];
 const SHINE: [f64; 4] = [40.0, 40.0, 120.0, 6.0];
 const REFRACT_PT: f64 = 6.0;
+const METAL_TINT: f64 = 0.3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lamp {
@@ -57,7 +58,13 @@ pub struct Face {
     pub ink: [f32; 4],
     pub floor: f32,
     pub glare: bool,
+    pub texts: [[f32; 4]; TEXTS],
+    pub text_count: usize,
 }
+
+pub const TEXTS: usize = 4;
+const TEXT_MARGIN: f64 = 2.0;
+const TEXT_FEATHER: f64 = 14.0;
 
 const POINTER: usize = 0;
 const COMMON: usize = 8 + LAMPS * 6;
@@ -130,6 +137,10 @@ pub fn face_params(light: &Light, face: &Face) -> Vec<f32> {
     out.extend(face.ink);
     out.push(face.floor);
     out.push(0.0);
+    out.push(face.text_count.min(TEXTS) as f32);
+    for t in face.texts {
+        out.extend(t);
+    }
     out
 }
 
@@ -214,6 +225,11 @@ pub fn named(operator: &str, p: &[f32]) -> BTreeMap<String, Value> {
         out.insert("ink".into(), v4(COMMON + 12));
         out.insert("floor".into(), json!(at(p, COMMON + 16)));
         out.insert("hdr".into(), json!(at(p, COMMON + 17)));
+        out.insert("text_count".into(), json!(at(p, COMMON + 18)));
+        out.insert(
+            "texts".into(),
+            Value::Array((0..TEXTS).map(|k| v4(COMMON + 19 + k * 4)).collect()),
+        );
     }
     out
 }
@@ -291,6 +307,38 @@ fn gradient(g: &mut G, p: &str, rect: &str, r: &str) -> (String, String) {
     let corner = g.s("gt@1", json!({"a": len, "b": 0.0}));
     let n = g.select(&flat, &round, &corner);
     (g.split(&n, "x"), g.split(&n, "y"))
+}
+
+fn near_text(g: &mut G, p: &str) -> String {
+    let mut b = G::named("t");
+    let r = b.s("index@1", json!({"a": "texts", "i": "k"}));
+    let xy = b.split(&r, "xy");
+    let wh = b.split(&r, "zw");
+    let half = b.mulk(&wh, 0.5);
+    let c = b.add(&xy, &half);
+    let d = b.sub(p, &c);
+    let d = f(&mut b, "abs@1", &d);
+    let q = b.sub(&d, &half);
+    let out = b.s("max@1", json!({"a": q, "b": [0.0, 0.0]}));
+    let len = f(&mut b, "length@1", &out);
+    let qx = b.split(&q, "x");
+    let qy = b.split(&q, "y");
+    let m = ab(&mut b, "max@1", &qx, &qy);
+    let m = b.s("min@1", json!({"a": m, "b": 0.0}));
+    let dist = b.add(&len, &m);
+    b.named_step("nearest", "min@1", json!({"a": "nearest", "b": dist}));
+    let rep = g.s(
+        "repeat@1",
+        json!({"count": "text_count", "index": "k", "accumulate": {
+            "nearest": {"type": "f32", "init": 1e9},
+        }, "body": b.done()}),
+    );
+    let nearest = format!("{rep}.nearest");
+    let fade = g.s(
+        "smoothstep@1",
+        json!({"lo": TEXT_MARGIN, "hi": TEXT_FEATHER, "x": nearest}),
+    );
+    g.s("sub@1", json!({"a": 1.0, "b": fade}))
 }
 
 fn decode(g: &mut G, x: &str) -> String {
@@ -698,14 +746,16 @@ pub fn face(glass: bool) -> Value {
     let sheen = mix(&mut g, "z1", &sheen, &metal);
     let diffuse = g.mul(&diffuse, &sheen);
     let white = g.c(json!([1.0, 1.0, 1.0]));
-    let spec_color = mix(&mut g, &white, &albedo, &metal);
+    let tint = g.mulk(&metal, METAL_TINT);
+    let spec_color = mix(&mut g, &white, &albedo, &tint);
     let spec = g.mul(&spec_color, &ks);
     let spec = g.mul(&spec, &ssum);
     let mut color = g.add(&diffuse, &spec);
     if glass {
         let nz = g.split("fn", "z");
         let edge_light = g.s("sub@1", json!({"a": 1.0, "b": nz}));
-        let edge_light = g.mulk(&edge_light, 0.6);
+        let edge_light = g.mul(&edge_light, &edge_light);
+        let edge_light = g.mulk(&edge_light, 0.4);
         color = g.add(&color, &edge_light);
     }
     let glaring = g.s("gt@1", json!({"a": glare, "b": 0.5}));
@@ -714,6 +764,8 @@ pub fn face(glass: bool) -> Value {
     let color = g.select(&color, &white, &glaring);
     let srgb = encode(&mut g, &color);
     let kept = keep(&mut g, &srgb);
+    let near = near_text(&mut g, &p);
+    let kept = mix(&mut g, &srgb, &kept, &near);
     let kept = g.select(&kept, &srgb, &glaring);
     let pre = g.mul(&kept, &alpha);
     let sdr = g.s("compose@1", json!({"x": pre, "y": alpha}));
@@ -737,6 +789,19 @@ pub fn face(glass: bool) -> Value {
         param("floor", "f32", json!(4.5), [1.0, 21.0]),
     );
     inputs.insert("hdr".into(), param("hdr", "f32", json!(0.0), [0.0, 1.0]));
+    inputs.insert(
+        "text_count".into(),
+        param("text_count", "f32", json!(0.0), [0.0, TEXTS as f64]),
+    );
+    inputs.insert(
+        "texts".into(),
+        param(
+            "texts",
+            &format!("array<vec4<f32>, {TEXTS}>"),
+            Value::Array(vec![json!([0.0, 0.0, 0.0, 0.0]); TEXTS]),
+            [-1e6, 1e6],
+        ),
+    );
     if glass {
         inputs.insert("src".into(), texture("core", "color", "texture"));
     }
