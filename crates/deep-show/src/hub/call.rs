@@ -282,6 +282,7 @@ pub enum Call {
     Layout,
     /// The question card as it stands now (#400).
     CardState,
+    PointerLock,
     /// A press on the card's option, stamped by its platform at `t` and delivered now (#327).
     Press {
         t: i64,
@@ -529,4 +530,13 @@ pub struct Scenario {
     pub background: Vec<Job>,
     /// #456: the stub model render.review asks, `{name, replies}`, each call the next reply.
     pub review_model: Option<Value>,
+}
+
+impl Call {
+    pub fn held(name: &str) -> Call {
+        match name {
+            "pointer_lock" => Call::PointerLock,
+            _ => Call::CardState,
+        }
+    }
 }

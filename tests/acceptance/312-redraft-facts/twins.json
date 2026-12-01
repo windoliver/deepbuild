@@ -1,0 +1,13 @@
+{
+  "#312.facts": [
+    "claude-versions-empty",
+    "claude-version-floating",
+    "claude-version-twice",
+    "codex-schema-unpublished",
+    "codex-version-without-payloads",
+    "codex-readby-dropped",
+    "claude-conformance-unnamed",
+    "registry-skips-facts-check",
+    "mapping-ignores-version"
+  ]
+}
