@@ -269,6 +269,7 @@ export class HubCanvas {
    * session the peer check found, or as you: the writer is the binding's, never the payload's.
    */
   async show(as: { session: string | null } | { you: true }, call: Obj): Promise<Obj> {
+    const arrived = this.canvas().arrival();
     if (typeof call.doc === 'string') this.shownDocs.add(call.doc);
     if (pinsPacks(call.document) || (call.patch !== undefined && JSON.stringify(call.patch).includes('packs'))) this.packsNeeded = true;
     // The planted hub stamps the writer the payload claims (#806's wrong program): a session whose thread it names.
@@ -305,7 +306,7 @@ export class HubCanvas {
     const world = await this.canvasWorld();
     const ofHub = typeof call.claim === 'string' && !(isObj(world.file.claims) && call.claim in world.file.claims) ? call.claim : undefined;
     if (ofHub) { const { claim: _claim, ...rest } = call; call = rest; }
-    const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call });
+    const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call }, arrived);
     const reply = game.assets.length ? { ...drawn, assets: game.assets } : drawn;
     // In the canvas core's order: the record's order is the one a restart opens the document in (#1721).
     if (presented) await (this.recording = this.recording.catch(() => undefined).then(() => this.recordRevision(as, presented, reply)));

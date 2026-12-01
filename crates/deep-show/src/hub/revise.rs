@@ -36,12 +36,14 @@ impl Hub<'_> {
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
-        issues.extend(deep_canvas_input::actions::check(&form));
+        let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
+        let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());
+        issues.extend(deep_canvas_input::actions::check(&form, sources));
         // #903: the tour's keys.
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits
         // before any step runs; then the logic items baked into the lists their readers read.
-        if !deep_canvas_media::planted("undeclared_field_reads_zero") {
+        if self.scenario.module_planted.as_deref() != Some("undeclared_field_reads_zero") {
             issues.extend(crate::spawn::undeclared_issues(&form));
         }
         issues.extend(self.inline_baked(&mut form));
@@ -99,6 +101,7 @@ impl Hub<'_> {
         // #504: the session loads the played form: the drawn form with the document's input track
         // and the session's picks, shown at `t`.
         let again = self.forms.insert(doc.to_string(), form).is_some();
+        self.warm_plates(doc);
         if again && self.planted(Planted::ReloadRebuildsEveryPart) {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.
             let startup = self.startup;

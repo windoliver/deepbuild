@@ -18,6 +18,7 @@ use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 
 use crate::{DEPTH, IDS_MS, LINEAR, WATER_PASS};
+use deep_gpu::degradations::Pipelined as _;
 
 const SOURCE: &str = include_str!("water.wgsl");
 /// #3033: a sea's waves, compiled after water.wgsl for water that has a sea.
@@ -1199,7 +1200,7 @@ impl Waterer {
                     ..Default::default()
                 });
                 pass.set_scissor_rect(x, y, w, h);
-                pass.set_pipeline(&bed_copy);
+                pass.uses(&bed_copy);
                 pass.set_bind_group(1, &bed.source, &[]);
                 pass.draw(0..3, 0..1);
             }
@@ -1227,7 +1228,7 @@ impl Waterer {
                     timestamp_writes: timestamps,
                     ..Default::default()
                 });
-                pass.set_pipeline(&ids_pipeline);
+                pass.uses(&ids_pipeline);
                 for (bind, vertices, indices, count) in &draws {
                     pass.set_bind_group(0, bind, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
@@ -1258,7 +1259,7 @@ impl Waterer {
                     ..Default::default()
                 });
                 pass.set_scissor_rect(x, y, w, h);
-                pass.set_pipeline(&shade);
+                pass.uses(&shade);
                 pass.set_bind_group(0, &draws[0].0, &[]);
                 pass.set_bind_group(2, &samples, &[]);
                 pass.draw(0..3, 0..1);
@@ -1271,7 +1272,7 @@ impl Waterer {
                     ..Default::default()
                 });
                 pass.set_scissor_rect(x, y, w, h);
-                pass.set_pipeline(&normals);
+                pass.uses(&normals);
                 pass.set_bind_group(0, &draws[0].0, &[]);
                 pass.set_bind_group(2, &samples, &[]);
                 pass.draw(0..3, 0..1);

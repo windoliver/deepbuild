@@ -70,6 +70,8 @@ const wrap = (store: RecordStore): RecordStore => ({
   keepReceipt: (receipt, outcome) => store.keepReceipt(receipt, outcome),
   rollBack: (connection, what) => store.rollBack(connection, what),
   backup: (path) => store.backup(path),
+  storage: () => store.storage(),
+  compact: () => store.compact(),
   close: () => store.close(),
 });
 const approve = (cap: number): Promise<string> => ledger.approve(card, { scope: { kind: 'issue', ref: ISSUE }, cap_usd: cap, ends: T0 + 30 * DAY });

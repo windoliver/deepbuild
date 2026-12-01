@@ -11,6 +11,7 @@ use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
 use crate::{bind_group, buffer_entry, pipeline, target, Renderer};
+use deep_gpu::degradations::Pipelined as _;
 
 /// The resolve's pass, live only.
 pub const RESOLVE_PASS: &str = "look.history";
@@ -677,7 +678,7 @@ impl Resolve {
                 timestamp_writes: timestamps,
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.draw(0..3, 0..1);
         });
