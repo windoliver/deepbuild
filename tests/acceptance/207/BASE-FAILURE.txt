@@ -1,0 +1,137 @@
+The #207 suite at base commit 19bcacdce526eec2738df454aada22db9e2ea752 (the head of the open pull request for #543,
+merged with main; no implementation of #207), on 2026-12-01, an arm64 Mac of 18 cores shared with other sessions:
+the one-minute load was between 18 and 45 over the runs.
+
+What ran, once per file, from <checkout>, each file under its own test grant:
+
+  export PATH=~/.local/share/fnm/node-versions/v24.22.0/installation/bin:/opt/homebrew/opt/rustup/bin:$PATH
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/207 --no-file-parallelism \
+    --testTimeout=600000 --hookTimeout=600000 <file>
+
+Test files 12 failed (12); tests 38 failed (38). No test passes. Every test fails at an assertion or at a refusal
+the base gives because the behaviour is missing: a scenario holding a device event, a bridge, install's devices, an
+input part of seam_suite or this suite's input.replay check is answered {"ok":false,"code":"bad_input"}; a plant
+the base doesn't know answers bad_input (exit 2 at startup, or before the scenario); deep-input refuses the device
+kind (out_of_range at controls/<id>/kind); the build without the motion backend can't be made (no cargo feature);
+benchmarks/budgets.json has no task canvas-device-input; packages/contracts refuses `devices` as an unlisted
+field. None fails from a typo, a crash in a helper, a hang or a missing build. ac10's web tests ran the base's
+exported bundle in headless Chrome, which gave WebGPU: the player never asks for a pointer lock and its probe()
+holds no pointer_lock. `node node_modules/typescript/bin/tsc -p tests/acceptance/207/tsconfig.json` exits 0.
+
+Builds: the lanes' build of deep-show, deep-input, deep-logic and deep-canvas at the base, made for this job (exit
+0), then reused by each file's no-op cargo build. #544's assembler: a build asked for under `throttle.mjs build
+--wait 120` waited 44 minutes without a grant and was stopped by its PID; ac01's beforeAll then built it from a copy
+outside the checkout into target/acceptance-207-wat under ac01's test grant, as every file's helpers do. The build
+with test-leave-out-motion-backend was not made: the base declares no such feature. No release build.
+
+Changed after its first run, and run again once: ac08 (the keyboard sentence moved from deep-show's keys, which at
+the base reach no slider, to deep-input's key op on the pen control) and ac05 (the read-refusal documents dropped
+the cursor's driver and gained a document-class read). The runs below are the last of each file.
+
+ac01-midi.test.ts: 3 failed (3), 15.25s
+  × AC1 #207.6cabf8c8 a fixture piece whose logic counts MIDI note-on entries and sums their velocities, fed a recorded file of 200 notes whose velocities sum to 15,873 through a virtual port, reads 200 and 15,873 13159ms
+    AssertionError: the MIDI piece fed the recording: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC1 #207.6cabf8c8 the same recording played into a replica at 30, 60 and 120 fps gives one input track hash 164ms
+    AssertionError: the input suite's midi@1 part on the recording: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC1 #207.6cabf8c8 a planted backend that stamps each note at the frame it arrives in gives different hashes at 30 and 120 fps and fails the midi@1 part of the input suite, naming the class 30ms
+    AssertionError: the input suite's midi@1 part on the planted input_midi_stamps_at_arrival_frame: deep-show run --planted input_midi_stamps_at_arrival_frame exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ac02-pen.test.ts: 3 failed (3), 6.29s
+  × AC2 #207.5151cd95 a recorded pen stroke whose pressure rises from 0 to 65,535 drives a brush width bound to pressure from 1 to 9 px, and the replay draws the same widths by evaluated value 4626ms
+    AssertionError: the pen stroke: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC2 #207.5151cd95 a planted pen@1 backend that writes pressure as f32 is refused at the seal, naming the field 40ms
+    AssertionError: deep-show run --planted input_pen_pressure_f32: the line is the seal's refusal, not a startup that doesn't know the plant: {"ok":false,"code":"bad_input"}: expected [ false, 'bad_input' ] to deeply equal [ false, 'seal_refused' ]
+  × AC2 #207.5151cd95 a planted replay that reads the device again instead of the entry fails input.replay, naming the step 71ms
+    AssertionError: the pen stroke on the planted input_replay_reads_device: deep-show run --planted input_replay_reads_device exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ac03-touches.test.ts: 2 failed (2), 11.99s
+  × AC3 #207.69c2a730 two recorded contacts spreading from 100 px to 300 px apart over 0.5 s drive a touches@1 fixture whose logic computes a scale of 3.0 at its last step from the recorded positions; seeking back to 0.25 s and playing on reaches the same step hashes as playing straight through 10514ms
+    AssertionError: the two contacts spreading: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC3 #207.69c2a730 an eleventh contact is refused, naming the class 176ms
+    AssertionError: ten contacts, then eleven: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+ac04-motion.test.ts: 3 failed (3), 13.03s
+  × AC4 #207.1b10cba6 a document whose control names motion@1 opens on a build whose backends offer it 10766ms
+    AssertionError: the tilted pad: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC4 #207.1b10cba6 is refused with module_missing, naming motion@1, on a test build without that backend 1ms
+    AssertionError: deep-show (no-motion) builds on this host: cargo build --locked --bin deep-show --features test-leave-out-motion-backend: expected 'deep-show declares no cargo feature t…' to be '' // Object.is equality
+  × AC4 #207.1b10cba6 a planted build that opens it there anyway, reading zeros, fails the fixture's recorded 30° tilt, naming the control 0ms
+    AssertionError: deep-show (no-motion) builds on this host: cargo build --locked --bin deep-show --features test-leave-out-motion-backend: expected 'deep-show declares no cargo feature t…' to be '' // Object.is equality
+
+ac05-viewer.test.ts: 2 failed (2), 6.54s
+  × AC5 #207.28ec682a a viewer-class device control read by a driver moves a cursor live and leaves the golden and the export without it 2904ms
+    AssertionError: the cursor driven by a viewer finger: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC5 #207.28ec682a a logic item that declares it as a read is refused at check, naming the read 1943ms
+    AssertionError: the refusal at check:
+      the cursor fixture whose logic item reads the viewer-class finger is presented, want refused: []: expected [ Array(1) ] to deeply equal []
+
+ac06-bridge.test.ts: 4 failed (4), 6.43s
+  × AC6 #207.c6e7ab3c a test bridge registered for ext.test.tilt@1 drives a marble fixture to its goal, and its track replays with the plug-in off to the same full-state hash, every one of its entries showing the writer plugin and the plug-in's ID 5ms
+    AssertionError: the extension API lists deep.registerDevice: expected false to be true // Object.is equality
+  × AC6 #207.c6e7ab3c a planted bridge that puts writer you in its payload is still recorded as plugin 4408ms
+    AssertionError: the marble fixture and its bridge: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC6 #207.c6e7ab3c one that sends a 300 B entry is refused, naming the class 166ms
+    AssertionError: the marble fixture and its bridge: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC6 #207.c6e7ab3c one that sends while another piece has focus has its entries dropped and counted in device.dropped 163ms
+    AssertionError: the marble fixture and its bridge: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+ac07-no-serial.test.ts: 2 failed (2), 15.67s
+  × AC7 #207.62ed4635 a bridge entry delivered while a sound strip waits on its first gesture doesn't start the sound, and one aimed at the question card, a port's Connect or a panel's raw input reaches none of them, each refused for want of a serial 14601ms
+    AssertionError: bridge entries aimed at serial-gated targets: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC7 #207.62ed4635 a planted router that gives bridge entries a serial fails this, naming the entry 35ms
+    AssertionError: bridge entries aimed at serial-gated targets on the planted router_gives_bridge_serial: deep-show run --planted router_gives_bridge_serial exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ac08-kinds.test.ts: 6 failed (6), 6.32s
+  × AC8 #207.88dac7f0 control@1 seals with device as its fourteenth entry 2678ms
+    AssertionError: the entries of control@1:
+  × AC8 #207.88dac7f0 a drawing fixture whose pen control names a slider as its fallback plays from the keyboard alone through that slider 67ms
+    AssertionError: the drawing fixture played from the keyboard, its keys sent to the pen control at 60 frames a second: deep-input plays the session (ok: true), which holds this suite's `device` op (README: The surface under test); it answered {"ok":false,"code":"out_of_range","path":"controls/stylus/kind"}: expected false to be true // Object.is equality
+  × AC8 #207.88dac7f0 a device control with no fallback, or whose fallback is another device control, is refused at check, naming both 226ms
+    AssertionError: the refusals at check:
+  × AC8 #207.88dac7f0 a planted keyboard part that never reads fallback admits a device kind without one and fails at the seal, naming the kind 48ms
+    AssertionError: deep-show run --planted input_keyboard_skips_fallback: the line is the seal's refusal, not a startup that doesn't know the plant: {"ok":false,"code":"bad_input"}: expected [ false, 'bad_input' ] to deeply equal [ false, 'seal_refused' ]
+  × AC8 #207.88dac7f0 a planted device kind whose bridge entries carry a gesture serial, or whose hardware entries lose theirs, fails the kit's input part at the seal, naming the kind 34ms
+    AssertionError: deep-show run --planted input_device_bridge_serial: the line is the seal's refusal, not a startup that doesn't know the plant: {"ok":false,"code":"bad_input"}: expected [ false, 'bad_input' ] to deeply equal [ false, 'seal_refused' ]
+  × AC8 #207.88dac7f0 touches@1 with ten contacts fits its 128 B layout, while a test class declared at 129 B is refused at the seal, naming the class and the cap 191ms
+    AssertionError: touches@1's bytes (undefined) is a number, got undefined: expected false to be true // Object.is equality
+      control@1 holds 13 entries (slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, actions, text, scroll), want 14
+      control@1 holds no device
+      control@1 holds no entry device: expected [ …(3) ] to deeply equal []
+      the pen control with no fallback is presented, want refused: []
+      the pen control whose fallback is the device control tablet is presented, want refused: []: expected [ …(2) ] to deeply equal []
+
+ac09-plugin-class.test.ts: 3 failed (3), 6.96s
+  × AC9 #207.d749023e a test plug-in's own class ext.test.grip@1 of 200 B passes the class kit at install with a fixture recorded from its bridge, and one of 257 B is refused, naming the cap 2637ms
+    AssertionError: the install of ext.test.grip@1 at 200 B: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC9 #207.d749023e a document whose device control reads ext.test.grip@1 from that plug-in opens on a build without it, its control taking no entries, while one reading motion@1 on a build without that backend is refused with module_missing 2406ms
+    AssertionError: the grip piece with no extension test installed: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC9 #207.d749023e a planted class kit that skips a plug-in class's range check admits a bridge entry outside the grip range it declares and fails, naming the field 219ms
+    AssertionError: a grip inside and outside its range: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+ac10-pointer-lock.test.ts: 5 failed (5), 9.75s
+  × AC10 #207.4b3dc059 on the macOS backend a press in a look piece's view locks, the system pointer's screen position stays where it was through 200 px of recorded motion, and the recorded motion fixture played into a replica at 30, 60 and 120 fps gives one input track by hash 2620ms
+    AssertionError: the input suite's lock part on input.macos: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC10 #207.4b3dc059 in the web player the recorded motion fixture played into a replica at 30, 60 and 120 fps gives one input track by hash 166ms
+    AssertionError: the input suite's lock part on input.web: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC10 #207.4b3dc059 in the web player, the browser ending the lock on Esc releases it in the piece, which then writes no look entry 2681ms
+    AssertionError: a press in the look piece's view asks the page's Pointer Lock API for the lock: expected 0 to be greater than 0
+  × AC10 #207.4b3dc059 in the web player, with the page's Pointer Lock API removed by a test shim, a press locks nothing and 200 px of recorded motion writes no look entry 2419ms
+    AssertionError: the player reports its pointer lock (probe().pointer_lock): ["step","step_hash","checkpoint_hashes","values","readings","entries","track_hash","set_digest","stopped","raised","backend","adapter","frames","first_frame_ms","load","decoded","saves","records","profile","match"]: expected false to be true // Object.is equality
+  × AC10 #207.4b3dc059 a planted macOS backend that leaves the cursor attached to the mouse moves the system pointer and fails, naming the backend 27ms
+    AssertionError: the input suite's lock part on input.macos, --planted input_macos_cursor_attached: deep-show run --planted input_macos_cursor_attached exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+
+ac11-budgets.test.ts: 2 failed (2), 11.44s
+  × AC11 #207.8482c39f a piece with no device control gains no work per frame 9007ms
+    AssertionError: a piece with a MIDI device control, a note a step for a second at 60 frames a second: deep-input plays the session (ok: true), which holds this suite's `device` op (README: The surface under test); it answered {"ok":false,"code":"out_of_range","path":"controls/notes/kind"}: expected false to be true // Object.is equality
+  × AC11 #207.8482c39f an input from a backend reaches the piece's next step within one frame at 60 fps and a bridge's entry within 2 ms of arrival (p99), recorded against the merge base and judged on the reference Mac 2ms
+    AssertionError: benchmarks/budgets.json has the task canvas-device-input: expected undefined to be defined
+
+ac12-manifest.test.ts: 3 failed (3), 672ms
+  × AC12 #207.355a8b4f a manifest that uses a device class without its access word fails its schema, naming the word 10ms
+    AssertionError: an issue names the word device:midi@1: [{"code":"unlisted_field","retryable":false,"remediation":"Remove the field, or connect with the contract version that lists it.","path":"/devices","actual":"[\"midi@1\"]","evidence":[]}]: expected false to be true // Object.is equality
+  × AC12 #207.355a8b4f device:midi@1 passes 2ms
+    AssertionError: the manifest that uses midi@1 with device:midi@1 passes: expected [ Array(1) ] to deeply equal []
+  × AC12 #207.355a8b4f device: with no class fails, naming the word 1ms
+    AssertionError: the one issue names the word device: ([{"code":"pattern","retryable":false,"remediation":"Send a value that matches the field's pattern.","path":"/access/words/7","actual":"device:","evidence":[]},{"code":"unlisted_field","retryable":false,"remediation":"Remove the field, or connect with the contract version that lists it.","path":"/devices","actual":"[\"midi@1\"]","evidence":[]}]): expected [ 'device
+
