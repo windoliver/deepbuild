@@ -599,7 +599,7 @@ impl World {
             let l = &mut self.lives[i];
             for r in &item.layout.entries {
                 let (most, each, reading) = match r.read {
-                    Read::Control => (PER_STEP, true, false),
+                    Read::Control | Read::Rows => (PER_STEP, true, false),
                     Read::Reading { each, max, .. } => (max as usize, each, true),
                     _ => continue,
                 };
@@ -810,6 +810,17 @@ impl World {
                 Read::Array { item: from, offset } => {
                     let src = &snapshot[*from][*offset as usize..(*offset + e.size) as usize];
                     region[at..at + e.size as usize].copy_from_slice(src);
+                }
+                Read::Rows => {
+                    let list = &taken[e.name.as_str()];
+                    region[at..at + 4].copy_from_slice(&(list.len() as u32).to_le_bytes());
+                    for (j, x) in list.iter().enumerate() {
+                        if let Given::Record(row) = &x.value {
+                            let o = at + 8 + crate::track::ROW_BYTES * j;
+                            let n = row.len().min(crate::track::ROW_BYTES);
+                            region[o..o + n].copy_from_slice(&row[..n]);
+                        }
+                    }
                 }
                 Read::Seed => region[at..at + 8]
                     .copy_from_slice(&step_seed(piece.seed, &item.id, k).to_le_bytes()),
