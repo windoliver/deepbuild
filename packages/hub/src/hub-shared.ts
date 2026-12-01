@@ -441,7 +441,7 @@ export function planOf(plansSeen: Map<string, { key: string; at: number; plan: P
   return plan;
 }
 /** What setup wrote to <root>/config.json for the runner: the login shell's PATH and the plan's reserve. */
-export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null } } {
+export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number } } {
   let c: Obj = {};
   try { c = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Obj; } catch { /* none yet: no binary resolves, so every job is refused saying so */ }
   const runner = isObj(c.runner) ? c.runner : {};
@@ -454,6 +454,7 @@ export function hubConfig(dir: string): { loginPath: string; reservePct: number;
     rules: { margin: typeof rules.margin === 'number' ? rules.margin : 1.5, windowMs: (typeof rules.window_days === 'number' ? rules.window_days : 30) * DAY },
     // The issues that run at once, and the gate identity's key (#1325): with none, a swap goes to you.
     acceptance: { slots: isObj(c.acceptance) && typeof c.acceptance.slots === 'number' ? c.acceptance.slots : 1, gateKey: isObj(c.gate) && typeof c.gate.key === 'string' ? c.gate.key : null },
+    reading: { after: isObj(c.reading) && typeof c.reading.after_sessions === 'number' ? c.reading.after_sessions : 10, everyMs: (isObj(c.reading) && typeof c.reading.every_hours === 'number' ? c.reading.every_hours : 6) * HOUR },
   };
 }
 

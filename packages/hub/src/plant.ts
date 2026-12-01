@@ -179,6 +179,8 @@ export type Plant =
   // #356's: pages rewritten each run, a deleted line relearned, values copied, merging by name or never, everything read again, a
   // contradicted claim deleted.
   | 'rewrites' | 'resurrects' | 'copies-values' | 'merge-by-name' | 'never-merge' | 'rereads-all' | 'deletes-contradicted'
+  | 'gates-by-word-list' | 'job-writes-wiki' | 'starts-inside-reserve' | 'doctor-whole-wiki' | 'job-judges-proposals'
+  | 'proposal-skips-quote-check' | 'learns-over-your-answer' | 'learns-rules-unasked' | 'brief-records-failures-only'
   // #824's: what the churn benchmark must catch, an entry kept per ended session, a listener per reloaded extension,
   // a socket, timer or child left per cycle, and a hub that can't give a full collection or its resident memory.
   | 'churn-keeps-ended-session' | 'churn-keeps-reload-listener' | 'churn-leaves-socket' | 'churn-leaves-timer' | 'churn-leaves-child'
@@ -376,7 +378,8 @@ export type Plant =
   | 'loop-holds-receiver-alone' | 'names-other-session-for-unreported-address' | 'channel-without-count'
   | 'drops-job-failure'
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
-  | 'claims-nothing-on-work' | 'counts-run-under-load';
+  | 'claims-nothing-on-work' | 'counts-run-under-load'
+  | 'fix-record-without-proving-check';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -432,6 +435,8 @@ const PLANTS: readonly string[] = [
   'stages-without-ceiling', 'stages-unpredicted-writes', 'stages-without-copy',
   'stages-untracked-only', 'stages-clean-tree',
   'rewrites', 'resurrects', 'copies-values', 'merge-by-name', 'never-merge', 'rereads-all', 'deletes-contradicted',
+  'gates-by-word-list', 'job-writes-wiki', 'starts-inside-reserve', 'doctor-whole-wiki', 'job-judges-proposals',
+  'proposal-skips-quote-check', 'learns-over-your-answer', 'learns-rules-unasked', 'brief-records-failures-only',
   'churn-keeps-ended-session', 'churn-keeps-reload-listener', 'churn-leaves-socket', 'churn-leaves-timer', 'churn-leaves-child',
   'churn-no-full-collection', 'churn-no-resident-read',
   'churn-keeps-claim-lane', 'churn-keeps-ended-claims', 'churn-keeps-usage-tail', 'churn-keeps-prompt-ask', 'churn-keeps-gone-routes',
@@ -520,6 +525,7 @@ const PLANTS: readonly string[] = [
   'unseen-reads-as-card', 'folds-seen-unseen', 'one-median-per-run',
   'drops-job-failure',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
+  'fix-record-without-proving-check',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::fx::{self, Part, Shape};
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
 const ENTRIES: [&str; 13] = [
@@ -124,7 +125,7 @@ impl<'a> Plan<'a> {
         {
             deep_gpu::counted::compute_pass();
             let mut pass = self.encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&self.fx.pipelines[entry]);
+            pass.uses(&self.fx.pipelines[entry]);
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups(self.size[0].div_ceil(8), self.size[1].div_ceil(8), 1);
         }

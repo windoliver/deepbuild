@@ -125,6 +125,7 @@ export interface HookMeta {
   stage?: Record<string, string[]>;
   /** The heavy.command@1 entry a shell call matched in deep-hook (#1015): the hub runs it under `deep lease` with its kinds. */
   heavy?: { name: string; kinds: string[]; form: string };
+  head?: { sha: string; branch: string | null };
   reach?: { writes: string[]; known: boolean };
   /** A spooled call deep-hook let through because the hub was late, and the guard entries it matched. */
   late?: { matched: string[] };
@@ -223,7 +224,7 @@ export interface StageReach {
   stash?: string[] | null;
 }
 export interface Gated {
-  label: string; classes: string[]; mcp?: { server: string; tool: string }; decided?: string[]; command?: string;
+  label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
   named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };

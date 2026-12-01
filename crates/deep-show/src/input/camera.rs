@@ -1,0 +1,243 @@
+use std::collections::BTreeMap;
+
+use deep_canvas::columns::{mapped, Read};
+use deep_canvas::scope::Event;
+use serde_json::{json, Value};
+
+use crate::hub::Hub;
+
+pub const VERB: &str = "camera.goto";
+const EASE: f64 = 0.4;
+
+#[derive(Default)]
+pub(crate) struct Viewer {
+    held: BTreeMap<String, Value>,
+}
+
+struct Jump {
+    to: String,
+    map: Option<([f64; 2], f64)>,
+    ease: f64,
+    keys: Vec<String>,
+}
+
+fn pair(v: &Value) -> Option<[f64; 2]> {
+    let list = v.as_array().filter(|list| list.len() == 2)?;
+    Some([list[0].as_f64()?, list[1].as_f64()?])
+}
+
+fn jumps(form: &Value) -> Vec<Jump> {
+    let controls = form.get("controls").and_then(Value::as_object);
+    let jump = |control: &Value| {
+        let viewer = control.get("class").and_then(Value::as_str) == Some("viewer");
+        let goto = control
+            .get("goto")
+            .filter(|_| viewer && control["verb"] == VERB)?;
+        let map = goto.get("map").filter(|map| !map.is_null());
+        let keys = control.get("keys").and_then(Value::as_object);
+        Some(Jump {
+            to: goto.get("to")?.as_str()?.to_string(),
+            map: match map {
+                Some(map) => Some((pair(map.get("origin")?)?, map.get("cell")?.as_f64()?)),
+                None => None,
+            },
+            ease: goto.get("ease").and_then(Value::as_f64).unwrap_or(EASE),
+            keys: keys
+                .into_iter()
+                .flatten()
+                .map(|(key, _)| key.clone())
+                .collect(),
+        })
+    };
+    controls
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, control)| jump(control))
+        .collect()
+}
+
+fn array_point(form: &Value, path: &str, t: i64) -> Option<Vec<f64>> {
+    let array = form.get("arrays")?.get(path)?;
+    let read = Read::whole(&Value::Null, array["type"].as_str()?)?;
+    Some(mapped(&read, array, t, None)?.values)
+}
+
+impl Jump {
+    fn point(&self, held: &Value, flat: bool) -> Option<[f64; 3]> {
+        let numbers =
+            |v: &Value| -> Option<Vec<f64>> { v.as_array()?.iter().map(Value::as_f64).collect() };
+        let on_ground = |x: f64, y: f64| match flat {
+            true => [x, y, 0.0],
+            false => [x, 0.0, y],
+        };
+        if let Some((origin, cell)) = self.map {
+            let at = pair(held.get("cell")?)?;
+            return Some(on_ground(
+                origin[0] + (at[0] + 0.5) * cell,
+                origin[1] + (at[1] + 0.5) * cell,
+            ));
+        }
+        let point = numbers(held.get("ground").unwrap_or(held))?;
+        match (point.as_slice(), flat) {
+            ([x, y], true) => Some([*x, *y, 0.0]),
+            ([x, y, z], false) => Some([*x, *y, *z]),
+            _ => None,
+        }
+    }
+}
+
+impl Hub<'_> {
+    fn camera_seen(&mut self, panel: &str, at: i64) {
+        if let (Some(seen), Some(scope)) = (self.seen(panel), self.scopes.get_mut(panel)) {
+            scope.seen.push((at, seen));
+        }
+    }
+
+    pub(crate) fn settle_camera(&mut self, panel: &str, at: i64) {
+        let gliding = self
+            .scopes
+            .get(panel)
+            .is_some_and(|scope| scope.scope.gliding());
+        let Some((doc, _)) = self.panel_document(panel).filter(|_| gliding) else {
+            return;
+        };
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.scope.settle(&doc, at);
+        }
+        self.camera_seen(panel, at);
+    }
+
+    pub(crate) fn advance_cameras(&mut self, at: i64) {
+        let panels: Vec<String> = self.scopes.keys().cloned().collect();
+        for panel in panels {
+            self.settle_camera(&panel, at);
+        }
+    }
+
+    pub(crate) fn camera_pointed(&mut self, panel: &str, event: &Event) {
+        let (now, active) = (self.now, self.placement.holds_key(panel));
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.scope.window_active(active);
+            scope.scope.pointed(event, now);
+        }
+    }
+
+    fn jump(&mut self, panel: &str, point: [f64; 3], ease: f64) {
+        let (now, cut) = (self.now, self.scenario.keys.reduced_motion);
+        let Some((doc, _)) = self.panel_document(panel) else {
+            return;
+        };
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.scope.goto(&doc, point, ease, now, cut);
+        }
+        self.camera_seen(panel, now);
+    }
+
+    fn flat(&self, panel: &str) -> bool {
+        self.scopes
+            .get(panel)
+            .is_some_and(|scope| scope.scope.pose().flat)
+    }
+
+    pub(crate) fn point_jumps(
+        &mut self,
+        panel: &str,
+        doc: &str,
+        control: &str,
+        value: &Value,
+    ) -> bool {
+        let Some(form) = self.forms.get(doc) else {
+            return false;
+        };
+        if form["controls"][control]["class"] != "viewer" {
+            return false;
+        }
+        let flat = self.flat(panel);
+        let named = jumps(form).into_iter().filter(|jump| jump.to == control);
+        let to: Vec<([f64; 3], f64)> = named
+            .filter_map(|jump| Some((jump.point(value, flat)?, jump.ease)))
+            .collect();
+        for (point, ease) in to {
+            self.jump(panel, point, ease);
+        }
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            scope.camera.held.insert(control.to_string(), value.clone());
+        }
+        true
+    }
+
+    pub(crate) fn goto_key(&mut self, panel: &str, event: &Event, serial: u64) -> Option<Value> {
+        let Event::Key {
+            key,
+            cmd: false,
+            alt: false,
+        } = event
+        else {
+            return None;
+        };
+        let doc = self.panel_doc(panel)?;
+        let (form, now, flat) = (self.forms.get(&doc)?, self.now, self.flat(panel));
+        let bound: Vec<Jump> = (jumps(form).into_iter())
+            .filter(|jump| jump.keys.iter().any(|bound| bound == key))
+            .collect();
+        if bound.is_empty() {
+            return None;
+        }
+        let held = self.scopes.get(panel).map(|scope| &scope.camera.held);
+        let to: Vec<([f64; 3], f64)> = bound
+            .iter()
+            .filter_map(|jump| {
+                let point = match array_point(form, &jump.to, now) {
+                    Some(point) => jump.point(&json!(point), flat),
+                    None => jump.point(held?.get(&jump.to)?, flat),
+                };
+                Some((point?, jump.ease))
+            })
+            .collect();
+        for (point, ease) in to {
+            self.jump(panel, point, ease);
+        }
+        Some(
+            json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),
+        )
+    }
+
+    pub(crate) fn camera_into(&self, panel: &str, form: &mut Value) {
+        let Some(scope) = self.scopes.get(panel).map(|scope| &scope.scope) else {
+            return;
+        };
+        let (pose, rect) = (scope.pose(), scope.rect());
+        let camera = form
+            .get("camera")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let edge = form.pointer(&format!("/items/{camera}/params/user/pan/edge"));
+        let moves = edge.is_some_and(|edge| !edge.is_null()) || !jumps(form).is_empty();
+        if !pose.flat || !moves {
+            return;
+        }
+        let size = [pose.view_width, pose.view_width * rect[3] / rect[2]];
+        let from = [
+            pose.target[0] - size[0] / 2.0,
+            pose.target[1] - size[1] / 2.0,
+        ];
+        form["size"] = json!(size);
+        let items = form.get_mut("items").and_then(Value::as_object_mut);
+        for item in items.into_iter().flat_map(|items| items.values_mut()) {
+            let placed = !matches!(item["kind"].as_str(), Some("camera@1" | "logic@1"));
+            if !placed || item.get("parent").is_some_and(|parent| !parent.is_null()) {
+                continue;
+            }
+            let at = |k: usize| {
+                item.pointer(&format!("/at/pos/{k}"))
+                    .and_then(Value::as_f64)
+            };
+            let shown = json!([
+                at(0).unwrap_or(0.0) - from[0],
+                at(1).unwrap_or(0.0) - from[1],
+                at(2).unwrap_or(0.0)
+            ]);
+            item["at"]["pos"] = shown;
+        }
+    }
+}

@@ -107,7 +107,7 @@ interface Plugin { plugin: string; folder: string }
  * with the folder its code is read from); where that can't be read, the registry and the skills folder, each turned off
  * only by `enabledPlugins` saying false. A registry that isn't JSON is unread, whatever the list says.
  */
-async function plugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
+export async function plugins(home: string, claude: string, env: NodeJS.ProcessEnv, cwd?: string): Promise<Plugin[] | string> {
   // Claude Code lists nothing from a registry it can't parse, so what it would load from there can't be known.
   const registry = join(home, 'plugins', 'installed_plugins.json');
   let installed: Obj = {};
