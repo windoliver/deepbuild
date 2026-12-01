@@ -137,20 +137,22 @@ export class PathLeases {
     if (!waiting.length) return;
     const leases = new Map(waiting.flatMap((p) => p.leases).map((l) => [l.id, l]));
     const changed = await this.state({ op: 'compare', ids: waiting.map((p) => p.id), roots: this.roots(me, [...leases.values()]) });
+    const broken = new Map<Lease, { files: Map<string, Changed>; commands: Set<string> }>();
     for (const p of waiting) {
-      const broken = new Map<Lease, Changed[]>();
       for (const file of changed.find((c) => c.id === p.id)?.files ?? []) {
         const lease = leases.get(file.lease);
         if (!lease || p.holders.has(`${lease.holder.id}\0${file.path}`) || p.own.some((key) => overlap('glob', key, file.rel))) continue;
-        (broken.get(lease) ?? broken.set(lease, []).get(lease)!).push(file);
+        const found = broken.get(lease) ?? broken.set(lease, { files: new Map(), commands: new Set() }).get(lease)!;
+        found.files.set(file.path, file);
+        found.commands.add(p.command);
       }
-      for (const [lease, files] of broken) await this.broke(me, p, lease, files);
     }
+    for (const [lease, found] of broken) await this.broke(me, [...found.commands], lease, [...found.files.values()]);
     this.worker?.postMessage({ op: 'drop', ids: waiting.filter(over).map((p) => p.id) });
     this.pending.set(me.id, (this.pending.get(me.id) ?? []).filter((p) => !waiting.includes(p) || !over(p)));
   }
 
-  private async broke(me: Place, p: Pending, lease: Lease, files: Changed[]): Promise<void> {
+  private async broke(me: Place, commands: string[], lease: Lease, files: Changed[]): Promise<void> {
     const where = (seen: Changed): string => (seen.top === me.top ? seen.rel : `${seen.rel} in ${basename(seen.top)}`);
     const all = [...new Set(files.map(where))].sort();
     const listed = `${all.slice(0, FILES_NAMED).join(', ')}${all.length > FILES_NAMED ? ` and ${all.length - FILES_NAMED} more` : ''}`;
@@ -159,7 +161,7 @@ export class PathLeases {
     this.asking.add(key);
     const raised = asked ? undefined : this.o.ask(me.id, me.agent, me.cwd, SOURCE, {
       kind: 'exception', may_answer: 'verified_channel',
-      question: `Session ${me.id} (${me.agent}) ran \`${p.command}\`, and when it ended ${listed} under ${named(lease)} had changed. Let the change stand?`,
+      question: `Session ${me.id} (${me.agent}) ran ${commands.map((command) => `\`${command}\``).join(' and ')}, and when it ended ${listed} under ${named(lease)} had changed. Let the change stand?`,
       options: [{ id: 'stand', label: 'Let it stand', decision: 'none' }, { id: 'back', label: `Have ${short(me.id)} put it back`, decision: 'none' }],
       recommended: null, default: 'stand', fallback: 'you', provisional: false, owner: 'you', key,
     });

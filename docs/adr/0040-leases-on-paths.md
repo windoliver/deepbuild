@@ -28,6 +28,7 @@ Status: accepted (#354). The design says what a path lease is, what is denied be
 - **A before state is let go at its call's own end, or at the session's stop, prompt or end.** Two calls of one session can run side by side, so the next hook alone ends nothing.
 - **The holder's own writes** are the paths its edits, patches and known shell writes named, from their PreToolUse on; one still in flight when a before state is read counts too.
 - **Two sessions whose commands of unknown reach run at once are each asked** when a leased file changes: nothing says which wrote it.
+- **The ask names every command of the session whose before state is still open.** `pass`. Two calls side by side, a command in the background, or a call whose own end hook came late each leave more than one open, and nothing says which wrote the file.
 
 ## The ask and the notice
 
