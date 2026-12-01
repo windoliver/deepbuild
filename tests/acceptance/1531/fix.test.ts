@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  answers, askText, blocked, byId, canaries, card, cleanup, closingOf, copyRecord, disableAllHooks, doctor, events, failing, feedSince, fixesOf, handleOf, ID, itemNamed,
+  answers, askText, blocked, byId, canaries, card, cleanup, closingOf, copyRecord, disableAllHooks, doctor, events, failing, feedPastHold, feedSince, fixesOf, handleOf, ID, itemNamed,
   launched, listRows, loginService, MINUTE, nodePathFailures, openAsks, openTaskFor, openWorld, own, pageOf, PLANT, plantSecrets, pressedInApp, pressFixInApp, quoteAll,
   Replica, said, SECOND, secretsIn, shows, sleep, stopHub, SURFACE, takeOutOurHooks, upgradeNode, waitFor, type Ev, type World,
 } from './helpers.ts';
@@ -28,7 +28,7 @@ async function clearsByItsButton(w: World, what: string, task: Ev, cleared: () =
     if (!(await waitFor(async () => closingOf(await events(w), handle), 3 * MINUTE, 1000))) failures.push(`${what}: ${handle} didn't close by itself within 3 minutes of the press`);
     const fixes = fixesOf(await events(w), handle);
     if (!fixes.some((f) => f.data?.result === SURFACE.fix.cleared)) failures.push(`${what}: no ${SURFACE.fix.event} records the fix of ${handle} as ${SURFACE.fix.cleared}: ${said(fixes.map((f) => f.data))}`);
-    await feedSince(w, pressed.r, pressed.last);
+    await feedPastHold(w, pressed.r, pressed.last, [handle], false);
     if (listRows(await pressed.r.see()).includes(handle)) failures.push(`${what}: Needs you still holds ${handle} after its fix`);
   }
   const trace = await pressed.r.close();

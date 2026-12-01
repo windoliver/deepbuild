@@ -557,6 +557,16 @@ export async function feedSince(w: World, r: Replica, after: number): Promise<nu
   await r.advance(2 * SECOND);
   return Math.max(after, ...all.map((e) => e.log_pos));
 }
+const rowSetOf = (all: readonly Ev[], handle: string): Ev | undefined => all.filter((e) => e.kind === 'row.set' && [e.subject, e.data?.id, e.data?.row?.id].includes(handle)).at(-1);
+export async function rowSetLands(w: World, handle: string, listed: boolean): Promise<void> {
+  await waitFor(async () => { const set = rowSetOf(await events(w), handle); return set !== undefined && (set.data?.listed !== false) === listed; }, MINUTE, 250);
+}
+export async function feedPastHold(w: World, r: Replica, after: number, handles: readonly string[], listed: boolean): Promise<number> {
+  for (const handle of handles) await rowSetLands(w, handle, listed);
+  const last = await feedSince(w, r, after);
+  await r.advance(3 * SECOND);
+  return last;
+}
 
 export interface Pressed { r: Replica; last: number; row: SNode[]; shown: SNode[]; sent?: Line; reply?: Line; failures: string[] }
 export async function pressFixInApp(w: World, task: Ev, o: { plant?: string } = {}): Promise<Pressed> {

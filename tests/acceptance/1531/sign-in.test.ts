@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  agentLog, askText, asks, byId, card, cleanup, closingOf, copyRecord, events, feedSince, handleOf, hook, hubCall, ID, listRows, MINUTE, openAsks, openWorld, pageOf, PLANT,
+  agentLog, askText, asks, byId, card, cleanup, closingOf, copyRecord, events, feedPastHold, handleOf, hook, hubCall, ID, listRows, MINUTE, openAsks, openWorld, pageOf, PLANT,
   quoteAll, Replica, said, SECOND, sessionOf, signIn, signOut, sleep, SURFACE, waitFor, type Ev, type Line, type World,
 } from './helpers.ts';
 
@@ -52,7 +52,7 @@ async function lapsedSignIn(plant?: string): Promise<{ failures: string[]; page?
   if (!probeAt) failures.push(`${handle}: the probe never read signed in within a minute of signing in`);
   if (!closedAt) failures.push(`${handle}: the row didn't close within a minute of signing in`);
   else if (probeAt && closedAt - probeAt > 10 * SECOND) failures.push(`${handle}: the row closed ${((closedAt - probeAt) / 1000).toFixed(1)} s after the probe read signed in, past 10 s`);
-  await feedSince(w, r, copy.last);
+  await feedPastHold(w, r, copy.last, closedAt ? [handle] : [], false);
   if (closedAt && listRows(await r.see()).includes(handle)) failures.push(`${handle}: Needs you still holds the row after it closed`);
   await r.stop();
   return { failures, page };

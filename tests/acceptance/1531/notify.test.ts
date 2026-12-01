@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  bareWorld, blocked, byId, card, cleanup, copyRecord, events, feedRaw, feedSince, handleOf, hubCall, ID, itemOf, listRows, MINUTE, newAskLike, ONE_ASK, ONE_ASK_RECORD,
-  openAsks, openTaskFor, openWorld, pageOf, PLANT, quoteAll, Replica, rowNodes, said, SECOND, shows, SURFACE, takeOutOurHooks, ulidOf, waitFor, type Line,
+  bareWorld, blocked, byId, card, cleanup, copyRecord, events, feedPastHold, feedRaw, handleOf, hubCall, ID, itemOf, listRows, MINUTE, newAskLike, ONE_ASK, ONE_ASK_RECORD,
+  openAsks, openTaskFor, openWorld, pageOf, PLANT, quoteAll, Replica, rowNodes, rowSetLands, said, SECOND, shows, SURFACE, takeOutOurHooks, ulidOf, waitFor, type Line,
 } from './helpers.ts';
 
 afterAll(cleanup, 5 * MINUTE);
@@ -31,6 +31,7 @@ async function deniedWithOneAskOpen(): Promise<string[]> {
   const open = await openTaskFor(w, 'claude.hooks') ?? blocked('claude.hooks: no task came to Needs you to stand for the one open ask');
   const openBefore = openAsks(await events(w)).map(handleOf);
   if (openBefore.length !== 1) blocked(`the world holds ${openBefore.length} open asks, not one: ${said(openBefore)}`);
+  await rowSetLands(w, handleOf(open), true);
   const copy = await copyRecord(w);
   const r = await Replica.launch({ fixture: copy.file, env: w.env, notifications: 'denied' });
   const failures: string[] = [];
@@ -44,7 +45,7 @@ async function deniedWithOneAskOpen(): Promise<string[]> {
   }
   const raised = await waitFor(async () => { const now = openAsks(await events(w)).filter((a) => !openBefore.includes(handleOf(a))); return now.length ? now : undefined; }, 3 * MINUTE, 1000);
   if (!raised) failures.push(`with notifications denied and ${handleOf(open)} open, no row was raised in 3 minutes`);
-  await feedSince(w, r, copy.last);
+  await feedPastHold(w, r, copy.last, (raised ?? []).map(handleOf), true);
   const after = await r.see();
   const rowsAfter = listRows(after).filter((id) => id.startsWith('ask:'));
   if (rowsAfter.length !== rowsBefore.length + 1) failures.push(`Needs you holds ${rowsAfter.length} rows with notifications denied and one ask open, not ${rowsBefore.length + 1}: ${said(rowsAfter)}`);
