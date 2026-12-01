@@ -9222,6 +9222,7 @@ export interface HookRequestV3 {
   payload: unknown;
   late?: boolean;
   billing?: { [key: string]: boolean };
+  route?: { [key: string]: boolean };
   inbox?: string;
 }
 
@@ -11023,6 +11024,29 @@ export interface ReadingSlice {
   }>;
 }
 
+/** reading.slice@2 */
+export interface ReadingSliceV2 {
+  handle: string;
+  covers: string;
+  text: string;
+  next?: string;
+  messages?: Array<{
+    at: string;
+    role: string;
+    outside: boolean;
+    tool?: string;
+    start: number;
+    end: number;
+  }>;
+  links?: Array<{
+    handle: string;
+    kind: string;
+    line: string;
+  }>;
+  links_left_out?: number;
+  links_next?: string;
+}
+
 /** ref.unguarded@1 */
 export interface RefUnguarded {
   v: 1;
@@ -12450,6 +12474,7 @@ export interface SessionStartV3 {
     branch: string | null;
     thread: string;
     billing?: { [key: string]: boolean };
+    route?: { [key: string]: boolean };
     inbox?: string;
     loads: Array<{
       kind: "instructions" | "skill" | "hooks" | "mcp";
@@ -12485,6 +12510,7 @@ export interface SessionStartV4 {
     branch: string | null;
     thread: string;
     billing?: { [key: string]: boolean };
+    route?: { [key: string]: boolean };
     inbox?: string;
     loads: Array<{
       kind: "instructions" | "skill" | "hooks" | "mcp";

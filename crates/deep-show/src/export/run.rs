@@ -143,6 +143,9 @@ impl Hub<'_> {
         if target == "pptx" {
             return self.export_pptx(job, &doc);
         }
+        if target == "dieline" {
+            return self.export_dieline(job);
+        }
         // #162: a Lottie can't keep the status rule: refused before anything is written.
         if let Some(r) = lottie::refused(&doc).filter(|_| target == "lottie") {
             return Err(r);

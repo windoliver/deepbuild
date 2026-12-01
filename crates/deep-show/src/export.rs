@@ -10,6 +10,7 @@
 //! while it runs; and the delivery is read back from its own bytes in a fresh decode worker
 //! (export.color, export.fidelity) before it takes its name. Any failure leaves no file.
 
+mod dieline;
 mod draft;
 mod feed;
 mod fidelity;
@@ -36,6 +37,7 @@ pub(crate) mod ship;
 mod sources;
 mod subset;
 mod web;
+mod web_sound;
 mod work;
 pub(crate) use web::full_player;
 
@@ -171,6 +173,14 @@ pub enum Guard {
     KeyWithoutSpectrumBand,
     /// #231: each frame is read back and hashed with BLAKE3 on the CPU.
     HashesOnCpu,
+    WebDecodesWithBrowser,
+    WebOpusOtherArithmetic,
+    WebCountsCompressedBytes,
+    WebPassesMp3,
+    WebDecodesOnFirstPlay,
+    WebSkipsWorkerDecode,
+    WebShipsOpusDecoded,
+    WebMixesInFrameLoop,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
 }
@@ -180,7 +190,8 @@ pub enum Guard {
 pub(crate) const READS_ALL_FIRST: Guard = Guard::Codec("encode_reads_all_frames_first");
 
 /// The helper processes' wrong programs (#157), by the names they answer to.
-const CODEC_PLANTS: [&str; 20] = [
+const CODEC_PLANTS: [&str; 21] = [
+    "opus_other_arithmetic",
     "encode_reads_all_frames_first",
     "encode_full_range_bt601",
     "h264_full_range_under_limited_tags",
@@ -286,6 +297,14 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "guard_waits_8_4_ms" => Planted::Export(G::ExportGuardWaits),
         "content_key_without_spectrum_band" => Planted::Export(G::KeyWithoutSpectrumBand),
         "export_hashes_on_cpu" => Planted::Export(G::HashesOnCpu),
+        "web_decodes_with_browser" => Planted::Export(G::WebDecodesWithBrowser),
+        "web_opus_other_arithmetic" => Planted::Export(G::WebOpusOtherArithmetic),
+        "web_counts_compressed_bytes" => Planted::Export(G::WebCountsCompressedBytes),
+        "web_passes_mp3" => Planted::Export(G::WebPassesMp3),
+        "web_decodes_on_first_play" => Planted::Export(G::WebDecodesOnFirstPlay),
+        "web_skips_worker_decode" => Planted::Export(G::WebSkipsWorkerDecode),
+        "web_ships_opus_decoded" => Planted::Export(G::WebShipsOpusDecoded),
+        "web_mixes_in_frame_loop" => Planted::Export(G::WebMixesInFrameLoop),
         other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
     })
 }
@@ -387,7 +406,7 @@ impl Hub<'_> {
         let shown = crate::played::at(doc, t);
         let doc = shown.as_ref();
         #[allow(unused_mut)]
-        let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
+        let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
             self.rgba3d(doc, t, &drawing, size)?
         } else {
             let sides = crate::film::program_of(sched, session)
@@ -543,6 +562,7 @@ pub struct Job {
     pub notes: bool,
     /// #732: `pptx: {slide, notes, fonts}` (or `video.pptx`), the pptx target's options.
     pub pptx: Value,
+    pub dieline: Value,
     /// #169: `page: {sample, orbit, still}` (or `video.page`), the playable page's options.
     pub page: Value,
     /// #169: the page's own clips are tagged with their pixels' transfer, sRGB, so a browser
@@ -593,6 +613,7 @@ impl Default for Job {
             lottie: Value::Null,
             notes: false,
             pptx: Value::Null,
+            dieline: Value::Null,
             page: Value::Null,
             srgb: false,
             tool: None,
@@ -765,6 +786,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         pptx: c
             .get("pptx")
             .or_else(|| video.and_then(|v| v.get("pptx")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        dieline: c
+            .get("dieline")
+            .or_else(|| video.and_then(|v| v.get("dieline")))
             .cloned()
             .unwrap_or(Value::Null),
         page: c

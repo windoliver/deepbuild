@@ -1,0 +1,206 @@
+BASE-FAILURE for #3863: the blind suite tests/acceptance/3863 at the base commit 9cfbd1cd7 (no fix), run 2026-11-30T11:41Z
+on the Spark (Linux aarch64, Node 24.22.0) in a fresh GitHub clone after npm ci and npm run build --workspaces, as run r3863-base.
+Command: npx vitest run tests/acceptance/3863 --reporter=verbose. Colors stripped; home folder written as ~.
+
+Expected reasons: the 10 tests of #3863.0765780a, #3863.2f53c694 and #3863.41303966 fail at their assertions because the
+base grants the second holder, or grants the starred or escaping key. The 4 tests of #3863.3b93d5e5 guard behavior the
+base already has and pass here; their wrong programs are the twins named in twins.json.
+
+---
+
+ RUN  v5.0.5 ~/runs/r3863
+
+ × tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with ./src/a.ts held exclusive, a second holder asking src/a.ts is refused as held, naming the first holder's lease 51ms
+   → src/a.ts asked while ./src/a.ts is held: expected a refusal naming lease:01M8P45Z7MHE419S7Z60JPMDBR, got {"status":"granted","lease":{"id":"lease:01M8P45Z7V1HN3Z5JSMMTQ4T6Q","resource":{"host":"local","kind":"test.path","key":"src/a.ts"},"holder":"session:01M8P45Z7K88QZ2NNV02AGSEZA","mode":"exclusive","expires":1796125317371}}: expected 'granted' to be 'refused' // Object.is equality
+ × tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/a.ts held exclusive, a second holder asking ./src/a.ts is refused as held, naming the first holder's lease 38ms
+   → ./src/a.ts asked while src/a.ts is held: expected a refusal naming lease:01M8P45Z8XNHKX5BWBQ68BY0ZX, got {"status":"granted","lease":{"id":"lease:01M8P45Z9202Q1X4JSZBEK0M19","resource":{"host":"local","kind":"test.path","key":"./src/a.ts"},"holder":"session:01M8P45Z8XJGRWQ1N45N2Z2VMV","mode":"exclusive","expires":1796125317410}}: expected 'granted' to be 'refused' // Object.is equality
+ × tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/../src/a.ts held exclusive, a second holder asking src/a.ts is refused as held, naming the first holder's lease 40ms
+   → src/a.ts asked while src/../src/a.ts is held: expected a refusal naming lease:01M8P45ZA6GVBS9JB7MXGRXWQR, got {"status":"granted","lease":{"id":"lease:01M8P45ZACPHAWZ8ATB6DT7SJC","resource":{"host":"local","kind":"test.path","key":"src/a.ts"},"holder":"session:01M8P45ZA691BCSJNDKJ3TRTW5","mode":"exclusive","expires":1796125317452}}: expected 'granted' to be 'refused' // Object.is equality
+ × tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/a.ts held exclusive, a second holder asking src/../src/a.ts is refused as held, naming the first holder's lease 39ms
+   → src/../src/a.ts asked while src/a.ts is held: expected a refusal naming lease:01M8P45ZBD5NVSY4WSPC9CWSB6, got {"status":"granted","lease":{"id":"lease:01M8P45ZBK0CGHJJQVMAWRZTVC","resource":{"host":"local","kind":"test.path","key":"src/../src/a.ts"},"holder":"session:01M8P45ZBD2HCH9SQX4HCJMBC5","mode":"exclusive","expires":1796125317491}}: expected 'granted' to be 'refused' // Object.is equality
+ × tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/ held exclusive, a second holder asking src is refused as held, naming the first holder's lease 32ms
+   → src asked while src/ is held: expected a refusal naming lease:01M8P45ZCHH44CNHHCB6MC3R39, got {"status":"granted","lease":{"id":"lease:01M8P45ZCPY8GMM46B8CQNE1CY","resource":{"host":"local","kind":"test.path","key":"src"},"holder":"session:01M8P45ZCHHAT6VAYR2GJRZACZ","mode":"exclusive","expires":1796125317526}}: expected 'granted' to be 'refused' // Object.is equality
+ × tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src held exclusive, a second holder asking src/ is refused as held, naming the first holder's lease 32ms
+   → src/ asked while src is held: expected a refusal naming lease:01M8P45ZDHW9Y1PF80M36E6K6C, got {"status":"granted","lease":{"id":"lease:01M8P45ZDNBDAXZPCQHNB4H7Y3","resource":{"host":"local","kind":"test.path","key":"src/"},"holder":"session:01M8P45ZDGD6MZ5AVQ3DJ8J83Q","mode":"exclusive","expires":1796125317557}}: expected 'granted' to be 'refused' // Object.is equality
+ × tests/acceptance/3863/keys.test.ts > #3863.2f53c694 a star inside a name is refused > #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded 32ms
+   → asking src/*.ts rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZEH33GE1SX3JF50YN18","resource":{"host":"local","kind":"test.path","key":"src/*.ts"},"holder":"session:01M8P45ZEHC953NMVTD3GC0WGN","mode":"exclusive","expires":1796125317585}}: expected undefined to be an instance of Error
+ × tests/acceptance/3863/keys.test.ts > #3863.2f53c694 a star inside a name is refused > #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded 33ms
+   → asking src/a* rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZFJTJB6XVG43JZH7WB4","resource":{"host":"local","kind":"test.path","key":"src/a*"},"holder":"session:01M8P45ZFJ946CKMN07M110014","mode":"exclusive","expires":1796125317618}}: expected undefined to be an instance of Error
+ × tests/acceptance/3863/keys.test.ts > #3863.41303966 a key that leaves its root is refused > #3863.41303966 asking ../a.ts is refused with an error that names the key, and no lease is held or recorded 33ms
+   → asking ../a.ts rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZGJA1JKJ75YGMGBDG8E","resource":{"host":"local","kind":"test.path","key":"../a.ts"},"holder":"session:01M8P45ZGJ6KBETTMNVEE6HRJN","mode":"exclusive","expires":1796125317650}}: expected undefined to be an instance of Error
+ × tests/acceptance/3863/keys.test.ts > #3863.41303966 a key that leaves its root is refused > #3863.41303966 asking src/../../a.ts is refused with an error that names the key, and no lease is held or recorded 35ms
+   → asking src/../../a.ts rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZHQ4ZQDXN97WYW49FQB","resource":{"host":"local","kind":"test.path","key":"src/../../a.ts"},"holder":"session:01M8P45ZHPZ1HS8EA9SAMWD58G","mode":"exclusive","expires":1796125317687}}: expected undefined to be an instance of Error
+ ✓ tests/acceptance/3863/keys.test.ts > #3863.3b93d5e5 whole-segment stars still overlap and apart paths are both granted > #3863.3b93d5e5 with src/** held exclusive, a second holder asking src/a.ts stays refused 31ms
+ ✓ tests/acceptance/3863/keys.test.ts > #3863.3b93d5e5 whole-segment stars still overlap and apart paths are both granted > #3863.3b93d5e5 with src/* held exclusive, a second holder asking src/a.ts stays refused 34ms
+ ✓ tests/acceptance/3863/keys.test.ts > #3863.3b93d5e5 whole-segment stars still overlap and apart paths are both granted > #3863.3b93d5e5 src/a.ts and src/b.ts share no path and are both granted 34ms
+ ✓ tests/acceptance/3863/keys.test.ts > #3863.3b93d5e5 whole-segment stars still overlap and apart paths are both granted > #3863.3b93d5e5 src/a.ts and lib/a.ts share no path and are both granted 35ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with ./src/a.ts held exclusive, a second holder asking src/a.ts is refused as held, naming the first holder's lease
+AssertionError: src/a.ts asked while ./src/a.ts is held: expected a refusal naming lease:01M8P45Z7MHE419S7Z60JPMDBR, got {"status":"granted","lease":{"id":"lease:01M8P45Z7V1HN3Z5JSMMTQ4T6Q","resource":{"host":"local","kind":"test.path","key":"src/a.ts"},"holder":"session:01M8P45Z7K88QZ2NNV02AGSEZA","mode":"exclusive","expires":1796125317371}}: expected 'granted' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "granted"
+
+ ❯ refusedAsHeld tests/acceptance/3863/world.ts:53:98
+     51|
+     52| export function refusedAsHeld(result: LeaseResult, blocker: Lease, wha…
+     53|   expect(result.status, `${what}: expected a refusal naming ${blocker.…
+       |                                                                                                  ^
+     54|   if (result.status !== 'refused') throw Error('unreachable');
+     55|   expect(result.reason, `${what}: refused as held`).toBe('held');
+ ❯ secondRefused tests/acceptance/3863/keys.test.ts:17:3
+ ❯ tests/acceptance/3863/keys.test.ts:58:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/a.ts held exclusive, a second holder asking ./src/a.ts is refused as held, naming the first holder's lease
+AssertionError: ./src/a.ts asked while src/a.ts is held: expected a refusal naming lease:01M8P45Z8XNHKX5BWBQ68BY0ZX, got {"status":"granted","lease":{"id":"lease:01M8P45Z9202Q1X4JSZBEK0M19","resource":{"host":"local","kind":"test.path","key":"./src/a.ts"},"holder":"session:01M8P45Z8XJGRWQ1N45N2Z2VMV","mode":"exclusive","expires":1796125317410}}: expected 'granted' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "granted"
+
+ ❯ refusedAsHeld tests/acceptance/3863/world.ts:53:98
+     51|
+     52| export function refusedAsHeld(result: LeaseResult, blocker: Lease, wha…
+     53|   expect(result.status, `${what}: expected a refusal naming ${blocker.…
+       |                                                                                                  ^
+     54|   if (result.status !== 'refused') throw Error('unreachable');
+     55|   expect(result.reason, `${what}: refused as held`).toBe('held');
+ ❯ secondRefused tests/acceptance/3863/keys.test.ts:17:3
+ ❯ tests/acceptance/3863/keys.test.ts:61:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/../src/a.ts held exclusive, a second holder asking src/a.ts is refused as held, naming the first holder's lease
+AssertionError: src/a.ts asked while src/../src/a.ts is held: expected a refusal naming lease:01M8P45ZA6GVBS9JB7MXGRXWQR, got {"status":"granted","lease":{"id":"lease:01M8P45ZACPHAWZ8ATB6DT7SJC","resource":{"host":"local","kind":"test.path","key":"src/a.ts"},"holder":"session:01M8P45ZA691BCSJNDKJ3TRTW5","mode":"exclusive","expires":1796125317452}}: expected 'granted' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "granted"
+
+ ❯ refusedAsHeld tests/acceptance/3863/world.ts:53:98
+     51|
+     52| export function refusedAsHeld(result: LeaseResult, blocker: Lease, wha…
+     53|   expect(result.status, `${what}: expected a refusal naming ${blocker.…
+       |                                                                                                  ^
+     54|   if (result.status !== 'refused') throw Error('unreachable');
+     55|   expect(result.reason, `${what}: refused as held`).toBe('held');
+ ❯ secondRefused tests/acceptance/3863/keys.test.ts:17:3
+ ❯ tests/acceptance/3863/keys.test.ts:58:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/a.ts held exclusive, a second holder asking src/../src/a.ts is refused as held, naming the first holder's lease
+AssertionError: src/../src/a.ts asked while src/a.ts is held: expected a refusal naming lease:01M8P45ZBD5NVSY4WSPC9CWSB6, got {"status":"granted","lease":{"id":"lease:01M8P45ZBK0CGHJJQVMAWRZTVC","resource":{"host":"local","kind":"test.path","key":"src/../src/a.ts"},"holder":"session:01M8P45ZBD2HCH9SQX4HCJMBC5","mode":"exclusive","expires":1796125317491}}: expected 'granted' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "granted"
+
+ ❯ refusedAsHeld tests/acceptance/3863/world.ts:53:98
+     51|
+     52| export function refusedAsHeld(result: LeaseResult, blocker: Lease, wha…
+     53|   expect(result.status, `${what}: expected a refusal naming ${blocker.…
+       |                                                                                                  ^
+     54|   if (result.status !== 'refused') throw Error('unreachable');
+     55|   expect(result.reason, `${what}: refused as held`).toBe('held');
+ ❯ secondRefused tests/acceptance/3863/keys.test.ts:17:3
+ ❯ tests/acceptance/3863/keys.test.ts:61:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src/ held exclusive, a second holder asking src is refused as held, naming the first holder's lease
+AssertionError: src asked while src/ is held: expected a refusal naming lease:01M8P45ZCHH44CNHHCB6MC3R39, got {"status":"granted","lease":{"id":"lease:01M8P45ZCPY8GMM46B8CQNE1CY","resource":{"host":"local","kind":"test.path","key":"src"},"holder":"session:01M8P45ZCHHAT6VAYR2GJRZACZ","mode":"exclusive","expires":1796125317526}}: expected 'granted' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "granted"
+
+ ❯ refusedAsHeld tests/acceptance/3863/world.ts:53:98
+     51|
+     52| export function refusedAsHeld(result: LeaseResult, blocker: Lease, wha…
+     53|   expect(result.status, `${what}: expected a refusal naming ${blocker.…
+       |                                                                                                  ^
+     54|   if (result.status !== 'refused') throw Error('unreachable');
+     55|   expect(result.reason, `${what}: refused as held`).toBe('held');
+ ❯ secondRefused tests/acceptance/3863/keys.test.ts:17:3
+ ❯ tests/acceptance/3863/keys.test.ts:58:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.0765780a a path written two ways is one key > #3863.0765780a with src held exclusive, a second holder asking src/ is refused as held, naming the first holder's lease
+AssertionError: src/ asked while src is held: expected a refusal naming lease:01M8P45ZDHW9Y1PF80M36E6K6C, got {"status":"granted","lease":{"id":"lease:01M8P45ZDNBDAXZPCQHNB4H7Y3","resource":{"host":"local","kind":"test.path","key":"src/"},"holder":"session:01M8P45ZDGD6MZ5AVQ3DJ8J83Q","mode":"exclusive","expires":1796125317557}}: expected 'granted' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "granted"
+
+ ❯ refusedAsHeld tests/acceptance/3863/world.ts:53:98
+     51|
+     52| export function refusedAsHeld(result: LeaseResult, blocker: Lease, wha…
+     53|   expect(result.status, `${what}: expected a refusal naming ${blocker.…
+       |                                                                                                  ^
+     54|   if (result.status !== 'refused') throw Error('unreachable');
+     55|   expect(result.reason, `${what}: refused as held`).toBe('held');
+ ❯ secondRefused tests/acceptance/3863/keys.test.ts:17:3
+ ❯ tests/acceptance/3863/keys.test.ts:61:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.2f53c694 a star inside a name is refused > #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded
+AssertionError: asking src/*.ts rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZEH33GE1SX3JF50YN18","resource":{"host":"local","kind":"test.path","key":"src/*.ts"},"holder":"session:01M8P45ZEHC953NMVTD3GC0WGN","mode":"exclusive","expires":1796125317585}}: expected undefined to be an instance of Error
+ ❯ keyRefused tests/acceptance/3863/keys.test.ts:32:95
+     30|     caught = error;
+     31|   }
+     32|   expect(caught, `asking ${key} rejects with an error, but it resolved…
+       |                                                                                               ^
+     33|   expect((caught as Error).message, `the error names the key ${key}`).…
+     34|   const held = await w.table.leases();
+ ❯ tests/acceptance/3863/keys.test.ts:69:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.2f53c694 a star inside a name is refused > #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded
+AssertionError: asking src/a* rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZFJTJB6XVG43JZH7WB4","resource":{"host":"local","kind":"test.path","key":"src/a*"},"holder":"session:01M8P45ZFJ946CKMN07M110014","mode":"exclusive","expires":1796125317618}}: expected undefined to be an instance of Error
+ ❯ keyRefused tests/acceptance/3863/keys.test.ts:32:95
+     30|     caught = error;
+     31|   }
+     32|   expect(caught, `asking ${key} rejects with an error, but it resolved…
+       |                                                                                               ^
+     33|   expect((caught as Error).message, `the error names the key ${key}`).…
+     34|   const held = await w.table.leases();
+ ❯ tests/acceptance/3863/keys.test.ts:69:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.41303966 a key that leaves its root is refused > #3863.41303966 asking ../a.ts is refused with an error that names the key, and no lease is held or recorded
+AssertionError: asking ../a.ts rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZGJA1JKJ75YGMGBDG8E","resource":{"host":"local","kind":"test.path","key":"../a.ts"},"holder":"session:01M8P45ZGJ6KBETTMNVEE6HRJN","mode":"exclusive","expires":1796125317650}}: expected undefined to be an instance of Error
+ ❯ keyRefused tests/acceptance/3863/keys.test.ts:32:95
+     30|     caught = error;
+     31|   }
+     32|   expect(caught, `asking ${key} rejects with an error, but it resolved…
+       |                                                                                               ^
+     33|   expect((caught as Error).message, `the error names the key ${key}`).…
+     34|   const held = await w.table.leases();
+ ❯ tests/acceptance/3863/keys.test.ts:77:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  tests/acceptance/3863/keys.test.ts > #3863.41303966 a key that leaves its root is refused > #3863.41303966 asking src/../../a.ts is refused with an error that names the key, and no lease is held or recorded
+AssertionError: asking src/../../a.ts rejects with an error, but it resolved with {"status":"granted","lease":{"id":"lease:01M8P45ZHQ4ZQDXN97WYW49FQB","resource":{"host":"local","kind":"test.path","key":"src/../../a.ts"},"holder":"session:01M8P45ZHPZ1HS8EA9SAMWD58G","mode":"exclusive","expires":1796125317687}}: expected undefined to be an instance of Error
+ ❯ keyRefused tests/acceptance/3863/keys.test.ts:32:95
+     30|     caught = error;
+     31|   }
+     32|   expect(caught, `asking ${key} rejects with an error, but it resolved…
+       |                                                                                               ^
+     33|   expect((caught as Error).message, `the error names the key ${key}`).…
+     34|   const held = await w.table.leases();
+ ❯ tests/acceptance/3863/keys.test.ts:77:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  10 failed | 4 passed (14)
+   Start at  03:41:57
+   Duration  832ms (tests 69%, transform 25%, import 5%, setup 1%)
+
+

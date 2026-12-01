@@ -467,15 +467,15 @@ fn finish(
 /// 10,000-item document checks in under 50 ms); below it, threads cost more than they save.
 const SPLIT_FROM: usize = 2048;
 
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
+}
+
 /// Runs `work` over `entries` in one chunk per core, on scoped threads once there are
 /// [`SPLIT_FROM`] or more, and returns each chunk's result in order.
 fn in_chunks<T: Send, R: Send>(entries: &mut [T], work: impl Fn(&mut [T]) -> R + Sync) -> Vec<R> {
-    let threads = if entries.len() < SPLIT_FROM {
-        1
-    } else {
-        std::thread::available_parallelism().map_or(1, |n| n.get().min(8))
-    };
-    in_threads(entries, threads, work)
+    let few = entries.len() < SPLIT_FROM;
+    in_threads(entries, if few { 1 } else { cores() }, work)
 }
 
 /// Runs `work` on each index below `count`, a chunk of indexes per core, up to 8, on scoped threads
@@ -483,7 +483,7 @@ fn in_chunks<T: Send, R: Send>(entries: &mut [T], work: impl Fn(&mut [T]) -> R +
 /// field's entries, each checked on its own).
 #[inline(never)]
 pub fn each_index(count: usize, work: &(dyn Fn(usize) + Sync)) {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8).min(count));
+    let threads = cores().min(count);
     let mut indexes: Vec<usize> = (0..count).collect();
     in_threads(&mut indexes, threads, |chunk| {
         for i in chunk.iter() {

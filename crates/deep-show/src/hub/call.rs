@@ -454,6 +454,7 @@ pub struct Scenario {
     pub displays: Vec<placement::Display>,
     /// A layout an earlier run saved, which the app reopens from (#400).
     pub layout: Option<placement::Layout>,
+    pub keys: crate::input::actions::Given,
     /// #400's wrong programs.
     pub placement_planted: placement::Planted,
     pub fault: Option<Fault>,

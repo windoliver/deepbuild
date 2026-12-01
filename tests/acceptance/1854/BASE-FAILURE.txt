@@ -1,0 +1,54 @@
+Base commit: 2bfff4c16 (Merge pull request #3843 from windoliver/claude/issue-1891-ratchet), unmodified but for the
+transient Cargo.lock line noted in README (Run them).
+Command: DEEP_PI_CLI=<pi 1.4.0>/dist/cli.js CARGO_INCREMENTAL=0 NO_COLOR=1 node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/1854/
+Date: 2026-11-29  vitest 5.0.5  Node 24.22.0  pi 1.4.0  darwin-arm64, Mac15,12, 8 cores, load 7.3 (shared with other sessions)
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/1854/tsconfig.json exits 0 at the base.
+
+AC1 fails at its first assertion, naming the call: the package sends no heavy entry, so the hub leases nothing and the
+stand-in cargo ran as typed with no lease. AC2 and AC3 pass on the base (nothing is matched, so a focused call and a
+leased call both run); each fails on its planted twin, below the base run.
+
+== base run
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-2124-replaces-names-4b910a
+
+ ❯ tests/acceptance/1854/lease.test.ts (3 tests | 1 failed) 18233ms
+   ❯ #1854 a pi session's heavy commands run under the lease (3)
+     × AC1 #1854.ea8692c6 with the hub up, a pi session's `cargo test --workspace` is denied once with its `deep lease` form, and the retry runs under the lease 6557ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1854/lease.test.ts > #1854 a pi session's heavy commands run under the lease > AC1 #1854.ea8692c6 with the hub up, a pi session's `cargo test --workspace` is denied once with its `deep lease` form, and the retry runs under the lease
+AssertionError: the pi session's call call_1_0 `cargo test --workspace` ran unleased with the hub up: it wasn't denied with its `deep lease` form, and ran as typed (stand-in runs: `cargo test --workspace` (pid 80090, leases held at its start: none)); its result: "test result: ok. 1 passed; 0 failed (stand-in cargo test --workspace)\n": expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/1854/lease.test.ts:20:248
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  21:23:59
+   Duration  18.45s (tests 99%)
+
+
+== twin leases-focused-cargo laid on the base (hub rebuilt): AC2 fails at its first assertion; AC1 and AC3 pass
+     × AC2 #1854.583d86b2 a `cargo test -p one` from the same session, which matches no shipped entry, runs as written 3422ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the focused call call_2_0 `cargo test -p one` matches no shipped entry, so it must run as written, not be denied: "DeepBuild runs heavy commands under one lease, so builds and test suites share the machine: `cargo test -p one` is one (heavy command cargo). Run `deep lease -- cargo test -p one` instead; it waits for a free slot and runs at a lower priority.": expected true to be false // Object.is equality
+      Tests  1 failed | 2 passed (3)
+
+== twin denies-leased-form laid on the base (hub rebuilt): AC3 fails at its first assertion; AC1 fails as on the base
+     × AC1 #1854.ea8692c6 with the hub up, a pi session's `cargo test --workspace` is denied once with its `deep lease` form, and the retry runs under the lease 5117ms
+     × AC3 #1854.332ee0ee a call already under `deep lease` is let through 3306ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the pi session's call call_1_0 `cargo test --workspace` ran unleased with the hub up: it wasn't denied with its `deep lease` form, and ran as typed (stand-in runs: `cargo test --workspace` (pid 85137, leases held at its start: none)); its result: "test result: ok. 1 passed; 0 failed (stand-in cargo test --workspace)\n": expected false to be true // Object.is equality
+AssertionError: the call call_1_0 `deep lease -- cargo test --workspace` is already under `deep lease`, so it must be let through, not denied: "DeepBuild runs heavy commands under one lease, so builds and test suites share the machine: `deep lease -- cargo test --workspace` is one (heavy command deep lease). Run `deep lease -- cargo test --workspace` instead; it waits for a free slot and runs at a lower priority.": expected true to be false // Object.is equality
+      Tests  2 failed | 1 passed (3)

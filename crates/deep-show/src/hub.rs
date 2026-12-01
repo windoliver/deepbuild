@@ -234,6 +234,7 @@ pub enum Planted {
     OwnRuleCountsAsCover,
     /// #202: the kind_rules check evaluates a pack kind's recipe rules a second time.
     RulesEvaluatedTwice,
+    KindRulesReadsAuthored,
     /// #202: the kind kit tests each kind at its defaults only.
     KitDefaultsOnly,
     /// #202: the expander walks an instance's inputs in a hash map's order.
@@ -484,8 +485,7 @@ pub enum Planted {
     DeviationOneWay,
     /// #427: normals draws each vertex's line along a face normal of a face using it.
     NormalsFromFaces,
-    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test
-    /// out.
+    /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
@@ -792,7 +792,6 @@ pub struct Hub<'a> {
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
     pub forms: BTreeMap<String, Value>,
-    /// Each document's session.
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
@@ -811,7 +810,6 @@ pub struct Hub<'a> {
     pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
     pub scopes: BTreeMap<String, crate::input::PanelScope>,
-    /// The input router's last serial.
     pub serial: u64,
     /// The plug-ins' panels in the trusted ring (#401).
     pub ring: crate::ring::Ring,
@@ -846,6 +844,7 @@ pub struct Hub<'a> {
     pub carried_rows: BTreeMap<String, BTreeMap<i64, Value>>,
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
+    pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -1017,6 +1016,7 @@ impl<'a> Hub<'a> {
             first_frames: BTreeMap::new(),
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
+            compares: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1244,14 +1244,6 @@ impl<'a> Hub<'a> {
                 }
                 (h.clone(), Value::Object(v))
             })
-            // #1967: each terminal recording as the decode worker converted it, which a cell
-            // grid that plays it reads by its hash.
-            .chain(
-                self.media
-                    .recordings
-                    .iter()
-                    .map(|(sha, c)| (format!("terminal:{sha}"), c.clone())),
-            )
             .collect()
     }
 
@@ -1325,6 +1317,7 @@ impl<'a> Hub<'a> {
             deep_canvas_marks::modules::look_tokens(&self.look),
         );
         s.set_readings(self.readings());
+        s.set_decoded(self.media.recordings.clone());
         s
     }
 
@@ -2058,7 +2051,7 @@ impl<'a> Hub<'a> {
         }
         let wants_pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
         // A revision with 3D writer layers renders back on the GPU (#378).
-        let three = visible && wants_pixels && deep_canvas_scene3d::scene::has_3d(&doc);
+        let three = visible && wants_pixels && crate::geometry::popup::draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
         let drawn = if visible && wants_pixels {

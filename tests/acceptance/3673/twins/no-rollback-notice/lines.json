@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/promote.ts": [
+    {
+      "find": [
+        "    await control(root.socket, rootToken(root), 'build.rolled_back', { commit, restored: previous, why }, 30_000);"
+      ],
+      "wrong": [
+        "    await control(root.socket, rootToken(root), 'hub.health', { commit, restored: previous, why }, 30_000);"
+      ]
+    }
+  ]
+}

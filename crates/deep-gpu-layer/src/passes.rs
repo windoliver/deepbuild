@@ -8,6 +8,7 @@ use crate::{refused, App, Planted};
 
 mod burn;
 mod depth_upload;
+mod drawn;
 mod efficiency_marks;
 mod fault_point;
 mod fill;
@@ -90,6 +91,7 @@ registry! {
     "mips" => mips::run,
     "structural_planted" => structural_planted::run,
     "strokes" => strokes::run,
+    "drawn" => drawn::run,
     "particles_draw" => particles_draw::run,
     "particles_kernel" => particles_kernel::run,
     "depth_upload" => depth_upload::run,

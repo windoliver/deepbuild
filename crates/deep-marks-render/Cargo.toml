@@ -73,7 +73,7 @@ objc2-core-video = { version = "0.3", default-features = false, features = ["std
 # Issue #854: an idle window's wakeups and CPU, read from the process.
 libc = "0.2"
 
-# Issue #2660: the acceptance tests written blind in tests/acceptance/2660, each its own binary
+# Issue #2660: the acceptance tests written blind in tests/acceptance/2660 and 2660-ac5, each its own binary
 # since each installs a counting global allocator (here, not in a canvas crate, whose lint refuses
 # `unsafe` and a target outside the crate).
 [[test]]
@@ -103,5 +103,5 @@ name = "acceptance_2660_shape"
 path = "../../tests/acceptance/2660/shape.rs"
 
 [[test]]
-name = "acceptance_2660_mesh"
-path = "../../tests/acceptance/2660-redraft-3502/mesh.rs"
+name = "acceptance_2660_ac5_counts"
+path = "../../tests/acceptance/2660-ac5/counts.rs"

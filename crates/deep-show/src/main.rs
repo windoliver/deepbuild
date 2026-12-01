@@ -1113,11 +1113,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             list
         }
     };
-    let layout = match input.get("layout") {
-        None => None,
-        Some(_) if displays.is_empty() => return None,
-        Some(l) => Some(placement::Layout::parse(l)?),
-    };
+    let placed = input.get("layout").filter(|l| !l.is_string());
+    let layout = optional(placed, |l| {
+        placement::Layout::parse(l).filter(|_| !displays.is_empty())
+    })?;
     let clock = match input.get("clock") {
         None => None,
         Some(c) => {
@@ -1418,6 +1417,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "loader_draws_missing_with_installed" => Planted::LoaderDrawsMissingWithInstalled,
                 "counts_agent_rule_as_cover" => Planted::OwnRuleCountsAsCover,
                 "recipe_rules_twice" => Planted::RulesEvaluatedTwice,
+                "kind_rules_reads_authored" => Planted::KindRulesReadsAuthored,
                 "kit_tests_defaults_only" => Planted::KitDefaultsOnly,
                 "expander_hash_map_order" => Planted::ExpandsInHashOrder,
                 "expansion_drops_stroke" => Planted::ExpansionDropsStroke,
@@ -1516,13 +1516,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
-                // #499: the mix's wrong programs.
+                // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,
                 "mixer_holds_gain_per_block" => Planted::MixerHoldsGainPerBlock,
                 "emitter_always_inverse" => Planted::EmitterAlwaysInverse,
                 "cone_sign_reversed" => Planted::ConeSignReversed,
-                // #499: the clock's and the audio backend's.
                 "clock_follows_display" => Planted::ClockFollowsDisplay,
                 "backend_keeps_removed_device" => Planted::BackendKeepsRemovedDevice,
                 "clock_restarts_from_sample_0" => Planted::ClockRestartsFromSample0,
@@ -1722,6 +1721,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         card,
         displays,
         layout,
+        keys: input::actions::given(input)?,
         placement_planted,
         fault,
         planted,
@@ -2018,7 +2018,7 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_input::module::module(),
             deep_canvas_export::module::module(),
         ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest

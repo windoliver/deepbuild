@@ -449,6 +449,7 @@ impl<'a> Hub<'a> {
                 ),
             ];
             list.extend(raised.iter().flatten().map(|i| i.to_json()));
+            list.extend(deep_canvas_input::actions::raised_at(doc, t));
         }
         if !e.arrays.is_empty() {
             // #497: each named array as this frame read it.
@@ -559,13 +560,26 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let drawn = match (&sides, &document) {
-                (Some(sides), Some(doc)) => self.film_png(&drawing, e.size, sides, doc),
-                _ => self.canonical_png(&drawing, e.size),
+            let folded = document
+                .as_ref()
+                .filter(|doc| crate::geometry::popup::has_spreads(doc));
+            let drawn = match (&folded, &sides, &document) {
+                (Some(stood), _, _) => self
+                    .rgba3d(stood, t, &drawing, e.size)
+                    .and_then(|(rgba, size)| Ok((self.put_png(rgba, size)?, None, size))),
+                (_, Some(sides), Some(doc)) => self
+                    .film_png(&drawing, e.size, sides, doc)
+                    .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
+                _ => self
+                    .canonical_png(&drawing, e.size)
+                    .map(|(sha, drawn, size)| (sha, Some(drawn), size)),
             };
             match drawn {
-                Ok((sha, drawn, size)) => {
+                Ok((sha, Some(drawn), size)) => {
                     reply["snapshots"] = json!([snapshot::entry(&sha, &drawn, size)]);
+                }
+                Ok((sha, None, size)) => {
+                    reply["snapshots"] = json!([{"sha256": sha, "w": size[0], "h": size[1], "marks": [], "legend": []}]);
                 }
                 Err(Unfit { code, path }) => {
                     reply["issues"]
@@ -867,7 +881,8 @@ impl<'a> Hub<'a> {
             frame["remaps"] = remaps(&self.sched, &self.sessions[&f.doc]);
             if let (Some(before), Some(doc)) = (&before, self.sessions[&f.doc].document()) {
                 let after = crate::timings::mappings(&self.sched, &self.sessions[&f.doc]);
-                crate::timings::add(&mut frame, (doc, before, &after, t), &mut seen);
+                let kept = &self.compares.borrow();
+                crate::timings::add(&mut frame, (doc, before, &after, t), kept, &mut seen);
                 let (tokens, aligns) =
                     crate::timings::code(&self.sched, &self.sessions[&f.doc], doc);
                 frame["tokens"] = tokens;

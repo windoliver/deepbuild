@@ -386,6 +386,27 @@ describe('the resolver gate reads every decision the record holds, however it wa
     expect(await outcome(gone), "the record's answer stands").toBe('answered');
   });
 
+  it('opened on a record, reads no step of a session that ended with nothing open past the 64 newest, and holds the same asks (#3545)', async () => {
+    await start('SOPEN', 'TOPEN');
+    const open = await asks.raise(agent('SOPEN'), 'deep_ask.taste', taste('open'));
+    await append(hook('SOPEN'), 'session.end', { reason: 'other' });
+    await start('SLIVE', 'TLIVE');
+    const live = await asks.raise(agent('SLIVE'), 'deep_ask.choice', choice('store', { provisional: true }));
+    for (let i = 0; i < 70; i++) {
+      await start(`E${i}`, `E${i}`);
+      await append(hook(`E${i}`), 'tool.before', { kind: 'edit', paths: ['src/a.ts'], command: null });
+      await append(hook(`E${i}`), 'session.end', { reason: 'other' });
+    }
+    await append(hook('SLIVE'), 'tool.after', { kind: 'edit', paths: ['src/b.ts'], command: null });
+    const held = await asks.inbox();
+    const read: Event[] = [];
+    const counted: RecordStore = new Proxy(record, { get: (target, key) => (key === 'read' ? async (q: Parameters<RecordStore['read']>[0]) => { const page = await target.read(q); read.push(...page); return page; } : (target as unknown as Record<string | symbol, unknown>)[key as string]) }) as RecordStore;
+    const reopened = await openAsks({ record: counted, now: () => now, deliver: () => undefined });
+    expect(await reopened.inbox()).toEqual(held);
+    expect(held.map((row) => row.ask).sort()).toEqual([open, live].sort());
+    expect(read.filter((e) => e.kind === 'tool.before').map((e) => e.session)).toEqual(Array.from({ length: 64 }, (_, i) => `E${i + 6}`));
+  });
+
   it('keeps a session\'s decision past 64 newer ended sessions: resumed, it is never asked the same question again (#824)', async () => {
     await start('SRES', 'TRES');
     const first = await asks.raise(agent('SRES'), 'deep_ask.taste', taste('header'));
