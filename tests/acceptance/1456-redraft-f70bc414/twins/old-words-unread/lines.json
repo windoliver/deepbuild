@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/reading-codes.ts": [
+    {
+      "find": [
+        "  if (plant === 'legacy-readings-unread' || plant === 'legacy-table-skipped') return own;"
+      ],
+      "wrong": [
+        "  if (plant !== undefined || plant === undefined) return own;"
+      ]
+    }
+  ]
+}
