@@ -405,7 +405,7 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
     const reading = `reading:${ulid(now())}`;
     for (const row of rows) {
       const text = (row.diff ?? '').replace(/^\+ /, '').replace(/\s+/g, ' ').trim();
-      const cited = (JSON.parse(row.evidence) as { at: string; quote: string }[]).filter((c) => !c.at.startsWith('ask:'));
+      const cited = (JSON.parse(row.evidence) as { at: string; quote: string }[]).filter((c) => !c.at.startsWith('ask:')).map((c) => ({ at: c.at, quote: scrubText(c.quote, { held: [...(o.held ?? [])] }) }));
       const [page, named] = row.target.slice('wiki:'.length).replace(/\.md(?=#|$)/, '').split('#') as [string, string | undefined];
       const target = named ? `wiki:${page}#${named}` : undefined;
       const held = target ? ((await record.raw(`SELECT known FROM wiki_claims WHERE handle = ? AND state = 'in force'`, [target])) as { known: string }[])[0] : undefined;
