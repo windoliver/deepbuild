@@ -4,6 +4,7 @@
 //! each UV set, hidden faces, unused vertices and islands; #1938 lands `scene.scale` and
 //! `camera.framing` on evaluated data.
 
+mod chunked;
 pub mod contrast;
 pub mod count;
 pub mod exposure;
@@ -404,7 +405,12 @@ pub fn report(lowered: &Value, input: &Value) -> Report {
         .and_then(Value::as_object)
         .unwrap_or(&empty);
     for (id, item) in items {
-        if item.get("kind").and_then(Value::as_str) != Some("mesh.asset@1") {
+        let kind = item.get("kind").and_then(Value::as_str);
+        if kind == Some(deep_canvas_scene3d::logic_mesh::KIND) {
+            out.results
+                .push(chunked::result(lowered, input, id, item, &opts));
+        }
+        if kind != Some("mesh.asset@1") {
             continue;
         }
         let path = format!("items/{id}/params/sha256");

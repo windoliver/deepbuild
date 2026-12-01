@@ -21,6 +21,7 @@ use deep_gpu::device::Device;
 use crate::set::Set;
 use crate::{created, culled, mesh_buffers, target, texture2d, Profiler, Renderer, SolidRecord};
 use crate::{DEPTH, LINEAR, MAPS_INDEX};
+use deep_gpu::degradations::Pipelined as _;
 
 /// The passes' names in a frame's timings and its hidden views' report.
 pub const DEPTH_PASS: &str = "scene3d.hidden_depth";
@@ -471,7 +472,7 @@ impl Frame {
                         timestamp_writes,
                         ..Default::default()
                     });
-                    pass.set_pipeline(&self.depth);
+                    pass.uses(&self.depth);
                     pass.set_bind_group(4, &self.reads, &[]);
                     draw(&mut pass, draws, false);
                 },
@@ -484,7 +485,7 @@ impl Frame {
                     timestamp_writes,
                     ..Default::default()
                 });
-                pass.set_pipeline(&self.color);
+                pass.uses(&self.color);
                 draw(&mut pass, draws, true);
             });
             if let Some(pipeline) = &self.ids {
@@ -494,7 +495,7 @@ impl Frame {
                     depth_stencil_attachment: Some(own(false)),
                     ..Default::default()
                 });
-                pass.set_pipeline(pipeline);
+                pass.uses(pipeline);
                 draw(&mut pass, draws, true);
             }
         }

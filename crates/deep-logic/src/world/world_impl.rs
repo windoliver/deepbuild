@@ -136,6 +136,7 @@ impl World {
                 preview: preview_region(item),
                 paged,
                 stepping: Default::default(),
+                standing: Vec::new(),
             });
         }
         let published = lives.iter().map(|l| l.arrays.clone()).collect();
@@ -231,18 +232,6 @@ impl World {
             .map(|s| s.step)
             .filter(|k| self.has_checkpoint(*k))
             .collect()
-    }
-
-    /// #211: each item with pages' meters: `pages.late`, the moves whose page was still on the
-    /// store's disk when their step came, which held the step.
-    pub fn meters(&self) -> Map<String, Value> {
-        let mut out = Map::new();
-        for (item, l) in self.piece.items.iter().zip(&self.lives) {
-            if let Some(st) = &l.paged {
-                out.insert(item.id.clone(), json!({"pages.late": st.late}));
-            }
-        }
-        out
     }
 
     /// #211: item `i`'s pages that arrived fresh, each with its bytes' hash now.
@@ -579,6 +568,8 @@ impl World {
         let k = self.lives[i].next;
         let t = k * item.step;
         let before = self.lives[i].last * item.step; // #277: `net.seats` since the step before
+        let commits = self.planted.cells_commit_on_read_completion;
+        crate::pages::cells::before_step(item, &mut self.lives[i], &snapshot[i], rec, commits);
         let read_started = web_time::Instant::now();
         // Each read control's entries stamped by now, at most PER_STEP a step, the step's own by
         // time, player and seq, never by arrival (Input track); each reading's values as recorded.
@@ -952,9 +943,11 @@ impl World {
         let mut rows = match emitted(item, memory, &self.planted) {
             Ok(rows) => rows,
             // A count past its kind's max_per_step traps as any trap does: no row is dropped.
-            Err((kind, count)) => {
+            Err(unfit) => {
                 l.failed = true;
-                rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "occurrence": kind, "count": count, "function": null, "offset": null, "inputs": inputs}));
+                let mut trap = json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "function": null, "offset": null, "inputs": inputs});
+                extend(&mut trap, unfit.named());
+                rec.traps.push(trap);
                 report(rec, item, k, l, None, fuel, pages, &Vec::new());
                 return;
             }
@@ -1425,6 +1418,7 @@ impl World {
         }
         live.cursor = s.cursor.clone();
         live.pending = s.pending.clone();
+        live.standing = s.standing.clone();
         live.mirrors = match self.planted.mirror_restores_whole {
             true => vec![None; s.mirrors.len()],
             false => s.mirrors.clone(),

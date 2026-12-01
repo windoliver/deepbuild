@@ -2398,6 +2398,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "taffy 0.14.0",
+ "unicase",
  "unicode-normalization",
 ]
 
@@ -2687,7 +2688,9 @@ dependencies = [
  "addr2line 0.26.1",
  "base64 0.22.1",
  "deep-canvas",
+ "deep-canvas-input",
  "deep-canvas-sandbox",
+ "deep-canvas-test-modules",
  "deep-catalog",
  "deep-sandbox-wasmtime",
  "gimli 0.33.0",

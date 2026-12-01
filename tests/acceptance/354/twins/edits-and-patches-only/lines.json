@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": [
+        "    const writes = this.pathsLeased ? edited ?? (data.kind === 'shell' ? meta.reach : undefined) : undefined;"
+      ],
+      "wrong": [
+        "    const writes = this.pathsLeased ? edited : undefined;"
+      ]
+    }
+  ]
+}

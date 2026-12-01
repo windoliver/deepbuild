@@ -1114,6 +1114,10 @@
     },
     "crates/deep-canvas-marks/Cargo.toml": {
       "dependencies": {
+        "unicase": {
+          "spec": "^2.10",
+          "why": "Issue #900: fold@1's Unicode default case folding, after NFKC; already in the workspace tree through mime_guess."
+        },
         "unicode-normalization": {
           "spec": "^0.1",
           "why": "Issue #406: a code item's display form puts each grapheme in NFC; already in deep-canvas's tree."
@@ -1363,6 +1367,10 @@
         "ignore": {
           "spec": "^0.4",
           "why": "Issue #3299: the build script's source digest skips what the workspace's .gitignore names, by git's own rules; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4076: the build script reads the player's sets.json, which names each set's bytes by SHA-256 and the commit that holds them; already in the lockfile."
         }
       },
       "dependencies": {
@@ -2810,9 +2818,17 @@
         }
       },
       "dev-dependencies": {
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #557: its blind keyboard_crawler test records a person's D press through the input module, to compare with a bot's entry byte for byte."
+        },
         "wasm-encoder": {
           "spec": "=0.258.3",
           "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
+        },
+        "deep-canvas-test-modules": {
+          "spec": "* path=../deep-canvas-test-modules",
+          "why": "Issue #3023: its blind seal test, hosted here outside the canvas lint's scope (#2381), seals test.gpu, which that crate holds."
         }
       }
     },
@@ -2933,6 +2949,18 @@
         "wasmparser": {
           "spec": "=0.263.0",
           "why": "Issue #544's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/293/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #293's blind suite: its own assembler for the fixtures, a copy of #544's, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #293's blind suite: validates each fixture module before it is written."
         }
       }
     },

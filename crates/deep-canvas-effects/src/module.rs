@@ -825,6 +825,14 @@ fn pack_functions(manifest: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+fn operator_description(name: &str) -> &'static str {
+    match name {
+        "material" => "A GPU operator as data whose outputs feed the core's own shading of the part it draws: steps from the closed list, checked, costed and classed before it runs.",
+        "pass" => "A GPU operator as data whose color blends into the frame at its place in the chain: steps from the closed list, checked, costed and classed before it runs.",
+        _ => "A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.",
+    }
+}
+
 fn register(r: &mut Registrar) {
     register_with(r, operator_rule);
 }
@@ -834,8 +842,8 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     for (name, place) in PASSES {
         r.pass(name, place);
     }
-    r.pack_field("operators", pack_operators)
-        .pack_field("functions", pack_functions);
+    r.pack_field("operators", |m, _| pack_operators(m))
+        .pack_field("functions", |m, _| pack_functions(m));
     // #483: the structural steps, entries of the core's gpu.step@1, each with its exactness
     // fixture and planted twin.
     for (name, value) in crate::table::structural_entries() {
@@ -843,7 +851,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     }
     for (name, kind) in OPERATOR_KINDS {
         r.kind(operator_entry(name), &[], "")
-            .described("A GPU operator as data: typed inputs, steps from the closed list, typed outputs, checked, costed and classed before it runs.");
+            .described(operator_description(name));
         r.rule(&kind[..kind.len() - 2], rule);
     }
     // #2776: a GPU operator draws into the 3D frame, and says what each path does with it.

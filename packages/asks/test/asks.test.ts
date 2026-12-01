@@ -599,7 +599,7 @@ it('a worktree whose own remote is spelled user@host:path places that host and r
     kind: 'authority', may_answer: 'trusted_path', question: 'Push the fix?', options: [{ id: 'push', label: 'Push', decision: 'allow' }, { id: 'hold', label: 'Hold', decision: 'deny' }],
     recommended: null, deadline: T0 + 24 * HOUR, fallback: 'you', default: 'hold', provisional: false, owner: 'you', key: sha('push'), pinned_to: { kind: 'commit', ref: sha('push').slice(0, 40) },
   };
-  const targets = [{ kind: 'repo', ref: 'octo/shop' }, { kind: 'host', ref: 'example.com' }];
+  const targets = [{ kind: 'repo' as const, ref: 'octo/shop' }, { kind: 'host' as const, ref: 'example.com' }];
   const plan = { steps: [{ does: 'Push the branch', changes: ['origin'], undo: 'git push --delete', public: true, cost: 0, targets }], diff: sha('push') };
   await asks.raise({ writer: 'core', ...who, session: 'SSCP' }, 'effect.push', push, plan);
   const [proposed] = await events('plan.proposed');

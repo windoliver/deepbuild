@@ -920,7 +920,7 @@ impl<'a> Hub<'a> {
         {
             sched.look_hook = Some(crate::planted::look_hook);
         }
-        let pack_planted = crate::packs::planted(scenario);
+        let packs = crate::packs::lent(scenario, sched.options.pool.clone());
         let mut hub = Hub {
             scenario,
             startup,
@@ -971,7 +971,7 @@ impl<'a> Hub<'a> {
             audit_asks: BTreeMap::new(),
             review: Default::default(),
             light_cost: Default::default(),
-            packs: Packs::new(pack_planted),
+            packs,
             pack_rows: Vec::new(),
             pack_authors: BTreeMap::new(),
             expansions: BTreeMap::new(),
@@ -1143,19 +1143,6 @@ impl<'a> Hub<'a> {
         schedule_options(self.scenario, self.startup)
     }
 
-    /// The GPU 3D revisions draw on, opened on first use.
-    pub fn gpu3(&mut self) -> Option<&mut crate::scene3d::Gpu3> {
-        self.gpu3
-            .get_or_insert_with(|| {
-                crate::scene3d::Gpu3::open(
-                    &self.startup.sealed,
-                    self.scenario.module_planted.clone(),
-                    self.scenario.planted == Some(Planted::ShadedCountSkipsDepthTest),
-                )
-            })
-            .as_mut()
-    }
-
     /// A revision holding 3D writer layers at `t`, at `size` or its own: its RGBA and size.
     pub(crate) fn draw3d(
         &mut self,
@@ -1169,8 +1156,9 @@ impl<'a> Hub<'a> {
         // #493: a shot writes the camera's pose the 3D frame is drawn through; #1729: its assets
         // and maps from the evidence store; #506: its insets' pictures drawn in (over3d.rs);
         // #3017: its visible table from the object-ID pass it drew.
-        self.shown3d(doc, t, size)
-            .map(|(rgba, shown, _)| (rgba, size, shown))
+        self.begin_render();
+        let drawn = self.shown3d(doc, t, size);
+        drawn.map(|(rgba, shown, _)| (rgba, size, self.listed(shown)))
     }
 
     /// Whether a panel is on screen: as the scenario set it, or as a `panel` call left it.
@@ -1534,6 +1522,7 @@ impl<'a> Hub<'a> {
             Call::Time { doc, text } => self.time_reply(doc, text),
             Call::Export(e) => self.export_reply(e),
             Call::ExportRun(job) => self.export_run(job),
+            Call::Receipt(out) => self.receipt_of(out),
             Call::Session { doc, set } => self.session_reply(doc, set.as_ref()),
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
             Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
@@ -1628,12 +1617,12 @@ impl<'a> Hub<'a> {
                 rect,
                 agent,
             } => self.move_window(window, *rect, *agent),
-            Call::Report(report, agent) => self.placement.take(self.now, report, *agent),
+            Call::Report(report, agent) => self.reported(report, *agent),
             Call::TestWindow => json!({}),
             Call::WindowCaps => crate::placement::caps_json(),
             Call::Windows => self.placement.windows_json(),
             Call::Layout => self.placement.layout_json(),
-            Call::CardState => json!({"card": self.card_reply()}),
+            Call::CardState | Call::PointerLock => self.held_reply(call),
             Call::Press { t, phase, option } => self.press(*t, *phase, option),
             Call::Rearm(on) => self.rearm(on),
             Call::See(panel) => self.see(panel),
@@ -2267,6 +2256,7 @@ impl<'a> Hub<'a> {
                                 Some(d) => {
                                     let rows = snapshot::visible(d.boxes(), d.scale(size), size);
                                     reply.insert("visible".into(), rows);
+                                    crate::scene3d::degradations::none(&mut reply);
                                 }
                                 None => shown.put(&mut reply),
                             }

@@ -18,6 +18,7 @@ use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
 use crate::{bind_group, buffer_entry, read_texture, target, texture2d, Renderer};
+use deep_gpu::degradations::Pipelined as _;
 
 const SHADER: &str = include_str!("diag.wgsl");
 /// What a view counts per pixel: overdraw, lights reaching it, the cascade that holds it.
@@ -970,7 +971,7 @@ fn draw(
                     )],
                     ..Default::default()
                 });
-                pass.set_pipeline(&pipes.count);
+                pass.uses(&pipes.count);
                 pass.set_bind_group(0, &bind0, &[]);
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.draw(0..vertex_count, 0..1);
@@ -1007,7 +1008,7 @@ fn draw(
                     }
                 }
                 for (cull, run) in runs {
-                    pass.set_pipeline(&pipes.shaded[cull as usize]);
+                    pass.uses(&pipes.shaded[cull as usize]);
                     pass.draw(run, 0..1);
                 }
             }
@@ -1023,7 +1024,7 @@ fn draw(
                 color_attachments: &[attachment(&color_view, wgpu::LoadOp::Clear(clear))],
                 ..Default::default()
             });
-            pass.set_pipeline(&pipes.overdraw);
+            pass.uses(&pipes.overdraw);
             pass.set_bind_group(0, &bind0, &[]);
             pass.set_bind_group(1, &bind1, &[]);
             pass.draw(0..3, 0..1);
@@ -1065,7 +1066,7 @@ fn draw(
                 color_attachments: &[attachment(&color_view, wgpu::LoadOp::Clear(clear))],
                 ..Default::default()
             });
-            pass.set_pipeline(&pipes.atlas);
+            pass.uses(&pipes.atlas);
             pass.set_bind_group(0, &bind0, &[]);
             pass.set_bind_group(1, &bind1, &[]);
             pass.draw(0..3, 0..1);
@@ -1087,7 +1088,7 @@ fn draw(
                 }),
                 ..Default::default()
             });
-            pass.set_pipeline(&pipes.solid);
+            pass.uses(&pipes.solid);
             pass.set_bind_group(0, &bind0, &[]);
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.draw(0..vertex_count, 0..1);
@@ -1111,7 +1112,7 @@ fn draw(
             }),
             ..Default::default()
         });
-        pass.set_pipeline(&pipes.line);
+        pass.uses(&pipes.line);
         pass.set_bind_group(0, &bind0, &[]);
         pass.set_vertex_buffer(0, segments.slice(..));
         pass.draw(0..6, 0..line_count);
