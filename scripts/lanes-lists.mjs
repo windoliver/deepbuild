@@ -914,6 +914,8 @@ Object.assign(redrafted, { 'tests/acceptance/2696/base.test.mjs': 'tests/accepta
 byHand.push('tests/acceptance/2696/base.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'tests/acceptance/3066-redraft-3699/' });
 byHand.push('tests/acceptance/3066/same-failures.test.mjs');
+Object.assign(redrafted, { 'tests/acceptance/1328/dispute.test.ts': 'tests/acceptance/1328-redraft-3922/' });
+byHand.push('tests/acceptance/1328/dispute.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
 byHand.push('tests/acceptance/2122/canvas.test.ts');
 
@@ -1068,6 +1070,12 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+
+Object.assign(redrafted, Object.fromEntries(['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused']
+  .map((name) => [`tests/acceptance/1454/${name}.test.ts`, 'tests/acceptance/1454-redraft-2047/'])));
+byHand.push(...['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused'].map((name) => `tests/acceptance/1454/${name}.test.ts`));
+Object.assign(redrafted, { 'tests/acceptance/1454-redraft-2047/canvas.test.ts': 'tests/acceptance/1454-redraft-ac4/' });
+byHand.push('tests/acceptance/1454-redraft-2047/canvas.test.ts');
 
 byHand.push('tests/acceptance/313/fakes.test.ts', 'tests/acceptance/313-redraft-2551/fakes.test.ts');
 

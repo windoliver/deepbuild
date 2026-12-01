@@ -50,6 +50,31 @@ pub struct Grab {
     pub hz: f64,
     pub damping_ratio: f64,
     pub max_accel: f64,
+    pub plane: Option<Plane>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plane {
+    pub through: [f64; 3],
+    pub normal: [f64; 3],
+}
+
+impl Plane {
+    fn of(grab: &Value, through: [f64; 3]) -> Option<Plane> {
+        let normal = match grab.get("plane")? {
+            Value::String(level) if level == "ground" => [0.0, 1.0, 0.0],
+            faced => vec(faced, "normal")?,
+        };
+        Some(Plane { through, normal })
+    }
+
+    fn met_by(&self, ray: &Value) -> Option<[f64; 3]> {
+        let (origin, dir) = (vec(ray, "origin")?, vec(ray, "dir")?);
+        let along = |v: [f64; 3]| (0..3).map(|i| v[i] * self.normal[i]).sum::<f64>();
+        let closing = along(dir);
+        let reach = along([0, 1, 2].map(|i| self.through[i] - origin[i])) / closing;
+        (closing != 0.0 && reach > 0.0).then(|| [0, 1, 2].map(|i| origin[i] + dir[i] * reach))
+    }
 }
 
 fn vec(v: &Value, key: &str) -> Option<[f64; 3]> {
@@ -113,6 +138,19 @@ fn no_target(i: &Input, what: &str) -> Box<Refusal> {
 }
 
 impl Rapier {
+    fn anchor_at(&self, address: &str, field: &str) -> Result<Vector, Box<Refusal>> {
+        let Some((body, local)) = self.anchors.get(address) else {
+            let what = format!("the input's {field} {address} names no body's anchor");
+            return Err(Box::new(refusal(
+                "ref_unresolved",
+                format!("inputs/data/{field}"),
+                json!(address),
+                what,
+            )));
+        };
+        Ok(self.world.bodies[*body].position() * v3(*local))
+    }
+
     /// #2371: the point of each of body `h`'s shapes nearest `p`, `p` itself inside one, with
     /// the shape's width.
     fn nearest(&self, h: RigidBodyHandle, p: Vector) -> Vec<(Vector, f32)> {
@@ -161,13 +199,20 @@ impl Rapier {
             }
             match i.kind.as_str() {
                 "launch" => {
+                    let start = match d.get("from").and_then(Value::as_str) {
+                        Some(address) if address != "pose" => {
+                            Some((self.anchor_at(address, "from")?, None))
+                        }
+                        _ => from(d).map(|(pos, rot)| (v3(pos), rot)),
+                    };
                     let rb = &mut self.world.bodies[h];
                     // #540: a launch with `from` first places its body there, keeping its
                     // rotation unless the pose gives one; the velocities it sets next replace
                     // the body's own.
-                    if let Some((pos, rot)) = from(d) {
+                    if let Some((pos, rot)) = start {
                         let rot = rot.map_or(*rb.rotation(), |r| rotation(&r));
-                        rb.set_position(Pose::from_parts(v3(pos), rot), true);
+                        rb.set_position(Pose::from_parts(pos, rot), true);
+                        self.placed.push(i.target.clone());
                     }
                     rb.set_linvel(v3(vec(d, "linear").unwrap_or_default()), true);
                     rb.set_angvel(
@@ -177,19 +222,7 @@ impl Rapier {
                 }
                 "poke" => {
                     let at = match d.get("address").and_then(Value::as_str) {
-                        Some(address) => {
-                            let Some((body, local)) = self.anchors.get(address) else {
-                                let what =
-                                    format!("the poke's address {address} names no body's anchor");
-                                return Err(Box::new(refusal(
-                                    "ref_unresolved",
-                                    "inputs/data/address".into(),
-                                    json!(address),
-                                    what,
-                                )));
-                            };
-                            Some(self.world.bodies[*body].position() * v3(*local))
-                        }
+                        Some(address) => Some(self.anchor_at(address, "address")?),
                         None => vec(d, "point").map(v3),
                     };
                     let scale = match (at, d.get("radius").and_then(Value::as_f64)) {
@@ -236,19 +269,29 @@ impl Rapier {
                 "grab" => {
                     let local = vec(d, "point").unwrap_or_default();
                     let at = self.world.bodies[h].position() * v3(local);
+                    let held = [f64::from(at.x), f64::from(at.y), f64::from(at.z)];
                     let g = Grab {
                         local,
-                        to: [f64::from(at.x), f64::from(at.y), f64::from(at.z)],
+                        to: held,
                         hz: num(d, "hz"),
                         damping_ratio: num(d, "damping_ratio"),
                         max_accel: num(d, "max_accel"),
+                        plane: Plane::of(d, held),
                     };
                     self.grabs.insert(i.target.clone(), g);
                 }
                 // A move with no grab held moves nothing.
                 "move" => {
-                    if let (Some(g), Some(to)) = (self.grabs.get_mut(&i.target), vec(d, "to")) {
+                    let Some(g) = self.grabs.get_mut(&i.target) else {
+                        continue;
+                    };
+                    let to = match d.get("ray") {
+                        Some(ray) => g.plane.as_ref().and_then(|p| p.met_by(ray)),
+                        None => vec(d, "to"),
+                    };
+                    if let Some(to) = to {
                         g.to = to;
+                        self.moved.push((i.target.clone(), to));
                     }
                 }
                 "release" => {
@@ -383,10 +426,11 @@ impl Rapier {
             .grabs
             .iter()
             .map(|(id, g)| {
-                (
-                    id,
-                    json!([g.local, g.to, g.hz, g.damping_ratio, g.max_accel]),
-                )
+                let mut held = json!([g.local, g.to, g.hz, g.damping_ratio, g.max_accel]);
+                if let (Some(p), Some(fields)) = (&g.plane, held.as_array_mut()) {
+                    fields.extend([json!(p.through), json!(p.normal)]);
+                }
+                (id, held)
             })
             .collect();
         let mut out = GRABS.to_vec();
@@ -409,12 +453,19 @@ impl Rapier {
                         v.get(2)?.as_f64()?,
                     ])
                 };
+                let plane = |through: &Value, normal: &Value| {
+                    Some(Plane {
+                        through: three(through)?,
+                        normal: three(normal)?,
+                    })
+                };
                 let grab = Grab {
                     local: three(g.first()?)?,
                     to: three(g.get(1)?)?,
                     hz: g.get(2)?.as_f64()?,
                     damping_ratio: g.get(3)?.as_f64()?,
                     max_accel: g.get(4)?.as_f64()?,
+                    plane: g.get(5).zip(g.get(6)).and_then(|(t, n)| plane(t, n)),
                 };
                 Some((id, grab))
             })

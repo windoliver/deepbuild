@@ -73,6 +73,10 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     if !reads.is_empty() {
         piece["world_reads"] = json!(reads);
     }
+    let lists = occurrence_reads(form);
+    if !lists.is_empty() {
+        piece["occurrence_reads"] = json!(lists);
+    }
     if let Some(class) = form.pointer("/budget/class") {
         piece["class"] = class.clone();
     }
@@ -129,6 +133,12 @@ pub fn world_reads(form: &Value) -> Vec<String> {
                 })
         })
         .collect()
+}
+
+pub fn occurrence_reads(form: &Value) -> Vec<String> {
+    let worlds = form.get("worlds").and_then(Value::as_object);
+    let lists = worlds.into_iter().flatten();
+    lists.map(|(w, _)| format!("{w}.occurrences")).collect()
 }
 
 /// A refusal before any step, naming what.

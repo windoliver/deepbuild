@@ -51,6 +51,7 @@ pub mod pointer;
 pub mod points;
 pub mod poly;
 pub mod probe;
+pub mod reading;
 mod refresh;
 pub mod rest;
 pub mod samples;
