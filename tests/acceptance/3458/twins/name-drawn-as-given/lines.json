@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/holds.ts": [
+    {
+      "find": [
+        "    const [name, t] = [shownText(server), shownText(tool)];"
+      ],
+      "wrong": [
+        "    const [name, t] = [server, tool];"
+      ]
+    }
+  ]
+}
