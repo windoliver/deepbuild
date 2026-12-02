@@ -923,6 +923,48 @@ mod tests {
     }
 
     #[test]
+    fn a_move_holds_only_its_larger_direction_whatever_its_slant() {
+        let mut seeds = Seeds(0x3266_0003);
+        for _ in 0..40 {
+            let (dx, dy) = ((seeds.next() - 0.5) * 2000.0, (seeds.next() - 0.5) * 2000.0);
+            let path = keyed(
+                "items/sq/at/pos",
+                "vec3",
+                &[
+                    (0, json!([960, 540, 0])),
+                    (FLICKS_PER_SECOND, json!([960.0 + dx, 540.0 + dy, 0.0])),
+                ],
+            );
+            let doc = film(json!({"walk": path}));
+            let seen = Dir::of([dx, dy]).expect("a move");
+            for dir in [Dir::Left, Dir::Right, Dir::Up, Dir::Down] {
+                let r = read_doc(&doc, json!({"moves": {"dir": dir.name()}})).expect("a reading");
+                assert_eq!(
+                    r.results[0]["held"],
+                    dir == seen,
+                    "{dx},{dy} {}: {:?}",
+                    dir.name(),
+                    r.results
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_order_whose_own_reading_misses_does_not_hold() {
+        let doc = film(json!({
+            "sq": keyed("items/sq/at/pos", "vec3", &[(0, json!([960, 540, 0])), (FLICKS_PER_SECOND, json!([1160, 540, 0]))]),
+            "door": keyed("items/door/at/pos", "vec3", &[(FLICKS_PER_SECOND * 2, json!([1500, 540, 0])), (FLICKS_PER_SECOND * 3, json!([1300, 540, 0]))]),
+        }));
+        let order = |a: &str| json!({"order": {"a": {"of": "sq", "moves": {"dir": a}}, "b": {"of": "door", "moves": {"dir": "left"}}, "rel": "before"}});
+        let r = read_doc(&doc, order("right")).expect("a reading");
+        assert_eq!(r.results[0]["held"], true, "{:?}", r.results);
+        let r = read_doc(&doc, order("left")).expect("a reading");
+        assert_eq!(r.results[0]["held"], false, "{:?}", r.results);
+        assert_eq!(r.issues[0]["actual"]["moves"], "right", "{:?}", r.issues);
+    }
+
+    #[test]
     fn a_turn_past_half_a_circle_reads_the_whole_turn_in_its_direction() {
         let mut seeds = Seeds(0x3266_0002);
         for _ in 0..40 {
