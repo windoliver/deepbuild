@@ -11,7 +11,7 @@ function askReceiver(root: string, role: string, token: string): Promise<Reply> 
     let buffer = '';
     socket.setEncoding('utf8');
     socket.on('error', reject);
-    socket.setTimeout(20_000, () => socket.destroy(Error('hub did not answer')));
+    socket.setTimeout(20_000, () => socket.destroy(Error('hub did not answer'))); // deadline: only bounds the hub's one answer
     socket.on('data', (chunk: string) => {
       buffer += chunk;
       let end: number;
