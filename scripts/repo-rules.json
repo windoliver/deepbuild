@@ -3148,6 +3148,26 @@
         }
       }
     },
+    "spikes/4373/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Spike #4373: the two pipes Chromium's --remote-debugging-pipe reads on fd 3 and writes on fd 4, and the driver's own peak RSS."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4373: the DevTools protocol's messages and the probe's report."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Spike #4373: the AV1 encoder a WebM journey video would take in Rust, already in the workspace's lock (BSD-2-Clause), read for its memory and speed."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5.15",
+          "why": "Spike #4373: decodes the screencast's JPEG frames for the encoder; already in the workspace's lock."
+        }
+      }
+    },
     "spikes/2435/Cargo.toml": {
       "dependencies": {
         "wgpu": {
