@@ -15,6 +15,7 @@ import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const HERE = fileURLToPath(new URL('.', import.meta.url));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -231,7 +232,7 @@ export function judgeIdle({ rss, problem }, rounds = 5) {
 
 /** The budget task for hub start to ready: present, valid against main's budgets, from main's first reading, and its command runs and reads a hub instruction count. */
 export function judgeBudget(main, change) {
-  const read = (dir) => JSON.parse(readFileSync(join(dir, 'benchmarks/budgets.json'), 'utf8'));
+  const read = (dir) => JSON.parse(budgetsText(join(dir, 'benchmarks/budgets.json')));
   const [then, now] = [read(main), read(change)];
   const task = now.tasks.find((t) => /ready/i.test(t.id) && t.command.join(' ').includes('benchmarks/hub.mjs'));
   if (!task) return { status: 'FAIL', reason: 'benchmarks/budgets.json has no hub start-to-ready task (an id with "ready" whose command runs benchmarks/hub.mjs)' };

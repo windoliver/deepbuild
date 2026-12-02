@@ -7,6 +7,7 @@ import { cellsOfClass, needFact, type Floor } from './floors.ts';
 import { TIMEOUT, none, reachSpec, runCheck } from './helpers.ts';
 import { BUDGET, recordWrong, searchedWrong } from './judges.ts';
 import { SEED, floorPlay, type Need } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = 'AC6 #3263.530bc8ce';
 const CRITERION = '#3263.530bc8ce';
@@ -63,7 +64,7 @@ describe(`${ID} the time budget of a need: one more search a floor`, () => {
     const once = await searchSeconds(hub, input);
     console.log(`${ID} a reading, not a result: ${WHAT} took ${(once * 1000).toFixed(1)} ms at a one-minute load of ${at.toFixed(1)} to ${load().toFixed(1)}`);
 
-    const budgets = readJson(join(REPO, 'benchmarks', 'budgets.json'));
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
     none(recordWrong(budgets, CRITERION), `the record a budget window judges this criterion by: benchmarks/budgets.json's task ${BUDGET.task}, its ${BUDGET.target} of ${BUDGET.seconds} s, naming ${CRITERION}`);
     const bn = await perf();
     expect(() => bn.validateBudgets(budgets, { tasks: [] }), 'the perf lane\'s validator takes benchmarks/budgets.json').not.toThrow();

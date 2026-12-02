@@ -1,6 +1,6 @@
 // A node --test reporter for the proof lanes (#569): one JSON line per test start, pass and failure,
-// with where each failure was thrown, and each file's stderr, so a lane reads results from the
-// runner's report and never from its output.
+// with where each failure was thrown, each file's stderr, and each test, suite and file as queued and complete (#4283),
+// so a lane reads results from the runner's report and never from its output.
 
 // The error an assertion about throwing caught: node assert's throws, doesNotThrow, rejects or
 // doesNotReject gives it as its actual value, and vitest's .resolves names the rejection as its cause.
@@ -26,6 +26,10 @@ export default async function* reporter(source) {
   for await (const { type, data } of source) {
     if (type === 'test:dequeue') {
       yield `${JSON.stringify({ type: 'begin', file: data.file, name: data.name, nesting: data.nesting })}\n`;
+      continue;
+    }
+    if (type === 'test:enqueue' || type === 'test:complete') {
+      yield `${JSON.stringify({ type: type === 'test:enqueue' ? 'queue' : 'complete', file: data.entryFile ?? data.file, name: data.name, nesting: data.nesting, id: data.testId, entry: !data.entryFile })}\n`;
       continue;
     }
     if (!['test:start', 'test:pass', 'test:fail', 'test:stderr'].includes(type)) continue;

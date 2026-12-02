@@ -190,6 +190,7 @@ pub(crate) fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
         Planted::PngPremultipliesStraight => "png_premultiplies_straight",
         Planted::Export(crate::export::Guard::Codec(name)) => name,
         Planted::VideoDropsFrame300 => "video_drops_frame_300",
+        Planted::Reads16BitPlanesAs8Bit => "reads_16bit_planes_as_8bit",
         _ => return None,
     })
 }

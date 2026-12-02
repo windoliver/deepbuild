@@ -27,6 +27,7 @@ import {
   AC5, CLI, NODE, REPO, cleanup, contextOf, makeWorld, must, OPEN_DRAFTS, OPEN_IDS, openAsks, run, Session, shown, sleep, startHub,
   tempDir,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
@@ -135,8 +136,8 @@ function buildMergeBase(): { dir: string; commit: string } | string {
 describe(`${AC5} budgets, on the reference Mac in the local preflight, compared with the merge base: the SessionStart hook after a compaction stays under 10 ms at p95 on top of process start`, () => {
   it(`${AC5} the perf lane has a task naming #340, timing the SessionStart hook after a compaction, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${mergeBase()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, mergeBase())));
     const task = current.tasks.find((t) => /#340\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     must(task !== undefined, `${AC5} benchmarks/budgets.json must have a task whose reason names issue #340, timing the SessionStart hook that sends the open asks' requirement IDs again after a compaction`);
     must(/SessionStart|compact/i.test(`${task!.initialReason ?? ''} ${task!.changeReason ?? ''}`), `${AC5} the #340 task must say it times the SessionStart hook after a compaction: ${JSON.stringify(task)}`);

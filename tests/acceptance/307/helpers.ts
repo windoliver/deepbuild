@@ -10,6 +10,7 @@ import {
 } from './fixtures.ts';
 import { isObject, movingProblems } from './judge.ts';
 import { PACK, herdText, modelProblems, type Herd } from './programs.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export { decodePng, encodeApng, type Image };
 export { isObject };
@@ -260,10 +261,10 @@ export async function judgeLimit(limit: number, runs: number[], loads: { start: 
   return bench.judgeLimit({ limit, runs, fingerprint: bench.fingerprint(), loads });
 }
 export function budgetsAgainstMergeBase(): { current: JsonValue; problem: string } {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonValue;
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonValue;
   const base = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
   if (base.status !== 0) return { current, problem: `git merge-base HEAD origin/main: ${(base.stderr ?? '').trim()}` };
-  const held = spawnSync('git', ['show', `${base.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * MIB });
+  const held = budgetsShownAt(REPO, base.stdout.trim());
   if (held.status !== 0) return { current, problem: `the merge base's benchmarks/budgets.json: ${(held.stderr ?? '').trim()}` };
   const script = `import { validateBudgets } from ${JSON.stringify(join(REPO, 'scripts', 'benchmark.mjs'))};\nconst [current, base] = JSON.parse(await new Response(process.stdin).text());\ntry { validateBudgets(current, base); process.stdout.write('valid'); } catch (e) { process.stdout.write(String(e.message)); }`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: REPO, input: JSON.stringify([current, JSON.parse(held.stdout)]), encoding: 'utf8', maxBuffer: 64 * MIB, timeout: 120_000 });

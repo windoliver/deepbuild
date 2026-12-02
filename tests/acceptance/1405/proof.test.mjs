@@ -6,13 +6,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { benchmark, macOnly, percent, root, roundPairs, shown, spreadOf } from './helpers.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = 'verdict-1000-runs';
 
 test('an A/A run of the real budget verdict-1000-runs doesn\'t read FAIL', { timeout: 1_800_000 }, async (t) => {
   macOnly();
   const { judgeInstructions, measure } = await benchmark('judgeInstructions', 'measure');
-  const budget = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')).tasks.find(({ id }) => id === ID);
+  const budget = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))).tasks.find(({ id }) => id === ID);
   assert.ok(budget, `benchmarks/budgets.json has no ${ID}`);
   // The budget runs a built package, as perf's copies run it after their build.
   const packages = ['contracts', 'evidence', 'record', 'verdicts'];

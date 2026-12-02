@@ -234,7 +234,7 @@ function instructions(used) {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const { descriptions, skill, guide, instructions: given } = generate();
   writeFileSync(join(ROOT, 'packages/hub/tools.json'), `${JSON.stringify(descriptions, null, 2)}\n`);
   // The hub serves deep and deep-actions; the reading server's text stands in its own file, below.

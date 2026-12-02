@@ -11,6 +11,7 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB172B000000000000000001';
@@ -59,7 +60,7 @@ function brotliOrNull(path) {
 
 const PLAYER_LIMIT_BYTES = 12_000_000;
 const inBytes = (count) => `${Number(count).toLocaleString('en-US')} B`;
-const ceilings = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')).tasks.find(({ id }) => id === 'web-export').limits;
+const ceilings = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))).tasks.find(({ id }) => id === 'web-export').limits;
 const sets = {}, untrueRecords = [];
 for (const [set, { wasm, glue, compressed }] of Object.entries(JSON.parse(readFileSync(join(root, 'crates/deep-player/web/dist/sets.json'), 'utf8')).sets)) {
   const sizes = [brotliOrNull(join(root, wasm.path)), brotliOrNull(join(root, glue.path))];

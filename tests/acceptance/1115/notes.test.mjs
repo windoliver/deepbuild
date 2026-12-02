@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { CHECKOUT, dump, entry, idOf, KNOWN, laneState, lists, LONG, NOT_REFERENCE, sandbox, tree, unit, vitestFile } from './helpers.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const FILE = 'tests/fixture-1115/gated.test.ts';
 const NOTE = 'opt-in: a person sets DEEP_1115_FIXTURE=1';
@@ -74,7 +75,7 @@ export const NODE = process.execPath;
 test('#1115.67b0561c with DEEP_880_TOUCH_ID set on a machine that is not the reference Mac, 880\'s listed opt-in entry does not cover its notReference() skip and the lane is INCONCLUSIVE', LONG, async (t) => {
   const box = sandbox(t);
   // The real entries, since the criterion names them. Nothing is listed for them on the base.
-  const { skips = [] } = JSON.parse(readFileSync(join(CHECKOUT, KNOWN), 'utf8'));
+  const { skips = [] } = JSON.parse(knownText(join(CHECKOUT, KNOWN)));
   const real = [TOUCH_ID, REDRAFT].map((file) => skips.filter(({ id }) => id.startsWith(`${file} › `)));
   assert.ok(real.every((found) => found.length === 1), `${KNOWN} does not hold one skips entry for each of ${TOUCH_ID} and ${REDRAFT}: ${JSON.stringify(real)}`);
   const ids = real.map(([{ id }]) => id);

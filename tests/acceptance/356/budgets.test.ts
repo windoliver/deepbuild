@@ -10,10 +10,11 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { corpus } from './history.ts';
 import { environmentProblem } from './machine.ts';
 import { cleanup, hubJobs, NODE, onMac, REPO, rootOf, setupWithWindows, shown, WINDOW_TOKENS, world } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup);
 interface Task { id: string; command: string[]; initialReason?: string }
-const tasks = (): Task[] => (JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] }).tasks
+const tasks = (): Task[] => (JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] }).tasks
   .filter((t) => /#356\b/.test(String(t.initialReason)) && t.command.some((p) => p.endsWith('benchmarks/wiki.mjs')));
 export const tokens = (texts: string[]): number => Math.ceil(texts.join('').length / 4);
 
@@ -21,7 +22,7 @@ describe('#356.c8728339 budgets', () => {
   it('#356.c8728339 the perf lane has a #356 task running benchmarks/wiki.mjs, valid against the merge base\'s budgets, and it runs', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')), JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))), JSON.parse(budgetsTextAt(REPO, base)));
     expect(tasks().length, 'budgets.json has a #356 task for building the wiki').toBeGreaterThan(0);
     for (const t of tasks()) {
       const [cmd, ...args] = t.command;

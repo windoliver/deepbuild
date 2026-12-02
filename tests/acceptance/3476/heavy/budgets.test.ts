@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AC } from '../criteria.ts';
 import { NODE, REPO } from './run.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 const SEARCHING_TASKS = ['reading-find', 'commandk-lookup'];
 interface Task { id: string; command: string[]; initialReason?: string; criteria?: string[] }
 interface Budgets { tasks: Task[] }
-const current = (): Budgets => JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as Budgets;
+const current = (): Budgets => JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as Budgets;
 function mergeBase(): Budgets {
   const sha = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  return JSON.parse(execFileSync('git', ['show', `${sha}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 })) as Budgets;
+  return JSON.parse(budgetsTextAt(REPO, sha)) as Budgets;
 }
 function newTasks(): Task[] {
   const before = new Set(mergeBase().tasks.map((t) => t.id));

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const IDS = ['canvas-math', 'canvas-ground'];
-const tasks = JSON.parse(readFileSync(new URL('../benchmarks/budgets.json', import.meta.url), 'utf8')).tasks.filter((task) => IDS.includes(task.id));
+const tasks = JSON.parse(budgetsText(new URL('../benchmarks/budgets.json', import.meta.url))).tasks.filter((task) => IDS.includes(task.id));
 const metal = process.platform === 'darwin' ? false : `the tasks draw on macOS's Metal device; this is ${process.platform}`;
 
 test('budgets.json holds the tasks', () => assert.deepEqual(tasks.map((t) => t.id).sort(), [...IDS].sort()));

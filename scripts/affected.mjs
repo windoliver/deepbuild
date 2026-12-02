@@ -39,6 +39,7 @@ import { availableParallelism, constants, homedir, loadavg, tmpdir } from 'node:
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { readKnown } from './known-lists.mjs';
 import { alone, aloneCommand, byHand, cargoResults, changedPaths, checks, crates, exactTree, exclusive, listed, ownLane, readSkips, reportResults, slow, timed, worst } from './lanes.mjs';
 import { isTestFile, listFiles, named, testImports, underTestPaths } from './proof-change.mjs';
 import { namedByConfig } from './proof-guard.mjs';
@@ -488,24 +489,68 @@ function sweepLeftovers() {
 // by what it reported before the stop. A job still waiting for its turn has started nothing, so its wait never counts
 // (#3221). DEEP_JOB_IDLE_MIN sets the bound in minutes, for tests.
 const IDLE_MIN = Number(process.env.DEEP_JOB_IDLE_MIN ?? 360);
+const LINGER_MIN = Number(process.env.DEEP_JOB_LINGER_MIN ?? 10);
 const size = (path) => { try { return statSync(path).size; } catch { return 0; } };
+const QUEUED = /^\{"type":"(?:queue|complete)",/;
+
+function lingering(cwd, report) {
+  const files = new Map();
+  for (const line of report.split('\n')) {
+    if (!QUEUED.test(line)) continue;
+    let row;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (typeof row.file !== 'string') continue;
+    const file = relative(cwd, row.file.startsWith('file:') ? fileURLToPath(row.file) : row.file).split(sep).join('/');
+    const at = files.get(file) ?? { open: false, done: false, tests: new Map() };
+    files.set(file, at);
+    if (row.entry) at[row.type === 'queue' ? 'open' : 'done'] = true;
+    else at.tests.set(row.id, row.type === 'complete' || at.tests.get(row.id) === true);
+  }
+  return [...files].filter(([, { open, done, tests }]) => open && !done && tests.size && [...tests.values()].every(Boolean)).map(([file]) => file);
+}
+
+const testRunner = (args = '') => {
+  const words = args.trim().split(/\s+/), script = words.findIndex((word, at) => at && !word.startsWith('-'));
+  return /(^|\/)node$/.test(words[0]) && words.slice(1, script < 0 ? words.length : script).includes('--test');
+};
+
+function fileProcess(tree, file, cwd) {
+  const env = { ...process.env, LC_ALL: 'C' };
+  delete env.COLUMNS;
+  const listing = spawnSync('ps', ['-ww', '-o', 'pid=,ppid=,args=', '-p', tree.map(({ pid }) => pid).join(',')], { encoding: 'utf8', env });
+  if (listing.error || listing.status > 1) throw Error(`ps failed: ${listing.error?.message ?? listing.stderr.trim()}`);
+  const lines = new Map(listing.stdout.split('\n').map((line) => line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean).map(([, pid, ppid, args]) => [Number(pid), { ppid: Number(ppid), args }]));
+  const runs = (pid) => testRunner(lines.get(pid)?.args);
+  const outer = (pid) => { for (let at = lines.get(pid)?.ppid; lines.has(at); at = lines.get(at).ppid) if (runs(at)) return false; return true; };
+  const own = tree.find(({ pid }) => lines.has(pid) && runs(lines.get(pid).ppid) && outer(lines.get(pid).ppid) && [file, join(cwd, file)].some((path) => lines.get(pid).args.endsWith(` ${path}`)));
+  return own ? [own, ...descendants(own.pid)] : null;
+}
+
+function withLingered(results, lingered = []) {
+  if (!lingered.length) return results;
+  return {
+    ...results,
+    failures: [...results.failures.filter(({ id }) => !lingered.some((file) => id === named(file, file))),
+      ...lingered.map((file) => ({ id: named(file, '(file)'), state: 'FAIL', message: `its tests had ended and its process hadn't after a grace of ${LINGER_MIN} min, so it was ended` }))],
+  };
+}
 function run(logs, label, command, args, env = {}, cwd = root) {
   if (stopped) return Promise.resolve({ label, log: null, status: null, output: `stopped by ${stopped}` });
   if (bound) return Promise.resolve({ label, log: null, status: null, output: '', unstarted: true });
   const log = join(logs, `${label.replace(/\W+/g, '-')}.log`);
   const report = /^(?:vitest|node)/.test(label) ? join(logs, `${label}.jsonl`) : null;
   const descriptor = openSync(log, 'w');
-  const looked = report && join(logs, `${label.replace(/\W+/g, '-')}.look`);
-  if (looked) {
-    mkdirSync(looked);
-    env = { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? process.env.NODE_OPTIONS ?? ''} ${reportOptions(looked)}`.trim() };
+  const lookFolder = report && join(logs, `${label.replace(/\W+/g, '-')}.look`);
+  if (lookFolder) {
+    mkdirSync(lookFolder);
+    env = { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? process.env.NODE_OPTIONS ?? ''} ${reportOptions(lookFolder)}`.trim() };
   }
   const cls = /timed(?:-\d+)?$/.test(label) ? 'timed' : /^(?:vitest|node)/.test(label) ? 'test' : 'build';
   const leased = [join(root, 'scripts/lease'), command, ...args], began = performance.now();
   return new Promise((done) => {
     const child = spawn(LIGHT.test(label) ? leased[0] : process.execPath, LIGHT.test(label) ? leased.slice(1) : [join(root, 'scripts/throttle.mjs'), cls, '--wait', '30', '--', ...leased], { cwd, stdio: ['ignore', descriptor, descriptor], env: childEnv(env) });
     let idle = null, watch = null;
-    const looking = (stop, tree, looks) => look(tree, looked, looks).catch((error) => [`  the look failed: ${error.message}`]).then((lines) => { stop.look = lines; });
+    const looking = (stop, tree, looks) => look(tree, lookFolder, looks).catch((error) => [`  the look failed: ${error.message}`]).then((lines) => { stop.look = lines; });
     // At the run's bound the job is stopped as one that stood still is, sooner, so the run ends within seconds of it.
     const stop = () => {
       if (idle) return;
@@ -520,16 +565,34 @@ function run(logs, label, command, args, env = {}, cwd = root) {
           setTimeout(() => { child.kill('SIGKILL'); killed(); }, 2_000);
         }, 3_000));
       };
-      idle.killed = looked && bound && !stopped ? looking(idle, tree, 1).then(sigterm) : sigterm();
+      idle.killed = lookFolder && bound && !stopped ? looking(idle, tree, 1).then(sigterm) : sigterm();
     };
     stoppers.add(stop);
+    const lingered = [], lingerKills = [];
+    let looked = null;
+    const endFile = (file) => {
+      let tree;
+      try { tree = fileProcess(descendants(child.pid), file, cwd); } catch { return false; }
+      if (!tree) return true;
+      lingered.push(file);
+      try { killTree(tree, 'SIGTERM'); } catch {}
+      const kill = () => { clearTimeout(timer); try { killTree(tree); } catch {} };
+      const timer = setTimeout(kill, 10_000);
+      lingerKills.push(kill);
+      return true;
+    };
     if (report) {
       let seen = '', since = performance.now();
       // deadline: the look only stops a job that wrote nothing for IDLE_MIN minutes, a hang turned into a result.
       watch = setInterval(() => {
         const now = `${size(log)} ${size(report)}`;
         if (now !== seen) [seen, since] = [now, performance.now()];
-        else if (!idle && performance.now() - since >= IDLE_MIN * 60_000) {
+        else if (!idle && label.startsWith('node') && looked !== seen && performance.now() - since >= LINGER_MIN * 60_000) {
+          let text = '';
+          try { text = readFileSync(report, 'utf8'); } catch {}
+          if (lingering(cwd, text).filter((file) => !lingered.includes(file)).every(endFile)) looked = seen;
+        }
+        if (now === seen && !idle && performance.now() - since >= IDLE_MIN * 60_000) {
           // Without a listing, nothing is stopped: the next look tries again. A job whose throttle still asks the table
           // has started nothing: it waits for its turn.
           let tree, waits;
@@ -545,7 +608,7 @@ function run(logs, label, command, args, env = {}, cwd = root) {
           // deadline: a stopped job's tree is given 10 s to end on SIGTERM before it is killed.
           }, 10_000)));
         }
-      }, Math.min(10_000, IDLE_MIN * 10_000));
+      }, Math.min(10_000, IDLE_MIN * 10_000, LINGER_MIN * 10_000));
     }
     let ended = false;
     const end = (result) => {
@@ -559,9 +622,10 @@ function run(logs, label, command, args, env = {}, cwd = root) {
     child.on('error', (error) => end({ label, log, status: null, output: String(error) }));
     child.on('close', async (status) => {
       clearInterval(watch);
+      for (const kill of lingerKills) kill();
       await idle?.killed;
-      if (looked) keep(looked);
-      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });
+      if (lookFolder) keep(lookFolder);
+      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, lingered, ms: performance.now() - began });
     });
   });
 }
@@ -777,7 +841,7 @@ async function main(args) {
   const runTimed = args.includes('--timed'), runSlow = args.includes('--slow');
   const keptFrom = args.find((arg) => arg.startsWith('--kept='))?.slice(7);
   const { openKept, wholeJob } = keptFrom ? await import('./proof-kept.mjs') : {};
-  const kept = keptFrom ? openKept(JSON.parse(keptFrom), (row) => readSkips([row], JSON.parse(readFileSync(join(root, BASELINE), 'utf8')).skips, timed).covered.length > 0) : null;
+  const kept = keptFrom ? openKept(JSON.parse(keptFrom), (row) => readSkips([row], readKnown(root).skips, timed).covered.length > 0) : null;
   const unrunTimed = runTimed ? [] : [...timedFiles.vitest, ...timedFiles.node].sort();
   const unrunSlow = runSlow ? [] : [...slowFiles.vitest, ...slowFiles.node].sort();
   // With --slow, the slow files join the blocks lanes.mjs gives them.
@@ -856,7 +920,7 @@ async function main(args) {
     const ended = (job) => {
       let report = '';
       try { report = readFileSync(join(logs, `${job.label}.jsonl`), 'utf8'); } catch {}
-      const results = reportResults(job.cwd ?? root, report, job.label);
+      const results = withLingered(reportResults(job.cwd ?? root, report, job.label), job.lingered);
       if (kept && wholeJob({ ...job, results })) kept.keep(job.label, job.files, results, job.ms);
     };
     const built = new Map(held.prep.built);
@@ -964,7 +1028,8 @@ async function main(args) {
       try { if (tests) report = readFileSync(join(logs, `${job.label}.jsonl`)).subarray(0, job.idle?.cut).toString('utf8'); } catch {}
       // A stopped job's report may end part way through a row.
       if (job.idle) report = report.slice(0, report.lastIndexOf('\n') + 1);
-      let results = reportResults(job.cwd ?? root, report, job.label);
+      report = report.split('\n').filter((line) => !QUEUED.test(line)).join('\n');
+      let results = withLingered(reportResults(job.cwd ?? root, report, job.label), job.lingered);
       // An earlier run of this tree's rows stand beside this job's, and a failure over a later pass.
       if (kept && tests && !results.noGrant) results = { ...kept.overlay(results, job.files ?? [], job.label), cut: results.cut };
       // A job the throttle didn't run, for want of a grant or of its table, ran nothing, so none of its results is read:
@@ -999,7 +1064,7 @@ async function main(args) {
         for (const file of files.filter((file) => !job.idle?.bound && !reported.includes(file))) failures.push({ id: named(file, '(file)'), state: results.noGrant || stuck ? 'INCONCLUSIVE' : 'FAIL', message: results.noGrant ?? stuck ?? 'reported no test' });
       }
     }
-    const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
+    const baseline = { failures: {}, ...readKnown(root) };
     const { covered, open } = readSkips(skips, baseline.skips, timed);
     const { known, fresh, unsure } = classify([...failures, ...open], findings, baseline);
     for (const { id, message } of known) console.log(`KNOWN ${id}${message === 'lint' ? '' : `: ${message}`}`);
@@ -1032,4 +1097,4 @@ async function main(args) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) process.exitCode = await main(process.argv.slice(2));
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

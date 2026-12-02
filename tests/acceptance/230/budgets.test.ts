@@ -5,6 +5,7 @@ import {
   AC, H264_AAC, IN, LONG, REPO, containerRuntime, delivered, exportCall, film, image, inconclusive, keep, loadProblem, needRecipe, num, obj, openh264, show, showIn,
   stageFilm, useWork, type Platform,
 } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const work = useWork();
 const ID = AC[7].split(' ')[1]!;
@@ -15,7 +16,7 @@ const RUNNER = { cpus: 4, memory: '8g', memoryBytes: 7 * 2 ** 30 };
 
 interface Task { id: string; criteria?: string[]; targets?: Record<string, number>; changeReason?: string }
 function budget(): { task: Task; seconds: number } {
-  const manifest = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: Task[] };
+  const manifest = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: Task[] };
   const named = manifest.tasks.filter((t) => (t.criteria ?? []).includes(ID));
   expect(named.length, `benchmarks/budgets.json has one task whose criteria name ${ID}`).toBe(1);
   const task = named[0]!;

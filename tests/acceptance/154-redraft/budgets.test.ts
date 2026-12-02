@@ -23,6 +23,7 @@ import {
   AC, BELLS_FIXTURE, doneOf, inconclusive, KEYS_FIXTURE, once, plan, pluck, REPO, runStem, sampled, scoreDoc, scoreWorld, storeFiles, synth,
   TIMEOUT, useShow, type Event, type Instrument, type Plan, type World,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const bin = useShow();
 const KEYS = KEYS_FIXTURE();
@@ -72,10 +73,10 @@ async function renderAtOnce(w: World, p: Plan, what: string): Promise<number> {
 describe(`${AC[9]} budgets: a 60 s six-stem score renders in under 60 s, a cached stem costs nothing, and the job never runs on the UI thread`, () => {
   it(`${AC[9]} the perf lane has a task whose reason names #154, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => /#154\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #154').toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[9]} the canvas side only plans: planning the 60 s six-stem score writes no audio to the store, and its six stems come from deep_job`, async () => {

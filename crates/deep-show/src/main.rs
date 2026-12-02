@@ -522,7 +522,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
         "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
-        "match" | "play_match" | "lobby" | "sockets" | "replay" => return net::parse(name, c),
+        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
+            return net::parse(name, c)
+        }
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {
@@ -1434,6 +1436,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "assumes_bt601" => Planted::AssumesBt601,
                 "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
                 "seek_reads_proxy" => Planted::SeekReadsProxy,
+                "checks_matrix_and_range_only" => Planted::ChecksMatrixAndRangeOnly,
+                "reads_16bit_planes_as_8bit" => Planted::Reads16BitPlanesAs8Bit,
                 // #210: a port's wrong programs.
                 "port_sends_on_seek" => Planted::PortSendsOnSeek,
                 "mute_leaves_port_sending" => Planted::MuteLeavesPortSending,
