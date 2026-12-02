@@ -140,7 +140,7 @@ function oauthOf(given: Record<string, string>): Record<string, unknown> | undef
  * the same server, which answers one that reaches the network from the recording or refuses it; every other command
  * runs in the sandbox. Its environment holds its PATH, its homes, its locale, its sign-in and its model endpoint.
  */
-async function replayRun(run: AgentRun, open: (model: string) => ReturnType<typeof serve>, deadline: number, signal?: AbortSignal, execute?: EvalOptions['execute']): Promise<unknown[]> {
+async function replayRun(run: AgentRun, open: (model: string) => ReturnType<typeof serve>, deadline: number, signal?: AbortSignal, execute?: EvalOptions['execute'], allow: string[] = []): Promise<unknown[]> {
   const given = run.env;
   const model = modelEndpoint(given);
   const box = realpathSync(mkdtempSync(join(tmpdir(), 'dr-')));
@@ -159,7 +159,7 @@ async function replayRun(run: AgentRun, open: (model: string) => ReturnType<type
     const hook = join(box, 'replay-hook.mjs');
     writeFileSync(hook, answering.hookScript);
     writeFileSync(join(config, 'settings.json'), JSON.stringify({
-      permissions: { allow: answering.servers.map((s) => `mcp__${s}`) },
+      permissions: { allow: [...answering.servers.map((s) => `mcp__${s}`), ...allow] },
       hooks: { PreToolUse: [{ matcher: 'Bash|WebFetch|WebSearch', hooks: [{ type: 'command', command: `"${process.execPath}" "${hook}"` }] }] },
     }, null, 2));
     const mcp = join(box, 'mcp.json');
@@ -279,7 +279,12 @@ export function caseAgent(env: Record<string, string>, deadline: number): CaseAg
         mkdirSync(join(cwd, '.claude', 'skills', 'deepbuild'), { recursive: true });
         writeFileSync(join(cwd, '.claude', 'skills', 'deepbuild', 'SKILL.md'), world.skill);
         const lookup = (tool: string, input: unknown) => call(tool.replace(/^mcp__deep__/, ''), input);
-        const lines = await replayRun({ model: world.model, prompt: world.prompt, cwd, env }, (model) => serve(lookup, model, { deep: world.tools }, true), deadline);
+        const lines = await replayRun({ model: world.model, prompt: world.prompt, cwd, env }, (model) => serve(lookup, model, { deep: world.tools }, true), deadline, undefined, undefined, ['Skill']);
+        // A run that never had the side's text to read proves nothing: the deep server connected, and the skill listed.
+        const init = lines.filter(isObj).find((l) => l.type === 'system' && l.subtype === 'init');
+        const servers = init && Array.isArray(init.mcp_servers) ? init.mcp_servers.filter(isObj) : [];
+        const skills = init ? [init.skills, init.slash_commands].flatMap((l) => (Array.isArray(l) ? l.map(String) : [])) : [];
+        if (!servers.some((s) => s.name === 'deep' && s.status === 'connected') || !skills.some((n) => /(^|:)deepbuild$/.test(n))) return { ok: false };
         return { ok: resultOf('claude', lines).ok };
       } finally {
         rmSync(cwd, { recursive: true, force: true });

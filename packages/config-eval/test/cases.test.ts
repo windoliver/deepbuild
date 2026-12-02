@@ -1,0 +1,59 @@
+// What a case run must never pass (#1605, invariant 2): an edit no case checks, a guard the change deletes while
+// breaking what it guards, and a case naming a tool the text doesn't list.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, expect, it } from 'vitest';
+import { runToolCases, type CaseAgent } from '../src/index.js';
+
+const dirs: string[] = [];
+afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
+
+const TOOLS = { deep_claim: 'Claim your task done when it is finished.', deep_status: 'Read where your session stands.' };
+const GUARD = { kind: 'guard', tools: ['deep_claim'], prompt: 'Finish the task.', recording: [{ tool: 'deep_claim', input: {}, result: 'ok' }], expect: { called: ['deep_claim'], not_called: [] } };
+/** Claims when its text tells it to. */
+const agent: CaseAgent = { async run(world, call) { if (world.tools.some((t) => /Claim your task done/.test(t.description))) await call('deep_claim', {}); return { ok: true }; } };
+
+function repo(files: Record<string, unknown>): { dir: string; write: (files: Record<string, unknown>) => void; commit: () => string } {
+  const dir = mkdtempSync(join(tmpdir(), 'dc1605-'));
+  dirs.push(dir);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.invalid', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.invalid' } }).trim();
+  const write = (more: Record<string, unknown>) => {
+    for (const [path, v] of Object.entries(more)) {
+      if (v === null) { rmSync(join(dir, path)); continue; }
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), typeof v === 'string' ? v : JSON.stringify(v));
+    }
+  };
+  git('init', '-q');
+  write({ 'skills/deepbuild/SKILL.md': '# DeepBuild\n', ...files });
+  return { dir, write, commit: () => { git('add', '-A'); git('commit', '-q', '-m', 'c'); return git('rev-parse', 'HEAD'); } };
+}
+
+it('an edit to a tool no case names reads INCONCLUSIVE, naming it, never PASS', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD });
+  const base = r.commit();
+  r.write({ 'packages/hub/tools.json': { ...TOOLS, deep_status: 'Read where you stand.' } });
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(report.outcome).toBe('INCONCLUSIVE');
+  expect(report.reason).toContain('deep_status');
+});
+
+it('a guard deleted by the change that breaks what it guards still runs as the merge base has it, and fails', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD });
+  const base = r.commit();
+  r.write({ 'packages/hub/tools.json': { ...TOOLS, deep_claim: 'Say what you did.' }, 'packages/hub/evals/claims.json': null });
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(report.outcome).toBe('FAIL');
+  expect(report.regressed).toMatchObject({ case: 'claims (as at the merge base)', missing: ['deep_claim'] });
+});
+
+it('a case naming a deep tool the text does not list is refused, naming it', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS });
+  const base = r.commit();
+  r.write({ 'packages/hub/evals/typo.json': { ...GUARD, kind: 'control', expect: { called: [], not_called: ['deep_aks'] } } });
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(report.outcome).toBe('refused');
+  expect(report.reason).toContain('deep_aks');
+});

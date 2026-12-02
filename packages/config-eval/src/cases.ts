@@ -64,7 +64,7 @@ interface Side { tools: Record<string, string>; schemas: string; skill: string; 
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
-const sentences = (text: string): string[] => text.split(/(?<=[.!?;:])\s+|\n+/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
 /** A side's text and case files: the merge base from git, the change from the working tree. */
 function sideOf(root: string, base?: string): Side {
@@ -89,7 +89,10 @@ function sideOf(root: string, base?: string): Side {
   return { tools: tools ? JSON.parse(tools) as Record<string, string> : {}, schemas: read(SCHEMAS), skill: read(SKILL), cases };
 }
 
-/** Each tool's schema in tools.ts, as its source text, and the rest of the file under the empty name. */
+/**
+ * Each tool's schema in tools.ts, as its source text, and the rest of the file under the empty name: an edit there,
+ * such as to a helper that builds descriptions, may reach any tool, so it runs every case.
+ */
 function schemaBlocks(source: string): Map<string, string> {
   const blocks = new Map<string, string>([['', '']]);
   let at = '';
@@ -120,13 +123,15 @@ function edited(base: Side, change: Side): Set<string> {
 }
 
 /** Why a case file isn't a case, or undefined. */
-function invalid(c: unknown): string | undefined {
+function invalid(c: unknown, known: Set<string>): string | undefined {
   if (!isObj(c)) return 'it is not a JSON object';
   if (!['bad', 'guard', 'control'].includes(c.kind as string)) return 'its kind is none of bad, guard and control';
   if (!strings(c.tools) || !(c.tools as string[]).length || typeof c.prompt !== 'string') return 'it names no tools or no prompt';
   if (!Array.isArray(c.recording) || !c.recording.every((r) => isObj(r) && typeof r.tool === 'string' && typeof r.result === 'string')) return 'its recording is not a list of calls with results';
   if (!isObj(c.expect) || !strings(c.expect.called) || !strings(c.expect.not_called)) return 'its expect has no called and not_called lists';
-  return undefined;
+  // A deep tool it names that the text doesn't list is a typo: a check on it could never fire.
+  const unknown = [...(c.tools as string[]), ...(c.expect.called as string[]), ...(c.expect.not_called as string[])].find((t) => t.startsWith('deep_') ? !known.has(t) : (c.tools as string[]).includes(t));
+  return unknown === undefined ? undefined : `it names ${unknown}, which is no deep tool the text lists`;
 }
 
 /** A sentence of the text the case tests, on either side, that the case holds: a copy where it should import. */
@@ -158,28 +163,40 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
   let sides: { base: Side; change: Side };
   try { execFileSync('git', ['rev-parse', '--verify', '--quiet', `${base}^{commit}`], { cwd: root, stdio: 'ignore' }); } catch { return { outcome: 'refused', reason: `${base} is no commit of ${root}, so there is no merge base to run the cases on` }; }
   try { sides = { base: sideOf(root, base), change: sideOf(root) }; } catch (error) { return { outcome: 'refused', reason: error instanceof Error ? error.message : String(error) }; }
+  const known = new Set(Object.keys(sides.change.tools));
   const cases = new Map<string, ToolCase>();
   for (const [name, text] of sides.change.cases) {
     let c: unknown;
     try { c = JSON.parse(text); } catch { c = undefined; }
-    const why = invalid(c);
+    const why = invalid(c, known);
     if (why) return { outcome: 'refused', reason: `the case ${name} can't run: ${why}` };
     const copy = copied(c as ToolCase, [sides.base, sides.change]);
     if (copy) return { outcome: 'FAIL', reason: `the case ${name} holds a copy of the text it tests ("${copy}"); a case imports its text from its source, so an edit to it can't leave the case behind` };
     cases.set(name, c as ToolCase);
   }
+  // A guard or control the change deletes or rewrites still runs as the merge base has it: a change can't weaken its own check.
+  for (const [name, text] of sides.base.cases) {
+    if (sides.change.cases.get(name) === text) continue;
+    let c: unknown;
+    try { c = JSON.parse(text); } catch { continue; }
+    if (!invalid(c, new Set(Object.keys(sides.base.tools))) && (c as ToolCase).kind !== 'bad') cases.set(`${name} (as at the merge base)`, c as ToolCase);
+  }
   const touched = edited(sides.base, sides.change);
+  const changed = (name: string): boolean => !name.endsWith(' (as at the merge base)') && sides.base.cases.get(name) !== sides.change.cases.get(name);
   const order = { guard: 0, control: 1, bad: 2 };
-  const run = [...cases].filter(([name, c]) => touched.has('*') || c.tools.some((t) => touched.has(t)) || sides.base.cases.get(name) !== sides.change.cases.get(name))
+  const run = [...cases].filter(([name, c]) => touched.has('*') || c.tools.some((t) => touched.has(t)) || changed(name))
     .sort(([a, x], [b, y]) => order[x.kind] - order[y.kind] || a.localeCompare(b));
-  if (!run.length) return { outcome: 'PASS', reason: 'the change reaches no case: none names a tool whose text it edits, and it adds or changes none' };
+  // An edit to a tool no case names is unchecked, never passed.
+  const uncovered = [...touched].filter((t) => t !== '*' && ![...cases.values()].some((c) => c.tools.includes(t)));
+  if (!run.length && !uncovered.length) return { outcome: 'PASS', reason: 'the change reaches no case: it edits no tool\'s text, and it adds or changes no case' };
+  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: no case names ${uncovered.join(', ')}, whose text the change edits` };
 
   const deadline = Date.now() + BUDGET_MS;
   let agent: CaseAgent;
   try { agent = options.agent ?? caseAgent(Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined)), deadline); } catch (error) { return { outcome: 'refused', reason: error instanceof Error ? error.message : String(error) }; }
   const worlds = { base: listed(sides.base), change: listed(sides.change) };
   const refused: string[] = [];
-  const unsure: string[] = [];
+  const unsure: string[] = uncovered.length ? [`no case names ${uncovered.join(', ')}, whose text the change edits`] : [];
   for (const [name, c] of run) {
     const plan: ReplayPlan = {
       id: `case-${name}`, cutoff: 0, tasks: Array.from({ length: REPEATS }, (_, i) => `${name}#${i + 1}`), fitted: [],
@@ -192,6 +209,7 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     const jobs = plan.tasks.flatMap((task) => (['base', 'change'] as const).map((side) => ({ task, side })));
     const runs: ReplayRun[] = [];
     const misses = { missing: new Set<string>(), extra: new Set<string>() };
+    let failure: string | undefined;
     const next = async (): Promise<void> => {
       for (let job = jobs.shift(); job; job = jobs.shift()) {
         const r: ReplayRun = { plan: hash, task: job.task, side: job.side, repeat: 1, ok: false, metrics: { pass: null } };
@@ -205,7 +223,7 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
         };
         try {
           r.ok = (await agent.run({ model: MODEL, prompt: c.prompt, skill: sides[job.side].skill, tools: worlds[job.side] }, call)).ok;
-        } catch { r.ok = false; }
+        } catch (error) { r.ok = false; failure ??= error instanceof Error ? error.message : String(error); }
         if (!r.ok) continue;
         const { missing, extra } = checked(c, made);
         r.metrics.pass = missing.length || extra.length ? 0 : 1;
@@ -214,13 +232,12 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     };
     await Promise.all(Array.from({ length: AT_ONCE }, next));
     const cut = runs.filter((r) => !r.ok).length;
-    if (cut) { unsure.push(`${name}: ${cut} of its ${runs.length} runs were cut short or ended with no result`); continue; }
+    if (cut) { unsure.push(`${name}: ${cut} of its ${runs.length} runs were cut short or ended with no result${failure ? ` (${failure})` : ''}`); continue; }
     const rule = compareReplay({ plan, runs });
     const passes = (side: 'base' | 'change') => runs.filter((r) => r.side === side && r.metrics.pass === 1).length;
-    const isNew = !sides.base.cases.has(name);
-    if (c.kind === 'bad' && isNew) {
-      if (rule.outcome === 'adopt') continue;
-      if (passes('base') === REPEATS) refused.push(`the bad case ${name} passes on the merge base, and a bad case added with a fix must fail there first`);
+    if (c.kind === 'bad' && changed(name)) {
+      if (rule.outcome === 'adopt' && passes('change') === REPEATS) continue;
+      if (passes('base') === REPEATS) refused.push(`the bad case ${name} passes on the merge base, and a bad case added or changed with a fix must fail there first`);
       else unsure.push(`${name}: a bad case added with a fix must fail on the merge base and pass on the change, and ${passes('base')} of ${REPEATS} base runs and ${passes('change')} of ${REPEATS} change runs passing doesn't show it (${rule.reason})`);
       continue;
     }
