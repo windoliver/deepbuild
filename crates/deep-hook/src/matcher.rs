@@ -100,6 +100,8 @@ pub struct Call {
     /// What the tool counts as; None when no class is read for it.
     pub counts: Option<String>,
     pub content: Option<String>,
+    /// The expansions of each shell pattern this call writes or reads that are links, read once for every entry (#2316).
+    linked: std::sync::Mutex<std::collections::HashMap<PathBuf, Vec<PathBuf>>>,
 }
 
 /// The run a path comes from, by its index, and whether by a redirection.
@@ -269,6 +271,7 @@ impl Call {
             hub: hub.to_path_buf(),
             counts: None,
             content: None,
+            linked: Default::default(),
         }
     }
 

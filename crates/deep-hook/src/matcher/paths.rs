@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::path::{Path, MAIN_SEPARATOR};
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
 use super::{command_of, git_cwd, git_rest, Call, Hit};
 use crate::shell::reach::{found, spread};
@@ -75,7 +75,7 @@ impl Call {
                 let v = Path::new(v);
                 named(v)
                     || (expands(v.as_os_str().as_encoded_bytes())
-                        && spread(v).iter().skip(1).any(|e| named(e.as_path())))
+                        && self.linked_expansions(v).iter().any(|e| named(e.as_path())))
             }),
             false => named(w.as_path()),
         })?;
@@ -90,6 +90,20 @@ impl Call {
         Some(Hit {
             detail: Some(format!("It {verb} {}.{ran}", real(&paths[k]).display())),
         })
+    }
+
+    /// The expansions of a shell pattern that `linked` keeps, listed once per call however many entries read them.
+    fn linked_expansions(&self, pattern: &Path) -> Vec<PathBuf> {
+        let mut read = self.linked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        read.entry(pattern.to_path_buf())
+            .or_insert_with(|| {
+                spread(pattern)
+                    .into_iter()
+                    .skip(1)
+                    .filter(|e| linked(pattern, e))
+                    .collect()
+            })
+            .clone()
     }
 
     /// A path glob as it is matched whole: as written and, when anchored, with its literal part's
@@ -362,6 +376,25 @@ fn identity(path: &Path) -> Option<(u64, u64, u64)> {
     }
     let index = (u64::from(read.index_high) << 32) | u64::from(read.index_low);
     Some((u64::from(read.volume), index, u64::from(read.links)))
+}
+
+/// Whether an expansion of a shell pattern may be named otherwise than the pattern's own forms say: a hard link, or a
+/// link at or past the first name the pattern expands. Any other expansion is spelled, and resolves, as the pattern
+/// does with one of the names it stands for, which `may_meet` reads already, so it isn't read again (#2316).
+fn linked(pattern: &Path, expansion: &Path) -> bool {
+    if identity(expansion).is_some_and(|(_, _, links)| links > 1) {
+        return true;
+    }
+    let mut at = PathBuf::new();
+    let mut expanded = false;
+    pattern
+        .components()
+        .zip(expansion.components())
+        .any(|(p, e)| {
+            at.push(e);
+            expanded |= expands(p.as_os_str().as_encoded_bytes());
+            expanded && fs::symlink_metadata(&at).map_or(true, |m| m.file_type().is_symlink())
+        })
 }
 
 fn hard_link_of(written: &Path, globs: &[Vec<String>], cwd: Option<&Path>) -> bool {
