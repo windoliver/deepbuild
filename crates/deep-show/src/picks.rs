@@ -1075,7 +1075,8 @@ impl Hub<'_> {
                 Some(ts) => ts
                     .iter()
                     .map(|t| {
-                        ((t * deep_canvas::grammar::FLICKS_PER_SECOND as f64).round() as i64).div_euclid(len)
+                        ((t * deep_canvas::grammar::FLICKS_PER_SECOND as f64).round() as i64)
+                            .div_euclid(len)
                     })
                     .collect(),
                 None => vec![l.steps / 2],
@@ -1085,14 +1086,13 @@ impl Hub<'_> {
             } else {
                 deep_logic::checks::determinism(&piece, &entries, l.steps, &at, planted)
             };
-            let (verdict, mut failures) =
-                match ran {
-                    Ok(v) => (
-                        "PASS",
-                        v["failures"].as_array().cloned().unwrap_or_default(),
-                    ),
-                    Err(e) => ("BLOCKED", vec![e]),
-                };
+            let (verdict, mut failures) = match ran {
+                Ok(v) => (
+                    "PASS",
+                    v["failures"].as_array().cloned().unwrap_or_default(),
+                ),
+                Err(e) => ("BLOCKED", vec![e]),
+            };
             failures.extend(replay);
             let verdict = if verdict == "PASS" && !failures.is_empty() {
                 "FAIL"
