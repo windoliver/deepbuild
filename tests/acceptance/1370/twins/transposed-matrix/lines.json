@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-marks/src/data/classes.rs": [
+    {
+      "find": ["            (true, Some(i), Some(j)) => (json!([j, i]), self.roles[j][i].clone()),"],
+      "wrong": ["            (true, Some(i), Some(j)) => (json!([i, j]), self.roles[i][j].clone()),"]
+    }
+  ]
+}

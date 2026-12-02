@@ -549,14 +549,17 @@ impl Hub<'_> {
     fn hit(&self, panel: &str, doc: &Value, rows: &[Drawn], pos: [f64; 2]) -> Option<Drawn> {
         let scope = &self.scopes.get(panel)?.scope;
         let quads = self.planted_is("hit_by_quad_bounds");
+        let placed = !self.planted_is(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
         let targets: Map<String, Value> = rows
             .iter()
-            .map(|r| {
+            .enumerate()
+            .map(|(place, r)| {
                 let order = &doc["items"][r.id.split('#').next().unwrap_or_default()]["order"];
                 let hull = r.hull.as_ref().filter(|_| !quads);
+                let place = placed.then_some(place);
                 (
                     r.id.clone(),
-                    crate::spatial::target(&r.id, order, r.b, hull),
+                    crate::spatial::target(&r.id, order, place, r.b, hull),
                 )
             })
             .collect();
