@@ -909,7 +909,7 @@ export function exactTree(cwd) {
  * A tree's lane records merged as remote lanes merge (parallel-proof §8): each lane's records, a Mac's and any other
  * machine's, merge per test ID. A row that ran stands over a skipped row of the same ID, and among the rows that ran the
  * worst state stands, so a Spark FAIL wins over a Mac pass. A record's `findings`, and a state its rows and findings
- * don't explain, count as they are. A lane with no Mac record is never PASS, and another machine's lint record is a reading, left out. The
+ * don't explain, count as they are. A lane with no Mac record is never PASS, nor on a Windows machine one with no Windows record (#1355), and another machine's lint record is a reading, left out. The
  * tree's state is the worst of its lanes' (`states`), and `lanes` names each lane holding it.
  */
 export function mergeRecords(tree) {
@@ -923,9 +923,10 @@ export function mergeRecords(tree) {
   for (const lane of new Set(records.map((r) => r.lane))) {
     const mac = records.filter((r) => r.lane === lane && String(r.platform).startsWith('darwin'));
     const group = lane === 'lint' ? mac : records.filter((r) => r.lane === lane);
+    const unrunOnWindows = process.platform === 'win32' && lane !== 'lint' && !group.some((r) => String(r.platform).startsWith('win32')) ? ['INCONCLUSIVE'] : [];
     // A lane only Macs ran reads as it did before any merge: its records' own states.
     if (mac.length && group.length === mac.length) {
-      states[lane] = worst(mac.map((r) => read(r.state))) ?? 'PASS';
+      states[lane] = worst([...mac.map((r) => read(r.state)), ...unrunOnWindows]) ?? 'PASS';
       continue;
     }
     // Each record's rows by ID first: within one record a skipped row and a row that ran stay what that lane read.
@@ -940,7 +941,7 @@ export function mergeRecords(tree) {
       own.push(...findings, ...(read(r.state) === (worst([...tests.map((row) => row.state), ...findings]) ?? 'PASS') ? [] : [read(r.state)]));
     }
     const merged = [...rows.values()].map((same) => worst((same.some((row) => !row.skipped) ? same.filter((row) => !row.skipped) : same).map((row) => row.state)));
-    states[lane] = worst([...merged, ...own, ...(mac.length ? [] : ['INCONCLUSIVE'])]) ?? 'PASS';
+    states[lane] = worst([...merged, ...own, ...(mac.length ? [] : ['INCONCLUSIVE']), ...unrunOnWindows]) ?? 'PASS';
   }
   const state = worst(Object.values(states)) ?? 'PASS';
   return { tree, state, lanes: Object.keys(states).filter((lane) => states[lane] === state), states };

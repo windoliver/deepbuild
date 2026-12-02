@@ -10,7 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFacts } from '@deepbuild/adapters';
 
@@ -45,14 +45,19 @@ const COVERED = readFacts<{ versions: string[] }>('claude-code.facts.json').vers
 export class Owned {
   readonly pids = new Set<number>();
   readonly dirs: string[] = [];
-  add(pid: number | undefined): void { if (pid) this.pids.add(pid); }
+  add(pid: number | undefined, child?: ChildProcess): void {
+    if (!pid) return;
+    this.pids.add(pid);
+    child?.once('exit', () => this.ended(pid));
+  }
+  ended(pid: number | undefined): void { if (pid) this.pids.delete(pid); }
   async stop(): Promise<void> {
     for (const pid of this.pids) { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
     const deadline = Date.now() + 3000;
     while ([...this.pids].some(alive) && Date.now() < deadline) await sleep(50);
     for (const pid of this.pids) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ }
     this.pids.clear();
-    for (const dir of this.dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of this.dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
   }
 }
 function alive(pid: number): boolean {
@@ -64,7 +69,8 @@ function alive(pid: number): boolean {
 function worldEnv(home: string, extra: Record<string, string | undefined> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) if (!BILLING.test(key) && key !== 'NODE_OPTIONS') env[key] = value;
-  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), PATH: `${dirname(NODE)}:${process.env.PATH ?? '/usr/bin:/bin'}`, LC_ALL: 'C' });
+  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache'), PATH: [dirname(NODE), process.env.PATH ?? '/usr/bin:/bin'].join(delimiter), LC_ALL: 'C' });
+  if (process.platform === 'win32') Object.assign(env, { USERPROFILE: home, LOCALAPPDATA: join(home, 'AppData', 'Local'), APPDATA: join(home, 'AppData', 'Roaming') });
   for (const [key, value] of Object.entries(extra)) { if (value === undefined) delete env[key]; else env[key] = value; }
   return env;
 }
@@ -124,7 +130,7 @@ export function makeWorld(owned: Owned, base: string, o: { drafts?: unknown[] | 
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'gk-')));
   owned.dirs.push(tmp);
   const home = join(tmp, 'h');
-  const root = join(home, '.deepbuild');
+  const root = process.platform === 'win32' ? join(home, 'AppData', 'Local', 'DeepBuild') : join(home, '.deepbuild');
   mkdirSync(join(home, '.claude'), { recursive: true });
   mkdirSync(root, { recursive: true, mode: 0o700 });
   writeFileSync(join(root, 'rules.json'), readFileSync(RULES, 'utf8'));
@@ -135,7 +141,8 @@ export function makeWorld(owned: Owned, base: string, o: { drafts?: unknown[] | 
   for (const path of withPlatformPackages(o.installs ?? [])) {
     mkdirSync(dirname(join(repo, path)), { recursive: true });
     // A clone where the file system makes one: -c is macOS's clonefile flag, which GNU cp refuses (#2955).
-    execFileSync('/bin/cp', [...(process.platform === 'darwin' ? ['-cR'] : ['-R', '--reflink=auto']), join(REPO, path), join(repo, path)]);
+    if (process.platform === 'win32') cpSync(join(REPO, path), join(repo, path), { recursive: true });
+    else execFileSync('/bin/cp', [...(process.platform === 'darwin' ? ['-cR'] : ['-R', '--reflink=auto']), join(REPO, path), join(repo, path)]);
   }
   git(repo, ['init', '-q', '-b', 'main']);
   git(repo, ['add', '-A']);
@@ -152,10 +159,10 @@ export interface Hub { pid: number; socket: string; root: string; exit: Promise<
 /** `deep hub run` on the world, with the test seams and any setting the play adds. Throws BLOCKED when it doesn't start. */
 export async function startHub(owned: Owned, w: World, env: Record<string, string | undefined> = {}): Promise<Hub> {
   const child = spawn(NODE, [CLI, 'hub', 'run'], {
-    cwd: REPO, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: REPO, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, DEEP_HUB_PLANT: process.env.DEEP_HUB_PLANT, ...env }),
   });
-  owned.add(child.pid);
+  owned.add(child.pid, child);
   let out = '';
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => { err = `${err}${d}`.slice(-20_000); });
@@ -166,12 +173,13 @@ export async function startHub(owned: Owned, w: World, env: Record<string, strin
     idle(120_000).then(() => undefined),
   ]);
   if (ready?.ready !== true) throw Error(`BLOCKED: the hub did not start: ${err.slice(-800)}`);
-  owned.add(Number(ready.pid));
+  if (Number(ready.pid) !== child.pid) owned.add(Number(ready.pid));
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), root: w.root, exit, stderr: () => err };
 }
 /** Kills the hub as `kill` does (SIGTERM), mid-run, and waits for it to be gone; a SIGKILL is a power cut, whose open claims the record reads as events lost. */
-export async function killHub(hub: Hub): Promise<void> {
-  try { process.kill(hub.pid, 'SIGTERM'); } catch { /* gone */ }
+export async function killHub(hub: Hub, w: World): Promise<void> {
+  if (process.platform === 'win32') await new Promise<void>((done) => { spawn(NODE, [CLI, 'hub', 'stop'], { cwd: w.tmp, env: worldEnv(w.home), stdio: 'ignore', windowsHide: true }).on('error', () => done()).on('close', () => done()); });
+  else try { process.kill(hub.pid, 'SIGTERM'); } catch { /* gone */ }
   await Promise.race([hub.exit, idle(30_000)]);
 }
 
@@ -219,9 +227,10 @@ class Agent {
   private n = 0;
   private buffer = '';
   private readonly pending = new Map<number, (r: Ran) => void>();
+  private readonly runs = new Map<number, number>();
   constructor(owned: Owned, w: World, cwd: string) {
     const child: ChildProcess = spawn(NODE, [AGENT, DEEP_HOOK], { cwd: w.tmp, env: worldEnv(w.home, { CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PROJECT_DIR: cwd }), stdio: ['pipe', 'pipe', 'ignore'] });
-    owned.add(child.pid);
+    owned.add(child.pid, child);
     child.stdin!.on('error', () => undefined);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       this.buffer += d;
@@ -230,7 +239,9 @@ class Agent {
         const line = parse(this.buffer.slice(0, i));
         this.buffer = this.buffer.slice(i + 1);
         if (!line || typeof line.n !== 'number') continue;
-        if ('pid' in line && !('code' in line)) { owned.add(Number(line.pid)); continue; }
+        if ('pid' in line && !('code' in line)) { owned.add(Number(line.pid)); this.runs.set(line.n, Number(line.pid)); continue; }
+        owned.ended(this.runs.get(line.n));
+        this.runs.delete(line.n);
         const done = this.pending.get(line.n);
         this.pending.delete(line.n);
         done?.(line as Ran);

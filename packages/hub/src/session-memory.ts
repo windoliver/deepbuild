@@ -20,6 +20,7 @@ import { RemovalApplication } from './removal-application.js';
 import type { Durable } from './vfs.js';
 
 import { addGuards, provenGuards, writeStanding } from './guards.js';
+import { draftGuards } from './rule-drafts.js';
 import { decisionKey, guardOf, keepLesson, lessonId, lessonsOf, repoFolders, syncRejected, tasteBlock, tastesFor, type Lesson } from './memory.js';
 
 import { toolClasses } from './hookmap.js';
@@ -349,6 +350,16 @@ export class SessionMemory {
       const guard = guards.find((g) => sameRule(g.rule) === sameRule(c.text));
       return { id: c.handle.slice('wiki:rules#'.length), text: c.text, file: 'kept by you', scope: 'all', known: 'you', tokens: tokensOf(c.text), enforcer: guard ? { kind: 'guard', name: guard.name } : { kind: 'text' } };
     });
+  }
+
+  async draftRules(): Promise<Obj> {
+    const { rules } = await this.allRules([]);
+    return draftGuards(rules, this.options.settings.plant) as unknown as Obj;
+  }
+
+  async rulesAt(cwd: string): Promise<Rule[]> {
+    const repo = repoRoot(cwd);
+    return rulesOf({ files: [...(repo ? this.filesOf(repo) : []), ...readRuleFiles(undefined)], typed: await this.typedRules(), held: [], guards: [] });
   }
 
   /** `deep rules sync`: the rules page, each rule with its file, scope, size and what enforces it, written through the wiki. */

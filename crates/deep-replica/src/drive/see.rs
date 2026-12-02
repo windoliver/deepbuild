@@ -358,7 +358,7 @@ impl Replica {
         let menus = self.see_menus();
         Ok(
             json!({"snapshot": snapshot, "sha256": hash, "rows": rows, "log_pos": log_pos, "address": address, "hub": hub, "menus": menus,
-                "notifications": {"setting": self.notifier.reach(false).setting.name()}}),
+                "notifications": {"setting": self.notifier.reach(false).setting.name()}, "opened": deep_app::opened::opened()}),
         )
     }
 }

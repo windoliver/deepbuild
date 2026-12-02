@@ -44,6 +44,7 @@ pub mod copy;
 mod decided;
 pub mod device;
 mod diff;
+pub mod doctor;
 pub mod empties;
 #[cfg(feature = "fixtures")]
 pub mod events;
@@ -57,6 +58,7 @@ pub mod hdr_fixture;
 pub mod hdr_layer;
 pub mod hosted;
 pub mod hub;
+pub mod hub_down;
 pub mod icons;
 /// #1486: chrome thumbnails through the one image service.
 pub mod images;
@@ -72,6 +74,7 @@ pub mod lit_live;
 pub mod notice;
 pub mod notify;
 pub mod open;
+pub mod opened;
 #[cfg(feature = "panel-check")]
 pub mod panel_check;
 #[cfg(feature = "panel-check")]
@@ -178,8 +181,15 @@ pub fn menu_bar_line() -> String {
     if reach.hub_down && setup::count().is_none() && !plain::planted("hub-down-keeps-count") {
         return empties::Empty::Unreachable { since: reach.since }.words("", views::now());
     }
-    match setup::count().or_else(|| reach.short().filter(|_| !reach.hub_down)) {
+    match setup::count() {
         Some(line) => line.to_owned(),
+        None if plain::planted("count-carries-instruction") && reach.notice().is_some() => {
+            format!(
+                "{} · {}",
+                views::asks_need_you(views::count()),
+                reach.notice().unwrap_or_default()
+            )
+        }
         None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
         None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
         // #2026's planted menu bar counts sessions, not asks.

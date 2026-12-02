@@ -4,7 +4,7 @@
 // once, by hash, so undo puts them back where you haven't edited the file since.
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 type Obj = Record<string, unknown>;
 const sha = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex');
@@ -98,13 +98,13 @@ export function target(file: string): string {
 export function writeThrough(file: string, text: string | Buffer): void {
   const real = target(file);
   mkdirSync(dirname(real), { recursive: true });
-  const next = join(dirname(real), `.${real.split('/').pop()}.deepbuild-${process.pid}.tmp`);
+  const next = join(dirname(real), `.${basename(real)}.deepbuild-${process.pid}.tmp`);
   // The file keeps its mode: a config can hold tokens. One that's new is yours alone.
   const mode = existsSync(real) ? statSync(real).mode & 0o777 : 0o600;
   rmSync(next, { force: true });
   writeFileSync(next, text, { mode });
   chmodSync(next, mode);
-  const fd = openSync(next, 'r');
+  const fd = openSync(next, process.platform === 'win32' ? 'r+' : 'r');
   try { fsyncSync(fd); } finally { closeSync(fd); }
   if (!readFileSync(next).equals(Buffer.from(text))) {
     rmSync(next, { force: true });

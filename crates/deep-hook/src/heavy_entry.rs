@@ -1,7 +1,6 @@
 //! `deep-hook heavy`, which prints the entry a command line matches (moved out of main.rs whole, #3292).
 
 use std::io::Read;
-use std::path::PathBuf;
 use std::process::ExitCode;
 use std::{env, io};
 
@@ -13,7 +12,7 @@ pub(crate) fn heavy_entry() -> ExitCode {
     let mut command = String::new();
     let _ = io::stdin().read_to_string(&mut command);
     let cwd = env::current_dir().ok();
-    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    let home = crate::local::user_home();
     match heavy::matched(&command, cwd.as_deref(), &home, None) {
         Some(hit) => println!(
             "{{\"name\":{},\"jobs\":{},\"jobs_flag\":{},\"memory_mb\":{}}}",

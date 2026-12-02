@@ -1,0 +1,5 @@
+{
+  "launch_agents": "Library/LaunchAgents",
+  "login_items": "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+  "notifications": "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=dev.deepbuild.DeepBuild"
+}

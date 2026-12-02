@@ -91,7 +91,7 @@ pub fn staged(
         let (motion, _) = velocity::motion(&scene, &open, &close, pairing, &blur);
         scene.velocity = Some(Arc::new(motion));
     }
-    let seed = doc["seed"].as_u64().unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut settings = settings(&scene, look_json, &look, &[], seconds, seed, Seeding::Item);
     particles::frame(&mut settings, doc, &scene, seconds, &mut Plain)?;
     particles::effects(&mut settings, doc, &scene, seconds, plants, Seeding::Item)?;
