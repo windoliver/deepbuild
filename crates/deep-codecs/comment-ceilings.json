@@ -9,7 +9,7 @@
   "crates/deep-codecs/src/color.rs": 39,
   "crates/deep-codecs/src/export.rs": 101,
   "crates/deep-codecs/src/flac.rs": 37,
-  "crates/deep-codecs/src/lib.rs": 91,
+  "crates/deep-codecs/src/lib.rs": 90,
   "crates/deep-codecs/src/live.rs": 33,
   "crates/deep-codecs/src/maps.rs": 49,
   "crates/deep-codecs/src/maps/cutout.rs": 28,
