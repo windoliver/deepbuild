@@ -1,5 +1,5 @@
 export const shells = ['zsh', 'bash', 'fish'] as const;
-export type Shell = (typeof shells)[number];
+type Shell = (typeof shells)[number];
 
 interface Words { subcommands: string[]; flags: string[] }
 
@@ -48,6 +48,7 @@ ${cases(commands, '      ', (subcommands, flags) => `first='${subcommands.join('
     esac
   fi
   [ "$COMP_CWORD" -gt 2 ] && first=''
+  [[ $cur == -* ]] || rest=''
   COMPREPLY=($(compgen -W "$first $rest" -- "$cur"))
 }
 complete -o default -F _deep deep
@@ -64,13 +65,14 @@ ${cases(commands, '      ', (subcommands, flags) => `first=(${subcommands.join('
     esac
   fi
   (( CURRENT > 3 )) && first=()
+  [[ $PREFIX == -* ]] || rest=()
   if (( $#first + $#rest )); then
     compadd -- $first $rest
   else
     _files
   fi
 }
-if [ "$funcstack[1]" = _deep ]; then
+if [ "$zsh_eval_context[-1]" = loadautofunc ]; then
   _deep "$@"
 else
   compdef _deep deep
