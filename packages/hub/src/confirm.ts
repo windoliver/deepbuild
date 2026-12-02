@@ -59,12 +59,15 @@ async function polkitSubject(peer: Subject['process']): Promise<string | undefin
   return owner?.uid === uid && ticks ? `${peer.pid},${ticks},${uid}` : undefined;
 }
 
-export async function atConsole(peer: Subject['process']): Promise<boolean> {
+export async function atConsole(peer: Subject['process'], agents: number[]): Promise<boolean> {
+  if (!peer) return false;
+  const stat = await readFile(`/proc/${peer.pid}/stat`, 'utf8').catch(() => '');
+  if (await agentOnTerminal(ttyNr(stat), agents)) return false;
   const seat = process.env.DEEP_HUB_TEST_SEAT;
   if (seat) return (await readFile(seat, 'utf8').catch(() => '')).trim() === 'console';
-  if (!peer || (await startOf(peer.pid)) !== peer.start) return false;
+  if ((await startOf(peer.pid)) !== peer.start) return false;
   const uid = process.getuid!();
-  const [cgroup, stat] = await Promise.all([readFile(`/proc/${peer.pid}/cgroup`, 'utf8').catch(() => ''), readFile(`/proc/${peer.pid}/stat`, 'utf8').catch(() => '')]);
+  const cgroup = await readFile(`/proc/${peer.pid}/cgroup`, 'utf8').catch(() => '');
   const session = new RegExp(`^0::/user\\.slice/user-${uid}\\.slice/session-([0-9A-Za-z]+)\\.scope$`, 'm').exec(cgroup)?.[1];
   if (!session) return false;
   const { stdout, failed } = await ran(process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl', ['--no-ask-password', 'show-session', session, '--property=Remote', '--property=Seat', '--property=Class', '--property=User', '--property=Active', '--property=TTY'], { timeout: 10_000 });
@@ -72,8 +75,16 @@ export async function atConsole(peer: Subject['process']): Promise<boolean> {
   return said('Remote') === 'no' && Boolean(said('Seat')) && said('Class') === 'user' && said('User') === String(uid) && said('Active') === 'yes' && Boolean(said('TTY')) && ttyOf(stat) === said('TTY');
 }
 
+const ttyNr = (stat: string): number => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[4]) || 0;
+
+async function agentOnTerminal(tty: number, agents: number[]): Promise<boolean> {
+  if (!tty) return false;
+  const stats = await Promise.all([...new Set(agents)].map((pid) => readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')));
+  return stats.some((stat) => ttyNr(stat) === tty);
+}
+
 function ttyOf(stat: string): string | undefined {
-  const tty = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[4]);
+  const tty = ttyNr(stat);
   if (!tty) return undefined;
   const major = (tty >> 8) & 0xfff;
   const minor = (tty & 0xff) | ((tty >> 12) & 0xfff00);
