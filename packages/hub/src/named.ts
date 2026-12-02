@@ -1,12 +1,14 @@
 // What a request names (#84; design: Decisions, Requests that name an action): a request you type authorizes exactly
 // what it names, in that thread. "create PR" covers the push and the PR, not the merge. Read with no model; an
 // action named under "don't" or "before you" names nothing.
-export type Named = 'push' | 'pr' | 'merge';
+export type Named = 'push' | 'pr' | 'merge' | 'commit' | 'split' | 'send' | 'delete';
 
 const NAMES: [Named, RegExp][] = [
   ['push', /\bpush(?:es|ing)?\b/gi],
   ['pr', /\b(?:create|open|file|raise|send|submit|make|put up|draft)\b[^.;\n]{0,24}\b(?:prs?|pull requests?)\b/gi],
   ['merge', /\bmerg(?:e|ing)\b(?!\s+(?:in\s+|from\s+)?(?:main|master|origin|base|the base|conflicts?)\b)/gi],
+  ['commit', /\bcommit(?:s|ting)?\b(?!\s+(?:message|hash|id|sha)\b)/gi],
+  ['split', /\bsplit\b/gi],
 ];
 /** Words that take back the action right after them. */
 const WITHHELD = /\b(?:don'?t|do not|never|not|no|without|avoid|skip|before(?: you)?|hold off(?: on)?|wait to)\s+(?:\w+\s+){0,2}$/i;

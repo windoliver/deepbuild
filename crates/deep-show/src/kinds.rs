@@ -73,11 +73,18 @@ pub enum Planted {
     DefaultsComparedWithDumpOnly,
     /// #1974: the defaults run skips every field typed json.
     DefaultsSkipJson,
+    LadderGradeAsWritten,
+    CorpusPlaysNothing,
+    LadderSmallestByNumber,
     /// #548: the bindings generator orders each region's fields by name before laying them out.
     BindingsByName,
     VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
     CountsGeneratedSentence,
     KeepsGeneratedKindLine,
+    DropsMarkLineDescription,
+    DrawnTableWithoutMatte,
+    GpuPassCopiesMaterial,
+    ArchWallGeneratedLine,
     LogicThreadsCores,
 }
 
@@ -93,6 +100,9 @@ impl Planted {
             "dump_fields_by_name" => Planted::DumpFieldsByName,
             "diff_by_spelling" => Planted::DiffBySpelling,
             "verified_by_exit" => Planted::VerifiedByExit,
+            "ladder_grade_as_written" => Planted::LadderGradeAsWritten,
+            "corpus_plays_nothing" => Planted::CorpusPlaysNothing,
+            "ladder_smallest_by_number" => Planted::LadderSmallestByNumber,
             "step_ceilings_publish_fuel_cap" => Planted::StepCeilingsCap,
             "guide_dice_rolls_from_step_seed" => Planted::DiceFromStepSeed,
             "field_listing_without_corner" => Planted::FieldWithoutCorner,
@@ -107,6 +117,10 @@ impl Planted {
             "bindings_fields_by_name" => Planted::BindingsByName,
             "counts_generated_sentence" => Planted::CountsGeneratedSentence,
             "keeps_generated_kind_line" => Planted::KeepsGeneratedKindLine,
+            "drops_mark_line_description" => Planted::DropsMarkLineDescription,
+            "drawn_table_without_matte" => Planted::DrawnTableWithoutMatte,
+            "gpu_pass_copies_material" => Planted::GpuPassCopiesMaterial,
+            "arch_wall_generated_line" => Planted::ArchWallGeneratedLine,
             _ => return crate::physics::defaults::planted(name),
         })
     }
@@ -309,22 +323,33 @@ fn patch_field(path: &str) -> Value {
 
 /// One example of the gallery, as its index records it.
 #[derive(Clone, Debug)]
-struct Example {
-    file: String,
-    hash: String,
-    title: String,
-    steps: u64,
+pub(crate) struct Example {
+    pub(crate) file: String,
+    pub(crate) hash: String,
+    pub(crate) title: String,
+    pub(crate) steps: u64,
     words: Vec<String>,
     /// #548: the file holding the source of the program it runs, served beside it.
     source: Option<String>,
+    pub(crate) ladder: Option<Ladder>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Ladder {
+    pub(crate) name: String,
+    pub(crate) golden: Value,
+    pub(crate) goal: Value,
+    pub(crate) bot: Value,
+    pub(crate) written_grade: Value,
 }
 
 /// The guides and gallery a call reads: the installed corpus, or a scenario's folder.
-struct Corpus {
+pub(crate) struct Corpus {
     dir: Option<PathBuf>,
-    examples: Vec<Example>,
+    pub(crate) examples: Vec<Example>,
     /// `(name, title, file)`.
     guides: Vec<(String, String, String)>,
+    pub(crate) batches: Value,
 }
 
 impl Corpus {
@@ -357,6 +382,13 @@ impl Corpus {
                     })
                     .unwrap_or_default(),
                 source: e.get("source").and_then(Value::as_str).map(str::to_string),
+                ladder: e.get("name").and_then(Value::as_str).map(|name| Ladder {
+                    name: name.to_string(),
+                    golden: e["golden"].clone(),
+                    goal: e["goal"].clone(),
+                    bot: e["bot"].clone(),
+                    written_grade: e["grade"].clone(),
+                }),
             })
             .collect();
         let guides = index["guides"]
@@ -368,18 +400,20 @@ impl Corpus {
             dir: dir.map(Path::to_path_buf),
             examples,
             guides,
+            batches: index["batches"].clone(),
         })
     }
 
     /// A file's stored bytes; the installed patches guide is printed from the patch schema.
-    fn bytes(&self, file: &str) -> Option<Vec<u8>> {
+    pub(crate) fn bytes(&self, file: &str) -> Option<Vec<u8>> {
         match &self.dir {
             Some(d) => std::fs::read(d.join(file)).ok(),
             None if file == PATCHES_GUIDE => Some(patches_guide(None).into_bytes()),
             None => INSTALLED
                 .iter()
                 .find(|(f, _)| *f == file)
-                .map(|(_, t)| t.as_bytes().to_vec()),
+                .map(|(_, t)| t.as_bytes().to_vec())
+                .or_else(|| ladder_files::bytes(file)),
         }
     }
 }
@@ -668,15 +702,38 @@ pub(crate) struct KindRow {
 }
 
 /// The one-line descriptions written by hand for kinds that register none of their own.
-fn hand_written(name: &str) -> Option<&'static str> {
-    match name {
-        "circle@1" => Some("a dot or a ring about its center"),
-        "rect@1" => Some("a filled box"),
-        "text@1" => Some("shaped text in a box"),
-        "path@1" => Some("a path from SVG path data"),
-        "camera@1" => Some("the camera a 3D view looks through"),
-        _ => None,
-    }
+fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
+    Some(match name {
+        "circle@1" => "a dot or a ring about its center",
+        "rect@1" => "a filled box",
+        "text@1" => "shaped text in a box",
+        "path@1" => "a path from SVG path data",
+        "camera@1" => "the camera a 3D view looks through",
+        "series@1" => "rows in typed columns over time, drawn as a line or candles, decimated per pixel column",
+        "score.music@1" => "original music written as data: instruments and timed notes, looped or split into stems",
+        "test.slab@3" => "a fixture box with a label and a corner radius, kept for migration tests",
+        "test.rect@1" => "a fixture rectangle from its top-left corner, with an sRGB fill",
+        "test.dot@1" => "a fixture disc about its position in 3D, with an sRGB fill",
+        "test.defaults@1" => "a fixture with one field defaulting to each shape a default can take",
+        "image@1" => "a picture or a video's frames by asset hash, fitted in a box",
+        "marks@1" => "one mark per row of its columns: points, bars, areas, symbols or text",
+        "axis@1" => "a chart axis for a scale: its ticks, labels and title",
+        "scale@1" => "maps a column's values to positions, sizes or colors",
+        "mask@1" => "clips its children to a shape, or to its own paint's alpha or luminance",
+        "group@1" => "children composed under one transform, opacity and blend mode",
+        "star@1" => "a star or a regular polygon about a center, its points rounded or sharp",
+        "frame@1" => "a box with a background, border and padding that lays out and clips its children",
+        "matte@1" if planted != Some(Planted::DrawnTableWithoutMatte) => {
+            "clips its children by another item's rendered alpha or luma, frame by frame"
+        }
+        "overlay.frame@1" => "a 2D frame and its children placed over a 3D view at an item's projection",
+        "axes3d@1" => "3D axes with ticks and labels that surfaces, curves and fields plot in",
+        "vector_field@1" => "a field from formulas, drawn as arrows or as the stream lines that follow it",
+        "grid_image@1" => "a logic grid's cells drawn as one picture, each value colored by its role",
+        "sources@1" => "the public data a piece reads: each file's publisher, release, license and URL",
+        "net@1" => deep_net::kind::LINE,
+        _ => return None,
+    })
 }
 
 fn generated_kind_line(module: &str, version: Option<&Version>) -> String {
@@ -728,13 +785,21 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         };
         let mut fields = version.map(|v| fields_of(v, planted)).unwrap_or_default();
         fields.extend(crate::forms::of(&name));
-        let description = kind
-            .and_then(|k| k.description.clone())
-            .or_else(|| hand_written(&name).map(str::to_string))
-            .or_else(|| {
-                (planted == Some(Planted::KeepsGeneratedKindLine))
-                    .then(|| generated_kind_line(&module, version))
-            });
+        let own = |full: &str| module_kinds.get(full).and_then(|k| k.description.clone());
+        let description = match (planted, name.as_str()) {
+            (Some(Planted::DropsMarkLineDescription), "mark.line@1") => None,
+            (Some(Planted::GpuPassCopiesMaterial), "gpu.pass@1") => own("gpu.material"),
+            (Some(Planted::ArchWallGeneratedLine), "arch.wall@1") => {
+                Some(generated_kind_line(&module, version))
+            }
+            _ => kind
+                .and_then(|k| k.description.clone())
+                .or_else(|| hand_written(&name, planted).map(str::to_string))
+                .or_else(|| {
+                    (planted == Some(Planted::KeepsGeneratedKindLine))
+                        .then(|| generated_kind_line(&module, version))
+                }),
+        };
         let shape = json!({"schema": schema, "fields": fields});
         let mut e = json!({
             "name": name, "registry": "kind@1", "origin": "first_party", "module": module,
@@ -832,6 +897,11 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
             row.entry["example"] = json!(text.as_deref().map(|t| sha256_hex(t.as_bytes())));
             row.example = text;
         }
+    }
+    #[cfg(feature = "test-ladder-kind")]
+    if drawn_by("logic") {
+        named.push("logic.unused@1".into());
+        push("logic.unused@1".into(), "logic".into(), None, &mut out);
     }
     // #550: net@1 with its check kinds and its gallery example, a two-player piece; listed
     // unavailable, naming why, in a build without the net module.
@@ -940,6 +1010,10 @@ pub struct Listing {
     examples: BTreeMap<String, String>,
 }
 
+mod corpus_run;
+pub(crate) mod ladder;
+mod ladder_files;
+pub(crate) mod ladder_listing;
 mod replies;
 
 /// The listing of `sealed` with `registries`, the `deep://registries` reply, and the plug-ins'

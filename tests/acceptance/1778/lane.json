@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo into this checkout's target/ and copies it out, then runs CPU geometry scenarios through deep-show run, as #440's folder does; no GPU and no timing", "timed": [], "slow": [] }

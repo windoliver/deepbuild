@@ -153,7 +153,7 @@ pub fn lower(
             json!({"kind": "cue", "t": c.start, "span": c.end - c.start}),
         );
     }
-    let seed = seed_of(doc_map);
+    let seed = deep_canvas::document::seed(doc_map);
     let mut writer = Writer::new(doc_map, items, id);
     writer.seed = seed;
     writer.twin = planted
@@ -260,7 +260,7 @@ fn time_with(
     let transport = doc.get("transport").and_then(Value::as_object);
     let frame_rate = doc::frame_rate_of(transport).unwrap_or((60, 1));
     let mut ctx = Ctx::timeline(doc, frame_rate).unwrap_or_else(|_| Ctx::of(frame_rate));
-    let seed = seed_of(doc);
+    let seed = deep_canvas::document::seed(doc);
     let mut out: Vec<Cue> = Vec::with_capacity(list.len());
     let mut seen = std::collections::BTreeSet::new();
     // Each earlier cue's own words, by its ID: a later cue's target may name it (#142).
@@ -428,14 +428,6 @@ fn time_with(
         });
     }
     Ok(out)
-}
-
-/// The document's seed: its own, or one drawn from its ID, as placements' staggers take it.
-fn seed_of(doc: &Map<String, Value>) -> u64 {
-    match doc.get("seed").and_then(Value::as_u64) {
-        Some(s) => s,
-        None => doc::fnv1a(doc.get("id").and_then(Value::as_str).unwrap_or("")),
-    }
 }
 
 /// A cue's targets: each ID names an item; a group names its children, in document order.
@@ -1004,6 +996,7 @@ pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
         &[],
         "",
     )
+    .described("a script of plays and waits in order, each cue moving its targets, timed without key times")
     // #1801: the items each cue moves.
     .refs(&[Decl::new("params/cues/*/targets", Holds::Item, names::TARGET)]);
     let mut def = registry();

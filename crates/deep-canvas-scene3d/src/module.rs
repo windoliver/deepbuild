@@ -277,6 +277,15 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .filter(|k| k.2)
         .map(|k| k.0)
         .collect();
+    r.budget_caps(&[
+        "puffs",
+        "lod_px",
+        "distributions",
+        "receiver_sets",
+        "caster_sets",
+        "probes/reflection",
+        "probes/irradiance",
+    ]);
     r.word_list(
         "emitter.distance.model",
         "emitter",
@@ -291,6 +300,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             &[],
             "",
         );
+        crate::descriptions::describe(r, &format!("mark.{solid}@1"));
     }
     r.kind(
         kind(
@@ -318,6 +328,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     )
     // #1801: a line's points may be items it runs between.
     .refs(&[Decl::new("params/points", Holds::Item, names::TARGET)]);
+    crate::descriptions::describe(r, "mark.line@1");
     r.kind(
         kind(
             "point",
@@ -335,6 +346,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         &[],
         "",
     );
+    crate::descriptions::describe(r, "mark.point@1");
     r.kind(
         kind(
             "text",
@@ -349,6 +361,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         &[],
         "",
     );
+    crate::descriptions::describe(r, "mark.text@1");
     // A picture on one quad (Marks in 3D; #1992), by hash as Image `image@1` names one.
     r.kind(
         kind(
@@ -366,6 +379,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     )
     // #1801: the picture it draws, an asset by its hash.
     .refs(&[Decl::new("params/asset", Holds::Asset, names::ASSET)]);
+    crate::descriptions::describe(r, "mark.image@1");
     // The key light (Light and the light policy): it shines along its local −Z, shades the solids
     // and, with `shadow`, casts the shadow map.
     r.kind(
@@ -414,6 +428,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         &[],
         "",
     );
+    crate::descriptions::describe(r, "light.sun@1");
     // The trusted builders and the curve, named bare as the design names them, with their
     // build, mark and shade operators (Builder; Curve `curve@1`; #420).
     for spec in crate::spec::scene3d() {
@@ -422,6 +437,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             r.kind(crate::spec::entry(&spec, "", name), &[], "")
                 .refs(BUILDER_REFS)
                 .vertices(name, built_vertices);
+            crate::descriptions::describe(r, spec.kind);
             // A recipe repeats over a builder's elements (Recipe: repeat over elements; #2015).
             if spec.kind != "curve@1" {
                 r.elements(name, crate::measures::elements);
@@ -430,9 +446,11 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         if spec.kind == "mesh.asset@1" {
             r.kind(crate::spec::entry(&spec, "mesh", "asset"), &[], "")
                 .refs(&[Decl::new("params/sha256", Holds::Asset, names::ASSET)]);
+            crate::descriptions::describe(r, spec.kind);
         }
         if spec.kind == "mesh.sequence@1" {
             r.kind(crate::spec::entry(&spec, "mesh", "sequence"), &[], "");
+            crate::descriptions::describe(r, spec.kind);
         }
         // The local and area lights and the material (#421).
         for (kind, family, name) in [
@@ -446,6 +464,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         ] {
             if spec.kind == kind {
                 r.kind(crate::spec::entry(&spec, family, name), &[], "");
+                crate::descriptions::describe(r, kind);
                 if kind == "material@1" {
                     r.refs(MATERIAL_REFS);
                 }
@@ -460,6 +479,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     ] {
         if let Some(spec) = crate::spec::of(kind) {
             r.kind(crate::spec::entry(&spec, "", name), &[], "");
+            crate::descriptions::describe(r, kind);
             if kind == "instance@1" {
                 r.refs(&[
                     Decl::new("params/of", Holds::Item, names::INSTANCER),
@@ -472,6 +492,10 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                 ]);
             }
         }
+    }
+    if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
+        r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
+        crate::descriptions::describe(r, crate::logic_mesh::KIND);
     }
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
     // (#405: a document's checks reach it as a kind this module knows).
@@ -508,7 +532,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         },
         &[],
         "",
-    );
+    )
+    .described("a stand-in for the physics module's baked world: balls under gravity on a floor, drawn body by body");
     crate::build::register_scene3d(r);
     // #2013: rest_on onto true shapes, solved at check (Constraint: rest_on).
     crate::rest::register(r);

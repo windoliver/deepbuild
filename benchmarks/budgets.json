@@ -488,6 +488,17 @@
       "initialReason": "Issue #304 first measurement: the merge base's deep-hook has no check mode and its rules.json no planted calls or tool classes. One process starts the hub on a temp home and times 200 forwarded PreToolUse calls with every shipped default entry in rules.json and 200 with none, interleaved, then deep-hook's check mode on one default's planted call and twin, 200 each, all from spawn to exit, so p50 includes Node's start and the release build; the issue's 2 ms added for matching and 10 ms over process start stay in tests/acceptance/304/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "deep-hook-drafted",
+      "command": [
+        "node",
+        "benchmarks/deep-hook.mjs",
+        "drafted"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #345 first measurement: the merge base drafts no guard entries from your rule files. One process starts the hub on a temp home, drafts entries from the issue's rule set (push, PR, merge and commit asks, one PR per thread, close after pass, the Co-Authored-By trailer, the rewrite rule, the .env.local setup rule and a path-scoped shader rule) and times 200 forwarded PreToolUse calls with every shipped default and drafted entry in rules.json and 200 with none, interleaved, from spawn to exit; the issue's 2 ms p95 added for matching stays in tests/acceptance/345/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
       "id": "deep-hook-unread",
       "command": [
         "node",
@@ -2954,6 +2965,40 @@
       "initialReason": "Issue #291 first measurement (#291.f8f02fbf): the merge base writes no release, so a hold has no second entry, and has no such task. The vitest file runs the blind acceptance test itself, which plays a recorded 180 s play of the walk fixture, 60 holds of W, through deep-input and holds exactly two action entries per hold, a press and a release, where a planted key repeat standing in for holds writes one each step; entries_per_hold is a count the load can't move. The track's bytes and the step time of a logic step that reads a release are printed with the load as readings that decide nothing. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#291.f8f02fbf"
+      ]
+    },
+    {
+      "id": "mesh-logic-chunk",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/214/ac7-budget.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "chunk_12000_ms": 0.1
+      },
+      "initialReason": "Issue #214 first measurement (#214.571429f4): the merge base draws no mesh from logic and has no such task. Two sheets of 3,000 quads, 12,000 vertices each with their normals given, as one mesh.logic@1 item whose logic item moves every vertex of chunk 1 each step; the vitest file runs the blind acceptance test itself, which builds a release deep-gpu, plays 60 frames with counts and timings, five runs after a warm-up one, takes each run's median chunk_ms over frames 10 on (the frame's time on meshes from logic: finding the changed chunk, rebuilding it, its bounds pass and its upload) and judges the five against 0.1 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#214.571429f4"
+      ]
+    },
+    {
+      "id": "commandk-rank",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/1467/budget.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "keystroke_ms": 2
+      },
+      "initialReason": "Issue #1467 first measurement (#1467.41fa94ba): the merge base ranks by substring classes and has no such task. The vitest file runs the blind acceptance test itself, which builds deep-app at opt-level 3 with a ranker beside the merge base's rank, types eight queries one code point at a time over 10,000 entries (48 keystrokes), takes each run's slowest keystroke as one reading beside the merge base's on the same keystrokes, and on a reference Mac at rest judges five runs after a warm-up against 2 ms; the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#1467.41fa94ba"
       ]
     }
   ]

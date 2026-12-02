@@ -1,0 +1,34 @@
+#2059 acceptance tests on the merge base
+Base commit 9cb951441; this Mac, aarch64, cargo 1.99.1. Temp folders are written <tmp>, home folders ~.
+
+===== 1. As committed: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=15 scripts/lease node --test --test-concurrency=1 tests/acceptance/2059/ac3-gpu-lines-and-lint.test.mjs tests/acceptance/2059/ac2-drawn-kinds.test.mjs tests/acceptance/2059/ac4-no-generated-line.test.mjs tests/acceptance/2059/ac1-kind-registry-described.test.mjs
+
+INCONCLUSIVE: no build grant came, so nothing was built and no test ran.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node --test --test-concurrency=1 tests/acceptance/2059/ac3-gpu-lines-and-lint.test.mjs tests/acceptance/2059/ac2-drawn-kinds.test.mjs tests/acceptance/2059/ac4-no-generated-line.test.mjs tests/acceptance/2059/ac1-kind-registry-described.test.mjs` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 15 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+The wait was held to 15 minutes to fit this job's 30-minute budget. target/debug holds no deep-show in this
+checkout, so a run needs a cold build of each of the four sets.
+
+===== 2. What the base's source gives each criterion, read and not run
+
+- AC1 fails on its first check, before any build: crates/deep-show/descriptions.json records "kind@1": 77, not 0.
+  Past that, every set's kind@1 holds kinds with no line (scene3d's and building's kinds register with none in
+  crates/deep-canvas-scene3d/src/module.rs and building.rs), so described is below total on each set.
+- AC2 fails at its first check on full: hand_written in crates/deep-show/src/kinds.rs holds lines for circle@1,
+  rect@1, text@1, path@1 and camera@1 only, so image@1, marks@1, axis@1, scale@1, mask@1, group@1, star@1, frame@1,
+  matte@1 and overlay.frame@1 are listed with no description and have no ": <line>" on the sheet.
+- AC3: at this base #2041 (f3ea55017) has already given the three GPU kinds three different lines
+  (operator_description in crates/deep-canvas-effects/src/module.rs), so the issue's "on the merge base they share
+  one sentence" no longer holds, and the test's three-different-lines check passes there. Its clean half still
+  fails on full at its "every kind carries a non-empty line" check, for the kinds AC1 names. Were that met, it would
+  fail at its planted step: the base's Planted::named takes no gpu_pass_copies_material, so deep-show kinds --dump
+  answers {"ok":false,"code":"bad_input"}, exit 2.
+- AC4: the base writes no generated line outside its planted keeps_generated_kind_line (#2041), so the clean half
+  would pass; the test fails at its planted step: arch_wall_generated_line is not a name Planted::named takes, so
+  deep-show answers bad_input, exit 2.
+- None of the four planted names (drops_mark_line_description, drawn_table_without_matte, gpu_pass_copies_material,
+  arch_wall_generated_line) appears in the base's crates/deep-show/src/kinds.rs.

@@ -41,7 +41,7 @@ it('names a session by its first prompt, then its agent\'s title, then your Rena
     await hook('UserPromptSubmit', { prompt: 'fix the flaky checkout test\nit fails one run in five' });
     const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
     const cli = await connect(join(root, 'hub.sock'), token, 'cli');
-    const app = await connect(join(root, 'hub.sock'), token, 'app');
+    const app = await connect(join(root, 'hub.sock'), readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), 'app');
     const row = async (): Promise<Answer> => ((await cli('rows.read', {})).rows as Answer[]).find((r) => r.id === `session:${id}`)!;
     const titled = async (title: string): Promise<Answer> => { for (let i = 0; i < 100; i++) { const r = await row(); if (r?.title === title) return r; await sleep(100); } return row(); };
     const first = await titled('fix the flaky checkout test');

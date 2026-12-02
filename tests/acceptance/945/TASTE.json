@@ -1,0 +1,28 @@
+{
+  "issue": 945,
+  "criterion": "#945.0ce0018c",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Fable 5.2), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-01T18:22:01Z",
+  "screenshots": {
+    "logic_01_counter.png": "0e1b26fec7a100f3fc2f35e3a693603b5521aab351f23e0534733e55e4fae1da",
+    "logic_02_dice.png": "d03322b10aca51d0338ceb6efd08b2253afe27f744b8c2930b90636130a9055f",
+    "logic_03_reflex.png": "362cba26f87e9ea0ca0423d2f59fcaeac36ca1752a6b7b14b99607f7746e7778",
+    "logic_04_twentyone.png": "b2ceb094ca1252d257220b539f83af924cf8aadd3bfc6241267dc43df19aa4b5",
+    "logic_05_lights.png": "e9b058ceddaa8292b015e974fdaeda14aa42d46df8f8a1ebd992a127f166fb83",
+    "logic_06_simon.png": "4181962ea2b9b891820c906cac62bd4801a2db59571ffec429b0bfcbe8e05ce0",
+    "marks2d_01_paddle.png": "8b6ca12cc7274ff4a1f5f8887b63808cba4f0af46d7b7667795f1314f2daa0e2",
+    "marks2d_02_maze.png": "373e8b13cef89bc14e09488d6f369f4c67e348810862b11661eb2bbaba42dacc",
+    "marks2d_03_quiz.png": "0eb28635b22d66a6effe5b60d6ebb9f6848cfde7eabc1f63bd4d86a40b0f1cc0",
+    "marks2d_04_pairs.png": "58cf2b2dc292d712cfc516bbdc378c4c654fe67b9aa7a8b5e6bc279d4d69b1ee",
+    "marks2d_05_spotlight.png": "78e8a0457e7442fe860fdec3c5bae4c65279fc9bb4f4a3b395b4982cc8bf816c",
+    "marks2d_06_shutter.png": "7965ae722081f3d3f062702e833f70664bddf8855d96c91afacc63df479f4c8b"
+  },
+  "note": "Read from the twelve stills, each viewed, every one on a light stage panel with a caption naming what to do, the caption clear of every mark: the counter's marker four taps along; the dice runner at the finish line; the reflex lamp lit; the twenty-one count at the end of its track; three of the five lights on; the first Simon pad lit beside three dim ones; the paddle under the star, which has just respawned above the top edge to fall again; the walker at the end of the corridor; the quiz's third statement; two stars and a cross face up beside one card's back; the star inside the spotlight's ring; the whole picture inside its frame. Each shows the state its rules reach at its golden step on its bot's track. Plain, not wrong: the games draw with rects, paths and stars in the look's roles, and the shutter's picture is a 48 px image drawn large, so its edges show its pixels. Each of the twenty-four examples also exports to an h264 film through the app's film checks.",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  }
+}

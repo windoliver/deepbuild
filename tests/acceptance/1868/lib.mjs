@@ -165,7 +165,7 @@ export async function as(hub, role, use) {
   const conn = connect(hub.socket);
   try {
     await conn.next(() => true, 60_000, 'hello from the hub');
-    conn.write({ v: 1, hello: role, token: readFileSync(join(hub.root, 'control.token'), 'utf8').trim() });
+    conn.write({ v: 1, hello: role, token: readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim() });
     const answer = (await conn.next((line) => 'role' in line || 'error' in line, 60_000, `reply to the ${role} hello`)).line;
     if (answer.role !== role) throw Error(`BLOCKED: the hub refused the ${role} hello: ${JSON.stringify(answer)}`);
     let calls = 0;

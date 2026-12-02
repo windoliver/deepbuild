@@ -153,6 +153,7 @@ impl Hub<'_> {
         let toured = (unattended && crate::physics::derives_inputs(form))
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
+        self.plant_colliders(form, track)?;
         // #194: what the items fire, baked before the worlds that take it.
         let mut rows = Vec::new();
         for _ in 0..TURNS_MOST {
