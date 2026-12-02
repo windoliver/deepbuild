@@ -765,7 +765,7 @@ fn exchange(
     let reply_text = match read_line(&mut reader, due) {
         Got::Line(text) => text,
         Got::Timeout => return (Some(request), late, ack_text),
-        Got::Closed => return (Some(request), down, ack_text),
+        Got::Closed => return (Some(request), late, ack_text),
     };
     // Only a reply the contract's type decodes is printed; never bytes deep-hook couldn't parse. An exit the schema
     // allows and a process can't return is the hub away too.
@@ -1393,7 +1393,7 @@ fn unanswered() -> ! {
     }
     match DENIAL
         .get()
-        .or(LATE_DENIAL.get().filter(|_| REACHED.load(Ordering::SeqCst)))
+        .or(LATE_DENIAL.get().filter(|_| holds::hub_was_reached()))
     {
         Some(denial) => {
             eprintln!("{denial}");

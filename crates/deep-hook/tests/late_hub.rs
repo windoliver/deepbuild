@@ -48,6 +48,36 @@ fn hub_that_reads_and_never_acknowledges(home: &Path) -> std::thread::JoinHandle
     })
 }
 
+fn hub_that_acknowledges_a_hold_then_hangs_up(home: &Path) -> std::thread::JoinHandle<()> {
+    let listener = UnixListener::bind(home.join(".deepbuild/hub.sock")).unwrap();
+    std::thread::spawn(move || {
+        let Ok((mut stream, _)) = listener.accept() else {
+            return;
+        };
+        let _ = stream.write_all(b"{\"v\":1,\"hello\":\"hub\",\"features\":[]}\n");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut request = String::new();
+        let _ = BufReader::new(&stream).read_line(&mut request);
+        let Some(at) = request.find("\"id\":\"").map(|at| at + 6) else {
+            return;
+        };
+        let held_until = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis()
+            + 5000;
+        let _ = stream.write_all(
+            format!(
+                "{{\"v\":1,\"ack\":\"{}\",\"hold_until_ms\":{held_until}}}\n",
+                &request[at..at + 26]
+            )
+            .as_bytes(),
+        );
+    })
+}
+
 fn pre_tool_use(home: &Path, command: &str) -> (Option<i32>, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
         .args(["claude-code", "PreToolUse"])
@@ -132,5 +162,39 @@ fn a_hub_that_is_not_there_leaves_a_non_fail_closed_hold_allowed() {
         code,
         Some(0),
         "with no hub listening the push is allowed and spooled, as #304 says: {stderr}"
+    );
+}
+
+#[test]
+fn a_hub_that_hangs_up_after_acknowledging_a_hold_is_late_for_a_matched_hold() {
+    let home = home_with("hangup", &["push-needs-ask"]);
+    let hub = hub_that_acknowledges_a_hold_then_hangs_up(&home);
+    let (code, stderr) = pre_tool_use(&home, "git push origin main");
+    hub.join().unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(
+        code,
+        Some(2),
+        "the hub took the push and then went: it is denied, saying to retry: {stderr}"
+    );
+    assert!(stderr.contains("Retry"), "{stderr}");
+}
+
+#[test]
+fn an_entry_deep_hook_cannot_read_whole_is_no_late_hold() {
+    let home = home_with("unread", &[]);
+    std::fs::write(
+        home.join(".deepbuild/rules.json"),
+        r#"{"v":1,"entries":{"newer":{"match":"effect:not-a-class","scope":"all_repos","mode":"block","reason":"r","next_step":"n","fail_closed":false}}}"#,
+    )
+    .unwrap();
+    let hub = hub_that_reads_and_never_acknowledges(&home);
+    let (code, stderr) = pre_tool_use(&home, "ls");
+    hub.join().unwrap();
+    std::fs::remove_dir_all(&home).unwrap();
+    assert_eq!(
+        code,
+        Some(0),
+        "an entry this deep-hook can't read meets every call, so a late hub doesn't deny `ls` for it: {stderr}"
     );
 }

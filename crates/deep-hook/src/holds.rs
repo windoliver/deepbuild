@@ -1,6 +1,8 @@
+use std::sync::atomic::Ordering;
+
 use deep_hook::matcher;
 
-use super::Guard;
+use super::{hub_address, Guard, Local, REACHED};
 
 pub(crate) fn denials(matched: &[(&Guard, matcher::Hit)], covered: bool) -> Vec<String> {
     matched
@@ -31,4 +33,8 @@ pub(crate) fn late_denials(matched: &[(&Guard, matcher::Hit)]) -> Vec<String> {
             )
         })
         .collect()
+}
+
+pub(crate) fn hub_was_reached() -> bool {
+    REACHED.load(Ordering::SeqCst) || Local::connect(hub_address()).is_ok()
 }
