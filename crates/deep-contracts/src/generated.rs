@@ -99169,7 +99169,7 @@ impl Contract for QuoteCheckedData {
         let members = deep_contracts::members(value, at, &["change", "handle", "result", "machine"])?;
         deep_contracts::check_member(members, at, "change", &RULE_171)?;
         deep_contracts::check_member(members, at, "handle", &RULE_300)?;
-        deep_contracts::check_member(members, at, "machine", &RULE_95)?;
+        deep_contracts::check_member(members, at, "machine", &RULE_8)?;
         Ok(Self {
             change: deep_contracts::required(members, at, "change")?,
             handle: deep_contracts::required(members, at, "handle")?,
