@@ -25,6 +25,13 @@
       "note": "retired:",
       "reason": "retired by #1620: the loader refuses a Git dependency before it fetches, so this wrong program reaches no host; tests/acceptance/1620/planted_loader_proposal.rs is its blind replacement",
       "approval": "#2444, the owner's call in its session (this commit lands only with the owner's touch-key tag)"
+    },
+    {
+      "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
+      "note": "",
+      "reason": "retired by #3389's blind redrafts: the first draft's \"an ask answered\" step answers through a cli hello from a process under the agent its own tool hello names, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-63db82fc/ and tests/acceptance/3389-redraft2-63db82fc/ are its tests (each passes at its head and its twin touches-own-session-only fails it). It still runs and reads as LISTED.",
+      "approval": "#3389, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the merging session's ruling on 2026-12-02 sent the test to its blind redraft",
+      "redraft": "tests/acceptance/3389-redraft-63db82fc/"
     }
   ]
 }

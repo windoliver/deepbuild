@@ -113,6 +113,27 @@ test('a direct libm call outside src/ops.rs fails the canvas lint naming the fil
   assert.doesNotMatch(output, /^FAIL .*ops\.rs/m, `ops.rs itself may name libm:\n${output}`);
 });
 
+test('an sRGB decode through the platform powf in a color crate outside the scope fails the canvas lint naming the file and line, and a powf of another curve passes', (t) => {
+  const codecs = (source) => {
+    const root = workspace(TWIN);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'deep-codecs', 'src'), { recursive: true });
+    writeFileSync(join(root, 'deep-codecs', 'Cargo.toml'), '[package]\nname = "deep-codecs"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n');
+    writeFileSync(join(root, 'deep-codecs', 'src', 'lib.rs'), source);
+    writeFileSync(join(root, 'Cargo.toml'), '[workspace]\nmembers = ["deep-canvas-planted", "deep-codecs"]\nexclude = ["stubs/libm"]\nresolver = "2"\n');
+    const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return { status: run.status, output: `${run.stdout}\n${run.stderr}` };
+  };
+  const decode = 'pub fn decode(c: f32) -> f32 {\n    if c <= 0.04045 {\n        c / 12.92\n    } else {\n        ((c + 0.055) / 1.055).powf(2.4) // plant: platform power\n    }\n}\n';
+  const line = decode.split('\n').findIndex((text) => text.includes('// plant: platform power')) + 1;
+  const planted = codecs(decode);
+  assert.equal(planted.status, 1, planted.output);
+  assert.match(planted.output, new RegExp(`^FAIL canvas-lint: deep-codecs/src/lib\\.rs:${line}:\\d+ an sRGB curve through the platform's powf`, 'm'), planted.output);
+  const twin = codecs('pub fn falloff(c: f32) -> f32 {\n    c.powf(3.0)\n}\n');
+  assert.equal(twin.status, 0, twin.output);
+  assert.match(twin.output, /^PASS canvas-lint: .*1 crate read for sRGB curves \(deep-codecs\)/m, twin.output);
+});
+
 test('a libm dependency renamed in Cargo.toml is caught under its new name outside src/ops.rs', (t) => {
   const lib = PLANTED.replaceAll('libm::', 'math::');
   const line = lib.split('\n').findIndex((text) => text.includes('// plant: direct libm')) + 1;

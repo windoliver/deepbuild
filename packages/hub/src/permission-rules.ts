@@ -5,11 +5,11 @@ import { sha256Hex } from '@deepbuild/contracts';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { ruleId, tokensOf, type Rule } from './rules.js';
 
-export const PERMISSION_ENFORCER = 'Claude Code permission rule, Claude Code sessions only';
+const PERMISSION_ENFORCER = 'Claude Code permission rule, Claude Code sessions only';
 export const NO_EFFECT = 'not enforced for other agents: no effect class';
 
 type Call = { tool_name: string; tool_input: Record<string, unknown> };
-export interface Permission { entry: string; list: 'deny' | 'ask'; file: string; scope: 'project' | 'local' | 'user'; base: string; repo?: string }
+interface Permission { entry: string; list: 'deny' | 'ask'; file: string; scope: 'project' | 'local' | 'user'; base: string; repo?: string }
 export interface PermissionDraft { name: string; rule: string; file: string; entry: Record<string, unknown>; proofs: { planted: Call; twin: Call; rule: string }[] }
 
 const LEVELS = [['.claude/settings.json', 'project'], ['.claude/settings.local.json', 'local']] as const;
