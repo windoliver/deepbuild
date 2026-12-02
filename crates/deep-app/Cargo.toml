@@ -122,6 +122,7 @@ serde_json = "1"
 # through the GPUI patch's mask sprite. The chrome keeps GPUI's own text, and the screens harness
 # builds its headless context on the platform's text system, so this crate stays outside the
 # canvas text lint's scope: its canvas text goes through deep-text-gpui, which is in it.
+deep-local-socket = { path = "../deep-local-socket" }
 deep-text-gpui = { path = "../deep-text-gpui" }
 # Issue #1458: the chrome's code face is a bundled one, so GPUI's text system is given its bytes.
 deep-text = { path = "../deep-text" }

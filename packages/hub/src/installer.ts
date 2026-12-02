@@ -4,8 +4,8 @@
 // The app's own runtime folder (#1349) installs the same way, copied from the signed app it ships in.
 import { spawnSync } from 'node:child_process';
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { constants, cpSync, existsSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
-import { join } from 'node:path';
+import { constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { join, sep } from 'node:path';
 
 /** Where an injected failure stops the install: tests only. */
 type FailAt = 'after-unpack' | 'before-switch' | 'during-switch';
@@ -30,7 +30,7 @@ function newer(a: string, b: string): number {
 /** The version `current` names, or none before the first install. */
 function currentVersion(versions: string): string | null {
   try {
-    return readlinkSync(join(versions, 'current')).split('/').filter(Boolean).at(-1) ?? null;
+    return readlinkSync(join(versions, 'current')).split(process.platform === 'win32' ? sep : '/').filter(Boolean).at(-1) ?? null;
   } catch {
     return null;
   }
@@ -52,7 +52,8 @@ export async function installVersion({ home, archive, manifest, signature, publi
   if (digest !== meta.sha256) throw Error(`refused: the download's sha256 ${digest} is not the manifest's ${String(meta.sha256)}, so nothing was installed`);
 
   return place(home, version, (staging) => {
-    const untar = spawnSync('tar', ['-xzf', '-', '-C', staging], { input: archive, stdio: ['pipe', 'ignore', 'pipe'] });
+    const tar = process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe') : 'tar';
+    const untar = spawnSync(tar, ['-xzf', '-', '-C', staging], { input: archive, stdio: ['pipe', 'ignore', 'pipe'], windowsHide: true });
     if (untar.status !== 0) throw Error(`the archive won't unpack: ${untar.stderr.toString().trim()}`);
   }, failAt);
 }
@@ -64,7 +65,8 @@ export async function installVersion({ home, archive, manifest, signature, publi
 export function installShipped(home: string, tree: string, version: string): { version: string; installed: boolean } {
   if (!NAME.test(version) || version === 'current') throw Error(`refused: ${JSON.stringify(version)} names no version folder`);
   if (currentVersion(join(home, 'versions')) === version) return { version, installed: false };
-  place(home, version, (staging) => cpSync(tree, staging, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE }));
+  const madeWhereItRan = (source: string): boolean => process.platform === 'win32' && lstatSync(source).isSymbolicLink();
+  place(home, version, (staging) => cpSync(tree, staging, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE, filter: (source) => !madeWhereItRan(source) }));
   return { version, installed: true };
 }
 
@@ -87,8 +89,10 @@ function place(home: string, version: string, fill: (staging: string) => void, f
     placed = true;
     if (failAt === 'before-switch') throw Error('injected failure before the switch');
     // The switch is one rename of a new link over the old: `current` names the previous version or this one, never neither.
-    symlinkSync(version, link);
+    if (process.platform === 'win32') symlinkSync(folder, link, 'junction');
+    else symlinkSync(version, link);
     if (failAt === 'during-switch') throw Error('injected failure during the switch');
+    if (process.platform === 'win32') rmSync(join(versions, 'current'), { force: true });
     renameSync(link, join(versions, 'current'));
   } catch (error) {
     rmSync(staging, { recursive: true, force: true });

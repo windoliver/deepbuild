@@ -4,7 +4,7 @@
 // makes what is missing of what npm would have linked: node_modules/@deepbuild/<name> to packages/<dir>, and SQLite's
 // native module and the canvas core (where the package has one) to the copies in this platform's deep-hook package.
 // Then it runs the CLI.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,10 +13,13 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 /** A link made under a name of its own and renamed into place, so two starts at once never see half of one. */
 const link = (target, at) => {
   if (existsSync(at)) return;
+  if (process.platform === 'win32') rmSync(at, { force: true });
   mkdirSync(dirname(at), { recursive: true });
   const tmp = `${at}.${process.pid}`;
   try {
-    symlinkSync(relative(dirname(at), target), tmp);
+    if (process.platform !== 'win32') symlinkSync(relative(dirname(at), target), tmp);
+    else if (statSync(target).isDirectory()) symlinkSync(target, tmp, 'junction');
+    else linkSync(target, tmp);
     renameSync(tmp, at);
   } catch (error) {
     rmSync(tmp, { force: true });
@@ -45,4 +48,6 @@ if (!existsSync(sqlite) || !existsSync(core)) {
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
   if (existsSync(join(platform, 'bin', 'deep-show'))) link(join(platform, 'bin', 'deep-show'), core);
 }
+const git = join(root, 'git', 'cmd');
+if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;
 await import(pathToFileURL(join(root, 'packages', 'cli', 'dist', 'main.js')).href);

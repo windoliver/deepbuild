@@ -19,7 +19,7 @@ import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
 import { keychain } from './keychain.js';
 import { addedHosts } from './host-sessions.js';
-import { controlToken, hubAddress, installedPrograms, installedRoot, onPath, rootOf, underTemp } from './paths.js';
+import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, onPath, rootOf, underTemp } from './paths.js';
 import { sizeOf } from './disk.js';
 import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
@@ -67,7 +67,7 @@ const facts = (agent: string): { billing?: { apiKeyVariables?: string[] }; proce
 const JOB_FAILURES = 3;
 
 const hubAnswers = (socket: string): Promise<boolean> => new Promise((done) => {
-  const sock = net.connect(socket);
+  const sock = net.connect(endpoint(socket));
   const timer = setTimeout(() => { sock.destroy(); done(false); }, 2000);
   sock.once('data', () => { clearTimeout(timer); sock.destroy(); done(true); });
   sock.once('error', () => { clearTimeout(timer); done(false); });
