@@ -30,9 +30,10 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px;border-bott
 table{border-collapse:collapse;width:100%;background:#fff}td,th{border:1px solid #e2e2e2;padding:6px 8px;text-align:left;vertical-align:top}
 code,pre{font:12px/1.4 ui-monospace,Menlo,monospace}pre{background:#fff;border:1px solid #e2e2e2;padding:8px;white-space:pre-wrap;word-break:break-word}
 figure{display:inline-block;margin:0 16px 16px 0;vertical-align:top}figcaption{font-size:12px;color:#555}
-img{border:1px solid #ccc;max-width:100%}video{max-width:100%;background:#000}button{font:inherit;cursor:pointer}`;
+img{border:1px solid #ccc;max-width:100%}video{max-width:100%;background:#000}button{font:inherit;cursor:pointer}[hidden]{display:none}`;
 const SCRIPT = `var v=document.getElementById('video'),first=document.querySelector('[data-seek]');if(v&&first){var at=function(){v.currentTime=Number(first.dataset.seek)/1000;};if(v.readyState>=1)at();else v.addEventListener('loadedmetadata',at,{once:true});}
-document.querySelectorAll('[data-seek]').forEach(function(b){b.addEventListener('click',function(){if(!v)return;v.currentTime=Number(b.dataset.seek)/1000;v.scrollIntoView();v.play().catch(function(){});});});`;
+document.querySelectorAll('[data-seek]').forEach(function(b){b.addEventListener('click',function(){if(!v)return;v.currentTime=Number(b.dataset.seek)/1000;v.scrollIntoView();v.play().catch(function(){});});});
+var hl=document.getElementById('highlight');if(hl)hl.addEventListener('click',function(){document.querySelectorAll('figure.on-ask').forEach(function(f){f.hidden=false;var i=f.querySelector('img');i.setAttribute('data-original',i.dataset.asked);i.removeAttribute('data-asked');});hl.remove();});`;
 
 function checksTable(change: ReportChange, video: boolean): string {
   const rows = change.checks.map((c: Check) => `<tr><td><code>${shown(c.id)}</code></td><td>${c.oracle}</td><td>${shown(c.outcome)}</td><td>${c.message ? `<code>${shown(c.message)}</code>` : ''}</td><td>${video && c.atMs !== null ? `<button data-seek="${c.atMs}">Video at ${(c.atMs / 1000).toFixed(1)} s</button>` : ''}</td></tr>`);
@@ -53,10 +54,12 @@ export async function writeReport(change: ReportChange, o: { out?: string; highl
     return `<figure><img alt="screenshot ${e.sha256.slice(0, 12)}" src="${dataUri(mediaOf(e, bytes.get(e.sha256)!), bytes.get(e.sha256)!)}"><figcaption><code>${e.sha256.slice(0, 12)}</code>${looked.length ? ` · ${looked.map(shown).join(', ')}` : ''}</figcaption></figure>`;
   });
   const highlights = change.checks.flatMap((c) => {
-    const png = c.screenshot && c.box && (o.highlight || c.oracle === 'person') ? bytes.get(c.screenshot) : undefined;
+    const png = c.screenshot ? bytes.get(c.screenshot) : undefined;
     if (!png || !c.box) return [];
-    return [`<figure><img alt="highlight of ${shown(c.id)}" data-original="${c.screenshot}" src="${dataUri('image/png', highlightCopy(png, [c.box]))}"><figcaption><code>${shown(c.id)}</code> · original <code>${c.screenshot!.slice(0, 12)}</code></figcaption></figure>`];
+    const shownAtOnce = o.highlight || c.oracle === 'person' || c.visual === true;
+    return [`<figure${shownAtOnce ? '' : ' class="on-ask" hidden'}><img alt="highlight of ${shown(c.id)}" ${shownAtOnce ? 'data-original' : 'data-asked'}="${c.screenshot}" src="${dataUri('image/png', highlightCopy(png, [c.box]))}"><figcaption><code>${shown(c.id)}</code> · original <code>${c.screenshot!.slice(0, 12)}</code></figcaption></figure>`];
   });
+  const asked = highlights.some((h) => h.startsWith('<figure class="on-ask"'));
   const logs = change.evidence.filter((e) => e.kind === 'log' || e.kind === 'receipt')
     .map((e) => `<h3>${e.kind} <code>${e.sha256.slice(0, 12)}</code></h3><pre>${shown(bytes.get(e.sha256)!.toString('utf8'))}</pre>`);
   const list = (items: string[]): string => (items.length ? `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>` : '<p>None.</p>');
@@ -67,7 +70,7 @@ export async function writeReport(change: ReportChange, o: { out?: string; highl
 <h2>What each change maps to</h2>${list(change.maps.map((m) => `<code>${shown(m.change)}</code>: ${shown(m.sentence)}`))}
 <h2>Checks</h2>${checksTable(change, Boolean(video))}
 ${figures.length ? `<h2>Screenshots</h2>${figures.join('')}` : ''}
-${highlights.length ? `<h2>Highlights</h2><p>What each check looked at, marked in a strip beside the frame.</p>${highlights.join('')}` : ''}
+${highlights.length ? `<h2>Highlights</h2><p>What each check looked at, marked in a strip beside the frame.</p>${asked ? '<p><button id="highlight">Highlight</button></p>' : ''}${highlights.join('')}` : ''}
 ${video ? `<h2>Video</h2><video id="video" controls preload="auto" src="${dataUri(mediaOf(video, bytes.get(video.sha256)!), bytes.get(video.sha256)!)}"></video>` : ''}
 ${change.pageText.length ? `<h2>Page text</h2><pre>${shown(change.pageText.join('\n'))}</pre>` : ''}
 ${logs.length ? `<h2>Logs</h2>${logs.join('')}` : ''}

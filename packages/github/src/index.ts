@@ -7,5 +7,6 @@ export { landedReadings, readPushes, type PushesRead } from './landed.js';
 export { gateTokens, revoke, sessionToken } from './apps.js';
 export { rulesets } from './rules.js';
 export { forgeFetch } from './rest.js';
+export { changeOf, heldIn } from './change.js';
 export { commentBody, postComment, type GitHubSettings, type ReportChange } from './comment.js';
 export { highlightCopy, writeReport } from './report.js';

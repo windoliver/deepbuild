@@ -254,7 +254,7 @@ const usage = [
   'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   ask to approve a run of sessions started without your Send',
   'deep start --repo <path> --issue <n> --agent <agent> [--mode <mode>] --prompt <words> [--json]   start one under it, in its own worktree',
   'deep gate rules [--json]   the rulesets that make only the gate\'s status count on your repo, for you to apply',
-  'deep report --change <change file> [--highlight]   one self-contained HTML file for a change, with its verdict, screenshots, video and receipt; --highlight adds copies marking what each check looked at',
+  'deep report <claim:id> | --change <change file> [--highlight]   one self-contained HTML file for a change, with its verdict, screenshots, video and receipt; --highlight adds copies marking what each check looked at',
   'deep inbox save <offer>   save a permission you said yes to as a decision for its repo *',
   'deep install [--trust-key] <package folder>   its source and permissions, then installed *',
   'deep guard add <file>   guard entries you wrote, each checked on its planted call and twin, then added *',

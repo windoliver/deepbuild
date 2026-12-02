@@ -13,7 +13,7 @@ export interface ReportChange {
   verdict: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED' | 'INVALID';
   openItems: string[];
   maps: { change: string; sentence: string }[];
-  checks: { id: string; oracle: 'code' | 'model' | 'person'; outcome: string; message: string | null; screenshot: string | null; box: { x: number; y: number; width: number; height: number } | null; atMs: number | null }[];
+  checks: { id: string; oracle: 'code' | 'model' | 'person'; outcome: string; message: string | null; screenshot: string | null; box: { x: number; y: number; width: number; height: number } | null; atMs: number | null; visual?: boolean }[];
   pageText: string[];
   evidence: { sha256: string; kind: 'screenshot' | 'video' | 'log' | 'trace' | 'receipt'; path: string; origin: 'deepbuild' | 'you' | 'agent'; redaction: 'complete' | 'incomplete' | 'unknown'; license: { name: string; allows: readonly ('export' | 'report' | 'post')[] } }[];
   receipt: string[];
