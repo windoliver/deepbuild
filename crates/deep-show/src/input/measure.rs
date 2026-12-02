@@ -177,6 +177,7 @@ impl Hub<'_> {
                 writer: Writer::You,
                 serial: Some(serial as u32),
                 player: None,
+                device: None,
             };
             appended.push(entry.to_json());
             self.tracks.entry(id).or_default().append(entry);

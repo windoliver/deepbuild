@@ -15,6 +15,7 @@ import { afterEach, expect, test } from 'vitest';
 import { openWorld, type World } from './helpers.ts';
 import { previewRuns } from './scenarios.ts';
 import { environmentProblem, judge } from './timing.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const TASK = 'plan-preview';
@@ -24,9 +25,9 @@ afterEach(async () => { await world?.close(); world = undefined; });
 
 test(`#69.eb8b7be8 the perf lane has the task ${TASK}, a #69 first measurement, valid against the merge base's budgets, and it runs`, async () => {
   const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const task = current.tasks.find((t) => t.id === TASK);
   expect(task, `benchmarks/budgets.json has a task ${TASK}`).toBeDefined();
   expect(String(task!.initialReason), `${TASK} says why, naming issue #69`).toMatch(/#69\b/);

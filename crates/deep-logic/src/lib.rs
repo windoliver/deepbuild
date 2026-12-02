@@ -483,7 +483,11 @@ impl Logic {
             Some("open") => self.open(line).unwrap_or_else(|e| e),
             Some("step") => self.step(line).unwrap_or_else(|e| e),
             Some("query") => self.query(line).unwrap_or_else(|e| e),
-            Some("provenance") => provenance::provenance(&line["piece"], &line["claim"], self.planted.provenance_passes_sourceless),
+            Some("provenance") => provenance::provenance(
+                &line["piece"],
+                &line["claim"],
+                self.planted.provenance_passes_sourceless,
+            ),
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),

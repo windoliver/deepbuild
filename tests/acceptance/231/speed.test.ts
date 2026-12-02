@@ -29,6 +29,7 @@ import {
   obj, receiptOf, referenceMacProblem, setAsWholeFailures, setFailures, speedFailures, speedRun, startOf, timingOf, useFileTemp, useShow,
   type Fixture, type JsonObject, type Planted, type Purpose, type Readings, type Run,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const show = useShow();
 const kept = useFileTemp();
@@ -116,12 +117,12 @@ describe(`${AC[9]} each speed fixture, timed on its own, exports as a draft and 
 describe(`${AC[7]} budgets: a delivery with every export guard on exports at least 2x real time at 1080p60 on each speed fixture on its own`, () => {
   it(`${AC[7]} the perf lane has a task that names ${ID7}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string; criteria?: string[] }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string; criteria?: string[] }[] };
     const names = (t: { initialReason?: string; changeReason?: string; criteria?: string[] }): boolean => (t.criteria ?? []).includes(ID7) || `${t.initialReason ?? ''} ${t.changeReason ?? ''}`.includes(ID7);
     expect(current.tasks.some(names), `benchmarks/budgets.json has a task whose reason or criteria name ${ID7}`).toBe(true);
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', env }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   });
 
   it(`${AC[7]} on the reference Mac each fixture's delivery, export.fidelity's second draw of each distinct frame included, takes at most half its length: 18 s, 5 s and the city's 30 s`, async () => {

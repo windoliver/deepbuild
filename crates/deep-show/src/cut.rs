@@ -52,7 +52,8 @@ impl Reads for HostReader {
         let reply = worker
             .as_mut()
             .expect("started above")
-            .ask(&decode_job(&path, &out));
+            .ask(&decode_job(&path, &out))
+            .unwrap_or_else(|e| json!({"error": e}));
         let video = reply["decoded"]["streams"]
             .as_array()
             .is_some_and(|s| s.iter().any(|s| s["type"] == "video"));

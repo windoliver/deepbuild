@@ -1,0 +1,10 @@
+{
+  "id": "extension-host",
+  "command": [
+    "node",
+    "benchmarks/extension-host.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #348 first measurement: the merge base has no extension host. One process opens a record, the asks core, the supervisor and project trust, then times host.load for ten TypeScript packages in the hub and ten in the platform sandbox, and the time the host adds per event per subscribed package (a batch of 2,000 events to four subscribers, minus the same batch to none). The issue's 100 ms load and 0.5 ms per event limits stay in tests/acceptance/348/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

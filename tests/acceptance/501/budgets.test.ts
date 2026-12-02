@@ -17,6 +17,7 @@ import {
   AC, FULL, REPO, TIMEOUT, blocked, fl, inconclusive, int, n, obj, putEvidence, referenceMacProblem, show, tone, useShow, useTemp, watchRun, wav16,
   type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -29,9 +30,9 @@ interface Task { id: string; initialReason?: string; changeReason?: string }
 describe(`${AC[4]} budgets: no underruns over 10 minutes with 32 voices, the media worker under 200 MB`, () => {
   it(`${AC[4]} the perf lane has a task naming #501 valid against the merge base's budgets, and on a reference Mac 32 voices play 600 s with no underrun while the media worker stays under 200 MB`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     expect(current.tasks.some((t) => /#501\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #501').toBe(true);
 
     const bin = shows.bin(FULL);

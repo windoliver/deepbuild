@@ -23,6 +23,7 @@ import {
   AC, FULL, TIMEOUT, attempt, benchmark, catchUpsOf, inconclusive, loadNote, none, play, seatsOf, show, useBuilds, useChildren, useTemp, workOf, type Work,
 } from './helpers.ts';
 import { REPO } from '../549/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const builds = useBuilds({ show: [FULL] });
 useChildren();
@@ -34,10 +35,10 @@ describe(`${AC[4]} budgets: catch-up as a reading, and no new work for seats tha
     const f: string[] = [];
     await attempt(f, 'the budget window\'s task', async () => {
       const { validateBudgets } = await benchmark();
-      const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[] }[] };
+      const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[] }[] };
       if (!current.tasks.some((t) => (t.criteria ?? []).includes(CRITERION))) f.push(`benchmarks/budgets.json has no task naming ${CRITERION}, so no budget window measures catch-up or the unchanged match against the merge base`);
       const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-      validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+      validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     });
     await attempt(f, 'a match whose seats never change', async () => {
       const r = await play(builds.show(), temp(), 'AC4 seats that never change', { piece: arenaPiece(), steps: WORK_STEPS, plays: arenaPlays(PEOPLE, WORK_STEPS), relay: WORK_RELAY });
