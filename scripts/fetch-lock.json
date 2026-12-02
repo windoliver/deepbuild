@@ -328,6 +328,13 @@
       "sha256": "b03df79f9d85d7f0523d611cc53f54d4ddef41d64c8a6c14a827e93a877b7bda",
       "size": 152239537,
       "credit": "GitHub Advisory Database (github.com/github/advisory-database), CC-BY 4.0"
+    },
+    {
+      "path": "godot/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/gdextension/extension_api.json",
+      "url": "https://raw.githubusercontent.com/godotengine/godot-cpp/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/gdextension/extension_api.json",
+      "sha256": "23d807e3f914f7a91b152a8a7b03638d4853f8e642b79f10ce85a43b44340bfd",
+      "size": 6581513,
+      "credit": "Godot Engine contributors (github.com/godotengine/godot-cpp), MIT License"
     }
   ]
 }
