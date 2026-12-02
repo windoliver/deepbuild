@@ -2984,6 +2984,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-effects",
  "deep-canvas-marks",
+ "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-gpu",
  "meshopt",

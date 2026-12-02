@@ -2023,6 +2023,10 @@
         "naga": {
           "spec": "^30",
           "why": "Issue #464: a unit test parses and validates the print pass's WGSL; already in the tree."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #1997: AC4's blind check test seals the core with the motion module beside scene3d, as a scene document is checked; test-only, already a dependency of deep-canvas-scene3d."
         }
       }
     },
