@@ -125,7 +125,7 @@ export type Plant = 'kept-in-service-cgroup' | 'sandbox-left-to-caller' | 'stops
   // #2399's: a filter's refusals never recorded, one kept per operation whatever the target, and a set kept without the run.
   | 'egress-refusals-unrecorded' | 'egress-refusal-once-per-operation' | 'egress-refusals-seen-without-run'
   // #3220's: a scan that keeps a run's first sample as its peak.
-  | 'scan-keeps-first-sample' | 'stops-by-command-line';
+  | 'scan-keeps-first-sample' | 'stops-by-command-line' | 'unread-unheld-at-low-integrity';
 /**
  * What a run used, read only off the supervisor's scan of its tree (#3220): the highest sum of its processes' memory one
  * scan read, in MiB, and the CPU seconds they used. A tree no scan read, as a run in a sandbox of its own, has neither:

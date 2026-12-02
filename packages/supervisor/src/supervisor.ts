@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
 import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, type Proc } from './procs.js';
-import { inJob, jobObject } from './job-object.js';
+import { inJob, jobObjectWith } from './job-object.js';
 import { bubblewrapWith } from './bubblewrap.js';
 import type { Egress } from './egress.js';
 import { markerOf, quote, real, seatbeltWith } from './seatbelt.js';
@@ -196,7 +196,7 @@ class LocalSupervisor implements Supervisor {
     const guarded = [dirname(dirname(HELPER)), ...(options.guarded ?? [])];
     // Each folder above one is kept from moving, or a run could move it aside and put its own in its place.
     const above = (p: string): string[] => (dirname(p) === p ? [] : [...above(dirname(p)), p]);
-    this.sandbox = process.platform === 'win32' ? jobObject : process.platform === 'linux'
+    this.sandbox = process.platform === 'win32' ? jobObjectWith(options.plant === 'unread-unheld-at-low-integrity' ? [] : options.unread ?? []) : process.platform === 'linux'
       ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), {}, options.unread)
       : seatbeltWith('seatbelt', [...guarded.flatMap((g) => [
         typeof g === 'string'
