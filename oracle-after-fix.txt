@@ -1,0 +1,9 @@
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/hidden-cabin/tests/acceptance/3983/oracle
+
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  00:28:39
+   Duration  146.22s (tests 100%)
+

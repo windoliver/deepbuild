@@ -1,0 +1,64 @@
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/hidden-cabin/tests/acceptance/3983/oracle
+
+ ❯ scene-multiplayer.test.ts (4 tests | 2 failed) 11560ms
+   ❯ AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication (4)
+     × AC1 #3983.5636ed03 peer_authentication_failed when a peer is deleted before authentication is completed: a peer leaving at step 60 unauthenticated closes net.auth_failed with no state, no seat and no server state change, where its twin that authenticated first was seated 793ms
+     × AC1 #3983.5636ed03 peer_authentication_failed when authentication times out: two peers connecting at steps 0 and 30 that never authenticate under auth_timeout 1 s both close net.auth_timeout at 1 s, in that order, with no state, while one authenticating at 0.5 s is seated 400ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  scene-multiplayer.test.ts > AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication > AC1 #3983.5636ed03 peer_authentication_failed when a peer is deleted before authentication is completed: a peer leaving at step 60 unauthenticated closes net.auth_failed with no state, no seat and no server state change, where its twin that authenticated first was seated
+AssertionError: a peer that leaves before authenticating fails authentication and gets nothing:
+  Godot leaves before auth: peer 3 closed with null, not net.auth_failed
+  Godot leaves before auth: peer 3 closed at step null, not between steps 0 and 60: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Godot leaves before auth: peer 3 closed with null, not net.auth_failed",
++   "Godot leaves before auth: peer 3 closed at step null, not between steps 0 and 60",
++ ]
+
+ ❯ none ../../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ scene-multiplayer.test.ts:68:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  scene-multiplayer.test.ts > AC1 #3983.5636ed03 Godot SceneMultiplayer: Send Authentication and Complete Authentication > AC1 #3983.5636ed03 peer_authentication_failed when authentication times out: two peers connecting at steps 0 and 30 that never authenticate under auth_timeout 1 s both close net.auth_timeout at 1 s, in that order, with no state, while one authenticating at 0.5 s is seated
+AssertionError: both peers past auth_timeout fail authentication, in order:
+  Godot inside the timeout: peer 5 is seated as player 3, not 5: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Godot inside the timeout: peer 5 is seated as player 3, not 5",
++ ]
+
+ ❯ none ../../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ scene-multiplayer.test.ts:87:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  00:17:30
+   Duration  11.81s (tests 99%, transform 1%, import 1%)
+
