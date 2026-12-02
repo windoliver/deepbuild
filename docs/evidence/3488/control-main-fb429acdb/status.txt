@@ -1,0 +1,18 @@
+m3488-ctl at fb429acdb (8 files; #992 left out: needs target/debug/deep-hook): waiting for admission (touch /var/tmp/prq/m3488/admit) 2026-11-29T01:43:07Z free=137G load=31.94
+admitted; outer build grant requested 2026-11-29T01:43:07Z free=137G load=31.94
+NOTE #992 added by ruling (deep-hook build in the same grant); 9 files 2026-11-29T01:43:49Z
+OUTER-EXIT 143 2026-11-29T05:25:41Z free=164G load=79.68
+TREE removed (with node_modules and its deep-hook target 0) 2026-11-29T05:26:15Z free=170G load=75.34
+DONE 2026-11-29T05:26:15Z free=170G load=75.34
+m3488-ctl at fb429acdb (8 files; #992 left out: needs target/debug/deep-hook): waiting for admission (touch /var/tmp/prq/m3488/admit) 2026-11-29T05:26:23Z free=170G load=73.88
+admitted; outer build grant requested 2026-11-29T05:26:23Z free=170G load=73.88
+NOTE the '8 files; #992 left out' text above is stale; mc-inner.sh runs 9 files, #992 included, with the deep-hook build 2026-11-29T05:26:28Z
+outer build grant held (20G guard armed) 2026-11-29T08:01:21Z free=287G load=181.22
+TS-BUILD-OK; DEEP-HOOK-BUILD (cargo build -p deep-hook -j 1, RUSTC_WRAPPER empty, CARGO_INCREMENTAL=0) 2026-11-29T08:11:06Z free=290G load=160.29
+DEEP-HOOK-OK 2026-11-29T08:14:51Z free=285G load=225.53
+TS-BUILD-OK; TESTS-START (1 h bound, CPUs 16-19) 2026-11-29T08:14:51Z free=285G load=225.53
+VITEST-EXIT 1 2026-11-29T08:15:28Z free=281G load=235.10
+NODE-EXIT 1 2026-11-29T08:15:54Z free=278G load=228.85
+OUTER-EXIT 0 2026-11-29T08:15:54Z free=278G load=228.85
+TREE removed (with node_modules and its deep-hook target 527M) 2026-11-29T08:16:03Z free=280G load=234.47
+DONE 2026-11-29T08:16:03Z free=280G load=234.47

@@ -287,7 +287,12 @@ export class HubControl {
         return lookup(this.options.services.record, params.query);
       case 'guard.add': return this.authority.addGuard(params, context);
       case 'evidence.paste': return this.evidence.paste(params);
-      case 'run.start': return this.options.services.runs.start(params);
+      case 'run.start': {
+        const internal = ['command', 'outside', 'spec', 'stand_ins'].find((field) => field in params);
+        if (internal) throw refuse('denied', `/params/${internal}`, `run.start runs its argv in the sandbox; ${internal} belongs to the gate's runs of a check you approved.`, method);
+        return this.options.services.runs.start(params);
+      }
+      case 'test.run': return this.options.services.runs.start(params);
       case 'run.output': return this.options.services.runs.output(params);
       case 'host.list': return { hosts: this.options.services.hosts.names().map((name) => ({ name })) };
       case 'host.facts': return this.options.services.hosts.facts(params.host, params.refresh === true);

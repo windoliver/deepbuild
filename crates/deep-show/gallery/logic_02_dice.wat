@@ -1,0 +1,18 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 1024))
+  (global $rng (mut i64) (i64.const 0))
+  (func (export "init") (param $seed i64) (global.set $rng (local.get $seed)))
+  (func (export "step") (param $k i64)
+    (local $rolls i32) (local $die i32)
+    (local.set $rolls (i32.load (i32.const 0)))
+    (block $done (loop $each
+      (br_if $done (i32.or (i32.eqz (local.get $rolls)) (i32.load (i32.const 1040))))
+      (global.set $rng (i64.add (i64.mul (global.get $rng) (i64.const 6364136223846793005)) (i64.const 1442695040888963407)))
+      (local.set $die (i32.add (i32.const 1) (i32.wrap_i64 (i64.rem_u (i64.shr_u (global.get $rng) (i64.const 33)) (i64.const 6)))))
+      (i32.store (i32.const 1024) (local.get $die))
+      (i32.store (i32.const 1032) (i32.add (i32.load (i32.const 1032)) (local.get $die)))
+      (local.set $rolls (i32.sub (local.get $rolls) (i32.const 1)))
+      (i32.store (i32.const 1040) (i32.ge_s (i32.load (i32.const 1032)) (i32.const 21)))
+      (br $each)))))
