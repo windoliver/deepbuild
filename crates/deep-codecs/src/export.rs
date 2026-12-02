@@ -748,6 +748,9 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
         }
         held = Some(299);
     }
+    if planted.is("video_writer_drops_frame") && tracks[0].samples.len() > 2 {
+        held = Some(1);
+    }
     let first = &tracks[0];
     let keys: Vec<bool> = tracks
         .iter()
