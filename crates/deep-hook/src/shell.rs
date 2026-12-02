@@ -9,6 +9,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::inline::{holds, interpreter, Program, INTERPRETERS};
+use fed::script_text;
 pub use glob::{glob, one};
 
 /// How deep shells, substitutions and evals nest before the reader reads no further in.
@@ -52,6 +53,7 @@ pub struct Run {
     pub held: Vec<PathBuf>,
     /// What a registry runner (`npx`, `bunx`, `pnpm dlx`, …) fetches to run it, when one runs it (#1509).
     pub fetched: Option<Fetched>,
+    pub stdin: Option<String>,
 }
 
 /// Why the reader couldn't read a run whole.
@@ -964,35 +966,6 @@ enum Feed {
     Files(Vec<PathBuf>),
     /// A pipe or a file whose text the reader can't know, such as what `curl` or `base64 -d` prints.
     Unknown,
-}
-
-impl Stdin {
-    /// The text it carries, its files read from disk; None when the line doesn't say it or the reader can't know it.
-    fn text(&self) -> Option<String> {
-        match &self.feed {
-            Feed::Text(text) => Some(text.clone()),
-            Feed::Files(paths) => {
-                let mut text = String::new();
-                for path in paths {
-                    text.push_str(&script_text(
-                        path,
-                        SCRIPT.saturating_sub(text.len() as u64),
-                    )?);
-                }
-                Some(text)
-            }
-            Feed::Inherited | Feed::Unknown => None,
-        }
-    }
-}
-
-/// The text of the plain file at `path` when it holds at most `most` bytes of text.
-fn script_text(path: &Path, most: u64) -> Option<String> {
-    let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > most {
-        return None;
-    }
-    fs::read_to_string(path).ok()
 }
 
 #[derive(Clone)]
@@ -2135,6 +2108,9 @@ impl Reader {
                     .then_some(Unread::Written)),
             held,
             fetched,
+            stdin: matches!(program.as_str(), "git" | "gh")
+                .then(|| stdin.text())
+                .flatten(),
             program,
             glob,
             args,
@@ -2461,6 +2437,7 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
     text.map_or(Feed::Unknown, Feed::Text)
 }
 
+mod fed;
 mod fetched;
 mod glob;
 pub mod reach;
