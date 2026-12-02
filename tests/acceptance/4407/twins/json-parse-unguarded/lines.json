@@ -1,0 +1,26 @@
+{
+  "packages/hub/src/mcp.ts": [
+    {
+      "find": [
+        "        handled = handled.then(() => handle(lines)).catch(fail);"
+      ],
+      "wrong": [
+        "        handled = handled.then(() => handle(lines));"
+      ]
+    },
+    {
+      "find": [
+        "          if (!text.trim()) continue;",
+        "          let message: Obj;",
+        "          try {",
+        "            message = JSON.parse(text) as Obj;",
+        "          } catch {",
+        "            return fail();",
+        "          }"
+      ],
+      "wrong": [
+        "          const message = JSON.parse(text) as Obj;"
+      ]
+    }
+  ]
+}
