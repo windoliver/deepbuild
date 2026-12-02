@@ -1,0 +1,24 @@
+[package]
+name = "acceptance-1858-probe"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-1858-probe"
+path = "src/main.rs"
+
+[dependencies]
+deep-canvas = { path = "../../../../crates/deep-canvas" }
+deep-canvas-marks = { path = "../../../../crates/deep-canvas-marks" }
+deep-canvas-graph = { path = "../../../../crates/deep-canvas-graph" }
+deep-canvas-motion = { path = "../../../../crates/deep-canvas-motion" }
+deep-canvas-scene3d = { path = "../../../../crates/deep-canvas-scene3d" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[workspace]

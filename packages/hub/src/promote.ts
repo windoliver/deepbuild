@@ -205,7 +205,7 @@ async function restart(root: Root, renew?: () => Promise<unknown>): Promise<stri
  * health check's fixture claim as a good build does (`judge`) and keeps its start ID for STAY_MS.
  */
 async function up(root: Root, ms: number, judge: boolean): Promise<string | undefined> {
-  const failed = startService([installedPrograms(root.dir)!.deep, 'hub', 'run'], root.logs);
+  const failed = startService([...installedPrograms(root.dir)!.deep, 'hub', 'run'], root.logs);
   if (failed) return `the login service didn't start it: ${failed}`;
   let hello: Record<string, unknown> | undefined;
   for (const deadline = Date.now() + ms; !(hello = await helloAt(root.socket)) && Date.now() < deadline;) await sleep(250);

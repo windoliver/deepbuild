@@ -54,6 +54,7 @@ import { docCommand, docSpec } from './doc-checks.js';
 import { checksIn } from './spec-entries.js';
 import { approvedSpec } from './approved-spec.js';
 import { headOf } from './session-facts.js';
+import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
 
 import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused } from "./hub-shared.js";
 
@@ -97,7 +98,7 @@ interface McpOperationsOptions {
     readonly checkouts: Checkouts;
   };
   control: () => Pick<HubControlPort, "attach" | "job">;
-  state: () => Pick<SessionStatePort, "live" | "rows" | "sessions">;
+  state: () => Pick<SessionStatePort, "live" | "rows" | "sessions" | "sessionPeople" | "sessionMachines" | "seenBy">;
   judging: () => Pick<StopJudgingPort, "claimed" | "reachOfSession" | "projectTrusted" | "runApproved">;
   delivery: () => Pick<AnswerDeliveryPort, "askWaits" | "deliver" | "routes" | "settling" | "answers" | "binds">;
   events: Pick<HubEvents, "connection" | "appendReading" | "append">;
@@ -114,6 +115,21 @@ const SETTINGS: Record<string, string> = {
 /** McpOperations: owns its domain state; services are resolved only when used. */
 export class McpOperations {
   constructor(private readonly options: McpOperationsOptions) {}
+
+  answer(method: string, params: Obj, context: CallContext): Promise<unknown> | undefined {
+    return method === 'mcp.call' ? this.mcpCall(params, context) : QUOTE_METHODS.has(method) ? this.quotes.call(method, params, context) : undefined;
+  }
+
+  private checks: QuoteChecks | undefined;
+  get quotes(): QuoteChecks {
+    const o = this.options;
+    this.checks ??= new QuoteChecks({
+      plant: () => o.settings.plant, raw: (sql, params) => o.services.raw(sql, params), now: () => o.services.now(),
+      people: o.state().sessionPeople, machines: o.state().sessionMachines, seenBy: (role) => o.state().seenBy(role),
+      connection: (writer, extra) => o.events.connection(writer, extra), append: (connection, input) => o.events.append(connection, input),
+    });
+    return this.checks;
+  }
 
   /** Unspent PreToolUse stamps: a call that binds to one spends it, and SessionEnd spends its session's. */
   stamps: Stamp[] = [];
@@ -296,6 +312,7 @@ export class McpOperations {
   private bind(tool: string, args: Obj, context: CallContext, required: boolean): string | undefined {
     const live = (id: string) => { const s = this.options.state().sessions.get(id); return s && !s.ended ? s : undefined; };
     if (context.session) {
+      if (context.machine && this.options.state().sessionMachines.get(context.session)?.machine === context.machine) return context.session;
       const own = live(context.session);
       // A session resumed in another process since its deep mcp's hello is that process's now (#1632).
       const elsewhere = own && context.parent && !this.byToken(own.id) && (own.pid !== context.parent.pid || own.start !== context.parent.start);
@@ -692,7 +709,7 @@ export class McpOperations {
     const target = scrubText(String(args.target), { held: this.options.settings.held }).slice(0, 1000);
     const change = scrubText(String(args.change), { held: this.options.settings.held }).slice(0, 4000);
     // A direction you rejected isn't asked about again: the agent hears your decision, and you hear nothing (#111).
-    const cwd = this.options.state().sessions.get(session)!.cwd;
+    const cwd = this.options.state().sessions.get(session)?.cwd ?? this.options.state().sessionMachines.get(session)!.cwd;
     const revived = await revives(this.options.services.raw, change, repoOf(cwd), session);
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}). Take another direction; only they can overrule that decision.`, revived.decision);
     const cited = (args.evidence as { at: string; quote: string }[] | null) ?? [];
@@ -722,13 +739,13 @@ export class McpOperations {
 
   private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
     const question = `Apply this change an agent proposed to ${target}? ${change}`;
-    const pinned = await this.pinOf(cwd, question);
     const options = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
-    const raised = { kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: pinned };
-    const ask = await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', raised);
+    const raised = async () => ({ kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: await this.pinOf(cwd, question) });
     const ts = this.options.services.now();
     const id = ulid(ts);
-    const evidence = [...cited, { at: ask, quote: change }];
+    const staged = await this.quotes.hold(session, id, cited);
+    const ask = this.quotes.appliesLocally(session, cited) ? undefined : await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', await raised());
+    const evidence = [...staged.evidence, ...(ask ? [{ at: ask, quote: change }] : [])];
     try {
       await this.options.events.append(this.agentConnection(session), {
         v: 1, id, kind: 'learn.proposed', ts,
@@ -737,7 +754,8 @@ export class McpOperations {
     } catch (error) {
       throw this.refusedAppend(error, 'deep_propose');
     }
-    return { proposal: `doc:${id}`, ask };
+    await this.quotes.proposed(session, id, target, `+ ${change}`, staged);
+    return { proposal: `doc:${id}`, ...(ask ? { ask } : {}) };
   }
 
   private async claim(session: string, args: Obj): Promise<Obj> {

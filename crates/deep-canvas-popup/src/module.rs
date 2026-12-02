@@ -1,6 +1,5 @@
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::registry::core_lists::RELATION_CYCLE;
-use deep_canvas::registry::fields::{Closure, NOTHING};
 use deep_canvas::registry::{Implementation, Manifest, Module, Raised, Range, Registrar, Semver};
 use serde_json::{json, Value};
 
@@ -214,24 +213,10 @@ fn glued_entry() -> Value {
 }
 
 fn register(r: &mut Registrar) {
-    r.kind(spread(), &[], "");
+    r.kind(spread(), &[], "")
+        .described("two facing pages of a pop-up book, opened to an angle about the spine");
     r.kind(card(), &[], "")
-        .closes(
-            "folds.kind",
-            Closure::closed(
-                "determinism",
-                "never: a fold bends toward the card's front or away from it",
-                NOTHING,
-            ),
-        )
-        .closes(
-            "art.back",
-            Closure::closed(
-                "determinism",
-                "a card's back needs something other than an image or nothing",
-                "an image of one color, by its sha256",
-            ),
-        );
+        .described("a die-cut paper piece of a pop-up: its outline, folds, glue tabs and art");
     r.rule("spread", refusals);
     r.rule("card", refusals);
     r.entry("constraint@1", GLUED, glued_entry(), "R6");

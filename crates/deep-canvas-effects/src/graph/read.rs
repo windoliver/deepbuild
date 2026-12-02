@@ -55,7 +55,11 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     let source = match o.get("source") {
         None => None,
         // A source names an asset; its text is never in the operator.
-        Some(s) => match s.get("wgsl").and_then(Value::as_str) {
+        Some(s) => match s
+            .get("wgsl")
+            .or_else(|| s.get("glsl"))
+            .and_then(Value::as_str)
+        {
             Some(asset) if !asset.contains('\n') && !asset.contains(';') && asset.len() <= 128 => {
                 Some(asset.to_string())
             }

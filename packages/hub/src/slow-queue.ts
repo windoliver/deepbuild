@@ -1,4 +1,4 @@
-export class SlowQueue<T extends { claim: string }> {
+export class SlowQueue<T extends { claim: string; personOpened?: boolean; check?: { on_base?: string } }> {
   private places = new Map<string, T>();
   private readonly seats = new Map<string, number>();
   private readonly kept = new Map<string, string>();
@@ -25,6 +25,10 @@ export class SlowQueue<T extends { claim: string }> {
     if (by !== undefined && by !== place.claim) this.seats.delete(key);
     if (!this.seats.has(key)) this.seats.set(key, ++this.last);
     this.places = new Map([...this.places].sort(([a], [b]) => this.seats.get(a)! - this.seats.get(b)!));
+  }
+  inStartOrder(): [string, T][] {
+    const first = (e: T): number => (e.personOpened ? 0 : 2) + (e.check?.on_base === 'fails' ? 0 : 1);
+    return [...this.places].sort(([, a], [, b]) => first(a) - first(b));
   }
   delete(key: string): void {
     this.places.delete(key);
