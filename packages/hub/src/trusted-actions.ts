@@ -440,6 +440,22 @@ export class TrustedActions {
     return this.options.services.jobKinds.rule(tool, usd);
   }
 
+  async jobMove(method: 'job.export' | 'job.import', params: Obj, context: CallContext): Promise<Obj> {
+    const { folder } = params;
+    if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Refused(refusal('type', '/params/folder', 'Name the folder by its absolute path.', folder));
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Job outputs are exported and imported from your own terminal.', method));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent moves job outputs between machines. Run it from your own terminal.`, method));
+    if (method === 'job.import') {
+      const what = `take the job outputs and qualification runs exported in ${folder}`;
+      const why = await this.options.services.confirmer.you(what, { handle: `job-import:${folder}`, revision: what });
+      if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, method, true));
+    }
+    const jobs = this.options.services.jobKinds;
+    if (!jobs) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', method, true));
+    return method === 'job.export' ? jobs.exportTo(folder) : jobs.importFrom(folder);
+  }
+
   /** `library.on`, `library.off` and `library.rule` (#1731): yours alone, from your own terminal, once the OS confirms you. */
   async library(method: string, params: Obj, context: CallContext): Promise<Obj> {
     const { library, licenses } = params;

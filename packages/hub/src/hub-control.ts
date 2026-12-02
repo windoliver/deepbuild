@@ -185,6 +185,7 @@ export class HubControl {
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
       case 'job.rule': return this.authority.jobRule(params, context);
+      case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
       // An invite spent over the network (#1338): only the server's network hello calls it, with the key the joining machine proved.

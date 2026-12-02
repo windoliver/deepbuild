@@ -14,7 +14,7 @@
   "packages/extension-host/src/host.ts": 508,
   "packages/extension-host/src/index.ts": 3,
   "packages/extension-host/src/job-kinds.ts": 52,
-  "packages/extension-host/src/jobs.ts": 70,
+  "packages/extension-host/src/jobs.ts": 69,
   "packages/extension-host/src/kit.ts": 6,
   "packages/extension-host/src/node-runtime.ts": 2,
   "packages/extension-host/src/plays.ts": 29,
