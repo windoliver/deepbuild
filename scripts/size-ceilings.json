@@ -15,7 +15,7 @@
   "crates/deep-canvas-scene3d/src/spec.rs": 2168,
   "crates/deep-canvas-vector/src/svg.rs": 2275,
   "crates/deep-canvas/src/document/check.rs": 2351,
-  "crates/deep-canvas/src/document/packs.rs": 2838,
+  "crates/deep-canvas/src/document/packs.rs": 2829,
   "crates/deep-canvas/src/expr.rs": 2306,
   "crates/deep-canvas/src/registry/mod.rs": 3493,
   "crates/deep-canvas/src/schedule/mod.rs": 3494,

@@ -1957,8 +1957,6 @@ pub fn driven_counts(
         let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
             continue;
         };
-        // The names each count and each spacing along a curve read, then what the lets they read
-        // read in turn, back to the inputs.
         let mut read: BTreeSet<String> = recipe
             .steps
             .iter()
@@ -2004,61 +2002,6 @@ pub fn driven_counts(
         }
     }
     out
-}
-
-/// The derived items one instance expands to, without writing them: what a break-out copies.
-pub fn derived_of(
-    items: &Map<String, Value>,
-    instance: &str,
-    resolved: &Resolved<'_>,
-) -> Option<Map<String, Value>> {
-    let item = items.get(instance)?;
-    let kind = super::kind_text(item)?;
-    let (pack, recipe) = resolved.recipe(kind)?;
-    // Against a copy of the document's items, which its curves, builders and `ID` inputs name
-    // and its `broken_out` must find.
-    let mut scratch = items.clone();
-    let expansion = expand_counted(
-        &mut scratch,
-        instance,
-        (pack, recipe),
-        resolved,
-        Planted::default(),
-        &mut 0,
-        &mut Spent::default(),
-        &mut Vec::new(),
-    )?;
-    // Only `<instance>.<step>[.<index>]` of its own recipe: a nested recipe's item is its
-    // nested instance's to break out.
-    let mut out: Map<String, Value> = expansion
-        .derived
-        .into_iter()
-        .filter(|(id, _)| own(recipe, instance, id))
-        .collect();
-    // The items it broke out before.
-    for broken in &expansion.broken_out {
-        if let Some(held) = items.get(broken) {
-            out.insert(broken.clone(), held.clone());
-        }
-    }
-    Some(out)
-}
-
-/// True when `id` is exactly `<instance>.<step>[.<index>]` for a step of `recipe`, indexed
-/// exactly when the step repeats: not an item a nested recipe derives under it.
-fn own(recipe: &Recipe, instance: &str, id: &str) -> bool {
-    let Some(rest) = id.strip_prefix(instance).and_then(|r| r.strip_prefix('.')) else {
-        return false;
-    };
-    let (step, repeated) = match rest.split_once('.') {
-        Some((s, i)) if i.parse::<u64>().is_ok() => (s, true),
-        Some(_) => return false,
-        None => (rest, false),
-    };
-    recipe
-        .steps
-        .iter()
-        .any(|s| s.id == step && s.repeat.is_some() == repeated)
 }
 
 /// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
@@ -2112,10 +2055,12 @@ fn truthy(v: &Value) -> bool {
 mod cap;
 mod could_be_expression;
 mod curve;
+mod derived_of;
 mod expand;
 use cap::{expand_counted, Spent};
 use could_be_expression::could_be_expression;
 use curve::{along_at, curve_points, polyline_length};
+pub use derived_of::derived_of;
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")
