@@ -14,6 +14,7 @@ import { compare, fingerprint, judgeInstructions, judgeLimit, judgeTargets, meas
 import { worst, writeRecord } from './lanes.mjs';
 import { readApprovals } from './proof-change.mjs';
 import { holds } from './throttle.mjs';
+import { budgetsTextAt } from '../../../../../../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = 'benchmarks/budgets.json';
@@ -38,7 +39,7 @@ function sides(commit) {
   const [first, second] = git('rev-list', '--parents', '-n', '1', commit).split(' ').slice(1);
   return second ? { change: second, base: git('merge-base', first, second) } : { change: commit, base: first };
 }
-const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ? JSON.parse(git('show', `${commit}:${manifest}`)) : null);
+const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ? JSON.parse(budgetsTextAt(root, commit)) : null);
 
 function treeOf(side, commit) {
   const directory = join(folder, side, 'copy');

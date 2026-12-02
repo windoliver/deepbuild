@@ -9,7 +9,7 @@ import { CORE, heldToKit, message } from './host-shared.js';
 import type { Entry, Ext, RegisteredModel, ServiceAt } from './host-types.js';
 
 export const MODEL = 'model@1';
-export const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
+const MODEL_NAME = /^[a-z][a-z0-9-]*$/;
 const REPLY_BYTES = 1024 * 1024;
 const RESULT_CAP = 8192;
 const NAMES_MS = 5000;

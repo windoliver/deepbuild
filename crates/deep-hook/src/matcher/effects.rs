@@ -1,7 +1,7 @@
 use super::forge::{force_pushes, gh, merges, opens_pr, posts_comment, pushes};
 use super::{
-    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain, starts_service,
-    unknown_reach,
+    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain,
+    starts_service, unknown_reach,
 };
 use crate::shell::Run;
 

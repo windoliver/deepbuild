@@ -303,6 +303,7 @@ export interface CoreOptions {
   host?: string;
   /** The term of every lease the hub grants, from DEEP_HUB_TEST_LEASE_MS; only tests set it. */
   leaseMs?: number;
+  triple?: string;
   /** Where the hub kills itself in a stack process's start, from DEEP_HUB_TEST_CRASH; only tests set it. */
   crash?: 'start-recorded' | 'spawned';
   /** The file that stands for the OS confirming you, from DEEP_HUB_TEST_CONFIRM; only tests set it. */

@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 import { buildDeepHook, environmentProblem, judge, p95 } from '../304/helpers.ts';
 import {
@@ -27,9 +28,9 @@ async function buildNoop(): Promise<string> {
 describe(`${AC10} budgets on the reference Mac in the local preflight, compared with the merge base`, () => {
   it(`${AC10} the perf lane has a task naming #345, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', env: gitEnv() }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', env: gitEnv() })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => /#345\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     must(task !== undefined, `${AC10} benchmarks/budgets.json has a task whose reason names #345, timing the hook path with every entry drafted from your rule files installed`);
     const [cmd, ...args] = task!.command;

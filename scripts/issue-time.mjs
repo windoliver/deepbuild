@@ -18,6 +18,7 @@ import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readKnown } from './known-lists.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
 const CAUSES = ['own', 'job', 'person', 'hook', 'unplaced'];
@@ -204,7 +205,7 @@ function read(since, until) {
     else { issues.push(found.row); hooks.push(...found.hooks); }
   }
   const whole = issues.map((row) => row.minutes).sort((a, b) => a - b);
-  const known = JSON.parse(readFileSync(join(root, 'scripts/known-failures.json'), 'utf8'));
+  const known = readKnown(root);
   const added = Object.values(known.failures ?? {}).map((value) => String(value).match(/added (\d{4}-\d{2}-\d{2})\)\s*$/)?.[1]).filter((day) => day && day >= since && day <= until);
   const byDay = Map.groupBy(hooks, (call) => new Date(call.at).toISOString().slice(0, 10));
   return {

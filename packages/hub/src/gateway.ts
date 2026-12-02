@@ -7,7 +7,7 @@ import { refusal, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 type Code = 'mcp.unauthorized' | 'mcp.scope_denied' | 'mcp.origin_refused' | 'mcp.token_revoked';
-export interface GatewayAudit { token_id: string; scope: GatewayScope; method: string; tool: string | null; outcome: 'accepted' | 'refused'; code: string | null }
+interface GatewayAudit { token_id: string; scope: GatewayScope; method: string; tool: string | null; outcome: 'accepted' | 'refused'; code: string | null }
 interface GatewayOptions {
   dir: string;
   now: () => number;

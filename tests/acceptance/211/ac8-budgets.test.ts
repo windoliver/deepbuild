@@ -20,6 +20,7 @@ import {
   show, useBuilds, type Bake, type JsonObject, type JsonValue,
 } from './helpers.ts';
 import { flood, floodWrites, idle, kWrites } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC(8);
 const FILE = 'tests/acceptance/211/ac8-budgets.test.ts';
@@ -75,7 +76,7 @@ describe(`${ID} world pages within their budgets, and no work for an item withou
     }
 
     // 2. The record compared with the merge base.
-    const budgets = obj(readJson(join(REPO, 'benchmarks', 'budgets.json')), 'benchmarks/budgets.json');
+    const budgets = obj(JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))), 'benchmarks/budgets.json');
     const task = (Array.isArray(budgets['tasks']) ? budgets['tasks'] : []).filter(isObject).find((t) => t['id'] === TASK.id);
     if (!task) gaps.push(`benchmarks/budgets.json has no task ${TASK.id} for the perf lane and the budget window to compare with the merge base`);
     else {

@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const HERE = fileURLToPath(new URL('.', import.meta.url));
 export const CHANGE = resolve(HERE, '../../..');
@@ -69,7 +70,7 @@ export function build(dir, name, archs, out = name) {
 export function taskCommand(checkout, id) {
   const file = join(checkout, 'benchmarks/budgets.json');
   if (!existsSync(file)) return null;
-  return JSON.parse(readFileSync(file, 'utf8')).tasks.find((task) => task.id === id)?.command ?? null;
+  return JSON.parse(budgetsText(file)).tasks.find((task) => task.id === id)?.command ?? null;
 }
 
 /** Why the four tasks can't run in `checkout`, or null. */

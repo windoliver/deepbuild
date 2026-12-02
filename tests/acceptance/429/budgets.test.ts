@@ -20,6 +20,7 @@ import {
   REPO, WRITER, asItem, checkCall, compute, figure, judge, liveCall, liveReply, num, obj, payload, requireGpu, requireReferenceMac, run1,
   sessionRow, shown, str, tint, useBins, useOut, writeJson, type JsonObject,
 } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bins = useBins();
 const out = useOut();
@@ -60,7 +61,7 @@ describe('#429.04be27ea a composed operator\'s budgets', () => {
   }, 1_800_000);
 
   it('#429.04be27ea the perf lane compares this issue\'s operator budgets with the merge base', () => {
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string }[] };
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string }[] };
     expect(budgets.tasks.filter((t) => /#429\b/.test(t.initialReason ?? '')).map((t) => t.id).length, 'benchmarks/budgets.json has a task for #429').toBeGreaterThan(0);
   });
 });

@@ -174,9 +174,9 @@ pub(super) fn layers_report(doc: &Value, hidden: &BTreeSet<String>) -> Value {
         .collect::<Vec<_>>())
 }
 
-/// The modules a view3d document and its packs' recipes may name: the shipped ones and the
-/// building module (#422).
-pub(super) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
+/// The modules a view3d document and its packs' recipes, or frame_budget's packs, may name: the
+/// shipped ones, the building module (#422) and vector (#443).
+pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
     static SEALED: std::sync::OnceLock<Option<deep_canvas::registry::Sealed>> =
         std::sync::OnceLock::new();
     SEALED
