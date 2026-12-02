@@ -526,6 +526,8 @@ pub(crate) fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+mod as_written;
+pub(crate) mod authored;
 mod check_operator;
 pub use check_operator::*;
 
@@ -543,7 +545,34 @@ fn pack_functions(packs: &Value) -> Result<graph::Functions, Value> {
         let manifest: Value = serde_json::from_str(&text)
             .map_err(|e| refused("bad_input", format!("{}: {e}", path.display())))?;
         for (name, f) in manifest["functions"].as_object().into_iter().flatten() {
-            out.insert(name.clone(), f.clone());
+            let Some((_, id)) = deep_canvas_effects::source::asset(f) else {
+                out.insert(name.clone(), f.clone());
+                continue;
+            };
+            let file = manifest["assets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|a| a["sha256"] == id || a["path"] == id)
+                .and_then(|a| a["path"].as_str())
+                .map(|p| PathBuf::from(dir).join(p));
+            let text = file
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .ok_or_else(|| refused("asset_missing", format!("functions/{name}/source")))?;
+            match deep_canvas_effects::source::lower_function(name, f, &text, &Default::default()) {
+                Ok(l) => {
+                    out.insert(name.clone(), l.op);
+                }
+                Err(issues) => {
+                    return Err(
+                        json!({"outcome": "refused", "issues": issues.iter().map(|i| {
+                        let mut j = i.to_json();
+                        j["function"] = json!(name);
+                        j
+                    }).collect::<Vec<_>>(), "reached": {"naga": false, "pipeline": false, "gpu": false}}),
+                    )
+                }
+            }
         }
     }
     Ok(out)
@@ -615,6 +644,10 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             skips_bound: p == Some(Planted::CheckSkipsBound),
             unit_float_textures: false,
             mul_two_corners: false,
+            source: deep_canvas_effects::source::Plants::named(match p {
+                Some(Planted::Named(n)) => Some(n),
+                _ => None,
+            }),
         },
     )
 }

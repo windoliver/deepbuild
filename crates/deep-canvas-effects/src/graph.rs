@@ -1190,6 +1190,78 @@ fn function<'a>(functions: &'a Functions, name: &str) -> Option<&'a Value> {
     functions.get(name).or_else(|| shipped().get(name))
 }
 
+pub fn called_from(op: &Value, step: &str, functions: &Functions) -> Option<(String, String)> {
+    fn find<'a>(steps: &'a Map<String, Value>, id: &str) -> Option<&'a Value> {
+        steps.get(id).or_else(|| {
+            steps
+                .values()
+                .find_map(|s| s["args"]["body"].as_object().and_then(|b| find(b, id)))
+        })
+    }
+    let mut parts = step.split("__");
+    let mut call = find(op["steps"].as_object()?, parts.next()?)?;
+    let mut found = None;
+    for inner in parts {
+        let name = call["args"]["name"].as_str()?;
+        let f = function(functions, name)?;
+        found = Some((name.to_string(), inner.to_string()));
+        match find(f["steps"].as_object()?, inner) {
+            Some(next) if next["op"] == "use@1" => call = next,
+            _ => break,
+        }
+    }
+    found
+}
+
+fn kind_word(kind: u8) -> &'static str {
+    match kind {
+        1 => "material",
+        2 => "pass",
+        _ => "compute",
+    }
+}
+
+fn function_kind_misses(
+    f: &Value,
+    functions: &Functions,
+    kind: u8,
+    depth: usize,
+) -> Option<(String, String)> {
+    fn walk(
+        steps: &Map<String, Value>,
+        functions: &Functions,
+        kind: u8,
+        depth: usize,
+    ) -> Option<(String, String)> {
+        for (id, s) in steps {
+            let op = s["op"].as_str().unwrap_or("");
+            if op == "use@1" {
+                if depth < USE_DEPTH {
+                    let inner = s["args"]["name"]
+                        .as_str()
+                        .and_then(|n| function(functions, n));
+                    if let Some(found) =
+                        inner.and_then(|g| function_kind_misses(g, functions, kind, depth + 1))
+                    {
+                        return Some(found);
+                    }
+                }
+                continue;
+            }
+            if crate::table::def(op).is_some_and(|d| d.kinds & kind == 0) {
+                return Some((id.clone(), op.to_string()));
+            }
+            if let Some(b) = s["args"]["body"].as_object() {
+                if let Some(found) = walk(b, functions, kind, depth) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+    walk(f["steps"].as_object()?, functions, kind, depth)
+}
+
 /// Whether `steps`, or a repeat's body among them, calls a shipped step function.
 fn calls_shipped(steps: &Value) -> bool {
     steps.as_object().into_iter().flatten().any(|(_, s)| {
@@ -1236,15 +1308,24 @@ pub fn inline_functions(
     functions: &Functions,
     rule: bool,
 ) -> Result<Value, Vec<Issue>> {
+    let kind = match op["kind"].as_str() {
+        Some("material") => 1,
+        Some("pass") => 2,
+        Some("compute") => 4,
+        _ => 7,
+    };
+    #[allow(clippy::too_many_arguments)]
     fn expand(
         steps: &mut Map<String, Value>,
         functions: &Functions,
         rule: bool,
         divergent: bool,
-        depth: usize,
+        chain: &[String],
+        kind: u8,
         renames: &mut Vec<(String, String)>,
         issues: &mut Vec<Issue>,
     ) {
+        let depth = chain.len();
         let ids: Vec<String> = steps.keys().cloned().collect();
         for id in ids {
             let step = steps[&id].clone();
@@ -1260,7 +1341,8 @@ pub fn inline_functions(
                             functions,
                             rule,
                             divergent || stop,
-                            depth,
+                            chain,
+                            kind,
                             renames,
                             issues,
                         );
@@ -1271,14 +1353,54 @@ pub fn inline_functions(
                 _ => continue,
             }
             let name = step["args"]["name"].as_str().unwrap_or("");
-            let Some(f) = function(functions, name).filter(|_| depth < USE_DEPTH) else {
+            if let Some(at) = chain.iter().position(|c| c == name) {
+                let mut cycle: Vec<String> = chain[at..].to_vec();
+                cycle.push(name.to_string());
+                issues.push(Issue::at_step(
+                    "operator_cycle",
+                    &id,
+                    format!(
+                        "{} call each other: {}",
+                        chain[at..].join(" and "),
+                        cycle.join(" calls ")
+                    ),
+                ));
+                continue;
+            }
+            let Some(f) = function(functions, name) else {
                 issues.push(Issue::at_step(
                     "operator_unknown_op",
                     &id,
-                    format!("use names {name}, which no installed pack's step function is (or calls past {USE_DEPTH} deep)"),
+                    format!("use names {name}, which no installed pack's step function is"),
                 ));
                 continue;
             };
+            if depth >= USE_DEPTH {
+                issues.push(Issue::at_step(
+                    "operator_limit",
+                    &id,
+                    format!(
+                        "{} nest {} deep, past {USE_DEPTH}",
+                        [chain, &[name.to_string()]].concat().join(" calls "),
+                        depth + 1
+                    ),
+                ));
+                continue;
+            }
+            if let Some((bad, op)) = function_kind_misses(f, functions, kind, 0) {
+                issues.push(Issue {
+                    op: Some(op.clone()),
+                    ..Issue::at_step(
+                        "operator_kind_rule",
+                        &id,
+                        format!(
+                            "{name} runs {op} (step {bad}), which a {} graph can't run",
+                            kind_word(kind)
+                        ),
+                    )
+                });
+                continue;
+            }
             if rule
                 && (divergent || step.get("when").is_some())
                 && holds_derivative(f, functions, 0)
@@ -1323,13 +1445,14 @@ pub fn inline_functions(
             {
                 renames.push((format!("{id}.{port}"), format!("{id}__{port}")));
             }
-            // A function that calls another is expanded in turn, one level deeper.
+            let deeper: Vec<String> = [chain, &[name.to_string()]].concat();
             expand(
                 &mut inlined,
                 functions,
                 rule,
                 divergent,
-                depth + 1,
+                &deeper,
+                kind,
                 renames,
                 issues,
             );
@@ -1352,7 +1475,16 @@ pub fn inline_functions(
     let mut renames = Vec::new();
     let mut issues = Vec::new();
     if let Some(steps) = op.get_mut("steps").and_then(Value::as_object_mut) {
-        expand(steps, functions, rule, false, 0, &mut renames, &mut issues);
+        expand(
+            steps,
+            functions,
+            rule,
+            false,
+            &[],
+            kind,
+            &mut renames,
+            &mut issues,
+        );
     }
     if !issues.is_empty() {
         return Err(issues);

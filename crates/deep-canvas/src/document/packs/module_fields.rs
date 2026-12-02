@@ -20,6 +20,22 @@ impl Registrar {
     }
 }
 
+const OWN_CODES: &[&str] = &[
+    "operator_unknown_op",
+    "operator_type",
+    "operator_cycle",
+    "operator_unbounded",
+    "operator_kind_rule",
+    "not_exact",
+    "operator_limit",
+    "cost_understated",
+    "over_budget",
+    "operator_compile",
+    "operator_source",
+    "live_only_canonical",
+    "operator.value",
+];
+
 /// The issues of a pack's field outside the core's own: its module's refusals, each at
 /// `<field>/<path>`, or `unknown_field` when no canvas module of the build reads the field.
 pub(super) fn check(sealed: &Sealed, manifest: &Value, key: &str) -> Vec<Issue> {
@@ -41,7 +57,12 @@ pub(super) fn check(sealed: &Sealed, manifest: &Value, key: &str) -> Vec<Issue> 
         .into_iter()
         .map(|(path, why)| {
             let actual = value.get(&path).cloned().unwrap_or(Value::Null);
-            Issue::envelope("out_of_range", format!("{key}/{path}"), actual, &why)
+            let code = OWN_CODES
+                .iter()
+                .find(|c| why.starts_with(&format!("{{\"code\":\"{c}\"")))
+                .copied()
+                .unwrap_or("out_of_range");
+            Issue::envelope(code, format!("{key}/{path}"), actual, &why)
         })
         .collect()
 }

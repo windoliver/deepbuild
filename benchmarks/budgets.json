@@ -2801,6 +2801,24 @@
       "criteria": [
         "#164.cd0ad6e1"
       ]
+    },
+    {
+      "id": "operator-subset",
+      "command": [
+        "node",
+        "benchmarks/operator-subset.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "lower_ms": 2,
+        "pack_check_ms": 1000,
+        "gpu_time_ratio": 0.02
+      },
+      "initialReason": "Issue #205 first measurement (#205.addd3dca): the merge base has no WGSL-subset front end, no pack of 50 graphs and 50 step functions and no such task. One deep-gpu process checks a 300-line source and reads the time its parse and lowering took off the UI thread, against 2 ms; one deep-show process installs bulk@1 and reads its pack check's time, against 1 s; two live runs draw a moving 640 x 360 figure through an operator written in the subset and through the hand-written graph of its canonical steps, and the reading is the median pass span's ratio less one, against 0.02, on a reference Mac at rest; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#205.addd3dca"
+      ]
     }
   ]
 }

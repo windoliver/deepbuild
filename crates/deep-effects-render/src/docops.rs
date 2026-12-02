@@ -101,7 +101,11 @@ impl Pool {
         format: wgpu::TextureFormat,
         items: &[String],
     ) -> (u128, Arc<Runner>) {
-        let key = key128(&[compiled.wgsl.as_bytes(), format!("{format:?}").as_bytes()]);
+        let body = compiled
+            .wgsl
+            .split_once('\n')
+            .map_or(compiled.wgsl.as_str(), |(_, b)| b);
+        let key = key128(&[body.as_bytes(), format!("{format:?}").as_bytes()]);
         if let Some(r) = self.runners.get(&key) {
             return (key, r.clone());
         }
