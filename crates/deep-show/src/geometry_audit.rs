@@ -26,6 +26,9 @@ pub enum Planted {
     OverlapsOnly,
     /// #1941's: a floating item's fix deletes it instead of lowering it.
     FloatingFixDeletes,
+    SupportAnyContact,
+    SupportBoundsOverlap,
+    SupportMinusY,
     /// #1700's, in the shape readings (`geometry.shape`).
     Shape(crate::geometry::shape::Planted),
     /// #409's, in the film audit's craft@1 checks.
@@ -39,6 +42,9 @@ pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
         "sweep_audits_samples_only" => Planted::SamplesOnly,
         "audit_checks_overlaps_only" => Planted::OverlapsOnly,
         "floating_fix_deletes_item" => Planted::FloatingFixDeletes,
+        "support_counts_any_contact" => Planted::SupportAnyContact,
+        "support_bounds_overlap_only" => Planted::SupportBoundsOverlap,
+        "support_reads_minus_y" => Planted::SupportMinusY,
         _ => match crate::geometry::shape::planted(name) {
             Some(p) => Planted::Shape(p),
             None => Planted::Craft(crate::film_audit::craft::planted(name)?),
@@ -883,6 +889,7 @@ pub(crate) struct Audit<'a> {
     pub overlaps_only: bool,
     /// #504's planted sweep: the control stepped, every assembly posed at its rest value.
     pub assemblies_at_rest: bool,
+    pub support: Option<Planted>,
 }
 
 impl Audit<'_> {
@@ -921,7 +928,8 @@ impl Audit<'_> {
             return cfg;
         }
         cfg.scene = self.input.get("scope").and_then(Value::as_str) == Some("scene");
-        if let Some(g) = self.input.pointer("/support/gravity").and_then(v3) {
+        let gravity = self.input.pointer("/support/gravity").and_then(v3);
+        if let Some(g) = gravity.filter(|_| self.support != Some(Planted::SupportMinusY)) {
             cfg.gravity = g;
         }
         cfg.rest = self
@@ -951,6 +959,24 @@ impl Audit<'_> {
             }
         }
         cfg
+    }
+
+    fn at_rest(&self, s: &[Solid], cfg: &Config) -> Vec<Fault> {
+        use deep_canvas::geometry_audit::{audit, FLOATING};
+        let faults = audit(s, cfg);
+        if self.support != Some(Planted::SupportAnyContact) {
+            return faults;
+        }
+        let figure = Config {
+            scene: false,
+            ..cfg.clone()
+        };
+        let held_by_any = audit(s, &figure).into_iter().filter(|f| f.code == FLOATING);
+        faults
+            .into_iter()
+            .filter(|f| f.code != FLOATING)
+            .chain(held_by_any)
+            .collect()
     }
 
     /// Runs every state the input names, or every state the document can reach, with the
@@ -1027,6 +1053,11 @@ impl Audit<'_> {
             if self.overlaps_only && f.code != deep_canvas::geometry_audit::OVERLAP {
                 return;
             }
+            if self.support == Some(Planted::SupportBoundsOverlap)
+                && f.code == deep_canvas::geometry_audit::UNBALANCED
+            {
+                return;
+            }
             if seen.insert((f.code.to_string(), f.ids.clone())) {
                 issues.push(issue(f, state, t, sweep, fix_of(f, doc, &moved)));
             }
@@ -1037,7 +1068,7 @@ impl Audit<'_> {
                 "rest" | "apart" | "take_apart" if state == "rest" || !assemblies => {
                     match solids_at(doc, t0, &moved) {
                         Ok(s) => {
-                            for f in deep_canvas::geometry_audit::audit(&s, &cfg) {
+                            for f in self.at_rest(&s, &cfg) {
                                 push(&f, state, t0, None, &mut issues);
                             }
                         }
@@ -1348,6 +1379,13 @@ impl crate::hub::Hub<'_> {
         let samples_only = self.planted(crate::hub::Planted::Audit(Planted::SamplesOnly));
         let overlaps_only = self.planted(crate::hub::Planted::Audit(Planted::OverlapsOnly));
         let deletes = self.planted(crate::hub::Planted::Audit(Planted::FloatingFixDeletes));
+        let support = [
+            Planted::SupportAnyContact,
+            Planted::SupportBoundsOverlap,
+            Planted::SupportMinusY,
+        ]
+        .into_iter()
+        .find(|p| self.planted(crate::hub::Planted::Audit(*p)));
         for r in c
             .requirements
             .iter()
@@ -1390,6 +1428,7 @@ impl crate::hub::Hub<'_> {
                     samples_only,
                     overlaps_only,
                     assemblies_at_rest,
+                    support,
                 });
                 j.ms += run.ms;
                 for mut i in run.issues {
