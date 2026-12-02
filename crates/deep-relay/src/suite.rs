@@ -409,15 +409,23 @@ pub fn run(relay: &str, ca: &[u8]) -> Value {
         .collect(),
         next_match: 0,
     };
-    let played = play(&mut run);
-    if let Err(e) = played {
-        run.fail("joining", e);
-    }
+    // A play that stopped at an error never ran the checks after it: one with no failure then never passed (#2135).
+    let stopped = match play(&mut run) {
+        Ok(()) => false,
+        Err(e) => {
+            run.fail("joining", e);
+            true
+        }
+    };
     let checks: serde_json::Map<String, Value> = run
         .checks
         .iter()
         .map(|(name, failures)| {
-            let status = if failures.is_empty() { "PASS" } else { "FAIL" };
+            let status = match (failures.is_empty(), stopped) {
+                (false, _) => "FAIL",
+                (true, true) => "INCONCLUSIVE",
+                (true, false) => "PASS",
+            };
             (
                 name.to_string(),
                 json!({"status": status, "failures": failures}),

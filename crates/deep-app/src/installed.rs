@@ -134,9 +134,11 @@ pub(crate) fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Where the app keeps its copy of a view's panel.
-fn copy_of(name: &str) -> PathBuf {
-    crate::hub::root().join("app").join("panels").join(name)
+/// Where the app keeps its copy of a view's panel, keyed by its package and its name (#2135): two packages may each
+/// register a view of one name. A package's ID is `<scope>/<name>`, and neither it nor a view's name holds a `+`.
+fn copy_of(extension: &str, name: &str) -> PathBuf {
+    let folder = format!("{}+{name}", extension.replace('/', "+"));
+    crate::hub::root().join("app").join("panels").join(folder)
 }
 
 thread_local! {
@@ -198,7 +200,7 @@ pub fn load(
             );
             continue;
         }
-        let dir = copy_of(name);
+        let dir = copy_of(view["extension"].as_str().unwrap_or_default(), name);
         let area = view["area"].as_str().unwrap_or("tab").to_owned();
         let copied = view["folder"]
             .as_str()
