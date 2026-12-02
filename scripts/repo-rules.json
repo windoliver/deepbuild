@@ -3732,6 +3732,26 @@
         }
       }
     },
+    "tests/acceptance/1997-redraft-ac3-b/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the core's sRGB curve, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the 2D finish's decode and encode, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the quaternion normalize and slerps, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the scene3d normalize, built from each checkout's own copy; test-only, outside the workspace."
+        }
+      }
+    },
     "tests/acceptance/1997/table/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
