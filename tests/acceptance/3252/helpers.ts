@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { packageDigest } from '../../../packages/extension-host/src/index.ts';
 import { control, deep, hookRequest, newSession, nextSeq, own, REPO, run, sendHook, tempDir, ulid, type Line, type Session } from '../16/helpers.ts';
@@ -61,6 +62,33 @@ async function cliCall(w: World, method: string, params: Line): Promise<Line> {
   try { return await conn.call(method, params, 60_000); } finally { conn.close(); }
 }
 
+type Recheck = () => void;
+export async function untilSeen<T>(check: () => Promise<T | undefined> | T | undefined, withinMs: number, changes: (recheck: Recheck) => () => void): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve, reject) => {
+    let done = false, busy = false, again = false;
+    const end = (fn: () => void) => { if (done) return; done = true; clearTimeout(timer); stop(); fn(); };
+    const recheck: Recheck = () => {
+      if (done) return;
+      if (busy) { again = true; return; }
+      busy = true;
+      Promise.resolve(check()).then((found) => {
+        busy = false;
+        if (found !== undefined) end(() => resolve(found));
+        else if (again) { again = false; recheck(); }
+      }, (e: unknown) => end(() => reject(e)));
+    };
+    const timer = setTimeout(() => end(() => resolve(undefined)), withinMs); // deadline: turns a change that never comes into the caller's named failure; each change in the record, settings or provider ends the wait
+    const stop = changes(recheck);
+    recheck();
+  });
+}
+export const onRootFiles = (w: World) => (recheck: Recheck): (() => void) => { const watcher = watch(w.root, recheck); return () => watcher.close(); };
+export const onProviderAnswers = (relay: Provider) => (recheck: Recheck): (() => void) => {
+  const seen = (_req: IncomingMessage, res: ServerResponse) => { res.on('finish', recheck); };
+  relay.server.on('request', seen);
+  return () => { relay.server.off('request', seen); };
+};
+
 const configBytes = (w: World): string => {
   const file = join(w.root, 'config.json');
   return existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -79,12 +107,8 @@ export async function applyDraft(w: World, d: Drafted): Promise<string | undefin
   const before = configBytes(w);
   const answered = await deepAsYou(w, ['inbox', 'answer', d.ask, 'apply']);
   if (answered.code !== 0) return `deep inbox answer ${d.ask} apply exited ${answered.code}: ${answered.text.slice(0, 300)}`;
-  const by = Date.now() + 60 * SECOND;
-  while (configBytes(w) === before) {
-    if (Date.now() > by) return `approving ${d.ask} changed none of your settings in 60 s`;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return undefined;
+  const changed = await untilSeen(() => (configBytes(w) === before ? undefined : true), 60 * SECOND, onRootFiles(w));
+  return changed ? undefined : `approving ${d.ask} changed none of your settings in 60 s`;
 }
 
 export interface SetResult { refused?: string; failure?: string }
@@ -256,14 +280,13 @@ export async function installHoldSetter(w: World): Promise<string> {
 }
 
 export async function askRaisedBy(w: World, since: number, writer: string): Promise<string | undefined> {
-  const by = Date.now() + 120 * SECOND;
-  for (;;) {
+  const seen = await untilSeen(async () => {
     const all = await eventsOf(w);
     const created = all.find((e) => e.kind === 'ask.created' && e.log_pos > since && e.writer.includes(writer));
-    if (created) return `ask:${created.id}`;
-    if (refusalsNaming(all, since, writer).length || Date.now() > by) return undefined;
-    await new Promise((r) => setTimeout(r, SECOND));
-  }
+    if (created) return { ask: `ask:${created.id}` };
+    return refusalsNaming(all, since, writer).length ? { ask: undefined } : undefined;
+  }, 120 * SECOND, onRootFiles(w));
+  return seen?.ask;
 }
 
 export async function answerAsYou(w: World, ask: string, option: string): Promise<string | undefined> {
@@ -280,18 +303,13 @@ export async function withChannel(w: World): Promise<Provider> {
   if (pair.error) blocked(`device.pair of the phone was refused: ${JSON.stringify(pair.error)}`);
   const r = await deepAsYou(w, ['install', join(REPO, 'packages/channels/paseo')]);
   if (r.code !== 0) blocked(`deep install of the paseo channel exited ${r.code}: ${r.text.slice(-1200)}`);
-  const by = Date.now() + 60 * SECOND;
-  while (!relay.calls.length) {
-    if (Date.now() > by) blocked('the paseo channel made no call to its provider within 60 s of its install');
-    await new Promise((res) => setTimeout(res, 250));
-  }
+  if (!await untilSeen(() => (relay.calls.length ? true : undefined), 60 * SECOND, onProviderAnswers(relay))) blocked('the paseo channel made no call to its provider within 60 s of its install');
   return relay;
 }
 
 export async function channelSummaries(relay: Provider, ask: string, waitMs = 30 * SECOND): Promise<string[]> {
-  const by = Date.now() + waitMs;
   const read = () => relay.posts.filter((p) => p.item.thread_key === ask).map((p) => p.item.summary);
-  while (!read().some((s) => startsIn(s) !== undefined) && Date.now() < by) await new Promise((res) => setTimeout(res, 250));
+  await untilSeen(() => (read().some((s) => startsIn(s) !== undefined) ? true : undefined), waitMs, onProviderAnswers(relay));
   return read();
 }
 
