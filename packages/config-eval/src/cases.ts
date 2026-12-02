@@ -173,6 +173,7 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
   const known = new Set(Object.keys(sides.change.tools));
   const cases = new Map<string, ToolCase>();
   for (const [name, text] of sides.change.cases) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) return { outcome: 'refused', reason: `the case ${name} can't run: a case's name is lowercase letters, digits and hyphens` };
     let c: unknown;
     try { c = JSON.parse(text); } catch { c = undefined; }
     const why = invalid(c, known);
@@ -181,18 +182,21 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     if (copy) return { outcome: 'FAIL', reason: `the case ${name} holds a copy of the text it tests ("${copy}"); a case imports its text from its source, so an edit to it can't leave the case behind` };
     cases.set(name, c as ToolCase);
   }
-  // A case the change deletes or rewrites still runs as the merge base has it, a merged bad case as a guard: a change can't
-  // weaken its own check.
+  // A merged case the change deletes or rewrites always runs as the merge base has it, a bad case as a guard, and the run
+  // can't pass: a change can't weaken its own check, and a merged case changes only by a change you approve.
+  const kept = new Set<string>();
+  const rewritten: string[] = [];
   for (const [name, text] of sides.base.cases) {
     if (sides.change.cases.get(name) === text) continue;
+    rewritten.push(name);
     let c: unknown;
     try { c = JSON.parse(text); } catch { continue; }
-    if (!invalid(c, new Set(Object.keys(sides.base.tools)))) cases.set(`${name} (as at the merge base)`, c as ToolCase);
+    if (!invalid(c, new Set(Object.keys(sides.base.tools)))) { cases.set(`${name} (as at the merge base)`, c as ToolCase); kept.add(`${name} (as at the merge base)`); }
   }
   const touched = edited(sides.base, sides.change);
-  const changed = (name: string): boolean => !name.endsWith(' (as at the merge base)') && sides.base.cases.get(name) !== sides.change.cases.get(name);
+  const changed = (name: string): boolean => !kept.has(name) && sides.base.cases.get(name) !== sides.change.cases.get(name);
   const order = { guard: 0, control: 1, bad: 2 };
-  const run = [...cases].filter(([name, c]) => touched.has('*') || c.tools.some((t) => touched.has(t)) || changed(name))
+  const run = [...cases].filter(([name, c]) => kept.has(name) || touched.has('*') || c.tools.some((t) => touched.has(t)) || changed(name))
     .sort(([a, x], [b, y]) => order[x.kind] - order[y.kind] || a.localeCompare(b));
   // An edit to a tool no case names is unchecked, never passed.
   const uncovered = [...touched].filter((t) => t !== '*' && ![...cases.values()].some((c) => c.tools.includes(t)));
@@ -204,7 +208,10 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
   try { agent = options.agent ?? caseAgent(Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined)), deadline); } catch (error) { return { outcome: 'refused', reason: error instanceof Error ? error.message : String(error) }; }
   const worlds = { base: listed(sides.base), change: listed(sides.change) };
   const refused: string[] = [];
-  const unsure: string[] = uncovered.length ? [`no case names ${uncovered.join(', ')}, whose text the change edits`] : [];
+  const unsure: string[] = [
+    ...(uncovered.length ? [`no case names ${uncovered.join(', ')}, whose text the change edits`] : []),
+    ...(rewritten.length ? [`the change deletes or rewrites the merged case${rewritten.length > 1 ? 's' : ''} ${rewritten.join(', ')}, and a merged case changes only by a change you approve`] : []),
+  ];
   for (const [name, c] of run) {
     const plan: ReplayPlan = {
       id: `case-${name}`, cutoff: 0, tasks: Array.from({ length: REPEATS }, (_, i) => `${name}#${i + 1}`), fitted: [],

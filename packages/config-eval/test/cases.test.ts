@@ -87,3 +87,14 @@ it('a skill edit that only drops a repeated line still runs the cases', async ()
   expect(ran.length).toBeGreaterThan(0);
   expect(report.outcome).toBe('PASS');
 });
+
+it('a change that deletes a merged guard and edits no text still runs it, and never passes', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD });
+  const base = r.commit();
+  r.write({ 'packages/hub/evals/claims.json': null });
+  let runs = 0;
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent: { run: async (world, call) => { runs++; return agent.run(world, call); } } });
+  expect(runs).toBeGreaterThan(0);
+  expect(report.outcome).toBe('INCONCLUSIVE');
+  expect(report.reason).toContain('claims');
+});
