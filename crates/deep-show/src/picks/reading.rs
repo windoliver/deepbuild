@@ -157,6 +157,7 @@ impl Hub<'_> {
             writer: Writer::You,
             serial: None,
             player: None,
+            device: None,
         };
         let appended = entry.to_json();
         self.tracks.entry(doc).or_default().append(entry);

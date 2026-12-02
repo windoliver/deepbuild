@@ -42,7 +42,7 @@ pub fn os() -> String {
 
 /// This run's fingerprint: the OS, the GPU, its driver and the wgpu this binary is built with.
 pub(crate) fn fingerprint(app: &App) -> Value {
-    let info = app.worker.call(|state| state.gpu.device().adapter.clone());
+    let info = app.worker.run(|state| state.gpu.device().adapter.clone());
     let (gpu, driver) = match info {
         Some(i) => {
             let d = format!("{} {}", i.driver, i.driver_info).trim().to_string();
