@@ -18,7 +18,7 @@ use crate::operators::classify;
 pub const MAX_PROGRAM: u64 = 4 * 1024 * 1024;
 /// A table's most entries.
 pub const MAX_TABLE: u64 = 65_536;
-pub const MAX_BR_TABLE: u64 = 65_520;
+const MAX_BR_TABLE: u64 = 65_520;
 /// A memory page.
 pub const PAGE: u64 = 65_536;
 /// The export names the rewrite adds; a program may not take one.
@@ -654,7 +654,6 @@ fn code(
             w.out.push(Refusal {
                 instruction: Some(name.clone()),
                 function: Some(function),
-                offset: Some(offset),
                 ..r
             })
         };
@@ -664,7 +663,14 @@ fn code(
                 let what = format!(
                     "{at} has a {name} at offset {offset} with {count} targets, past the subset's {MAX_BR_TABLE}"
                 );
-                named(w, limit("br_table", Some(MAX_BR_TABLE), Some(count), what));
+                let refusal = limit("br_table", Some(MAX_BR_TABLE), Some(count), what);
+                named(
+                    w,
+                    Refusal {
+                        offset: Some(offset),
+                        ..refusal
+                    },
+                );
             }
         }
         if !w.has(feature(p)) {
