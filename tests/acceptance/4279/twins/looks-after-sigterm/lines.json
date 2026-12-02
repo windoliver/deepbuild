@@ -1,0 +1,13 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "          idle.killed = looking(idle, tree, 2).then(() => child.kill('SIGTERM')).then(() => new Promise((killed) => setTimeout(() => {"
+      ],
+      "wrong": [
+        "          child.kill('SIGTERM');",
+        "          idle.killed = looking(idle, tree, 2).then(() => new Promise((killed) => setTimeout(() => {"
+      ]
+    }
+  ]
+}
