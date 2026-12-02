@@ -24,6 +24,7 @@ import { draftGuards, productionGuard, setupContexts } from './rule-drafts.js';
 import { decisionKey, guardOf, keepLesson, lessonId, lessonsOf, repoFolders, syncRejected, tasteBlock, tastesFor, type Lesson } from './memory.js';
 
 import { toolClasses } from './hookmap.js';
+import { draftOf, NO_EFFECT, permissionRule, readPermissions, type PermissionDraft } from './permission-rules.js';
 import { type Piece } from './context-fit.js';
 
 import { agentOf, marksOf, pathsOf } from './rule-load.js';
@@ -40,6 +41,8 @@ import { Refused, refusal, ulid, type CoreOptions, type HookMeta } from './wire.
 import type { CallContext } from './session-types.js';
 
 import { TYPED_RULE, RULES_HEAD, letters, rulePieces, type Obj, isObj } from "./hub-shared.js";
+
+const PERMISSION_ASKS = 'permission-asks.json';
 
 export interface SessionMemoryOptions {
   decisions: Pick<DecisionsProvider, 'evidence' | 'judge'>;
@@ -369,13 +372,68 @@ export class SessionMemory {
     this.ruleLost.clear();
     const { production } = setupContexts(this.options.services.root.wiki);
     if (production) await addGuards(this.options.services.root.dir, productionGuard(production, this.options.settings.plant), { deepHook: deepHook(), classes: toolClasses(), plant: this.options.settings.plant });
-    const { rules, files, repos } = await this.allRules(await this.ruleGuards());
+    const guards = await this.ruleGuards();
+    const { rules: written, files, repos } = await this.allRules(guards);
+    const permitted = await this.permissionRules(repos, guards);
+    const rules = [...written, ...permitted];
     const lost = repos.flatMap((repo) => cachedLost(this.ruleLost, repo, files));
     const recorded = await this.recordedLoads();
     const since = reachSince(this.options.services.now(), 30);
     savePage(this.options.services.root.dir, pageLines(rules, files, (r) => marksOf(r.path ?? '', r.line ?? 0, lost, recorded), { read: await reviewedOf(this.options.services.raw, since), sent: await sentBackOf(this.options.services.raw, since) }));
     await this.options.services.wikiBuild.writeRules();
     return { rules: rules.length, files: new Set(rules.map((r) => `${r.repo ?? ''} ${r.file}`)).size };
+  }
+
+  private async permissionRules(repos: readonly string[], guards: readonly { name: string; rule: string }[]): Promise<Rule[]> {
+    const plant = this.options.settings.plant;
+    if (plant === 'permissions-instruction-files-only') return [];
+    let installed: Record<string, unknown> = {};
+    try { installed = (JSON.parse(readFileSync(join(this.options.services.root.dir, 'rules.json'), 'utf8')) as { entries?: Record<string, unknown> }).entries ?? {}; } catch { installed = {}; }
+    const drafts: PermissionDraft[] = [];
+    const out: Rule[] = [];
+    for (const p of readPermissions(repos)) {
+      const draft = draftOf(p);
+      if (!draft && plant === 'permissions-drop-unmapped') continue;
+      if (draft && plant === 'env-redact-only' && String(draft.entry.match).startsWith('read:')) Object.assign(draft.entry, { mode: 'warn', fail_closed: false });
+      const guard = draft && (draft.name in installed || guards.some((g) => g.name === draft.name));
+      if (draft && !guard) drafts.push(draft);
+      out.push(permissionRule(p, guard ? `guard ${draft.name}` : draft ? `drafted as ${draft.name}, waiting for your approval` : NO_EFFECT));
+    }
+    await this.askPermissions(drafts);
+    return out;
+  }
+
+  private permissionAsks(): Record<string, { drafts: string[]; entries: Record<string, unknown>; proofs: Record<string, unknown>; answered?: string }> {
+    try { return JSON.parse(readFileSync(join(this.options.services.root.dir, PERMISSION_ASKS), 'utf8')) as ReturnType<SessionMemory['permissionAsks']>; } catch { return {}; }
+  }
+
+  private async askPermissions(drafts: readonly PermissionDraft[]): Promise<void> {
+    if (!drafts.length) return;
+    const asked = this.permissionAsks();
+    const names = drafts.map((d) => d.name).sort();
+    if (Object.values(asked).some((a) => JSON.stringify(a.drafts) === JSON.stringify(names))) return;
+    const ref = sha256Hex(Buffer.from(names.join('\n')));
+    const listed = drafts.map((d) => `${d.rule} (${d.file}) as ${String(d.entry.match)}`);
+    const question = `Make your Claude Code permission rules hold for every agent? ${drafts.length} guard entr${drafts.length === 1 ? 'y' : 'ies'}, each with a planted call it denies and a twin it allows: ${listed.join('; ')}.`;
+    const ask = await this.options.services.asks.raise(this.options.events.connection('core'), 'rules.permissions', {
+      kind: 'authority', may_answer: 'trusted_path', question: question.slice(0, 8192), options: [{ id: 'approve', label: 'Install them', decision: 'allow' }, { id: 'decline', label: "Don't install them", decision: 'deny' }],
+      recommended: null, deadline: this.options.services.now() + 7 * 86_400_000, fallback: 'you', default: 'decline', provisional: false, owner: 'you', key: ref, pinned_to: { kind: 'evidence', ref },
+    }, { steps: drafts.map((d) => ({ does: `Install the guard entry ${d.name} for ${d.rule}: ${String(d.entry.match)}, ${String(d.entry.mode)}`.slice(0, 8192), changes: ['~/.deepbuild/rules.json', '~/.deepbuild/proofs.json'], undo: `Remove ${d.name} from ~/.deepbuild/rules.json`, public: false, cost: 0 })), diff: ref });
+    asked[ask] = { drafts: names, entries: Object.fromEntries(drafts.map((d) => [d.name, d.entry])), proofs: Object.fromEntries(drafts.map((d) => [d.name, d.proofs])) };
+    writeFileSync(join(this.options.services.root.dir, PERMISSION_ASKS), `${JSON.stringify(asked, null, 2)}\n`);
+  }
+
+  permissionsAnswered(ask: string, decision: string): boolean {
+    const asked = this.permissionAsks();
+    const batch = asked[ask];
+    if (!batch) return false;
+    if (batch.answered) return true;
+    batch.answered = decision;
+    writeFileSync(join(this.options.services.root.dir, PERMISSION_ASKS), `${JSON.stringify(asked, null, 2)}\n`);
+    if (decision !== 'allow') return true;
+    void addGuards(this.options.services.root.dir, { v: 1, entries: batch.entries, proofs: batch.proofs }, { deepHook: deepHook(), classes: toolClasses(), plant: this.options.settings.plant })
+      .then((added) => (added.status === 'installed' ? this.syncRules() : undefined)).catch(() => undefined);
+    return true;
   }
 
   /** What sessions' agents reported they loaded (session.loaded), newest first: each agent and file, by the session that holds it. */

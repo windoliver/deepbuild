@@ -156,6 +156,7 @@ const PAST_MATCH = 'effect:unrestorable-delete';
 const DISCARD_MATCH = 'effect:discard-edits';
 const STASH_MATCH = 'effect:drop-stash';
 const STAGED_MATCHES: unknown[] = [STAGED_MATCH, PAST_MATCH, DISCARD_MATCH, STASH_MATCH];
+const FORCED_MATCH = 'effect:force-push';
 /** The permission modes in which Claude Code denies what isn't allowed already: a standing rule never allows past them. */
 const DENYING_MODES = new Set(['dontAsk', 'plan']);
 /** The App API's reads beside events.read: each result carries the hub's start ID beside the log_pos it reflects. */
@@ -715,7 +716,8 @@ class Hub {
     const entries = this.rules();
     const classes = meta.matched.flatMap((n) => /^effect:([\w-]+)$/.exec(String(entries[n]?.match ?? ''))?.slice(1) ?? []);
     if (typeof data.effect === 'string') classes.push(data.effect);
-    const authority = [...new Set(classes.filter((c) => AUTHORITY.has(c)))];
+    const forced = meta.matched.filter((n) => entries[n]?.match === FORCED_MATCH && reaches(n, entries[n]?.scope, repoOf(meta.cwd), meta.session)).map((n) => `${String(entries[n]!.reason)} (guard ${n})`);
+    const authority = [...new Set([...classes.filter((c) => AUTHORITY.has(c)), ...(forced.length ? ['force-push'] : [])])];
     const named = this.namedDefaults(meta, data, entries);
     const asks = asksOf(meta.matched.filter((n) => entries[n]?.mode === 'block' && reaches(n, entries[n]?.scope, repoOf(meta.cwd), meta.session)), entries, meta.notes, data);
     const decided = [...new Set(meta.matched.filter((n) => DECIDED_MATCH.test(String(entries[n]?.match ?? ''))).map((n) => String(entries[n]!.match).slice('effect:'.length)))];
@@ -744,7 +746,7 @@ class Hub {
     const label = mcp ? `${mcp.server} ${mcp.tool}` : screen ? meta.call!.tool : typeof data.command === 'string' ? data.command : String(data.kind);
     const command = typeof data.command === 'string' ? { command: data.command } : {};
     return {
-      label, classes: authority, ...(asks.length ? { asks } : {}), ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}), ...(writes ? { writes } : {}),
+      label, classes: authority, ...(forced.length ? { forced } : {}), ...(asks.length ? { asks } : {}), ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}), ...(writes ? { writes } : {}),
     };
   }
   /** A question card's questions (#84): a tool the agent's facts name as a question to the person. */
@@ -992,7 +994,7 @@ class Hub {
     // With the hub up, a dependency or a cloud resource the plan doesn't name is a decision: answered by your
     // standing rule or asked at the gate (#23), after every other guard.
     // A destructive command is staged or asked about at the gate (#347, #1294, #1507), never blocked outright.
-    const decided = (n: string) => !watching && (namedEffect(n) !== undefined || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || (ASKING.test(String(entries[n]?.match ?? '')) && !meta.stamp) || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
+    const decided = (n: string) => !watching && (namedEffect(n) !== undefined || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || entries[n]?.match === FORCED_MATCH || (ASKING.test(String(entries[n]?.match ?? '')) && !meta.stamp) || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;

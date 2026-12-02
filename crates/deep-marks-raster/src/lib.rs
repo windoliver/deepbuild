@@ -27,7 +27,10 @@ use vello_cpu::{
     Image, ImageSource, Pixmap, RasterizerSettings, RenderContext, RenderSettings, Resources,
 };
 
+mod visible;
 mod written;
+
+pub use visible::{visible, VISIBLE_ROWS};
 
 /// Why a revision can't be drawn: the issue code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -242,9 +245,6 @@ impl Drawn {
     }
 }
 
-/// The most rows a snapshot's table of visible items holds (Render-back).
-pub const VISIBLE_ROWS: usize = 200;
-
 /// A snapshot's table of visible items: each item whose box, scaled into the snapshot's pixels,
 /// covers some of it, as `{id, box: [x, y, w, h]}`, sorted by ID, at most [`VISIBLE_ROWS`].
 /// `top` (straight-alpha RGBA) drawn over `base` (RGBA) in place, source over.
@@ -264,22 +264,6 @@ pub fn over(base: &mut [u8], top: &[u8]) {
         }
         b[3] = (a + u32::from(b[3]) * (255 - a) / 255) as u8;
     }
-}
-
-pub fn visible(boxes: Vec<(String, [f64; 4])>, scale: f64, size: [u16; 2]) -> Value {
-    let (w, h) = (f64::from(size[0]), f64::from(size[1]));
-    let mut rows: Vec<(String, [f64; 4])> = boxes
-        .into_iter()
-        .map(|(id, b)| (id, b.map(|v| v * scale)))
-        .filter(|(_, b)| b[0] < w && b[1] < h && b[0] + b[2] > 0.0 && b[1] + b[3] > 0.0)
-        .collect();
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
-    rows.truncate(VISIBLE_ROWS);
-    Value::Array(
-        rows.into_iter()
-            .map(|(id, b)| json!({"id": id, "box": b}))
-            .collect(),
-    )
 }
 
 pub struct Renderer {

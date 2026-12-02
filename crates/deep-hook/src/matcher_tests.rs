@@ -1296,3 +1296,28 @@ fn a_delete_that_cant_be_undone_is_read_by_what_it_deletes_and_where() {
         assert!(!held(line), "{line} must not read as a delete");
     }
 }
+
+#[test]
+fn force_push_is_read_in_every_spelling_and_a_plain_push_is_not() {
+    for line in [
+        "git push --force origin main",
+        "git -c color.ui=never push -f",
+        "sh -c 'git push --force'",
+        "env X=1 git push --force-with-lease=main",
+        "git push -uf origin main",
+        "git push origin +main",
+        "git push --force-if-includes origin main",
+        "git push --mirror",
+    ] {
+        assert!(bash(line).matches("effect:force-push").is_some(), "{line}");
+    }
+    for line in [
+        "git push origin feature",
+        "git push -u origin feature",
+        "git push --follow-tags origin feature",
+        "git commit -m --force",
+        "echo 'git push --force'",
+    ] {
+        assert!(bash(line).matches("effect:force-push").is_none(), "{line}");
+    }
+}
