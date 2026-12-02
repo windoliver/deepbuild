@@ -29,6 +29,7 @@ const BUILDS = [
   ['13-a9f7667a9', 'a9f7667a9'],
   ['14-d3f53f4fa', 'd3f53f4fa'],
   ['15-e6d581869', 'e6d581869'],
+  ['16-93ca52eda', '93ca52eda'],
 ];
 const FOLD_BUILD = '0899f101d';
 const FOLD_PLANT = {
@@ -124,6 +125,9 @@ function eventKinds(dir) {
   return kinds;
 }
 
+const PLACEHOLDER_HOMES = [[/(?<![\w.-])\/Users\/you\//g, '/System/Volumes/Data/Users/you/'], [/(?<![\w.-])\/home\/you\//g, '/var/home/you/']];
+const placeholderHomes = (text) => PLACEHOLDER_HOMES.reduce((t, [from, to]) => t.replace(from, to), text);
+
 function examples(dir, kinds) {
   const folder = join(dir, 'packages', 'contracts', 'fixtures');
   const out = [];
@@ -132,7 +136,7 @@ function examples(dir, kinds) {
       const at = join(folder, `${kind}@${v}`);
       if (!existsSync(at)) continue;
       const first = readdirSync(at).filter((f) => f.endsWith('.json')).sort()[0];
-      if (first) out.push(JSON.parse(readFileSync(join(at, first), 'utf8')));
+      if (first) out.push(JSON.parse(placeholderHomes(readFileSync(join(at, first), 'utf8'))));
     }
   }
   const starts = out.filter((e) => e.kind === 'session.start');
