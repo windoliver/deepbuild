@@ -5,7 +5,7 @@
 
 use std::{
     cell::Cell,
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     hash::{DefaultHasher, Hash as _, Hasher as _},
     io::{BufRead as _, Write as _},
     path::Path,
@@ -14,6 +14,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use deep_app::panel_tree::{label, relabel, unmark, Lines, Mark};
+use deep_app::signals;
 use gpui_kit::{test::TestWindowExt as _, *};
 use gpui_shell::ScriptView;
 use serde_json::{json, Value};
@@ -62,6 +64,19 @@ struct Panel {
     frames_since_invalidate: u64,
     /// The wrong program: a frame request after every render, changed or not.
     redraw_every_render: bool,
+    last: Lines,
+    hash_stale: bool,
+    told: BTreeSet<usize>,
+    unbound: Vec<Value>,
+    planted: Option<Planted>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Planted {
+    RendersOnWrite,
+    SendsWholeTree,
+    SendsEveryWrite,
+    UnboundReadSilent,
 }
 
 /// A tree's hash as hex: the same tree, the same text.
@@ -76,6 +91,7 @@ impl Panel {
         dir: &Path,
         draw: bool,
         redraw_every_render: bool,
+        planted: Option<Planted>,
         page: Option<&Value>,
     ) -> Result<Self, String> {
         let id = std::fs::read_to_string(dir.join("gpui-shell.json"))
@@ -94,6 +110,7 @@ impl Panel {
             gpui_kit::init(cx);
             deep_app::init(cx);
         });
+        signals::mark_texts();
         let runtime = deep_app::new_runtime().map_err(|error| error.to_string())?;
         let mut mounted = Err("the window never opened".to_owned());
         let options = WindowOptions {
@@ -134,19 +151,122 @@ impl Panel {
             frames: 0,
             frames_since_invalidate: 0,
             redraw_every_render,
+            last: unmark(""),
+            hash_stale: false,
+            told: BTreeSet::new(),
+            unbound: Vec::new(),
+            planted,
         })
     }
 
     /// The tree the script last built.
     fn tree(&mut self) -> Result<String, String> {
         let view = self.view.clone();
-        self.cx.update(|cx| {
-            let view = view.read(cx);
-            match (view.build_error(), view.snapshot()) {
-                (None, Some(snapshot)) => Ok(snapshot.debug_tree()),
-                (error, _) => Err(error.unwrap_or("the script built nothing").to_owned()),
+        self.cx
+            .update(|cx| {
+                let view = view.read(cx);
+                match (view.build_error(), view.snapshot()) {
+                    (None, Some(snapshot)) => Ok(snapshot.debug_tree()),
+                    (error, _) => Err(error.unwrap_or("the script built nothing").to_owned()),
+                }
+            })
+            .map(|marked| {
+                self.last = unmark(&marked);
+                self.hash_stale = false;
+                self.note_reads();
+                self.last.text()
+            })
+    }
+
+    fn note_reads(&mut self) {
+        if self.planted == Some(Planted::UnboundReadSilent) {
+            return;
+        }
+        for (line, mark) in &self.last.marked {
+            if let Mark::Read(signal) = mark {
+                if self.told.insert(*signal) {
+                    self.unbound.push(json!({
+                        "node": self.last.keys[*line],
+                        "error": format!(
+                            "signal {signal} is read by .value inside render, so node {} isn't bound to it and each write \
+                             renders the panel again: pass the signal itself, .child(signal)",
+                            self.last.keys[*line]
+                        ),
+                    }));
+                }
             }
-        })
+        }
+    }
+
+    fn hash(&mut self) -> Option<String> {
+        if self.hash_stale {
+            self.hash = Some(hash_of(&self.last.text()));
+            self.hash_stale = false;
+        }
+        self.hash.clone()
+    }
+
+    fn told(&mut self, mut reply: Value) -> Value {
+        if !self.unbound.is_empty() {
+            reply["unbound"] = Value::Array(std::mem::take(&mut self.unbound));
+        }
+        reply
+    }
+
+    fn write(&mut self, signal: usize, value: Value) -> Result<(Vec<Value>, Value), String> {
+        let changed = signals::write(signal, value)?;
+        self.sent(signal, changed)
+    }
+
+    fn sent(&mut self, signal: usize, changed: bool) -> Result<(Vec<Value>, Value), String> {
+        let read = signals::read_in_render(signal)
+            || self
+                .last
+                .marked
+                .iter()
+                .any(|(_, mark)| *mark == Mark::Read(signal));
+        if read {
+            if !changed || self.planted == Some(Planted::UnboundReadSilent) {
+                return Ok((Vec::new(), json!({ "written": true })));
+            }
+            let (tree, _) = self.update()?;
+            let hash = hash_of(&tree);
+            self.hash = Some(hash.clone());
+            self.seen = self.renders.get();
+            let reply = json!({ "written": true, "tree": tree, "hash": hash });
+            return Ok((Vec::new(), self.told(reply)));
+        }
+        let text = signals::text(signal).ok_or_else(|| format!("no signal {signal}"))?;
+        let every = self.planted == Some(Planted::SendsEveryWrite);
+        let mut ops = Vec::new();
+        for (line, mark) in &self.last.marked {
+            if *mark != Mark::Bound(signal) {
+                continue;
+            }
+            let shown = &mut self.last.lines[*line];
+            if !every && label(shown).as_deref() == Some(text.as_str()) {
+                continue;
+            }
+            *shown = relabel(shown, &text)
+                .ok_or_else(|| format!("node {} isn't a text", self.last.keys[*line]))?;
+            ops.push(
+                json!({ "op": { "key": self.last.keys[*line], "prop": "text", "value": text } }),
+            );
+        }
+        if !ops.is_empty() {
+            self.hash_stale = true;
+        }
+        if self.planted == Some(Planted::SendsWholeTree) {
+            let tree = self.last.text();
+            for op in &mut ops {
+                op["tree"] = json!(tree);
+            }
+        }
+        if self.planted == Some(Planted::RendersOnWrite) {
+            self.update()?;
+            self.seen = self.renders.get();
+        }
+        Ok((ops, json!({ "written": true })))
     }
 
     /// Renders the panel's own timer made since the last look: hashes the tree and asks for a frame only if it
@@ -157,6 +277,7 @@ impl Panel {
             return Ok(None);
         }
         self.seen = now;
+        self.hash();
         let tree = self.tree()?;
         let hash = hash_of(&tree);
         let changed = self.hash.as_ref() != Some(&hash);
@@ -272,7 +393,7 @@ fn jit() -> Value {
 
 /// `run --panel DIR --renders N --out FILE`: the host alone, for the JIT's proof.
 pub fn run(dir: &Path, renders: usize, out: &Path) -> Result<(), String> {
-    let mut panel = Panel::open(dir, false, false, None)?;
+    let mut panel = Panel::open(dir, false, false, None, None)?;
     let mut times = Vec::with_capacity(renders);
     let mut tree = String::new();
     for _ in 0..renders {
@@ -305,12 +426,16 @@ pub fn serve(
     planted: Option<&str>,
     page: Option<&Value>,
 ) -> Result<(), String> {
-    let redraw = match planted {
-        None => false,
-        Some("redraw_every_render") => true,
+    let (redraw, planted) = match planted {
+        None => (false, None),
+        Some("redraw_every_render") => (true, None),
+        Some("renders_on_write") => (false, Some(Planted::RendersOnWrite)),
+        Some("sends_whole_tree") => (false, Some(Planted::SendsWholeTree)),
+        Some("sends_every_write") => (false, Some(Planted::SendsEveryWrite)),
+        Some("unbound_read_silent") => (false, Some(Planted::UnboundReadSilent)),
         Some(other) => return Err(format!("no planted host {other}")),
     };
-    let mut panel = Panel::open(dir, draw, redraw, page)?;
+    let mut panel = Panel::open(dir, draw, redraw, planted, page)?;
     let (commands, inbox) = mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -344,7 +469,8 @@ pub fn serve(
                             panel.hash = Some(hash.clone());
                             panel.seen = panel.renders.get();
                             panel.frames_since_invalidate = 0;
-                            say(&json!({ "tree": tree, "scriptNs": nanos, "hash": hash }));
+                            let reply = json!({ "tree": tree, "scriptNs": nanos, "hash": hash });
+                            say(&panel.told(reply));
                         }
                         Err(error) => say(&json!({ "error": error })),
                     },
@@ -352,8 +478,25 @@ pub fn serve(
                         "panel": panel.id,
                         "renders": panel.renders.get(),
                         "frames": panel.frames,
-                        "hash": panel.hash,
+                        "hash": panel.hash(),
                     })),
+                    "write" => {
+                        let signal = command["signal"]
+                            .as_u64()
+                            .and_then(|signal| usize::try_from(signal).ok());
+                        let written = signal
+                            .ok_or_else(|| "a write names its signal by number".to_owned())
+                            .and_then(|signal| panel.write(signal, command["value"].clone()));
+                        match written {
+                            Ok((ops, reply)) => {
+                                for op in &ops {
+                                    say(op);
+                                }
+                                say(&reply);
+                            }
+                            Err(error) => say(&json!({ "written": false, "error": error })),
+                        }
+                    }
                     "verdict" => {
                         let max = command["max_frames"].as_u64().unwrap_or(0);
                         let frames = panel.frames_since_invalidate;
@@ -421,6 +564,24 @@ pub fn serve(
                 let now = Instant::now();
                 panel.pump(now - last);
                 last = now;
+                for signal in signals::take_written() {
+                    match panel.sent(signal, true) {
+                        Ok((ops, reply)) => {
+                            for op in &ops {
+                                say(op);
+                            }
+                            if let Some(tree) = reply.get("tree") {
+                                panel.frames += 1;
+                                panel.frames_since_invalidate += 1;
+                                let frame = json!({ "panel": panel.id, "hash": reply["hash"], "tree": tree });
+                                say(&json!({ "frame": frame }));
+                            }
+                        }
+                        Err(error) => {
+                            say(&json!({ "frame": { "panel": panel.id, "error": error } }))
+                        }
+                    }
+                }
                 // A render the panel's own timer made: a frame only if the tree changed, or the error it ended in.
                 match panel.look() {
                     Ok(Some(frame)) => say(&frame),

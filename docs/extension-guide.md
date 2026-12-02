@@ -39,6 +39,7 @@ A panel imports only `@deepbuild/panel`, DeepBuild's own module, by name: `impor
 - `DockArea`: The app's dock: DockArea.register_panel(slot, View) puts a view in a slot.
 - `Canvas`: DeepBuild's canvas: new Canvas(scene, color?) draws a CanvasScene's items.
 - `CanvasScene`: The items a Canvas draws, by ID, kept across renders: scene.set(id, values).
+- `signal`: A value bound to the text it is shown as (#1491): signal(initial) returns an object whose .value reads and writes it. Passed as a text, .child(count), a write updates that one text without entering render. Read by .value inside render, the text it builds isn't bound: a write renders the panel again, and the author is told once.
 - `Menu`: DeepBuild's menu, drawn inside the panel: new Menu(id, { label, rows: [{ id, label, disabled?, on_pick: (cx) => ... }] }). Press the trigger, slide to a row and let go, or click a row.
 - `Button`: A button: Button.new(id) with its label as a child and .on_click(handler), styled like a div.
 - `Input`: A text field: Input.new(state) over an InputState.
