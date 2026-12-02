@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds and runs deep-logic from this checkout's target/ when no DEEP_BIN_DIR is given, bakes eight programs in both forms and starts headless Chrome" }

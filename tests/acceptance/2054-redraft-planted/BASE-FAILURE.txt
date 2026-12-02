@@ -1,0 +1,117 @@
+The redraft's three tests, run at the base (5f5791e2d) on a reference Mac (Mac17,10; load about 37), deep-show (full)
+and deep-gpu built in debug:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/2054-redraft-planted --no-file-parallelism --testTimeout=600000
+
+3 tests, 3 failed, none INCONCLUSIVE (this Mac is a reference Mac, so the AC2 test got past its machine check). Each
+fails at the same assertion: the base has no packs/godot-1.1.0, so the copy without a census can't be made, and no
+twin can be installed or judged. Nothing fails for another reason.
+
+Two probes at the base, not committed, checked that the judges hold on both kinds of pack. Each used a hand-made
+godot 1.1.0 (1.0.0's recipes plus omni_range and spot_range as number inputs, default 5, min 0.001, that no step
+reads), the shape the range_word_dropped twin has:
+
+- With a census mapping OmniLight3D/omni_range and SpotLight3D/spot_range, the packs reply's row for
+  deepbuild/godot@1.1.0 reads "refused", with two error issues, code out_of_range, at kinds/godot.omni_light_3d@1 and
+  kinds/godot.spot_light_3d@1, actual {"field":"omni_range" / "spot_range","part":"field.effect","tried":[0.001,6]}.
+  installedOrRefusedNaming accepts that refusal on the pack as shipped, since it names each word.
+- With the census taken out of pack.json, the row reads "installed" with no issues, and the lights' revision is
+  presented. Every AC1 case then fails, naming its word: "point_r8: omni_range written as 8: its light.point@1 names
+  no range, so it takes our automatic range (35.68 m at 800 lm), not 8 m", and likewise for point_r5, spot_r8 and
+  spot_r5. These are the failures failsNaming reads.
+
+The run's output (home folder written as ~, the temporary folder as <tmp>):
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/2054-redraft-planted --no-file-parallelism --testTimeout=600000` runs unleased
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-2054-redraft-a/tests/acceptance/2054-redraft-planted
+
+ ❯ squares.test.ts (1 test | 1 failed) 3989ms
+   ❯ AC2 #2054.e44715ba a planted recipe that drops the range, under three squares (1)
+     × AC2 #2054.e44715ba the planted range_word_dropped, drawn from the pack without its census, reads 25.0% and a lit third square, and fails, naming the squares 282ms
+ ❯ falloff.test.ts (1 test | 1 failed) 1482ms
+   ❯ AC3 #2054.b0129c45 a planted recipe that draws a falloff exponent of 1 as the inverse square (1)
+     × AC3 #2054.b0129c45 the planted falloff_one_drawn accepts 1, draws the inverse square, presents a light and fails, naming the word, on the pack with and without its census 7ms
+ ❯ range.test.ts (1 test | 1 failed) 1974ms
+   ❯ AC1 #2054.46de3b6b a planted recipe that drops the range word (1)
+     × AC1 #2054.46de3b6b the planted range_word_dropped accepts the range word, doesn't pass it on, leaves our automatic range (35.68 m at 800 lm) and fails, naming the word, on the pack with and without its census 86ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  falloff.test.ts > AC3 #2054.b0129c45 a planted recipe that draws a falloff exponent of 1 as the inverse square > AC3 #2054.b0129c45 the planted falloff_one_drawn accepts 1, draws the inverse square, presents a light and fails, naming the word, on the pack with and without its census
+AssertionError: the pack's next minor is on disk to copy: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the pack's next minor, deepbuild/godot@1.1.0, has no packs/godot-1.1.0/pack.json",
++ ]
+
+ ❯ copyWithoutCensus helpers.ts:52:71
+     50|
+     51| export function copyWithoutCensus(dest: string): string {
+     52|   expect(packProblems(), 'the pack\'s next minor is on disk to copy').…
+       |                                                                       ^
+     53|   cpSync(PACK_NEXT.dir, dest, { recursive: true });
+     54|   const manifest = obj(JSON.parse(readFileSync(join(dest, 'pack.json')…
+ ❯ withoutCensus helpers.ts:63:50
+ ❯ packSources helpers.ts:66:76
+ ❯ falloff.test.ts:31:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  range.test.ts > AC1 #2054.46de3b6b a planted recipe that drops the range word > AC1 #2054.46de3b6b the planted range_word_dropped accepts the range word, doesn't pass it on, leaves our automatic range (35.68 m at 800 lm) and fails, naming the word, on the pack with and without its census
+AssertionError: the pack's next minor is on disk to copy: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the pack's next minor, deepbuild/godot@1.1.0, has no packs/godot-1.1.0/pack.json",
++ ]
+
+ ❯ copyWithoutCensus helpers.ts:52:71
+     50|
+     51| export function copyWithoutCensus(dest: string): string {
+     52|   expect(packProblems(), 'the pack\'s next minor is on disk to copy').…
+       |                                                                       ^
+     53|   cpSync(PACK_NEXT.dir, dest, { recursive: true });
+     54|   const manifest = obj(JSON.parse(readFileSync(join(dest, 'pack.json')…
+ ❯ withoutCensus helpers.ts:63:50
+ ❯ packSources helpers.ts:66:76
+ ❯ range.test.ts:27:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  squares.test.ts > AC2 #2054.e44715ba a planted recipe that drops the range, under three squares > AC2 #2054.e44715ba the planted range_word_dropped, drawn from the pack without its census, reads 25.0% and a lit third square, and fails, naming the squares
+AssertionError: the pack's next minor is on disk to copy: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the pack's next minor, deepbuild/godot@1.1.0, has no packs/godot-1.1.0/pack.json",
++ ]
+
+ ❯ copyWithoutCensus helpers.ts:52:71
+     50|
+     51| export function copyWithoutCensus(dest: string): string {
+     52|   expect(packProblems(), 'the pack\'s next minor is on disk to copy').…
+       |                                                                       ^
+     53|   cpSync(PACK_NEXT.dir, dest, { recursive: true });
+     54|   const manifest = obj(JSON.parse(readFileSync(join(dest, 'pack.json')…
+ ❯ withoutCensus helpers.ts:63:50
+ ❯ squares.test.ts:16:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed (3)
+   Start at  23:58:35
+   Duration  7.82s (tests 99%, import 1%)
+

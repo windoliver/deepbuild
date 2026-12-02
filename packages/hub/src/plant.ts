@@ -120,6 +120,7 @@ export type Plant =
   | 'ended-answer-to-worktree' | 'ended-answer-at-next-prompt'
   // #321's: a proceed that covers its turn's calls, holds for synced servers only, and holds filed as approving choices.
   | 'proceed-covers-turn' | 'holds-synced-only' | 'hold-as-choice'
+  | 'named-reads-delete' | 'trusts-first-list'
   // #1836's and #2764's: a proceed's turn that a subagent's stop, or a Codex subagent's prompt, ends.
   | 'proceed-ends-at-child-stop' | 'proceed-ends-at-child-prompt'
   // #23's: the agent's "always allow" picked, typed words saved as a decision, a
@@ -383,7 +384,8 @@ export type Plant =
   | 'drops-job-failure'
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
-  | 'fix-record-without-proving-check';
+  | 'fix-record-without-proving-check'
+  | 'gateway-skips-scope';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -417,6 +419,7 @@ const PLANTS: readonly string[] = [
   'delivered-on-waiter-exit', 'wake-assumed', 'delivered-to-dead-waiter', 'routes-from-settings', 'routes-kept-across-sessions',
   'ended-answer-to-worktree', 'ended-answer-at-next-prompt',
   'proceed-covers-turn', 'holds-synced-only', 'hold-as-choice', 'proceed-ends-at-child-stop', 'proceed-ends-at-child-prompt',
+  'named-reads-delete', 'trusts-first-list',
   'permission-always-allow', 'typed-saves-decision', 'decision-over-mode', 'decision-before-guard',
   'rule-without-reason', 'copies-no-standing-rules',
   'status-omits-commit', 'doctor-misses-hooks', 'on-stays-off',
@@ -533,6 +536,7 @@ const PLANTS: readonly string[] = [
   'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
+  'gateway-skips-scope',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

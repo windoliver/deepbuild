@@ -43,7 +43,7 @@
 //!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
 //!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
 //!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`).
+//!   `gh release delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -58,11 +58,12 @@
 //! An entry whose `match` isn't one of these, or with a field deep-hook doesn't know, meets every call, ruled by its
 //! mode (#2219): an entry newer than deep-hook never fails open, and stops no more than its mode would.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 
+mod checkout;
+mod deletes;
 mod deps;
 mod effects;
 mod forge;
@@ -73,6 +74,7 @@ mod peers;
 mod rewrite;
 mod written;
 
+use checkout::{checkout, checkout_of_gitdir, Checkout};
 use effects::{has_effect, programs};
 use forge::merge_read;
 pub use peers::peer_of;
@@ -1635,71 +1637,6 @@ fn stash_unnamed(run: &Run) -> bool {
         Some(w) if w.starts_with('-') => !named(&rest[1..]),
         _ => false,
     }
-}
-
-/// A checkout: its root, and its repository's common git folder.
-struct Checkout {
-    root: PathBuf,
-    gitdir: PathBuf,
-    common: PathBuf,
-}
-
-/// The checkout that holds `dir`: the nearest folder up from it with a `.git`.
-fn checkout(dir: &Path) -> Option<Checkout> {
-    let mut at = real(dir);
-    loop {
-        let dot = at.join(".git");
-        if let Ok(meta) = fs::metadata(&dot) {
-            return Some(if meta.is_dir() {
-                let git = real(&dot);
-                Checkout {
-                    root: at.clone(),
-                    gitdir: git.clone(),
-                    common: git,
-                }
-            } else {
-                let gitdir = gitdir_of(&dot, &at)?;
-                Checkout {
-                    root: at.clone(),
-                    common: common_of(&gitdir),
-                    gitdir,
-                }
-            });
-        }
-        if !at.pop() {
-            return None;
-        }
-    }
-}
-
-/// A `.git` file's `gitdir:` line, resolved.
-fn gitdir_of(file: &Path, from: &Path) -> Option<PathBuf> {
-    let text = fs::read_to_string(file).ok()?;
-    let dir = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
-    Some(real(&from.join(dir)))
-}
-
-/// A git folder's common folder: its `commondir` when it is a worktree's, else itself.
-fn common_of(gitdir: &Path) -> PathBuf {
-    match fs::read_to_string(gitdir.join("commondir")) {
-        Ok(text) => real(&gitdir.join(text.trim())),
-        Err(_) => real(gitdir),
-    }
-}
-
-/// The checkout a git folder belongs to: a worktree's, through its `gitdir` file, or the main one's.
-fn checkout_of_gitdir(gitdir: &Path) -> Option<Checkout> {
-    let gitdir = real(gitdir);
-    let common = common_of(&gitdir);
-    let root = match fs::read_to_string(gitdir.join("gitdir")) {
-        Ok(text) => real(Path::new(text.trim())).parent()?.to_path_buf(),
-        Err(_) => gitdir.parent()?.to_path_buf(),
-    };
-    Some(Checkout {
-        root,
-        gitdir,
-        common,
-    })
 }
 
 /// Where a git run is aimed: None when it can't be known.
