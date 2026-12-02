@@ -39,7 +39,7 @@ use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
-pub use rules::PlantedRule;
+pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -671,6 +671,7 @@ pub struct Registrar {
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
+    pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
@@ -1342,6 +1343,7 @@ pub struct Sealed {
     pub fills: Vec<crate::contributed::Sealed>,
     /// Every list of words a sealed kind's field offers, by name, with its closure (#2777).
     pub lists: Vec<fields::FieldList>,
+    pub services: Services,
 }
 
 /// One outline source the seal admitted: its entry, module, form and Rust (#443).
@@ -2932,11 +2934,7 @@ impl Registry {
                     );
                 }
             }
-            fixtures.extend(known::fixtures_kept(
-                name,
-                &r.fixtures,
-                missing_optional.get(name.as_str()),
-            ));
+            fixtures.extend(known::fixtures_kept(name, &r.fixtures, &missing_optional));
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact
@@ -3125,6 +3123,7 @@ impl Registry {
             outlines,
             fills,
             lists,
+            services: Services::default(),
             costs: self
                 .costs
                 .take()

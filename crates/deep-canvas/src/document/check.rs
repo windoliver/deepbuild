@@ -20,9 +20,7 @@ use crate::grammar::{
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{
-    self, core_name, Cost, PlantedRule, Range, Rule, Sealed, SealedModule, Semver,
-};
+use crate::registry::{self, core_name, ItemRules, Range, Sealed, SealedModule, Semver};
 use crate::schedule::Pool;
 
 /// The closed list of item roles.
@@ -515,35 +513,18 @@ fn module_checks(
     let mut cost = 0.0;
     let mut costly = Vec::new();
     // A document holds few kinds and many items: each kind text's rules and costs are looked up once.
-    type Registered<'s> = Option<(
-        Vec<(&'s SealedModule, Rule)>,
-        Vec<(&'s SealedModule, PlantedRule)>,
-        Vec<Cost>,
-    )>;
-    let mut by_kind: BTreeMap<&str, Registered<'_>> = BTreeMap::new();
+    let mut by_kind: BTreeMap<&str, Option<ItemRules<'_>>> = BTreeMap::new();
     for (id, item) in items {
         let Some(text) = kind_text(item) else {
             continue;
         };
         let registered = by_kind.entry(text).or_insert_with(|| {
-            crate::kinds::parse_kind(text).map(|(full, _)| {
-                (
-                    sealed.rules_for(&full),
-                    sealed.planted_rules_for(&full),
-                    sealed.costs_for(&full),
-                )
-            })
+            crate::kinds::parse_kind(text).map(|(full, _)| sealed.item_rules(&full))
         });
-        let Some((rules, planted_rules, costs)) = registered else {
+        let Some(registered) = registered else {
             continue;
         };
-        let raised = (rules.iter())
-            .map(|&(module, rule)| (module, rule(lowered, id, item)))
-            .chain(
-                (planted_rules.iter())
-                    .map(|&(module, rule)| (module, rule(lowered, id, item, planted))),
-            );
-        for (module, raised) in raised {
+        for (module, raised) in registered.raised(lowered, id, item, planted, &sealed.services) {
             for r in raised {
                 // The value refused at the issue's path, as the document holds it.
                 let actual = lowered
@@ -590,7 +571,7 @@ fn module_checks(
                 issues.push(issue);
             }
         }
-        for c in costs.iter() {
+        for c in registered.costs.iter() {
             let ms = c(item);
             if ms > 0.0 {
                 cost += ms;

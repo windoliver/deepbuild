@@ -363,6 +363,7 @@ deep-canvas-physics = { path = "../deep-canvas-physics" }
 deep-physics-rapier = { path = "../deep-physics-rapier" }
 # Issue #380: the shipped effects module, in R2's build set beside scene3d.
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-effects-source = { path = "../deep-effects-source" }
 deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
 # Issue #453: the loop canvas module (geometry.shading), in the full build set.
 deep-canvas-loop = { path = "../deep-canvas-loop" }

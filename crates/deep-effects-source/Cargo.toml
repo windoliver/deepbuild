@@ -1,0 +1,15 @@
+[package]
+name = "deep-effects-source"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+rust-version = "1.95"
+
+# Issues #205 and #4299: the front end that lowers an operator written in the WGSL or GLSL subset to
+# the public steps, with naga's parser, and the as-written module test code draws beside it. The
+# host lends it to the effects module at the seal, so naga stays out of the canvas crates.
+[dependencies]
+deep-canvas-effects = { path = "../deep-canvas-effects" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+naga = { version = "=30.0.1", default-features = false, features = ["wgsl-in", "glsl-in"] }

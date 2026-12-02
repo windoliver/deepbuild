@@ -1617,6 +1617,10 @@
         "serde": {
           "spec": "^1",
           "why": "Issue #3887: a decode reply read straight into its typed conversion. Already in the tree."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: the front end this host lends the effects module at the seal, and its asset reader and op table."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1905,6 +1909,10 @@
         "deep-groups-render": {
           "spec": "* path=../deep-groups-render",
           "why": "Issue #1561: the group compositor and the drawn passes, moved to a render crate so deep-show draws a drawn look's 2D frame through them too."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: the front end this host lends the effects module at the seal, and its asset reader and op table."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2060,10 +2068,6 @@
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
         },
-        "naga": {
-          "spec": "=30.0.1",
-          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only, and already in the tree."
-        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #380: GPU operators are JSON documents (gpu.step@1); the check reads them and the shipped library writes them."
@@ -2123,6 +2127,26 @@
         "image": {
           "spec": "^0.25",
           "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. The version already in the tree."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: a sourced operator's lowering and the host's asset reader and op table, which left the canvas crate."
+        }
+      }
+    },
+    "crates/deep-effects-source/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #4299: the graph, the source's types and the operator check a lowered graph runs, through its crate root."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #205: a lowered graph is JSON steps; already in the tree."
+        },
+        "naga": {
+          "spec": "=30.0.1",
+          "why": "Issue #205: the WGSL and GLSL front ends that parse a source before it lowers to steps; moved here from deep-canvas-effects for #4299, so the canvas crates link no naga."
         }
       }
     },

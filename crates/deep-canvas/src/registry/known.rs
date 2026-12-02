@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
@@ -35,8 +35,9 @@ pub(super) const KNOWN_MODULES: &[(&str, BuildSet)] = &[
 pub(super) fn fixtures_kept<'a>(
     name: &'a str,
     fixtures: &'a [Fixture],
-    missing: Option<&'a BTreeSet<&str>>,
+    missing_optional: &'a BTreeMap<&str, BTreeSet<&str>>,
 ) -> impl Iterator<Item = (String, Fixture)> + 'a {
+    let missing = missing_optional.get(name);
     let needs_missing = move |f: &&Fixture| {
         (f.document
             .pointer("/requires/modules")

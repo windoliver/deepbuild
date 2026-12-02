@@ -2349,7 +2349,6 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-scene3d",
- "naga",
  "serde_json",
 ]
 
@@ -2555,6 +2554,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-canvas-motion",
  "deep-canvas-scene3d",
+ "deep-effects-source",
  "deep-gpu",
  "deep-scene3d-render",
  "image",
@@ -2562,6 +2562,15 @@ dependencies = [
  "serde_json",
  "wgpu",
  "wgpu-profiler",
+]
+
+[[package]]
+name = "deep-effects-source"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-effects",
+ "naga",
+ "serde_json",
 ]
 
 [[package]]
@@ -2606,6 +2615,7 @@ dependencies = [
  "deep-canvas-vector",
  "deep-codecs",
  "deep-effects-render",
+ "deep-effects-source",
  "deep-gpu",
  "deep-groups-render",
  "deep-logic",
@@ -3024,6 +3034,7 @@ dependencies = [
  "deep-codecs",
  "deep-dieline-reader",
  "deep-effects-render",
+ "deep-effects-source",
  "deep-gpu",
  "deep-groups-render",
  "deep-images",

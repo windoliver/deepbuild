@@ -159,7 +159,7 @@
   ],
   "oracles": [
     {
-      "file": "crates/deep-canvas-effects/src/source/written.rs",
+      "file": "crates/deep-effects-source/src/written.rs",
       "oracle": "tests/acceptance/205: a WGSL-subset source run as written, against its lowered graph's reference within one 10-bit code value"
     },
     {

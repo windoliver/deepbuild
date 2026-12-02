@@ -68,11 +68,16 @@ pub(crate) fn shipped_modules() -> Vec<Module> {
 /// The shipped build's canvas modules, sealed, as `deep_show` checks a writer's document in it;
 /// a host checks a revision in the same set (#382).
 pub(crate) fn shipped() -> Option<Sealed> {
-    shipped_modules()
-        .into_iter()
-        .fold(Registry::new(BuildSet::Full), Registry::with)
-        .seal()
-        .ok()
+    lent(
+        shipped_modules()
+            .into_iter()
+            .fold(Registry::new(BuildSet::Full), Registry::with),
+    )
+}
+
+pub(crate) fn lent(registry: Registry) -> Option<Sealed> {
+    let sealed = registry.seal().ok()?;
+    Some(sealed.lend(deep_effects_source::front_end()))
 }
 
 /// Every text the panel's script described, in tree order.

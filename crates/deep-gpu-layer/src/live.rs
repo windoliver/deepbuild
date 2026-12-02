@@ -131,9 +131,7 @@ pub fn sealed() -> &'static Sealed {
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
         let registry = registry.with(deep_canvas_test_modules::test_gpu());
-        registry
-            .seal()
-            .expect("the live build's canvas modules seal")
+        crate::plugin::lent(registry).expect("the live build's canvas modules seal")
     })
 }
 
