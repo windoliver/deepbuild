@@ -92,10 +92,10 @@ export function descendants(...pids) {
   const procs = processes({ fresh: true });
   return [...procs].filter(([at]) => !pids.includes(at) && chain(procs, at).some((pid) => pids.includes(pid))).map(([at, { start }]) => ({ pid: at, start }));
 }
-/** SIGKILL to each of `tree` still listed with the start it had. */
-export function killTree(tree) {
+/** SIGKILL, or `signal`, to each of `tree` still listed with the start it had. */
+export function killTree(tree, signal = 'SIGKILL') {
   const procs = processes({ fresh: true });
-  for (const holder of tree) if (procs.get(holder.pid)?.start === holder.start) try { process.kill(holder.pid, 'SIGKILL'); } catch {}
+  for (const holder of tree) if (procs.get(holder.pid)?.start === holder.start) try { process.kill(holder.pid, signal); } catch {}
 }
 /** The command lines of `pids`, by pid. */
 function commands(pids) {
