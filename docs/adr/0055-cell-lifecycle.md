@@ -1,4 +1,4 @@
-# 0051: a cell's colliders, probes, emitters and props, attached while it stands
+# 0055: a cell's colliders, probes, emitters and props, attached while it stands
 
 Status: accepted (#3970). The design states it under Logic: world pages (`docs/canvas-primitives.md`), and the suite's surface is in `tests/acceptance/3970/README.md`. This builds on [0047](0047-world-cells.md); the decisions below are the ones written nowhere else.
 
