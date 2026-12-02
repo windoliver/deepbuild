@@ -1,1 +1,0 @@
-{ "alone": true, "why": "shared: the screen, since resize.test.ts sizes the real deep-app window, reads its card through Accessibility and posts clicks to it, beside a hub it starts, after building deep-app with cargo and the probe with swiftc" }
