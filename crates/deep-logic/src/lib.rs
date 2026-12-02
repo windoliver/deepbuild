@@ -691,7 +691,7 @@ impl Logic {
             .and_then(Value::as_array)
             .ok_or_else(|| bad("at_times"))?
             .iter()
-            .map(|t| t.as_f64().map(|t| flicks(t) / len))
+            .map(|t| t.as_f64().map(|t| flicks(t).div_euclid(len)))
             .collect::<Option<_>>()
             .filter(|a: &Vec<i64>| !a.is_empty() || line.get("orders").is_some())
             .ok_or_else(|| bad("at_times"))?;
