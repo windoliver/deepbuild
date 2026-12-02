@@ -419,6 +419,14 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     Ok(reply)
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn call(_: &mut crate::App, _: &str, _: &serde_json::Value) -> serde_json::Value {
+    crate::refused(
+        "unsupported_platform",
+        "a plug-in's panel runs in the app's panel runtime, on macOS",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::shipped;
@@ -455,12 +463,4 @@ mod tests {
             }
         }
     }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn call(_: &mut crate::App, _: &str, _: &serde_json::Value) -> serde_json::Value {
-    crate::refused(
-        "unsupported_platform",
-        "a plug-in's panel runs in the app's panel runtime, on macOS",
-    )
 }

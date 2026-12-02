@@ -71,6 +71,11 @@ impl NetFault {
 /// "network.macos"` for the macOS backend. `"exercise": [{counter, min}]` (#1399) is the floor
 /// each of the run's relay counts must reach before the suite's result counts.
 pub fn parse(c: &Map<String, Value>) -> Option<Call> {
+    if c.get("seam")?.as_str()? == "input" {
+        return Some(Call::Ring(Box::new(crate::ring::RingCall::SeamSuite(
+            c.clone(),
+        ))));
+    }
     if c.get("seam")?.as_str()? != "network" {
         return None;
     }

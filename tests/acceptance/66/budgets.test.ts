@@ -20,6 +20,7 @@ import {
 } from './helpers.ts';
 import { REPO_WEB, tracker, TRACKER } from './providers.ts';
 import { TRACKER_SOURCE, trackerWorld } from './worlds.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const T0 = at('2026-11-02T09:00');
 const LIMIT_MS = 60_000;
@@ -39,9 +40,9 @@ interface Task { id: string; command: string[]; initialReason?: string; changeRe
 describe(`${AC8} Budgets, on the reference Mac in the local preflight, compared with the merge base: polling stays within each source's quota, and an item becomes a task within 60 s`, () => {
   it('AC8 the perf lane has a task naming #66, valid against the merge base\'s budgets, and it runs', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => /#66\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(task, 'benchmarks/budgets.json has a task whose reason names issue #66, timing a work source\'s item to its task').toBeDefined();
     const [cmd, ...args] = task!.command;

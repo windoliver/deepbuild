@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 export const NODE = process.execPath;
@@ -142,6 +143,6 @@ export function nodeTests(files) {
   });
 }
 
-export const knownFailures = () => JSON.parse(readFileSync(join(REPO, 'scripts/known-failures.json'), 'utf8'));
+export const knownFailures = () => JSON.parse(knownText(join(REPO, 'scripts/known-failures.json')));
 
 export const listed = (tests) => tests.map((t) => `  ${t.status} ${t.file} › ${t.name}${t.error ? `\n      ${t.error.split('\n').slice(0, 4).join('\n      ')}` : ''}`).join('\n');

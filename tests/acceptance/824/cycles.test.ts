@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AC1, bench, BENCH_PATH, cleanup, lineFrom, MINUTE, recorded, REPO, shown, worded, type RecordedEvent } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, MINUTE);
 
@@ -15,7 +16,7 @@ const sessionOf = (e: RecordedEvent) => e.session_id ?? e.session;
 describe(`${AC1} Over 5,000 cycles after warm-up, the hub's retained heap grows under 1 MB and its resident memory under 10 MB, compared with the merge base, on the reference Mac: the benchmark`, () => {
   it(`${AC1} the local preflight runs it: a lane in scripts/lanes.mjs or a task in benchmarks/budgets.json names ${BENCH_PATH}`, async () => {
     const lanes = (await import(join(REPO, 'scripts/lanes.mjs'))) as { checks: unknown[]; releaseLanes: unknown[] };
-    const budgets = readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8');
+    const budgets = budgetsText(join(REPO, 'benchmarks/budgets.json'));
     const named = [JSON.stringify(lanes.checks), JSON.stringify(lanes.releaseLanes), budgets].some((text) => text.includes(BENCH_PATH));
     expect(named, `no lane or perf task runs ${BENCH_PATH}`).toBe(true);
   });

@@ -375,7 +375,7 @@ impl Timer {
         let ok = outside(|| {
             let slice = read.slice(..size);
             slice.map_async(wgpu::MapMode::Read, |_| {});
-            let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(&device.device, "liveview::read");
             match slice.get_mapped_range() {
                 Ok(data) => {
                     for (i, ticks) in data.as_chunks::<16>().0.iter().enumerate() {

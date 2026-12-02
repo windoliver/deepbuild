@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { archivedWorld, cleanup, handleOf, ID, inconclusive, indexed, MIN, REPO, replicaOf, timingProblem } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 120_000);
 const LIMIT_MS = 200;
@@ -19,11 +20,11 @@ const WARM_UP = ['quillfeather', handleOf('F1', 'myou')] as const;
 describe(`AC3 ${ID.budget} ⌘K's first hits over ${SESSIONS} archived sessions`, () => {
   test(`AC3 ${ID.budget}: the perf lane has a first measurement naming #2024, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const tasks = current.tasks.filter((t) => /#2024\b/.test(String(t.initialReason)));
     expect(tasks.map((t) => t.id), 'benchmarks/budgets.json has a task whose initialReason names issue #2024 (README, Pinned 6)').not.toEqual([]);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const task of tasks) {
       const [command, ...args] = task.command;
       const ran = execFileSync(command === 'node' ? process.execPath : command!, args, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 1_800_000 });

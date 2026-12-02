@@ -25,6 +25,7 @@ import {
   AC, ALL, REPO, TIMEOUT, buildLine, checkCall, criterion, document, group, isObject, lane, listProblems, liveCall, liveFrames, look1, packOperators, payload, rect, refusal, requireGpu,
   runGpu, sessionRow, shown, useBin, useDir, writeJson, type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[6];
 const gpu = useBin('deep-gpu');
@@ -46,7 +47,7 @@ function stillDoc(id: string, moving: boolean): JsonObject {
 
 describe(`${ID} fx@1's budgets`, () => {
   it(`${ID} budgets.json holds the task canvas-fx-pack with the issue's numbers, compared with the merge base at the lane's margin, and passes the lane's validator`, () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const entry = current.tasks.find((t) => t['id'] === TASK.id);
     expect(entry, `budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -56,7 +57,7 @@ describe(`${ID} fx@1's budgets`, () => {
     expect(String(entry!['initialReason']), `${TASK.id} says why, naming #161`).toMatch(/#161\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     expect(lane('b.validateBudgets(input.current, input.base); return "valid";', { current: current as unknown as JsonObject, base: JSON.parse(base.stdout) as JsonObject }), 'the lane\'s validator accepts budgets.json against the merge base\'s').toBe('valid');
   }, TIMEOUT);

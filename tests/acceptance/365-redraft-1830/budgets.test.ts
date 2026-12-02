@@ -35,6 +35,7 @@ import {
   grantFor, installAndLoad, json, KEY, MARKET, MARKET_ID, marketPackage, memoryStore, openHost, openWorld, pkg, PRICE, provider, REPO, report,
   routedClient, send, sleep, TALLY_ID, YOU, type Clock,
 } from '../365/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 /** The perf lane's tasks for this issue's three timings (names from the first draft; its README, AC10). */
 const TASKS = ['extension-source-call', 'extension-store-query', 'extension-schedule-fire'];
@@ -111,11 +112,11 @@ const callTally = async (h: ExtensionHost, action: string, input: unknown) => {
 describe('AC10 #365.db4ac3e6 Budgets, on the reference Mac in the local preflight, compared with the merge base: a source call adds under 5 ms beyond the network; a store query over 100,000 rows takes under 10 ms at p95; schedules fire within 1 s; each plug-in\'s store stays within its declared quota', () => {
   it('AC10 the perf lane has a task for each timing, and the budgets are valid against the merge base\'s', async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string }[] };
     let baseBudgets: unknown;
     try {
       const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-      baseBudgets = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+      baseBudgets = JSON.parse(budgetsTextAt(REPO, base));
     } catch (e) {
       throw Error(`BLOCKED: no merge base to compare with (git merge-base HEAD origin/main in ${REPO}): ${(e as Error).message.split('\n')[0]}`);
     }

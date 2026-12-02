@@ -14,6 +14,7 @@ import {
   REPO, backup, backupFolder, bashCall, buildDeepHook, cleanup, decision, deep, environmentProblem, hook, installDefaultRules, judge,
   makeHome, newSession, p95, run, shown, startHub, stopHub, ulid, walk, type Home, type Line,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
@@ -55,9 +56,9 @@ async function seedGigabyte(h: Home): Promise<void> {
 describe('AC4 #572.3213724a budgets on the reference Mac in the local preflight, compared with the merge base: during a backup of a 1 GB record, hook replies stay within the hook overhead budget', () => {
   it('AC4 the perf lane has a #572 task, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    const baseBudgets = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })) as unknown;
+    const baseBudgets = JSON.parse(budgetsTextAt(REPO, base)) as unknown;
     validateBudgets(current, baseBudgets);
     const ours = current.tasks.filter((t) => /#572\b/.test(String(t.initialReason ?? '')) || /#572\b/.test(String(t.reason ?? '')));
     expect(ours.map((t) => t.id), 'benchmarks/budgets.json has a task for hook replies during a backup, naming issue #572').not.toEqual([]);

@@ -1,0 +1,11 @@
+{
+  "id": "canvas-costs",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "costs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #379 first measurement: the merge base has no cost model. The micro-benchmark of every shipped primitive: one process times each operator the shipped build seals over three generated boards through `deep-show run`'s costs call, and scene3d's two passes by their timestamps on the device through `deep-gpu`'s live window at two sizes and two box counts, printing the measured terms beside the build's coefficients (crates/deep-canvas/costs.json, which `--write` replaces on a reference Mac); p50 includes Node's and the binaries' start. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

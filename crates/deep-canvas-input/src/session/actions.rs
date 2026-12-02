@@ -53,6 +53,7 @@ impl Session {
                 writer: Writer::You,
                 serial: (!unstamped).then_some(wrote.serial),
                 player: None,
+                device: None,
             });
         }
         json!({"appended": appended, "dropped": dropped})
