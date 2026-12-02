@@ -1,10 +1,8 @@
-// #2033 hand e2e: the real deep-gpu draws AC3's and AC4's local-light scenes (tests/acceptance/2033) under a shadowed
-// spot or point light. For the wall, the CPU rays pick the plane pixels whose ray to the light runs 0.25 m or more
-// inside it, and a pixel the shadowed frame lights more than 4 codes above the light-off frame is a leak. For a sphere
-// or the box, a pixel the rays call lit (AC3's reading) more than 4 codes off the `shadow: false` frame is a stripe.
-// Either is painted magenta on the shadowed frame, written as <out>/<kind>-<d>-<subject>.rgb (640 × 480 RGB).
-// Usage: DEEP_GPU_BIN=<deep-gpu> E2E_OUT=<dir> node --experimental-transform-types docs/evidence/2033/e2e.ts spot|point <d> wall|sphere4|box
-//        node --experimental-transform-types docs/evidence/2033/e2e.ts grid <out.png> <base dir> <fix dir> <name.rgb>...
+// #2033 hand e2e (README.md says what it reads): the real deep-gpu draws a local-light scene of tests/acceptance/2033
+// shadowed and unshadowed (the wall: light off), and paints magenta each judged pixel more than 4 codes apart, as the
+// suite reads it, into <out>/<kind>-<d>-<subject>.rgb (640 × 480 RGB); `grid` lays such frames out base | fix as a PNG.
+// Usage: DEEP_GPU_BIN=<deep-gpu> E2E_OUT=<dir> node --experimental-transform-types e2e.ts spot|point <d> wall|sphere4|box
+//        node --experimental-transform-types e2e.ts grid <out.png> <base dir> <fix dir> <name.rgb>...
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -18,7 +16,6 @@ const chunk = (type: string, body: Buffer): Buffer => {
   const len = Buffer.alloc(4); len.writeUInt32BE(body.length); const c = Buffer.alloc(4); c.writeUInt32BE(crc(t));
   return Buffer.concat([len, t, c]);
 };
-/** An 8-bit RGB PNG of `rgb` (`w` × `h`). */
 function png(rgb: Uint8Array, w: number, h: number): Buffer {
   const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
   const raw = Buffer.alloc((w * 3 + 1) * h);
@@ -27,7 +24,6 @@ function png(rgb: Uint8Array, w: number, h: number): Buffer {
 }
 
 if (process.argv[2] === 'grid') {
-  // Rows: the named frames; columns: base, fix, with a 4 px grey gutter.
   const [, , , outPng, baseDir, fixDir, ...names] = process.argv as string[];
   const gw = 2 * W + 4; const gh = names.length * (H + 4) - 4;
   const grid = new Uint8Array(gw * gh * 3).fill(128);
