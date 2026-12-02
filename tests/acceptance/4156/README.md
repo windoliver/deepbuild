@@ -16,7 +16,8 @@ title starts with its criterion and ID.
 
 ## How to run
 
-On the reference Windows machine, in a checkout, with Node 24.22 or newer first on `PATH`, and `rustc` (the toolchain
+On the reference Windows machine, in a checkout, with Node 24.22 or newer first on `PATH` (this machine's own Node is
+24.18.0, so the runs here used a portable 24.22.3), and `rustc` (the toolchain
 `rust-toolchain.toml` names, MSVC linker) and `git` on `PATH`:
 
 ```sh
@@ -57,7 +58,8 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/4156/tsconfig.json
   (built from `fixtures/holder.rs`), each in its own folder: the first reads `--jobserver-auth=<name>` from
   `CARGO_MAKEFLAGS` (else `MAKEFLAGS`), opens that named semaphore (`OpenSemaphoreW`), takes every token free without
   waiting, gives one back and holds the rest; the second starts while it holds them and takes every token free. Each
-  writes what it got, then holds until the test's go file. The test requires both builds to get the same
+  connects to a named pipe the test listens on (`DH4156_PIPE`), writes what it got there as one line, and holds until
+  the test writes to the pipe or closes it. The test requires both builds to get the same
   `--jobserver-auth` in both variables, not in its `fifo:` form, opening a semaphore; the first to have taken at least
   one token; and the two together (each counting its first job on the token the hub takes for it) to hold no more than
   the `-j<n>` the pool names.
@@ -88,18 +90,40 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/4156/tsconfig.json
 
 | Test | Wrong program | Seen |
 |---|---|---|
-| AC1, both tests | the base: `confined` refuses on win32 | each run ends FAIL, "can't run: no sandbox runs it on win32"; not read here (below) |
+| AC1, both tests | the base: `confined` refuses on win32 | each run ends FAIL, "can't run: no sandbox runs it on win32" (BASE-FAILURE.txt) |
 | AC1, wrong program | `DEEP_HUB_PLANT=job-exits-read-as-zero` (assumed plant): every exit of a repeat job's script and checks on Windows read as 0 | fails naming the check that exits 1, read PASS. A hub without the plant refuses it, so the test reads BLOCKED |
-| AC2, one pool | the base: no JobPool on win32 (core.ts) | fails at "got no jobserver in MAKEFLAGS or CARGO_MAKEFLAGS"; not read here (below) |
+| AC2, one pool | the base: no JobPool on win32 (core.ts) | fails earlier than that: the base's `deep lease` refuses to start a build at a Windows path (BASE-FAILURE.txt) |
 | AC2, wrong program | `DEEP_HUB_PLANT=jobserver-per-build` (#1016's plant, in plant.ts already) | fails naming the two jobservers; runs only when the right program passes, else BLOCKED |
 | AC3, unread | the base: job-object.ts holds no list | FAILs, naming the listed file read (BASE-FAILURE.txt) |
 | AC3, wrong program | supervisor option `plant: 'unread-unheld-at-low-integrity'` (assumed plant): the list held in an AppContainer only | fails naming the listed file read; runs only when the right program passes, else BLOCKED |
 
+## Revised
+
+A first redraft, `tests/acceptance/4156-redraft-pool/`, answered a dispute and is folded in here; that folder is gone.
+
+- The dispute: on the implementation (Node 24.22.3, Windows ARM64) the first draft's AC2 right-program test failed with
+  `SyntaxError: Unexpected end of JSON input` at `heldBy`, while its wrong-program test, which runs the same scenario
+  first, passed. `heldBy` read `<label>.held.json` as soon as it existed, and `holder.rs` wrote it with `fs::write`,
+  which creates the file before its bytes, so the test could read it empty: a race in the test.
+- The redraft wrote the line to a `.part` file renamed into place and had the test wait for a whole line. It stopped
+  waiting once `deep lease` had ended with no line, saying so, and built the holder under `<world>/bin/`, since
+  `tilde` writes the world's home `<world>/h` as `~` and turned `<world>/holder.exe` into `~older.exe` in messages.
+  `built` now puts every program there.
+- The lint lane's `scripts/wait-ratchet.mjs` then found three fixed waits: `holder.rs` slept between looks at a go
+  file (in both folders), and `repeat.test.ts` slept 1 s between reads of the record. Now the holder reports its line
+  over a named pipe the test listens on and blocks reading it until the test writes `go` or closes it, so it writes no
+  file and never sleeps; the test waits for that line, or for `deep lease` to end, with `until` (setImmediate polls,
+  one bounding timer). `repeat.test.ts` polls the hub's events on setImmediate, bounded at 5 minutes as before. A
+  holder whose test has gone sees its pipe close and ends.
+- Criteria, IDs, titles, expected values, surfaces and planted twins are unchanged.
+- At the base `deep lease` refuses the build before any pool is reached: heavy.ts `unstartable` takes a command as a
+  path only when it holds `/`, and splits PATH on `:`. The test passes the holder's path as Windows writes it.
+
 ## What isn't covered
 
-- At the base on this machine no hub starts, since the only Node here is 24.18.0 and `deep` needs 24.22.0: the AC1
-  and AC2 tests read BLOCKED (BASE-FAILURE.txt), so this job never ran them past the hub's start. Run them once on a
-  Node of 24.22 or newer before the implementation is judged on them.
+- AC2's holder and its pipe were run on their own here, outside `deep lease`: the line reaches the test and the
+  holder ends on the test's word. At the base `deep lease` starts no build, so the pool's scenario itself has run only
+  on the implementation (the dispute below).
 - A run as you or in an AppContainer reading an `unread` file (the comment says an AppContainer holds it already and a
   run as you needs more); the hub's own list (`<root>/app/hub.token`) as the hub passes it, beyond the supervisor's
   option.

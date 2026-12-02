@@ -101,7 +101,7 @@ async function runRepeatJobs(plant?: string): Promise<Scene> {
       const name = schedules.get(String(e.data.schedule));
       if (e.kind === 'schedule.run' && e.data.phase === 'ended' && name && !ended.has(name)) ended.set(name, e.data as unknown as Ended);
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((turn) => setImmediate(turn));
   }
   return { w, hub, folders, inputs, ended, all };
 }

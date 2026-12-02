@@ -1,8 +1,6 @@
 use std::env;
-use std::fs;
-use std::path::Path;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
 
 #[link(name = "kernel32")]
 extern "system" {
@@ -35,7 +33,8 @@ fn quoted(text: &Option<String>) -> String {
 
 fn main() {
     let label = env::var("DH4156_LABEL").unwrap_or_else(|_| "build".to_string());
-    let marks = env::var("DH4156_MARKS").expect("DH4156_MARKS names the folder a build writes its marks to");
+    let pipe_name = env::var("DH4156_PIPE").expect("DH4156_PIPE names the test's pipe a build reports to and waits on");
+    let mut pipe = OpenOptions::new().read(true).write(true).open(&pipe_name).expect("the test's pipe opens");
     let leave: i32 = env::var("DH4156_LEAVE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let make = env::var("MAKEFLAGS").ok();
     let cargo = env::var("CARGO_MAKEFLAGS").ok();
@@ -64,14 +63,10 @@ fn main() {
         "{{\"label\":{},\"makeflags\":{},\"cargo_makeflags\":{},\"auth\":{},\"opened\":{},\"error\":{},\"held\":{}}}\n",
         quoted(&Some(label.clone())), quoted(&make), quoted(&cargo), quoted(&auth), handle != 0, error, held
     );
-    fs::write(Path::new(&marks).join(format!("{label}.held.json")), line).unwrap();
-    let started = Instant::now();
-    let go = Path::new(&marks).join("go");
-    while !go.exists() && started.elapsed() < Duration::from_secs(600) {
-        thread::sleep(Duration::from_millis(100));
-    }
+    pipe.write_all(line.as_bytes()).expect("the build's line reaches the test's pipe");
+    let mut go = [0u8; 1];
+    let _ = pipe.read(&mut go);
     if handle != 0 && held > 0 {
         unsafe { ReleaseSemaphore(handle, held, std::ptr::null_mut()) };
     }
-    fs::write(Path::new(&marks).join(format!("{label}.ended")), "ended\n").unwrap();
 }

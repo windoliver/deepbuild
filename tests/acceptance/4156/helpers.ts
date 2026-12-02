@@ -49,7 +49,8 @@ export async function cleanup(): Promise<void> {
 
 export function built(w: World, name: 'holder' | 'copies' | 'reads'): string {
   const source = name === 'reads' ? READS : join(FIXTURES, `${name}.rs`);
-  const program = join(w.dir, `${name}.exe`);
+  mkdirSync(join(w.dir, 'bin'), { recursive: true });
+  const program = join(w.dir, 'bin', `${name}.exe`);
   try {
     execFileSync('rustc', ['--edition', '2021', '-C', 'target-feature=+crt-static', '-o', program, source], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   } catch (error) {
