@@ -15,7 +15,12 @@ pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 
 pub const KIND: &str = "net@1";
 
-fn param(name: &'static str, ty: ParamType, unit: &'static str, default: Value) -> Param {
+pub(crate) fn param(
+    name: &'static str,
+    ty: ParamType,
+    unit: &'static str,
+    default: Value,
+) -> Param {
     Param {
         name,
         ty,
@@ -29,7 +34,12 @@ fn param(name: &'static str, ty: ParamType, unit: &'static str, default: Value) 
     }
 }
 
-fn ranged(name: &'static str, unit: &'static str, default: f64, range: [f64; 2]) -> Param {
+pub(crate) fn ranged(
+    name: &'static str,
+    unit: &'static str,
+    default: f64,
+    range: [f64; 2],
+) -> Param {
     Param {
         min: Some(range[0]),
         max: Some(range[1]),
@@ -74,6 +84,7 @@ fn register(r: &mut Registrar) {
     r.rule("net", relay_rule);
     r.rule("net", players_rule);
     r.rule("net", rate_rule);
+    crate::server::register(r);
     // #550: deep_run's net kinds (Check input: net kinds), each running copies of the document's
     // match in one process over the test relay, through what the build binds.
     r.check("net.rollback", "any", &["net.rollback"], |d, i| {

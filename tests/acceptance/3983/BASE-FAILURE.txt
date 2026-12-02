@@ -1,0 +1,34 @@
+#3983 at the base, 762da65bf ("Merge pull request #4126"), on 2026-12-02 from 00:45Z to 01:15Z, in the blind job's
+worktree: a checkout of the base with only this folder added (untracked). The machine: 18 cores, Node v24.22.2, a
+1-minute load of about 23 at the start and 9 at the end (shared with other sessions).
+
+NOT RUN: no test file has been run at the base yet. This is a gap, not a pass.
+
+What ran:
+
+  npm ci                                                                          # exit 0
+  node node_modules/typescript/bin/tsc -p tests/acceptance/3983/tsconfig.json     # exit 0
+  node node_modules/vitest/vitest.mjs list --root tests/acceptance/3983           # 5 tests in 4 files
+
+What didn't run, and why:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 20 -- \
+    cargo build --locked --bin deep-show --no-default-features --features full
+  -> INCONCLUSIVE no grant: no build grant came within 20 min (exit 3)
+
+  (the same, --wait 3)                       -> INCONCLUSIVE no grant: no build grant came within 3 min
+
+  node scripts/throttle.mjs build --wait 10 -- sh scripts/lease node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/3983 ac1-auth.test.ts ac2-join-in-progress.test.ts ac4-planted-teleport.test.ts
+  -> still waiting for a grant at 30 minutes; this job stopped it by its own PIDs (35313, 35314), as AGENTS.md says
+
+No deep-show was built in this worktree (target/debug/deep-show is absent), so no file reached its first call.
+
+Expected failure at the base, once a grant comes (README, What the base already does). In every file, `deep show`
+refuses the piece's `net.server@1` item: the base registers no such kind, so the item gets an `unknown_kind` error and
+`presented` fails with "… the server piece is presented". If the base instead presented it, the next failure would be
+the `serve` call: an unknown call answers `{ok: false, code: "bad_input"}`, and runShow's "deep-show run answers the
+scenario ok" fails. ac4's planted `server_trusts_client_positions` is also unknown to the base. ac3's timed test also
+builds a release deep-show first.
+
+To finish this file: run the README's loop once a grant comes, and replace this file with its output.
