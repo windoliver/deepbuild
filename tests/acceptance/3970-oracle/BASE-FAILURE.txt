@@ -1,0 +1,40 @@
+The #3970 Oracle lane at the base, 9cb951441baec5306d2d03b4b3ce611da2fd969d.
+
+The base's deep-logic is the one this job built for ../3970/ under the machine's throttle:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs build --wait 90 -- cargo build --locked --bin deep-logic
+
+That build exited 0, and no cargo command ran for this lane. DEEP_BIN_DIR named the same copy outside <checkout>
+that ../3970/BASE-FAILURE.txt records:
+
+  deep-logic   SHA-256 535b4a89dfb23dd03d9f59d6f144af778ba5b3091a362ec1616d6dcf1c5ec36c
+
+Node v24.22.2, on an 18-core Mac shared with other sessions. The file was run once through the throttle, as
+delivered:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_BIN_DIR=… node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3970-oracle/instance-placeholder-overrides.test.mjs
+
+  instance-placeholder-overrides.test.mjs   2 tests, 2 fail   0.2 s
+
+Both fail at their own assertion: node:assert's AssertionError [ERR_ASSERTION], from must in
+tests/acceptance/3970/helpers.mjs. At the base, a cells row holds no resident props, and no track entry can
+override one.
+
+✖ #3970.0b79a0e5 oracle, godot at ed1daf0bf001b61586d9930840f2f1394092c079, tests/scene/test_instance_placeholder.cpp
+  lines 105 to 132: a prop reloaded with no override is the packed one, under its own name, with int_property 12
+  AssertionError [ERR_ASSERTION]: #3970.0b79a0e5 oracle: the round trip with no override: every step's record holds
+    the walker's position and the cells item's resident row: 1201 problems
+      step 0: steps[0].items.cells is {"active":[…], …, not {active, colliders, probes, emitters, props, deep_hash}
+
+  The bake answers ok, but the row is #3969's {active, deep_hash}, so no reloaded instance can be read.
+
+✖ #3970.0b79a0e5 oracle, godot at ed1daf0bf001b61586d9930840f2f1394092c079, tests/scene/test_instance_placeholder.cpp
+  lines 213 to 238: a prop's override wins over its packed value on reload, as 45 wins over 12, and the packed
+  document is unchanged
+  AssertionError [ERR_ASSERTION]: #3970.0b79a0e5 oracle: the round trip with the crate's override: deep-logic bakes a
+    piece whose cells item is a world.cells@1 over a cell disk of JSON cell documents (ok: true); it answered
+    {"ok":false,"code":"bad_input","what":"track"}
+
+  The base refuses the override's `prop` track entry.
+
+Not proven at the base: every assertion past the ones above. No implementation exists, so none could pass.

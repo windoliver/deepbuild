@@ -1,0 +1,65 @@
+The #3970 acceptance tests at the base, 9cb951441baec5306d2d03b4b3ce611da2fd969d.
+
+The base was built in <checkout> by this job, under the machine's throttle:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs build --wait 90 -- cargo build --locked --bin deep-logic
+
+It waited about 32 minutes for a build grant, compiled in 47.8 s and ended with status 0. The files ran with the
+binary supplied, as a proof run supplies it: DEEP_BIN_DIR naming a copy outside <checkout>, because the machine's
+hourly cleanup removes an idle target/.
+
+  deep-logic   SHA-256 535b4a89dfb23dd03d9f59d6f144af778ba5b3091a362ec1616d6dcf1c5ec36c
+
+Node v24.22.2, on an 18-core Mac shared with other sessions; the one-minute load was about 25 at the time. Each file
+ran once through the throttle, alone:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_BIN_DIR=… node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3970/<file>
+
+ac1 ran before ac2, ac3 and the shipped half of ac4 were changed to send `track: []`. Those three were run again
+once after that change, and their results are below. ac1 was not changed.
+
+Results (node --test's own duration):
+
+  ac1-prop-restored.test.mjs        1 test,  1 fail   0.5 s
+  ac2-unloaded-counts.test.mjs      1 test,  1 fail   0.3 s
+  ac3-seek-back.test.mjs            1 test,  1 fail   0.2 s
+  ac4-planted-unloaders.test.mjs    2 tests, 2 fail   0.1 s
+
+Each fails at its own assertion, for the reason the base lacks:
+
+ac1-prop-restored: the base refuses the move entry, since no track entry holds a `prop`.
+
+  AssertionError [ERR_ASSERTION]: the round trip: deep-logic bakes a piece whose cells item is a world.cells@1 over a
+  cell disk of JSON cell documents (ok: true); it answered {"ok":false,"code":"bad_input","what":"track"}
+
+ac2-unloaded-counts: the base bakes the walk, but its cells row is #3969's {active, deep_hash}, with no resident
+colliders, probes, emitters or props.
+
+  AssertionError [ERR_ASSERTION]: the round trip: every step's record holds the walker's position and the cells
+  item's resident row: 1201 problems
+    step 0: steps[0].items.cells is {"active":[{"cell":[0,0],"doc":"384c5768…","bytes":431},{"cell":[1,0],…, not
+    {active, colliders, probes, emitters, props, deep_hash}
+
+ac3-seek-back: the same, before the seek's reply is read.
+
+  AssertionError [ERR_ASSERTION]: the round trip with a seek: every step's record holds the walker's position and the
+  cells item's resident row: 1201 problems
+    step 0: steps[0].items.cells is {"active":[…], …, not {active, colliders, probes, emitters, props, deep_hash}
+
+ac4-planted-unloaders, test 1: the shipped bake has no resident row, so the planted run is never reached.
+
+  AssertionError [ERR_ASSERTION]: shipped: every step's record holds the walker's position and the cells item's
+  resident row: 1201 problems
+
+ac4-planted-unloaders, test 2: the base has no such planted program.
+
+  AssertionError [ERR_ASSERTION]: --planted cells_unload_discards_props: deep-logic --planted
+  cells_unload_discards_props answers the bake and exits 0; it exited 2 after 1 replies: {"ok":false,"code":"bad_input"}
+
+Checked outside the tests, at the base, with `track: []`: the bake answers ok over all 1,201 steps. Every step's
+walk.pos is the one programs.mjs computes, every step's `active` is the set rule.mjs gives, and the walker has 21
+checkpoints, so a seek to 400 has a checkpoint after it. The judges in helpers.mjs were also run on rows built from
+the README's definition (0 problems), on a row set with the crate's state dropped at unload (301 steps flagged, as
+ac4 expects), and on one with [0,0]'s colliders kept (flagged from step 300).
+
+Not proven at the base: every assertion past the ones above. No implementation exists, so none could pass.

@@ -1,0 +1,5735 @@
+[
+ {
+  "name": "shipped",
+  "meters": {
+   "cells.late": 0,
+   "cells.resident": 3,
+   "cells.colliders_resident": 8,
+   "cells.probes_resident": 4
+  },
+  "seek_400": {
+   "active": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+     "bytes": 332
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+     "bytes": 316
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "doc": "5bc2185a1880ff96c5ebe9ae0cce1b6d4c55e795ee692b345243795a6602c2bc",
+     "bytes": 332
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "doc": "0cd6086e12fb22417cf0ff91f40cdebae594b1634f3e0abf3f309d2bdec8cf84",
+     "bytes": 276
+    }
+   ],
+   "colliders": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      50,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      45,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      50,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      70,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      70,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      90,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      85,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      90,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      110,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      110,
+      2,
+      19.5
+     ]
+    }
+   ],
+   "probes": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      50,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      70,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "probe_b",
+     "pos": [
+      64,
+      2,
+      16
+     ],
+     "radius": 6
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      90,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      110,
+      3,
+      10
+     ],
+     "radius": 12
+    }
+   ],
+   "emitters": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      42,
+      1,
+      2
+     ],
+     "clip": "hum_2"
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      62,
+      1,
+      2
+     ],
+     "clip": "hum_3"
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      82,
+      1,
+      2
+     ],
+     "clip": "hum_4"
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      102,
+      1,
+      2
+     ],
+     "clip": "hum_5"
+    }
+   ],
+   "props": [],
+   "deep_hash": "9b9130697dab3a76"
+  },
+  "at": {
+   "49": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        10,
+        0,
+        10
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "92f95b6e2867a213"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   },
+   "60": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "41bf09b09702d48f"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   },
+   "400": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+       "bytes": 316
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "doc": "5bc2185a1880ff96c5ebe9ae0cce1b6d4c55e795ee692b345243795a6602c2bc",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "doc": "0cd6086e12fb22417cf0ff91f40cdebae594b1634f3e0abf3f309d2bdec8cf84",
+       "bytes": 276
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        90,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        85,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        90,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        110,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        110,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        70,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        64,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        90,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        110,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        62,
+        1,
+        2
+       ],
+       "clip": "hum_3"
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        82,
+        1,
+        2
+       ],
+       "clip": "hum_4"
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        102,
+        1,
+        2
+       ],
+       "clip": "hum_5"
+      }
+     ],
+     "props": [],
+     "deep_hash": "9b9130697dab3a76"
+    },
+    "pos": [
+     85,
+     2,
+     10
+    ]
+   },
+   "900": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+       "bytes": 316
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        70,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        64,
+        2,
+        16
+       ],
+       "radius": 6
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        62,
+        1,
+        2
+       ],
+       "clip": "hum_3"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "9685a502f1e08098"
+    },
+    "pos": [
+     39.5,
+     2,
+     10
+    ]
+   },
+   "1200": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "ab9094cbe212582a"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   }
+  }
+ },
+ {
+  "name": "planted: cells_unload_keeps_colliders",
+  "meters": {
+   "cells.late": 0,
+   "cells.resident": 3,
+   "cells.colliders_resident": 15,
+   "cells.probes_resident": 4
+  },
+  "seek_400": {
+   "active": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+     "bytes": 332
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+     "bytes": 316
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "doc": "5bc2185a1880ff96c5ebe9ae0cce1b6d4c55e795ee692b345243795a6602c2bc",
+     "bytes": 332
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "doc": "0cd6086e12fb22417cf0ff91f40cdebae594b1634f3e0abf3f309d2bdec8cf84",
+     "bytes": 276
+    }
+   ],
+   "colliders": [
+    {
+     "cell": [
+      0,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      10,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      0,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      5,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      0,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      10,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      1,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      30,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      1,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      30,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      50,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      45,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      50,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      70,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      70,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      90,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      85,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      90,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      110,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      110,
+      2,
+      19.5
+     ]
+    }
+   ],
+   "probes": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      50,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      70,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "probe_b",
+     "pos": [
+      64,
+      2,
+      16
+     ],
+     "radius": 6
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      90,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      110,
+      3,
+      10
+     ],
+     "radius": 12
+    }
+   ],
+   "emitters": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      42,
+      1,
+      2
+     ],
+     "clip": "hum_2"
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      62,
+      1,
+      2
+     ],
+     "clip": "hum_3"
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      82,
+      1,
+      2
+     ],
+     "clip": "hum_4"
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      102,
+      1,
+      2
+     ],
+     "clip": "hum_5"
+    }
+   ],
+   "props": [],
+   "deep_hash": "460c823126deefc5"
+  },
+  "at": {
+   "49": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        10,
+        0,
+        10
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "92f95b6e2867a213"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   },
+   "60": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "41bf09b09702d48f"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   },
+   "400": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+       "bytes": 316
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "doc": "5bc2185a1880ff96c5ebe9ae0cce1b6d4c55e795ee692b345243795a6602c2bc",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "doc": "0cd6086e12fb22417cf0ff91f40cdebae594b1634f3e0abf3f309d2bdec8cf84",
+       "bytes": 276
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        90,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        85,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        90,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        110,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        110,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        70,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        64,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        90,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        110,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        62,
+        1,
+        2
+       ],
+       "clip": "hum_3"
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        82,
+        1,
+        2
+       ],
+       "clip": "hum_4"
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        102,
+        1,
+        2
+       ],
+       "clip": "hum_5"
+      }
+     ],
+     "props": [],
+     "deep_hash": "460c823126deefc5"
+    },
+    "pos": [
+     85,
+     2,
+     10
+    ]
+   },
+   "900": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+       "bytes": 316
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        90,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        85,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        90,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        110,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        110,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        70,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        64,
+        2,
+        16
+       ],
+       "radius": 6
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        62,
+        1,
+        2
+       ],
+       "clip": "hum_3"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "2484d321159a6266"
+    },
+    "pos": [
+     39.5,
+     2,
+     10
+    ]
+   },
+   "1200": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        90,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        85,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        90,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        110,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        110,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "b95b4fe9052cf73a"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   }
+  }
+ },
+ {
+  "name": "planted: cells_unload_discards_props",
+  "meters": {
+   "cells.late": 0,
+   "cells.resident": 3,
+   "cells.colliders_resident": 8,
+   "cells.probes_resident": 4
+  },
+  "seek_400": {
+   "active": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+     "bytes": 332
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+     "bytes": 316
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "doc": "5bc2185a1880ff96c5ebe9ae0cce1b6d4c55e795ee692b345243795a6602c2bc",
+     "bytes": 332
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "doc": "0cd6086e12fb22417cf0ff91f40cdebae594b1634f3e0abf3f309d2bdec8cf84",
+     "bytes": 276
+    }
+   ],
+   "colliders": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      50,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      45,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      50,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      70,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      70,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      90,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "pillar",
+     "shape": "box",
+     "size": [
+      1,
+      3,
+      1
+     ],
+     "pos": [
+      85,
+      3,
+      5
+     ]
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      90,
+      2,
+      19.5
+     ]
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "ground",
+     "shape": "box",
+     "size": [
+      10,
+      0.5,
+      10
+     ],
+     "pos": [
+      110,
+      -0.5,
+      10
+     ]
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "wall_n",
+     "shape": "box",
+     "size": [
+      10,
+      2,
+      0.5
+     ],
+     "pos": [
+      110,
+      2,
+      19.5
+     ]
+    }
+   ],
+   "probes": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      50,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      70,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "probe_b",
+     "pos": [
+      64,
+      2,
+      16
+     ],
+     "radius": 6
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      90,
+      3,
+      10
+     ],
+     "radius": 12
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "probe_a",
+     "pos": [
+      110,
+      3,
+      10
+     ],
+     "radius": 12
+    }
+   ],
+   "emitters": [
+    {
+     "cell": [
+      2,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      42,
+      1,
+      2
+     ],
+     "clip": "hum_2"
+    },
+    {
+     "cell": [
+      3,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      62,
+      1,
+      2
+     ],
+     "clip": "hum_3"
+    },
+    {
+     "cell": [
+      4,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      82,
+      1,
+      2
+     ],
+     "clip": "hum_4"
+    },
+    {
+     "cell": [
+      5,
+      0
+     ],
+     "id": "hum",
+     "pos": [
+      102,
+      1,
+      2
+     ],
+     "clip": "hum_5"
+    }
+   ],
+   "props": [],
+   "deep_hash": "9b9130697dab3a76"
+  },
+  "at": {
+   "49": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        10,
+        0,
+        10
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "92f95b6e2867a213"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   },
+   "60": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        14,
+        0,
+        12
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "41bf09b09702d48f"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   },
+   "400": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+       "bytes": 316
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "doc": "5bc2185a1880ff96c5ebe9ae0cce1b6d4c55e795ee692b345243795a6602c2bc",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "doc": "0cd6086e12fb22417cf0ff91f40cdebae594b1634f3e0abf3f309d2bdec8cf84",
+       "bytes": 276
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        90,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        85,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        90,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        110,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        110,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        70,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        64,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        90,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        110,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        62,
+        1,
+        2
+       ],
+       "clip": "hum_3"
+      },
+      {
+       "cell": [
+        4,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        82,
+        1,
+        2
+       ],
+       "clip": "hum_4"
+      },
+      {
+       "cell": [
+        5,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        102,
+        1,
+        2
+       ],
+       "clip": "hum_5"
+      }
+     ],
+     "props": [],
+     "deep_hash": "9b9130697dab3a76"
+    },
+    "pos": [
+     85,
+     2,
+     10
+    ]
+   },
+   "900": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "doc": "9d43f892939bde2f0fa82a39047ac91ced4b8c75c01430172c849213a510fbd0",
+       "bytes": 316
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        70,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        70,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        70,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        64,
+        2,
+        16
+       ],
+       "radius": 6
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      },
+      {
+       "cell": [
+        3,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        62,
+        1,
+        2
+       ],
+       "clip": "hum_3"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        10,
+        0,
+        10
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "82c29506e814ab93"
+    },
+    "pos": [
+     39.5,
+     2,
+     10
+    ]
+   },
+   "1200": {
+    "row": {
+     "active": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "doc": "384c5768f750c552fff6d41ad6374d0386d83da88fd2ec9534a0a6a4c706aa08",
+       "bytes": 431
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "doc": "e7c79d04aeae5e9af5696ca817f665ef1131adae75441c78dd33340c756758a3",
+       "bytes": 272
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "doc": "338ba905d399ed2747ef575fd2e445f26b1961db156767890273b79bf9301a43",
+       "bytes": 332
+      }
+     ],
+     "colliders": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        10,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        5,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        10,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        30,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        30,
+        2,
+        19.5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "ground",
+       "shape": "box",
+       "size": [
+        10,
+        0.5,
+        10
+       ],
+       "pos": [
+        50,
+        -0.5,
+        10
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "pillar",
+       "shape": "box",
+       "size": [
+        1,
+        3,
+        1
+       ],
+       "pos": [
+        45,
+        3,
+        5
+       ]
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "wall_n",
+       "shape": "box",
+       "size": [
+        10,
+        2,
+        0.5
+       ],
+       "pos": [
+        50,
+        2,
+        19.5
+       ]
+      }
+     ],
+     "probes": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        10,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "probe_b",
+       "pos": [
+        4,
+        2,
+        16
+       ],
+       "radius": 6
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        30,
+        3,
+        10
+       ],
+       "radius": 12
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "probe_a",
+       "pos": [
+        50,
+        3,
+        10
+       ],
+       "radius": 12
+      }
+     ],
+     "emitters": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        2,
+        1,
+        2
+       ],
+       "clip": "hum_0"
+      },
+      {
+       "cell": [
+        1,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        22,
+        1,
+        2
+       ],
+       "clip": "hum_1"
+      },
+      {
+       "cell": [
+        2,
+        0
+       ],
+       "id": "hum",
+       "pos": [
+        42,
+        1,
+        2
+       ],
+       "clip": "hum_2"
+      }
+     ],
+     "props": [
+      {
+       "cell": [
+        0,
+        0
+       ],
+       "id": "crate",
+       "pos": [
+        10,
+        0,
+        10
+       ],
+       "broken": false,
+       "open": false
+      }
+     ],
+     "deep_hash": "51f0a7efc4e4d802"
+    },
+    "pos": [
+     10,
+     2,
+     10
+    ]
+   }
+  }
+ }
+]
