@@ -130,7 +130,8 @@ pub struct Media {
     pub(crate) mix_read: std::collections::BTreeMap<String, Result<Value, Value>>,
     /// #1967: each terminal recording a cell grid plays, by `terminal:<sha256>`, as the decode
     /// worker converted it: its keyframes and row patches, one copy every session shares.
-    pub recordings: std::collections::BTreeMap<String, std::sync::Arc<Value>>,
+    pub recordings:
+        std::collections::BTreeMap<String, std::sync::Arc<dyn std::any::Any + Send + Sync>>,
     /// #1729: each 3D map the decode worker made ready, by `<sha256>:<role>`.
     pub(crate) maps:
         std::collections::BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
@@ -246,8 +247,9 @@ impl Hub<'_> {
             }
             let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
             let handle = format!("terminal:{sha}");
-            let kept_conversion = self.media.recordings.get(&handle);
-            let (reply, _) = match kept_conversion.map(|c| c["probe"].clone()) {
+            let kept_conversion = (self.media.recordings.get(&handle))
+                .and_then(|c| c.downcast_ref::<deep_canvas_cells::recording::Converted>());
+            let (reply, _) = match kept_conversion.map(|c| c.probe().clone()) {
                 Some(probe) => (json!({"asset": {"kind": "terminal", "probe": probe}}), 0),
                 None => self.media_job(DECODE_WORKER, json!({"op": "probe", "path": file})),
             };
@@ -268,11 +270,14 @@ impl Hub<'_> {
             // #1967: a terminal recording is converted once, in the worker, and kept by its hash.
             let terminal = reply.pointer("/asset/kind").and_then(Value::as_str) == Some("terminal");
             if terminal && !self.media.recordings.contains_key(&handle) {
-                let (mut reply, _) =
-                    self.media_job(DECODE_WORKER, json!({"op": "decode", "path": file}));
-                match reply.get_mut("decoded").map(Value::take) {
+                let job = json!({"op": "decode", "path": file});
+                let (reply, _) =
+                    self.media_job_as::<deep_codecs::TerminalDecode>(DECODE_WORKER, job);
+                match reply.ok().and_then(|r| r.decoded) {
                     Some(converted) => {
-                        self.media.recordings.insert(handle, converted.into());
+                        self.media
+                            .recordings
+                            .insert(handle, std::sync::Arc::new(converted));
                     }
                     None => out.push(issue(
                         "unreadable_asset",
@@ -289,11 +294,21 @@ impl Hub<'_> {
     /// A job for the decode worker, or for the encode tool; with the planted `decodes_in_app`, a
     /// probe or decode runs here, in this process. Returns the reply and the pid that ran it.
     pub(crate) fn media_job(&mut self, role: &'static str, job: Value) -> (Value, u32) {
+        let (reply, pid) = self.media_job_as(role, job);
+        (reply.unwrap_or_else(|e| e), pid)
+    }
+
+    pub(crate) fn media_job_as<T: serde::de::DeserializeOwned>(
+        &mut self,
+        role: &'static str,
+        job: Value,
+    ) -> (Result<T, Value>, u32) {
         let planted = self.scenario.planted;
         if role == DECODE_WORKER && planted == Some(Planted::DecodesInApp) {
             let caps = self.scenario.decode_caps;
             let (reply, _) =
                 deep_codecs::run(job.as_object().expect("a job"), &caps, &Default::default());
+            let reply = serde_json::from_value(reply).map_err(|e| json!({"error": e.to_string()}));
             return (reply, std::process::id());
         }
         self.end_stale_encoder();
@@ -318,12 +333,17 @@ impl Hub<'_> {
                 Ok(h) => {
                     *slot = Some(h);
                 }
-                Err(e) => return (json!({"error": format!("the {role} didn't start: {e}")}), 0),
+                Err(e) => {
+                    return (
+                        Err(json!({"error": format!("the {role} didn't start: {e}")})),
+                        0,
+                    )
+                }
             }
         }
         let h = slot.as_mut().expect("started");
         let at = std::time::Instant::now();
-        let answered = (h.ask(&job), h.pid);
+        let answered = (h.ask_as(&job), h.pid);
         // #231: an asset's decode is reported, with the time it took.
         if role == DECODE_WORKER && matches!(job["op"].as_str(), Some("decode" | "transcode")) {
             let took = at.elapsed();

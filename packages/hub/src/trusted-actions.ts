@@ -18,6 +18,7 @@ import { toolClasses } from './hookmap.js';
 
 import { deepHook, forgeOf, projectIdOf, type Root } from './paths.js';
 import { inviteText, People } from './people.js';
+import { isGatewayScope } from './gateway-tokens.js';
 import { identityAt } from './identity.js';
 
 import { Channels } from './channels.js';
@@ -253,6 +254,17 @@ export class TrustedActions {
     if (typeof person !== 'string' || !person) throw new Refused(refusal('type', '/params/person', 'Name the person as their forge login.', person));
     await this.asYou(context, 'person.revoke', `revoke ${person}'s credentials`, `revoke:${person}`, person);
     return { person, revoked: this.options.services.people.revoke(person) };
+  }
+
+  async gatewayGrant(method: string, params: Obj, context: CallContext): Promise<Obj> {
+    if (method === 'mcp.pair') {
+      if (!isGatewayScope(params.scope)) throw new Refused(refusal('enum', '/params/scope', 'Name the token\'s scope: read_only, propose or work_run.', params.scope));
+      await this.asYou(context, method, `pair an outside agent with this hub's MCP gateway, scope ${params.scope}`, `gateway:${params.scope}`, params.scope);
+      return { scope: params.scope };
+    }
+    if (typeof params.token_id !== 'string' || !params.token_id) throw new Refused(refusal('type', '/params/token_id', 'Name the gateway token by its token_id.', params.token_id));
+    await this.asYou(context, method, `revoke MCP gateway token ${params.token_id}`, `gateway-revoke:${params.token_id}`, params.token_id);
+    return { token_id: params.token_id };
   }
 
   /** A change to who is on a project counts only from your own terminal, never an agent's, once the OS confirms you. */

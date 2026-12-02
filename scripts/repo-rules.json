@@ -1358,6 +1358,10 @@
           "spec": "^1",
           "why": "Issue #402: a grid's params as the document holds them, and the module's fixture. Already in the workspace tree."
         },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: a converted recording written and read as its JSON without a JSON value per cell. Already in the tree."
+        },
         "unicode-width": {
           "spec": "^0.2.2",
           "why": "Issue #991: the Unicode width tables the emulator gives each character its one or two cells by. Already in the workspace tree."
@@ -1603,6 +1607,10 @@
         "rustls-native-certs": {
           "spec": "^0.8",
           "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: a decode reply read straight into its typed conversion. Already in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2427,6 +2435,10 @@
         "deep-catalog": {
           "spec": "* path=../deep-catalog",
           "why": "Issue #194: a catalog's tables packed into table.layout@1 by the data module's probe, whose CSV reader the table probe shares."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: the decode worker writes a converted recording, and the hub reads it, without a JSON value per cell. Already in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {

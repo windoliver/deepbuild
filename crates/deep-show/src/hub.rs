@@ -224,6 +224,7 @@ pub enum Planted {
     Join(crate::joins::Planted),
     /// #525's live worlds' wrong programs.
     Ahead(crate::stepped::Planted),
+    Steps(crate::steps::Planted),
     /// #1250's planted clips.
     Clip(crate::clip::write::Plant),
     /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
@@ -1443,6 +1444,7 @@ impl<'a> Hub<'a> {
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
+            Call::Steps(s) => self.steps_call(s),
             Call::SceneQuery(q) => self.scene_query(q),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
