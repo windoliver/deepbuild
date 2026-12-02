@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 import type { Need, Resource } from '@deepbuild/leases';
 import { bench, git, inconclusive, json, load, median, mergeBase, NODE, REPO, session } from './helpers.ts';
 import { as, granted, openWorld, poolKind, slot, TEST_PLUGIN, unitsOf } from './world.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const AC11 = '#3218.776b3d1a';
 const RUNS = 5;
@@ -47,8 +48,8 @@ async function judged(name: string, limit: number, value: () => Promise<number>)
 describe(`AC11 ${AC11} budgets, compared with the merge base`, () => {
   it(`AC11 ${AC11} the perf lane's budgets are valid against the merge base's, and a task lease-ask, a #3218 first measurement, times the ask`, async () => {
     const { validateBudgets } = await bench();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
-    validateBudgets(current, JSON.parse(git('show', `${mergeBase()}:benchmarks/budgets.json`)));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, mergeBase())));
     expect(current.tasks.find((t) => t.id === 'lease-grant')?.command, 'the lease-grant task, compared with the merge base\'s run').toEqual(['node', 'benchmarks/lease.mjs']);
     const task = current.tasks.find((t) => t.id === 'lease-ask');
     expect(task, 'benchmarks/budgets.json has a task lease-ask').toBeDefined();

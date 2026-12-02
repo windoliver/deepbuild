@@ -1,0 +1,127 @@
+# #4283 acceptance tests: the run on the base
+
+## The base (ede0111ba, no work on #4283), on the Mac (Darwin arm64, 18 cores, node v24.22.2)
+
+$ node --test tests/acceptance/4283/*.test.mjs
+(uptime before and after; stack-trace lines, node's dump of each error object and the trap's "start" notes
+dropped; the checkout reads <checkout>, each test's temporary folder <sandbox>, home paths ~)
+
+Three tests fail, each at an assertion and for the expected reason. With no grace, the job holding the lingering file
+(a-timer or a-child) was stopped for standing still at DEEP_JOB_IDLE_MIN=1: the later file reads INCONCLUSIVE ("its
+job reported nothing for 1 min and was stopped"), the run reads INCONCLUSIVE and exits 2, so no FAIL line names the
+lingering file; and in criterion 6 the idle stop signalled the job's throttles and its node --test runner. The four
+tests of criteria 3, 4 and 7 pass, as they do by nature on a base that ends no file for lingering.
+
+ 1:52  up 4 days,  2:48, 12 users, load averages: 8.62 14.88 13.99
+✔ #4283.a79f38e6 for a run with no lingering file, affected.mjs --results reads as on the merge base, and the run passes as it does there (15364.56025ms)
+✔ #4283.2bed889c a file whose suite's before hook writes nothing for longer than the grace, after an earlier test of the file passed, is not ended and passes (35528.585875ms)
+✔ #4283.a0f296e6 a file whose top-level before hook outlasts the grace before its first test is not ended and passes (26707.995375ms)
+✔ #4283.a0f296e6 a file whose after hook takes 5 s under a grace of 10 s passes (11648.979208ms)
+✖ #4283.381a8e93 #4283.7616b553 a node job of two files whose first passes its two tests and leaves a timer re-arming every 25 ms ends by itself: the first file reads FAIL naming that its tests ended and its process did not, its tests and the second file pass, and the run reaches its last line (99883.159209ms)
+✖ #4283.d61fe5e9 #4283.7616b553 a file that leaves a child process running reads FAIL the same way, its job goes on, and the PID its fixture wrote names no process once the file is ended (94606.13875ms)
+✖ #4283.e3d7f4de the stop signals only the lingering file's process: the job's runner and a second affected.mjs job running beside it get no signal (116686.551458ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 4
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 195501.996208
+
+✖ failing tests:
+
+test at tests/acceptance/4283/linger.test.mjs:10:1
+✖ #4283.381a8e93 #4283.7616b553 a node job of two files whose first passes its two tests and leaves a timer re-arming every 25 ms ends by itself: the first file reads FAIL naming that its tests ended and its process did not, its tests and the second file pass, and the run reaches its last line (99883.159209ms)
+  AssertionError [ERR_ASSERTION]: no FAIL line names tests/acceptance/900004283/a-timer.test.mjs, whose tests ended while its process didn't
+  affected.mjs: exit 2 99.5 s after its start
+  stdout:
+  alone node: tests/acceptance/900004283/a-timer.test.mjs tests/acceptance/900004283/b-later.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node-alone-worktree-0 job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-DvNmqs/node-alone-worktree-0.log)
+  INCONCLUSIVE tests/acceptance/900004283/b-later.test.mjs › (file): its job reported nothing for 1 min and was stopped
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 2 passed, in 96 s at load 14; logs in <sandbox>/tmp/deep-affected-DvNmqs
+  
+  stderr:
+  
+  noted processes:
+  {"role":"lingering","pid":26711,"start":"Wed Dec  2 09:52:47 2026"}
+  --results:
+  {"state":"INCONCLUSIVE","files":[{"file":"tests/acceptance/900004283/a-timer.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/acceptance/900004283/b-later.test.mjs","state":"INCONCLUSIVE"}],"other":[{"id":"node-alone-worktree-0 job","state":"INCONCLUSIVE"}]}
+
+test at tests/acceptance/4283/linger.test.mjs:18:1
+✖ #4283.d61fe5e9 #4283.7616b553 a file that leaves a child process running reads FAIL the same way, its job goes on, and the PID its fixture wrote names no process once the file is ended (94606.13875ms)
+  AssertionError [ERR_ASSERTION]: no FAIL line names tests/acceptance/900004283/a-child.test.mjs, whose tests ended while its process didn't
+  affected.mjs: exit 2 94.3 s after its start
+  stdout:
+  alone node: tests/acceptance/900004283/a-child.test.mjs tests/acceptance/900004283/b-later.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node-alone-worktree-0 job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-3I77vx/node-alone-worktree-0.log)
+  INCONCLUSIVE tests/acceptance/900004283/b-later.test.mjs › (file): its job reported nothing for 1 min and was stopped
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 2 passed, in 91 s at load 6; logs in <sandbox>/tmp/deep-affected-3I77vx
+  
+  stderr:
+  
+  noted processes:
+  {"role":"lingering","pid":38831,"start":"Wed Dec  2 09:54:21 2026"}
+  {"role":"child","pid":38843,"start":"Wed Dec  2 09:54:21 2026"}
+  --results:
+  {"state":"INCONCLUSIVE","files":[{"file":"tests/acceptance/900004283/a-child.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/acceptance/900004283/b-later.test.mjs","state":"INCONCLUSIVE"}],"other":[{"id":"node-alone-worktree-0 job","state":"INCONCLUSIVE"}]}
+
+test at tests/acceptance/4283/signals.test.mjs:11:1
+✖ #4283.e3d7f4de the stop signals only the lingering file's process: the job's runner and a second affected.mjs job running beside it get no signal (116686.551458ms)
+  AssertionError [ERR_ASSERTION]: the job's runner, the node --test parent (pid 28141), got a signal
+  affected.mjs: exit 2 102.3 s after its start
+  stdout:
+  alone node: tests/acceptance/900004283/a-timer.test.mjs tests/acceptance/900004283/b-later.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node-alone-worktree-0 job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-TWpH7G/node-alone-worktree-0.log)
+  INCONCLUSIVE tests/acceptance/900004283/b-later.test.mjs › (file): its job reported nothing for 1 min and was stopped
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 2 passed, in 99 s at load 13; logs in <sandbox>/tmp/deep-affected-TWpH7G
+  
+  stderr:
+  
+  noted processes:
+  {"role":"neighbour","pid":26189,"start":"Wed Dec  2 09:52:46 2026"}
+  {"role":"lingering","pid":28153,"start":"Wed Dec  2 09:52:50 2026"}
+  --results:
+  {"state":"INCONCLUSIVE","files":[{"file":"tests/acceptance/900004283/a-timer.test.mjs","state":"INCONCLUSIVE"},{"file":"tests/acceptance/900004283/b-later.test.mjs","state":"INCONCLUSIVE"}],"other":[{"id":"node-alone-worktree-0 job","state":"INCONCLUSIVE"}]}
+  the run beside it:
+  affected.mjs: exit 1 116.0 s after its start
+  stdout:
+  parallel node: tests/fixture-4283-beside.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  NEW FAIL tests/fixture-4283-beside.test.mjs › it runs beside the lingering file until that file is ended: the lingering file beside this job was never ended: its job never reached its later file
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  FAIL affected: 1 new, 0 already failing on main, 0 inconclusive or blocked, 0 listed skips, 0 passed, in 112 s at load 15; logs in <sandbox>/tmp/deep-affected-8Kg7cX
+  
+  stderr:
+  
+  noted processes:
+  {"role":"neighbour","pid":26189,"start":"Wed Dec  2 09:52:46 2026"}
+  {"role":"lingering","pid":28153,"start":"Wed Dec  2 09:52:50 2026"}
+  signals and starts:
+  {"pid":27979,"ppid":12184,"run":"lingering","runner":false,"command":"<sandbox>/lingering/scripts/throttle.mjs test","event":"signal","signal":"SIGTERM"}
+  {"pid":28059,"ppid":27979,"run":"lingering","runner":false,"command":"<sandbox>/lingering/scripts/throttle.mjs build","event":"signal","signal":"SIGTERM"}
+  {"pid":28141,"ppid":28059,"run":"lingering","runner":true,"command":"tests/acceptance/900004283/a-timer.test.mjs tests/acceptance/900004283/b-later.test.mjs","event":"signal","signal":"SIGTERM"}
+  {"pid":28153,"ppid":28141,"run":"lingering","runner":false,"command":"<sandbox>/lingering/tests/acceptance/900004283/a-timer.test.mjs","event":"signal","signal":"SIGTERM"}
+  + actual - expected
+  
+  + [
+  +   {
+  +     command: 'tests/acceptance/900004283/a-timer.test.mjs tests/acceptance/900004283/b-later.test.mjs',
+  +     event: 'signal',
+  +     pid: 28141,
+  +     ppid: 28059,
+  +     run: 'lingering',
+  +     runner: true,
+  +     signal: 'SIGTERM'
+  +   }
+  + ]
+  - []
+  
+node --test 'tests/acceptance/4283/*.test.mjs'  55.26s user 232.95s system 147% cpu 3:15.56 total
+ 1:55  up 4 days,  2:51, 12 users, load averages: 5.77 14.15 14.28

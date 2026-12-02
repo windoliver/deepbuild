@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 const DIAGNOSE = fileURLToPath(new URL('diagnose.mjs', import.meta.url));
@@ -23,7 +24,7 @@ export async function benchmark() {
 }
 
 export function budget(id) {
-  const { tasks } = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8'));
+  const { tasks } = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   const task = tasks.find((candidate) => candidate.id === id);
   assert.ok(task, `benchmarks/budgets.json has no task ${id}`);
   return task;

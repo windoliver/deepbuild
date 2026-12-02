@@ -18,6 +18,7 @@ import {
   AC, FULL, REPO, TIMEOUT, channel, exportedOf, film, importLottie, importWorld, inconclusive, item, lottieExport, obj, referenceMacProblem, show,
   showRun, useShow, useTemp, type ImportWorld, type JsonObject,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -112,10 +113,10 @@ async function importOnce(iw: ImportWorld, tag: string): Promise<{ seconds: numb
 describe(`${AC[13]} budgets: a 200-item title with 2,000 keys under 1 s; a 1 MB Lottie imported under 2 s and 200 MB`, () => {
   it(`${AC[13]} the perf lane has a task whose reason names #162.30ea626f, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => /#162\.30ea626f\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #162.30ea626f').toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[13]} on the reference Mac, exporting the 200-item title with 2,000 keys takes under 1 s (five runs after a warm-up)`, async () => {

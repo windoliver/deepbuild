@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "    const woke = [...this.handedNotes.values()].filter((n) => n.session === session && String(prompt.data.text).includes(`(request ${n.request})`));"
+      ],
+      "wrong": [
+        "    const woke = [...this.handedNotes.values()].filter((n) => n.session === session && String(prompt.data.text).includes(n.text));"
+      ]
+    }
+  ]
+}

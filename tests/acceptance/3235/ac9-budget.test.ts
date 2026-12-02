@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inconclusive } from '../148/helpers.ts';
 import { AC9, REPO, call, gitRepo, script, skillTree, start, world } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 interface Task { id: string; command: string[]; margin?: number; criteria?: string[]; initialReason?: string }
 interface Load { start: number; end: number }
@@ -32,9 +33,9 @@ function twoHundredFiles(): Record<string, string> {
 
 describe(`AC9 ${AC9} the audit of a 200-file skill stays within its margin of the merge base`, () => {
   it(`AC9 ${AC9} the perf lane has a task naming this criterion, valid against the merge base's budgets, and each such task runs`, () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    const established = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 })) as unknown;
+    const established = JSON.parse(budgetsTextAt(REPO, base)) as unknown;
     expect(lane('b.validateBudgets(input.current, input.base); return "valid";', { current, base: established }), "the lane's validator accepts budgets.json against the merge base's").toBe('valid');
     const tasks = current.tasks.filter((t) => t.criteria?.includes(AC9));
     expect(tasks.length, `benchmarks/budgets.json has a task whose criteria name ${AC9}, timing the audit of a ${FILES}-file skill against the merge base: it has none`).toBeGreaterThan(0);

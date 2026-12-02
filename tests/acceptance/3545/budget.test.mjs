@@ -5,15 +5,16 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { ID, NODE, REPO } from './helpers.mjs';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const TASKS = ['record-append-20k', 'record-replay-100k'];
 const git = (...args) => execFileSync('/usr/bin/git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
 
 test(`${ID.budget} AC6: record-append-20k and record-replay-100k name this criterion for the budget window, keep the merge base's command and margin, and run`, { timeout: 1_800_000 }, async () => {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8'));
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   let base;
   try {
-    base = JSON.parse(git('show', `${git('merge-base', 'HEAD', 'origin/main').trim()}:benchmarks/budgets.json`));
+    base = JSON.parse(budgetsTextAt(REPO, git('merge-base', 'HEAD', 'origin/main').trim()));
   } catch (error) {
     throw Error(`BLOCKED: the merge base's budgets can't be read (git merge-base HEAD origin/main, git show): ${String(error.stderr ?? error.message).slice(-600)}`);
   }
