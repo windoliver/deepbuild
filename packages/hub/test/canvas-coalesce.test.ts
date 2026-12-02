@@ -39,7 +39,7 @@ it('a waiting patch of a session is superseded by its next patch to the same doc
   const held = new Promise<void>((done) => { core.onRead = (name) => { if (name === 'P1') done(); }; });
   const first = patch('P1', 'drag');
   await held;
-  const replies = [patch('P2', 'drag'), patch('P3', 'drag'), patch('P4', 'resize')];
+  const replies = [patch('P2', 'drag'), patch('P3', 'drag'), patch('P4', 'resize')] as const;
   for (const answer of core.held) core.write(answer);
   const [p2, p3, p4] = await Promise.all(replies);
   await first;
