@@ -12,6 +12,7 @@
     "film.audit",
     "film.flicker",
     "film.layout",
+    "film.motion",
     "geometry.attributes",
     "geometry.audit",
     "geometry.shading",
