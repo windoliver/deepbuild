@@ -33,6 +33,7 @@ pub mod me;
 pub mod modifier;
 pub mod module;
 pub mod morph;
+pub mod motion_readings;
 pub mod motif;
 pub mod occurrence;
 mod pace;
