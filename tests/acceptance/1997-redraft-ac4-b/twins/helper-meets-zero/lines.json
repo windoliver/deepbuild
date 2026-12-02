@@ -2,26 +2,50 @@
   "crates/deep-scene3d-render/src/shadow.rs": [
     {
       "find": [
+        "    let n = dot(a, a).sqrt();",
+        "    if n > 0.0 {",
+        "        [a[0] / n, a[1] / n, a[2] / n]",
+        "    } else {",
+        "        [0.0; 3]",
+        "    }",
+        "}"
+      ],
+      "wrong": [
+        "    let n = dot(a, a).sqrt();",
+        "    [a[0] / n, a[1] / n, a[2] / n]",
+        "}"
+      ]
+    },
+    {
+      "find": [
         "    // The light's frame: z away from the light, x and y across it.",
         "    let z = [-l[0], -l[1], -l[2]];",
-        "    let helper = if l[1].abs() > 0.99 {"
+        "    let helper = if l[1].abs() > 0.99 {",
+        "        [1.0, 0.0, 0.0]",
+        "    } else {",
+        "        [0.0, 1.0, 0.0]",
+        "    };"
       ],
       "wrong": [
         "    // The light's frame: z away from the light, x and y across it.",
         "    let z = [-l[0], -l[1], -l[2]];",
-        "    let helper = if l[1].abs() > 1.5 {"
+        "    let helper = [0.0, 1.0, 0.0];"
       ]
     },
     {
       "find": [
         "    let l = normalize(toward);",
         "    let z = [-l[0], -l[1], -l[2]];",
-        "    let helper = if l[1].abs() > 0.99 {"
+        "    let helper = if l[1].abs() > 0.99 {",
+        "        [1.0, 0.0, 0.0]",
+        "    } else {",
+        "        [0.0, 1.0, 0.0]",
+        "    };"
       ],
       "wrong": [
         "    let l = normalize(toward);",
         "    let z = [-l[0], -l[1], -l[2]];",
-        "    let helper = if l[1].abs() > 1.5 {"
+        "    let helper = [0.0, 1.0, 0.0];"
       ]
     }
   ]

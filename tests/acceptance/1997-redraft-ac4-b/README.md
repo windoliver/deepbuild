@@ -30,13 +30,11 @@ implementing agent doesn't edit these files.
 
 ## Twin
 
-`twins/helper-meets-zero/lines.json` edits the base's `crates/deep-scene3d-render/src/shadow.rs` to break one rule.
-In `light_clip` and `light_frame`, the helper axis switches at `|l.y| > 1.5` instead of `0.99`, so a sun on the Y axis
-crosses `[0,1,0]` with itself. That gives an exact zero, which the unguarded `normalize` divides by. The run below laid
-the same two-line edit over the file by hand. After the fix lands, the twin should be the merged `shadow.rs` with its
-`normalize` unguarded again and the helper switch gone, and nothing else changed. If its `find` lines no longer match,
-the twin reads as stale, never as a pass. `twins.json` maps `#1997.027a3102` to it. The twin fails
-`suns_shining_..._finite_shadow_matrix`, naming `sun-straight-down` and `sun-straight-up` (see `BASE-FAILURE.txt`).
+`twins/helper-meets-zero/lines.json` edits the merged `crates/deep-scene3d-render/src/shadow.rs`: its `normalize`
+divides by the length with no guard again, and `light_clip` and `light_frame` always take `[0,1,0]` as the helper
+axis, so a sun on the Y axis crosses it with itself and that exact zero is divided by. If its `find` lines no longer
+match, the twin reads as stale, never as a pass. `twins.json` maps `#1997.027a3102` to it. The twin fails
+`suns_shining_..._finite_shadow_matrix`, naming `sun-straight-down` and `sun-straight-up`, laid over the merged file (run 2026-12-02, NaN in `light_clip` and each cascade).
 
 ## At base
 
