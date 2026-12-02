@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START};
+use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
@@ -31,13 +31,14 @@ use crate::Planted;
 pub(crate) use rewind::{branch_opened, fits};
 pub use rewind::{carry_of, Branch, Branches};
 
-/// The exports the rewrite gave a logic item's program: its mutable globals (with their types) and
-/// the page bitmap's words.
+/// The exports the rewrite gave a logic item's program: its mutable globals (with their types), the
+/// page bitmap's words, and whether its `block` carries the block bounds checks.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub globals: Vec<(String, &'static str)>,
     pub pages: Vec<String>,
     pub blocks: usize,
+    pub bounds: bool,
 }
 
 pub fn names(bytes: &[u8]) -> Names {
@@ -69,6 +70,8 @@ pub fn names(bytes: &[u8]) -> Names {
                         out.pages.push(e.name.to_string());
                     } else if e.name.starts_with(BLOCK) {
                         out.blocks += 1;
+                    } else if e.name == WRITE_AT {
+                        out.bounds = true;
                     }
                 }
             }

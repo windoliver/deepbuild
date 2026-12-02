@@ -1104,3 +1104,6 @@ byHand.push(...redrafted3975);
 const premises3975 = ['ac3-dirty-pages', 'ac4-planted-sync'].map((name) => `tests/acceptance/3975/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(premises3975.map((path) => [path, 'tests/acceptance/3975-redraft-premises/'])));
 byHand.push(...premises3975);
+const redrafted3976 = ['ac1-form', 'ac3-stray-writes'].map((name) => `tests/acceptance/212-redraft-3975/${name}.test.ts`);
+Object.assign(redrafted, Object.fromEntries(redrafted3976.map((path) => [path, 'tests/acceptance/212-redraft-3976/'])));
+byHand.push(...redrafted3976);

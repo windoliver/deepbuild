@@ -1,6 +1,6 @@
 # 0045: Step blocks
 
-Status: accepted (#212); worker buffers replace copy-on-write (#3975).
+Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewrite checks a block's writes (#3976).
 
 ## What `budget.fuel` bounds
 
@@ -21,6 +21,10 @@ Status: accepted (#212); worker buffers replace copy-on-write (#3975).
 ## Worker buffers
 
 `worker_buffers` and `sync` in the same file. Each logic thread keeps a `Worker`: an instance of the item's program (`deep_sandbox_wasmtime::Program::lent`) and the pages its memory is stale by. Every page `Live::mark` marks between steps, the `pages` bitmap's from `step(k)` included, joins each worker's stale set, so before its blocks a worker copies only those pages from the item's memory, which is S, and its mutable globals; a new worker or one after `Stepping::forget` copies the whole memory. A block's own writes are put back from the item's memory as in one instance, so they never make a worker stale. The merge, the join and the services then mark pages again; the step's `step(k)` pages that a worker has already copied, and the merge and the join didn't write again, are kept out of its next stale set. `sync_ns` is the time copying, summed over the workers, and `synced_pages` the pages each copied. Nothing is mapped or protected. Copy-on-write (#245, #212), a private mapping of a shared memory file laid over each block's instance, cost 0.6 to 3.4 ms a step in page faults and was removed.
+
+## The rewrite checks a block's writes
+
+`crates/deep-canvas-sandbox/src/rewrite.rs`, `bounds` and `reachable`, and `bound` in `run.rs`. In a logic program that exports `block`, each store, `memory.fill` and `memory.copy` in a function `block` reaches by `call`, or in any function once one of them has a `call_indirect`, first calls `bounds` with the span it is about to write. `bounds` passes a span that lies inside one of twelve from-to ranges, eight `out` slices and four scratch regions, and otherwise stores the span's first byte outside every range in `sandbox.write_at` and the store traps `block_write` before it writes. Before each `block(k, b)` call the logic module sets the ranges to block b's own and after it to all of memory, so `step`, `join` and the item's other exports, which share these functions, pass everything. The ranges are globals rather than constants because one rewritten program serves every block. A partly stray span names the end of the range it starts in, so the offset is the first byte the write would put outside, in wasmtime and in a browser alike. The checks charge no fuel, so a block's fuel is what it was. The page diff after a block (`first_stray`) stays only for a program rewritten without the checks, `--planted rewrite_skips_block_bounds`, which criterion 3 times against. Which block a step's trap names is unchanged: the lowest block that stopped.
 
 ## Runners on other threads
 

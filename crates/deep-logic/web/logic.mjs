@@ -217,6 +217,14 @@ function firstStray(own, m, before, pages) {
   }
   return null;
 }
+const SLICES_MOST = 12;
+function bound(l, own) {
+  for (let r = 0; r < SLICES_MOST; r++) {
+    const [from, to] = own[r] ?? [0, 0];
+    l.ex[`sandbox.slice.${2 * r}`].value = BigInt(from);
+    l.ex[`sandbox.slice.${2 * r + 1}`].value = BigInt(to);
+  }
+}
 function runBlocks(l, k, joinFuel) {
   const p = l.item.parallel;
   const m = memoryOf(l);
@@ -228,12 +236,15 @@ function runBlocks(l, k, joinFuel) {
     ran.order.push(b);
     for (const [at, bytes] of p.scratch) m.fill(0, at, at + bytes);
     l.item.pages.forEach((n) => { l.ex[n].value = 0n; });
+    const own = ownOf(p, b);
+    const bounds = 'sandbox.write_at' in l.ex;
+    if (bounds) bound(l, own);
     const trap = call(l, 'block', [BigInt(k), b], p.fuel);
+    if (bounds) bound(l, [[0, Number.MAX_SAFE_INTEGER]]);
     ran.blocks[b] = used(p.fuel, l.ex['sandbox.fuel'].value);
     const pages = writtenPages(l);
-    const own = ownOf(p, b);
-    const stray = trap ? null : firstStray(own, m, before, pages);
-    const stop = trap ? { ...trap, block: b } : stray === null ? null : { kind: 'block_write', function: null, offset: stray, block: b };
+    const stray = trap?.kind === 'block_write' ? Number(l.ex['sandbox.write_at'].value) : trap || bounds ? null : firstStray(own, m, before, pages);
+    const stop = trap && stray === null ? { ...trap, block: b } : stray === null ? null : { kind: 'block_write', function: null, offset: stray, block: b };
     if (!stop) kept.push(p.out.map(([at, stride]) => m.slice(at + b * stride, at + (b + 1) * stride)));
     const wrote = stop ? [...pages.map((page) => [page * PAGE, Math.min((page + 1) * PAGE, m.length)]), ...p.scratch.map(([at, bytes]) => [at, at + bytes])] : own;
     for (const [start, end] of wrote) m.set(before.subarray(start, end), start);

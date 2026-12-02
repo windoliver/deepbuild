@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use deep_canvas_sandbox::rewrite::{SLICE, SLICES_MOST, WRITE_AT};
 use deep_sandbox_wasmtime::{Call, Runner, Val};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -161,6 +162,9 @@ fn block(
     for name in &step.names.pages {
         let _ = runner.set(name, Val::I64(0));
     }
+    if step.names.bounds {
+        bound(runner, &p.own(b));
+    }
     let call = Call {
         export: "block".into(),
         args: vec![Val::I64(step.k), Val::I32(b as i32)],
@@ -171,12 +175,25 @@ fn block(
     let out = runner.call(&call);
     let used = (fuel - fuel_left(runner)).clamp(0, fuel);
     let pages = written(runner, step.names);
+    let stray = match runner.global(WRITE_AT) {
+        Some(Val::I64(at)) => at as u32,
+        _ => 0,
+    };
+    if step.names.bounds {
+        bound(runner, std::slice::from_ref(&(0..usize::MAX)));
+    }
     let memory = runner.memory("memory").expect("a memory");
     let stop = match out {
-        Ok(o) => o.trap.map(Stop::Trap),
+        Ok(o) => o.trap.map(|t| match t.kind.as_str() {
+            "block_write" => Stop::Write(stray),
+            _ => Stop::Trap(t),
+        }),
         Err(e) => Some(Stop::Failed(e)),
     }
-    .or_else(|| first_stray(&p.own(b), memory, before?, &pages).map(Stop::Write));
+    .or_else(|| {
+        let before = before.filter(|_| !step.names.bounds)?;
+        first_stray(&p.own(b), memory, before, &pages).map(Stop::Write)
+    });
     let slices = match stop {
         None => p
             .out
@@ -190,6 +207,14 @@ fn block(
         pages,
         stop,
         slices,
+    }
+}
+
+fn bound(runner: &mut Runner, own: &[std::ops::Range<usize>]) {
+    for r in 0..SLICES_MOST as usize {
+        let (from, to) = own.get(r).map_or((0, 0), |r| (r.start, r.end));
+        let _ = runner.set(&format!("{SLICE}{}", 2 * r), Val::I64(from as i64));
+        let _ = runner.set(&format!("{SLICE}{}", 2 * r + 1), Val::I64(to as i64));
     }
 }
 
