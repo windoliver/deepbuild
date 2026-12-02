@@ -250,12 +250,16 @@ fn deletes_over_http(run: &Run) -> bool {
 
 fn names_delete_mutation(body: &str) -> bool {
     holds_word(body, "mutation")
-        && body.to_ascii_lowercase().match_indices("delete").any(|(at, _)| {
-            let before = body[..at].chars().next_back();
-            let after = body[at + "delete".len()..].chars().next();
-            !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
-                && after.is_none_or(|c| c.is_ascii_uppercase() || c == '_' || !c.is_alphanumeric())
-        })
+        && body
+            .to_ascii_lowercase()
+            .match_indices("delete")
+            .any(|(at, _)| {
+                let before = body[..at].chars().next_back();
+                let after = body[at + "delete".len()..].chars().next();
+                !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
+                    && after
+                        .is_none_or(|c| c.is_ascii_uppercase() || c == '_' || !c.is_alphanumeric())
+            })
 }
 
 fn values(words: &[&str], flags: &[&str]) -> Vec<String> {
