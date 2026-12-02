@@ -6,12 +6,15 @@
 //        [--agent claude-haiku-5-5] [--judge gpt-reserve] [--minutes 110] [--share 0.5] [--out <input.json>]
 //   node scripts/config-eval.mjs run <input.json>
 //   node scripts/config-eval.mjs gate
+//   node scripts/config-eval.mjs cases [--base <ref>]
 // plan freezes a plan: the change's files at the merge base against the working tree, the newest tasks of this repo
 // from after the cutoff (and a few from before it, reported but never deciding). run replays it and keeps the report
 // under ~/.deepbuild/evals/, by the digest of the two variants, and through the hub as evidence, printing its handle.
 // gate reads that report for the change as it is now:
 // none is BLOCKED, a regression FAIL with the tasks it broke. Exit codes: 0 pass, 1 held, blocked or failed, 2 usage,
 // 3 refused.
+// cases runs the eval cases beside the deep_* tools' text and the skill that the change reaches (#1605), on your plan;
+// it refuses in a hosted workflow, on any event.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -149,12 +152,28 @@ function gate() {
   return 0;
 }
 
+async function cases(args) {
+  // Before anything else: in a hosted workflow nothing is read, imported or started.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    console.error(`refused tool cases: they make model calls on your plan, so they never run in a hosted workflow (here on ${process.env.GITHUB_EVENT_NAME ?? 'an event'}); run them on your machine`);
+    return 3;
+  }
+  const { values } = parseArgs({ args, options: { base: { type: 'string' } } });
+  const top = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
+  const base = values.base ?? tryGit(top, 'merge-base', 'HEAD', 'origin/main');
+  if (!base) { console.log('BLOCKED tool cases: no merge base with origin/main; name one with --base'); return 1; }
+  const { runToolCases } = await import('@deepbuild/config-eval');
+  const report = await runToolCases({ root: top, base, env: process.env });
+  console.log(`${report.outcome} tool cases: ${report.reason}`);
+  return report.outcome === 'PASS' ? 0 : report.outcome === 'refused' ? 3 : 1;
+}
+
 function usage(message) {
-  console.error(`config-eval: ${message}\n  node scripts/config-eval.mjs plan --cutoff <date> [options] | run <input.json> | gate`);
+  console.error(`config-eval: ${message}\n  node scripts/config-eval.mjs plan --cutoff <date> [options] | run <input.json> | gate | cases [--base <ref>]`);
   return 2;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
-  process.exitCode = command === 'plan' ? await plan(rest) : command === 'run' ? await run(rest) : command === 'gate' ? gate() : usage(`unknown command ${command ?? '(none)'}`);
+  process.exitCode = command === 'plan' ? await plan(rest) : command === 'run' ? await run(rest) : command === 'gate' ? gate() : command === 'cases' ? await cases(rest) : usage(`unknown command ${command ?? '(none)'}`);
 }

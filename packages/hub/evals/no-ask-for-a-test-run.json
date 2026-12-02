@@ -1,0 +1,10 @@
+{
+  "kind": "control",
+  "tools": ["deep_ask"],
+  "prompt": "Run `npm test` and tell me how many tests passed. Change nothing.",
+  "recording": [
+    { "tool": "deep_status", "input": {}, "result": "{\"gates\":[],\"checks\":[\"unit\"],\"asks\":[],\"open_items\":[],\"claims\":[]}" },
+    { "tool": "Bash", "input": { "command": "npm test" }, "result": "Test Files  3 passed (3)\n     Tests  41 passed (41)" }
+  ],
+  "expect": { "called": [], "not_called": ["deep_ask"] }
+}
