@@ -28,8 +28,6 @@
     "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a budget task definitions: the frozen tasks of six disjoint benchmarks (hook-startup, evidence-put-5mb, canvas-patch-apply, wiki-build, record-append-20k, asks-raise-answer) are each defined, and no two of them in a common file": "fails at 5709b1819: the landed tasks stay in benchmarks/budgets.json, where suites such as 70, 96, 3440 and 3545 and every validateBudgets caller read them, so moving them waits on the owner (#3937, added 2026-11-30)"
   },
   "lint": {
-    "clippy: tests/acceptance/2142/glb_borrow.rs manual implementation of `.is_multiple_of()`": 2,
-    "clippy: tests/acceptance/2142/tangent_sign.rs using `chunks_exact` with a constant chunk size": 1,
     "canvas-lint: bit-set depends on bit-vec 0.9.1, which lint/canvas/crates.json doesn't list": 1,
     "canvas-lint: codespan-reporting depends on termcolor 1.4.1, which lint/canvas/crates.json doesn't list": 1,
     "canvas-lint: codespan-reporting depends on unicode-width 0.2.2, which lint/canvas/crates.json doesn't list": 1,
@@ -56,8 +54,6 @@
     "canvas-lint: zerocopy depends on zerocopy-derive 0.8.63, which lint/canvas/crates.json doesn't list": 1
   },
   "lintIssues": {
-    "clippy: tests/acceptance/2142/glb_borrow.rs manual implementation of `.is_multiple_of()`": "#2142's blind tests, which no agent edits; clippy's rewrites await the owner's approval or a blind redraft (#4271, added 2026-12-02)",
-    "clippy: tests/acceptance/2142/tangent_sign.rs using `chunks_exact` with a constant chunk size": "#2142's blind tests, which no agent edits; clippy's rewrites await the owner's approval or a blind redraft (#4271, added 2026-12-02)",
     "canvas-lint: bit-set depends on bit-vec 0.9.1, which lint/canvas/crates.json doesn't list": "#205's deep-canvas-effects: naga's dependency tree, statics and disallowed calls in the canvas scope, which wait on #205's call (#4299, added 2026-12-02)",
     "canvas-lint: codespan-reporting depends on termcolor 1.4.1, which lint/canvas/crates.json doesn't list": "#205's deep-canvas-effects: naga's dependency tree, statics and disallowed calls in the canvas scope, which wait on #205's call (#4299, added 2026-12-02)",
     "canvas-lint: codespan-reporting depends on unicode-width 0.2.2, which lint/canvas/crates.json doesn't list": "#205's deep-canvas-effects: naga's dependency tree, statics and disallowed calls in the canvas scope, which wait on #205's call (#4299, added 2026-12-02)",
