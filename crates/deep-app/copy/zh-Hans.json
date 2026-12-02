@@ -1123,6 +1123,10 @@
     "text": "已折叠",
     "source": "bbe900d10e989462b9015766416e926c8b434ccb56ecc2c1ac644d154851826a"
   },
+  "list.handed": {
+    "text": "已转交",
+    "source": "b58fc34457881cc31b318f0e9aa6c7bcb55f8584e7b0c59b24e4bd2c1bef7f69"
+  },
   "list.held": {
     "text": "保留中",
     "source": "c20dea4d876b5b8fb0a1814b43017030cea6d4ac30b2d9ae71b404d2faba49b5"

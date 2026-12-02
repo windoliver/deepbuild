@@ -17,6 +17,16 @@ fn to(events: &[Value], handle: &str) -> Option<String> {
     hand["data"]["to"].as_str().map(str::to_owned)
 }
 
+pub(crate) fn left_word(handle: &str) -> String {
+    let handed = crate::record::with_view(|view| view.events.iter().any(|e| away(e, handle)));
+    let word = if handed == Some(true) {
+        "list.handed"
+    } else {
+        "list.answered"
+    };
+    copy::text(word).to_owned()
+}
+
 pub(crate) fn words(events: &[Value], handle: &str) -> Option<String> {
     Some(copy::fill("question.handed_to", &[&to(events, handle)?]))
 }
@@ -345,6 +355,38 @@ mod tests {
                 .iter()
                 .any(|line| line.starts_with("Hand on to") || line.contains("handed on")),
             "{lines:?}"
+        );
+    }
+    fn row_word_after_it_leaves(events: Vec<Value>) -> String {
+        use crate::list::{build, Ask, Item, Kept};
+        let ask = |handle: &str| Ask {
+            handle: handle.to_owned(),
+            question: "Q".to_owned(),
+            kind: "choice".to_owned(),
+            status: "open".to_owned(),
+            applies: None,
+        };
+        crate::record::install_local(events);
+        let mut kept = Kept::default();
+        kept.settle(build(&[ask("ask:H"), ask("ask:K")], &[]), true, 0);
+        let drawn = kept.settle(build(&[ask("ask:K")], &[]), true, 1_000);
+        drawn
+            .iter()
+            .find_map(|item| match item {
+                Item::Row(row) if row.id == "ask:H" && row.left => Some(row.word.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_row_of_an_ask_you_handed_on_keeps_its_slot_reading_handed_on_and_an_answered_one_reads_answered(
+    ) {
+        let handed_on = vec![created(), listed(), handed("you", "bob", "Bob wrote it")];
+        assert_eq!(row_word_after_it_leaves(handed_on), "handed on");
+        assert_eq!(
+            row_word_after_it_leaves(vec![created(), listed()]),
+            "answered"
         );
     }
 }
