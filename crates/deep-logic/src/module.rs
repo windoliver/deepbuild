@@ -204,7 +204,9 @@ fn kind() -> KindEntry {
 
 fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
-    r.kind(kind(), &[], "");
+    r.kind(kind(), &[], "").described(
+        "a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate",
+    );
     // #3379: the controls an item reads, so refs_to lists each read and a removed control's
     // reads are refused at check.
     r.refs(&[
@@ -519,7 +521,7 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     if let Some(more) = doc.get("inlined").and_then(Value::as_object) {
         assets.extend(more.clone());
     }
-    let seed = doc.get("seed").and_then(Value::as_i64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc) as i64;
     // The document's controls, so an item that reads one reads its input entries (#544's Fire).
     let controls = doc.get("controls").cloned().unwrap_or(json!({}));
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
@@ -799,7 +801,7 @@ pub fn baked_with(
             )
         })
         .collect();
-    let line = json!({"seed": doc.get("seed").and_then(Value::as_i64).unwrap_or(0),
+    let line = json!({"seed": deep_canvas::document::seed(doc) as i64,
         "controls": doc.get("controls").cloned().unwrap_or(json!({})), "items": items,
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;

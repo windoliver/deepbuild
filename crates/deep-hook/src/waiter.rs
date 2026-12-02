@@ -1,13 +1,14 @@
 use std::fs;
 use std::io::{self, BufReader, Read, Write};
-use std::os::unix::net::UnixStream;
+
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use deep_contracts::{parse, Value};
 
 use crate::{
-    address, agent_pid, alive, args_of, hub_plant, member, quoted, read_line, Got, SEND_BUDGET,
+    address, agent_pid, alive, args_of, hub_plant, member, quoted, read_line, Got, Local,
+    SEND_BUDGET,
 };
 
 const WAITER_LOOK: Duration = Duration::from_millis(500);
@@ -21,7 +22,7 @@ enum Waited {
 }
 
 fn wait_once(session: &str, request: &str, gone: &dyn Fn() -> bool) -> Waited {
-    let Ok(stream) = UnixStream::connect(address()) else {
+    let Ok(stream) = Local::connect(address()) else {
         return Waited::Away;
     };
     let mut reader = BufReader::new(stream);

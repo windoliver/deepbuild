@@ -2118,7 +2118,6 @@ impl Render for Shipped {
                                     .into_any_element(),
                                 );
                                 if matches!(empty, crate::empties::Empty::Unreachable { .. }) {
-                                    // #2026's planted section says nothing needs you while the hub is down.
                                     let planted = "Nothing needs you"; // copy-exception: planted wrong program
                                     let (nothing, empty) = if planted_nothing {
                                         (planted, crate::empties::Empty::Nothing)
@@ -2184,6 +2183,7 @@ impl Render for Shipped {
                         }
                     }
                 }
+                crate::hub_down::place(&mut drawn, heading_ends, empty, chrome);
                 let mut rows_drawn = drawn.split_off(heading_ends.unwrap_or(drawn.len()));
                 // Each running job's row (#1925), after the sessions as the list orders it: its mark, its kind and
                 // its count from its tool's own counter, its time at the right edge, and why under it, quieter. A job

@@ -67,7 +67,7 @@ impl Hub<'_> {
                 self.renderer.raster_batched(&only, size, None, instanced).0
             })
             .collect();
-        let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let seed = deep_canvas::document::seed(doc) as u32;
         let frame = deep_canvas_marks::print::frame(&print, seed, t, false);
         let px = [u32::from(size[0]), u32::from(size[1])];
         let placed = deep_scene3d_render::print::Placed {

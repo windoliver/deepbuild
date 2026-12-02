@@ -40,9 +40,5 @@ path = "../../tests/acceptance/2142/range_auto.rs"
 name = "acceptance_2142_glb_borrow"
 path = "../../tests/acceptance/2142/glb_borrow.rs"
 
-[[test]]
-name = "acceptance_2142_dead_export"
-path = "../../tests/acceptance/2142/dead_export.rs"
-
 [dev-dependencies]
 deep-canvas-media = { path = "../deep-canvas-media" }

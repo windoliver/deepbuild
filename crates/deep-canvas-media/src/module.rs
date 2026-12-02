@@ -142,7 +142,8 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     });
     // A strip as an item (Strip and track), for a document that keeps its strips beside its
     // items; it draws nothing.
-    r.kind(strip_kind(), &[], "");
+    r.kind(strip_kind(), &[], "")
+        .described("a media clip placed on a track: its source span, start, rate, gain and fades");
     r.planted_rule("image", av_link);
     r.planted_rule("media.strip", av_link_strip);
     // #1518: a recording cut by its words, expanded at check into strips.

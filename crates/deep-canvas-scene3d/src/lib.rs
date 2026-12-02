@@ -14,6 +14,7 @@ pub mod cover;
 pub mod curve;
 pub mod cut;
 pub mod cycle;
+pub mod descriptions;
 pub mod deviation;
 pub mod distribute;
 pub mod dof;

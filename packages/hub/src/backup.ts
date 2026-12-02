@@ -98,7 +98,7 @@ export async function restoreCommand(args: readonly string[]): Promise<number> {
   try {
     dropTestSettings(root.dir);
     const durable = process.env.DEEP_HUB_TEST_VFS ? testVfs(JSON.parse(process.env.DEEP_HUB_TEST_VFS) as VfsSettings) : disk;
-    const confirmer = new Confirmer({ devices: new Devices(root.devices), key: root.confirmKey, ...(process.env.DEEP_HUB_TEST_CONFIRM ? { stub: process.env.DEEP_HUB_TEST_CONFIRM } : {}), ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}) });
+    const confirmer = new Confirmer({ devices: new Devices(root.devices), key: root.confirmKey, ...(process.env.DEEP_HUB_TEST_CONFIRM ? { stub: process.env.DEEP_HUB_TEST_CONFIRM } : {}), ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}), ...(process.env.DEEP_HUB_TEST_HELLO ? { hello: process.env.DEEP_HUB_TEST_HELLO } : {}) });
     const self = { pid: process.pid, start: (await startOf(process.pid)) ?? '' };
     const sentence = cut === undefined
       ? `restore DeepBuild's record from ${folder}, replacing the one in ${root.dir}${lossSaid(restoreLoss(from, root.ledger), keeps)}${keeps ? keptSaid(root, folder) : ''}`
