@@ -1214,6 +1214,8 @@ Each attempt records its agent, model and account home, and how it ended, from a
 
 Packs (studio@1, explain@1, piece@1, measure@1 and the rest) are data, not canvas modules: each names the canvas modules its kinds need, and a build that lacks one refuses it with `module_missing`.
 
+#### Canvas conventions
+
 **Conventions.** The GPU layer uses reversed Z from R2: a `Depth32Float` target cleared to 0, compared greater-or-equal, with an infinite far plane for perspective cameras; the far distance only bounds culling and cascade splits. 2D writer layers composite in sRGB-encoded space and gradients interpolate in OKLab, as GPUI does with its OKLab option, so a 2D writer layer moved to the GPU layer keeps its colors. GPUI's own gradients dither by up to two code values and convert with a 2.2 power curve, so the GPUI patch that adds the BGRA surface also adds an exact gradient mode (no dither, the sRGB curve, premultiplied stops) and a tinted mask sprite drawn from the core's glyph atlas (one alpha page, a color per instance), since GPUI tints masks only from its own text system and SVGs, and the core hands Vello each OKLab ramp as sRGB-encoded stops within 0.001 ΔEOK, since Vello's own approximation stops at 0.01, about three code values at mid gray; 3D shades in linear light, then tone-maps and encodes. Vello CPU's blending is checked in its R2 spike, and if it can't match, both paths blend in encoded space.
 
 Every canvas uses one document language:
