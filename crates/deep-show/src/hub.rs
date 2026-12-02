@@ -387,6 +387,8 @@ pub enum Planted {
     EncodesInDecodeWorker,
     /// #498: the probe rounds each presentation time to the nearest flick.
     ProbeRoundsToFlicks,
+    WebmTimesFromFrameRate,
+    PlatformLacksVp9,
     /// #397: the table probe keeps each text cell NFC instead of its raw bytes.
     ProbeStoresNormalized,
     /// #498: untagged streams are assumed BT.601 at every height.
@@ -693,28 +695,24 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod back;
 mod bands;
 mod call;
+mod job;
 mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
 mod reply;
 mod revise;
+pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use job::Job;
 use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
-
-/// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
-/// one, each evaluated frame after frame at the background priority.
-pub struct Job {
-    pub kind: &'static str,
-    pub replicas: usize,
-    pub document: Value,
-}
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -727,6 +725,7 @@ pub struct Row {
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
+    pub(crate) back: Option<back::Back>,
 }
 
 /// A document's current revision among `revisions`.
@@ -1996,6 +1995,7 @@ impl<'a> Hub<'a> {
                 hash,
                 state: if error { "refused" } else { "current" },
                 doc: doc.clone(),
+                back: None,
             };
             self.push_row(&show.doc, row);
         }

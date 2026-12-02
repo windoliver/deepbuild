@@ -103,8 +103,23 @@ pub fn placed(
         );
         let w = (share[0] * fw).round().max(1.0);
         let h = (share[1] * fh).round().max(1.0);
-        let x = (f64::from(size[0]) - safe - w).max(0.0);
-        let y = (f64::from(size[1]) - safe - h).max(0.0);
+        let out_of_range = |field: &str| Refused {
+            code: "out_of_range",
+            path: format!("{path}/{field}"),
+        };
+        let margin = match p.get("margin") {
+            None => safe,
+            Some(m) => (m.as_f64().filter(|m| m.is_finite() && *m >= 0.0))
+                .ok_or_else(|| out_of_range("margin"))?,
+        };
+        let side = match p.get("anchor") {
+            None => "se",
+            Some(a) => a.as_str().ok_or_else(|| out_of_range("anchor"))?,
+        };
+        let frame = size.map(f64::from);
+        let [x, y] = crate::placing::against(side, frame, [w, h], margin)
+            .ok_or_else(|| out_of_range("anchor"))?
+            .map(|v| v.max(0.0));
         let role = p.get("border").and_then(Value::as_str).unwrap_or("ink");
         out.push(Placed {
             id: id.clone(),

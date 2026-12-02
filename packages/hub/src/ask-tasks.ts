@@ -31,7 +31,7 @@
 //   a stand-in on a base with nothing to start; the stand-in's hash is recorded in its `stand_in`, which the hash
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, isAbsolute, join, normalize, sep } from 'node:path';
+import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -145,7 +145,7 @@ function planOf(v: unknown): Plan | null {
 export interface WorkItem { source_id: string; link: string; title: string; body: string; criteria?: string[]; authors: Author[]; updated: string; readings?: WorkItem[] }
 /** A definition as locked, without its hash: what the hash covers. */
 interface Definition { task_ref: string; requirements: Requirement[]; deliverables: string[]; issue_rev: string; base_commit: string; budget: JsonValue }
-/** The requirements your one answer can leave out: those outside text added, and those whose surface has no fixed form. */
+/** The requirements your one answer can leave out: those whose surface has no fixed form. */
 interface Pending { session: string; agent: string; cwd: string; definition: Definition; handed: string; held: string[]; at: number }
 /** What a task's lock needs: the prompt that opened it and the item it came from. */
 interface Opening { session: string; agent: string; cwd: string; task_ref: string; text: string; at: number; item?: WorkItem }
@@ -226,6 +226,7 @@ interface AskTaskOptions {
 export class AskTasks {
   /** Definitions that wait for your one answer, by the ask's handle. */
   private readonly pending = new Map<string, Pending>();
+  private readonly left = new Map<string, { session: string; agent: string; requirements: Requirement[] }>();
   /** Tasks whose drafting waits at your reserve, by task: locked again once the window changes. */
   private readonly waiting = new Map<string, { opening: Opening; why: string }>();
   /** Claims made before their task's definition locked, by task: the newest, judged against the definition at its lock. */
@@ -379,7 +380,7 @@ export class AskTasks {
     return out;
   }
 
-  /** Locks the definition handed for a task, or asks you first when outside text is in it; with none handed it waits. */
+  /** Locks the definition handed for a task, without what outside text added, or asks you first about a formless surface; with none handed it waits. */
   private async lock(t: Opening): Promise<void> {
     let handed = (await this.json<Handed>(this.o.drafts, 'drafts')).find((d) => (t.item ? d.issue === t.item.source_id : d.ask === t.text));
     const drafted = handed !== undefined;
@@ -396,7 +397,7 @@ export class AskTasks {
     const head = await (this.o.far?.(t.session)?.head(t.cwd) ?? headOf(t.cwd)).catch(() => undefined);
     if (!head) return;
     // A drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
-    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
+    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
     if (outsideCheck) {
       const reason = `its drafted check ${String(outsideCheck.check)} is not under ${DRAFTED}, where each definition's drafted checks are kept behind the ${DRAFTED} guard`;
       await this.reading(t.session, t.agent, `The definition of ${t.task_ref} was not locked: ${reason}.`);
@@ -437,15 +438,14 @@ export class AskTasks {
       });
     }
     this.o.keeps?.(t.task_ref, requirements);
-    // A waiver counts only from you or a repo collaborator; any other's leaves the requirement in, and makes the
-    // definition wait for your one answer, as outside text that adds a requirement does.
-    const outside = requirements.filter((r) => !trusted(r.author)).map((r) => r.id);
-    let waived = false;
+    // Outside text locks at once without what it added (#303): the return card names it, and Add it puts it in as
+    // yours. A waiver counts only from you or a repo collaborator; any other's leaves the requirement in.
+    const left = this.o.plant === 'outsider-taken-in' ? [] : requirements.filter((r) => !trusted(r.author));
+    for (const r of left) requirements.splice(requirements.indexOf(r), 1);
     for (const w of handed.waives ?? []) {
-      if (trusted(authorOf(w.source_line))) {
-        const at = requirements.findIndex((r) => r.id === w.id);
-        if (at >= 0) requirements.splice(at, 1);
-      } else waived = true;
+      if (!trusted(authorOf(w.source_line))) continue;
+      const at = requirements.findIndex((r) => r.id === w.id);
+      if (at >= 0) requirements.splice(at, 1);
     }
     // An item's revision is its newest reading, its comments' among them; a message's is its text's digest.
     const item = t.item;
@@ -460,26 +460,59 @@ export class AskTasks {
     // The early question (#874): a check whose surface has no fixed form has nothing to stand in for it on a base with
     // nothing to start, so its definition waits for your one answer too, in the same ask.
     const formless = requirements.filter((r) => r.surface && !hasForm(r.surface));
-    if (!outside.length && !waived && !formless.length) return this.record(t.session, t.agent, t.cwd, definition, digest, t.at);
-    const who = [...new Set(requirements.filter((r) => outside.includes(r.id)).map((r) => r.author.handle))];
-    const said = [
-      ...(outside.length || waived ? [`carries text from outside the repo${who.length ? ` (${who.join(', ')})` : ''}: ${outside.length ? `it adds ${outside.join(', ')}` : 'it asks to waive a requirement, which it can\'t'}`] : []),
-      ...formless.map((r) => `has ${r.id}'s check enter through a ${r.surface!.kind} surface, which has no fixed form to stand in for it where the base has nothing to start`),
-    ];
-    const question = `The definition of ${t.task_ref} ${said.join('; it ')}. ${outside.length ? 'Lock it with what the outside text added?' : 'Lock it as drafted?'}`;
+    if (!formless.length) {
+      await this.record(t.session, t.agent, t.cwd, definition, digest, t.at);
+      return this.leaveOut(t, definition, left, readings);
+    }
+    const question = `The definition of ${t.task_ref} ${formless.map((r) => `has ${r.id}'s check enter through a ${r.surface!.kind} surface, which has no fixed form to stand in for it where the base has nothing to start`).join('; it ')}. Lock it as drafted?`;
     const raised = {
-      // At its deadline it takes your settings' definition default, leave-out: what the outside text added stays out.
-      // With no outside text the default locks it as drafted, so no requirement drops out unanswered.
-      kind: 'definition', may_answer: 'trusted_path', question, recommended: 'keep', default: outside.length || waived ? 'leave-out' : 'keep', fallback: 'you', provisional: false, owner: 'you',
-      options: outside.length || waived
-        ? [{ id: 'keep', label: 'Lock it with the outside additions, marked with their author', decision: 'none' }, { id: 'leave-out', label: 'Lock it without them', decision: 'none' }]
-        : [{ id: 'keep', label: 'Lock it as drafted: its check runs on the base with no stand-in', decision: 'none' }, { id: 'leave-out', label: `Lock it without ${formless.map((r) => r.id).join(', ')}`, decision: 'none' }],
+      kind: 'definition', may_answer: 'trusted_path', question, recommended: 'keep', default: 'keep', fallback: 'you', provisional: false, owner: 'you',
+      options: [{ id: 'keep', label: 'Lock it as drafted: its check runs on the base with no stand-in', decision: 'none' }, { id: 'leave-out', label: `Lock it without ${formless.map((r) => r.id).join(', ')}`, decision: 'none' }],
       key: sha256Hex(canonicalize({ kind: 'definition.outside', task_ref: t.task_ref, digest })), pinned_to: await this.o.pin(t.cwd, question),
     };
     const ask = await this.o.asks().raise(this.o.connection(t.session, t.agent), 'definition.draft', raised);
-    this.pending.set(ask, { session: t.session, agent: t.agent, cwd: t.cwd, definition, handed: digest, held: [...new Set([...outside, ...formless.map((r) => r.id)])], at: t.at });
+    this.pending.set(ask, { session: t.session, agent: t.agent, cwd: t.cwd, definition, handed: digest, held: formless.map((r) => r.id), at: t.at });
+    await this.leaveOut(t, definition, left, readings);
   }
-  /** Your one answer about outside text or a formless surface: the definition locks, with the requirements it held or without them. */
+  /** What outside text added, left out of a definition: one line on the session's return card for each source, with Add it. */
+  private async leaveOut(t: Opening, definition: Definition, left: Requirement[], readings: readonly WorkItem[]): Promise<void> {
+    const bySource = new Map<string, Requirement[]>();
+    for (const r of left) {
+      const source = r.source_line.replace(/#L\d+$/, '');
+      bySource.set(source, [...(bySource.get(source) ?? []), r]);
+    }
+    for (const [source, rs] of bySource) {
+      this.left.set(`${t.task_ref} ${source}`, { session: t.session, agent: t.agent, requirements: rs });
+      const link = readings.find((r) => r.source_id === source)?.link ?? source;
+      const said = rs.map((r) => `${r.id} "${r.text}"`).join(', ');
+      await this.reading(t.session, t.agent, `The definition of ${definition.task_ref} locked without what ${link} (${source}) by ${rs[0]!.author.handle}, outside the repo, added: ${said}. Add it puts it in as yours.`);
+    }
+  }
+  /** Add it (#303): what outside text added to a locked definition goes in as yours, on the trusted path. */
+  async add(task_ref: string, source: string): Promise<{ task_ref: string; added: string[] }> {
+    const key = `${task_ref} ${source}`;
+    const held = this.left.get(key);
+    if (!held) throw Error(`${task_ref} left nothing from ${source} out`);
+    const [row] = (await this.o.raw("SELECT id, issue_rev, base_commit, requirements, deliverables, budget FROM definitions WHERE task_ref = ? AND state IN ('locked', 'revised')", [task_ref])) as { id: string; issue_rev: string; base_commit: string; requirements: string; deliverables: string; budget: string | null }[];
+    if (!row) throw Error(`${task_ref} has no locked definition yet`);
+    const current = JSON.parse(row.requirements) as Requirement[];
+    const used = new Set(current.map((r) => r.id));
+    let next = Math.max(0, ...current.map((r) => Number(r.id.slice(1)))) + 1;
+    const added = held.requirements.map((r) => {
+      const id = used.has(r.id) ? `R${next++}` : r.id;
+      used.add(id);
+      return { ...r, id, author: { handle: 'you', role: 'you' } as Author };
+    });
+    const definition: Definition = { task_ref, requirements: [...current, ...added], deliverables: JSON.parse(row.deliverables) as string[], issue_rev: row.issue_rev, base_commit: row.base_commit, budget: row.budget === null ? null : JSON.parse(row.budget) as JsonValue };
+    const hash = this.hashOf(definition);
+    await this.o.append(this.o.connection(held.session, held.agent), {
+      v: 2, id: derivedId(this.o.now(), `${task_ref}:${row.id}:add:${source}`), kind: 'definition.revised', ts: this.o.now(),
+      data: { definition: row.id, ...definition, hash, added: source } as unknown as JsonValue,
+    });
+    this.left.delete(key);
+    return { task_ref, added: added.map((r) => r.id) };
+  }
+  /** Your one answer about a formless surface: the definition locks, with the requirements it held or without them. */
   answered(delivery: Delivery): void {
     const p = this.pending.get(delivery.ask);
     if (!p) return;

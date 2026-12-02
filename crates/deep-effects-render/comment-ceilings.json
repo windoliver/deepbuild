@@ -3,7 +3,7 @@
   "crates/deep-effects-render/src/closed.rs": 16,
   "crates/deep-effects-render/src/closed.wgsl": 45,
   "crates/deep-effects-render/src/cloud.rs": 30,
-  "crates/deep-effects-render/src/compile.rs": 24,
+  "crates/deep-effects-render/src/compile.rs": 14,
   "crates/deep-effects-render/src/docops.rs": 125,
   "crates/deep-effects-render/src/docops/methods.rs": 55,
   "crates/deep-effects-render/src/docops/stepping.rs": 35,
