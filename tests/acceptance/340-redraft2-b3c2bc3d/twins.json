@@ -3,6 +3,7 @@
     "waiter-note-recorded-as-nothing",
     "app-words-as-person",
     "typed-words-taken-for-note",
-    "old-minor-keeps-app"
+    "old-minor-keeps-app",
+    "pending-note-matched-by-words"
   ]
 }
