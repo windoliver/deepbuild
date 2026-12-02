@@ -9115,6 +9115,8 @@ For: files people already have: a sprite editor's layered sheet, a tile map from
 
 **As built (#3570):** `from: table` runs on `table-import@1.0.0`, its fields beside `from` and its file the job's input `file`, by its hash, which the key already holds; a column comes from a header text (`from`) or a 0-based `index`. It writes the outputs `table` (CSV, its columns in the file's order) and `report` (the receipt); `packages/jobs/import/README.md` says what each form reads.
 
+**As built (#515):** `from: tilemap` runs on `tilemap-import@1.0.0`, the tile layers `layers` names or every one, each tileset image a `tileset` or `image` input that `images` maps to the map's image source, by place or by SHA-256. It writes `table` (the first layer's), `tables` (each layer's), `atlas`, `objects`, `fragment` (a whole document of one atlas tile set a layer, its `assets` holding the atlas by hash) and `report`; `import.tilemap` holds the tables to the probe and the fragment to the atlas before anything is kept. A job's output answers `{sha256, made_by: {tool, version, input}}`, `input` each input's hash. Show refuses an item whose atlas the evidence store doesn't hold with `unknown_asset` at `items/<id>/params/atlas/asset`, before the payload is a revision, so an import's atlas can't be named before its checks pass and it is kept. A qualification refusal names a CSV output's first differing row by its leading values, as `(13, 2)` of `cx, cy`. It names each fixture that differs, not only the first, and the renderer's `check` refuses an unstored atlas the same way when its line names `evidence`.
+
 #### Asset job: typeset
 
 For: formulas and math labels in films and figures: a proof's steps, a term that moves between lines, a matrix whose entries light up

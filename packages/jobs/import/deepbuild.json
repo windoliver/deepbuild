@@ -1,12 +1,13 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:4b0f54ba1fda3231af5f2db93d4469ad9d24107eb172eb6699307f984b73ec6d",
+  "digest": "d1:73a8cf29052aaa574d8f0da8cb048e8cb2d48e2e170f05981560dac4e027baa3",
   "checks": [
     "import.document",
     "import.colors_mapped",
     "import.no_expression",
-    "import.table"
+    "import.table",
+    "import.tilemap"
   ],
   "jobs": [
     "import"
@@ -23,6 +24,10 @@
     {
       "kind": "import",
       "tool": "table-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "tilemap-import@1.0.0"
     }
   ],
   "requires": {

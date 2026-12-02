@@ -1773,6 +1773,16 @@ impl<'a> Hub<'a> {
             probe_issues.extend(self.stages_in_narration(&doc));
             doc
         });
+        let stamped = stamped.and_then(|doc| {
+            let unstored = deep_canvas::refs::unstored_atlases(&doc, |sha| {
+                crate::evidence::has(&self.scenario.evidence, sha)
+            });
+            if unstored.is_empty() {
+                Ok(doc)
+            } else {
+                Err(unstored)
+            }
+        });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
         if let Ok(doc) = &stamped {
