@@ -245,4 +245,36 @@ mod tests {
         let sizes: Vec<(usize, usize)> = kept.iter().map(|p| (p.sample, p.planes.len())).collect();
         assert_eq!(sizes, [(1, w * h * 3 / 2)]);
     }
+
+    #[test]
+    fn a_12_bit_hevc_picture_reduces_to_ffmpegs_8_bit_planes_on_both_decoders() {
+        let ffmpeg = "77ec3f3af57480aa1b4170c4fac9fd62a0c033bd1bbf1d9d7025e6329eab43bb";
+        let file = include_bytes!("hevc12_fixture.mp4");
+        let m = mp4::parse(file).unwrap();
+        let t = &m.tracks[0];
+        let config = t.entry.config.clone().unwrap();
+        let s = &t.samples[0];
+        let bytes = &file[s.offset as usize..(s.offset + u64::from(s.size)) as usize];
+        assert_eq!(crate::color::depth(&t.entry.fourcc, Some(&config)), 12);
+        let worker = apple::decode_video(
+            t.entry.fourcc,
+            Some(&config),
+            (64, 64),
+            &[(0, bytes.to_vec())],
+            false,
+            (12, false),
+        )
+        .unwrap();
+        assert_eq!(crate::sha256(&worker[0].planes), ffmpeg);
+        let mut dec =
+            apple::LiveDecoder::new(t.entry.fourcc, &config, (64, 64), (64, 64), false, 12)
+                .unwrap();
+        let nv12 = dec.decode(0, bytes, true).unwrap().remove(0).planes;
+        let (y, uv) = nv12.split_at(64 * 64);
+        let i420: Vec<u8> = (y.iter().copied())
+            .chain(uv.iter().step_by(2).copied())
+            .chain(uv.iter().skip(1).step_by(2).copied())
+            .collect();
+        assert_eq!(crate::sha256(&i420), ffmpeg);
+    }
 }

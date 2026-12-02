@@ -394,9 +394,10 @@ unsafe fn reduced_to_8_bits(image: CFTypeRef, w: usize, h: usize, out: &Decoded)
         planes.extend((0..w).map(|x| sample(r, x)));
     }
     let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let rows_per_chroma_row = (CVPixelBufferGetHeightOfPlane(image, 1) / ch).max(1);
     let chroma: Vec<u8> = (0..ch)
         .flat_map(|y| {
-            let r = row(1, y, 2 * cw);
+            let r = row(1, y * rows_per_chroma_row, 2 * cw);
             (0..2 * cw).map(move |x| sample(r, x)).collect::<Vec<_>>()
         })
         .collect();
@@ -433,7 +434,7 @@ extern "C" fn on_picture(
         let (w, h) = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image));
         let mut planes = Vec::with_capacity(w * h * 3 / 2);
         let count = CVPixelBufferGetPlaneCount(image);
-        let wide = [fourcc(b"x420"), fourcc(b"xf20")];
+        let wide = [fourcc(b"sv22"), fourcc(b"xf20")];
         if wide.contains(&CVPixelBufferGetPixelFormatType(image)) {
             let planes = reduced_to_8_bits(image, w, h, out);
             CVPixelBufferUnlockBaseAddress(image, 1);
@@ -532,7 +533,7 @@ pub fn decode_video(
         let format = match (codec == fourcc(b"ap4h"), depth > 8, full_range) {
             (true, ..) => b"y416",
             (false, true, true) => b"xf20",
-            (false, true, false) => b"x420",
+            (false, true, false) => b"sv22",
             (false, false, true) => b"f420",
             (false, false, false) => b"y420",
         };
@@ -639,7 +640,7 @@ impl LiveDecoder {
             let fd = Cf(fd);
             let nv12 = match (depth > 8, full_range) {
                 (true, true) => b"xf20",
-                (true, false) => b"x420",
+                (true, false) => b"sv22",
                 (false, true) => b"420f",
                 (false, false) => b"420v",
             };

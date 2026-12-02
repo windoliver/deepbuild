@@ -1,14 +1,14 @@
 {
   "side": "change",
-  "at": "2026-12-02T06:56:13.614Z",
+  "at": "2026-12-02T08:37:21.808Z",
   "load": [
-    46.07373046875,
-    44.68994140625,
-    41.69140625
+    59.98779296875,
+    47.7607421875,
+    42.49365234375
   ],
   "binaries": {
-    "deep-show": "faea5230fadc68d4d800d3c8fdbc862bced861e265a8df9d38ea9f21c56c7353",
-    "deep-canvas-render": "a0867dc113ee82f8b5eb031eb04be11bfdcdf5af94c9501a6f8e151e20750247"
+    "deep-show": "293d45260d5fb4f9d934dfb5e1c8d1e4bcbbad88986061034c85fa9f53cf223b",
+    "deep-canvas-render": "e77a2b8a1339b9fc6e22d9f9315d79f9f1a285090208285ee4e5b0954abe122b"
   },
   "fixtures": {
     "hlg10": {
