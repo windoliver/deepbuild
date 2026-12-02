@@ -405,7 +405,7 @@ mod tests {
         enc.copy_buffer_to_buffer(b, 0, &back, 0, u64::from(n.max(1)) * 4);
         dev.queue.submit([enc.finish()]);
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(d, "structural::read");
         let v = back
             .slice(..)
             .get_mapped_range()
@@ -552,7 +552,7 @@ mod timing {
         enc.copy_buffer_to_buffer(&res, 0, &back, 0, bytes);
         dev.queue.submit([enc.finish()]);
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(d, "structural::gpu_ms");
         let t: Vec<u64> = back
             .slice(..)
             .get_mapped_range()
@@ -599,7 +599,7 @@ mod timing {
                 }
                 let t0 = std::time::Instant::now();
                 dev.queue.submit([enc.finish()]);
-                let _ = d.poll(wgpu::PollType::wait_indefinitely());
+                let _ = crate::wait::poll(d, "structural::timings");
                 t0.elapsed().as_secs_f64() * 1e3
             };
             wall(2);

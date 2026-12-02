@@ -401,7 +401,7 @@ function runNode(directory, files, env) {
   if (!existsSync(report)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, `node --test did not run: ${firstLine(result.stderr ?? result.error?.message)}`])) };
   for (const event of readFileSync(report, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))) {
     const file = event.file && (isAbsolute(event.file) ? relative(directory, event.file) : event.file);
-    if (event.type === 'queue' || event.type === 'complete') continue;
+    if (['begin', 'queue', 'complete'].includes(event.type)) continue;
     if (event.type === 'stderr') stderr.set(file, (stderr.get(file) ?? '') + event.message);
     else if (event.type === 'start') stacks.set(file, [...(stacks.get(file) ?? []).slice(0, event.nesting), event.name]);
     else if (event.nesting === 0 && files.includes(event.name)) {
@@ -593,8 +593,9 @@ function twinOverlay(root, folder, own, all) {
     const bytes = readFileSync(join(root, path));
     const text = bytes.toString('utf8');
     if (!Buffer.from(text, 'utf8').equals(bytes)) return { overlay, paths, stale: `${path}, which its lines.json edits, is not UTF-8 text` };
-    const held = text.split('\n');
-    const count = held.length - (text.endsWith('\n') ? 1 : 0);
+    const eol = text.includes('\r\n') && !/(^|[^\r])\n/.test(text) ? '\r\n' : '\n';
+    const held = text.split(eol);
+    const count = held.length - (text.endsWith(eol) ? 1 : 0);
     const places = list.map(({ find }) => [...Array(Math.max(0, count - find.length + 1)).keys()].filter((at) => find.every((line, index) => held[at + index] === line)));
     const missed = places.findIndex((found) => found.length !== 1);
     if (missed >= 0) return { overlay, paths, stale: `${path}: the lines of its edit ${missed + 1} match ${places[missed].length ? `at ${places[missed].length} places (lines ${places[missed].map((at) => at + 1).join(', ')})` : 'nowhere'}` };
@@ -604,7 +605,7 @@ function twinOverlay(root, folder, own, all) {
     for (const { at, find, wrong } of placed.reverse()) held.splice(at, find.length, ...wrong);
     const target = join(written, path);
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, held.join('\n'));
+    writeFileSync(target, held.join(eol));
     chmodSync(target, lstatSync(join(root, path)).mode & 0o777);
     overlay.set(path, target);
   }

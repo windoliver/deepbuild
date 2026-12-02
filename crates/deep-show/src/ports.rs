@@ -101,6 +101,7 @@ pub struct Ports {
     pub plugins: BTreeMap<String, Plugin>,
     ports: BTreeMap<(String, String), PortRt>,
     plays: BTreeMap<String, Play>,
+    pub devices: crate::input::device::Bridges,
 }
 
 /// A document's port as it declares it.

@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": ["    const own = this.options.settings.plant === 'state-pass-own-session-only';"],
+      "wrong": ["    const own = true;"]
+    }
+  ]
+}
