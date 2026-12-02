@@ -30,9 +30,9 @@ interface Subject { handle: string; revision: string; process?: { pid: number; s
 const isProgram = (file: string): Promise<boolean> => (process.platform === 'win32' ? Promise.resolve(/\.(exe|cmd|bat)$/i.test(file)) : access(file, constants.X_OK).then(() => true, () => false));
 
 /** A program's output, whatever its exit code: that counts for nothing here. */
-function ran(file: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: Uint8Array } = {}): Promise<{ stdout: string; stderr: string; failed?: Error }> {
+function ran(file: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: Uint8Array; timeout?: number } = {}): Promise<{ stdout: string; stderr: string; failed?: Error }> {
   return new Promise((done) => {
-    const child = execFile(file, args, { env: o.env ?? process.env, maxBuffer: 1 << 20, windowsHide: true }, (error, stdout, stderr) => done({ stdout, stderr, ...(error ? { failed: error } : {}) }));
+    const child = execFile(file, args, { env: o.env ?? process.env, maxBuffer: 1 << 20, windowsHide: true, timeout: o.timeout ?? 0 }, (error, stdout, stderr) => done({ stdout, stderr, ...(error ? { failed: error } : {}) }));
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(o.input ?? new Uint8Array());
   });
@@ -57,6 +57,40 @@ async function polkitSubject(peer: Subject['process']): Promise<string | undefin
   // The start time in clock ticks, field 22; fields count from the end of the program's name, which may hold anything.
   const ticks = line.slice(line.lastIndexOf(')') + 2).split(' ')[19];
   return owner?.uid === uid && ticks ? `${peer.pid},${ticks},${uid}` : undefined;
+}
+
+export async function atConsole(peer: Subject['process'], agents: { pid: number; start: string }[]): Promise<boolean> {
+  if (!peer) return false;
+  const stat = await readFile(`/proc/${peer.pid}/stat`, 'utf8').catch(() => '');
+  if (await agentOnTerminal(ttyNr(stat), agents)) return false;
+  const seat = process.env.DEEP_HUB_TEST_SEAT;
+  if (seat) return (await readFile(seat, 'utf8').catch(() => '')).trim() === 'console';
+  if ((await startOf(peer.pid)) !== peer.start) return false;
+  const uid = process.getuid!();
+  const cgroup = await readFile(`/proc/${peer.pid}/cgroup`, 'utf8').catch(() => '');
+  const session = new RegExp(`^0::/user\\.slice/user-${uid}\\.slice/session-([0-9A-Za-z]+)\\.scope$`, 'm').exec(cgroup)?.[1];
+  if (!session) return false;
+  const { stdout, failed } = await ran(process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl', ['--no-ask-password', 'show-session', session, '--property=Remote', '--property=Seat', '--property=Class', '--property=User', '--property=Active', '--property=TTY'], { timeout: 10_000 });
+  const said = (name: string): string | undefined => failed ? undefined : new RegExp(`^${name}=(.*)$`, 'm').exec(stdout)?.[1];
+  return said('Remote') === 'no' && Boolean(said('Seat')) && said('Class') === 'user' && said('User') === String(uid) && said('Active') === 'yes' && Boolean(said('TTY')) && ttyOf(stat) === said('TTY');
+}
+
+const ttyNr = (stat: string): number => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[4]) || 0;
+
+async function agentOnTerminal(tty: number, agents: { pid: number; start: string }[]): Promise<boolean> {
+  if (!tty) return false;
+  const on = await Promise.all(agents.map(async ({ pid, start }) => ttyNr(await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')) === tty && (await startOf(pid)) === start));
+  return on.includes(true);
+}
+
+function ttyOf(stat: string): string | undefined {
+  const tty = ttyNr(stat);
+  if (!tty) return undefined;
+  const major = (tty >> 8) & 0xfff;
+  const minor = (tty & 0xff) | ((tty >> 12) & 0xfff00);
+  if (major === 4 && minor < 64) return `tty${minor}`;
+  if (major >= 136 && major <= 143) return `pts/${(major - 136) * 256 + minor}`;
+  return undefined;
 }
 
 /** One JSON object from the helper's first line of output, or undefined. */

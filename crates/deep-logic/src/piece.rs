@@ -99,6 +99,7 @@ pub fn listing() -> Value {
             "max_program_bytes": MAX_PROGRAM, "max_table_entries": MAX_TABLE},
         "budgets": {"fuel": {"default": FUEL.0, "most": FUEL.1}, "memory_mib": {"default": MEMORY_MIB.0, "most": MEMORY_MIB.1},
             "stack_kib": {"default": STACK_KIB.0, "most": STACK_KIB.1}},
+        "check_kinds": ["logic.determinism", "logic.budget", "logic.layout", "logic.tuning", "logic.provenance"],
     })
 }
 

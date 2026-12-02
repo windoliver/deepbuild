@@ -2951,6 +2951,25 @@
       ]
     },
     {
+      "id": "canvas-device-input",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/207/ac11-budgets.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "backend_step_ms": 16.666666666666668,
+        "bridge_p99_ms": 2,
+        "plain_frame_work": 0
+      },
+      "initialReason": "Issue #207 first measurement (#207.8482c39f): the merge base times none of these and has no such task. The vitest file runs the blind acceptance test itself, which reads a release deep-show's own timings: backend_step_ms, the largest of 60 MIDI inputs' times from the input seam's backend event to its entry in place for the piece's next step, against one frame at 60 fps; and bridge_p99_ms, the 99th percentile of 200 bridge entries' times from arrival to stamped, checked and queued. On a reference Mac at rest it judges five such runs of each against its limit by scripts/benchmark.mjs's judgeLimit; the benchmark prints that verdict and exits 0, and its judge gives it as the target. plain_frame_work is a count the load can't move: deep-input's input work over 600 frames of a document with no device control, held at 0. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#207.8482c39f"
+      ]
+    },
+    {
       "id": "canvas-held-input",
       "command": [
         "node",
@@ -3002,22 +3021,21 @@
       ]
     },
     {
-      "id": "canvas-device-input",
+      "id": "operator-subset",
       "command": [
         "node",
-        "benchmarks/canvas-world.mjs",
-        "tests/acceptance/207/ac11-budgets.test.ts"
+        "benchmarks/operator-subset.mjs"
       ],
       "margin": 0.5,
       "limits": {},
       "targets": {
-        "backend_step_ms": 16.666666666666668,
-        "bridge_p99_ms": 2,
-        "plain_frame_work": 0
+        "lower_ms": 2,
+        "pack_check_ms": 1000,
+        "gpu_time_ratio": 0.02
       },
-      "initialReason": "Issue #207 first measurement (#207.8482c39f): the merge base times none of these and has no such task. The vitest file runs the blind acceptance test itself, which reads a release deep-show's own timings: backend_step_ms, the largest of 60 MIDI inputs' times from the input seam's backend event to its entry in place for the piece's next step, against one frame at 60 fps; and bridge_p99_ms, the 99th percentile of 200 bridge entries' times from arrival to stamped, checked and queued. On a reference Mac at rest it judges five such runs of each against its limit by scripts/benchmark.mjs's judgeLimit; the benchmark prints that verdict and exits 0, and its judge gives it as the target. plain_frame_work is a count the load can't move: deep-input's input work over 600 frames of a document with no device control, held at 0. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "initialReason": "Issue #205 first measurement (#205.addd3dca): the merge base has no WGSL-subset front end, no pack of 50 graphs and 50 step functions and no such task. One deep-gpu process checks a 300-line source and reads the time its parse and lowering took off the UI thread, against 2 ms; one deep-show process installs bulk@1 and reads its pack check's time, against 1 s; two live runs draw a moving 640 x 360 figure through an operator written in the subset and through the hand-written graph of its canonical steps, and the reading is the median pass span's ratio less one, against 0.02, on a reference Mac at rest; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
       "criteria": [
-        "#207.8482c39f"
+        "#205.addd3dca"
       ]
     }
   ]
