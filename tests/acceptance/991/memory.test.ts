@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { installCall, openedOf, setupOf } from '../402/helpers.ts';
-import { MIB, coloredLine, coloredWriter, gridOf, num, openCall, rssBytes, sleep, terminalPlugin, tmp, useShow, withServe, type JsonObject } from './helpers.ts';
+import { MIB, coloredLine, coloredWriter, gridOf, num, openCall, rssBytes, terminalPlugin, tmp, useShow, waitFor, withServe, type JsonObject } from './helpers.ts';
 
 const show = useShow();
 const TERMINALS = 10;
@@ -34,22 +34,16 @@ async function fedTerminals(bin: string, planted?: string): Promise<Reading[]> {
       const st: JsonObject = await s.ok({ call: 'stream_stats', stream: streams[i]! }, `${IDS[i]!}'s stream`, 30_000);
       return num(st['buffered'], 'buffered') === 0 && num(st['delivered'], 'delivered') === num(st['sent'], 'sent');
     };
-    for (let tries = 0; tries < 1200; tries++) {
-      const ready = await Promise.all(IDS.map(async (id, i) => existsSync(writers[i]!.ready) && (await shows(id, ROWS))));
-      if (ready.every(Boolean)) break;
-      await sleep(100);
-    }
+    await waitFor(() => Promise.all(IDS.map(async (id, i) => existsSync(writers[i]!.ready) && (await shows(id, ROWS)))), (ready) => ready.every(Boolean), 120_000, 100);
     const baseline = hosts.map((pid) => rssBytes(pid));
     const peak = [...baseline];
     const sample = (): void => hosts.forEach((pid, i) => { const r = rssBytes(pid); if (r !== null && (peak[i] === null || r > peak[i]!)) peak[i] = r; });
     for (const w of writers) writeFileSync(w.go, '1');
-    const until = Date.now() + 100 * 60_000;
-    let drained = false;
-    while (!drained && Date.now() < until) {
-      await sleep(250);
+    const sampledUntilDrained = async (): Promise<boolean> => {
       sample();
-      if (writers.every((w) => existsSync(w.done))) drained = (await Promise.all(IDS.map((_, i) => settled(i)))).every(Boolean);
-    }
+      return writers.every((w) => existsSync(w.done)) && (await Promise.all(IDS.map((_, i) => settled(i)))).every(Boolean);
+    };
+    const drained = await waitFor(sampledUntilDrained, (d) => d, 100 * 60_000, 250);
     sample();
     const shown = await Promise.all(IDS.map(async (id, i) => drained && (await shows(id, Number(readFileSync(writers[i]!.done, 'utf8'))))));
     sample();

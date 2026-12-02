@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { installCall, openedOf, setupOf } from '../402/helpers.ts';
 import {
-  CSI, REPO, SLOTS, SUITE, SYNC_OFF, SYNC_ON, corpus, inconclusive, openCall, referenceMacProblem, replayProgram, sleep, terminalPlugin, tmp, useShow, waitFor, withServe,
+  CSI, REPO, SLOTS, SUITE, SYNC_OFF, SYNC_ON, corpus, inconclusive, num, openCall, referenceMacProblem, replayProgram, terminalPlugin, tmp, useShow, waitFor, withServe,
   type JsonValue, type Serve,
 } from './helpers.ts';
 
@@ -22,6 +22,18 @@ const HELD_HALF_FRAME = [
   ...Array.from({ length: 200 }, () => ({ text: `${SYNC_ON}${frameRows('B', 0, 6)}`, after_ms: 700 })).flatMap((half) => [half, { text: `${frameRows('A', 0, 6)}${SYNC_OFF}`, after_ms: 0 }]),
 ];
 
+const FIRST_FRAME = Buffer.byteLength(HELD_HALF_FRAME[0]!.text);
+const HALF_FRAME = Buffer.byteLength(HELD_HALF_FRAME[1]!.text);
+const RESTORED_FRAME = Buffer.byteLength(HELD_HALF_FRAME[2]!.text);
+
+interface StreamBytes { sent: number; delivered: number; buffered: number }
+async function streamBytesOf(s: Serve, stream: string): Promise<StreamBytes> {
+  const st = await s.ok({ call: 'stream_stats', stream }, `${stream}'s stream`, 30_000);
+  return { sent: num(st['sent'], 'sent'), delivered: num(st['delivered'], 'delivered'), buffered: num(st['buffered'], 'buffered') };
+}
+const everythingApplied = (b: StreamBytes): boolean => b.buffered === 0 && b.delivered === b.sent;
+const halfFrameHeldOpen = (b: StreamBytes): boolean => everythingApplied(b) && b.delivered > FIRST_FRAME && (b.delivered - FIRST_FRAME) % (HALF_FRAME + RESTORED_FRAME) === HALF_FRAME;
+
 async function shot(s: Serve, terminal: string, name: string): Promise<string> {
   const path = join(OUT, name);
   const r = await s.call({ call: 'screenshot', terminal, path }, 120_000);
@@ -37,9 +49,9 @@ async function screenshots(bin: string): Promise<Record<string, string>> {
   const dir = tmp('taste');
   const codex = corpus().find((f) => f.stream === 'codex')!;
   const programs = [
-    { name: SCREENSHOTS[0], cols: 40, rows: 4, settle: 1500, play: replayProgram(dir, 'chinese', [{ text: '终端里的十个中文字符|ok', after_ms: 0 }]) },
-    { name: SCREENSHOTS[1], cols: codex.cols, rows: codex.rows, settle: 1500, play: replayProgram(dir, 'split', codex.chunks.map((text) => ({ text, after_ms: 200 }))) },
-    { name: SCREENSHOTS[2], cols: 40, rows: 12, settle: 2000, play: replayProgram(dir, 'half', HELD_HALF_FRAME) },
+    { name: SCREENSHOTS[0], cols: 40, rows: 4, shown: everythingApplied, play: replayProgram(dir, 'chinese', [{ text: '终端里的十个中文字符|ok', after_ms: 0 }]) },
+    { name: SCREENSHOTS[1], cols: codex.cols, rows: codex.rows, shown: everythingApplied, play: replayProgram(dir, 'split', codex.chunks.map((text) => ({ text, after_ms: 200 }))) },
+    { name: SCREENSHOTS[2], cols: 40, rows: 12, shown: halfFrameHeldOpen, play: replayProgram(dir, 'half', HELD_HALF_FRAME) },
   ];
   const hashes: Record<string, string> = {};
   for (const [i, p] of programs.entries()) {
@@ -48,7 +60,7 @@ async function screenshots(bin: string): Promise<Record<string, string>> {
       const o = openedOf(await s.call(openCall(0, `S${i}`, { panel: 'term', cols: p.cols, rows: p.rows, program: p.play.program }), 120_000), `S${i}`);
       for (const pid of [o.host, o.program]) if (pid) s.known.add(pid.pid);
       if (i < 2) await waitFor(() => existsSync(p.play.done), (d) => d, 60_000);
-      await sleep(p.settle);
+      await waitFor(() => streamBytesOf(s, o.stream), p.shown, 60_000);
       hashes[p.name] = await shot(s, `S${i}`, p.name);
     });
   }
