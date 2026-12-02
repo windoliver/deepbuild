@@ -1,0 +1,1 @@
+{ "alone": true, "why": "hardware: seek.test.ts and bytes.test.ts draw on the GPU in deep-canvas-render sessions and every file decodes on the platform's video decoder; a file run without DEEP_BIN_DIR builds deep-show or deep-canvas-render with cargo, which a sibling's build would rewrite under it" }
