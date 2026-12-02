@@ -264,6 +264,7 @@ const baseFailed = (claim: ClaimInput, c: ClaimCheck): Set<string> | null =>
   !isFix(claim, c) && c.base?.outcome === 'failed' ? new Set(c.base.failed_tests) : null;
 /** A failure the merge base also shows. */
 const onBase = (base: Set<string> | null, f: Failure): boolean => base?.has(f.test) ?? false;
+const stood = (r: Run): string => (r.reading ? `, where it stood: ${r.reading.quote ?? 'none of its own frames or handles read'} (evidence ${r.reading.sha256})` : '');
 
 function judge(claim: ClaimInput, sel: Selection, c: ClaimCheck): Judged {
   const id = c.check;
@@ -420,10 +421,10 @@ function pointer(sel: Selection, j: Judged): Pointer | null {
     }
     if (!f) {
       const what = r.outcome === 'overran' ? `overran its deadline ${j.check.deadline ?? '(none stated)'}` : 'failed';
-      return { smallest: `${j.check.check} ${what}`, points_to: { frames: [], covers: [], step } };
+      return { smallest: `${j.check.check} ${what}${stood(r)}`, points_to: { frames: [], covers: [], step } };
     }
     return {
-      smallest: f.case ?? `${f.test}: ${f.message}`,
+      smallest: `${f.case ?? `${f.test}: ${f.message}`}${stood(r)}`,
       points_to: { frames: f.frames.map((x) => `${x.file}:${x.line}`), covers: [...f.covers], step },
     };
   }
@@ -528,7 +529,7 @@ export function verdict(claim: ClaimInput): Verdict {
         } else if (o === 'FAIL') {
           const cause = f?.cause ?? j.check.check;
           // Its smallest case comes from its own cause: the failure's case, or the overrun itself.
-          const own = f ? f.case ?? `${f.test}: ${f.message}` : `${j.check.check} ${r.outcome === 'overran' ? `overran its deadline ${j.check.deadline ?? '(none stated)'}` : 'failed'}`;
+          const own = `${f ? f.case ?? `${f.test}: ${f.message}` : `${j.check.check} ${r.outcome === 'overran' ? `overran its deadline ${j.check.deadline ?? '(none stated)'}` : 'failed'}`}${stood(r)}`;
           const back = sendBacks.get(cause) ?? { cause, checks: new Set<string>(), smallest: own };
           back.smallest ??= own;
           back.checks.add(j.check.check);

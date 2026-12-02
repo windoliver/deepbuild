@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 pub struct Signal {
     pub description: Option<(u8, u8, u8)>,
     pub full_range: Option<bool>,
+    pub depth: u32,
 }
 
 /// An Exp-Golomb bit reader over a NAL unit's payload, emulation prevention bytes removed.
@@ -71,12 +72,27 @@ pub fn avc_sps(avcc: &[u8]) -> Option<&[u8]> {
     avcc.get(8..8 + len)
 }
 
+pub fn depth(fourcc: &[u8; 4], config: Option<&([u8; 4], Vec<u8>)>) -> u32 {
+    let said = match config.map(|(k, v)| (k, v.as_slice())) {
+        Some((b"hvcC", c)) => c.get(17).map(|b| 8 + u32::from(b & 7)),
+        Some((b"avcC", c)) => avc_sps(c).and_then(h264_signal).map(|s| s.depth),
+        Some((b"vpcC", c)) => c.get(6).map(|b| u32::from(b >> 4)),
+        Some((b"av1C", c)) => c
+            .get(2)
+            .map(|b| 8 + 2 * u32::from(b >> 6 & 1) + 2 * u32::from(b >> 5 & 1)),
+        _ if fourcc == b"ap4h" => Some(12),
+        _ => None,
+    };
+    said.filter(|d| *d >= 8).unwrap_or(8)
+}
+
 /// What an H.264 SPS (with its NAL header) says of its video signal.
 pub fn h264_signal(sps: &[u8]) -> Option<Signal> {
     let mut b = Bits::new(sps.get(1..)?);
     let profile = b.bits(8)?;
     b.bits(16)?;
     b.ue()?;
+    let mut depth = 8;
     if matches!(
         profile,
         100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135
@@ -85,7 +101,7 @@ pub fn h264_signal(sps: &[u8]) -> Option<Signal> {
         if chroma == 3 {
             b.bit()?;
         }
-        b.ue()?;
+        depth += b.ue()?;
         b.ue()?;
         b.bit()?;
         if b.bit()? == 1 {
@@ -134,6 +150,7 @@ pub fn h264_signal(sps: &[u8]) -> Option<Signal> {
     let mut signal = Signal {
         description: None,
         full_range: None,
+        depth,
     };
     if b.bit()? == 0 {
         return Some(signal);
@@ -442,5 +459,24 @@ mod tests {
         assert_eq!(planes([0, 0, 0, 255]), [16, 16, 16, 16, 128, 128]);
         // 16 + 219 * 0.2126 = 62.6; 128 - 224 * 0.2126 / 1.8556 = 102.3; 128 + 224 / 2 = 240.
         assert_eq!(planes([0, 0, 255, 255]), [63, 63, 63, 63, 102, 240]);
+    }
+
+    #[test]
+    fn depth_is_read_from_each_codec_configuration() {
+        let unhex = |s: &str| {
+            (0..s.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+                .collect::<Vec<u8>>()
+        };
+        let depth = |kind: &[u8; 4], body: &str| super::depth(b"xxxx", Some(&(*kind, unhex(body))));
+        assert_eq!(depth(b"hvcC", "0102200000009000000000003cf000fcfdfa"), 10);
+        assert_eq!(depth(b"hvcC", "0101600000009000000000003cf000fcfdf8"), 8);
+        assert_eq!(depth(b"avcC", "016e000affe10018676e000aa6cd94426c0440000003004000000f03c489658001000668ebe3cb22c0fdfafa00"), 10);
+        assert_eq!(depth(b"avcC", "0164000affe100186764000aacd94426c044000003000400000300f03c48965801000668ebe3cb22c0fdf8f800"), 8);
+        assert_eq!(depth(b"av1C", "81004c000a0b02000005557ffc02f84040"), 10);
+        assert_eq!(depth(b"vpcC", "01000000020aa20202020000"), 10);
+        assert_eq!(super::depth(b"avc1", None), 8);
+        assert_eq!(super::depth(b"ap4h", None), 12);
     }
 }
