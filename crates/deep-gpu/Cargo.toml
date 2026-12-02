@@ -57,3 +57,16 @@ path = "../../tests/acceptance/1414/drain.rs"
 [[test]]
 name = "acceptance_1414_pool"
 path = "../../tests/acceptance/1414/pool.rs"
+
+# Issue #4427: the acceptance tests, written blind in tests/acceptance/4427.
+[[test]]
+name = "acceptance_4427_uploads"
+path = "../../tests/acceptance/4427/uploads.rs"
+
+[[test]]
+name = "acceptance_4427_cache"
+path = "../../tests/acceptance/4427/cache.rs"
+
+[[test]]
+name = "acceptance_4427_accounting"
+path = "../../tests/acceptance/4427/accounting.rs"
