@@ -197,7 +197,7 @@ function check() {
   console.log(`PASS budget-table: ${all.length} window${all.length === 1 ? '' : 's'} and the table's ${ROWS.length} lines hold`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const command = process.argv[2];
   if (command === 'collect') (collect(), write());
   else if (command === 'write') write();

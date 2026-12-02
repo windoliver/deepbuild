@@ -1032,7 +1032,7 @@ function claimSampler() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === 'load') {
+if (import.meta.main && process.argv[2] === 'load') {
   const options = process.argv.slice(3);
   const write = () => appendFileSync(join(folder(), 'load.log'), `${JSON.stringify(sample())}\n`);
   try {
@@ -1072,7 +1072,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === 'l
   }, 60_000);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] !== 'load') {
+if (import.meta.main && process.argv[2] !== 'load') {
   const args = process.argv.slice(2);
   const split = args.indexOf('--');
   const [named, ...options] = split < 0 ? args : args.slice(0, split);
