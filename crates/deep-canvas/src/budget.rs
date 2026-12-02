@@ -129,6 +129,13 @@ pub fn of(doc: &Value) -> Option<(Class, Limits)> {
     Some((class, limits))
 }
 
+impl crate::registry::Registrar {
+    pub fn budget_caps(&mut self, caps: &[&str]) -> &mut Self {
+        self.budget_caps.extend(caps.iter().map(|c| c.to_string()));
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

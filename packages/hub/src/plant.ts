@@ -45,9 +45,10 @@ export type Plant =
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
   // before its card is answered, a repo made public on an unchanged card, and a list with no row while the research runs.
-  | 'asks-which-home' | 'creates-before-approval' | 'repo-public-by-default' | 'empty-list-while-researching'
+  | 'asks-which-home' | 'creates-before-approval' | 'repo-public-by-default' | 'empty-list-while-researching' | 'job-exits-read-as-zero'
   // #1349's: a hub that closes an agent's sign-in task when the sign-in command `signin.open` started ends, with no probe.
   | 'closes-on-return'
+  | 'fix-leaves-item-failing' | 'fix-exit-code-trusted' | 'second-item-list' | 'starts-on-full-disk' | 'offline-spends-attempts' | 'clear-takes-record-file'
   // #33's gate@1 corpus: a gate that counts a check whose own files the claim edited as approved, reads a command check's
   // result from its exit status alone, judges a retry's run alone, or counts only files under the test folders as a check's own.
   | 'edited-check-approved' | 'verdict-from-exit-status' | 'empty-commit-run-alone' | 'own-files-test-folders-only'
@@ -55,6 +56,7 @@ export type Plant =
   | 'actor-from-payload' | 'reads-unfiltered'
   // #1338: a hub that listens on its network listener with no project members.
   | 'listen-without-members'
+  | 'keeps-unshared-quote' | 'holder-finds-every-quote' | 'applies-unchecked' | 'refuses-while-away' | 'takes-proposal-word' | 'result-from-any-person' | 'drops-shared-quote' | 'history-prints-quote'
   // #1840: a person's deep_search that reads every decision, whatever scope it was saved at.
   | 'search-decisions-unfiltered'
   | 'route-by-words' | 'note-as-owner-prompt'
@@ -64,7 +66,7 @@ export type Plant =
   // admitted on its last run's peak.
   | 'scan-keeps-first-sample' | 'unread-peak-recorded-zero' | 'admits-on-class-constant' | 'admits-on-nothing' | 'admits-on-pool-only'
   | 'admits-on-one-peak' | 'admits-heavy-on-last-peak'
-  | 'parse-on-event-loop' | 'origin-from-payload' | 'no-run-values' | 'empty-cited' | 'ignores-unknown-field' | 'run-spawns-itself'
+  | 'parse-on-event-loop' | 'origin-from-payload' | 'no-run-values' | 'empty-cited' | 'ignores-unknown-field' | 'run-spawns-itself' | 'stops-by-command-line'
   | 'env-kills-by-port' | 'env-leases-port-again' | 'env-holds-lease-for-helper' | 'compose-default-project' | 'env-clone-without-record'
   | 'stops-at-first-bad-line' | 'remove-spool-after-normal' | 'drops-post-tool-use' | 'replay-appends-twice'
   | 'answer-on-peer-check' | 'answer-on-token' | 'answer-inside-session' | 'skip-default-at-deadline'
@@ -84,7 +86,7 @@ export type Plant =
   | 'setup-last-duplicate-wins' | 'setup-renames-over-link' | 'undo-keeps-login-service' | 'skipped-reads-ok' | 'prompt-without-flag'
   | 'hooks-disable-user-only' | 'stop-hold-no-margin' | 'stop-hold-entry-only' | 'not-checked-exits-0' | 'status-exit-unmapped'
   | 'hooks-order-ours-first' | 'log-raw-command'
-  | 'matches-text' | 'fail-closed-only-rules' | 'installs-unchecked' | 'trusts-hints' | 'warn-as-block'
+  | 'matches-text' | 'fail-closed-only-rules' | 'installs-unchecked' | 'trusts-hints' | 'warn-as-block' | 'drafts-by-text' | 'drafts-unscoped'
   // #1097's: a warn entry a call meets only through what couldn't be read of it decides as block.
   | 'unknown-as-block'
   // #84's defaults: an ask naming any effect covers all, every prompt counts whatever its `from`, the hub reads the
@@ -127,6 +129,7 @@ export type Plant =
   // #668's: a status that leaves out a session's commits, a doctor that trusts setup's record, and a `deep on` that keeps the gates off.
   | 'status-omits-commit' | 'doctor-misses-hooks' | 'on-stays-off'
   | 'canvas-missing-never-fails' | 'service-never-fails' | 'first-command-sets-up-over-hooks'
+  | 'pairs-off-console' | 'setup-skips-linger' | 'linger-never-checked'
   // #1463's: deep status listing the rows in reverse, naming needs you "need you", flipping every row's unread; deep
   // counting the open asks a second time itself; deep inbox leaving out each ask's default; and the hub leaking every
   // session's asks into an agent's deep_status.
@@ -392,7 +395,7 @@ const PLANTS: readonly string[] = [
   'writer-from-payload', 'unlink-before-lock', 'accept-stops-at-emfile', 'ends-binding', 'git-in-hook-handler', 'commit-on-event-loop',
   'scan-keeps-first-sample', 'unread-peak-recorded-zero', 'admits-on-class-constant', 'admits-on-nothing', 'admits-on-pool-only',
   'admits-on-one-peak', 'admits-heavy-on-last-peak',
-  'parse-on-event-loop', 'origin-from-payload', 'no-run-values', 'empty-cited', 'ignores-unknown-field', 'run-spawns-itself',
+  'parse-on-event-loop', 'origin-from-payload', 'no-run-values', 'empty-cited', 'ignores-unknown-field', 'run-spawns-itself', 'stops-by-command-line',
   'env-kills-by-port', 'env-leases-port-again', 'env-holds-lease-for-helper', 'compose-default-project', 'env-clone-without-record',
   'env-reuses-stale-install', 'env-keeps-database', 'env-keeps-redis', 'env-reuses-web-image', 'env-keeps-db-mount', 'env-second-install-store',
   'env-clones-next-whole', 'env-starts-at-every-claim', 'pool-reclaims-running', 'sandbox-any-loopback',
@@ -406,7 +409,7 @@ const PLANTS: readonly string[] = [
   'setup-last-duplicate-wins', 'setup-renames-over-link', 'undo-keeps-login-service', 'skipped-reads-ok', 'prompt-without-flag',
   'hooks-disable-user-only', 'stop-hold-no-margin', 'stop-hold-entry-only', 'not-checked-exits-0', 'status-exit-unmapped',
   'hooks-order-ours-first', 'log-raw-command',
-  'matches-text', 'fail-closed-only-rules', 'installs-unchecked', 'trusts-hints', 'warn-as-block', 'unknown-as-block',
+  'matches-text', 'fail-closed-only-rules', 'installs-unchecked', 'trusts-hints', 'warn-as-block', 'unknown-as-block', 'drafts-by-text', 'drafts-unscoped',
   'bundle-raw-logs', 'doctor-hides-token', 'doctor-not-checked-first', 'doctor-takes-any-flag', 'stop-hold-wide-margin',
   'log-new-file-each-start',
   'answer-skips-held-stop', 'stop-hold-releases-without-answer', 'both-routes', 'stop-hold-polls', 'no-stop-count', 'stop-count-never-resets',
@@ -496,11 +499,12 @@ const PLANTS: readonly string[] = [
   'starts-before-blockers-done', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
-  'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching',
+  'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
+  'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
-  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
+  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-host-down-done', 'job-speech-tools-enum',
@@ -526,6 +530,7 @@ const PLANTS: readonly string[] = [
   'unseen-reads-as-card', 'folds-seen-unseen', 'one-median-per-run',
   'drops-job-failure',
   'canvas-missing-never-fails', 'service-never-fails', 'first-command-sets-up-over-hooks',
+  'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
 ];

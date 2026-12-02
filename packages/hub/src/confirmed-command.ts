@@ -12,11 +12,13 @@ const USAGE: Record<string, string> = {
   library: 'Usage: deep library on <library>\n       deep library off <library>\n       deep library rule <library> <license>...',
   pack: 'Usage: deep pack rule <owner/name> <license>...',
   job: 'Usage: deep job rule <tool@version> <usd>',
+  pair: 'Usage: deep pair, at the host\'s own console',
   person: "Usage: deep person invite <login> --address <host>:<port>, in a clone of the project's repo\n       deep person revoke <login>",
 };
 
 /** The call a command line makes, or undefined when it is none of its command's forms: a flag is never read as a name. */
 function parsed([command, verb, name, ...rest]: readonly string[]): Call | undefined {
+  if (command === 'pair') return verb === undefined ? { method: 'device.code', params: {}, done: (r) => `A one-time code that pairs one device, good for 5 minutes:\n${String(r.code)}` } : undefined;
   if (!name || name.startsWith('-')) return undefined;
   const licenses = rest.length > 0 && rest.every((arg) => !arg.startsWith('-'));
   if (command === 'library' && (verb === 'on' || verb === 'off') && !rest.length) return { method: `library.${verb}`, params: { library: name }, done: () => `Turned ${name} ${verb}.` };

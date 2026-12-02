@@ -273,7 +273,9 @@ impl Logic {
             .iter()
             .map(|i| {
                 let libs: Vec<Value> = i.libraries.iter().map(|l| json!({"name": l.label, "hash": l.hash})).collect();
-                (i.id.clone(), json!({"kind": "logic@1", "program": i.program, "hash": i.hash, "libraries": libs}))
+                let source = line["piece"]["items"][&i.id]["params"]["source"].clone();
+                let receipts = crate::provenance::receipts_of(&i.program);
+                (i.id.clone(), json!({"kind": "logic@1", "program": i.program, "hash": i.hash, "libraries": libs, "source": source, "receipts": receipts}))
             })
             .collect();
         Ok(json!({"ok": true, "items": items}))

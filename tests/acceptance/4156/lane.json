@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: repeat.test.ts and pool.test.ts start hubs, which run deep-hook from this checkout's target/, and every file builds Windows programs under fixtures/ with rustc; pool.test.ts holds a named semaphore the hub's job pool makes", "slow": ["repeat.test.ts", "pool.test.ts"] }

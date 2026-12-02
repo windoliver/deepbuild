@@ -2,7 +2,7 @@
 // the tools' reports), each checked whole by its trailers, turned into the tests that ran, every attempt of each,
 // and where each failed test failed. Places and counts come only from the reports, never from printed output.
 import { readFileSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, normalize, relative, resolve, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
 import type { Left, Listed, Seen } from './listing.js';
 
@@ -36,10 +36,11 @@ const parsed = <T>(lines: string[]): T[] => lines.flatMap((l) => { try { return 
 const SEPARATOR = sep === '/' ? '\\/' : '[\\\\/]';
 const PLAIN_SEGMENTS = new RegExp(`(^|${SEPARATOR})\\.{0,2}(${SEPARATOR}|$)`);
 /** A path relative to the checkout, or null outside it. */
-export function under(checkout: string, path: string): string | null {
+export function under(checkout: string, given: string): string | null {
+  const path = sep === '/' || !given.includes('/') ? given : normalize(given);
   if (isAbsolute(path)) {
     // Most of a run's reads are its tools' own files, outside the checkout: an absolute path not under it is decided at once.
-    if (!path.startsWith(checkout + sep)) return null;
+    if (!(sep === '/' ? path.startsWith(checkout + sep) : path.slice(0, checkout.length + 1).toLowerCase() === (checkout + sep).toLowerCase())) return null;
     // And one below it whose segments are all plain names is relative to it as it is, with nothing to resolve (a
     // first segment that starts with `..` goes the long way, which places it as it always has).
     const below = path.slice(checkout.length + 1);
@@ -57,8 +58,9 @@ const ASSERTIONS = new Set(['AssertionError', 'AssertionError [ERR_ASSERTION]', 
 
 interface Frame { file: string; line: number }
 /** The frames of a stack's text, innermost first. */
+const FRAME = sep === '/' ? /(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+/g : new RegExp(`(?:file:///)?([A-Za-z]:${SEPARATOR}[^ \t\n():]+):([0-9]+):[0-9]+`, 'g');
 const framesOf = (stack: string | null): Frame[] =>
-  [...(stack ?? '').matchAll(/(?:file:\/\/)?(\/[^\s():]+):(\d+):\d+/g)].map((m) => ({ file: m[1]!, line: Number(m[2]) }));
+  [...(stack ?? '').matchAll(FRAME)].map((m) => ({ file: sep === '/' ? m[1]! : normalize(m[1]!), line: Number(m[2]) }));
 
 interface Caught { name: string | null; message: string; stack: string | null; code?: string | null; frames?: Frame[] }
 /**

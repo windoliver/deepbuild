@@ -20,7 +20,7 @@
     "context_overflow": "its context ran out",
     "tool_schema_rejected": "a tool's schema was rejected",
     "agent_crashed": "its agent crashed",
-    "timed_out": "it timed out",
+    "timed_out": "it timed out", "offline": "the Mac is offline; it waits, and carries on once the network is back, with nothing spent",
     "unknown": "for a reason its agent didn't give"
   },
   "verdict.reason": {
