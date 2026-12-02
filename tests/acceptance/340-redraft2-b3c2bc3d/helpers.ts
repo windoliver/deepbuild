@@ -43,6 +43,16 @@ const ASKS_CONFIG = { asks: {
   fallback: ['change-owner'], fold: 5,
 } };
 
+const GROUP_MS = 60_000;
+function groupRuns(group: number): boolean {
+  try { process.kill(-group, 0); return true; } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') return false;
+    if (code === 'EPERM') return true;
+    throw error;
+  }
+}
+
 export async function withHub(body: (hub: Hub) => Promise<void>): Promise<void> {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'b340-')));
   const root = join(home, '.deepbuild');
@@ -53,7 +63,7 @@ export async function withHub(body: (hub: Hub) => Promise<void>): Promise<void> 
   let output = '';
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, GIT_CONFIG_NOSYSTEM: '1' };
   for (const name of ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ANTHROPIC_BASE_URL', 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_HOST', 'GH_CONFIG_DIR', 'DEEP_HUB_PLANT']) delete env[name];
-  const child: ChildProcess = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child: ChildProcess = spawn(process.execPath, [CLI, 'hub', 'run'], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   child.stderr!.on('data', (d) => { output += d; });
   try {
     const ready = new Promise<boolean>((resolve) => { child.stdout!.once('data', () => resolve(true)); child.once('exit', () => resolve(false)); });
@@ -62,6 +72,7 @@ export async function withHub(body: (hub: Hub) => Promise<void>): Promise<void> 
     await body({ home, root, socket: join(root, 'hub.sock') });
   } finally {
     if (child.exitCode === null && child.signalCode === null) await new Promise((resolve) => { child.once('exit', resolve); child.kill('SIGTERM'); });
+    if (await eventually(() => groupRuns(child.pid!), (runs) => !runs, GROUP_MS)) throw Error(`BLOCKED: processes the hub started (its process group ${child.pid}) still ran ${GROUP_MS / 1000} s after the hub exited, so its home ${home} can't be removed`);
     rmSync(home, { recursive: true, force: true });
   }
 }
