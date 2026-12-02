@@ -249,6 +249,7 @@ pub enum Call {
     Scope(String),
     /// The frames a panel presented up to now (#383).
     Presented(String),
+    CameraPaths(String),
     /// #1250: those frames, each from `from` on with its index target as the live play drew it.
     PresentedIndices(String, i64),
     /// #1250: a player control run in a panel (Save clip, Save still), and a panel's cards.

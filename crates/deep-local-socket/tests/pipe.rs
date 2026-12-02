@@ -15,16 +15,9 @@ fn socket_named(test: &str) -> PathBuf {
 }
 
 fn accepted(listener: &Listener) -> Local {
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        match listener.accept() {
-            Ok((stream, ())) => return stream,
-            Err(error) if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(5))
-            }
-            Err(error) => panic!("no client was accepted: {error}"),
-        }
-    }
+    listener.set_nonblocking(false).unwrap();
+    let (stream, ()) = listener.accept().expect("a client is accepted");
+    stream
 }
 
 #[test]
@@ -83,10 +76,11 @@ fn a_read_with_nothing_to_read_ends_at_its_timeout_and_one_that_does_not_wait_wo
         Some(ErrorKind::TimedOut),
         "a timeout set on one handle of the connection holds a read on the other"
     );
+    let took = asked.elapsed();
     assert!(
-        asked.elapsed() < Duration::from_secs(5),
-        "the read ended near its 50 ms timeout, not after {:?}",
-        asked.elapsed()
+        // deadline: a read whose 50 ms timeout is ignored waits for a byte that never comes; this only bounds it
+        took < Duration::from_secs(5),
+        "the read ended near its 50 ms timeout, not after {took:?}"
     );
     other.set_read_timeout(None).unwrap();
     other.set_nonblocking(true).unwrap();

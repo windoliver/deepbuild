@@ -27,6 +27,7 @@ pub(crate) use device::plant;
 pub(crate) mod actions;
 pub(crate) mod camera;
 pub(crate) mod device;
+pub(crate) mod follow;
 pub(crate) mod lens;
 pub(crate) mod lock;
 pub(crate) mod look;
@@ -443,6 +444,9 @@ impl Hub<'_> {
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
         let (serial, reached) = self.routed(panel, event, g);
+        if let Some(reply) = self.follow_control(panel, &doc, event, serial) {
+            return reply;
+        }
         // #542: any key press of yours ends a scroll's momentum tail, wherever the key goes.
         if matches!(event, Event::Key { .. }) {
             self.key_ends_tails();
@@ -651,6 +655,9 @@ impl Hub<'_> {
                 .unwrap_or(self.now);
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
+            if let Some(id) = doc_id.as_deref() {
+                self.placed_where_drawn(id, t, &mut doc);
+            }
             let placed = self.scenario.module_planted.as_deref()
                 != Some(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
             let at = self.scopes.get(panel).and_then(|s| {
@@ -1126,10 +1133,11 @@ impl Hub<'_> {
             let Some((_, view)) = seen.iter().rev().find(|(at, _)| *at <= latch) else {
                 continue;
             };
-            let shows = view.time.unwrap_or(latch);
+            let current = view.time.unwrap_or(latch);
+            let shows = view.time.unwrap_or(vsync);
             let rev = currents
                 .iter()
-                .filter(|(at, _)| *at + late <= shows)
+                .filter(|(at, _)| *at + late <= current)
                 .map(|(_, r)| *r)
                 .max();
             let Some(rev) = rev else {

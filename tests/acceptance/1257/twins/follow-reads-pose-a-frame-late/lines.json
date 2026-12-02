@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/input/follow.rs": [
+    {
+      "find": [
+        "        let scene = self.scene_at(panel, &doc, shows).ok().flatten();"
+      ],
+      "wrong": [
+        "        let scene = self.scene_at(panel, &doc, shows - FLICKS / 60).ok().flatten();"
+      ]
+    }
+  ]
+}
