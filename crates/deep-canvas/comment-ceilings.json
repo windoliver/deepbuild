@@ -23,7 +23,7 @@
   "crates/deep-canvas/src/document/order.rs": 14,
   "crates/deep-canvas/src/document/pack_kinds.rs": 97,
   "crates/deep-canvas/src/document/pack_kinds/migrate.rs": 83,
-  "crates/deep-canvas/src/document/packs.rs": 292,
+  "crates/deep-canvas/src/document/packs.rs": 289,
   "crates/deep-canvas/src/document/packs/aliases.rs": 16,
   "crates/deep-canvas/src/document/packs/cap.rs": 24,
   "crates/deep-canvas/src/document/packs/census.rs": 12,
