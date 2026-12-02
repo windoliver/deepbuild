@@ -16,6 +16,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it, type TestContext } from 'vitest';
 import type { ExtensionHost } from '../../../packages/extension-host/src/index.ts';
 import { API, batches, metricsApi, named, openHost, openWorld, pkg, installAndLoad, realClock, REPO, routedClient, seriesOf, sleep, type MetricsProbe, type World } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const TASKS = ['reading-batch-refresh', 'reading-value-at-position'];
 const LIMIT_MS = 1;
@@ -69,11 +70,11 @@ async function land(h: ExtensionHost): Promise<void> {
 describe('AC18 #262.7859de09 Budgets, on the reference Mac in the local preflight, compared with the merge base: the 500-series day\'s batch files sum to under 60 MB of file bytes (4,320,000 values at 12 bytes is 51.84 MB); its 8,640 batch and 1,464 rollup events, with their indexes, add under 5 MB to the record, the driver\'s own events counted apart; a landed batch refreshes its 500 bound values in under 1 ms in all; a value at a past log position resolves in under 1 ms at p50, with p95 reported', () => {
   it('AC18 the perf lane has a task for each timing, and the budgets are valid against the merge base\'s', async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string }[] };
     let baseBudgets: unknown;
     try {
       const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-      baseBudgets = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+      baseBudgets = JSON.parse(budgetsTextAt(REPO, base));
     } catch (e) {
       throw Error(`BLOCKED: no merge base to compare with (git merge-base HEAD origin/main in ${REPO}): ${(e as Error).message.split('\n')[0]}`);
     }

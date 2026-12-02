@@ -6,6 +6,8 @@
 //! field (`text`) and the scroll control's steps (`scroll`). #903: the tour's pointer (`tour`).
 
 pub mod actions;
+pub mod classes;
+pub mod device;
 pub mod keys;
 pub mod kit;
 pub mod look;

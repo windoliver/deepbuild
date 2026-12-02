@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AC, FULL, H264_AAC, REPO, TIMEOUT, exportCall, filmDoc, filmRun, inconclusive, isObject, obj, receiptOf, referenceMacProblem, show, useShow, useTemp,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -54,10 +55,10 @@ async function judged(what: string, limit: number, runs: number[], loads: { star
 describe(`${AC[14]} budgets: the fidelity decode at 8x real time at 1080p60, the colour probe under 1 s`, () => {
   it(`${AC[14]} the perf lane has a task whose reason names #157.d2250c69, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => /#157\.d2250c69\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #157.d2250c69').toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[14]} on the reference Mac the fidelity decode of a 10 s 1080p60 delivery takes at most 1.25 s and the colour probe under 1 s (five runs after a warm-up)`, async () => {

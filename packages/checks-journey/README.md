@@ -2,14 +2,14 @@
 
 ## What it is for
 
-The first-party journey check kind (#37). It drives a browser journey with Playwright against a stack env-local started from the run's own checkout, checks the end state, and keeps the video, screenshots and trace as evidence that outlives the stack's teardown; an API journey drives the stack's service with real requests and reads the end state back from it. It also holds the feature list (`.deepbuild/features/`), the changed features' journeys with their neighbors, saved scripts and replays, the "no visible change" comparison with the merge base, the latency check, screens compared with masks, motion assertions and a model's reading of a screen. `journeyCheckKind(host)` fills the check.kind@1 slot for the kind `journey`. Nothing in the hub calls it yet: the hub's kind table (`packages/hub/src/kinds.ts`) holds no `journey` kind, so no gate run reaches this package. Its callers are its own tests, `tests/acceptance/37/` and `benchmarks/journeys.mjs`.
+The first-party journey check kind (#37). It drives a browser journey with Playwright against a stack env-local started from the run's own checkout, checks the end state, and keeps the video, screenshots and trace as evidence that outlives the stack's teardown; an API journey drives the stack's service with real requests and reads the end state back from it. It also holds the feature list (`.deepbuild/features/`), the changed features' journeys with their neighbors, saved scripts and replays, the "no visible change" comparison with the merge base, the latency check, screens compared with masks, motion assertions, a model's reading of a screen, and the layout reading (#3424): a passed journey's saved script replayed at 390 × 844, in dark and both, each step read for findings (a used control no scroll reaches, cut-off text, overlapping controls, a control with no name, text under 4.5:1), which fail a requirement only when it names the width, theme or finding. `journeyCheckKind(host)` fills the check.kind@1 slot for the kind `journey`. Nothing in the hub calls it yet: the hub's kind table (`packages/hub/src/kinds.ts`) holds no `journey` kind, so no gate run reaches this package. Its callers are its own tests, `tests/acceptance/37/` and `benchmarks/journeys.mjs`.
 
 ## Where new code goes
 
 - `src/index.ts`: the public entry and the run itself (the stack, the record, screens, latency, motion, the check.kind@1 fill); `src/journey.ts`: the journey file as data, with lines, and its review; `src/run.ts`: one driver run through host@1; `src/api.ts`: API requests.
 - `runtime/driver.mjs`: the Playwright driver, one process per run, started through host@1.
-- `src/features.ts`, `src/compare.ts` (steps against the last PASS), `src/replay.ts` (saved scripts and the journey they carry), `src/latency.ts`, `src/screens.ts` and `src/png.ts` (pixels, masks, highlights, side by side), `src/motion.ts`, `src/reading.ts` (the quote rule).
-- Tests: `test/` for regressions; the acceptance suite is `tests/acceptance/37/`.
+- `src/features.ts`, `src/compare.ts` (steps against the last PASS), `src/replay.ts` (saved scripts and the journey they carry), `src/latency.ts`, `src/screens.ts` and `src/png.ts` (pixels, masks, highlights, side by side), `src/motion.ts`, `src/reading.ts` (the quote rule), `src/layout.ts` (layout findings from the facts the driver reads).
+- Tests: `test/` for regressions; the acceptance suites are `tests/acceptance/37/` and `tests/acceptance/3424/`.
 
 ## What it may import
 

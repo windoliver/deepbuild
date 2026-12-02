@@ -89,6 +89,9 @@ const fixtures = (): Fixture[] => [
   fixture('planted-order', input('maze', [ROUTE_BOT()], { play: PRESSES, order: [{ name: 'won-after-1000-presses', first: 'presses >= 1000', then: 'won' }] }), { outcome: 'failed', rule: 'order' }),
   fixture('planted-video', input('maze', [ROUTE_BOT()], { subject: { export: { target: 'video', frames: 1800 } } }), { outcome: 'failed', rule: 'live' }),
   fixture('planted-unseen', input('maze', [ROUTE_BOT()], { play: PRESSES, order: [{ name: 'won-before-1000-presses', first: 'won', then: 'presses >= 1000' }] }), { outcome: 'uncounted', rule: 'unseen' }),
+  fixture('planted-nan-goal', input('maze', [ROUTE_BOT()], { play: PRESSES, goals: [{ name: 'root-of-negative', when: 'sqrt(-1 - presses)' }], stuck: undefined as never }), { outcome: 'failed', rule: 'goal' }),
+  fixture('planted-nan-always', input('maze', [ROUTE_BOT()], { play: PRESSES, always: [{ name: 'zero-over-zero-is-not-zero', when: '(presses - presses) / (presses - presses) != 0' }] }), { outcome: 'failed', rule: 'always' }),
+  fixture('planted-nan-order', input('maze', [ROUTE_BOT()], { play: PRESSES, order: [{ name: 'won-after-a-root-of-negative', first: 'sqrt(-1 - presses)', then: 'won' }] }), { outcome: 'failed', rule: 'order' }),
 ];
 
 export interface PlaytestFill extends CheckRunnerFill { kind: 'playtest'; play: (i: CaseInput) => Promise<CheckResult> }

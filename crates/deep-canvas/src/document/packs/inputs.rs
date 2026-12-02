@@ -63,6 +63,7 @@ pub(in crate::document) fn input_fault(input: &Input, value: &Value) -> Option<S
         // #233: a word or its record, such as a layout word's `"UR"` or `{corner: "UR", buff}`.
         "word" => (!value.is_string() && !value.is_object())
             .then(|| "not a word or an object".to_string()),
+        "recipe" => super::passed::value_fault(value),
         _ => None,
     }
 }

@@ -1,5 +1,5 @@
 // The file-size ratchet (#1432; technical design: Repo guards), run by the lint lane. Each hand-written source file
-// over 1,500 lines has a ceiling in scripts/size-ceilings.json, its size in lines. A file may shrink, and its ceiling
+// over 1,500 lines has a ceiling, its size in lines, in its package's or crate's size-ceilings.json or scripts/'s (#3937). A file may shrink, and its ceiling
 // drops with it in the same change; it never grows past its ceiling, and a ceiling never rises above the merge base's
 // with origin/main, so a file new over 1,500 lines (no ceiling at the base) fails. Out of scope: generated files (a
 // `@generated`, "auto-generated" or "do not edit" marker in their first five lines) and vendored code (a `vendor/`
@@ -12,9 +12,11 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ceilingsOf, filesAt, filesIn, readText } from './split-lists.mjs';
 
 const LIMIT = 1500;
-const CEILINGS = 'scripts/size-ceilings.json';
+const LIST = 'size-ceilings';
+const CEILINGS = `scripts/${LIST}.json`;
 const SOURCE = /\.(?:rs|ts|tsx|mts|cts|js|jsx|mjs|cjs|swift|py|wgsl|c|h|cc|cpp|m|mm|lean|sh)$/;
 const GENERATED = /@generated|auto-generated|do not edit/i;
 const BLIND = 'tests/acceptance/';
@@ -29,8 +31,11 @@ const parse = (text, from) => {
 };
 
 let ceilings;
+let holder;
 try {
-  ceilings = parse(readFileSync(join(root, CEILINGS), 'utf8'), CEILINGS);
+  const files = filesIn(root, LIST);
+  if (files[0] !== CEILINGS) throw Error(`${CEILINGS} doesn't exist`);
+  ({ all: ceilings, holder } = ceilingsOf(files, readText(root), parse));
 } catch (error) {
   console.log(`INVALID size: ${CEILINGS} can't be read: ${error.message}\n  Fix: Restore ${CEILINGS}: a JSON object mapping each hand-written source file over ${LIMIT} lines to its size in lines.`);
   process.exit(1);
@@ -39,11 +44,19 @@ try {
 let base = null;
 // The blind suites' files the merge base holds.
 let landed = new Set();
+let listed = [];
 try {
   const at = git('merge-base', 'HEAD', 'origin/main').trim();
   landed = new Set(git('ls-tree', '-r', '-z', '--name-only', at, '--', BLIND).split('\0'));
-  if (git('ls-tree', '--name-only', at, '--', CEILINGS).trim()) base = parse(git('show', `${at}:${CEILINGS}`), `${CEILINGS} at the merge base`);
-} catch {}
+  listed = filesAt(git, at, LIST);
+  if (listed.length) base = ceilingsOf(listed, (path) => git('show', `${at}:${path}`), (text, path) => parse(text, `${path} at the merge base`)).all;
+} catch (error) {
+  if (listed.length > 1) {
+    console.log(`BLOCKED size: the merge base's lists can't be read as one: ${error.message}\n  Fix: Merge origin/main, whose lists the lint lane reads as one, then run the ratchet again.`);
+    process.exit(2);
+  }
+}
+const listOf = (path) => holder.get(path) ?? CEILINGS;
 
 const NEWLINE = 10;
 const lineCount = (bytes) => {
@@ -78,7 +91,7 @@ for (const path of sources) {
   // Fewer bytes than the limit can't hold more lines than it.
   if (ceiling === undefined && (bytes.length <= LIMIT || landed.has(path))) continue;
   if (generated(bytes)) {
-    if (ceiling !== undefined) fail(path, `generated, with a ceiling of ${ceiling}`, `Remove its entry from ${CEILINGS}: generated files are out of scope.`);
+    if (ceiling !== undefined) fail(path, `generated, with a ceiling of ${ceiling}`, `Remove its entry from ${listOf(path)}: generated files are out of scope.`);
     continue;
   }
   const lines = lineCount(bytes);
@@ -87,12 +100,12 @@ for (const path of sources) {
   if (ceiling === undefined) {
     if (lines > LIMIT) fail(path, `${lines} lines, over ${LIMIT} with no ceiling`, `${split(LIMIT)} A file new over ${LIMIT} lines gets no ceiling.`);
   } else if (lines > ceiling) fail(path, `${lines} lines, over its ceiling of ${ceiling}`, `${split(ceiling)} A ceiling never rises.`);
-  else if (lines <= LIMIT) fail(path, `${lines} lines, at most ${LIMIT}, under its ceiling of ${ceiling}`, `Remove its entry from ${CEILINGS}.`);
-  else if (lines < ceiling) fail(path, `${lines} lines, under its ceiling of ${ceiling}; lower it to ${lines}`, `Set its ceiling in ${CEILINGS} to ${lines}.`);
+  else if (lines <= LIMIT) fail(path, `${lines} lines, at most ${LIMIT}, under its ceiling of ${ceiling}`, `Remove its entry from ${listOf(path)}.`);
+  else if (lines < ceiling) fail(path, `${lines} lines, under its ceiling of ${ceiling}; lower it to ${lines}`, `Set its ceiling in ${listOf(path)} to ${lines}.`);
   else if (was !== null && ceiling > was) fail(path, `${lines} lines, its ceiling of ${ceiling} above the merge base's ${was}`, `${split(was)} Set its ceiling to the size it comes to: a ceiling never rises.`);
 }
 for (const [path, ceiling] of Object.entries(ceilings))
-  if (!sources.has(path)) fail(path, `not a hand-written source file the work tree holds, with a ceiling of ${ceiling}`, `Remove its entry from ${CEILINGS}.`);
+  if (!sources.has(path)) fail(path, `not a hand-written source file the work tree holds, with a ceiling of ${ceiling}`, `Remove its entry from ${listOf(path)}.`);
 
 if (findings.length) {
   console.log(findings.join('\n'));

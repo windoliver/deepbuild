@@ -92,6 +92,7 @@ pub(crate) fn entry_of(v: &Value) -> Option<Entry> {
             "tour" => Writer::Tour,
             "agent" => Writer::Agent,
             "peer" => Writer::Peer,
+            "plugin" => Writer::Plugin,
             _ => return None,
         },
         serial: match v.get("serial") {
@@ -102,6 +103,13 @@ pub(crate) fn entry_of(v: &Value) -> Option<Entry> {
         player: match v.get("player") {
             None => None,
             Some(p) => Some(u8::try_from(p.as_u64().filter(|p| (1..=8).contains(p))?).ok()?),
+        },
+        device: match v.get("bytes") {
+            None => None,
+            Some(b) => Some(Box::new(deep_canvas_input::track::Device {
+                plugin: v.get("plugin").and_then(Value::as_str).map(str::to_string),
+                bytes: deep_canvas_input::device::unhex(b.as_str()?)?,
+            })),
         },
     })
 }
@@ -121,6 +129,7 @@ mod tests {
             writer: Writer::You,
             serial: Some(4),
             player: None,
+            device: None,
         };
         assert_eq!(entry_of(&e.to_json()), Some(e));
         assert_eq!(

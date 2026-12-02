@@ -181,6 +181,7 @@ fn pixels_of(r: Render) -> Result<Vec<u8>, Result<&'static str, String>> {
         Render::Pixels { rgba, .. } => Ok(rgba),
         Render::Blocked(probe) => Err(Ok(probe)),
         Render::Unfit(code) => Err(Err(code)),
+        Render::Inconclusive(_) => Err(Ok("gpu pixels")),
     }
 }
 
@@ -480,6 +481,7 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                     case.verdict = match judged.verdict {
                         "PASS" => Verdict::Pass,
                         "FAIL" => Verdict::Fail,
+                        "INCONCLUSIVE" => Verdict::Inconclusive,
                         _ => Verdict::Blocked,
                     };
                     if case.verdict == Verdict::Fail {
@@ -535,6 +537,15 @@ pub fn run(hub: &mut Hub<'_>, ctx: &mut Ctx<'_>) -> Option<PartRun> {
                         pixels_of(render(hub, &twin_doc, backend, 0)),
                     )
                 };
+                let ended = (backend == "gpu")
+                    .then(|| super::waits::ended(hub.scenario.module_planted.as_deref()))
+                    .flatten();
+                if let Some(why) = ended {
+                    case.set("wait", json!(why));
+                    case.verdict = Verdict::Inconclusive;
+                    run.cases.push(case);
+                    continue;
+                }
                 match (actual, expected) {
                     (Err(Ok(probe)), _) | (_, Err(Ok(probe))) => {
                         case.set("probe", json!(probe));

@@ -585,6 +585,7 @@ impl Hub<'_> {
             writer: Writer::You,
             serial: Some(serial as u32),
             player: None,
+            device: None,
         };
         let track = self.tracks.entry(doc.clone()).or_default();
         track.append(entry);
@@ -614,6 +615,7 @@ impl Hub<'_> {
             writer: Writer::You,
             serial: Some(serial as u32),
             player: None,
+            device: None,
         });
         let written = track
             .entries()

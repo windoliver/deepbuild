@@ -7,6 +7,7 @@ import {
   putEvidence, runInput, runShow, scenario, show, trackOf, useTemp, validateBudgets, type Entry, type JsonObject, type JsonValue,
 } from './helpers.ts';
 import { TAG, WALK, walkPiece } from './fixtures.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const CRITERION = "Budgets, on the reference Mac in the local preflight, compared with the merge base: a recorded 180 s play of the walk fixture writes exactly two action entries per hold, where a planted key repeat standing in for holds writes one each step and fails, naming the action; the track's bytes and the step time with releases are recorded as readings that decide nothing";
 const AC = criterion(7, CRITERION);
@@ -60,7 +61,7 @@ describe(`${AC} the held input's budgets`, () => {
   }, TIMEOUT);
 
   it(`${AC} the task is in budgets.json against the merge base, and the track's bytes and the step time with releases are recorded as readings that decide nothing`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const task = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(task, `benchmarks/budgets.json has the task ${TASK.id} (README: What the implementer adds)`).toBeDefined();
     expect(task!['targets'], `${TASK.id} holds this criterion's count`).toEqual(TASK.targets);
@@ -69,7 +70,7 @@ describe(`${AC} the held input's budgets`, () => {
     expect(String(task!['initialReason']), `${TASK.id} says why, naming #291`).toMatch(/#291\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
 

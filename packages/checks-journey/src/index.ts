@@ -11,7 +11,7 @@ import { createServer } from 'node:net';
 import { hostname, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { runCommandCheck } from '@deepbuild/checks-command';
-import type { CheckResult, CheckRunnerFill } from '@deepbuild/conformance';
+import type { CheckResult, CheckRunnerFill, Failure } from '@deepbuild/conformance';
 import { downStack, newRun, upStack } from '@deepbuild/env-local';
 import { openEvidenceStore, scrubValues, type EvidenceStore, type Redaction, type Writer } from '@deepbuild/evidence';
 import { attributeStack, type Served, type StackRecords, type Trees } from '@deepbuild/gate';
@@ -23,6 +23,7 @@ import { firstDiffering } from './compare.js';
 import { listFeatures as readFeatures, selectJourneys as select } from './features.js';
 import { parseJourney, refusals, timeoutUnder, toDriver, unrunnable, type Journey, type Locator as JourneyLocator } from './journey.js';
 import { judgeLatency } from './latency.js';
+import { findings as layoutFindings, type Finding, type FindingKind, type LayoutFacts } from './layout.js';
 import { assertMotion, assertReducedMotion } from './motion.js';
 import { comparePixels as compareImages, decodePng, encodePng, highlight, paintMasks, type Box, type Image } from './png.js';
 import { quoteIn } from './reading.js';
@@ -33,10 +34,12 @@ import { baseDisagreement, describeLocator, domDelta, masked, renderKey, resolve
 export { reviewJourney } from './journey.js';
 export type { Box } from './png.js';
 export type { Delta, Difference, MaskAsk } from './screens.js';
+export type { Finding, FindingKind } from './layout.js';
 
 /** The planted wrong programs the criteria name, selected per run; tests only. */
 export type Plant = 'end-state-only' | 'response-as-end-state' | 'deadline-under-expect' | 'checkout-as-asked' | 'reading-as-pass' | 'raw-url'
-  | 'every-replay-recorded' | 'tolerates-16-pixels' | 'unstable-base-as-difference';
+  | 'every-replay-recorded' | 'tolerates-16-pixels' | 'unstable-base-as-difference'
+  | 'reads-right-of-390-as-outside' | 'gate-without-requirement' | 'one-key-across-profiles';
 
 /** A model an end-state check with oracle `model` reads with; the tests supply a fake. */
 export interface Model { read(input: ModelInput): Promise<ModelReading> }
@@ -58,7 +61,7 @@ export interface JourneyRunOptions {
   environment?: { plant: 'swap-partway'; to: string };
   plant?: Plant;
 }
-type Locator = JourneyLocator;
+export type Locator = JourneyLocator;
 interface Control { role: string; name: string; testId?: string }
 type PageError =
   | { kind: 'uncaught'; message: string; step: string }
@@ -76,6 +79,7 @@ interface StepRecord {
   errors: PageError[];
   animations: Animation[];
   firstFrame: { opacity: number; transform: string } | null;
+  layout?: LayoutFacts | null;
 }
 interface EndStateRecord {
   id: string;
@@ -107,10 +111,13 @@ export interface JourneyRun extends CheckResult {
   timing: { total: number; playwright: number };
 }
 interface Feature { feature: string; name: string; files: string[]; journeys: string[] }
-interface Requirement { req: string; depth: Depth; oracle: 'code' | 'model' | 'person' }
+export interface Requirement { req: string; depth: Depth; oracle: 'code' | 'model' | 'person'; names?: { width?: number; theme?: 'light' | 'dark'; finding?: FindingKind } }
 interface TasteAsk { kind: 'taste'; screenshot: string; reading: string }
 /** What the core would make of the run for a requirement: the checks that count, and the verdict row that applies. */
-interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean }
+export interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean; failure?: Failure }
+export interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
+export interface LayoutProfile { name: ProfileName; width: number; height: number; theme: 'light' | 'dark'; environment: Record<string, string>; key: string; outcome: JourneyRun['outcome']; failures: Failure[]; steps: LayoutStep[] }
+export interface LayoutReading { journey: string; run: string; profiles: LayoutProfile[]; record: string | null }
 export interface ScreenOptions {
   host: Host; evidence: EvidenceStore;
   journey: string;
@@ -210,7 +217,7 @@ const empty = (run: string, o: { depth: Depth; reducedMotion: 'reduce' | 'no-pre
 const unrun = (journey: Journey): StepRecord[] => journey.steps.map((s) => ({ id: s.id, outcome: 'unrun', startMs: 0, endMs: 0, route: '', controls: { appeared: [], left: [], changed: [] }, screenshot: null, errors: [], animations: [], firstFrame: null }));
 const expectedBy = (journey: Journey, e: PageError): boolean => journey.expectedErrors.some((x) => x.step === e.step && (e.kind === 'uncaught' ? x.message !== undefined && e.message.includes(x.message) : x.url !== undefined && e.url.includes(x.url) && (x.status === undefined || x.status === e.status)));
 const at = (body: unknown, field: string): unknown => field.split('.').reduce<unknown>((v, k) => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), body);
-interface Internal { settle?: boolean; masks?: JourneyLocator[] }
+interface Internal { settle?: boolean; masks?: JourneyLocator[]; profile?: Profile; layout?: boolean }
 interface Ran { run: JourneyRun; report: Report | null; render: Render | null }
 
 /** One journey against a stack env-local starts from the checkout through `host`, torn down after; the run's evidence stored. */
@@ -314,7 +321,7 @@ async function runBrowser(o: JourneyRunOptions, journey: Journey, text: string, 
   const plantedDeadline = o.plant === 'deadline-under-expect';
   const deadlineOf = (s: Journey['steps'][number]): number => stepDeadline(o, s);
   const job: Job = {
-    url: stack.url, profile: { ...PROFILE, reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, settleMs: 4000, hold: o.environment?.plant === 'swap-partway', masks: journey.masks.map((m) => toDriver(m)!),
+    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? false, settleMs: 4000, hold: o.environment?.plant === 'swap-partway', masks: journey.masks.map((m) => toDriver(m)!),
     // The planted runner sets each step's deadline under its expect's timeout, so an element that never shows overruns the step.
     steps: journey.steps.map((s) => ({ id: s.id, line: s.line, deadlineMs: deadlineOf(s), timeoutMs: plantedDeadline ? s.timeoutMs : timeoutUnder(s.deadlineMs, s.timeoutMs), actions: s.actions, expects: s.expects })),
     endState: journey.endState.filter((c) => !c.readback).map((c) => ({ id: c.id, line: c.line, oracle: c.oracle, ...(c.driverLocator ? { locator: c.driverLocator } : {}), ...(c.text !== undefined ? { text: c.text } : {}), ...(c.visible !== undefined ? { visible: c.visible } : {}) })),
@@ -411,6 +418,7 @@ async function record(o: JourneyRunOptions, journey: Journey, text: string, url:
       controls: r.controls ?? { appeared: [], left: [], changed: [] }, screenshot, errors: pageErrors.filter((e) => e.step === s.id),
       animations: r.animations.filter((a) => a.target).map((a) => ({ target: a.target!, property: a.property, from: a.from, to: a.to, duration: a.duration ?? 0, delay: a.delay, easing: a.easing })),
       firstFrame: r.firstFrame,
+      layout: r.layout ?? null,
     });
   }
   run.testsRun = report.steps.length;
@@ -519,7 +527,7 @@ export function selectJourneys(checkout: string, changed: string[]): { features:
 export function compareSteps(last: JourneyRun, next: JourneyRun, options: { plant?: Plant } = {}): { step: string | null; why: string | null } {
   return firstDiffering(last.steps, next.steps, options.plant === 'raw-url' ? 'raw-url' : undefined);
 }
-export function requirementCover(run: JourneyRun, requirement: Requirement, options: { plant?: Plant } = {}): Cover {
+export function requirementCover(run: JourneyRun, requirement: Requirement, options: { plant?: Plant; reading?: LayoutReading } = {}): Cover {
   const readings = run.endState.filter((e) => e.reading);
   const counted = run.endState.filter((e) => e.outcome === 'passed' && e.oracle !== 'model').map((e) => e.id);
   if (options.plant === 'reading-as-pass') counted.push(...readings.filter((e) => e.reading!.answer).map((e) => e.id));
@@ -536,7 +544,89 @@ export function requirementCover(run: JourneyRun, requirement: Requirement, opti
   else wouldBe = 'PASS';
   const reading = readings[0];
   const ask: TasteAsk | undefined = wouldBe === 'INCONCLUSIVE' && reading && !counted.length ? { kind: 'taste', screenshot: reading.screenshot ?? run.steps.map((s) => s.screenshot).filter(Boolean).at(-1) ?? '', reading: `the model read "${requirement.req}" as ${reading.reading!.answer}, quoting "${reading.reading!.quote}"` } : undefined;
-  return { counted, wouldBe, reasons, ...(ask ? { ask } : {}), sendBack };
+  const named = requirement.names ?? (options.plant === 'gate-without-requirement' ? { width: NARROW.width } : undefined);
+  const failure = named && wouldBe === 'PASS' ? layoutFailure(named, options.reading) : null;
+  if (failure && 'message' in failure) { wouldBe = 'FAIL'; reasons.push(failure.message); }
+  else if (failure) { wouldBe = 'INCONCLUSIVE'; reasons.push(failure.unread); }
+  return { counted, wouldBe, reasons, ...(ask ? { ask } : {}), sendBack, ...(failure && 'message' in failure ? { failure } : {}) };
+}
+type Named = NonNullable<Requirement['names']>;
+const theProfile = (p: LayoutProfile): string => `${p.width}×${p.height} ${p.theme}`;
+function layoutFailure(named: Named, reading: LayoutReading | undefined): Failure | { unread: string } | null {
+  const what = [named.width !== undefined ? `${named.width} px wide` : '', named.theme ?? '', named.finding ?? ''].filter(Boolean).join(', ');
+  const profiles = (reading?.profiles ?? []).filter((p) => (named.width === undefined || p.width === named.width) && (named.theme === undefined || p.theme === named.theme));
+  if (!profiles.length) return { unread: `the requirement names ${what}, and no layout reading of the journey was read there` };
+  for (const p of profiles) {
+    for (const s of p.steps) {
+      const f = s.findings.find((x) => named.finding === undefined || x.kind === named.finding);
+      if (f) return { test: `${reading!.journey} › ${s.id} at ${theProfile(p)}`, file: reading!.journey, line: s.line ?? 0, stack: null, assertion: true, message: `step ${s.id} at ${theProfile(p)}: ${describeLocator(f.locator)} is ${f.kind}${f.with ? ` with ${describeLocator(f.with.locator)}` : ''}${f.ratio !== undefined ? ` at ${f.ratio}:1` : ''}, box ${f.box.x},${f.box.y} ${f.box.width}×${f.box.height}` };
+    }
+  }
+  for (const p of profiles) {
+    const f = p.failures[0];
+    if ((p.outcome === 'failed' || p.outcome === 'overran') && f) return { ...f, message: `at ${theProfile(p)}: ${f.message}` };
+  }
+  const unreached = profiles.flatMap((p) => p.steps.filter((s) => s.state === 'not reached').map((s) => `step ${s.id} at ${theProfile(p)}`));
+  if (unreached.length) return { unread: `the requirement names ${what}, and the journey's ${unreached.join(', ')} was not reached` };
+  const unpassed = profiles.filter((p) => p.outcome !== 'passed');
+  return unpassed.length ? { unread: `the requirement names ${what}, and the journey's replay at ${unpassed.map((p) => `${theProfile(p)} ${p.outcome}`).join(', ')}` } : null;
+}
+
+type ProfileName = 'fixed' | 'narrow' | 'dark' | 'narrow-dark';
+const NARROW = { width: 390, height: 844 };
+const PROFILES: Record<ProfileName, Profile> = {
+  fixed: PROFILE,
+  narrow: { ...PROFILE, ...NARROW },
+  dark: { ...PROFILE, colorScheme: 'dark' },
+  'narrow-dark': { ...PROFILE, ...NARROW, colorScheme: 'dark' },
+};
+const plantedOutside = (facts: LayoutFacts): Finding[] => facts.controls.filter((c) => c.box.x + c.box.width > NARROW.width).map((c) => ({ kind: 'outside-viewport', locator: c.locator, box: c.box }));
+export async function readLayout(run: JourneyRun, o: JourneyRunOptions): Promise<LayoutReading | null> {
+  if (run.outcome !== 'passed' || !run.script) return null;
+  const saved = embeddedJourney(Buffer.from(await o.evidence.read(run.script)).toString('utf8'));
+  if (!saved) return null;
+  const dir = mkdtempSync(join(tmpdir(), 'deep-layout-'));
+  const file = join(dir, `${saved.id}.yaml`);
+  writeFileSync(file, stringify(saved.doc));
+  let lines = new Map<string, number | null>();
+  try { lines = new Map(parseJourney(journeyText(o.checkout, o.journey)).steps.map((s) => [s.id, s.line])); } catch { lines = new Map(); }
+  const held = Object.values(o.secrets ?? {}).filter(Boolean);
+  const scrub = (s: string): string => (held.length ? scrubValues(s, { env: o.secrets ?? {}, held }) : s);
+  const scrubbed = (l: Locator): Locator => (l.name === undefined ? l : { ...l, name: scrub(l.name) });
+  const writer = o.evidence.connect({ role: 'deepbuild', via: 'journey' });
+  const read = async (name: ProfileName, replay: JourneyRun): Promise<LayoutProfile> => {
+    const p = { ...PROFILES[name], reducedMotion: run.reducedMotion };
+    const steps: LayoutStep[] = [];
+    for (const s of replay.steps) {
+      const facts = s.layout ?? null;
+      const found = (facts ? (o.plant === 'reads-right-of-390-as-outside' ? [...layoutFindings(facts), ...plantedOutside(facts)] : layoutFindings(facts)) : [])
+        .map((f) => ({ ...f, locator: scrubbed(f.locator), ...(f.with ? { with: { ...f.with, locator: scrubbed(f.with.locator) } } : {}) }));
+      steps.push({ id: s.id, line: lines.get(s.id) ?? null, state: facts ? 'read' : 'not reached', findings: found, screenshot: s.screenshot, marked: found.length && s.screenshot ? await marked(o.evidence, writer, s.screenshot, found, replay.redaction) : null });
+    }
+    const keyed = o.plant === 'one-key-across-profiles' ? { ...PROFILE, reducedMotion: run.reducedMotion } : p;
+    return { name, width: p.width, height: p.height, theme: p.colorScheme, environment: environmentOf(p), key: renderKey(run.tree ?? '', saved.id, environmentOf(keyed), toolsOf(), hostname()), outcome: replay.outcome, failures: replay.failures, steps };
+  };
+  try {
+    const profiles: LayoutProfile[] = [];
+    for (const name of ['fixed', 'narrow', 'dark', 'narrow-dark'] as const) {
+      const { run: replay } = await runInternal({ ...o, run: newRun(), journey: file, reducedMotion: run.reducedMotion }, { profile: PROFILES[name], layout: true });
+      profiles.push(await read(name, replay));
+    }
+    const reading: LayoutReading = { journey: o.journey, run: run.run, profiles, record: null };
+    const sink = writer.text({ kind: 'journey.layout', source: run.run, redaction: 'complete', license: LICENSE, run: { env: o.secrets ?? {}, held } });
+    await sink.write(JSON.stringify(reading));
+    const put = await sink.close();
+    reading.record = put.status === 'stored' ? put.evidence.sha256 : null;
+    return reading;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+async function marked(evidence: EvidenceStore, writer: Writer, screenshot: string, found: Finding[], redaction: Redaction): Promise<string | null> {
+  try {
+    const image = decodePng(await evidence.read(screenshot));
+    const boxes = found.flatMap((f) => [f.box, ...(f.with ? [f.with.box] : [])]);
+    const put = await writer.put({ kind: 'journey.layout.marked', source: screenshot, redaction, license: LICENSE, bytes: encodePng(highlight(image, boxes)) });
+    return put.status === 'stored' ? put.evidence.sha256 : null;
+  } catch { return null; }
 }
 /** Two PNGs, equal only when every pixel outside the masks is equal; a size change is a difference. */
 export function comparePixels(base: Uint8Array, head: Uint8Array, masks: Box[], options: { plant?: Plant } = {}): { equal: boolean; boxes: Box[]; sizeChanged: boolean } {

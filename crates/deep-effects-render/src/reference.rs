@@ -150,7 +150,7 @@ pub fn read(
     device.queue.submit([enc.finish()]);
     let slice = buf.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(&device.device, "reference::read");
     let data = slice.get_mapped_range().expect("mapped");
     let mut out = Vec::with_capacity((w * h * texel) as usize);
     for y in 0..h {

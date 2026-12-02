@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 
@@ -391,4 +392,4 @@ export const namesWord = (line: string, word: string): boolean =>
 // Budgets (AC6).
 
 export interface BudgetTask { id: string; command?: unknown; margin?: unknown; limits?: Record<string, unknown> }
-export const budgets = (): { tasks: BudgetTask[] } => JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')) as { tasks: BudgetTask[] };
+export const budgets = (): { tasks: BudgetTask[] } => JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))) as { tasks: BudgetTask[] };

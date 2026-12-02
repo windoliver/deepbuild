@@ -296,7 +296,7 @@ pub fn run_on(
         t.resolve_queries(&mut enc);
         d.queue.submit([enc.finish()]);
         let _ = t.end_frame();
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(device, "look_ops::run_on");
         let period = d.queue.get_timestamp_period();
         let mut spans = BTreeMap::new();
         while let Some(results) = t.process_finished_frame(period) {
@@ -327,8 +327,8 @@ pub fn map_rows(
     buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);
     });
-    let _ = device.poll(wgpu::PollType::wait_indefinitely());
-    if !matches!(rx.recv(), Ok(Ok(()))) {
+    let _ = deep_gpu::wait::poll(device, "look_ops::map_rows");
+    if !matches!(rx.try_recv(), Ok(Ok(()))) {
         return Err("the read back didn't map".into());
     }
     let data = buffer
