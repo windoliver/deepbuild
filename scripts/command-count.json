@@ -2,6 +2,7 @@
   "why": "Every top-level word of deep, with why no other command can hold it: a new word names its issue and that issue says why (#1814). The words deep had when #1814 began the count are held as they were.",
   "words": {
     "backup": "held before #1814",
+    "completions": "#4409: it prints a script for your shell to source, built from every usage line, and no existing command prints anything about the commands themselves but deep --help, which is a flag",
     "debug": "held before #1814",
     "doctor": "held before #1814",
     "env": "held before #1814",
