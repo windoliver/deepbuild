@@ -1,0 +1,30 @@
+#3821 acceptance tests at base 762da65bf: BLOCKED, not run against a base build.
+
+Neither try at the base deep-show build got a build grant from the machine's throttle:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 sh scripts/lease cargo build --locked --bin deep-show
+  INCONCLUSIVE no grant: no build grant came within 30 min
+
+  ... the same with DEEP_LEASE_WAIT=45
+  INCONCLUSIVE no grant: no build grant came within 45 min
+
+The one-minute load was 9 to 11, with other sessions' builds and proofs holding the grants. This checkout's
+target/debug holds no deep-show, so no file has run against the base.
+
+Each file was then run once with DEEP_BIN_DIR set to an empty temp folder. This proves only that every test stops at
+the binary gate as BLOCKED and never as a pass:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/3821 <file> --testTimeout=2700000 --hookTimeout=5400000
+
+  ac1-four-worlds.test.ts  1 failed  Error: BLOCKED: deep-show is missing or not executable (DEEP_BIN_DIR); this is not a pass
+  ac2-pool-sizes.test.ts   1 failed  Error: BLOCKED: deep-show is missing or not executable (DEEP_BIN_DIR); this is not a pass
+  ac3-step-time.test.ts    1 failed  Error: BLOCKED: deep-show is missing or not executable (DEEP_BIN_DIR); this is not a pass
+  ac4-read-order.test.ts   1 failed  Error: BLOCKED: deep-show is missing or not executable (DEEP_BIN_DIR); this is not a pass
+  ac5-trap.test.ts         1 failed  Error: BLOCKED: deep-show is missing or not executable (DEEP_BIN_DIR); this is not a pass
+  ac6-planted.test.ts      2 failed  Error: BLOCKED: deep-show is missing or not executable (DEEP_BIN_DIR); this is not a pass
+
+Expected at the base, read from the source and not run: deep-show run has no `steps` call. The scenario parser
+returns None for an unknown call, so the line answers {"ok":false,"code":"bad_input"}, and every test fails at
+"deep-show run ... takes the scenario". ac6 fails earlier: --planted with either of this suite's names answers
+bad_input and exits 2. Both are refusals before any step runs, not failures at a criterion's own assertion. A base
+run of these files with a base build is still owed.
