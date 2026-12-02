@@ -282,6 +282,13 @@ export class HubControl {
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app says a row was seen.', method);
         if (typeof params.id !== 'string') throw refuse('type', '/params/id', 'Name the row by its id.', method);
         return this.options.state().statesSettled().then(() => this.options.schedule.queue(() => this.options.state().seeRow(String(params.id))));
+      case 'card.used': {
+        if (context.role !== 'app') throw refuse('role', '/method', 'Only the app records how its card was used.', method);
+        if (typeof params.ask !== 'string') throw refuse('type', '/params/ask', 'Name the ask whose card it was.', method);
+        const { row, seq, kind, at } = params;
+        await this.options.events.appendCore('card.used', { row, seq, kind, at } as Obj, { subject: params.ask });
+        return {};
+      }
       case 'find.read':
         if (typeof params.query !== 'string') throw refuse('type', '/params/query', 'Give the words or the reference to look up.', method);
         return lookup(this.options.services.record, params.query);
