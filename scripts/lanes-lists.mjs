@@ -661,6 +661,7 @@ export const redrafted = Object.fromEntries([
     ...['166', '268', '465', '968'].flatMap((n) => [[n, 'budgets.test.ts'], [n, 'helpers.ts']])]
     .map(([issue, file]) => [`tests/acceptance/${issue}/${file}`, `tests/acceptance/${issue}-redraft-1830/`]),
   ['tests/acceptance/2032/ac8-budget.test.ts', 'tests/acceptance/2032-redraft-ac8/'],
+  ['tests/acceptance/149-redraft-1830/budgets.test.ts', 'tests/acceptance/149-redraft-3865/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -1145,3 +1146,5 @@ byHand.push(...redrafted3976);
 alone.push('packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/4280/clean.test.mjs': 'tests/acceptance/4280-redraft-3567/' });
 byHand.push('tests/acceptance/4280/clean.test.mjs');
+Object.assign(redrafted, Object.fromEntries(['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => [`tests/acceptance/515/${name}.test.ts`, 'tests/acceptance/515-redraft/'])));
+byHand.push(...['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => `tests/acceptance/515/${name}.test.ts`));

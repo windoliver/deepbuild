@@ -242,6 +242,7 @@ export interface Gated {
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
   writes?: { writes: string[]; known: boolean };
+  forced?: string[];
   asks?: { rule: string; words: string; source: 'effect.dispatch' | 'production.write' | 'workflow.cost'; target: string; question: string; local?: { command: string; words: string } }[];
 }
 /**

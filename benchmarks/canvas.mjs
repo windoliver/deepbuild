@@ -3,7 +3,7 @@
 // for patches and the seal, `deep-canvas merge` for a merge, `deep-gpu run` for the deepest level of a 3D city.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,6 +74,20 @@ const workloads = {
     }
     const derived = Object.keys(answer.replies?.[0]?.expansions?.find((e) => e.instance === 'g1')?.derived ?? {}).length;
     if (derived !== 2_048) throw Error(`g1 expanded to ${derived} derived items, not 2,048: ${JSON.stringify(answer).slice(0, 600)}`);
+  },
+  'no-import-show'() {
+    const items = {};
+    for (let i = 0; i < 5_000; i++) items[`r${i}`] = { id: `r${i}`, kind: 'rect@1', name: `r${i}`, order: `b${String(i).padStart(5, '0')}`, params: { box: [0, 0, 8, 8], paint: { fill: { role: 'muted' } } }, at: { pos: [i % 600, 100, 0] } };
+    const document = { format: 1, profile: 'board', title: 'Board', description: 'A board of 5,000 rects and no import.', size: [640, 360], items };
+    const sessions = { 'sess-alpha': { thread: 'thread-alpha', name: 'Alpha', process: { pid: 4100, start: 1000 } } };
+    const evidence = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
+    let answer;
+    try {
+      [answer] = run('deep-show', 'run', [JSON.stringify({ evidence, sessions, panels: { main: { rect: [0, 0, 640, 360] } }, docs: { [DOC]: { panel: 'main' } }, calls: [{ call: 'deep_show', session: 'sess-alpha', doc: DOC, document }] })]);
+    } finally {
+      rmSync(evidence, { recursive: true, force: true });
+    }
+    if (answer.replies?.[0]?.outcome !== 'presented') throw Error(`the board wasn't presented: ${JSON.stringify(answer).slice(0, 600)}`);
   },
   // A merge by ID of two writers' 10,000-item revisions of one base.
   'merge-10k'() {
@@ -1089,15 +1103,16 @@ workloads['look-frames'] = () => {
 };
 
 // #149's drawn looks (tests/acceptance/149/README.md, "AC10's reports"): a release `deep-gpu` plays each family's
-// fixture at 1080p, in 2D through `film2d` and in 3D through `view3d`, 30 warm frames then 300 timed, one warm-up run
-// and five, each run a fresh process. `paper-cost` plays the paper family's 2D film with its paper and on a flat ground.
+// fixture at 1080p, a blind redraft's (149-redraft-3865) first, in 2D through `film2d` and in 3D through `view3d`, 30 warm
+// frames then 300 timed, one warm-up run and five, each a fresh process. `paper-cost` plays the paper family's 2D film with and without paper.
 const DRAWN_149 = join('tests', 'acceptance', '149', 'fixtures');
 const DRAWN_SIZE = [1920, 1080];
 /** Each family fixture, with its look over the suite's base look. */
 function drawnFamilies() {
   const base = JSON.parse(readFileSync(join(root, DRAWN_149, 'look.json'), 'utf8'));
   return readdirSync(join(root, DRAWN_149, 'families')).filter((f) => f.endsWith('.json')).sort().map((f) => {
-    const fixture = `tests/acceptance/149/fixtures/families/${f}`;
+    const redraft = `tests/acceptance/149-redraft-3865/fixtures/families/${f}`;
+    const fixture = existsSync(join(root, redraft)) ? redraft : `tests/acceptance/149/fixtures/families/${f}`;
     const family = JSON.parse(readFileSync(join(root, fixture), 'utf8'));
     return { name: f.replace('.json', ''), fixture, family, look: { ...base, ...family.look } };
   });
@@ -1463,6 +1478,7 @@ workloads['water-sea'] = async () => (await import('./water-sea.mjs')).waterSea(
 workloads['atlas-draw'] = async () => (await import('./atlas-draw.mjs')).atlasDraw({ release, once, runs });
 workloads['atlas-slice'] = async () => (await import('./atlas-slice.mjs')).atlasSlice({ release, once, runs });
 workloads['atlas-cells'] = async () => (await import('./atlas-cells.mjs')).atlasCells({ release, once, runs });
+workloads['row-hit'] = async () => (await import('./row-hit.mjs')).rowHit({ release, once, runs });
 // #161's budgets: the fx@1 pack's own check, each operator's compile and a still canvas's dispatches (benchmarks/fx-pack.mjs).
 workloads['fx-pack'] = async () => (await import('./fx-pack.mjs')).fxPack({ root, release, once, runs });
 for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChecks'], ['print', './print-pack.mjs', 'printPack'], ['reading-lens', './reading-lens.mjs', 'readingLens']]) workloads[task] = async () => (await import(file))[bench]({ root, release, once, runs });

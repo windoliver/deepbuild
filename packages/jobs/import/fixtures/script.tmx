@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.10.2" orientation="orthogonal" renderorder="right-down" width="8" height="6" tilewidth="16" tileheight="16" infinite="0" nextlayerid="2" nextobjectid="1">
+ <properties>
+  <property name="onEnter" value="tiled.trigger(&apos;door-515&apos;)"/>
+ </properties>
+ <tileset firstgid="1" name="ground" tilewidth="16" tileheight="16" tilecount="16" columns="4">
+  <image source="ground.png" width="64" height="64"/>
+ </tileset>
+ <layer id="1" name="ground" width="8" height="6">
+  <data encoding="csv">
+1,8,15,6,13,4,11,2,
+4,11,2,9,16,7,14,5,
+7,14,5,12,3,10,1,8,
+10,1,8,15,6,13,4,11,
+13,4,11,2,9,16,7,14,
+16,7,14,5,12,3,10,1
+</data>
+ </layer>
+</map>

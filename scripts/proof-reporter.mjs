@@ -24,6 +24,10 @@ export function innermost(error) {
 
 export default async function* reporter(source) {
   for await (const { type, data } of source) {
+    if (type === 'test:dequeue') {
+      yield `${JSON.stringify({ type: 'begin', file: data.file, name: data.name, nesting: data.nesting })}\n`;
+      continue;
+    }
     if (type === 'test:enqueue' || type === 'test:complete') {
       yield `${JSON.stringify({ type: type === 'test:enqueue' ? 'queue' : 'complete', file: data.entryFile ?? data.file, name: data.name, nesting: data.nesting, id: data.testId, entry: !data.entryFile })}\n`;
       continue;

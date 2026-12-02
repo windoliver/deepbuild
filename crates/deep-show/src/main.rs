@@ -87,6 +87,7 @@ mod print;
 mod probe;
 mod query;
 mod registries;
+mod required_dependencies;
 mod retired;
 mod review;
 mod ring;
@@ -154,6 +155,9 @@ use hub::{
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
+use required_dependencies::{
+    logic_needs_physics, loop_registers_effects_audit, sandbox_needs_logic,
+};
 use shared::{Clock, CommitFault, Quota};
 
 fn bad_input() -> Value {
@@ -1189,7 +1193,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_motion::module::PLANTED.contains(p)
                 || deep_canvas_motion::cues::planted(p)
                 || *p == deep_canvas_motion::lengths::ONE_VALUE
-                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || deep_canvas_marks::grid_image::PLANTED.contains(p)
+                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || *p == spatial::ROWS_WITHOUT_DRAW_PLACE || *p == spatial::ROWS_STACKED_BY_KEY || deep_canvas_marks::grid_image::PLANTED.contains(p)
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
@@ -2197,53 +2201,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
         }
     }
     out
-}
-
-/// #238: a sandbox module whose manifest declares logic among its required dependencies, which
-/// the seal refuses in a build without the logic module, naming both.
-pub fn sandbox_needs_logic() -> Module {
-    let mut m = deep_canvas_sandbox::module::module();
-    m.manifest.depends_on.insert(
-        "logic".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
-}
-
-/// #533: a logic module whose manifest declares physics among its required dependencies, which
-/// the seal refuses in a build without the physics module, naming both.
-pub fn logic_needs_physics() -> Module {
-    let mut m = deep_logic::module::module();
-    m.manifest.depends_on.insert(
-        "physics".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
-}
-
-/// #1940: a loop module that registers effects.audit itself, and so declares effects among its
-/// required dependencies, which the seal refuses in a build without the effects module.
-pub fn loop_registers_effects_audit() -> Module {
-    fn register(r: &mut deep_canvas::registry::Registrar) {
-        (deep_canvas_loop::module().register)(r);
-        r.check("effects.audit", "same", &[], |_, _| Vec::new());
-    }
-    let mut m = deep_canvas_loop::module();
-    m.manifest.depends_on.insert(
-        "effects".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m.register = register;
-    m
 }
 
 /// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
