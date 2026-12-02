@@ -120,8 +120,8 @@ async function doctorItems(prompt: boolean) {
   return [...(await items(process.env, { prompt, cwd: process.cwd() })), ...(await telemetryItems())];
 }
 async function telemetryItems() {
-  const { doctor: telemetryDoctor } = await import('@deepbuild/otlp');
-  return telemetryDoctor(process.env);
+  const [{ doctor: telemetryDoctor }, { askReceiver }] = await Promise.all([import('@deepbuild/otlp'), import('@deepbuild/hub')]);
+  return telemetryDoctor(process.env, () => askReceiver(process.cwd()));
 }
 
 /** What the bundle reads of a log at most, in bytes, from its end (#3548). */

@@ -87,6 +87,16 @@ async function firstFree(from: number, to: number): Promise<number | undefined> 
 }
 
 /** Every item, in the order a person reads them; `prompt` sends each signed-in agent its test prompt; `said` takes a sentence that can't wait for the items. */
+export async function askReceiver(cwd: string): Promise<{ receiver: 'running' | 'off'; why?: string } | undefined> {
+  try {
+    const socket = hubAddress(cwd).path;
+    const reply = await call(socket, controlToken(socket), 'telemetry.start', {});
+    return 'result' in reply ? reply.result as { receiver: 'running' | 'off'; why?: string } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boolean; cwd: string; said?: (sentence: string) => void }): Promise<Item[]> {
   const root = installedRoot();
   const items: Item[] = [];
