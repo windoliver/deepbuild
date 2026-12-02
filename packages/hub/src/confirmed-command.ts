@@ -15,6 +15,7 @@ const USAGE: Record<string, string> = {
   job: 'Usage: deep job rule <tool@version> <usd>\n       deep job export <folder>\n       deep job import <folder>',
   pair: 'Usage: deep pair, at the host\'s own console',
   person: "Usage: deep person invite <login> --address <host>:<port>, in a clone of the project's repo\n       deep person revoke <login>",
+  gateway: 'Usage: deep gateway pair read_only|propose|work_run\n       deep gateway revoke <token_id>',
 };
 
 const exported = (r: Obj): string => `Exported ${String(r.outputs)} job outputs and ${String(r.qualified)} qualification runs to ${String(r.folder)}; deep job import ${String(r.folder)} takes them on another machine.`;
@@ -41,6 +42,8 @@ function parsed([command, verb, name, ...rest]: readonly string[]): Call | undef
   if (command === 'person' && verb === 'invite' && rest.length === 2 && rest[0] === '--address') {
     return { method: 'person.invite', params: { person: name, repo: process.cwd(), address: rest[1] }, done: (r) => `Invited ${name}. They run deep join <repo link> --invite with this, in a clone of the repo, within 24 hours:\n${String(r.invite)}` };
   }
+  if (command === 'gateway' && verb === 'pair' && !rest.length) return { method: 'mcp.pair', params: { scope: name }, done: (r) => `Paired a ${name} token. The outside agent posts this one-time code to the gateway's /pair within 10 minutes:\n${String(r.code)}` };
+  if (command === 'gateway' && verb === 'revoke' && !rest.length) return { method: 'mcp.revoke', params: { token_id: name }, done: (r) => `Revoked gateway token ${String(r.token_id)}; its next call is refused.` };
   if (command === 'person' && verb === 'revoke' && !rest.length) return { method: 'person.revoke', params: { person: name }, done: (r) => `Revoked ${String(r.revoked)} of ${name}'s credentials and invites.` };
   return undefined;
 }

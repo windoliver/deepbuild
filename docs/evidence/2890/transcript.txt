@@ -1,0 +1,64 @@
+## Before: main (7bd571dd1)
+
+$ node scripts/census.mjs --check
+NOTE census: blender@1 maps 4 words and keeps no census, so no count of it can be quoted
+NOTE census: godot@1 maps 3 words and keeps no census, so no count of it can be quoted
+NOTE census: godot@1 maps 3 words and keeps no census, so no count of it can be quoted
+NOTE census: math@1 maps 74 words and keeps no census, so no count of it can be quoted
+NOTE census: unreal@1 maps 2 words and keeps no census, so no count of it can be quoted
+PASS census: familiar@1 maps 22 of 444 names (every name the web 3D library's WebGL entry exports at 0.186.0, through its re-exports, and the rounded-box addon; parameters are each mapped name's constructor arguments, or the properties its constructor sets from one parameters object); familiar@1 maps 31 of 444 names (every name the web 3D library's WebGL entry exports at 0.186.0, through its re-exports, and the rounded-box addon; parameters are each mapped name's constructor arguments, or the properties its constructor sets from one parameters object)
+exit 0
+
+## After: branch issue-2890-engine-census (30cca9954)
+
+$ node scripts/census.mjs --check
+NOTE census: blender@1 maps 4 words and keeps no census, so no count of it can be quoted
+NOTE census: math@1 maps 74 words and keeps no census, so no count of it can be quoted
+NOTE census: unreal@1 maps 2 words and keeps no census, so no count of it can be quoted
+PASS census: familiar@1 maps 22 of 444 names, refuses 0 and leaves 422 open (every name the web 3D library's WebGL entry exports at 0.186.0, through its re-exports, and the rounded-box addon; parameters are each mapped name's constructor arguments, or the properties its constructor sets from one parameters object); familiar@1 maps 31 of 444 names, refuses 12 and leaves 401 open (every name the web 3D library's WebGL entry exports at 0.186.0, through its re-exports, and the rounded-box addon; parameters are each mapped name's constructor arguments, or the properties its constructor sets from one parameters object); godot@1 maps 3 of 971 names, refuses 0 and leaves 968 open (every class the game engine's extension API lists at 4.5-stable, editor classes included; parameters are each mapped class's properties, its own and those it inherits); godot@1 maps 3 of 971 names, refuses 0 and leaves 968 open (every class the game engine's extension API lists at 4.5-stable, editor classes included; parameters are each mapped class's properties, its own and those it inherits)
+exit 0
+
+$ deep-show run: install_pack godot 1.0.0 and 1.1.0, then deep_kinds word Sprite2D, OmniLight3D
+{"outcome": "installed", "pack": "deepbuild/godot", "issues": []}
+{"outcome": "installed", "pack": "deepbuild/godot", "issues": []}
+{"pack": "deepbuild/godot@1.0.0", "word": "Sprite2D", "state": "open"}
+{"pack": "deepbuild/godot@1.0.0", "word": "OmniLight3D", "state": "mapped", "target": "godot.omni_light_3d@1"}
+
+## Planted wrong programs, each in a temporary copy
+
+$ planted alias PlantedNode2D with no row
+FAIL census: godot@1: the alias PlantedNode2D has no row
+exit 1
+
+$ planted census whose open total is one off its rows
+FAIL census: godot@1: its names totals are {"mapped":3,"refused":0,"open":969}, and its rows count {"mapped":3,"refused":0,"open":968}
+exit 1
+
+$ planted recipe that drops omni_attenuation, an input its row calls mapped
+FAIL census: godot@1: OmniLight3D.omni_attenuation's row is mapped, and its recipe godot.omni_light_3d@1 has no input omni_attenuation
+exit 1
+
+$ planted reference with one added class PlantedClass3D (its lock hash updated)
+FAIL census: godot@1: PlantedClass3D is a name of its reference with no row
+exit 1
+
+$ the engine listing's cache removed (familiar@1's kept)
+BLOCKED census: godot@1: its reference isn't in the cache at its pin, so its census isn't checked against it
+  BLOCKED fetch-lock: godot/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/gdextension/extension_api.json isn't in the cache, and the network isn't allowed, so it isn't fetched
+NOTE census: checked and matching against its reference: familiar@1 maps 22 of 444 names, refuses 0 and leaves 422 open (every name the web 3D library's WebGL entry exports at 0.186.0, through its re-exports, and the rounded-box addon; parameters are each mapped name's constructor arguments, or the properties its constructor sets from one parameters object)
+exit 3
+
+$ planted reference of a shape with no lister (class_list.xml)
+BLOCKED census: godot@1: its reference file godot/x/class_list.xml has no lister, which reads a library's exports from a .js file and an engine's classes from its extension_api.json, so its census isn't checked against it
+NOTE census: checked and matching against its reference: familiar@1 maps 22 of 444 names, refuses 0 and leaves 422 open (every name the web 3D library's WebGL entry exports at 0.186.0, through its re-exports, and the rounded-box addon; parameters are each mapped name's constructor arguments, or the properties its constructor sets from one parameters object)
+exit 3
+
+## Count lint
+
+$ node scripts/census.mjs --counts   (main)
+FAIL census: crates/deep-show/gallery/craft.md:15: quotes 4 of 6 for explain@1, which keeps no census to read it from
+exit 1
+
+$ node scripts/census.mjs --counts   (branch)
+PASS census: 1 lines quote a pack's count, each as its census has it
+exit 0

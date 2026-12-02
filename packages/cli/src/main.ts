@@ -269,6 +269,7 @@ const usage = [
   'deep pair   a one-time code, good for 5 minutes, that pairs one device; at the host\'s own console',
   'deep quotes   checks, on this machine, the quotes of learned changes from its sessions that the project\'s hub waits on, from a clone of the project',
   'deep person invite <login> --address <host>:<port> | revoke <login>   a one-time invite to this clone\'s project, for deep join; or a person\'s credentials ended *',
+  'deep gateway pair <scope> | revoke <token_id>   a one-time code an outside agent trades for a remote MCP token; or that token ended *',
   'deep library on <library> | off <library> | rule <library> <license>...   an installed model library in or out of your agents\' asset search, and the licenses it fetches under with no ask *',
   'deep pack rule <owner/name> <license>...   the licenses an installed pack fetches its assets under with no ask *',
   'deep job rule <tool@version> <usd>   the most a run of a paid tool may cost with no ask *',
@@ -293,7 +294,7 @@ const help = asksHelp && !(args[0] === 'backup' && (await import('@deepbuild/hub
 // Start here's one line a command (#1814), your work with their other forms, then developers' (#1455), the default.
 const groups: [string, string[]][] = [
   ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],
-  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gate', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
+  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
   ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find']],
 ];
 const groupOf = (line: string): number => {
@@ -450,7 +451,7 @@ if (help) {
 } else if (Object.hasOwn(hubCommands, args[0]!)) {
   const hub = await import('@deepbuild/hub');
   process.exitCode = await hub[hubCommands[args[0] as keyof typeof hubCommands]](args.slice(1));
-} else if (['library', 'pack', 'job', 'person', 'pair'].includes(args[0]!)) {
+} else if (['library', 'pack', 'job', 'person', 'pair', 'gateway'].includes(args[0]!)) {
   // What the hub takes only from your own terminal, once the OS confirms you.
   const { confirmedCommand } = await import('@deepbuild/hub');
   process.exitCode = await confirmedCommand(args);

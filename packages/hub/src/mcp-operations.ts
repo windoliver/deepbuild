@@ -117,7 +117,43 @@ export class McpOperations {
   constructor(private readonly options: McpOperationsOptions) {}
 
   answer(method: string, params: Obj, context: CallContext): Promise<unknown> | undefined {
+    if (method === 'gateway.propose' || method === 'gateway.open_item') return this.remote(method, params, context);
     return method === 'mcp.call' ? this.mcpCall(params, context) : QUOTE_METHODS.has(method) ? this.quotes.call(method, params, context) : undefined;
+  }
+
+  private async remote(method: string, params: Obj, context: CallContext): Promise<Obj> {
+    if (context.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Only the hub\'s MCP gateway writes for an outside agent.', method));
+    const connection = this.options.events.connection('mcp:gateway');
+    const held = (text: unknown, max: number) => scrubText(String(text ?? ''), { held: this.options.settings.held }).slice(0, max);
+    const ts = this.options.services.now();
+    const id = ulid(ts);
+    const failed = (error: unknown, tool: string) => (error instanceof Refused || error instanceof AskRefused ? error : this.refusedAppend(error, tool));
+    if (method === 'gateway.open_item') {
+      const task_ref = String(params.task ?? '');
+      if (!(await this.options.services.raw('SELECT 1 FROM tasks WHERE task_ref = ?', [task_ref])).length) throw refuse('not_found', '/params/arguments/task', 'Name a task the record holds, as task:<id>.', task_ref);
+      await this.options.events.append(connection, { v: 1, id, kind: 'open_item.opened', ts, data: { task_ref, text: held(params.text, 8192) } }).catch((error: unknown) => { throw failed(error, 'deep_open_item'); });
+      return { task_ref, event: id };
+    }
+    const cwd = typeof params.repo === 'string' ? params.repo : undefined;
+    const project = cwd === undefined ? undefined : isAbsolute(cwd) ? repoOf(cwd) : undefined;
+    if (cwd !== undefined && !project) throw refuse('not_found', '/params/arguments/repo', 'Name a repo checkout by its absolute path, or null for no repo.', cwd);
+    const target = held(params.target, 1000);
+    const change = held(params.change, 4000);
+    const revived = await revives(this.options.services.raw, change, project, '');
+    if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}).`, revived.decision);
+    const question = `Apply this change an outside agent proposed through the MCP gateway to ${target}? ${change}`;
+    const scope = project ? `repo:${letters(project)}` : 'all';
+    try {
+      const staged = await this.quotes.hold('', id, (params.evidence as { at: string; quote: string }[] | null | undefined) ?? []);
+      const ask = await this.options.services.asks.raise(connection, 'deep_propose.choice', {
+        kind: 'choice', may_answer: 'trusted_path', question, options: [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }],
+        recommended: 'keep', deadline: ts + 7 * 86_400_000, default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, scope } as JsonValue)), pinned_to: cwd ? await this.pinOf(cwd, question) : { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) },
+      });
+      await this.options.events.append(connection, { v: 1, id, kind: 'learn.proposed', ts, data: { layer: 'learned', target, diff: `+ ${change}`, evidence: [...staged.evidence, { at: ask, quote: change }], scope, replay: null, applied_by: null, supersedes: null } });
+      return { proposal: `doc:${id}`, ask };
+    } catch (error) {
+      throw failed(error, 'deep_propose');
+    }
   }
 
   private checks: QuoteChecks | undefined;

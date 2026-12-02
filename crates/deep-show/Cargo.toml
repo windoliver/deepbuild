@@ -301,6 +301,7 @@ test-effects-audit-in-loop = []
 # decode worker, and its planted twin that calls through media; the planted media@1 whose reverb
 # checkpoint leaves out its tail.
 test-leave-out-media = []
+test-core-motion-media = []
 test-probe = ["dep:deep-canvas-test-modules"]
 test-probe-via-media = ["dep:deep-canvas-test-modules"]
 test-media-checkpoint-without-tail = []
@@ -390,6 +391,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # indexed PNG; both already in the lockfile.
 gif = "0.14"
 png = "0.18"
+# #3887: a terminal recording's decode reply read straight into its typed conversion.
+serde = "1"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #542: the planted text control that normalizes its commit to NFC; already in the lockfile.
 unicode-normalization = "0.1"

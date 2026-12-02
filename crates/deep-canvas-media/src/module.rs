@@ -27,7 +27,7 @@ const HZ: i64 = RATE / BLOCK;
 fn manifest(implementation: &str) -> Manifest {
     let dep = |r: &str| Dependency {
         range: Range::parse(r).expect("a range"),
-        optional: false,
+        optional: true,
     };
     Manifest {
         name: "media".into(),
@@ -37,7 +37,12 @@ fn manifest(implementation: &str) -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        depends_on: [("scene3d".to_string(), dep("^1"))].into_iter().collect(),
+        depends_on: [
+            ("motion".to_string(), dep("^1")),
+            ("scene3d".to_string(), dep("^1")),
+        ]
+        .into_iter()
+        .collect(),
         feature: "media".into(),
         license: "Apache-2.0".into(),
         implements: "media@1".into(),
@@ -121,7 +126,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
         "R6",
     );
     // A bell on a box, so the kit checks a document with strips and an emitter (#427).
-    r.fixture("bell", deep_canvas_scene3d::emitters::bell(), None)
+    r.fixture("bell", crate::fixtures::bell(), None)
         .sidecar(json!({"codes": []}));
     r.fixture("reverb", crate::fixtures::reverb_board(), None)
         .sidecar(json!({"codes": [], "at_times": ["0s", "3s"]}));

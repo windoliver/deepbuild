@@ -192,6 +192,12 @@ export class HubControl {
       case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
+      case 'mcp.pair': case 'mcp.revoke': return this.authority.gatewayGrant(method, params, context);
+      case 'mcp.audit': {
+        if (context.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Only the hub\'s MCP gateway records its calls.', method));
+        await this.options.events.appendCore('mcp.remote_called', params);
+        return {};
+      }
       // An invite spent over the network (#1338): only the server's network hello calls it, with the key the joining machine proved.
       case 'person.join': {
         if (context.role !== 'network' || typeof params.key !== 'string') throw new Refused(refusal('role', '/method', 'An invite is spent only over the network, by the machine that proves its key.', method));
