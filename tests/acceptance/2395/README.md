@@ -75,7 +75,7 @@ and 10, or the first click (230, 230).
 ## The budget
 
 `ac4-budget.test.ts` is timed (`lane.json`). Its first test reads the record and runs on any machine. It expects
-`benchmarks/budgets.json` to hold:
+`benchmarks/budgets.json`, as `scripts/budget-tasks.mjs` composes it from `benchmarks/tasks/`, to hold:
 
 ```json
 {"id": "canvas-row-hit", "command": ["node", "benchmarks/canvas.mjs", "row-hit"], "margin": 0.5, "limits": {},
@@ -104,5 +104,5 @@ an in-suite run has no merge-base binary to compare against.
 ## What the implementer adds outside this folder
 
 - The two planted names in `deep-show run`'s scenario `planted`.
-- The task `canvas-row-hit` in `benchmarks/budgets.json`, and its mode `row-hit` in `benchmarks/canvas.mjs`.
+- The task `canvas-row-hit` as its own file `benchmarks/tasks/NNNN-canvas-row-hit.json`, and its mode `row-hit` in `benchmarks/canvas.mjs`.
 - Nothing in `scripts/lanes-lists.mjs`: this folder's `lane.json` names the timed file.
