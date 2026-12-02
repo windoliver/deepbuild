@@ -695,20 +695,6 @@ fn accepted(value: Option<&Value>) -> Option<Vec<(String, String)>> {
         .collect()
 }
 
-fn unstored_atlases(checked: &mut Value, doc: &Map<String, Value>, evidence: &Path) {
-    let doc = Value::Object(doc.clone());
-    let found = deep_canvas::refs::unstored_atlases(&doc, |sha| {
-        deep_canvas::stored::is_name(sha) && evidence.join(&sha[..2]).join(&sha[2..]).is_file()
-    });
-    if found.is_empty() {
-        return;
-    }
-    if let Some(issues) = checked["issues"].as_array_mut() {
-        issues.extend(found.iter().map(|i| i.to_json()));
-    }
-    checked["ok"] = json!(false);
-}
-
 /// #1175: the check's verdict. Each element or attribute an import didn't draw as the SVG writes
 /// it is open until the person accepts it; with no error, open items make it INCONCLUSIVE, never
 /// PASS.
@@ -956,9 +942,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             let mut checked = checked;
             through.inspect(|through| accepts(&mut checked, *through));
             deep_canvas_marks::sources::judge(&mut checked, &doc, input);
-            if let Some(evidence) = input.get("evidence").and_then(Value::as_str) {
-                unstored_atlases(&mut checked, &doc, Path::new(evidence));
-            }
+            asset::unstored_atlases(&mut checked, &doc, input.get("evidence"));
             if timing {
                 match raster::rank_ms(&doc) {
                     Ok(rank_ms) => checked["timing"] = json!({"rank_ms": rank_ms}),
