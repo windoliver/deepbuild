@@ -20,7 +20,7 @@ import { RemovalApplication } from './removal-application.js';
 import type { Durable } from './vfs.js';
 
 import { addGuards, provenGuards, writeStanding } from './guards.js';
-import { draftGuards } from './rule-drafts.js';
+import { draftGuards, productionGuard, setupContexts } from './rule-drafts.js';
 import { decisionKey, guardOf, keepLesson, lessonId, lessonsOf, repoFolders, syncRejected, tasteBlock, tastesFor, type Lesson } from './memory.js';
 
 import { toolClasses } from './hookmap.js';
@@ -357,7 +357,7 @@ export class SessionMemory {
 
   async draftRules(): Promise<Obj> {
     const { rules } = await this.allRules([]);
-    return draftGuards(rules, this.options.settings.plant) as unknown as Obj;
+    return draftGuards(rules, this.options.settings.plant, undefined, setupContexts(this.options.services.root.wiki)) as unknown as Obj;
   }
 
   async rulesAt(cwd: string): Promise<Rule[]> {
@@ -370,6 +370,8 @@ export class SessionMemory {
     for (const h of readHeld(this.options.services.root.dir)) if (h.ask === null) await this.raiseHeld(h);
     this.ruleFiles.clear();
     this.ruleLost.clear();
+    const { production } = setupContexts(this.options.services.root.wiki);
+    if (production) await addGuards(this.options.services.root.dir, productionGuard(production, this.options.settings.plant), { deepHook: deepHook(), classes: toolClasses(), plant: this.options.settings.plant });
     const guards = await this.ruleGuards();
     const { rules: written, files, repos } = await this.allRules(guards);
     const permitted = await this.permissionRules(repos, guards);

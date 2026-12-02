@@ -12,8 +12,8 @@
 //
 // A hold denies the call, naming its ask; once you say yes the same call runs. #84's sort lives in questions.ts; its
 // proceeds are recorded here, and DEEP_HUB_TEST_SORTER, which only tests set, can still plant one.
-import { readFileSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { AskRefused, subjectKey, type Asks, type PlanInput, type Target } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -420,8 +420,10 @@ export class Holds {
         const denied = covered ? undefined : await this.namedDefaults(meta, call);
         if (denied) return denied;
       }
+      const ruled = call.asks?.length ? await this.ruleAsked(meta, call) : undefined;
+      if (ruled) return ruled;
       // What the defaults settled needs no proceed's hold: a request you typed, or your yes, covers it.
-      const effects = new Set<string>(call.named?.map((n) => n.effect));
+      const effects = new Set<string>([...(call.named?.map((n) => n.effect) ?? []), ...(call.asks?.some((a) => a.source === 'effect.dispatch') ? ['dispatch'] : [])]);
       const held = await this.heldEffect(meta, { ...call, classes: call.classes.filter((c) => !effects.has(c)) });
       return held && await this.waiting(held, call.label);
     } catch (error) {
@@ -446,6 +448,27 @@ export class Holds {
     const question = `Run \`${call.label}\`? It is a forced push, which rewrites the remote branch's history, and only the person allows it: ${rules.join(' ')}`;
     const targets = await this.placed(meta, pushTargets(call.label));
     return this.raise(meta.session, meta.agent, meta.cwd, source, k, question, ['Force-push it', 'Hold the push'], planFor(source, `Run \`${call.label}\`, which force-pushes`, [call.label], targets));
+  }
+  private async ruleAsked(meta: HookMeta, call: Gated): Promise<string | undefined> {
+    const sessions = await this.thread(meta.session);
+    const asks = (call.asks ?? []).filter((a) => !(this.o.plant === 'frees-every-dispatch' && a.source === 'effect.dispatch' && existsSync(join(meta.cwd, '.deepbuild', 'dispatch.yaml'))));
+    for (const a of asks) {
+      if (!a.local) continue;
+      const [ran] = (await this.o.raw(`SELECT 1 AS x FROM events WHERE kind = 'tool.after' AND json_extract(data, '$.command') = ? AND json_extract(data, '$.outcome') = 'ok' AND session_id IN (${sessions.map(() => '?').join(',')}) LIMIT 1`, [a.local.command, ...sessions])) as unknown[];
+      if (!ran) return `DeepBuild denied this (guard ${a.rule}): ${a.local.words} Run \`${a.local.command}\` first; once it has run, \`${a.target}\` goes to the person as an authority ask.`;
+    }
+    const seen = new Set<string>();
+    for (const a of asks) {
+      if (seen.has(`${a.source} ${a.target}`)) continue;
+      seen.add(`${a.source} ${a.target}`);
+      const k = key({ source: a.source, sessions: sessions[0], call: a.target, question: a.question });
+      const asked = await this.askOf(k);
+      if (asked?.decision === 'allow') continue;
+      const [yes, no] = a.source === 'effect.dispatch' ? ANSWERS.dispatch! : a.source === 'production.write' ? ['Change it', 'Don\'t change it'] as [string, string] : ['Make the change', 'Don\'t make it'] as [string, string];
+      const handle = asked ? `ask:${asked.id}` : await this.raise(meta.session, meta.agent, meta.cwd, a.source, k, a.question, [yes, no], planFor(a.source, a.question, [a.target]));
+      return `DeepBuild denied this (guard ${asks.filter((b) => b.target === a.target).map((b) => b.rule).join(', ')}): ${a.words} ${unled(await this.waiting(handle, a.target))}`;
+    }
+    return undefined;
   }
   /** The ask holding a call whose effect needs authority in the turn a proceed started, or undefined. */
   private async heldEffect(meta: HookMeta, call: Gated): Promise<string | undefined> {
