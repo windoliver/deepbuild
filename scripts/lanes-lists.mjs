@@ -913,6 +913,9 @@ byHand.push('tests/acceptance/96/commit.test.ts', 'tests/acceptance/96/proof.tes
 Object.assign(redrafted, { 'tests/acceptance/3295/late-close.test.mjs': 'tests/acceptance/3295-redraft-fae86cca/' });
 byHand.push('tests/acceptance/3295/late-close.test.mjs');
 
+for (const name of ['range', 'squares', 'falloff']) redrafted[`tests/acceptance/2054/${name}.test.ts`] = 'tests/acceptance/2054-redraft-planted/';
+byHand.push(...['range', 'squares', 'falloff'].map((name) => `tests/acceptance/2054/${name}.test.ts`));
+
 Object.assign(redrafted, { 'tests/acceptance/2696/base.test.mjs': 'tests/acceptance/2696-redraft-3706/' });
 byHand.push('tests/acceptance/2696/base.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/3066/same-failures.test.mjs': 'tests/acceptance/3066-redraft-3699/' });
