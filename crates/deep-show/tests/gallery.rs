@@ -18,7 +18,10 @@ fn show(document: Value) -> Value {
     let evidence = std::env::temp_dir().join(format!("deep-show-gallery-{}", std::process::id()));
     // #548: the programs the gallery's logic examples run, in the evidence store by their bytes' hash.
     for f in std::fs::read_dir(gallery()).expect("the gallery").flatten() {
-        if f.path().extension().is_some_and(|e| e == "wasm") {
+        if f.path()
+            .extension()
+            .is_some_and(|e| e == "wasm" || e == "png")
+        {
             let bytes = std::fs::read(f.path()).expect("a program");
             let sha: String = sha2::Sha256::digest(&bytes)
                 .iter()

@@ -12,7 +12,7 @@ import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
-import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
+import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, PERSONAL_READER, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
 import { compareReplay, planHash } from './replay.js';
 import { movable, type Refusal } from './lifecycle.js';
 import { PROJECTIONS, Projector, tableDef, type Projected } from './projections.js';
@@ -20,7 +20,7 @@ import type { Statement } from 'better-sqlite3';
 import { fileStorage, isBackend, openReadOnly, testStorage, type Backend, type Db, type Durability, type Storage, type TestStorage } from './storage.js';
 import { metaOf, RecordError } from './meta.js';
 
-export { compareReplay, foldText, holdsWords, indexTerms, parseClaimLine, planHash, PROJECTIONS, queryWords, spaceless, testStorage, ulid };
+export { compareReplay, foldText, holdsWords, indexTerms, parseClaimLine, PERSONAL_READER, planHash, PROJECTIONS, queryWords, spaceless, testStorage, ulid };
 export { CHECKED_QUOTE, quoteInTranscript } from './learned.js';
 export type { FoundMessage };
 export { openTrust, type ProjectTrust } from './trust.js';
@@ -1130,7 +1130,7 @@ class SqliteRecord implements RecordStore {
       // The compensating change: the same target and scope, its diff inverted, naming the change it undoes.
       const diff = change.diff.split('\n').map((l) => (l.startsWith('+') ? `-${l.slice(1)}` : l.startsWith('-') ? `+${l.slice(1)}` : l)).join('\n');
       await this.append(connection, {
-        v: 1, id: ulid(ts), kind: 'learn.rolled_back', ts,
+        v: /^(you|person:)/.test(change.scope) ? 2 : 1, id: ulid(ts), kind: 'learn.rolled_back', ts,
         data: { layer: change.layer, target: change.target, diff, evidence: [], scope: change.scope, replay: null, applied_by: 'you', supersedes: change.handle },
       });
       rolled.push(change.id);

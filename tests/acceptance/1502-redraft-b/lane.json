@@ -1,0 +1,1 @@
+{ "alone": true, "why": "every test starts a hub of its own under /tmp/dh1502b-* and drives deep-hook through it; held.test.ts approves six deletes and waits out each one's 10 s hold, and prompt.test.ts runs its scenario twice, once under the plant", "slow": ["held.test.ts", "prompt.test.ts"] }

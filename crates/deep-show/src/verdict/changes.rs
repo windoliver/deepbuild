@@ -239,16 +239,18 @@ impl Hub<'_> {
 
     fn revision_hashed(&self, doc: &str, hash: &str) -> Base<'_> {
         let shared = self.shared.get(doc);
-        let rows = self.revisions.get(doc).into_iter().flatten();
+        let rows = self.revisions.get(doc).map_or(&[][..], Vec::as_slice);
         let row = rows
+            .iter()
             .filter(|row| row.state != "refused")
             .find(|row| row.hash == hash);
-        if let Some(row) = row {
+        let whole = row.and_then(|row| Some((row.rev, crate::hub::whole_of(rows, row)?)));
+        if let Some((rev, document)) = whole {
             let owners = shared.and_then(|held| {
-                let at = held.revs.iter().position(|rev| rev.rev == row.rev);
+                let at = held.revs.iter().position(|r| r.rev == rev);
                 at.map(|k| held.at(k).1)
             });
-            return Base::Held(Cow::Borrowed(&row.doc), owners);
+            return Base::Held(document, owners);
         }
         if let Some(held) = shared {
             let sealed = &self.startup.sealed;

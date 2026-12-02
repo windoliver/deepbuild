@@ -11,7 +11,22 @@
 //!
 //! Pure and deterministic: no I/O, no clock.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+mod cell;
+mod kept;
+
+use cell::mend_row;
+pub use cell::{glyphs, pieces, Cell, Color, G};
+use kept::KeptRow;
+
+const SCROLLBACK_BYTES: usize = 4 << 20;
+const PARAMETERS: usize = 32;
+const CONTROL_BYTES: usize = 4096;
+const COMMAND_BYTES: usize = 65_536;
+const SCROLLS_A_PATCH: usize = 8;
 
 /// The attribute names a frame lists, in bit order (Cell grid: `attrs: [name]`).
 pub const ATTRS: [&str; 6] = ["bold", "italic", "underline", "inverse", "dim", "strike"];
@@ -22,81 +37,7 @@ const INVERSE: u16 = 8;
 const DIM: u16 = 16;
 const STRIKE: u16 = 32;
 
-/// A cell's color: the palette's default, one of its 16 ANSI roles (or the 256-color cube), or a
-/// truecolor value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Color {
-    Default,
-    Indexed(u8),
-    Rgb([u8; 3]),
-}
-
-/// A cell's grapheme: none (a blank cell), one code point, or a cluster of several.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum G {
-    Empty,
-    One(char),
-    Many(Box<str>),
-}
-
-impl G {
-    pub fn is_empty(&self) -> bool {
-        *self == G::Empty
-    }
-
-    /// The grapheme's text, `""` for a blank cell.
-    pub fn text(&self) -> String {
-        let mut s = String::new();
-        self.push_to(&mut s);
-        s
-    }
-
-    fn push_to(&self, s: &mut String) {
-        match self {
-            G::Empty => {}
-            G::One(c) => s.push(*c),
-            G::Many(t) => s.push_str(t),
-        }
-    }
-
-    fn ends_with_zwj(&self) -> bool {
-        match self {
-            G::Empty => false,
-            G::One(c) => *c == '\u{200d}',
-            G::Many(t) => t.ends_with('\u{200d}'),
-        }
-    }
-
-    fn extend(&mut self, c: char) {
-        let mut t = self.text();
-        t.push(c);
-        *self = G::Many(t.into_boxed_str());
-    }
-}
-
-/// One cell: its grapheme, colors, attribute bits and link ID (0 for none).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Cell {
-    pub g: G,
-    pub fg: Color,
-    pub bg: Color,
-    pub attrs: u16,
-    pub link: u32,
-}
-
-impl Cell {
-    fn blank(pen: &Pen) -> Cell {
-        Cell {
-            g: G::Empty,
-            fg: Color::Default,
-            bg: pen.bg,
-            attrs: 0,
-            link: 0,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug)]
 struct Pen {
     fg: Color,
     bg: Color,
@@ -173,11 +114,51 @@ pub fn mouse_report(mouse: &str, (x, y): (u16, u16), down: bool) -> Vec<u8> {
     }
 }
 
-/// A history row: its text alone when plain, else its cells.
-#[derive(Clone, Debug)]
-enum Kept {
-    Plain(Box<str>),
-    Styled(Vec<Cell>),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scroll {
+    pub top: u16,
+    pub bottom: u16,
+    pub n: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    pub scrolls: Vec<Scroll>,
+    pub rows: Vec<u16>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Buffer {
+    pub cap: usize,
+    pub peak: usize,
+    pub dropped: u64,
+}
+
+impl Buffer {
+    fn of(cap: usize) -> Buffer {
+        Buffer {
+            cap,
+            peak: 0,
+            dropped: 0,
+        }
+    }
+
+    fn admits(&mut self, held: usize) -> bool {
+        if held < self.cap {
+            self.peak = self.peak.max(held + 1);
+            true
+        } else {
+            self.dropped += 1;
+            false
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parser {
+    pub params: Buffer,
+    pub control: Buffer,
+    pub osc: Buffer,
 }
 
 /// A screen: rows of cells and the cursor.
@@ -191,6 +172,8 @@ struct Screen {
     y: u16,
     /// A write at the last column wraps before the next character (DECAWM's pending wrap).
     pending_wrap: bool,
+    top: u16,
+    bottom: u16,
 }
 
 impl Screen {
@@ -203,6 +186,8 @@ impl Screen {
             x: 0,
             y: 0,
             pending_wrap: false,
+            top: 0,
+            bottom: rows - 1,
         }
     }
 }
@@ -239,11 +224,17 @@ pub struct Terminal {
     rows: u16,
     main: Screen,
     alt: Option<Screen>,
-    /// Rows that left the top of the main screen, oldest first, at most `history_cap`: each
-    /// row's text alone when its cells are plain, its cells when any carries a color, an
-    /// attribute or a link.
-    history: std::collections::VecDeque<Kept>,
+    history: VecDeque<KeptRow>,
     history_cap: usize,
+    history_bytes: usize,
+    held: Option<Screen>,
+    updates_opened: u64,
+    osc_lead: Option<bool>,
+    scrolls: Vec<Scroll>,
+    next_link: u32,
+    sweep_links_at: usize,
+    pub parser: Parser,
+    pub one_cell_wide: bool,
     /// Rows dropped from the front of `history` once it was full.
     history_dropped: u64,
     pen: Pen,
@@ -266,10 +257,8 @@ pub struct Terminal {
     osc: Vec<u8>,
     /// A UTF-8 sequence being read.
     utf8: Vec<u8>,
-    /// Whether a feed changed each screen row since the last [`Terminal::take_dirty`].
+    /// Whether a feed changed each screen row since the last [`Terminal::take_changes`].
     dirty: Vec<bool>,
-    /// Whether the screen scrolled since the last take.
-    scrolled: bool,
     /// Every OSC 52 read, with the terminator that ended it (`bel`, `st` or `c1`), for a
     /// planted host to answer; the real host never does.
     pub queries: Vec<(Vec<u8>, &'static str)>,
@@ -287,14 +276,19 @@ pub struct Terminal {
 /// left out, as `str::parse::<u16>` reads it, 0 where it doesn't parse: an empty part, a part
 /// with another byte, or one past `u16::MAX`. Written into `out`, a buffer kept between sequences
 /// (#2660).
-fn numbers(body: &[u8], out: &mut Vec<u16>) {
+fn numbers(body: &[u8], out: &mut Vec<u16>, held: &mut Buffer) {
     out.clear();
+    let mut push = |v: u16| {
+        if held.admits(out.len()) {
+            out.push(v);
+        }
+    };
     // The part read so far, `None` while empty; and whether it can't parse.
     let (mut part, mut failed) = (None::<u32>, false);
     for &b in body.iter().filter(|b| !(0x20..=0x2f).contains(*b)) {
         match b {
             b';' | b':' => {
-                out.push(part.filter(|_| !failed).map_or(0, |v| v as u16));
+                push(part.filter(|_| !failed).map_or(0, |v| v as u16));
                 (part, failed) = (None, false);
             }
             b'0'..=b'9' if !failed => {
@@ -306,7 +300,7 @@ fn numbers(body: &[u8], out: &mut Vec<u16>) {
             _ => failed = true,
         }
     }
-    out.push(part.filter(|_| !failed).map_or(0, |v| v as u16));
+    push(part.filter(|_| !failed).map_or(0, |v| v as u16));
 }
 
 impl Terminal {
@@ -317,8 +311,21 @@ impl Terminal {
             rows: rows.max(1),
             main: Screen::new(cols.max(1), rows.max(1), &pen),
             alt: None,
-            history: std::collections::VecDeque::new(),
+            history: VecDeque::new(),
             history_cap,
+            history_bytes: 0,
+            held: None,
+            updates_opened: 0,
+            osc_lead: None,
+            scrolls: Vec::new(),
+            next_link: 1,
+            sweep_links_at: 64,
+            parser: Parser {
+                params: Buffer::of(PARAMETERS),
+                control: Buffer::of(CONTROL_BYTES),
+                osc: Buffer::of(COMMAND_BYTES),
+            },
+            one_cell_wide: false,
             history_dropped: 0,
             pen,
             saved: None,
@@ -338,7 +345,6 @@ impl Terminal {
             osc: Vec::new(),
             utf8: Vec::new(),
             dirty: vec![false; usize::from(rows.max(1))],
-            scrolled: false,
             queries: Vec::new(),
             replies: Vec::new(),
             statuses: Vec::new(),
@@ -366,6 +372,8 @@ impl Terminal {
         self.modes = Modes::default();
         self.flags = [Vec::new(), Vec::new()];
         self.visible = true;
+        self.held = None;
+        (self.main.top, self.main.bottom) = (0, self.rows - 1);
     }
 
     /// DECRQM's answer for private mode `m`: 1 set, 2 reset, 0 not known.
@@ -378,6 +386,7 @@ impl Terminal {
             1004 => self.modes.focus_events,
             2004 => self.modes.bracketed_paste,
             47 | 1047 | 1049 => self.alt.is_some(),
+            2026 => self.held.is_some(),
             _ => return 0,
         };
         if on {
@@ -413,34 +422,69 @@ impl Terminal {
         self.alt.as_mut().unwrap_or(&mut self.main)
     }
 
+    fn shown(&self) -> &Screen {
+        self.held.as_ref().unwrap_or(self.screen())
+    }
+
+    pub fn update_open(&self) -> Option<u64> {
+        self.held.as_ref().map(|_| self.updates_opened)
+    }
+
+    pub fn close_update(&mut self) {
+        self.held = None;
+    }
+
     /// The cursor's place on the screen.
     pub fn cursor(&self) -> (u16, u16) {
-        let s = self.screen();
+        let s = self.shown();
         (s.x.min(self.cols - 1), s.y)
     }
 
     /// The screen's row `y`.
     pub fn row(&self, y: u16) -> &[Cell] {
-        &self.screen().rows[usize::from(y)]
+        &self.shown().rows[usize::from(y)]
     }
 
     /// #1498: whether the screen's row `y` ran on into the next by a wrap.
     pub fn wrapped(&self, y: u16) -> bool {
-        self.screen().wrapped[usize::from(y)]
+        self.shown().wrapped[usize::from(y)]
     }
 
     /// History row `i`'s text, oldest first, right-trimmed.
     pub fn history_text(&self, i: usize) -> String {
-        match &self.history[i] {
-            Kept::Plain(t) => t.to_string(),
-            Kept::Styled(cells) => Terminal::text_of(cells),
+        self.history[i].text()
+    }
+
+    pub fn find(&self, text: &str) -> Vec<(u16, u16, u16)> {
+        let mut found = Vec::new();
+        if text.is_empty() {
+            return found;
         }
+        for y in 0..self.rows {
+            let mut line = String::new();
+            let mut starts = Vec::new();
+            for (x, c) in self.row(y).iter().enumerate().filter(|(_, c)| c.w != 0) {
+                starts.push((line.len(), x as u16));
+                match &c.g {
+                    G::Empty => line.push(' '),
+                    g => g.push_to(&mut line),
+                }
+            }
+            starts.push((line.len(), self.cols));
+            let column = |at: usize| starts.iter().find(|(byte, _)| *byte == at).map(|(_, x)| *x);
+            for (at, hit) in line.match_indices(text) {
+                if let (Some(from), Some(to)) = (column(at), column(at + hit.len())) {
+                    found.push((from, y, to - from));
+                }
+            }
+        }
+        found
     }
 
     /// A row's text, right-trimmed: each cell's grapheme, a blank one a space.
     pub fn text_of(row: &[Cell]) -> String {
         let mut s = String::with_capacity(row.len());
-        for c in row {
+        for c in row.iter().filter(|c| c.w != 0) {
             match &c.g {
                 G::Empty => s.push(' '),
                 g => g.push_to(&mut s),
@@ -462,14 +506,21 @@ impl Terminal {
         for y in start.0..=end.0 {
             let row = self.row(y);
             let first = if y == start.0 { start.1 } else { 0 };
+            let first = first - u16::from(row[usize::from(first)].w == 0 && first > 0);
             let last = if y == end.0 { end.1 } else { self.cols - 1 };
-            for c in &row[usize::from(first)..=usize::from(last)] {
+            for c in row[usize::from(first)..=usize::from(last)]
+                .iter()
+                .filter(|c| c.w != 0)
+            {
                 match &c.g {
                     G::Empty => line.push(' '),
                     g => g.push_to(&mut line),
                 }
             }
             if y < end.0 && self.wrapped(y) {
+                if row[row.len() - 1].g.is_empty() && self.row(y + 1)[0].w == 2 {
+                    line.pop();
+                }
                 continue;
             }
             out.push_str(line.trim_end_matches(' '));
@@ -486,8 +537,10 @@ impl Terminal {
     pub fn word(&self, (x, y): (u16, u16)) -> ((u16, u16), (u16, u16)) {
         let (x, y) = (x.min(self.cols - 1), y.min(self.rows - 1));
         let row = self.row(y);
-        let blank =
-            |i: u16| row[usize::from(i)].g.is_empty() || row[usize::from(i)].g == G::One(' ');
+        let blank = |i: u16| {
+            let c = &row[usize::from(i)];
+            c.w != 0 && (c.g.is_empty() || c.g == G::One(' '))
+        };
         let kind = blank(x);
         let from = (0..=x)
             .rev()
@@ -516,33 +569,120 @@ impl Terminal {
         ((0, first), (self.cols - 1, last))
     }
 
-    /// The rows the feeds since the last take changed (all of them when the screen scrolled),
-    /// and clears the mark.
-    pub fn take_dirty(&mut self) -> usize {
-        let n = if self.scrolled {
-            usize::from(self.rows)
-        } else {
-            self.dirty.iter().filter(|d| **d).count()
-        };
+    pub fn take_changes(&mut self) -> Changes {
+        if self.held.is_some() {
+            return Changes::default();
+        }
+        let rows = (0..self.rows)
+            .filter(|y| self.dirty[usize::from(*y)])
+            .collect();
         self.dirty.fill(false);
-        self.scrolled = false;
-        n
+        Changes {
+            scrolls: std::mem::take(&mut self.scrolls),
+            rows,
+        }
+    }
+
+    fn all_changed(&mut self) {
+        self.dirty.fill(true);
+        self.scrolls.clear();
+    }
+
+    fn scrolled(&mut self, top: u16, bottom: u16, n: i32) {
+        let height = i32::from(bottom - top) + 1;
+        let merged = match self.scrolls.last_mut() {
+            Some(last) if last.top == top && last.bottom == bottom && (last.n > 0) == (n > 0) => {
+                last.n += n;
+                last.n
+            }
+            _ => {
+                self.scrolls.push(Scroll { top, bottom, n });
+                n
+            }
+        };
+        if merged.abs() >= height {
+            self.scrolls.pop();
+            self.dirty[usize::from(top)..=usize::from(bottom)].fill(true);
+        }
+        if self.scrolls.len() > SCROLLS_A_PATCH {
+            self.all_changed();
+        }
+    }
+
+    fn scroll_rows(&mut self, top: u16, bottom: u16, n: i32, keep: bool) {
+        let (from, to) = (usize::from(top), usize::from(bottom));
+        let by = (n.unsigned_abs() as usize).min(to - from + 1);
+        if by == 0 {
+            return;
+        }
+        let pen = self.pen;
+        let cols = usize::from(self.cols);
+        let keep = keep && n > 0 && top == 0 && self.alt.is_none() && self.history_cap > 0;
+        if keep {
+            for y in 0..by {
+                let kept = KeptRow::of(&self.main.rows[y]);
+                self.history_bytes += kept.cost();
+                self.history.push_back(kept);
+            }
+            while self.history.len() > self.history_cap || self.history_bytes > SCROLLBACK_BYTES {
+                let Some(dropped) = self.history.pop_front() else {
+                    break;
+                };
+                self.history_bytes -= dropped.cost();
+                self.history_dropped += 1;
+            }
+        }
+        let s = self.alt.as_mut().unwrap_or(&mut self.main);
+        let vacated = if n > 0 {
+            s.rows[from..=to].rotate_left(by);
+            s.wrapped[from..=to].rotate_left(by);
+            self.dirty[from..=to].rotate_left(by);
+            to + 1 - by..to + 1
+        } else {
+            s.rows[from..=to].rotate_right(by);
+            s.wrapped[from..=to].rotate_right(by);
+            self.dirty[from..=to].rotate_right(by);
+            from..from + by
+        };
+        for y in vacated {
+            s.rows[y].clear();
+            s.rows[y].resize(cols, Cell::blank(&pen));
+            s.wrapped[y] = false;
+            self.dirty[y] = pen.bg != Color::Default;
+        }
+        self.scrolled(top, bottom, if n > 0 { by as i32 } else { -(by as i32) });
+    }
+
+    fn sweep_links(&mut self) {
+        let mut used: BTreeSet<u32> = [self.pen.link].into();
+        used.extend(self.saved.iter().map(|(_, _, pen)| pen.link));
+        let screens = [Some(&self.main), self.alt.as_ref(), self.held.as_ref()];
+        for screen in screens.into_iter().flatten() {
+            used.extend(screen.rows.iter().flatten().map(|c| c.link));
+        }
+        self.links.retain(|id, _| used.contains(id));
+        self.sweep_links_at = (2 * self.links.len()).max(64);
     }
 
     /// Resizes the grid to `cols` × `rows`: rows are kept from the top, cut or padded.
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let (cols, rows) = (cols.max(1), rows.max(1));
         let pen = self.pen;
-        for s in std::iter::once(&mut self.main).chain(self.alt.as_mut()) {
+        for s in [Some(&mut self.main), self.alt.as_mut(), self.held.as_mut()]
+            .into_iter()
+            .flatten()
+        {
             s.rows.resize_with(usize::from(rows), || {
                 vec![Cell::blank(&pen); usize::from(cols)]
             });
             s.wrapped.resize(usize::from(rows), false);
             for r in &mut s.rows {
                 r.resize(usize::from(cols), Cell::blank(&pen));
+                mend_row(r, &pen);
             }
             s.x = s.x.min(cols - 1);
             s.y = s.y.min(rows - 1);
+            (s.top, s.bottom) = (0, rows - 1);
         }
         if let Some((x, y, _)) = &mut self.saved {
             *x = (*x).min(cols - 1);
@@ -551,13 +691,16 @@ impl Terminal {
         self.dirty.resize(usize::from(rows), false);
         self.cols = cols;
         self.rows = rows;
-        self.scrolled = true;
+        self.all_changed();
     }
 
     /// Feeds the program's output.
     pub fn feed(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.byte(b);
+        }
+        if !self.links.is_empty() {
+            self.sweep_links();
         }
     }
 
@@ -567,7 +710,11 @@ impl Terminal {
             State::Escape => self.escape(b),
             State::EscapeIntermediate => self.state = State::Ground,
             State::Csi => match b {
-                0x20..=0x3f => self.params.push(b),
+                0x20..=0x3f => {
+                    if self.parser.control.admits(self.params.len()) {
+                        self.params.push(b);
+                    }
+                }
                 0x40..=0x7e => {
                     let mut params = std::mem::take(&mut self.params);
                     self.state = State::Ground;
@@ -612,13 +759,20 @@ impl Terminal {
 
     /// A byte of an OSC string: UTF-8 C1 ST (`C2 9C`) ends it, as the 8-bit ST does.
     fn osc_byte(&mut self, b: u8) {
-        if b == 0x9c && self.osc.last() == Some(&0xc2) {
-            self.osc.pop();
+        let lead = self.osc_lead.take();
+        if let (0x9c, Some(kept)) = (b, lead) {
+            if kept {
+                self.osc.pop();
+            }
             self.end_string("c1");
             return;
         }
-        if self.osc.len() < 1 << 20 {
+        let kept = self.parser.osc.admits(self.osc.len());
+        if kept {
             self.osc.push(b);
+        }
+        if b == 0xc2 {
+            self.osc_lead = Some(kept);
         }
     }
 
@@ -646,7 +800,7 @@ impl Terminal {
                 s.x = 0;
                 s.pending_wrap = false;
             }
-            0x20..=0x7e => self.put(G::One(char::from(b))),
+            0x20..=0x7e => self.put(G::One(char::from(b)), 1),
             _ => {}
         }
     }
@@ -704,6 +858,7 @@ impl Terminal {
             }
             b']' => {
                 self.osc.clear();
+                self.osc_lead = None;
                 self.state = State::Osc;
             }
             b'P' | b'X' | b'^' | b'_' => self.state = State::Ignore,
@@ -730,14 +885,20 @@ impl Terminal {
         let replies = std::mem::take(&mut self.replies);
         let statuses = std::mem::take(&mut self.statuses);
         let colors = self.colors;
+        let parser = self.parser;
+        let one_cell_wide = self.one_cell_wide;
+        let updates_opened = self.updates_opened;
         *self = Terminal::new(cols, rows, history_cap);
+        self.updates_opened = updates_opened;
+        self.parser = parser;
+        self.one_cell_wide = one_cell_wide;
         self.bell = bell;
         self.clipboard = clipboard;
         self.queries = queries;
         self.replies = replies;
         self.statuses = statuses;
         self.colors = colors;
-        self.scrolled = true;
+        self.all_changed();
     }
 
     fn save(&mut self) {
@@ -757,56 +918,71 @@ impl Terminal {
         }
     }
 
-    /// A character, joined to the cell before it when it extends that cell's grapheme (a
-    /// combining mark, a zero-width joiner or what follows one, a variation selector).
-    fn put_char(&mut self, c: char) {
-        if extends(c) {
-            let s = self.screen();
-            let (x, y) = if s.pending_wrap {
-                (s.x, s.y)
-            } else if s.x > 0 {
-                (s.x - 1, s.y)
-            } else {
-                (u16::MAX, 0)
-            };
-            if x != u16::MAX {
-                let cell = &mut self.screen_mut().rows[usize::from(y)][usize::from(x)];
-                if !cell.g.is_empty() {
-                    cell.g.extend(c);
-                    self.dirty[usize::from(y)] = true;
-                    return;
-                }
-            }
-        }
-        if self.joined_after_zwj(c).is_some() {
-            return;
-        }
-        self.put(G::One(c));
-    }
-
-    /// After a zero-width joiner, the next character joins the same cell.
-    fn joined_after_zwj(&mut self, c: char) -> Option<()> {
+    fn last_written(&self) -> Option<(u16, u16)> {
         let s = self.screen();
         let x = if s.pending_wrap {
             s.x
         } else {
             s.x.checked_sub(1)?
         };
-        let y = s.y;
-        let cell = &self.screen().rows[usize::from(y)][usize::from(x)];
-        if !cell.g.ends_with_zwj() {
+        let head = x > 0 && s.rows[usize::from(s.y)][usize::from(x)].w == 0;
+        Some((x - u16::from(head), s.y))
+    }
+
+    fn width_of(&self, c: char) -> u8 {
+        if !self.one_cell_wide && self.cols > 1 && c.width() == Some(2) {
+            2
+        } else {
+            1
+        }
+    }
+
+    fn joined(&mut self, c: char) -> Option<()> {
+        let (x, y) = self.last_written()?;
+        let cols = self.cols;
+        let pen = self.pen;
+        let widens = !self.one_cell_wide;
+        let s = self.screen_mut();
+        let row = &mut s.rows[usize::from(y)];
+        let cell = &mut row[usize::from(x)];
+        if cell.g.is_empty() || !(extends(c) || c.width() == Some(0) || cell.g.ends_with_zwj()) {
             return None;
         }
-        self.screen_mut().rows[usize::from(y)][usize::from(x)]
-            .g
-            .extend(c);
+        cell.g.extend(c);
+        let next = usize::from(x) + 1;
+        if widens
+            && cell.w == 1
+            && !s.pending_wrap
+            && next < usize::from(cols)
+            && cell.g.text().width() == 2
+        {
+            cell.w = 2;
+            let continues = Cell::continues(&cell.pen());
+            if row[next].w == 2 && next + 1 < row.len() {
+                row[next + 1] = Cell::blank(&pen);
+            }
+            row[next] = continues;
+            if next + 1 >= usize::from(cols) {
+                s.pending_wrap = true;
+            } else {
+                s.x = next as u16 + 1;
+            }
+        }
         self.dirty[usize::from(y)] = true;
         Some(())
     }
 
-    fn put(&mut self, g: G) {
+    fn put_char(&mut self, c: char) {
+        if self.joined(c).is_none() {
+            let w = self.width_of(c);
+            self.put(G::One(c), w);
+        }
+    }
+
+    fn put(&mut self, g: G, w: u8) {
         let cols = self.cols;
-        if self.screen().pending_wrap {
+        let s = self.screen();
+        if s.pending_wrap || (w == 2 && s.x + 1 >= cols) {
             let s = self.screen_mut();
             s.x = 0;
             s.pending_wrap = false;
@@ -816,78 +992,84 @@ impl Terminal {
         }
         let pen = self.pen;
         let s = self.screen_mut();
-        let (x, y) = (s.x, s.y);
-        s.rows[usize::from(y)][usize::from(x)] = Cell {
+        let (x, y) = (usize::from(s.x), usize::from(s.y));
+        let row = &mut s.rows[y];
+        let last = x + usize::from(w) - 1;
+        if row[x].w == 0 && x > 0 {
+            row[x - 1] = Cell::blank(&pen);
+        }
+        if last + 1 < row.len() && row[last + 1].w == 0 {
+            row[last + 1] = Cell::blank(&pen);
+        }
+        row[x] = Cell {
             g,
             fg: pen.fg,
             bg: pen.bg,
             attrs: pen.attrs,
             link: pen.link,
+            w,
         };
-        if x + 1 >= cols {
+        if w == 2 {
+            row[last] = Cell::continues(&pen);
+        }
+        if last + 1 >= usize::from(cols) {
+            s.x = cols - 1;
             s.pending_wrap = true;
         } else {
-            s.x = x + 1;
+            s.x = last as u16 + 1;
         }
-        self.dirty[usize::from(y)] = true;
+        self.dirty[y] = true;
     }
 
     fn linefeed(&mut self) {
         let rows = self.rows;
         let s = self.screen_mut();
         s.pending_wrap = false;
-        if s.y + 1 < rows {
+        let (top, bottom) = (s.top, s.bottom);
+        if s.y == bottom {
+            self.scroll_rows(top, bottom, 1, true);
+        } else if s.y + 1 < rows {
             s.y += 1;
-        } else {
-            self.scroll_up();
         }
-    }
-
-    fn scroll_up(&mut self) {
-        let pen = self.pen;
-        let cols = self.cols;
-        let on_alt = self.alt.is_some();
-        let s = self.screen_mut();
-        s.rows.rotate_left(1);
-        s.wrapped.rotate_left(1);
-        *s.wrapped.last_mut().expect("a row") = false;
-        let top = std::mem::replace(
-            s.rows.last_mut().expect("a row"),
-            vec![Cell::blank(&pen); usize::from(cols)],
-        );
-        if !on_alt && self.history_cap > 0 {
-            if self.history.len() >= self.history_cap {
-                self.history.pop_front();
-                self.history_dropped += 1;
-            }
-            let plain = top.iter().all(|c| {
-                c.fg == Color::Default && c.bg == Color::Default && c.attrs == 0 && c.link == 0
-            });
-            self.history.push_back(if plain {
-                Kept::Plain(Terminal::text_of(&top).into_boxed_str())
-            } else {
-                Kept::Styled(top)
-            });
-        }
-        self.scrolled = true;
     }
 
     fn reverse_index(&mut self) {
+        let s = self.screen_mut();
+        let (top, bottom) = (s.top, s.bottom);
+        if s.y == top {
+            self.scroll_rows(top, bottom, -1, false);
+        } else if s.y > 0 {
+            s.y -= 1;
+        }
+    }
+
+    fn shift_lines(&mut self, n: i32) {
+        let s = self.screen_mut();
+        let (y, top, bottom) = (s.y, s.top, s.bottom);
+        if (top..=bottom).contains(&y) {
+            s.pending_wrap = false;
+            self.scroll_rows(y, bottom, n, false);
+        }
+    }
+
+    fn shift_cells(&mut self, n: u16, insert: bool) {
         let pen = self.pen;
         let cols = self.cols;
-        let rows = usize::from(self.rows);
         let s = self.screen_mut();
-        if s.y > 0 {
-            s.y -= 1;
+        let (x, y) = (usize::from(s.x.min(cols - 1)), usize::from(s.y));
+        s.pending_wrap = false;
+        let row = &mut s.rows[y];
+        let by = usize::from(n).min(row.len() - x);
+        let blanks = if insert {
+            row[x..].rotate_right(by);
+            x..x + by
         } else {
-            s.rows.pop();
-            s.rows.insert(0, vec![Cell::blank(&pen); usize::from(cols)]);
-            s.rows.truncate(rows);
-            s.wrapped.pop();
-            s.wrapped.insert(0, false);
-            s.wrapped.truncate(rows);
-            self.scrolled = true;
-        }
+            row[x..].rotate_left(by);
+            row.len() - by..row.len()
+        };
+        row[blanks].fill(Cell::blank(&pen));
+        mend_row(row, &pen);
+        self.dirty[y] = true;
     }
 
     fn erase(&mut self, y: u16, from: u16, to: u16) {
@@ -898,6 +1080,7 @@ impl Terminal {
         for c in &mut row[usize::from(from)..usize::from(to)] {
             *c = Cell::blank(&pen);
         }
+        mend_row(row, &pen);
         // A row erased to its end no longer runs on into the next.
         if to_end {
             s.wrapped[usize::from(y)] = false;
@@ -918,7 +1101,7 @@ impl Terminal {
             .find(|b| (0x20..=0x2f).contains(*b))
             .copied();
         let mut params = std::mem::take(&mut self.numbers);
-        numbers(body, &mut params);
+        numbers(body, &mut params, &mut self.parser.params);
         let p = |i: usize, d: u16| params.get(i).copied().filter(|v| *v != 0).unwrap_or(d);
         let (cols, rows) = (self.cols, self.rows);
         match (lead, intermediate, end) {
@@ -926,7 +1109,8 @@ impl Terminal {
             (None, None, b'c') if p(0, 0) == 0 => self.replies.extend_from_slice(b"\x1b[?62;22c"),
             (Some(b'>'), None, b'c') => self.replies.extend_from_slice(b"\x1b[>1;10;0c"),
             (None | Some(b'?'), None, b'n') => {
-                let (x, y) = self.cursor();
+                let s = self.screen();
+                let (x, y) = (s.x.min(self.cols - 1), s.y);
                 let reply = match (lead, p(0, 0)) {
                     (None, 5) => "\x1b[0n".to_string(),
                     (None, 6) => format!("\x1b[{};{}R", y + 1, x + 1),
@@ -1061,8 +1245,26 @@ impl Terminal {
                 self.erase(y, x, x.saturating_add(p(0, 1)).min(cols));
             }
             (_, _, b'S') => {
-                for _ in 0..p(0, 1) {
-                    self.scroll_up();
+                let s = self.screen();
+                let (top, bottom) = (s.top, s.bottom);
+                self.scroll_rows(top, bottom, i32::from(p(0, 1)), true);
+            }
+            (_, _, b'T') => {
+                let s = self.screen();
+                let (top, bottom) = (s.top, s.bottom);
+                self.scroll_rows(top, bottom, -i32::from(p(0, 1)), false);
+            }
+            (_, _, b'L') => self.shift_lines(-i32::from(p(0, 1))),
+            (_, _, b'M') => self.shift_lines(i32::from(p(0, 1))),
+            (None, None, b'@') => self.shift_cells(p(0, 1), true),
+            (None, None, b'P') => self.shift_cells(p(0, 1), false),
+            (None, None, b'r') => {
+                let (top, bottom) = (p(0, 1), p(1, rows).min(rows));
+                if top < bottom {
+                    let s = self.screen_mut();
+                    (s.top, s.bottom) = (top - 1, bottom - 1);
+                    (s.x, s.y) = (0, 0);
+                    s.pending_wrap = false;
                 }
             }
             (_, _, b's') => self.save(),
@@ -1080,6 +1282,13 @@ impl Terminal {
             1006 => self.modes.sgr = on,
             1004 => self.modes.focus_events = on,
             2004 => self.modes.bracketed_paste = on,
+            2026 if on => {
+                if self.held.is_none() {
+                    self.held = Some(self.screen().clone());
+                    self.updates_opened += 1;
+                }
+            }
+            2026 => self.held = None,
             47 | 1047 | 1049 => {
                 if on && self.alt.is_none() {
                     if m == 1049 {
@@ -1087,14 +1296,14 @@ impl Terminal {
                     }
                     self.alt = Some(Screen::new(self.cols, self.rows, &self.pen));
                     self.modes.alt_screen = true;
-                    self.scrolled = true;
+                    self.all_changed();
                 } else if !on && self.alt.is_some() {
                     self.alt = None;
                     self.modes.alt_screen = false;
                     if m == 1049 {
                         self.restore();
                     }
-                    self.scrolled = true;
+                    self.all_changed();
                 }
             }
             _ => {}
@@ -1177,7 +1386,11 @@ impl Terminal {
                     let id = match self.links.iter().find(|(_, u)| *u == url) {
                         Some((id, _)) => *id,
                         None => {
-                            let id = self.links.len() as u32 + 1;
+                            if self.links.len() >= self.sweep_links_at {
+                                self.sweep_links();
+                            }
+                            let id = self.next_link;
+                            self.next_link = self.next_link.wrapping_add(1).max(1);
                             self.links.insert(id, url.to_string());
                             id
                         }
@@ -1236,169 +1449,4 @@ fn extends(c: char) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn text(t: &Terminal) -> Vec<String> {
-        (0..t.rows()).map(|y| Terminal::text_of(t.row(y))).collect()
-    }
-
-    #[test]
-    fn lines_scroll_into_history_and_the_cursor_row_is_empty() {
-        let mut t = Terminal::new(10, 3, 100);
-        t.feed(b"a\r\nb\r\nc\r\nd\r\n");
-        assert_eq!(text(&t), ["c", "d", ""]);
-        assert_eq!(t.history_len(), 2);
-        assert_eq!(t.history_text(0), "a");
-    }
-
-    #[test]
-    fn an_escape_split_across_feeds_reads_as_one() {
-        let mut t = Terminal::new(10, 3, 0);
-        for b in b"\x1b]52;c;?\x07x" {
-            t.feed(&[*b]);
-        }
-        assert_eq!(t.clipboard.reads_refused, 1);
-        assert_eq!(text(&t)[0], "x");
-    }
-
-    #[test]
-    fn every_form_of_the_clipboard_read_is_refused_and_a_write_is_shown() {
-        let mut t = Terminal::new(10, 3, 0);
-        let forms: [&[u8]; 4] = [
-            b"\x1b]52;c;?\x07",
-            b"\x1b]52;;?\x1b\\",
-            "\u{9d}52;p;?\u{9c}".as_bytes(),
-            "\x1b]52;s;?\u{9c}".as_bytes(),
-        ];
-        for f in forms {
-            t.feed(f);
-        }
-        t.feed(b"\x1b]52;c;aGk=\x07ok");
-        assert_eq!(t.clipboard.reads_refused, 4);
-        assert_eq!(t.clipboard.writes, ["aGk="]);
-        assert_eq!(text(&t)[0], "ok");
-    }
-
-    #[test]
-    fn a_combining_mark_joins_its_cell() {
-        let mut t = Terminal::new(10, 3, 0);
-        t.feed("e\u{301}x".as_bytes());
-        assert_eq!(t.row(0)[0].g.text(), "e\u{301}");
-        assert_eq!(t.row(0)[1].g, G::One('x'));
-    }
-
-    #[test]
-    fn a_full_line_wraps_only_when_the_next_character_comes() {
-        let mut t = Terminal::new(3, 3, 0);
-        t.feed(b"abc");
-        assert_eq!(t.cursor(), (2, 0));
-        t.feed(b"\r\n");
-        assert_eq!(text(&t), ["abc", "", ""]);
-        t.feed(b"abcd");
-        assert_eq!(text(&t), ["abc", "abc", "d"]);
-    }
-
-    #[test]
-    fn a_cursor_saved_before_a_smaller_resize_restores_inside_the_grid() {
-        let mut t = Terminal::new(80, 24, 0);
-        t.feed(b"\x1b[24;80H\x1b7");
-        t.resize(40, 10);
-        t.feed(b"\x1b8x");
-        assert_eq!(text(&t)[9].chars().count(), 40);
-        assert!(text(&t)[9].ends_with('x'));
-    }
-
-    #[test]
-    fn a_resize_clamps_the_saved_cursor_as_it_clamps_the_cursor() {
-        let mut t = Terminal::new(200, 50, 0);
-        t.feed(b"\x1b[50;200H\x1b7");
-        t.resize(80, 24);
-        t.resize(200, 50);
-        assert_eq!(t.cursor(), (79, 23));
-        t.feed(b"\x1b8");
-        assert_eq!(t.cursor(), (79, 23));
-    }
-
-    #[test]
-    fn a_move_or_erase_by_the_largest_count_stops_at_the_edge() {
-        let mut t = Terminal::new(10, 5, 0);
-        t.feed(b"\n\x1b[65535B");
-        assert_eq!(t.cursor().1, 4);
-        t.feed(b"\x1b[5;2H\x1b[65535C");
-        assert_eq!(t.cursor().0, 9);
-        t.feed(b"\x1b[1;1Habcdefghij\x1b[1;2H\x1b[65535X");
-        assert_eq!(text(&t)[0], "a");
-    }
-
-    #[test]
-    fn no_sequence_with_any_count_leaves_the_cursor_off_the_grid() {
-        const COUNTS: [u16; 14] = [0, 1, 2, 4, 5, 6, 9, 10, 11, 255, 256, 32767, 32768, 65535];
-        for (cols, rows) in [(10u16, 5u16), (1, 1), (3, 2)] {
-            for end in 0x40u8..=0x7e {
-                for lead in ["", "?", ">", "<", "="] {
-                    for first in COUNTS {
-                        for second in [None, Some(1u16), Some(65535)] {
-                            for alt in [false, true] {
-                                let mut t = Terminal::new(cols, rows, 0);
-                                if alt {
-                                    t.feed(b"\x1b[?1049h");
-                                }
-                                t.feed(b"\x1b[999;999H");
-                                let end = char::from(end);
-                                let sequence = match second {
-                                    Some(second) => format!("\x1b[{lead}{first};{second}{end}"),
-                                    None => format!("\x1b[{lead}{first}{end}"),
-                                };
-                                t.feed(sequence.as_bytes());
-                                t.feed(b"xy\r\nz");
-                                let (x, y) = t.cursor();
-                                assert!(
-                                    x < t.cols() && y < t.rows(),
-                                    "{sequence:?} on {cols} by {rows} left the cursor at ({x}, {y})"
-                                );
-                                assert!(
-                                    (0..t.rows()).all(|r| t.row(r).len() == usize::from(t.cols())),
-                                    "{sequence:?} on {cols} by {rows} changed a row's width"
-                                );
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn a_cursor_saved_anywhere_restores_inside_the_grid_after_any_resize() {
-        let saves: [&[u8]; 3] = [b"\x1b7", b"\x1b[s", b"\x1b[?1049h"];
-        let restores: [&[u8]; 3] = [b"\x1b8", b"\x1b[u", b"\x1b[?1049l"];
-        let places: [&[u8]; 4] = [
-            b"\x1b[1;1H",
-            b"\x1b[999;999H",
-            b"\x1b[999;1H",
-            b"\x1b[1;999H",
-        ];
-        for (cols, rows) in [(80u16, 24u16), (10, 5), (1, 1)] {
-            for (to_cols, to_rows) in [(1u16, 1u16), (2, 2), (40, 10), (200, 60)] {
-                for save in saves {
-                    for restore in restores {
-                        for place in places {
-                            let mut t = Terminal::new(cols, rows, 0);
-                            t.feed(place);
-                            t.feed(save);
-                            t.resize(to_cols, to_rows);
-                            t.feed(restore);
-                            t.feed(b"x");
-                            let (x, y) = t.cursor();
-                            assert!(
-                                x < t.cols() && y < t.rows(),
-                                "a cursor saved on {cols} by {rows} came back at ({x}, {y}) on {to_cols} by {to_rows}"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+mod tests;
