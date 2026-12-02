@@ -8,6 +8,7 @@ import {
   writeJson, xy,
   type JsonObject, type Pt,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = 'AC6 #1184.87533a37';
 const CRITERION = '#1184.87533a37';
@@ -59,7 +60,7 @@ function whatTheLensAdds(gpuLayer: string): Reading {
 
 describe(`${ID} what the lens and its card add to a showpiece frame`, () => {
   it(`${ID} budgets.json holds the task canvas-reading-lens with the issue's 0.3 ms GPU and 0.2 ms CPU, naming this criterion, and passes the lane's validator against the merge base`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const task = arr(current['tasks'], 'budgets.json: tasks').map((t, k) => obj(t, `budgets.json: tasks[${k}]`)).find((t) => t['id'] === TASK.id);
     expect(task, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(task!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -69,7 +70,7 @@ describe(`${ID} what the lens and its card add to a showpiece frame`, () => {
     expect(String(task!['initialReason']), `${TASK.id} says why, naming #1184`).toMatch(/#1184\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
   });

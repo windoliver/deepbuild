@@ -1,0 +1,20 @@
+import { readFileSync } from 'node:fs';
+
+interface Probe { tool: string; triples: string[] }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+const PARAMS = {
+  type: 'object',
+  properties: { shout: { type: 'boolean', default: true } },
+  required: [],
+  additionalProperties: false,
+};
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerJobTool('test.twin', {
+    tool: probe.tool,
+    params: PARAMS,
+    run: { dir: 'tool', entry: 'twin.mjs' },
+    qualification: { same_bytes: true, triples: probe.triples },
+  });
+}

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const SUITE = 'tests/acceptance/313/fakes.test.ts';
@@ -78,7 +79,7 @@ async function problems(file: string, skips: Skip[], seen = new Set<string>()): 
 
 describe('#2551 tests/acceptance/313/fakes.test.ts passes on main', () => {
   it('#2551.7d1ea751 tests/acceptance/313/fakes.test.ts passes on main: every test vitest runs in it passes, and one known-failures.json retires is replaced by a named suite whose every test passes', async () => {
-    const { skips = [] } = JSON.parse(readFileSync(join(ROOT, 'scripts/known-failures.json'), 'utf8')) as { skips?: Skip[] };
+    const { skips = [] } = JSON.parse(knownText(join(ROOT, 'scripts/known-failures.json'))) as { skips?: Skip[] };
     const found = await problems(SUITE, skips);
     expect(found, `what keeps ${SUITE} from passing`).toEqual([]);
   }, TIMEOUT);

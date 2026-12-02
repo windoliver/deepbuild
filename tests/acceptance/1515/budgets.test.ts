@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import { childEnv, CLI, environmentProblem, judge, NODE, p95, REPO, run } from '../26/helpers.ts';
 import { AC, AGENT_WORD, cleanup, COMMON_WORD, ERR, find, handleOf, makeWorld, WHOSE_WORD, type World } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 60_000);
 
@@ -28,9 +29,9 @@ const median = (xs: number[]): number => { const s = [...xs].sort((a, b) => a - 
 
 it(`AC7 ${AC[7]} the perf lane has a #1515 task, a first measurement, valid against the merge base's budgets, and it runs`, async () => {
   const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const tasks = current.tasks.filter((t) => /#1515\b/.test(String(t.initialReason)));
   expect(tasks.map((t) => t.id), 'benchmarks/budgets.json has a task whose initialReason names issue #1515').not.toEqual([]);
   for (const task of tasks) {

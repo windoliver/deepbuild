@@ -1,0 +1,1 @@
+{ "alone": true, "why": "builds deep-show with cargo once per file; every file exports through the GPU (canonical stills at 1200 × 630, a 3D scene in made-by), and crawler.test.ts serves a bundle from a local HTTP server" }

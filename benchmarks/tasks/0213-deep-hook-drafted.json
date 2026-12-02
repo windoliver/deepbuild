@@ -1,0 +1,11 @@
+{
+  "id": "deep-hook-drafted",
+  "command": [
+    "node",
+    "benchmarks/deep-hook.mjs",
+    "drafted"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #345 first measurement: the merge base drafts no guard entries from your rule files. One process starts the hub on a temp home, drafts entries from the issue's rule set (push, PR, merge and commit asks, one PR per thread, close after pass, the Co-Authored-By trailer, the rewrite rule, the .env.local setup rule and a path-scoped shader rule) and times 200 forwarded PreToolUse calls with every shipped default and drafted entry in rules.json and 200 with none, interleaved, from spawn to exit; the issue's 2 ms p95 added for matching stays in tests/acceptance/345/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}
