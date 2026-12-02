@@ -72,9 +72,9 @@ judging frame time, and the plant test needs the frame-time miss rather than tha
 
 After the second run, a fresh review found that a UI thread that blocks on the decode without spending CPU (a wait, not
 a spin) would pass the CPU check. Check 3 now needs at least one frame painting the old picture between the handover
-and the arrival. That check was not rerun on the Mac. It reads fields the run already reported: in both runs of main
-as built and in the mutant run, 17 frames came between the handover and the arrival (`arrived_frame − handover_frame`
-in `RUN-MAC.txt`). The plant never paints the new picture, so the check doesn't apply to it. The same review moved the
+and the arrival. A third run on the Air, at that head (83df7d73b), confirms it: main as built PASS with 17 frames between the handover
+and the arrival and UI-thread CPU p99 1.34 ms; the plant caught at 499.5 ms; the mutant FAIL on the old picture leaving
+(frame 152 painted []). The cold build took 40 min at load 90–190. The same review moved the
 cargo build to a literal argument list, so the lanes prebuild it, and made the copy honor `CARGO_TARGET_DIR`.
 
 ### The old-picture half's wrong program
@@ -110,9 +110,9 @@ build took 56 min 46 s at load 90–170, and the runs ran at load 100–115. The
 
 | Program | Test | Verdict | Readings |
 |---|---|---|---|
-| main as built | the app as built | PASS (both runs) | UI-thread CPU p99 1.12 / 1.45 ms over 18 frames while decoding; new picture 600 ms after the handover; old picture on every frame until then; wall interval p99 33.4 ms |
-| main, `decodes_in_place` | the merge base | PASS: caught | frame time p99 498.2 ms (one frame blocked); also no picture painted at all (above) |
-| hand mutant: old picture dropped on present | the app as built | FAIL, as it should | "the old picture left before the new one arrived: frame 152 painted []"; frame time 1.17 ms |
+| main as built | the app as built | PASS (all three runs) | UI-thread CPU p99 1.12 / 1.45 / 1.34 ms over 18 frames while decoding; new picture 600 ms after the handover; old picture on every frame until then; wall interval p99 33.4 ms |
+| main, `decodes_in_place` | the merge base | PASS: caught (twice) | frame time p99 498.2 / 499.5 ms (one frame blocked); also no picture painted at all (above) |
+| hand mutant: old picture dropped on present | the app as built | FAIL, as it should (twice) | "the old picture left before the new one arrived: frame 152 painted []"; frame time 1.17 ms |
 
 `tsc -p tests/acceptance/1485-redraft-ac3/tsconfig.json`: clean.
 

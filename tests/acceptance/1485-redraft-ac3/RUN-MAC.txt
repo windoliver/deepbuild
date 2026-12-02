@@ -103,3 +103,90 @@ AssertionError: expected [ Array(1) ] to deeply equal []
    Start at  02:08:38
    Duration  259.47s (tests 100%)
 
+
+## Third run, at head 83df7d73b (after the review's fix), fresh GitHub clone, merge base origin/main cd0476871
+screen lock keys: 0
+free GB before build: 17
+build start Wed Dec  2 03:01:49 PST 2026 load { 116.62 105.87 93.08 }
+build took 2417s
+run start Wed Dec  2 03:42:06 PST 2026 load { 189.67 172.87 156.14 }
+
+ RUN  v5.0.5 ~/deep-1485-ac3b/repo/tests/acceptance/1485-redraft-ac3
+
+ ✓ frames.test.ts > #1485 AC3: a planted 500 ms decode keeps frame time under 16.7 ms at p99, and the old picture stays until the new one arrives > the app as built: decoded off the UI thread 23312ms
+
+   ❯ frames.test.ts:103:15 notice
+     ↳ {"misses":[],"readings":{"handover_frame":151,"arrived_frame":168,"frames_while_decoding":18,"decode_span_ms":600,"ui_thread_cpu_p99_ms":1.34,"ui_thread_cpu_max_ms":1.34,"frame_interval_p99_ms":33.41,"frames_in_run":601}}
+
+ ✓ frames.test.ts > #1485 AC3: a planted 500 ms decode keeps frame time under 16.7 ms at p99, and the old picture stays until the new one arrives > the merge base, planted decodes_in_place, blocks for 500 ms and fails on frame time 20853ms
+
+   ❯ frames.test.ts:110:15 notice
+     ↳ {"misses":["the old picture was not on screen in frame 136, the one revision 2 was handed over after: it painted []","the new picture never arrived: no frame after 136 painted it in 20000 ms","frame time at p99 is 499.5 ms over the 1 frames from the handover to the new picture, not under 16.7 ms (worst frame 499.5 ms)"],"readings":{"handover_frame":136,"arrived_frame":null,"frames_while_decoding":1,"decode_span_ms":null,"ui_thread_cpu_p99_ms":499.49,"ui_thread_cpu_max_ms":499.49,"frame_interval_p99_ms":null,"frames_in_run":572}}
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  03:42:09
+   Duration  49.59s (tests 100%)
+
+run end Wed Dec  2 03:42:59 PST 2026 load { 164.32 168.66 155.54 }
+tsc rc 0
+
+## Third run, hand mutant (not checked in)
+diff --git a/crates/deep-app/src/show.rs b/crates/deep-app/src/show.rs
+index daedc9fc9..3a9117cc2 100644
+--- a/crates/deep-app/src/show.rs
++++ b/crates/deep-app/src/show.rs
+@@ -394,6 +394,7 @@ impl CanvasPanel {
+             self.show(p);
+             return;
+         }
++        self.shown.retain(|s| s.rect != p.rect || s.session != p.session);
+         self.waiting.push(p);
+         for sha in missing {
+             if !self.decoding.insert(sha.clone()) {
+mutant start Wed Dec  2 03:43:07 PST 2026 load { 159.52 167.46 155.27 }
+
+ RUN  v5.0.5 ~/deep-1485-ac3b/repo/tests/acceptance/1485-redraft-ac3
+
+ × frames.test.ts > #1485 AC3: a planted 500 ms decode keeps frame time under 16.7 ms at p99, and the old picture stays until the new one arrives > the app as built: decoded off the UI thread 24511ms
+   → expected [ Array(1) ] to deeply equal []
+
+   ❯ frames.test.ts:103:15 notice
+     ↳ {"misses":["the old picture left before the new one arrived: frame 152 painted []"],"readings":{"handover_frame":151,"arrived_frame":168,"frames_while_decoding":18,"decode_span_ms":600,"ui_thread_cpu_p99_ms":1.45,"ui_thread_cpu_max_ms":1.45,"frame_interval_p99_ms":33.43,"frames_in_run":601}}
+
+ ↓ frames.test.ts > #1485 AC3: a planted 500 ms decode keeps frame time under 16.7 ms at p99, and the old picture stays until the new one arrives > the merge base, planted decodes_in_place, blocks for 500 ms and fails on frame time
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  frames.test.ts > #1485 AC3: a planted 500 ms decode keeps frame time under 16.7 ms at p99, and the old picture stays until the new one arrives > the app as built: decoded off the UI thread
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the old picture left before the new one arrived: frame 152 painted []",
++ ]
+
+ ❯ frames.test.ts:104:28
+    102|     const verdict = judge(runCanvas(app(), scenario('honest'), undefin…
+    103|     await ctx.annotate(JSON.stringify(verdict));
+    104|     expect(verdict.misses).toEqual([]);
+       |                            ^
+    105|   }, 900_000);
+    106|
+
+ ❯ frames.test.ts:103:15 notice
+   ↳ {"misses":["the old picture left before the new one arrived: frame 152 painted []"],"readings":{"handover_frame":151,"arrived_frame":168,"frames_while_decoding":18,"decode_span_ms":600,"ui_thread_cpu_p99_ms":1.45,"ui_thread_cpu_max_ms":1.45,"frame_interval_p99_ms":33.43,"frames_in_run":601}}
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  03:43:09
+   Duration  355.07s (tests 100%)
+
+mutant end Wed Dec  2 03:49:08 PST 2026 load { 153.39 167.36 160.21 }
