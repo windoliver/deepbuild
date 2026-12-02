@@ -1358,6 +1358,10 @@
           "spec": "^1",
           "why": "Issue #402: a grid's params as the document holds them, and the module's fixture. Already in the workspace tree."
         },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: a converted recording written and read as its JSON without a JSON value per cell. Already in the tree."
+        },
         "unicode-width": {
           "spec": "^0.2.2",
           "why": "Issue #991: the Unicode width tables the emulator gives each character its one or two cells by. Already in the workspace tree."
@@ -1603,6 +1607,10 @@
         "rustls-native-certs": {
           "spec": "^0.8",
           "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: a decode reply read straight into its typed conversion. Already in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1949,6 +1957,12 @@
         "sha2": {
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
+        }
+      },
+      "dev-dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #1821: the media module's bell fixture, which the 3D module's emitter tests read; the media module no longer depends on the 3D one."
         }
       }
     },
@@ -2427,6 +2441,10 @@
         "deep-catalog": {
           "spec": "* path=../deep-catalog",
           "why": "Issue #194: a catalog's tables packed into table.layout@1 by the data module's probe, whose CSV reader the table probe shares."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: the decode worker writes a converted recording, and the hub reads it, without a JSON value per cell. Already in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2743,10 +2761,6 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #499: the core's pinned math (ops) and the document's times, so audio is identical for one build and CPU architecture."
-        },
-        "deep-canvas-scene3d": {
-          "spec": "* path=../deep-canvas-scene3d",
-          "why": "Issue #499: the 3D module's bell emitter, a fixture of the media module's kit."
         },
         "serde_json": {
           "spec": "^1",
@@ -3653,6 +3667,18 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2131/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2131: the acceptance suite's one Rust file calls the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2131: the suite's file builds documents and recipes with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
         }
       }
     },
