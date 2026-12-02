@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   FUEL_CAP, REPO, arr, bakeOf, bins, budgetOf, ceilingOf, fuelOf, isObject, obj, onMac, prebuild, sha256, show, stepTable, str, type JsonObject,
 } from '../546/helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 import { DEADLINE_MS, ID, IFACE, decoded, firstParty, type Mods } from './helpers.ts';
 
 prebuild(() => { bins(); });
@@ -273,7 +273,7 @@ describe(`${ID} 2,000 total reads a step over a 500-node tree, under the step ce
     expect(reads.every((f) => f > 0), 'every step of 2,000 reads spends fuel').toBe(true);
     console.log(`${ID} ${NODES}-node tree, ${READS} total reads a step: most fuel a read step ${Math.max(...reads)}, a step ${Math.max(...fuel.values())}; ${CLASS} ceilings at ${RATE} Hz app ${ceiling.app}, web ${ceiling.web}; logic.budget ${budget.verdict}`);
 
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const tasks = arr(budgets['tasks'], 'benchmarks/budgets.json: tasks').filter(isObject).filter((t) => Array.isArray(t['criteria']) && t['criteria'].includes(ID));
     expect(tasks.map((t) => t['id']).length, `a task of benchmarks/budgets.json names ${ID} in its criteria, so the scheduled budget window measures it against the merge base`).toBeGreaterThan(0);
 

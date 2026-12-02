@@ -1,0 +1,6 @@
+{
+  "failures": {
+    "cargo -p deep-replica --test tree_state › the_snapshot_holds_the_menu_bar_title_and_the_ringed_row_as_focus": "fails on main b6317234f: \"40 asks need you\" against \"162 asks need you\": #1461 gives each ask row slot nodes named ask:<id>:<slot>. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
+    "cargo -p deep-replica --test tree_state › a_state_is_read_as_its_status_map_entry": "fails on main b6317234f: the sidebar has session rows: at 1512 × 982 #1461's 32-tall rows show 29 of the fixture's 40 asks and no session row. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
+  }
+}

@@ -29,6 +29,7 @@ import {
   AC, REPO, TIMEOUT, biquad, delay, gain, inconclusive, installCall, installOf, int, mediaDoc, mix, mixes, noise, num, osc, presetOf, runTimed, secs, show,
   synthOf, synthStrip, useShow, useTemp, writePack, type PackFixture, type Preset,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const bin = useShow();
 const temp = useTemp();
@@ -90,10 +91,10 @@ function dronePack(): PackFixture { return writePack(temp(), 'drones', { drone: 
 describe(`${AC[8]} budgets: 32 voices of an 8-node preset under 10% of a core, a seek's restore under 50 ms, no work for a document with no synth`, () => {
   it(`${AC[8]} the perf lane has a task whose reason names #204.0458a4e3, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => /#204\.0458a4e3\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #204.0458a4e3 (the merge-base comparison, a document with no synth among its work)').toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[8]} on the reference Mac 32 voices of an 8-node preset render 10 s at 48 kHz in under 1,000 ms, 10% of one core (five runs after a warm-up)`, async () => {

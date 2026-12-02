@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 import { CRITERIA, REPO, blocked } from './helpers.ts';
 
 interface Task { id: string; command: string[]; margin?: number; criteria?: string[] }
@@ -10,11 +11,11 @@ const TASKS = ['logic-step-ceilings', 'logic-budget-kit'];
 const LIMIT_MS = 60_000;
 
 it(`${CRITERIA.budget} Budget: deep_kinds' step_ceilings reply and logic.budget over the kit's bakes each have a task naming this criterion with its margin, in budgets valid against the merge base's, so the budget window reads both within their margins of the merge base`, async () => {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   let base: { tasks: Task[] } = { tasks: [] };
   try {
     const commit = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    base = JSON.parse(execFileSync('git', ['show', `${commit}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] })) as { tasks: Task[] };
+    base = JSON.parse(budgetsTextAt(REPO, commit)) as { tasks: Task[] };
   } catch (error) {
     blocked(`the merge base's budgets can't be read (git merge-base HEAD origin/main, git show): ${String((error as { stderr?: string }).stderr ?? error).slice(-600)}`);
   }

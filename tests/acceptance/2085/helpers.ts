@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
@@ -274,7 +275,7 @@ export const codesCase = (fixtures: KitPart, name: string): KitCase | undefined 
 
 export const KNOWN_FAILURES = join(REPO, 'scripts', 'known-failures.json');
 export function knownFailures(): Record<string, string> {
-  const parsed = obj(JSON.parse(readFileSync(KNOWN_FAILURES, 'utf8')) as JsonValue, 'scripts/known-failures.json');
+  const parsed = obj(JSON.parse(knownText(KNOWN_FAILURES)) as JsonValue, 'scripts/known-failures.json');
   const failures = obj(parsed['failures'], 'scripts/known-failures.json: failures');
   return Object.fromEntries(Object.entries(failures).map(([k, v]) => [k, str(v, `known failure ${k}`)]));
 }
