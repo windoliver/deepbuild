@@ -12,6 +12,7 @@ import { createPublicKey, randomBytes, verify } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { canonicalize, type JsonValue } from '@deepbuild/contracts';
 import type { Devices } from './trusted.js';
+import { loginctl } from './service.js';
 import { startOf, ulid } from './wire.js';
 
 const HELPER = fileURLToPath(new URL('./deep-confirm', import.meta.url));
@@ -60,14 +61,10 @@ export async function atConsole(peer: Subject['process']): Promise<boolean> {
   const seat = process.env.DEEP_HUB_TEST_SEAT;
   if (seat) return (await readFile(seat, 'utf8').catch(() => '')).trim() === 'console';
   if (!peer || (await startOf(peer.pid)) !== peer.start) return false;
-  for (let pid = peer.pid, steps = 0; pid > 1 && steps < 64; steps += 1) {
-    const [environ, line] = await Promise.all([readFile(`/proc/${pid}/environ`, 'latin1').catch(() => undefined), readFile(`/proc/${pid}/stat`, 'utf8').catch(() => undefined)]);
-    if (environ === undefined || line === undefined) return false;
-    if (/(?:^|\0)SSH_(?:CONNECTION|CLIENT|TTY)=/.test(environ)) return false;
-    if (/^sshd/.test(line.slice(line.indexOf('(') + 1, line.lastIndexOf(')')))) return false;
-    pid = Number(line.slice(line.lastIndexOf(')') + 2).split(' ')[1]);
-  }
-  return true;
+  const session = /\/session-([0-9A-Za-z]+)\.scope(?:\/|$)/m.exec(await readFile(`/proc/${peer.pid}/cgroup`, 'utf8').catch(() => ''))?.[1];
+  if (!session) return false;
+  const said = loginctl(['show-session', session, '--property=Remote', '--property=Seat', '--property=Class']) ?? '';
+  return /^Remote=no$/m.test(said) && /^Seat=\S+$/m.test(said) && /^Class=user$/m.test(said);
 }
 
 /** One JSON object from the helper's first line of output, or undefined. */

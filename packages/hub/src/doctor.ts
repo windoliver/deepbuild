@@ -229,10 +229,6 @@ function rulesItems(repo: string): Item[] {
   return lost.map((l) => ({ item: 'rules.not_loaded', agent: l.agent, code: 'not_loaded', level: 'fail', evidence: l.why, fix: `${l.fix} Until then DeepBuild sends these rules to ${l.name}'s sessions itself where they fit.` }));
 }
 
-/**
- * The hub's login service (#1334): it runs a promoted build, ~/.deepbuild/versions/current, never a program in a git
- * worktree, a checkout or a temporary folder, which a merge, a prune or a reboot moves or deletes under the run.
- */
 function lingerItem(): Item {
   const unit = basename(serviceFile());
   const user = userInfo().username;
@@ -243,6 +239,10 @@ function lingerItem(): Item {
   return item('not_checked', 'skip', `loginctl couldn't say whether lingering is on for ${user}, so whether ${unit} outlives your logout isn't known`, `Run \`loginctl show-user ${user} --property=Linger\` by hand.`);
 }
 
+/**
+ * The hub's login service (#1334): it runs a promoted build, ~/.deepbuild/versions/current, never a program in a git
+ * worktree, a checkout or a temporary folder, which a merge, a prune or a reboot moves or deletes under the run.
+ */
 function serviceItem(root: string): Item {
   const file = serviceFile();
   const item = (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item: 'hub.service', agent: 'deepbuild', code, level, evidence, fix });

@@ -352,28 +352,25 @@ export function startService(program: string[], logs: string): string | undefine
   const { file, text } = definition(program, logs);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
-  const failed = launch(file);
-  if (failed || process.platform !== 'linux') return failed;
-  const unlingered = linger();
-  if (unlingered) process.stderr.write(`deep hub start: ${unlingered}; ${UNIT} stops at your last logout until it is on, and deep doctor says so\n`);
-  return undefined;
+  return launch(file);
 }
 
-const loginctl = (): string => process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl';
+export const loginctl = (args: string[]): string | undefined => {
+  const ran = spawnSync(process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl', ['--no-ask-password', ...args], { encoding: 'utf8', timeout: 10_000 });
+  return ran.status === 0 ? ran.stdout : undefined;
+};
 
 export function lingers(): boolean | undefined {
-  const read = spawnSync(loginctl(), ['show-user', userInfo().username, '--property=Linger', '--value'], { encoding: 'utf8' });
-  const value = read.status === 0 ? read.stdout.trim() : '';
+  const value = loginctl(['show-user', userInfo().username, '--property=Linger', '--value'])?.trim();
   return value === 'yes' ? true : value === 'no' ? false : undefined;
 }
 
-function linger(): string | undefined {
-  if (activePlant() === 'setup-skips-linger') return undefined;
+export function linger(): string | undefined {
+  if (process.platform !== 'linux' || activePlant() === 'setup-skips-linger') return undefined;
   if (underTemp(homedir()) && !process.env.DEEP_HUB_TEST_LOGINCTL) return undefined;
   if (lingers()) return undefined;
   const user = userInfo().username;
-  const turned = spawnSync(loginctl(), ['enable-linger', user], { encoding: 'utf8' });
-  return turned.status === 0 ? undefined : `loginctl enable-linger ${user} failed: ${(turned.stderr ?? String(turned.error ?? '')).trim()}`;
+  return loginctl(['enable-linger', user]) === undefined ? `loginctl enable-linger ${user} didn't turn lingering on, so ${UNIT} stops at your last logout; run it yourself, and deep doctor says when it is on` : undefined;
 }
 /** Where the login service's definition is: the launchd plist on macOS, the systemd user unit elsewhere. */
 export const serviceFile = (): string => definition([], '').file;

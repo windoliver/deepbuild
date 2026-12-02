@@ -1,6 +1,7 @@
 import type { HubEvents } from './hub-capabilities.js';
 import type { SessionStatePort } from './hub-ports.js';
 
+import { createHash, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
@@ -9,7 +10,6 @@ import { isAbsolute, join } from 'node:path';
 import { packageDigest, type ExtensionHost } from '@deepbuild/extension-host';
 import { type RecordStore } from '@deepbuild/record';
 
-import { createHash, randomInt } from 'node:crypto';
 import { atConsole, Confirmer } from './confirm.js';
 
 import { addGuards } from './guards.js';
@@ -135,19 +135,16 @@ export class TrustedActions {
   private readonly codes = new Map<string, number>();
 
   private async atTheConsole(context: CallContext, what: string): Promise<void> {
-    if (this.options.settings.plant === 'pairs-off-console' || process.platform !== 'linux') return;
+    if (process.platform !== 'linux') throw new Refused(refusal('unavailable', '/method', `${what}: a one-time pairing code is for a Linux host nobody sits at; here a device pairs once the OS confirms you.`, process.platform));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `${what}: this deep command runs inside agent session ${agent}'s process tree, and no agent pairs a device. Run deep pair at the host's console.`, 'device.code'));
+    if (this.options.settings.plant === 'pairs-off-console') return;
     if (context.role === 'cli' && (await atConsole(context.peer))) return;
-    throw new Refused(refusal('role', '/method', `${what}: a device pairs only at this host's own console, never from an SSH session or over the network. Run deep pair at the console, and pair the device there.`, context.role));
+    throw new Refused(refusal('role', '/method', `${what}: a device pairs only at this host's own console, a local login on its seat, never from an SSH session, a background service or over the network. Run deep pair at the console, and pair the device there.`, context.role));
   }
 
   async pairCode(_params: Obj, context: CallContext): Promise<Obj> {
-    const agent = await this.options.state().agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `No code was made: this deep command runs inside agent session ${agent}'s process tree, and no agent pairs a device. Run deep pair at the host's console.`, 'device.code'));
     await this.atTheConsole(context, 'No code was made');
-    if (process.platform !== 'linux') {
-      const why = await this.options.services.confirmer.you('make a one-time code that pairs a device with DeepBuild', { handle: 'device:code', revision: 'code', process: context.peer });
-      if (why) throw new Refused(refusal('unconfirmed', '', `No code was made: the OS didn't confirm you (${why}).`, 'device.code', true));
-    }
     const letters = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
     const code = Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('');
     const now = this.options.services.now();

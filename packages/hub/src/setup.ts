@@ -27,7 +27,7 @@ import { installShipped } from './installer.js';
 import { deepHook, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
-import { removeService, startHub } from './service.js';
+import { linger, removeService, startHub } from './service.js';
 import { changes, doing, installers, key, lands, onPath, planned as plannedRows, saying, setUpLine, type Row } from './setup-steps.js';
 import { restoreShipped, restoreShippedEntries, shippedRules } from './guards.js';
 import { Devices } from './trusted.js';
@@ -189,6 +189,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell('deep setup: the hub didn\'t start through its login service; deep doctor names what is missing.\n');
     return said(stopped(root, 3, 'the hub didn\'t start through its login service', 'Run deep doctor, which names what is missing, then Set up again.', done));
   }
+  const unlingered = linger();
+  if (unlingered) tell(`deep setup: ${unlingered}\n`);
   // One wiki build reads every agent's history: its rows are done together.
   const history = rows.filter((r) => r.step === 'history');
   const code = history.length ? await saying(doing(history[0]!), () => readHistory(quiet, tell)) : 0;
