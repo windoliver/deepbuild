@@ -189,6 +189,7 @@ export class HubControl {
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
       case 'job.rule': return this.authority.jobRule(params, context);
+      case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
       case 'mcp.pair': case 'mcp.revoke': return this.authority.gatewayGrant(method, params, context);

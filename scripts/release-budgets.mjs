@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { measureOnce, prepareCopy } from './benchmark.mjs';
+import { budgetsText } from './budget-tasks.mjs';
 
 const flag = (name) => {
   const at = process.argv.indexOf(`--${name}`);
@@ -79,10 +80,10 @@ let failed = false;
 try {
   const now = tree(candidate, 'candidate');
   const then = tree(last.sha, 'last-release');
-  const budgets = JSON.parse(readFileSync(join(now, 'benchmarks/budgets.json'), 'utf8'));
+  const budgets = JSON.parse(budgetsText(join(now, 'benchmarks/budgets.json')));
   const margin = budgets.release?.margin;
   if (!(typeof margin === 'number' && margin >= 0)) refuse('benchmarks/budgets.json sets no release.margin');
-  const before = new Map(JSON.parse(readFileSync(join(then, 'benchmarks/budgets.json'), 'utf8')).tasks.map((t) => [t.id, t]));
+  const before = new Map(JSON.parse(budgetsText(join(then, 'benchmarks/budgets.json'))).tasks.map((t) => [t.id, t]));
   const tasks = budgets.tasks.filter((t) => !only || only.includes(t.id));
   for (const id of only ?? []) if (!tasks.some((t) => t.id === id)) refuse(`no recorded budget task ${id}`);
   const names = `${candidate.slice(0, 12)} (candidate) and ${last.sha.slice(0, 12)} (last release${last.tag ? ` ${last.tag}` : ''})`;

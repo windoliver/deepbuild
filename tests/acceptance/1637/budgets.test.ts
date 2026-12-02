@@ -24,6 +24,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AC, HD, REPO, cityDoc, framesOf, inconclusive, judgeLimit, load, median, p95, requireGpu, run, useGpu, useOut, view3dCall, writeJson, type Drawn, type JsonObject,
 } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bin = useGpu();
 const dir = useOut();
@@ -83,7 +84,7 @@ describe(`${AC[5]} occlusion pays for itself on the reference Mac`, () => {
   }, 7_200_000);
 
   it(`${AC[5]} the perf lane records it: benchmarks/budgets.json has a task for #1637, and this file runs in lanes.mjs's timed list`, async () => {
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; command?: string[]; initialReason?: string }[] };
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; command?: string[]; initialReason?: string }[] };
     const mine = budgets.tasks.filter((t) => /#1637\b/.test(t.initialReason ?? ''));
     expect(mine.length, 'benchmarks/budgets.json has a task whose reason names #1637').toBeGreaterThan(0);
     expect(mine.every((t) => Array.isArray(t.command) && t.command.length > 0), "each #1637 task has a command the lane runs").toBe(true);

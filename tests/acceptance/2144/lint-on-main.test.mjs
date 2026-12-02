@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { classify, lintFindings } from '../../../scripts/affected.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const LINT = 'scripts/canvas-lint.mjs';
@@ -45,7 +46,7 @@ test('#2144.35365960 node scripts/canvas-lint.mjs exits 0 on main, or every line
     assert.match(run.stdout, /^PASS canvas-lint: /m, `exit 0 without a PASS line:\n${output}`);
     return;
   }
-  const baseline = JSON.parse(readFileSync(join(repo, 'scripts', 'known-failures.json'), 'utf8'));
+  const baseline = JSON.parse(knownText(join(repo, 'scripts', 'known-failures.json')));
   const findings = lintFindings(repo, LINT, run.stdout, run.status);
   const { known, fresh, unsure } = classify([], findings, baseline, 0);
   // A line the lane reads as new, or as BLOCKED, INVALID or INCONCLUSIVE, is no recorded line.

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { beforeAll } from 'vitest';
 import { REPO, TIMEOUT, brief, must, tempDir } from './helpers.ts';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 interface Report { testResults?: { name: string; status: string; message?: string; assertionResults?: { ancestorTitles?: string[]; title: string; status: string; failureMessages?: string[] }[] }[] }
 
@@ -40,7 +41,7 @@ async function lanesFiles(folder: string): Promise<string[]> {
 function knownFailures(): Set<string> {
   const file = join(REPO, 'scripts', 'known-failures.json');
   if (!existsSync(file)) return new Set();
-  const parsed = JSON.parse(readFileSync(file, 'utf8')) as { failures?: Record<string, string> };
+  const parsed = JSON.parse(knownText(file)) as { failures?: Record<string, string> };
   return new Set(Object.keys(parsed.failures ?? {}));
 }
 
