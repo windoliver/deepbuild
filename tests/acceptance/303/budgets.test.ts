@@ -21,6 +21,7 @@ import {
   AC11, BEHAVIOR, CLI, NODE, REPO, askNamed, childEnv, cleanup, expectTask, makeWorld, must, own, parseObject, Session,
   settle, sleep, tempDir, type Hub, type World,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
@@ -38,8 +39,8 @@ const mergeBase = (): string => execFileSync('git', ['merge-base', 'HEAD', 'orig
 describe(`${AC11} budgets on the reference Mac in the local preflight, compared with the merge base`, () => {
   it(`${AC11} the perf lane has a task naming #303, timing the prompt hook, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${mergeBase()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, mergeBase())));
     const task = current.tasks.find((t) => /#303\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     must(task !== undefined, `${AC11} benchmarks/budgets.json must have a task whose reason names issue #303, timing the prompt hook that turns a message into a task`);
     const [cmd, ...args] = task!.command;
