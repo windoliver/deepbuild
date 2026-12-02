@@ -44,11 +44,13 @@ const LOW_INTEGRITY: &str = "S-1-16-4096";
 const SE_FILE_OBJECT: u32 = 1;
 const LABEL_SECURITY_INFORMATION: u32 = 0x10;
 const NO_WRITE_UP: u32 = 1;
+const NO_READ_UP: u32 = 2;
+const MEDIUM_INTEGRITY: &str = "S-1-16-8192";
 const INHERITED_BY_ALL_INSIDE: u8 = 3;
 const SYNCHRONIZE: u32 = 0x0010_0000;
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 const TIDY_USAGE: &str = "helper tidy <pid> low|box <name> [--read|--write <path>]...";
-const LOW_USAGE: &str = "helper low <name> [--write <path>]... -- <program> [argument ...]";
+const LOW_USAGE: &str = "helper low <name> [--write <path>]... [--unread <path>]... -- <program> [argument ...]";
 const BOX_USAGE: &str = "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
 
 #[repr(C)]
@@ -416,22 +418,23 @@ fn sid_of(spelled: &str) -> Result<*mut c_void, String> {
     Ok(sid)
 }
 
-fn labelled(path: &str, low: Option<*mut c_void>) -> Result<(), String> {
+fn labelled(path: &str, label: Option<(*mut c_void, u32)>) -> Result<(), String> {
     unsafe {
-        let bytes = ACL_HEADER_BYTES + ACE_BYTES_BEFORE_SID + low.map_or(0, |sid| GetLengthSid(sid));
-        let mut label = vec![0u64; (bytes as usize).div_ceil(8)];
-        if InitializeAcl(label.as_mut_ptr().cast(), bytes, ACL_REVISION) == 0 {
+        let bytes = ACL_HEADER_BYTES + ACE_BYTES_BEFORE_SID + label.map_or(0, |(sid, _)| GetLengthSid(sid));
+        let mut acl = vec![0u64; (bytes as usize).div_ceil(8)];
+        if InitializeAcl(acl.as_mut_ptr().cast(), bytes, ACL_REVISION) == 0 {
             return Err(failed("InitializeAcl"));
         }
         let inherited = if std::path::Path::new(path).is_dir() { u32::from(INHERITED_BY_ALL_INSIDE) } else { 0 };
-        if let Some(sid) = low {
-            if AddMandatoryAce(label.as_mut_ptr().cast(), ACL_REVISION, inherited, NO_WRITE_UP, sid) == 0 {
+        if let Some((sid, policy)) = label {
+            if AddMandatoryAce(acl.as_mut_ptr().cast(), ACL_REVISION, inherited, policy, sid) == 0 {
                 return Err(failed("AddMandatoryAce"));
             }
         }
-        let set = SetNamedSecurityInfoW(wide(path).as_ptr(), SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), label.as_mut_ptr().cast());
+        let set = SetNamedSecurityInfoW(wide(path).as_ptr(), SE_FILE_OBJECT, LABEL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), acl.as_mut_ptr().cast());
         if set != 0 {
-            return Err(format!("{} {path} for a run at low integrity failed with Windows error {set}", if low.is_some() { "opening" } else { "closing" }));
+            let how = match label { Some((_, policy)) if policy & NO_READ_UP != 0 => "keeping a run at low integrity from reading", Some(_) => "opening", None => "closing" };
+            return Err(format!("{how} {path} for a run at low integrity failed with Windows error {set}"));
         }
     }
     Ok(())
@@ -486,17 +489,23 @@ fn start_at_low(low: *mut c_void, argv: &[String]) -> Result<u8, String> {
 fn run_at_low(name: &str, words: &[String]) -> Result<u8, String> {
     let cut = words.iter().position(|word| word == "--").ok_or(LOW_USAGE)?;
     let (grants, argv) = (&words[..cut], &words[cut + 1..]);
-    if argv.is_empty() || grants.len() % 2 != 0 || grants.chunks(2).any(|pair| pair[0] != "--write") {
+    if argv.is_empty() || grants.len() % 2 != 0 || grants.chunks(2).any(|pair| pair[0] != "--write" && pair[0] != "--unread") {
         return Err(LOW_USAGE.to_string());
     }
-    takes_back_after_this_process("low", name, grants);
+    let (unread, writes): (Vec<&[String]>, Vec<&[String]>) = grants.chunks(2).partition(|pair| pair[0] == "--unread");
+    let medium = sid_of(MEDIUM_INTEGRITY)?;
+    for pair in &unread {
+        labelled(&pair[1], Some((medium, NO_WRITE_UP | NO_READ_UP)))?;
+    }
+    let writes = writes.concat();
+    takes_back_after_this_process("low", name, &writes);
     join_job(name)?;
     let low = sid_of(LOW_INTEGRITY)?;
-    for pair in grants.chunks(2) {
-        labelled(&pair[1], Some(low))?;
+    for pair in writes.chunks(2) {
+        labelled(&pair[1], Some((low, NO_WRITE_UP)))?;
     }
     let ended = start_at_low(low, argv);
-    for pair in grants.chunks(2) {
+    for pair in writes.chunks(2) {
         labelled(&pair[1], None)?;
     }
     ended
