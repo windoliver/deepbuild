@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, test } from 'vitest';
 import { percentile } from '../1551/helpers.ts';
 import { cleanup, flat, ID, inconclusive, listRows, makeWorld, MIN, REPO, replicaOf, timingProblem, type SessionSpec } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 60_000);
 const TASK = 'app-select-700';
@@ -19,12 +20,12 @@ const LIMIT_MS = 100;
 describe(`AC9 ${ID.budget} selecting a row with 700 rows`, () => {
   test(`AC9 ${ID.budget}: the perf lane has the task ${TASK}, a first measurement naming #1461, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const task = current.tasks.find((t) => t.id === TASK);
     expect(task, `benchmarks/budgets.json has a task ${TASK} (README, Pinned 9)`).toBeDefined();
     expect(String(task!.initialReason), `${TASK} says why, naming issue #1461`).toMatch(/#1461\b/);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const [command, ...args] = task!.command;
     const ran = execFileSync(command === 'node' ? process.execPath : command!, args, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 1_800_000 });
     console.log(ran.slice(-1500));

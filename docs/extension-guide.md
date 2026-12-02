@@ -39,6 +39,7 @@ A panel imports only `@deepbuild/panel`, DeepBuild's own module, by name: `impor
 - `DockArea`: The app's dock: DockArea.register_panel(slot, View) puts a view in a slot.
 - `Canvas`: DeepBuild's canvas: new Canvas(scene, color?) draws a CanvasScene's items.
 - `CanvasScene`: The items a Canvas draws, by ID, kept across renders: scene.set(id, values).
+- `signal`: A value bound to the text it is shown as (#1491): signal(initial) returns an object whose .value reads and writes it. Passed as a text, .child(count), a write updates that one text without entering render. Read by .value inside render, the text it builds isn't bound: a write renders the panel again, and the author is told once.
 - `Menu`: DeepBuild's menu, drawn inside the panel: new Menu(id, { label, rows: [{ id, label, disabled?, on_pick: (cx) => ... }] }). Press the trigger, slide to a row and let go, or click a row.
 - `Button`: A button: Button.new(id) with its label as a child and .on_click(handler), styled like a div.
 - `Input`: A text field: Input.new(state) over an InputState.
@@ -227,6 +228,17 @@ An extension's side of a piece's port: `entries` and `rows`, the entries and occ
 |---|---|---|
 | `name` | string, `^[a-z][a-z0-9_.-]*$` | yes |
 | `port` | object | yes |
+
+### `deep.registerDevice`
+
+Arrives in R6 · preview · `d1:88f97131d0d38d61dfb4f6833ee987fd700905abda2f242e24ae41300ec93e27`
+
+A device bridge: gear the input seam doesn't read, such as a phone used as a tilt controller, streamed into a piece's device controls. `class` is a registered device class or the extension's own `ext.<extension>.<name>@major`, whose `bridge` gives its integer fields, its `bytes` (at most 256), each field's `range`, `max_per_step` and `class`; it passes the class kit at install with a fixture recorded from the bridge, behind the access word `device:<class>`. The hub stamps each entry from its arrival as the extension's, from its connection and never with a gesture serial, checks its bytes against the layout and delivers it only to device controls whose `from` names the extension on the piece you focused; entries for any other piece are dropped and counted in `device.dropped`.
+
+| Parameter | Type | Required |
+|---|---|---|
+| `class` | string, `^(ext\.[a-z0-9][a-z0-9_-]*\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$` | yes |
+| `bridge` | object | yes |
 
 ### `deep.registerEnvironment`
 
@@ -579,4 +591,5 @@ Each kind of thing a package registers fills a slot: its interface with a frozen
 | `deep.registerChannel` | - | `channel@1` | many | `channel@1` | `delivered-without-ack`, `signed-without-signature` | R2 |
 | `deep.registerStateSource` | - | `state-source@1` | many | `state-source@1` | `undo-fails`, `first-read-kept`, `compare-sees-nothing` | R2 |
 | `deep.registerPort` | - | `port@1` | many, at most 8 on a document | `port@1` | `sends-on-seek` | R6 |
+| `deep.registerDevice` | - | `device.class@1` | many, one per class | `device.class@1` | `skips-range` | R6 |
 | `deep.registerModel` | - | `model@1` | one per name | `model@1` | `canned-on-timeout`, `answer-as-verdict` | R3 |

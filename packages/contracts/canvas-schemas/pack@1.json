@@ -328,7 +328,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records", "record", "word"],
+          "enum": ["number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records", "record", "word", "recipe"],
           "x-closure": {
             "closed": "record",
             "reopens_if": "a recipe input needs a value type the document envelope adds",
@@ -338,7 +338,12 @@
         "default": {},
         "min": { "type": "number" },
         "max": { "type": "number" },
-        "options": { "type": "array", "items": { "type": "string" } }
+        "options": { "type": "array", "items": { "type": "string" } },
+        "signature": {
+          "$comment": "#1930: a recipe input's signature, the names a step that makes the passed recipe sets, each with its input type.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
       },
       "required": ["type"]
     },

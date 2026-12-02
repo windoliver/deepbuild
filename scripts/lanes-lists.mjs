@@ -247,6 +247,7 @@ timed.push('tests/acceptance/1486/grid.test.ts');
 alone.push('tests/acceptance/2494/');
 alone.push('tests/acceptance/1485-redraft-ac2/');
 byHand.push('tests/acceptance/1485/cap.test.ts');
+byHand.push('tests/acceptance/1485/panel.test.ts');
 alone.push(...['word', 'recipe', 'document'].map((f) => `tests/acceptance/1493/${f}.test.ts`));
 byHand.push('tests/acceptance/1493/census.test.ts');
 byHand.push('tests/acceptance/33/next-pr.live.test.ts', 'tests/acceptance/33/spine.live.test.ts');
@@ -930,6 +931,8 @@ Object.assign(redrafted, { 'tests/acceptance/1328/dispute.test.ts': 'tests/accep
 byHand.push('tests/acceptance/1328/dispute.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
 byHand.push('tests/acceptance/2122/canvas.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/1349/plants.test.ts': 'tests/acceptance/1349-redraft-2137/' });
+byHand.push('tests/acceptance/1349/plants.test.ts');
 
 const redrafted3289 = ['routes/wake', 'routes/session-end', 'fallbacks/flags'].map((name) => `tests/acceptance/25/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, 'tests/acceptance/25-redraft-3289/'])));
@@ -1084,6 +1087,8 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
+byHand.push('tests/acceptance/1156/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
 byHand.push('tests/proof/1355/');
 
@@ -1137,3 +1142,8 @@ byHand.push(...premises3975);
 const redrafted3976 = ['ac1-form', 'ac3-stray-writes'].map((name) => `tests/acceptance/212-redraft-3975/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3976.map((path) => [path, 'tests/acceptance/212-redraft-3976/'])));
 byHand.push(...redrafted3976);
+alone.push('packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/4280/clean.test.mjs': 'tests/acceptance/4280-redraft-3567/' });
+byHand.push('tests/acceptance/4280/clean.test.mjs');
+Object.assign(redrafted, Object.fromEntries(['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => [`tests/acceptance/515/${name}.test.ts`, 'tests/acceptance/515-redraft/'])));
+byHand.push(...['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => `tests/acceptance/515/${name}.test.ts`));

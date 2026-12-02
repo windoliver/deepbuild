@@ -21,6 +21,7 @@ import {
   AC, FRAME_COLOR, REPO, WRITER, asItem, compute, coreStorage, figure, frameCall, judge, jumpFlood, liveCall, liveReply, median, p95, pass, payload, ran,
   requireGpu, requireReferenceMac, rng, run, run1, sessionRow, step, useBins, useOut, withEstimates, writeJson, writeU32, type JsonObject,
 } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bins = useBins();
 const out = useOut();
@@ -100,7 +101,7 @@ describe(`${AC[9]} the structural steps' budgets`, () => {
   }, 1_800_000);
 
   it(`${AC[9]} the perf lane compares this issue's budgets with the merge base`, () => {
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string }[] };
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string }[] };
     expect(budgets.tasks.filter((t) => /#483\b/.test(t.initialReason ?? '')).length, 'benchmarks/budgets.json has a task for #483').toBeGreaterThan(0);
   });
 });

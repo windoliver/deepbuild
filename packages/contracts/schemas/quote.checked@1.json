@@ -80,6 +80,7 @@
         },
         "machine": {
           "type": "string",
+          "maxLength": 8192,
           "pattern": "^[0-9a-f]{64}$",
           "description": "The machine that holds the transcript, by the ID of the key its credential is bound to."
         }

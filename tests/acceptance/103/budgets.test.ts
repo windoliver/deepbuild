@@ -22,6 +22,7 @@ import { performance } from 'node:perf_hooks';
 import { describe, expect, it, type TestContext } from 'vitest';
 import type { ExtensionHost } from '../../../packages/extension-host/src/index.ts';
 import { act, admitted, edgesOf, ID, openHost, openWorld, piece, provides, REPO, shape, uses } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const TASKS = ['composition-wire', 'composition-edge-read'];
 const WIRE_MS = 100;
@@ -84,11 +85,11 @@ async function installMs(h: ExtensionHost, dir: string): Promise<number> {
 describe(`${ID.ac14} budgets on the reference Mac, compared with the merge base: wiring a composition at install takes under 100 ms, and a reading crossing an edge adds under 1 ms`, () => {
   it('AC14 the perf lane has a task for each timing, and the budgets are valid against the merge base\'s', async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string }[] };
     let baseBudgets: unknown;
     try {
       const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-      baseBudgets = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+      baseBudgets = JSON.parse(budgetsTextAt(REPO, base));
     } catch (e) {
       throw Error(`BLOCKED: no merge base to compare with (git merge-base HEAD origin/main in ${REPO}): ${(e as Error).message.split('\n')[0]}`);
     }

@@ -22,6 +22,7 @@ import {
 } from '../522/helpers.ts';
 import { LOOK, forGpu } from '../1921/helpers.ts';
 import { apng, sha256 } from '../252/helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export {
   OTHER, REPO, TIMEOUT, arr, caught, determinismOf, firstDiffering, goldenOf, hashesOf, inconclusive, isObject, issuesIn, load, none, num, obj,
@@ -474,7 +475,7 @@ const bench = async (): Promise<Bench> => (await import(join(REPO, 'scripts', 'b
  */
 export async function recordFailures(task: Task, criterion: string): Promise<string[]> {
   const f: string[] = [];
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
   const entry = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === task.id);
   if (!entry) return [`benchmarks/budgets.json has no task ${task.id}`];
   if (JSON.stringify(entry['command']) !== JSON.stringify(task.command)) f.push(`${task.id} runs ${show(entry['command'])}, not ${show(task.command)}`);
@@ -484,7 +485,7 @@ export async function recordFailures(task: Task, criterion: string): Promise<str
   if (!/#524\b/.test(String(entry['initialReason'] ?? ''))) f.push(`${task.id}'s initialReason doesn't name #524`);
   const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
   if (mergeBase.status !== 0) return [...f, `git merge-base HEAD origin/main: ${mergeBase.stderr}`];
-  const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * MIB });
+  const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
   if (base.status !== 0) return [...f, `the merge base's benchmarks/budgets.json: ${base.stderr}`];
   try { (await bench()).validateBudgets(current, JSON.parse(base.stdout)); } catch (e) { f.push(`the lane's validator refuses budgets.json against the merge base's: ${String(e)}`); }
   return f;

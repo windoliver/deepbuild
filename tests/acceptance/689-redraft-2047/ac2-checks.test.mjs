@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { AC2, MINUTE, PIN, ROOT, childEnv, inconclusive, leased, makeBox, pinnedInstalled, run, rustupBin, shown, tail, userCargoHome, userRustupHome, withPath } from './helpers.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const HOUR = 60 * MINUTE;
 const WORLD = /toolchain '[^']+' is not installed|is not installed for the toolchain|failed to download|failed to get `[^`]+` as a dependency|Couldn't resolve host|spurious network error|failed to query replaced source|No space left on device|\(signal: 9, SIGKILL: kill\)/;
@@ -70,7 +71,7 @@ test(`${AC2} on 1.99.1, cargo fmt --all -- --check, cargo clippy --workspace --a
   const tests = leased(['cargo', 'test', '--workspace', '--locked', '--no-fail-fast'], { cwd: ROOT, env, log: join(box, 'test.log'), timeout: 6 * HOUR });
   world('cargo test', tests);
   if (tests.status === 0) return;
-  const known = JSON.parse(readFileSync(join(ROOT, 'scripts/known-failures.json'), 'utf8')).failures ?? {};
+  const known = JSON.parse(knownText(join(ROOT, 'scripts/known-failures.json'))).failures ?? {};
   const failures = await failingTests(tests.out, env);
   assert.ok(failures.length, `cargo test --workspace --locked exits ${tests.status} on ${PIN} and names no failing test. ${shown(tests)}`);
   const unlisted = failures.filter(({ id, state }) => state === 'FAIL' && !Object.hasOwn(known, id)).map(({ id }) => id);

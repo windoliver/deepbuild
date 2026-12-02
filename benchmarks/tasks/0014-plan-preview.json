@@ -1,0 +1,11 @@
+{
+  "id": "plan-preview",
+  "command": [
+    "node",
+    "benchmarks/asks.mjs",
+    "plan-preview"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #69 first measurement: the merge base has plans on authority asks but no task for drafting one's preview. One process drafts ask settings into a temp home, opens a record and the asks core, and raises one authority ask with a 500-step plan whose last step can't be undone, until its card shows the whole plan, with no model in the path; p50 includes Node's start, so the issue's 2 s limit stays in tests/acceptance/69/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

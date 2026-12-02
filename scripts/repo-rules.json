@@ -1958,6 +1958,12 @@
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #1821: the media module's bell fixture, which the 3D module's emitter tests read; the media module no longer depends on the 3D one."
+        }
       }
     },
     "crates/deep-canvas-loop/Cargo.toml": {
@@ -2755,10 +2761,6 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #499: the core's pinned math (ops) and the document's times, so audio is identical for one build and CPU architecture."
-        },
-        "deep-canvas-scene3d": {
-          "spec": "* path=../deep-canvas-scene3d",
-          "why": "Issue #499: the 3D module's bell emitter, a fixture of the media module's kit."
         },
         "serde_json": {
           "spec": "^1",
@@ -3665,6 +3667,30 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2131/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2131: the acceptance suite's one Rust file calls the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2131: the suite's file builds documents and recipes with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/1930/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1930: the acceptance suite's one Rust file calls the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1930: the suite's file builds documents and recipes with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
         }
       }
     },

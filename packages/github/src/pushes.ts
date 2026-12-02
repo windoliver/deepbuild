@@ -21,7 +21,7 @@ function limitLifts(res: Response, now: number): number | undefined {
   if (res.headers.get('x-ratelimit-remaining') === '0' && reset > 0) return reset * 1000;
   return res.status === 429 ? now + 60_000 : undefined;
 }
-export type Rest = (method: 'GET' | 'POST', path: string, body?: Obj) => Promise<{ body: unknown; next: string | undefined }>;
+export type Rest = (method: 'GET' | 'POST' | 'PATCH', path: string, body?: Obj) => Promise<{ body: unknown; next: string | undefined }>;
 /** One call to the REST API at `api`, given `ms` to answer: a refused one throws ForgeRefused, naming when a limit lifts. */
 export const restOf = (api: string, token: string | undefined, ms = 4000): Rest => async (method, path, body) => {
   const res = await forgeFetch(api, path, { method, token, body, signal: AbortSignal.timeout(ms) });

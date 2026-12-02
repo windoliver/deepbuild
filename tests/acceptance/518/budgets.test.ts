@@ -20,6 +20,7 @@ import {
   AC, FULL, H264_AAC, REPO, TIMEOUT, exportCall, filmDoc, filmScenario, inconclusive, receiptOf, referenceMacProblem, useBase, useShow, useTemp, watchShow,
   watchedFilm,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const base = useBase(() => referenceMacProblem(true));
@@ -47,11 +48,11 @@ async function once(bin: string, what: string): Promise<number> {
 describe(`${AC[8]} budgets: the hand-off to the encode job adds under 5% to a 1080p60 export's time over the merge base`, () => {
   it(`${AC[8]} the perf lane has a task that names ${ID}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string; criteria?: string[] }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string; criteria?: string[] }[] };
     const names = (t: { initialReason?: string; changeReason?: string; criteria?: string[] }): boolean => (t.criteria ?? []).includes(ID) || `${t.initialReason ?? ''} ${t.changeReason ?? ''}`.includes(ID);
     expect(current.tasks.some(names), `benchmarks/budgets.json has a task whose reason or criteria name ${ID}`).toBe(true);
     const mergeBase = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${mergeBase}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, mergeBase)));
   }, TIMEOUT);
 
   it(`${AC[8]} on the reference Mac a 10 s 1080p60 export as H.264 with AAC takes under 1.05 times the merge base's time (five pairs after a warm-up)`, async () => {

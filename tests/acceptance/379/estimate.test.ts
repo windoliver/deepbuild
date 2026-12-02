@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { REFERENCE_MACS, REPO, arr, isObject, num, obj, showRun, str, useShowBuild, type JsonObject, type JsonValue } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const show = useShowBuild();
 const ID = '#379.57ab116a';
@@ -113,7 +114,7 @@ describe(`${ID} the document check's estimate refuses a document over its class`
 
 describe(`${ID} every shipped primitive declares its cost model and has a micro-benchmark in the local preflight`, () => {
   interface Task { id: string; command: string[] }
-  const budgets = (): { tasks: Task[] } => JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const budgets = (): { tasks: Task[] } => JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
 
   it(`${ID} the full build's registry gives every operator and every render pass a cost model whose coefficients carry a reference Mac's fingerprint and name a perf-lane task`, async () => {
     const [reg] = showRun(show(), { evidence, calls: [{ call: 'registry' }] });
@@ -137,7 +138,7 @@ describe(`${ID} every shipped primitive declares its cost model and has a micro-
     }
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(budgets(), JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(budgets(), JSON.parse(budgetsTextAt(REPO, base)));
     for (const id of used) {
       const [command, ...args] = tasks.get(id)!.command;
       const r = spawnSync(command!, args, { cwd: REPO, encoding: 'utf8', timeout: 900_000, maxBuffer: 256 * 1024 * 1024 });

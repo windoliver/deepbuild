@@ -28,6 +28,7 @@ import {
   num, obj, presented, requireMetal, rowOf, runGpu, runShow, scenario, sessionDoc, show, str, timingProblem, treeItem, treesDoc, useBins, useFolders,
   validateBudgets, writeJson, type JsonObject,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[8];
 const NAME = `AC8 ${ID}`;
@@ -77,7 +78,7 @@ describe(`${NAME} the tree's budgets`, () => {
 
   it(`${NAME} a 4-level tree of about 20,000 triangles builds in under 20 ms on the reference Mac, against the merge base`, async () => {
     // The record.
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const entry = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -87,7 +88,7 @@ describe(`${NAME} the tree's budgets`, () => {
     expect(String(entry!['initialReason']), `${TASK.id} says why, naming #1636`).toMatch(/#1636\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
     const lanes = (await import(join(REPO, 'scripts', 'lanes.mjs'))) as { timed: string[] };

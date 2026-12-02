@@ -1,0 +1,17 @@
+{
+  "id": "playtest-throughput",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "playtest-throughput"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "fixture_realtime_x": 50
+  },
+  "initialReason": "Issue #184 first measurement: the merge base has no play mode. On release builds, 20 runs of the 2-minute kit maze by a policy of seeded presses, each run then replayed to its full-state hash, on four deep-drive replicas: fixture_realtime_x, 20 × 120 s over the batch's seconds, five runs after a warm-up, a floor canvas.mjs judge holds at 50 times or faster on a reference Mac. With --planted renders-unkept-frames the replicas render a frame every step and fall under it.",
+  "criteria": [
+    "#184.694b8a04"
+  ]
+}
