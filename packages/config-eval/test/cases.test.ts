@@ -1,11 +1,13 @@
 // What a case run must never pass (#1605, invariant 2): an edit no case checks, a guard the change deletes while
-// breaking what it guards, and a case naming a tool the text doesn't list.
+// breaking what it guards, a merged bad case deleted the same way, a case naming a tool the text doesn't list or a check
+// naming none of its tools, and a skill edit that adds or takes away no distinct line.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { runToolCases, type CaseAgent } from '../src/index.js';
+import type { CaseAgent } from '../src/cases.js';
+import { runToolCases } from '../src/index.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -56,4 +58,32 @@ it('a case naming a deep tool the text does not list is refused, naming it', asy
   const report = await runToolCases({ root: r.dir, base, env: {}, agent });
   expect(report.outcome).toBe('refused');
   expect(report.reason).toContain('deep_aks');
+});
+
+it('a merged bad case deleted by the change that breaks its fix still runs as the merge base has it, and fails', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/fixed.json': { ...GUARD, kind: 'bad' } });
+  const base = r.commit();
+  r.write({ 'packages/hub/tools.json': { ...TOOLS, deep_claim: 'Say what you did.' }, 'packages/hub/evals/fixed.json': null });
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(report.outcome).toBe('FAIL');
+  expect(report.regressed).toMatchObject({ case: 'fixed (as at the merge base)', missing: ['deep_claim'] });
+});
+
+it('a case whose check names none of its tools is refused: it would pass whatever the agent does', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS });
+  const base = r.commit();
+  r.write({ 'packages/hub/tools.json': { ...TOOLS, deep_claim: 'Say what you did.' }, 'packages/hub/evals/empty.json': { ...GUARD, expect: { called: [], not_called: [] } } });
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(report.outcome).toBe('refused');
+  expect(report.reason).toContain('empty');
+});
+
+it('a skill edit that only drops a repeated line still runs the cases', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD, 'skills/deepbuild/SKILL.md': 'Claim.\nNever claim twice.\nClaim.\n' });
+  const base = r.commit();
+  r.write({ 'skills/deepbuild/SKILL.md': 'Claim.\nNever claim twice.\n' });
+  const ran: string[] = [];
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent: { run: async (world, call) => { ran.push(world.skill); return agent.run(world, call); } } });
+  expect(ran.length).toBeGreaterThan(0);
+  expect(report.outcome).toBe('PASS');
 });

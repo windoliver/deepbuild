@@ -115,10 +115,13 @@ function edited(base: Side, change: Side): Set<string> {
   for (const name of new Set([...b.keys(), ...c.keys()])) if (b.get(name) !== c.get(name)) out.add(name || '*');
   // A line of the skill added or taken away edits the tools it names, or every tool when it names none.
   const [was, now] = [new Set(base.skill.split('\n')), new Set(change.skill.split('\n'))];
-  for (const line of [...was].filter((l) => !now.has(l)).concat([...now].filter((l) => !was.has(l)))) {
+  const lines = [...was].filter((l) => !now.has(l)).concat([...now].filter((l) => !was.has(l)));
+  for (const line of lines) {
     const named = line.match(/\bdeep_[a-z_]*[a-z]\b/g);
     for (const name of named ?? ['*']) out.add(name);
   }
+  // A line moved or repeated edits the skill without adding or taking away a line.
+  if (base.skill !== change.skill && !lines.length) out.add('*');
   return out;
 }
 
@@ -129,9 +132,13 @@ function invalid(c: unknown, known: Set<string>): string | undefined {
   if (!strings(c.tools) || !(c.tools as string[]).length || typeof c.prompt !== 'string') return 'it names no tools or no prompt';
   if (!Array.isArray(c.recording) || !c.recording.every((r) => isObj(r) && typeof r.tool === 'string' && typeof r.result === 'string')) return 'its recording is not a list of calls with results';
   if (!isObj(c.expect) || !strings(c.expect.called) || !strings(c.expect.not_called)) return 'its expect has no called and not_called lists';
-  // A deep tool it names that the text doesn't list is a typo: a check on it could never fire.
-  const unknown = [...(c.tools as string[]), ...(c.expect.called as string[]), ...(c.expect.not_called as string[])].find((t) => t.startsWith('deep_') ? !known.has(t) : (c.tools as string[]).includes(t));
-  return unknown === undefined ? undefined : `it names ${unknown}, which is no deep tool the text lists`;
+  // A deep tool it names that the text doesn't list, or by a client's prefix, is a typo: a check on it could never fire.
+  const named = [...(c.tools as string[]), ...(c.expect.called as string[]), ...(c.expect.not_called as string[]), ...c.recording.map((r) => (r as { tool: string }).tool)];
+  const unknown = named.find((t) => t.startsWith('mcp__') || (t.startsWith('deep_') ? !known.has(t) : (c.tools as string[]).includes(t)));
+  if (unknown !== undefined) return `it names ${unknown}, which is no deep tool the text lists`;
+  const checks = [...(c.expect.called as string[]), ...(c.expect.not_called as string[])];
+  if (!(c.tools as string[]).some((t) => checks.includes(t))) return 'its check names none of its tools, so it passes whatever the agent does';
+  return undefined;
 }
 
 /** A sentence of the text the case tests, on either side, that the case holds: a copy where it should import. */
@@ -174,12 +181,13 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     if (copy) return { outcome: 'FAIL', reason: `the case ${name} holds a copy of the text it tests ("${copy}"); a case imports its text from its source, so an edit to it can't leave the case behind` };
     cases.set(name, c as ToolCase);
   }
-  // A guard or control the change deletes or rewrites still runs as the merge base has it: a change can't weaken its own check.
+  // A case the change deletes or rewrites still runs as the merge base has it, a merged bad case as a guard: a change can't
+  // weaken its own check.
   for (const [name, text] of sides.base.cases) {
     if (sides.change.cases.get(name) === text) continue;
     let c: unknown;
     try { c = JSON.parse(text); } catch { continue; }
-    if (!invalid(c, new Set(Object.keys(sides.base.tools))) && (c as ToolCase).kind !== 'bad') cases.set(`${name} (as at the merge base)`, c as ToolCase);
+    if (!invalid(c, new Set(Object.keys(sides.base.tools)))) cases.set(`${name} (as at the merge base)`, c as ToolCase);
   }
   const touched = edited(sides.base, sides.change);
   const changed = (name: string): boolean => !name.endsWith(' (as at the merge base)') && sides.base.cases.get(name) !== sides.change.cases.get(name);
@@ -188,8 +196,8 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     .sort(([a, x], [b, y]) => order[x.kind] - order[y.kind] || a.localeCompare(b));
   // An edit to a tool no case names is unchecked, never passed.
   const uncovered = [...touched].filter((t) => t !== '*' && ![...cases.values()].some((c) => c.tools.includes(t)));
-  if (!run.length && !uncovered.length) return { outcome: 'PASS', reason: 'the change reaches no case: it edits no tool\'s text, and it adds or changes no case' };
-  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: no case names ${uncovered.join(', ')}, whose text the change edits` };
+  if (!touched.size && !run.length) return { outcome: 'PASS', reason: 'the change edits no tool\'s text or the skill, and adds or changes no case' };
+  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: the change edits ${uncovered.join(', ') || 'the skill or tools.ts'}, and no case checks it` };
 
   const deadline = Date.now() + BUDGET_MS;
   let agent: CaseAgent;
