@@ -526,6 +526,7 @@ fn denials(matched: &[(&Guard, matcher::Hit)], covered: bool) -> Vec<String> {
     matched
         .iter()
         .filter(|(g, _)| g.fail_closed && !(covered && g.pattern == "effect:cloud-resource"))
+        .filter(|(g, _)| !(cfg!(feature = "plant-delete-fail-open") && g.name == "delete-needs-ask"))
         .map(|(guard, hit)| {
             let detail = hit
                 .detail

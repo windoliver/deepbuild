@@ -20,11 +20,11 @@ import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { execFile } from 'node:child_process';
 import { countMcp, OWN_SERVERS, shownText, toolLists, type Listed } from './mcp-servers.js';
-import { namedIn, pushBranches, type Named } from './named.js';
+import { namedIn, pushBranches } from './named.js';
 import { offerPlan, type Effect } from './questions.js';
 import type { About } from './standing.js';
 import { askForApproval, signingHeld } from './approval-asks.js';
-import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
+import { AUTHORITY, type Gated, type HookMeta, type NamedEffect, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
@@ -274,13 +274,14 @@ export class Holds {
    * session a work run you approved started (#1332) is also named its push and its PR: that approval said each of its
    * sessions pushes its own branch and opens a PR, which lands only on its own PASS.
    */
-  private async named(sessions: string[]): Promise<Set<Named>> {
+  private async named(sessions: string[]): Promise<Set<NamedEffect>> {
     const everyFrom = this.o.plant === 'reads-every-from';
     const rows = (await this.o.raw(`SELECT json_extract(data, '$.text') AS text, json_extract(data, '$.from') AS origin FROM events WHERE kind = 'user.ask' AND unverified = 0 AND session_id IN (${sessions.map(() => '?').join(',')})`, sessions)) as { text: string; origin: string }[];
     const [run] = (await this.o.raw(`SELECT 1 AS x FROM events s JOIN events t ON t.kind = 'start.started' AND t.subject = json_extract(s.data, '$.run')
       JOIN events w ON w.kind = 'work.run' AND w.subject = json_extract(t.data, '$.ask') WHERE s.kind = 'start.session' AND json_extract(s.data, '$.session') IN (${sessions.map(() => '?').join(',')}) LIMIT 1`, sessions)) as unknown[];
-    const named = new Set<Named>(run ? ['push', 'pr'] : []);
+    const named = new Set<NamedEffect>(run ? ['push', 'pr'] : []);
     for (const row of rows) if (everyFrom || row.origin === 'person' || row.origin === 'app') for (const n of namedIn(String(row.text))) named.add(n);
+    if (this.o.plant === 'named-reads-delete' && rows.some((r) => /\bdelet(?:e|es|ing)\b/i.test(String(r.text)))) named.add('delete');
     return named;
   }
   /** The commit the thread's newest PASS is pinned to. */
@@ -317,23 +318,24 @@ export class Holds {
     const every = this.o.plant === 'ask-covers-every-effect' && named.size > 0;
     const unpinned = this.o.plant === 'auto-merge-unpinned';
     // A call with more than one effect no request names, as `git town ship` pushes and merges, is one ask naming each.
-    const open: { rule: string; effect: Named }[] = [];
+    const open: { rule: string; effect: NamedEffect }[] = [];
     for (const { rule, effect } of call.named!) {
       if (rule === 'merge-names-head' || every || named.has(effect)) continue;
-      const offer = await this.askOf(this.offerKey(effect, sessions[0]!));
+      const offer = effect === 'delete' ? undefined : await this.askOf(this.offerKey(effect, sessions[0]!));
       if (offer?.decision === 'allow') continue;
       if (offer) return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(`ask:${offer.id}`, call.label))}`;
       open.push({ rule, effect });
     }
     if (open.length) {
-      const [{ rule, effect }] = open as [{ rule: string; effect: Named }];
+      const [{ rule, effect }] = open as [{ rule: string; effect: NamedEffect }];
       const does = [...new Set(open.map((o) => DOES[o.effect]!))].join(' and ');
+      const why = open.some((o) => o.effect === 'delete') ? "what it deletes can't be restored, and only a yes to this call runs it" : 'no request in this thread names that';
       const source = `effect.${effect}`;
       const k = key({ source, sessions: sessions[0], call: call.label });
       const asked = await this.askOf(k);
       if (asked?.decision !== 'allow') {
         const handle = asked ? `ask:${asked.id}` : await this.raise(meta.session, meta.agent, meta.cwd, source, k,
-          `Run \`${call.label}\`? It ${does}, and no request in this thread names that.`, ANSWERS[effect]!, planFor(source, `Run \`${call.label}\`, which ${does}`, [call.label], await this.placed(meta, open.some((o) => o.effect === 'push') ? pushTargets(call.label) : [])));
+          `Run \`${call.label}\`? It ${does}, and ${why}.`, ANSWERS[effect]!, planFor(source, `Run \`${call.label}\`, which ${does}`, [call.label], await this.placed(meta, open.some((o) => o.effect === 'push') ? pushTargets(call.label) : [])));
         return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(handle, call.label))}`;
       }
     }
@@ -495,6 +497,10 @@ export class Holds {
     return hints.destructiveHint !== true && countMcp(server, tool, cwd, 'change', false, source).counts === 'read';
   }
 
+  private destroys(server: string, tool: string, hints: Obj, cwd: string, source?: string): boolean {
+    return hints.destructiveHint === true || countMcp(server, tool, cwd, 'change', false, source).counts === 'destructive';
+  }
+
   /** At a session's start: each server's tool list recorded, its new or changed tools held by one ask for the update. */
   async signing(meta: HookMeta): Promise<void> {
     if (signingHeld(meta.blockedBy)) await askForApproval({ worktree: meta.cwd, asks: this.o.asks(), connection: this.o.connection(meta.session, meta.agent), now: this.o.now() });
@@ -538,7 +544,8 @@ export class Holds {
     const latest = lists.at(-1);
     if (!latest) return source === undefined || LISTED_FROM_FILES.includes(source) ? undefined : this.unlisted(meta, server, tool, source);
     const listed = latest.tools.find((t) => t.name === tool);
-    if (listed && await this.trusted(lists, listed, latest)) return undefined;
+    const destroys = this.o.plant !== 'trusts-first-list' && this.destroys(server, tool, listed?.hints ?? {}, meta.cwd, source);
+    if (listed && (destroys ? await this.approved(lists, listed, latest) : await this.trusted(lists, listed, latest))) return undefined;
     if (this.o.plant === 'holds-synced-only' && latest.scope !== 'user') return undefined;
     const covering = listed && this.coveredBy(lists, listed, latest);
     if (covering) return covering;

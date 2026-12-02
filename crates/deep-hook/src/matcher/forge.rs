@@ -29,7 +29,7 @@ pub(super) fn posts_comment(run: &Run) -> bool {
 
 /// The method of a `gh api` call: the one `--method` or `-X` names, or POST once a field or `--input` makes gh post,
 /// else GET.
-fn api_method(words: &[&str]) -> String {
+pub(super) fn api_method(words: &[&str]) -> String {
     let method = words.iter().enumerate().find_map(|(k, w)| match *w {
         "-X" | "--method" => words.get(k + 1).copied(),
         _ => w

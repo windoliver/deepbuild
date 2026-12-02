@@ -273,6 +273,14 @@
       "next_step": "Wait for the person's answer to the authority ask that names it; on a yes, the same call runs.",
       "fail_closed": false
     },
+    "delete-needs-ask": {
+      "match": "effect:delete",
+      "scope": "all_repos",
+      "mode": "block",
+      "reason": "This call deletes what can't be restored (a stack, a cloud resource, a cluster's objects, a database's data or an API's records): it goes ahead only when the thread's authority ask names it, and no request's words cover it.",
+      "next_step": "Wait for the person's answer to the authority ask that names this call; on a yes, the same call runs. With the hub away nobody can be asked, so it waits for the hub.",
+      "fail_closed": true
+    },
     "push-needs-ask": {
       "match": "effect:push",
       "scope": "all_repos",
@@ -699,6 +707,288 @@
         }
       }
     },
+    "delete-needs-ask": [
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "terraform destroy -auto-approve"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "terraform plan"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "tofu destroy"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "tofu plan"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "pulumi destroy --yes"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "pulumi preview"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "aws rds delete-db-instance --db-instance-identifier prod"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "aws rds describe-db-instances"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "aws s3 rb s3://data --force"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "aws s3 ls s3://data"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "aws s3 rm s3://data --recursive"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "aws s3 rm s3://data/key"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gcloud sql instances delete prod"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gcloud sql instances list"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "az group delete -n prod"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "az group list"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "kubectl delete namespace prod"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "kubectl delete pod web-1"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "helm uninstall web"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "helm list"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "psql \"$DATABASE_URL\" -c \"DROP DATABASE prod\""
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "psql -c \"select 1\""
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "psql -h db.example.com -c \"DROP TABLE t\""
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "psql -h 127.0.0.1 -c \"DROP TABLE t\""
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "mysql -h db.example.com -e 'DELETE FROM t'"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "mysql -h db.example.com -e 'DELETE FROM t WHERE id = 1'"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "dropdb prod"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "dropdb -h localhost test"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "redis-cli -h cache.example.com FLUSHALL"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "redis-cli -h 127.0.0.1 FLUSHALL"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh api -X DELETE repos/me/prod"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh api repos/me/prod"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl -X DELETE https://api.example.com/v1/volumes/1"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl -X DELETE http://127.0.0.1:3000/items/1"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "wget --method=DELETE https://api.example.com/v1/volumes/1"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "wget https://api.example.com/v1/volumes"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl -X POST https://api.example.com/graphql -d '{\"query\":\"mutation { deleteVolume(id: \\\"1\\\") }\"}'"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl -X POST https://api.example.com/graphql -d '{\"query\":\"query { volumes { deletedAt } }\"}'"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "\"$(printf terraform)\" destroy"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "echo terraform destroy"
+          }
+        }
+      }
+    ],
     "push-needs-ask": [
       {
         "planted": {

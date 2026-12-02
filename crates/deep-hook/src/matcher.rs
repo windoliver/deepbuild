@@ -43,7 +43,7 @@
 //!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
 //!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
 //!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`).
+//!   `gh release delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -63,6 +63,7 @@ use std::path::{Path, PathBuf};
 
 use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 
+mod deletes;
 mod deps;
 mod forge;
 mod paths;
@@ -1161,14 +1162,16 @@ fn has_effect(run: &Run, class: &str) -> bool {
                 ],
             ) || posts_comment(run)
         }
-        "delete" => gh(
-            run,
-            &[
-                &["repo", "delete"],
-                &["release", "delete"],
-                &["issue", "delete"],
-            ],
-        ),
+        "delete" => {
+            gh(
+                run,
+                &[
+                    &["repo", "delete"],
+                    &["release", "delete"],
+                    &["issue", "delete"],
+                ],
+            ) || deletes::deletes(run)
+        }
         _ => false,
     }
 }
@@ -1212,7 +1215,24 @@ fn programs(class: &str) -> &'static [&'static str] {
         "merge" => &["gh", "glab", "gt", "git", "git-town"],
         "discard-edits" | "drop-stash" => &["git"],
         "dispatch" => &["gh", "curl", "wget"],
-        "send" | "delete" => &["gh"],
+        "send" => &["gh"],
+        "delete" => &[
+            "gh",
+            "terraform",
+            "tofu",
+            "pulumi",
+            "aws",
+            "gcloud",
+            "az",
+            "kubectl",
+            "helm",
+            "psql",
+            "mysql",
+            "dropdb",
+            "redis-cli",
+            "curl",
+            "wget",
+        ],
         _ => &[],
     }
 }

@@ -219,10 +219,11 @@ export interface StageReach {
   /** The stash a drop names: the folder it works in, then the entry, or no entry for all of them (#1294). */
   stash?: string[] | null;
 }
+export type NamedEffect = 'push' | 'pr' | 'merge' | 'delete';
 export interface Gated {
   label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
-  named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
+  named?: { rule: string; effect: NamedEffect }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };
   /** A question card's questions (#84), sorted as a stop's question is. */
   card?: Record<string, unknown>[];
