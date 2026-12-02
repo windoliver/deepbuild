@@ -40,7 +40,8 @@ impl Host {
         if let Some(page) = page {
             command.arg("--page").arg(page.to_string());
         }
-        for kept in ["HOME", "USERPROFILE", "SystemRoot"] {
+        let env = ["HOME", "USERPROFILE", "SystemRoot"]; // copy-exception: the variables the panel host keeps
+        for kept in env {
             if let Some(value) = std::env::var_os(kept) {
                 command.env(kept, value);
             }
