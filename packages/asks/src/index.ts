@@ -58,7 +58,7 @@ import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, 
 export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
-import { answeredBy, APPROVAL_SOURCE, firstRoute, handRefusal, handTargets, nextRoute, secondRouteDue, type HandTargets } from './routes.js';
+import { answeredBy, APPROVAL_SOURCE, approversFor, firstRoute, handRefusal, handTargets, nextRoute, secondRouteDue, type HandTargets } from './routes.js';
 import { readThreads } from './chat-threads.js';
 import { Deadlines, seenCard } from './deadlines.js';
 import { allThrough, without } from './util.js';
@@ -655,24 +655,20 @@ class AsksCore implements Asks {
     });
   }
 
-  handTo(handle: string, person: string, people: readonly string[]): Promise<HandTargets> {
-    return this.exclusive(async () => {
-      await this.sync();
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
-      return handTargets(ask, person, people, this.sessions.get(ask.session)?.worktree);
-    });
+  async handTo(handle: string, person: string, people: readonly string[]): Promise<HandTargets> {
+    const ask = await this.synced(handle);
+    return handTargets(ask, person, people, await approversFor(ask, this.sessions.get(ask.session)?.worktree));
   }
 
-  handOn(connection: Connection, handle: string, to: string, why: string, people: readonly string[]): Promise<void> {
+  async handOn(connection: Connection, handle: string, to: string, why: string, people: readonly string[]): Promise<void> {
+    const known = await this.synced(handle), approvers = await approversFor(known, this.sessions.get(known.session)?.worktree);
     return this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`A hand-on counts only as a person's own action, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle));
-      if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const ask = this.asks.get(bare(handle))!;
       const line = why.trim();
       if (!line || line.length > 500 || /[\r\n]/.test(line)) throw new AskRefused('Say why in one line of 1 to 500 characters', { field: 'why', ask: ask.handle });
-      const refused = await handRefusal(ask, connection.actor, to, people, this.sessions.get(ask.session)?.worktree);
+      const refused = handRefusal(ask, connection.actor, to, people, approvers);
       if (refused !== null) throw new AskRefused(refused, { field: 'to', ask: ask.handle, ...(ask.closed ? { outcome: ask.closed.outcome, closed_at: ask.closed.at } : {}) });
       const now = this.options.now();
       await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.handed', subject: ask.handle, ts: now, data: { from: connection.actor, to, why: line } });
@@ -680,6 +676,10 @@ class AsksCore implements Asks {
       await this.sync();
       await this.settle();
     });
+  }
+
+  private synced(handle: string): Promise<Ask> {
+    return this.exclusive(async () => { await this.sync(); const ask = this.asks.get(bare(handle)); if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle }); return ask; });
   }
 
   private async handedWrong(ask: Ask, to: string, now: number): Promise<void> {
