@@ -349,7 +349,7 @@ class Hub {
     await this.syncNetwork();
     this.gateway = new McpGateway({
       dir: this.root.dir, now: () => this.now(), skipsScope: this.plant === 'gateway-skips-scope',
-      forward: (tool, args) => this.core.request({ op: 'call', method: 'mcp.call', params: { tool, arguments: args }, context: { role: 'gateway', session: null } }).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, value: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), tool, true) })),
+      forward: (method, params) => this.core.request({ op: 'call', method, params, context: { role: 'gateway', session: null } }).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, value: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) })),
       audit: (entry) => this.core.request({ op: 'call', method: 'mcp.audit', params: { ...entry }, context: { role: 'gateway' } }).then(() => undefined),
     });
     await this.gateway.open();
@@ -1328,7 +1328,8 @@ class Hub {
           }, (error: unknown) => reply(Promise.reject(error)));
         }
         if (READS.has(method)) {
-          return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then((result) => ({ start: this.start, ...(result as Obj) })));
+          const gateways = method === 'inbox.read' && conn.role === 'cli' && this.gateway?.on ? { gateways: this.gateway.tokens.live() } : {};
+          return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then((result) => ({ start: this.start, ...(result as Obj), ...gateways })));
         }
         {
           const call = method === 'mcp.call' ? `${conn.id}:${String(id)}` : undefined;

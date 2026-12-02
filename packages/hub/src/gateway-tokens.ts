@@ -8,12 +8,12 @@ export type GatewayScope = 'read_only' | 'propose' | 'work_run';
 const GATEWAY_SCOPES: readonly string[] = ['read_only', 'propose', 'work_run'];
 export const isGatewayScope = (v: unknown): v is GatewayScope => typeof v === 'string' && GATEWAY_SCOPES.includes(v);
 
-const READ_ONLY = ['deep_status', 'deep_search', 'deep_kinds'];
+const READ_ONLY = ['deep_status', 'deep_search', 'deep_kinds', 'deep_evidence'];
 const PROPOSE = [...READ_ONLY, 'deep_propose', 'deep_open_item'];
 export const SCOPE_TOOLS: Record<GatewayScope, ReadonlySet<string>> = {
   read_only: new Set(READ_ONLY),
   propose: new Set(PROPOSE),
-  work_run: new Set(PROPOSE),
+  work_run: new Set([...PROPOSE, 'deep_work_show', 'deep_work_start']),
 };
 
 export interface GatewayToken { token_id: string; scope: GatewayScope; issuer_sig: string; expires_at: number; revoked_at?: number; token_sha256: string }
@@ -66,6 +66,10 @@ export class GatewayTokens {
     this.tokens.push({ ...entry, issuer_sig: sign(null, signed(entry), createPrivateKey(this.key.key)).toString('base64') });
     this.save();
     return { token, token_id: entry.token_id, scope: entry.scope, expires_at: entry.expires_at };
+  }
+
+  live(): { token_id: string; scope: GatewayScope; expires_at: number }[] {
+    return this.tokens.filter((t) => t.revoked_at === undefined && t.expires_at > this.now()).map(({ token_id, scope, expires_at }) => ({ token_id, scope, expires_at }));
   }
 
   holderOf(tokenId: unknown): GatewayToken | undefined {

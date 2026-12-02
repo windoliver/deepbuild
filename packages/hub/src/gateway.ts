@@ -3,7 +3,7 @@ import { getSchema } from '@deepbuild/contracts/runtime';
 import { gatewayIn } from './root-config.js';
 import { GatewayTokens, SCOPE_TOOLS, type GatewayScope, type GatewayToken } from './gateway-tokens.js';
 import { toolList } from './tools.js';
-import type { Refusal } from './wire.js';
+import { refusal, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 type Code = 'mcp.unauthorized' | 'mcp.scope_denied' | 'mcp.origin_refused' | 'mcp.token_revoked';
@@ -12,9 +12,31 @@ interface GatewayOptions {
   dir: string;
   now: () => number;
   skipsScope: boolean;
-  forward(tool: string, args: unknown, tokenId: string): Promise<{ ok: true; value: unknown } | { ok: false; value: Refusal }>;
+  forward(method: string, params: Obj): Promise<{ ok: true; value: unknown } | { ok: false; value: Refusal }>;
   audit(entry: GatewayAudit): Promise<void>;
 }
+
+const text = (description: string, pattern?: string): Obj => ({ type: 'string', description, ...(pattern ? { pattern } : {}) });
+const read = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const OWN: Record<string, { method: string; description: string; properties: Record<string, Obj>; annotations: Obj }> = {
+  deep_evidence: {
+    method: 'evidence.read', annotations: { title: 'Read what the record holds of one evidence file', ...read },
+    description: 'Read what the record holds of one evidence file by its SHA-256: its kind, origin, source and labels, never its bytes. Attaching a file is not served here.',
+    properties: { sha: text('The evidence file\'s SHA-256, in lower-case hex.', '^[0-9a-f]{64}$') },
+  },
+  deep_work_show: {
+    method: 'work.show', annotations: { title: 'Read the work runs', ...read },
+    description: 'Each work run the owner approved or was asked to approve: its issues, the state word of each and what it waits for, and whether it is paused.',
+    properties: { repo: { type: ['string', 'null'], description: 'Only the runs on this checkout, by absolute path; null for every run.' } },
+  },
+  deep_work_start: {
+    method: 'work.approve', annotations: { title: 'Ask the owner to approve a work run', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Ask the owner for a work run: its scope words become the run\'s bounds and one authority ask in the owner\'s inbox. Nothing starts until the owner answers it yes from their own terminal.',
+    properties: { repo: text('The repo\'s checkout, as an absolute path.'), scope: text('The run in words, such as "work through #12 and #14 with Claude Code, one at a time".') },
+  },
+};
+const ownList = (scope: ReadonlySet<string>): Obj[] => Object.entries(OWN).filter(([name]) => scope.has(name))
+  .map(([name, t]) => ({ name, description: t.description, inputSchema: { type: 'object', properties: t.properties, required: Object.keys(t.properties), additionalProperties: false }, annotations: t.annotations }));
 
 const BODY_CAP = 1024 * 1024;
 const STATUS: Record<Code, number> = { 'mcp.unauthorized': 401, 'mcp.token_revoked': 401, 'mcp.origin_refused': 403, 'mcp.scope_denied': 200 };
@@ -106,10 +128,11 @@ export class McpGateway {
         return { outcome: 'accepted', code: null, message: { result: { protocolVersion: typeof asked === 'string' && held.includes(asked) ? asked : held.at(-1), capabilities: { tools: {} }, serverInfo: { name: 'deep-gateway', version: '0.0.0' } } } };
       }
       case 'ping': return { outcome: 'accepted', code: null, message: { result: {} } };
-      case 'tools/list': return { outcome: 'accepted', code: null, message: { result: { tools: toolList().filter((t) => scope.has(t.name)) } } };
+      case 'tools/list': return { outcome: 'accepted', code: null, message: { result: { tools: [...toolList().filter((t) => scope.has(t.name) && !OWN[t.name]), ...ownList(scope)] } } };
       case 'tools/call': {
-        if (!tool || (!scope.has(tool) && !(this.o.skipsScope && toolList().some((t) => t.name === tool)))) return { denied: true };
-        const done = await this.o.forward(tool, params.arguments ?? {}, token.token_id);
+        if (!tool || (!scope.has(tool) && !(this.o.skipsScope && (OWN[tool] || toolList().some((t) => t.name === tool))))) return { denied: true };
+        const call = called(tool, params.arguments ?? {});
+        const done = 'stray' in call ? { ok: false as const, value: refusal('unlisted_field', `/params/arguments/${call.stray}`, `Leave out ${call.stray}: ${tool} takes ${Object.keys(OWN[tool]!.properties).join(', ')}.`, call.stray) } : await this.o.forward(call.method, call.params);
         return { outcome: done.ok ? 'accepted' : 'refused', code: done.ok ? null : done.value.code, message: { result: { content: [{ type: 'text', text: JSON.stringify(done.value) }], isError: !done.ok, ...(done.ok ? { structuredContent: done.value } : {}) } } };
       }
       default: return { outcome: 'refused', code: 'unknown_method', message: { error: { code: -32601, message: `Method ${method} not found: the gateway serves initialize, ping, tools/list and tools/call.` } } };
@@ -122,3 +145,10 @@ export class McpGateway {
 }
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+function called(tool: string, args: unknown): { method: string; params: Obj } | { stray: string } {
+  const own = OWN[tool];
+  if (!own) return { method: 'mcp.call', params: { tool, arguments: args } };
+  const given = isObj(args) ? args : {};
+  const stray = Object.keys(given).find((k) => !(k in own.properties));
+  return stray ? { stray } : { method: own.method, params: Object.fromEntries(Object.keys(own.properties).filter((k) => given[k] !== null && given[k] !== undefined).map((k) => [k, given[k]])) };
+}
