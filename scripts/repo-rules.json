@@ -76,6 +76,12 @@
         "version": "0.6.1",
         "license": "MPL-2.0",
         "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "opuscule",
+        "version": "0.2.2",
+        "license": "MPL-2.0",
+        "why": "Issue #294: decodes Opus sound in deep-codecs, linked unchanged; its license covers its own files."
       }
     ]
   },

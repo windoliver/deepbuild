@@ -284,7 +284,7 @@ function logonTask(program: string[], logs: string): string {
 }
 
 /** The login service's definition: where it goes, and what it holds. It runs `deep hub run`. */
-function definition(program: string[], logs: string): { file: string; text: string } {
+export function definition(program: string[], logs: string): { file: string; text: string } {
   if (process.platform === 'win32') return { file: join(installedRoot(), 'hub-task.xml'), text: program.length ? logonTask(program, logs) : '' };
   // HOME too: launchd and systemd start a job with the user's own, so a hub set up in another home would read and
   // write ~/.deepbuild there instead.

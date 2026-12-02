@@ -1720,7 +1720,7 @@
       "ask": {
         "kind": "exception",
         "may_answer": "trusted_path",
-        "question": "Close this open item of task:01K74FX2B4D6F8H0K2M4P6R8T0 without evidence, as a waiver? The agent's final message left it: \u201ctimeout after 5000 ms in /tmp/t-81f2 (pid 4242) at 12:00:01\u201d",
+        "question": "Close this open item of task:01K74FX2B4D6F8H0K2M4P6R8T0 without evidence, as a waiver? The agent's final message left it: “timeout after 5000 ms in /tmp/t-81f2 (pid 4242) at 12:00:01”",
         "options": [
           {
             "id": "waive",
@@ -2008,6 +2008,47 @@
           "req:6d0f2b4e8a1c3e5f"
         ],
         "proves": "model.safetensors 2a4c6e8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c1e3b5d7f9a0c2e4b6d8f1a3c on 127.0.0.1:41873"
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
+    "source": "doctor.item",
+    "kind": "unblock",
+    "fixture": {
+      "ask": {
+        "kind": "unblock",
+        "may_answer": "verified_channel",
+        "question": "DeepBuild can't check Claude Code's work: its entries are missing from Claude Code's settings or can't run.",
+        "options": [
+          {
+            "id": "done",
+            "label": "I did it",
+            "decision": "none"
+          }
+        ],
+        "recommended": "done",
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "done",
+        "provisional": false,
+        "owner": "you",
+        "key": "6d0f2b4e8a1c3e5f7b9d0a2c4e6f8b1d3a5c7e9f0b2d4a6c8e1f3b5d7a9c0e2f",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "6d0f2b4e8a1c3e5f7b9d0a2c4e6f8b1d3a5c7e9f0b2d4a6c8e1f3b5d7a9c0e2f"
+        },
+        "steps": [
+          "Press Fix: Runs Set up's own steps again: DeepBuild's entries go back into Claude Code's settings beside yours."
+        ],
+        "where": "this Mac",
+        "why": "DeepBuild's PreToolUse hook entry is missing from ~/.claude/settings.json, so those hooks don't reach the hub",
+        "unblocks": [
+          "req:6d0f2b4e8a1c3e5f"
+        ],
+        "proves": "doctor claude.hooks"
       },
       "at_deadline": {
         "decision": "none"

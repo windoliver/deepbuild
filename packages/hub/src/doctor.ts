@@ -3,7 +3,7 @@
 // reads not_checked, never ok: the test prompt spends plan usage, so it runs only with --prompt. The exit status is
 // the one table's: 1 when any item failed, else 3 when any wasn't checked, else 0.
 import { execFile } from 'node:child_process';
-import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
+import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import net from 'node:net';
 import { homedir, userInfo } from 'node:os';
@@ -20,7 +20,7 @@ import { deprecatedCalls, rpcTable } from './contracts.js';
 import { keychain } from './keychain.js';
 import { addedHosts } from './host-sessions.js';
 import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, onPath, rootOf, underTemp } from './paths.js';
-import { sizeOf } from './disk.js';
+import { RECORD_FLOOR, recordRoom, sized, sizeOf } from './disk.js';
 import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
 import { counted, rebuilding, replayingOf } from './replay.js';
@@ -167,11 +167,11 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   try {
     let at = root;
     while (!existsSync(at) && dirname(at) !== at) at = dirname(at);
-    const fs = statfsSync(at);
-    const free = fs.bavail * fs.bsize;
-    const gb = (free / 2 ** 30).toFixed(1);
-    if (free < 2 ** 30) add('hub.disk', 'deepbuild', 'disk_low', 'warn', `${gb} GB free where ${root} lives`, 'Free some space: the record and evidence need room to write, and a full disk turns every gate watch-only.');
-    else add('hub.disk', 'deepbuild', 'healthy', 'ok', `${gb} GB free where ${root} lives`, 'Nothing to do.');
+    const free = recordRoom(at);
+    if (free < RECORD_FLOOR) {
+      const [own, cache] = await Promise.all([sizeOf(root), sizeOf(join(root, 'cache'))]);
+      add('hub.disk', 'deepbuild', 'disk_low', 'fail', `${sized(free)} free on the disk where ${root} lives; DeepBuild uses ${sized(own)} there, ${sized(cache)} of it in ${join(root, 'cache')}, which it can rebuild`, `Clear the ${sized(cache)} DeepBuild can rebuild, or free some space: new work waits until the record has room to write.`);
+    } else add('hub.disk', 'deepbuild', 'healthy', 'ok', `${sized(free)} free where ${root} lives`, 'Nothing to do.');
   } catch (error) {
     add('hub.disk', 'deepbuild', 'not_checked', 'skip', `the free space at ${root} couldn't be read: ${error instanceof Error ? error.message : String(error)}`, 'Check the disk by hand.');
   }
@@ -184,6 +184,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
 
   items.push(serviceItem(root));
   if (process.platform === 'linux' && existsSync(serviceFile()) && plant() !== 'linger-never-checked') items.push(lingerItem());
+  items.push(...programItems());
   // The ports a worktree's stack leases (env-local, from 3000 up): one must be free for the next stack.
   const free = await firstFree(3000, 3100);
   if (free !== undefined) add('hub.ports', 'deepbuild', 'healthy', 'ok', `port ${free} is free on 127.0.0.1 for the next worktree's stack, leased from 3000 up`, 'Nothing to do.');
@@ -256,12 +257,8 @@ function lingerItem(): Item {
 function serviceItem(root: string): Item {
   const file = serviceFile();
   const item = (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item: 'hub.service', agent: 'deepbuild', code, level, evidence, fix });
-  let text: string;
-  try { text = readFileSync(file, 'utf8'); } catch { return item('not_checked', 'skip', `no login service for the hub at ${file}`, 'Run `deep setup`, which installs it.'); }
-  const unxml = (v: string) => v.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
-  const args = file.endsWith('.plist')
-    ? [...(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? '').matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) => unxml(m[1]!))
-    : [...(/^ExecStart=(.*)$/m.exec(text)?.[1] ?? '').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!.replace(/\\(.)/g, '$1'));
+  const args = serviceArgs(file);
+  if (!args) return item('not_checked', 'skip', `no login service for the hub at ${file}`, 'Run `deep setup`, which installs it.');
   const all = args.filter((a) => a.startsWith('/'));
   // A service that runs a script through Node is judged by that script, not by where Node is installed.
   const programs = all.length > 1 && /\/node$/.test(all[0]!) ? all.slice(1) : all;
@@ -288,6 +285,30 @@ function serviceItem(root: string): Item {
   const runs = programs.join(' ') || 'no program';
   if (promoted && plant() !== 'service-never-fails') return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${runs}, not the promoted build at ${join(root, 'versions', 'current')}`, 'Run `deep setup`, which points the login service at the promoted build, ~/.deepbuild/versions/current.');
   return item('service_unpromoted', 'warn', `the hub's login service (${file}) runs ${runs}, not a build of DeepBuild's own`, 'Run `deep setup` from the checkout the hub should run from, which points the login service there.');
+}
+
+export function serviceArgs(file: string): string[] | undefined {
+  let text: string;
+  try { text = readFileSync(file, 'utf8'); } catch { return undefined; }
+  const unxml = (v: string) => v.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return file.endsWith('.plist')
+    ? [...(/<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(text)?.[1] ?? '').matchAll(/<string>([\s\S]*?)<\/string>/g)].map((m) => unxml(m[1]!))
+    : [...(/^ExecStart=(.*)$/m.exec(text)?.[1] ?? '').matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]!.replace(/\\(.)/g, '$1'));
+}
+
+function mcpProgram(): string | undefined {
+  const server = readJson(join(homedir(), '.claude.json'))?.mcpServers;
+  const ours = isObj(server) ? server.deepbuild : undefined;
+  return isObj(ours) && typeof ours.command === 'string' && ours.command.startsWith('/') ? ours.command : undefined;
+}
+
+function programItems(): Item[] {
+  const service = serviceArgs(serviceFile())?.[0];
+  const runs = [...(service?.startsWith('/') ? [{ what: 'login service', path: service }] : []), ...(mcpProgram() ? [{ what: 'MCP entry in ~/.claude.json', path: mcpProgram()! }] : [])];
+  if (!runs.length) return [];
+  const gone = runs.filter((r) => !existsSync(r.path));
+  if (!gone.length) return [{ item: 'hub.program', agent: 'deepbuild', code: 'healthy', level: 'ok', evidence: `DeepBuild's ${runs.map((r) => `${r.what} runs ${r.path}`).join(', and its ')}`, fix: 'Nothing to do.' }];
+  return [{ item: 'hub.program', agent: 'deepbuild', code: 'binary_missing', level: 'fail', evidence: `DeepBuild's ${gone.map((r) => `${r.what} runs ${r.path}`).join(', and its ')}, which is gone, as an upgrade of Node removes the version it replaced`, fix: 'Run `deep setup`, which points them at the Node installed now.' }];
 }
 
 /**
