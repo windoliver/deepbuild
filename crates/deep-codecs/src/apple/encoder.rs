@@ -533,7 +533,7 @@ fn nv12_of_i420(planes: &[u8], w: usize, h: usize) -> Vec<u8> {
 /// of `timescale`), a key frame every `gop` when given: each frame, the stream's `avcC`, and
 /// whether it ran on the hardware. The legacy `encode` op's, through the streaming encoder.
 pub fn encode_h264(
-    frames: &[Vec<u8>],
+    frames: impl IntoIterator<Item = Result<Vec<u8>, String>>,
     w: usize,
     h: usize,
     pts: &[i64],
@@ -562,9 +562,9 @@ pub fn encode_h264(
         coded.push(c);
         Ok(())
     })?;
-    for (i, planes) in frames.iter().enumerate() {
+    for (i, planes) in frames.into_iter().enumerate() {
         let key = gop.is_some_and(|g| (i as u32).is_multiple_of(g.max(1)));
-        enc.push(&nv12_of_i420(planes, w, h), pts[i], key)?;
+        enc.push(&nv12_of_i420(&planes?, w, h), pts[i], key)?;
     }
     let done = enc.finish()?;
     Ok((

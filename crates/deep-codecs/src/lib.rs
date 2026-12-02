@@ -807,14 +807,10 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
 
 /// The encode job: I420 frames (one file each) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
-    let frames: Vec<Vec<u8>> = (job
-        .v
-        .get("frames")
-        .and_then(Value::as_array)
-        .ok_or("an encode names its frames")?)
-    .iter()
-    .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()))
-    .collect::<Result<_, _>>()?;
+    let paths =
+        (job.v.get("frames").and_then(Value::as_array)).ok_or("an encode names its frames")?;
+    let frames = (paths.iter())
+        .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()));
     let pts: Vec<i64> = (job
         .v
         .get("pts")
@@ -843,7 +839,7 @@ fn encode(job: &Job) -> Result<Value, String> {
         // #499: a proxy's encode names its GOP.
         let gop = job.v.get("gop").and_then(Value::as_u64).map(|g| g as u32);
         let (coded, avcc, hardware) =
-            apple::encode_h264(&frames, w, h, &pts, timescale as i32, gop)?;
+            apple::encode_h264(frames, w, h, &pts, timescale as i32, gop)?;
         let bytes = mux_h264(&coded, &avcc, w, h, &pts, timescale);
         std::fs::write(out, &bytes).map_err(|e| e.to_string())?;
         Ok(

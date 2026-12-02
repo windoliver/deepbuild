@@ -1972,6 +1972,7 @@ impl Renderer {
             // #1489: an animated picture is no video, and its file isn't opened again each frame to say so.
             if item["kind"] != "image@1"
                 || session.anim.items.contains_key(id)
+                || !(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
                 || !crate::video::is_video(session.store.as_deref(), sha)
             {
                 continue;

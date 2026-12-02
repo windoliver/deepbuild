@@ -551,6 +551,26 @@ pub fn decode(t: &Track) -> Result<Decoded, String> {
                 push(&mut d, &p.f32(pk), t.channels);
             }
         }
+        Codec::Aac if !t.config.is_empty() => {
+            let config = rusty_aac::config::parse(&t.config).map_err(|e| e.to_string())?;
+            let mut dec = rusty_aac::decode::Decoder::with_stream_config(config)
+                .map_err(|e| e.to_string())?;
+            for (i, pk) in t.packets.iter().enumerate() {
+                let (mut samples, mut channels, mut at) = (Vec::new(), 0, 0);
+                while at < pk.len() && (at == 0 || pk[at..].iter().any(|b| *b != 0)) {
+                    let (f, used) = (dec.decode_block(&pk[at..], None))
+                        .map_err(|e| format!("AAC packet {i}: {e}"))?;
+                    d.rate = f.sample_rate;
+                    channels = f.channels;
+                    samples.extend_from_slice(&f.samples);
+                    at += used.max(1);
+                }
+                match channels {
+                    0 => d.counts.push(0),
+                    _ => push(&mut d, &samples, u32::from(channels)),
+                }
+            }
+        }
         Codec::Aac => {
             let mut dec = match t.config.is_empty() {
                 true => rusty_aac::AacDecoder::new(),
