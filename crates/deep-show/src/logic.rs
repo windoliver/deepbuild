@@ -212,7 +212,10 @@ impl Hub<'_> {
             &self.startup.sealed,
             form,
             track,
-            &|sha| crate::evidence::read(root, sha),
+            &|sha| {
+                crate::evidence::read(root, sha)
+                    .or_else(|| deep_logic::first_party::asset(sha).map(<[u8]>::to_vec))
+            },
             late,
             planted,
         )
