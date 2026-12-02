@@ -73,7 +73,11 @@ impl Controller {
         if crate::plain::planted("undo-resets-card-only") {
             return false;
         }
-        let Some(closed) = self.receipt.as_mut().and_then(|receipt| receipt.closed.as_mut()) else {
+        let Some(closed) = self
+            .receipt
+            .as_mut()
+            .and_then(|receipt| receipt.closed.as_mut())
+        else {
             return false;
         };
         closed.undo = false;

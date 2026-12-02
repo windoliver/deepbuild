@@ -1635,7 +1635,7 @@ fn run_view(
             let fx2 = fx.clone();
             let carried = app.worker.call(move |_| {
                 let fx = lock(&fx2);
-                fx.docops.as_ref().map(|o| (o.carried(), o.settling()))
+                fx.docops.as_ref().map(crate::effects::authored::seen)
             });
             let (carried, behind) = carried.unzip();
             if let Some(c) =
@@ -2064,7 +2064,7 @@ fn run_view(
         "render_targets": render_targets,
         "layers": layers_report(&args.doc, &args.hidden),
     });
-    crate::particles::stepped::report(&args.doc, &mut reply);
+    crate::effects::authored::report(&args.doc, &mut reply);
     if args.lose_at.is_some() {
         reply["device_losses"] = json!(device_losses);
     }

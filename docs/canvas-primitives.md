@@ -1558,6 +1558,18 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | `hull@1.uv0.cylinder.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every cylindrical projection | turn the item with `at.rot` |
 | `hull@1.uv0.planar.axis` | `x`, `y`, `z` | closed: determinism | never: the three axes of the item's own frame name every planar projection | turn the item with `at.rot` |
 
+#### Field lists: `inset`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `inset@1.overflow` | `mask` | closed: determinism | never: an inset's content never draws outside its window | nothing |
+| `inset@1.project.depth` | `auto` | closed: determinism | never: auto reaches through everything the inset lands on | a depth in m |
+| `inset@1.project.from` | `down`, `axis` | closed: determinism | a cast needs a direction that is neither down, the inset's own axis nor a camera's | a camera by its ID |
+| `inset@1.project.shading` | `lit`, `unlit`, `auto` | closed: determinism | a cast needs a shading that is neither lit nor unlit | nothing |
+| `inset@1.px_per_unit.proxy` | `auto` | closed: determinism | a proxy's density needs choosing by another rule than the size the frame draws it at | a density in px per m |
+| `inset@1.view.camera` | `none` | closed: determinism | never: none leaves an eye inset to the viewing camera | a camera by its ID |
+| `inset@1.view.map` | `face`, `eye` | closed: determinism | a view needs laying on its face by a rule that is neither the face's own nor the viewer's eye | nothing |
+
 #### Field lists: `instance`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -5539,6 +5551,12 @@ For: a surface, a space curve or a vector field read in its own coordinates; a s
 **Cost:** One offscreen render per changed inset, O(content); texture w × h × 4 B; a view inset costs a second camera pass, and holds its own targets and stored samples at its size, its culled lists, light cut and cascades, and its mirror's view where the scene has one; the scene's meshes, material maps, environment cubes and pipelines are the view's, held once on the device, and the check's estimate counts a view inset as it counts a mirror (#3016)
 
 **It can never:** Draw outside its window; nest views deeper than one; shrink text below the look's minimum
+
+**Paths**
+
+| Entry | rays | final | web |
+|---|---|---|---|
+| `inset@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 
 **Lands:** R6
 
