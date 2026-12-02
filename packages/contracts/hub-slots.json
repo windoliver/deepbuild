@@ -237,6 +237,18 @@
     "since": "R6"
   },
   {
+    "method": "deep.registerDevice",
+    "variant": null,
+    "interface": "device.class@1",
+    "digest": "d1:e6fcbecd1dcfc34288ec7479518d5939a3f9b393ec153c86e0c6d2e6f73b6414",
+    "fills": "many, one per class",
+    "kit": "device.class@1",
+    "planted": [
+      "skips-range"
+    ],
+    "since": "R6"
+  },
+  {
     "method": "deep.registerModel",
     "variant": null,
     "interface": "model@1",
