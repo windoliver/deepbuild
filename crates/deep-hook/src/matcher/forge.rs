@@ -27,21 +27,8 @@ pub(super) fn posts_comment(run: &Run) -> bool {
         })
 }
 
-/// The method of a `gh api` call: the one `--method` or `-X` names, or POST once a field or `--input` makes gh post,
-/// else GET.
 fn api_method(words: &[&str]) -> String {
-    let method = words.iter().enumerate().find_map(|(k, w)| match *w {
-        "-X" | "--method" => words.get(k + 1).copied(),
-        _ => w
-            .strip_prefix("--method=")
-            .or(w.strip_prefix("-X"))
-            .filter(|m| !m.is_empty() && !m.starts_with('-')),
-    });
-    match method {
-        Some(m) => m.to_uppercase(),
-        None if !fields(words).is_empty() || words.contains(&"--input") => "POST".into(),
-        None => "GET".into(),
-    }
+    super::http::method_of(words)
 }
 
 /// A run's subcommand and what follows it, past the global options its program takes before one: git's, jj's,
@@ -134,6 +121,9 @@ fn town(run: &Run, commands: &[&str]) -> bool {
 
 /// A merge by any of the tools that merge, and a GraphQL mutation that merges or arms one.
 pub(super) fn merges(run: &Run) -> bool {
+    if super::http::planted("merge-cli-only") {
+        return gh(run, &[&["pr", "merge"]]);
+    }
     gh(run, &[&["pr", "merge"]])
         || merge_endpoint(run).is_some_and(|_| api_method(&run.words()) != "GET")
         || glab_merge_endpoint(run).is_some_and(|_| api_method(&run.words()) != "GET")
@@ -321,6 +311,19 @@ pub(super) fn merge_read(run: &Run) -> String {
                 .map(str::to_string),
             false,
         )
+    } else if let Some(r) = super::http::request(run).filter(|_| !run.is("gh")) {
+        let parts: Vec<&str> = r.url.split(['/', '?']).collect();
+        let pr = parts
+            .iter()
+            .position(|p| *p == "pulls")
+            .and_then(|k| parts.get(k + 1))
+            .map(|p| p.to_string());
+        let head = r.body.iter().find_map(|b| {
+            let mut pairs = Vec::new();
+            collect(&deep_contracts::parse(b).ok()?, "", &mut pairs);
+            pairs.into_iter().find(|(k, _)| k == "sha").map(|(_, v)| v)
+        });
+        (pr, head, false)
     } else if sub_name == "glab" {
         (
             plain(&rest).get(2).map(|p| p.to_string()),

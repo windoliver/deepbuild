@@ -305,11 +305,27 @@ fn archived(id: &str) -> bool {
 
 /// What closed the ask, in words: the question, how it closed and to what, when and through what.
 fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
+    let question = events
+        .iter()
+        .find(|event| event["kind"] == "ask.created" && states::handle(event) == handle)?["data"]
+        ["question"]
+        .as_str()
+        .unwrap_or_default();
+    let [how, answer, at, through, receipt] = how_closed(events, handle)?;
+    Some(copy::fill(
+        "open.closed",
+        &[&question, &how, &answer, &at, &through, &receipt],
+    ))
+}
+
+pub(crate) fn how_closed(events: &[serde_json::Value], handle: &str) -> Option<[String; 5]> {
     let ask = events
         .iter()
         .find(|event| event["kind"] == "ask.created" && states::handle(event) == handle)?;
-    let question = ask["data"]["question"].as_str().unwrap_or_default();
-    let end = events.iter().find(|event| states::closes(event, handle))?;
+    let end = events
+        .iter()
+        .rev()
+        .find(|event| states::closes(event, handle))?;
     let kind = end["kind"].as_str().unwrap_or_default();
     // The machine's word for how it closed is the core's text; the outcome it names has words of its own (#2029).
     let how = match kind {
@@ -357,17 +373,13 @@ fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
     let receipt = crate::codes::receipt(events, handle)
         .map(|receipt| copy::fill("open.receipt", &[&receipt]))
         .unwrap_or_default();
-    Some(copy::fill(
-        "open.closed",
-        &[
-            &question,
-            &crate::codes::outcome(outcome, &capital(how)),
-            &answer.unwrap_or_default(),
-            &at,
-            &through,
-            &receipt,
-        ],
-    ))
+    Some([
+        crate::codes::outcome(outcome, &capital(how)),
+        answer.unwrap_or_default(),
+        at,
+        through,
+        receipt,
+    ])
 }
 
 fn capital(word: &str) -> String {
@@ -404,6 +416,7 @@ fn resolve(address: &Address, window: &mut Window, cx: &mut App) -> (Target, Add
                     crate::kinds::hold(&events, &handle),
                     Some(crate::kinds::Hold::Waiting(_))
                 )
+                || crate::question::by_default(&events, &handle)
             {
                 // An answered yes the hub still holds shows its card's receipt, counting down with Undo (#1101).
                 Target::Ask(handle)

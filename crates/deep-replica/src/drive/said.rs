@@ -47,6 +47,17 @@ impl Replica {
         let unposted = self.notifier.take_unposted();
         self.cx
             .update(|cx| deep_app::said::asks(&unposted, now, cx));
+        let current = deep_app::notify::reach();
+        let reach = deep_app::notify::Reach {
+            since: current.since,
+            ..self.notifier.reach(current.hub_down)
+        };
+        if reach.setting != current.setting {
+            deep_app::record::report_setting(reach.setting.name());
+        }
+        if reach != current {
+            deep_app::notify::publish(reach);
+        }
         self.heard();
     }
 

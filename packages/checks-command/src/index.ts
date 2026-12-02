@@ -8,10 +8,10 @@
 // every attempt of each, where each failed test failed, the files the run read and a numeric contract's counts. A run
 // passes only if every test a Vitest, Jest, node:test or pytest file it ran holds ran, as listed apart from the run (listing.ts).
 import { createHash, randomBytes } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { basename, delimiter, dirname, isAbsolute, join, parse, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure, RunOutcome } from '@deepbuild/conformance';
 import { scrubValues } from '@deepbuild/evidence';
 import { after, badDeadline, type Exit, type Host } from '@deepbuild/supervisor';
@@ -20,7 +20,7 @@ import { isControl, plantControls, removeControls, unheld, type Control } from '
 import { listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
-import { absent, DOES_NOTHING, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, scriptFilters, scriptOf, untraced, type Spawned } from './shell.js';
+import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
 
@@ -103,8 +103,11 @@ const tools = (): [string, string][] => (toolFiles ??= TOOLS.flatMap((tool) => (
 /** The temp folder's real path, read once: a folder made inside it has its real path already. */
 let tempRoot: string | undefined;
 /** Where a run's programs are: its own bin folder, then the system's. */
-const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
-const pathOf = (bin: string): string => [bin, ...SYSTEM].join(':');
+const SYSTEM = WINDOWS ? [join(process.env.SystemRoot ?? 'C:/Windows', 'System32')] : ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
+const pathOf = (bin: string): string => [bin, ...(WINDOWS ? [NODE_BIN] : []), ...SYSTEM].join(delimiter);
+const NODE_INSTALL = WINDOWS ? NODE_BIN : dirname(NODE_BIN);
+const asImport = (file: string): string => (WINDOWS ? pathToFileURL(file).href : file);
+const stoodIn = (bin: string, name: string, text: string): void => writeFileSync(join(bin, `${name}.cmd`), text);
 /** What marks a folder as one program's own install: a package, a Go tree, a conda base, a venv, Python's library. */
 const INSTALLS = (name: string): string[] => ['package.json', 'pkg/tool', 'conda-meta', 'pyvenv.cfg', `lib/${name}`];
 /**
@@ -112,7 +115,7 @@ const INSTALLS = (name: string): string[] => ['package.json', 'pkg/tool', 'conda
  * the program's own install, else the program alone: a shared
  * `bin` folder's parent holds other things. Never `/`, the home folder or one above it.
  */
-const broad = (root: string): boolean => root === '/' || [homedir(), userInfo().homedir].some((home) => `${home}/`.startsWith(`${root}/`));
+const broad = (root: string): boolean => root === parse(root).root || [homedir(), userInfo().homedir].some((home) => `${home}${sep}`.startsWith(`${root}${sep}`));
 function installOf(real: string): string {
   const root = dirname(dirname(real));
   const own = !broad(root) && INSTALLS(basename(real)).some((m) => existsSync(join(root, m)));
@@ -124,13 +127,14 @@ function interpreterOf(path: string): string | null {
   try {
     const head = firstLine(path);
     const first = head.startsWith('#!') ? head.slice(2).trim().split(/\s+/)[0] : undefined;
-    return first?.startsWith('/') && existsSync(first) ? first : null;
+    return first !== undefined && isAbsolute(first) && existsSync(first) ? first : null;
   } catch { return null; }
 }
 /** Where the hub finds a program outside the system's folders: beside its own Node (TOOLS), else the first on its PATH. */
 function programAt(name: string): string | undefined {
-  const dirs = [...(TOOLS.includes(name) ? [NODE_BIN] : []), ...(process.env.PATH ?? '').split(':')];
-  return dirs.filter((d) => d && !SYSTEM.includes(d)).map((d) => join(d, name)).find((p) => existsSync(p));
+  if (WINDOWS && SCRIPT_SHELLS.has(name)) return undefined;
+  const dirs = [...(TOOLS.includes(name) ? [NODE_BIN] : []), ...(process.env.PATH ?? '').split(delimiter)];
+  return dirs.filter((d) => d && !SYSTEM.includes(d)).flatMap((d) => PROGRAM_ENDINGS.map((ending) => join(d, `${name}${ending}`))).find((p) => existsSync(p));
 }
 const inVenv = (program: string): boolean => existsSync(join(dirname(program), '..', 'pyvenv.cfg'));
 /**
@@ -169,13 +173,14 @@ function linkPrograms(runner: string, checkout: string, bin: string): { roots: s
       }
       continue;
     }
-    if (existsSync(join(bin, name))) continue;
+    if (existsSync(join(bin, name)) || (WINDOWS && TOOLS.includes(name))) continue;
     const at = programAt(name);
     if (at === undefined) continue;
     if (inVenv(at)) { refused.push(name); continue; }
     const real = realpathSync(at);
     if (!statSync(real).isFile()) continue;
-    symlinkSync(real, join(bin, name));
+    if (WINDOWS) stoodIn(bin, name, `@"${real}" %*\r\n`);
+    else symlinkSync(real, join(bin, name));
     roots.push(installOf(real));
   }
   return { roots, refused };
@@ -283,8 +288,12 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
   try {
     const bin = join(temp, 'bin');
     mkdirSync(bin);
-    for (const [tool, real] of tools()) symlinkSync(real, join(bin, tool));
-    for (const name of check.standIns ?? []) if (/^[\w.+@-]+$/.test(name) && !existsSync(join(bin, name))) symlinkSync(DOES_NOTHING, join(bin, name));
+    if (!WINDOWS) for (const [tool, real] of tools()) symlinkSync(real, join(bin, tool));
+    for (const name of check.standIns ?? []) {
+      if (!/^[\w.+@-]+$/.test(name) || existsSync(join(bin, name))) continue;
+      if (WINDOWS) stoodIn(bin, name, DOES_NOTHING_ON_WINDOWS);
+      else symlinkSync(DOES_NOTHING, join(bin, name));
+    }
     const { roots, refused } = linkPrograms(spec.runner, checkout, bin);
     const PATH = pathOf(bin);
     const go = GO_TEST.test(spec.runner);
@@ -308,12 +317,12 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       // What the check is given first: none of it can take the place of what makes the run hermetic.
       ...check.env, ...secrets, ...FIXED,
       // Plain text output, so a stored line reads as the tool wrote it, whatever the tool guesses about its terminal.
-      PATH, HOME: join(temp, 'home'), TMPDIR: temp, NO_COLOR: '1', ...(plant === 'no-do-not-track' ? {} : { DO_NOT_TRACK: '1' }),
+      PATH, HOME: join(temp, 'home'), TMPDIR: temp, ...(WINDOWS ? { USERPROFILE: join(temp, 'home'), TEMP: temp, TMP: temp } : {}), NO_COLOR: '1', ...(plant === 'no-do-not-track' ? {} : { DO_NOT_TRACK: '1' }),
       DEEP_CHECK_READS: files.reads, DEEP_CHECK_SPAWNS: files.spawns, DEEP_CHECK_REPORT: files.vitest, DEEP_CHECK_CLOCK_MS: String(clock),
       // The preload first, so it takes the report's name before the tracer hides the runner's variables from the run.
-      NODE_OPTIONS: `--import=${join(RUNTIME, 'preload.mjs')} --import=${join(CHECK_RUNTIME, 'tracer.mjs')} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${join(CHECK_RUNTIME, 'reporter.mjs')} --test-reporter-destination=${files.node}`,
+      NODE_OPTIONS: `${WINDOWS ? '--preserve-symlinks --preserve-symlinks-main ' : ''}--import=${asImport(join(RUNTIME, 'preload.mjs'))} --import=${asImport(join(CHECK_RUNTIME, 'tracer.mjs'))} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${asImport(join(CHECK_RUNTIME, 'reporter.mjs'))} --test-reporter-destination=${files.node}`,
       // Python loads the runner's read tracer and pytest its reporter; the check's own entries follow.
-      PYTHONPATH: [PYTHON_RUNTIME, check.env?.PYTHONPATH].filter(Boolean).join(':'),
+      PYTHONPATH: [PYTHON_RUNTIME, check.env?.PYTHONPATH].filter(Boolean).join(delimiter),
       PYTEST_PLUGINS: ['deep_check_pytest', check.env?.PYTEST_PLUGINS].filter(Boolean).join(','),
       // Python's compiled files go to the run's own folder: one the checkout holds, never checked against its source, isn't run.
       PYTHONPYCACHEPREFIX: join(temp, 'pycache'),
@@ -327,7 +336,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const started = host.start({
       run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, ...(check.outside ? { own_sandbox: true } : {}),
       // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
-      grant: { read: [dirname(NODE_BIN), CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
+      grant: { read: [NODE_INSTALL, CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
       output: { stdout: (c) => chunks.stdout.push(c), stderr: (c) => chunks.stderr.push(c) },
     });
     // The deadline, or the hub going down, stops the run's process group through host@1, once its tool has had a
