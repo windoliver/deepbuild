@@ -1086,8 +1086,6 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
-// #1156's first draft fast tests name the push in the prompt, which #84 lets through; the owner ruled them superseded
-// by the redraft (2026-11-22), and the redraft by its second redraft (#2316).
 Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
