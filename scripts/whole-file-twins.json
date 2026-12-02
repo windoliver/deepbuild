@@ -558,6 +558,8 @@
   "tests/acceptance/3433/twins/stop-lead-only",
   "tests/acceptance/3433/twins/stop-names-nothing",
   "tests/acceptance/3433/twins/stop-outlives-run",
+  "tests/acceptance/344-redraft-reach/twins/counts-every-session",
+  "tests/acceptance/344-redraft-reach/twins/double-star-one-level",
   "tests/acceptance/349/twins/applied-but-never-handed",
   "tests/acceptance/349/twins/both-adapters-deliver",
   "tests/acceptance/349/twins/kit-and-planted-unchecked",
