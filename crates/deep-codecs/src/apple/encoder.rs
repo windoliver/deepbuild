@@ -211,7 +211,7 @@ impl<'a> Encoder<'a> {
                 (kCVPixelBufferWidthKey, width.0),
                 (kCVPixelBufferHeightKey, height.0),
             ]);
-            let hardware = s.codec == Codec::H264;
+            let hardware = matches!(s.codec, Codec::H264 | Codec::Hevc);
             let spec = dict(&[(
                 kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
                 kCFBooleanTrue,
