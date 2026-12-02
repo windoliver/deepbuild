@@ -154,7 +154,6 @@ const holds = (entry, match) => Object.entries(match ?? {}).every(([path, value]
 function cause(rule, payload, entries) {
   const at = (...keys) => pointer('stop', 'cause', ...keys);
   const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value) && values[value] !== rule.otherwise;
-  // Inside one error value, the first listed phrase its details hold names the cause, before the value alone.
   const detailed = (value, details) => {
     const rows = typeof value === 'string' && typeof details === 'string' && rule.details && Object.hasOwn(rule.details.values, value) ? rule.details.values[value] : [];
     const index = rows.findIndex(({ contains }) => details.toLowerCase().includes(contains.toLowerCase()));

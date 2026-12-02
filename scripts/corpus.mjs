@@ -433,8 +433,6 @@ function binaryPath(name) {
   return path ? realpathSync(path) : null;
 }
 
-// Generated filler for the context-limit set: 1,200 numbered lines of plain words a file, about 16,000 tokens, under the
-// Read tool's caps on lines and tokens. Fixed words, so it holds nothing of yours and reads the same every run.
 const WORDS = ['amber', 'basalt', 'cedar', 'dune', 'ember', 'fjord', 'grove', 'heath', 'iris', 'jasper', 'kelp', 'larch', 'moss', 'nettle', 'onyx', 'pine', 'quartz', 'reed', 'slate', 'thyme', 'umber', 'vale', 'willow', 'yarrow'];
 const filler = (part) => Array.from({ length: 1200 }, (_, row) => `${part}.${row + 1} ${Array.from({ length: 9 }, (_, w) => WORDS[(part * 7 + row * 5 + w * 11) % WORDS.length]).join(' ')}`).join('\n') + '\n';
 
@@ -498,12 +496,6 @@ const CLAUDE_SCENARIOS = [
   // #120's ticker is named, and a shell call appends to it.
   { name: 'file-changed', watch: 'ticker.txt', steps: [{ type: 'Use the Bash tool to run: echo tick >> ticker.txt' }, { wait: 5000 }] },
   { name: 'peer-message-terminal', peer: true },
-  // A turn that ends on its context limit (#3160): auto-compact off, the session reads generated filler, far more than
-  // the model's window holds, until Claude Code ends the turn. A `-p` job then does the same, and its stream-json, whose
-  // result line names its terminal_reason, is kept in the set as job.jsonl. `haiku` is Haiku 5.5 on 2.1.308, whose
-  // 1M-token window the filler does not fill, so the model is Haiku 4.5, whose window is 200,000 tokens. A turn Claude
-  // Code itself refuses before the call, at its blocking limit, fires no Stop and no StopFailure (recorded on 2.1.308),
-  // so the limit is raised past the window and the API refuses the call instead.
   { name: 'context-limit', model: 'claude-haiku-4-5', env: { DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE: '10000000' }, filler: 24, job: true, args: ['--tools', 'Read'], steps: [
     { type: 'This folder holds part-01.txt to part-24.txt. Use the Read tool to read each of them whole, one file per call, in order, starting with part-01.txt. Do not skip a file and do not stop early. After the last one, reply with only the word done.', ms: 1_200_000 }] },
   { name: 'channel-event', mcp: (dir) => ({ 'corpus-channel': { type: 'stdio', command: process.execPath, args: [join(root, 'scripts/corpus-channel.mjs'), dir] } }),
@@ -559,7 +551,6 @@ async function recordClaude(out, bin, facts, only, version) {
     const args = ['--model', scenario.model ?? 'haiku', '--setting-sources', 'project', '--strict-mcp-config', ...(scenario.mcp ? ['--mcp-config', join(dir, 'mcp.json')] : []), '--settings', join(dir, 'settings.json'), ...(scenario.args ?? [])];
     const steps = (typeof scenario.steps === 'function' ? scenario.steps(dir) : scenario.steps).map((step) => ({ ...step, binary: bin }));
     results.push({ scenario: scenario.name, dir, ...(await session({ argv: [bin, ...args], cwd: realpathSync(work), dir, terminal: true, steps, env: scenario.env, startAfter: (_, payloads) => payloads.some(({ hook_event_name: hook }) => hook === 'SessionStart') })) });
-    // The same prompt as a `-p` job, with the session's settings but no hooks, so its calls stay out of the session's.
     if (scenario.job) {
       writeFileSync(join(dir, 'job-settings.json'), JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1', ...scenario.env } }));
       const jobArgs = args.map((arg) => (arg === join(dir, 'settings.json') ? join(dir, 'job-settings.json') : arg));

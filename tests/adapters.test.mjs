@@ -62,7 +62,6 @@ test('a Claude Code error that reads unknown leaves the cause to the next record
 });
 
 test("a Claude Code invalid_request whose details hold the API's prompt is too long reads context_overflow, from the entry as from the payload", () => {
-  // The shape recorded on 2.1.308 (adapters/corpus/claude-code/2.1.308/context-limit): the value is generic, the API's 400 body is in the details.
   const details = (message) => `400 {"type":"error","error":{"type":"invalid_request_error","message":"${message}"}}`;
   const payload = { session_id: 's', transcript_path: '/t.jsonl', cwd: '/w', prompt_id: 'p', hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'x' };
   const entry = (message) => ({ type: 'assistant', isApiErrorMessage: true, error: 'invalid_request', errorDetails: details(message), apiErrorStatus: 400, message: { id: 'm', model: '<synthetic>', usage: { input_tokens: 0, output_tokens: 0 } } });
