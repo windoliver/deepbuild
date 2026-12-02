@@ -100,6 +100,25 @@ export interface AdapterCapsV2 {
   replyUnseen: boolean;
 }
 
+/** adapter.caps@3 */
+export interface AdapterCapsV3 {
+  holdStop: boolean;
+  wakeIdle: boolean;
+  steer: boolean;
+  followUp: boolean;
+  answerPermission: boolean;
+  nativeTools: boolean;
+  mcp: boolean;
+  rewrite: boolean;
+  editInput: boolean;
+  errorTurnHook: boolean;
+  startTurn: boolean;
+  versionFromProcess: boolean;
+  replyUnseen: boolean;
+  promptUnheld: boolean;
+  stopNotifies: boolean;
+}
+
 /** adapter.event@1 */
 export interface AdapterEvent {
   agent: string;
@@ -1746,6 +1765,7 @@ export type AdapterFactsV13OriginRule = {
 };
 
 export type AdapterFactsV13HookRule = {
+  moment?: "SessionStart" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "Stop" | "SessionEnd" | "PermissionRequest";
   kind: string;
   data?: AdapterFactsV13DataTemplate;
   origin?: {
@@ -2661,6 +2681,7 @@ export type AdapterFactsV2OriginRule = {
 };
 
 export type AdapterFactsV2HookRule = {
+  moment?: "SessionStart" | "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "Stop" | "SessionEnd" | "PermissionRequest";
   kind: string;
   data?: AdapterFactsV2DataTemplate;
   origin?: {
