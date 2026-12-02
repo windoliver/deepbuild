@@ -1,7 +1,7 @@
 use super::forge::{gh, merges, opens_pr, posts_comment, pushes};
 use super::{
-    creates_cloud, deps, discards, dispatch, drops_stash, http, message, plain, starts_service,
-    unknown_reach,
+    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain,
+    starts_service, unknown_reach,
 };
 use crate::shell::Run;
 
@@ -45,6 +45,7 @@ pub(super) fn has_effect(run: &Run, class: &str) -> bool {
                     &["issue", "delete"],
                 ],
             ) || http::class_of(run) == Some("delete")
+                || deletes::deletes(run)
         }
         _ => false,
     }
@@ -93,7 +94,28 @@ pub(super) fn programs(class: &str) -> &'static [&'static str] {
         "commit" | "wip-commit" => &["git", "jj", "sl"],
         "close" => &["gh", "glab", "curl", "wget", "http", "https", "xh", "xhs"],
         "dispatch" => &["gh", "curl", "wget"],
-        "send" | "delete" => &["gh", "curl", "wget", "http", "https", "xh", "xhs"],
+        "send" => &["gh", "curl", "wget", "http", "https", "xh", "xhs"],
+        "delete" => &[
+            "gh",
+            "curl",
+            "wget",
+            "http",
+            "https",
+            "xh",
+            "xhs",
+            "terraform",
+            "tofu",
+            "pulumi",
+            "aws",
+            "gcloud",
+            "az",
+            "kubectl",
+            "helm",
+            "psql",
+            "mysql",
+            "dropdb",
+            "redis-cli",
+        ],
         _ => &[],
     }
 }
