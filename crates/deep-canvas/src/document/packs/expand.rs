@@ -116,6 +116,15 @@ pub(super) fn expand_one(
         }
         inputs.insert(name.clone(), value);
     }
+    for (name, input) in recipe.inputs.iter().filter(|(_, i)| i.ty == passed::RECIPE) {
+        let value = &inputs[name];
+        if value.is_null() || passed::value_fault(value).is_some() {
+            continue;
+        }
+        let found = passed::value_faults(id, name, input, value, resolved, chain);
+        ok &= found.is_empty();
+        issues.extend(found);
+    }
     if let Some(walk) = planted.walk_inputs.filter(|_| !spent.ahead) {
         // Planted (#202): the inputs walked in another order than the recipe's.
         inputs = walk(inputs);
@@ -206,6 +215,10 @@ pub(super) fn expand_one(
     if let Some(s) = &stroke {
         key.bytes(&canonical(s));
     }
+    let versions = passed::versions(recipe, &inputs, resolved);
+    if !versions.is_empty() {
+        key.bytes(&canonical(&json!(versions)));
+    }
     let key = key.finish().hex();
     // The instance's own ID first, so a film recipe's shots, transitions and cue list can name
     // the items it derives (#142); an input of that name shadows it.
@@ -226,7 +239,7 @@ pub(super) fn expand_one(
                 issues.push(Issue::error(
                     "out_of_range",
                     id,
-                    at(&format!("params/{name}")),
+                    at(&format!("let/{name}")),
                     expr.source().clone(),
                     &format!("let `{name}`: {what}"),
                 ));
@@ -236,6 +249,7 @@ pub(super) fn expand_one(
     }
     let mut derived = Vec::new();
     let mut placed = Vec::new();
+    let mut passed = Vec::new();
     let mut derived_items = Map::new();
     // Each step's derived IDs, which the recipe's channels target, and the channels.
     let mut ids_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -247,6 +261,39 @@ pub(super) fn expand_one(
     let base = env.len();
     let mut scope = env;
     for step in recipe.steps.iter().filter(|s| s.op != "cue") {
+        if step.op != "recipe" && resolved.recipe(&step.kind).is_some() {
+            issues.push(Issue::error(
+                "out_of_range",
+                id,
+                at(&format!("steps/{}/op", step.id)),
+                json!(step.op),
+                &format!(
+                    "step `{}` names the recipe `{}`, which only the `recipe` op makes",
+                    step.id, step.kind
+                ),
+            ));
+            return None;
+        }
+        let value = passed::bound(recipe, step, &inputs);
+        let kind = value
+            .as_ref()
+            .map_or(step.kind.as_str(), |(k, _)| k.as_str());
+        if let Some(when) = step.when.as_ref().filter(|_| step.over.is_none()) {
+            match when.eval_in(&scope[..base], spent) {
+                Ok(v) if !truthy(&v) => continue,
+                Ok(_) => {}
+                Err(what) => {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("steps/{}/when", step.id)),
+                        when.source().clone(),
+                        &what,
+                    ));
+                    return None;
+                }
+            }
+        }
         // A repeat along a curve: its points, and its count from the spacing when it has one.
         let curve = match &step.along {
             None => None,
@@ -433,24 +480,6 @@ pub(super) fn expand_one(
                 }
             },
         };
-        // A condition false at check leaves the step out: it derives nothing. Over a list, it is
-        // read once per element instead.
-        if let Some(when) = step.when.as_ref().filter(|_| listed.is_none()) {
-            match when.eval_in(&scope[..base], spent) {
-                Ok(v) if !truthy(&v) => continue,
-                Ok(_) => {}
-                Err(what) => {
-                    issues.push(Issue::error(
-                        "out_of_range",
-                        id,
-                        at(&format!("steps/{}/when", step.id)),
-                        when.source().clone(),
-                        &what,
-                    ));
-                    return None;
-                }
-            }
-        }
         let n = count.unwrap_or(1);
         // Counted before the step makes anything (Recipe: cost).
         if let Err(what) = spent.step(recipe, step, n) {
@@ -593,7 +622,7 @@ pub(super) fn expand_one(
             }
             let mut fields = Map::new();
             fields.insert("id".into(), json!(derived_id));
-            fields.insert("kind".into(), json!(step.kind));
+            fields.insert("kind".into(), json!(kind));
             fields.insert("layer".into(), layer.clone());
             fields.insert("name".into(), json!(derived_id));
             fields.insert("order".into(), order_key.clone());
@@ -605,6 +634,9 @@ pub(super) fn expand_one(
                 }
             }
             let mut params = params;
+            for (k, v) in value.iter().flat_map(|(_, given)| given) {
+                params.entry(k.clone()).or_insert_with(|| v.clone());
+            }
             if let Some(s) = &stroke {
                 if let Some(p) = params
                     .entry("paint")
@@ -615,6 +647,17 @@ pub(super) fn expand_one(
                 }
             }
             fields.insert("params".into(), Value::Object(params));
+            if count.is_none() {
+                for (k, v) in &step.params {
+                    if let Some(input) = v
+                        .source()
+                        .as_str()
+                        .filter(|n| recipe.inputs.contains_key(*n))
+                    {
+                        passed.push((input.to_string(), derived_id.clone(), k.clone()));
+                    }
+                }
+            }
             // Its own parent and adjustments over the instance's (#142).
             for (key, t) in [("parent", &step.parent), ("adjust", &step.adjust)] {
                 let Some(t) = t else { continue };
@@ -648,6 +691,13 @@ pub(super) fn expand_one(
             if let Some(at) = &step.at {
                 match at.eval_in(&scope, spent) {
                     Ok(mut v) => {
+                        let placed = ["pos", "anchor", "place", "align", "fit"];
+                        if let (Some(o), Some(a), None) = (origin, v.as_object_mut(), &step.parent)
+                        {
+                            if !placed.iter().any(|k| a.contains_key(*k)) {
+                                a.insert("pos".into(), json!(vec![0.0; o.len()]));
+                            }
+                        }
                         if let (Some(origin), Some(pos)) = (
                             origin,
                             v.as_object_mut()
@@ -718,12 +768,12 @@ pub(super) fn expand_one(
             // A recipe step nests: its item is an instance of the recipe it names, expanded here
             // with its own derived items under its ID, at most MAX_DEPTH recipes down.
             if step.op == "recipe" {
-                let Some((child_pack, child)) = resolved.recipe(&step.kind) else {
+                let Some((child_pack, child)) = resolved.recipe(kind) else {
                     issues.push(Issue::error(
                         "ref_unresolved",
                         id,
                         at(&format!("steps/{}/kind", step.id)),
-                        json!(step.kind),
+                        json!(kind),
                         "names no recipe of a pack the document names",
                     ));
                     return None;
@@ -920,5 +970,6 @@ pub(super) fn expand_one(
         sections,
         placed,
         report: Map::new(),
+        passed,
     })
 }

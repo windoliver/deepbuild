@@ -877,7 +877,7 @@ pub fn apply(
     if !items.values().any(|i| animated(i) || terrain(i)) {
         return Ok(None);
     }
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut out = Map::new();
     for (id, item) in items {
         if terrain(item) {
@@ -890,7 +890,7 @@ pub fn apply(
             continue;
         }
         let path = format!("items/{id}/params/columns");
-        let rows = crate::data::base_rows(id, item, &Default::default())?;
+        let rows = crate::data::base_rows(id, item, items, &Default::default())?;
         let at = |name: &str, i: usize| rows.columns.get(name).and_then(|c| cell_of(c, i));
         let mut shown = Vec::new();
         for (i, key) in rows.keys.iter().enumerate() {

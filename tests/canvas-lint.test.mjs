@@ -4,7 +4,7 @@
 // acceptance suite's (tests/acceptance/389/lint.test.ts); this covers the text scan those can't.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,6 +111,27 @@ test('a direct libm call outside src/ops.rs fails the canvas lint naming the fil
   assert.equal(status, 1, output);
   assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${line}:\\d+ libm reached outside the ops module`, 'm'), output);
   assert.doesNotMatch(output, /^FAIL .*ops\.rs/m, `ops.rs itself may name libm:\n${output}`);
+});
+
+test('an sRGB decode through the platform powf in a color crate outside the scope fails the canvas lint naming the file and line, and a powf of another curve passes', (t) => {
+  const codecs = (source) => {
+    const root = workspace(TWIN);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'deep-codecs', 'src'), { recursive: true });
+    writeFileSync(join(root, 'deep-codecs', 'Cargo.toml'), '[package]\nname = "deep-codecs"\nversion = "0.0.0"\nedition = "2021"\npublish = false\n');
+    writeFileSync(join(root, 'deep-codecs', 'src', 'lib.rs'), source);
+    writeFileSync(join(root, 'Cargo.toml'), '[workspace]\nmembers = ["deep-canvas-planted", "deep-codecs"]\nexclude = ["stubs/libm"]\nresolver = "2"\n');
+    const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return { status: run.status, output: `${run.stdout}\n${run.stderr}` };
+  };
+  const decode = 'pub fn decode(c: f32) -> f32 {\n    if c <= 0.04045 {\n        c / 12.92\n    } else {\n        ((c + 0.055) / 1.055).powf(2.4) // plant: platform power\n    }\n}\n';
+  const line = decode.split('\n').findIndex((text) => text.includes('// plant: platform power')) + 1;
+  const planted = codecs(decode);
+  assert.equal(planted.status, 1, planted.output);
+  assert.match(planted.output, new RegExp(`^FAIL canvas-lint: deep-codecs/src/lib\\.rs:${line}:\\d+ an sRGB curve through the platform's powf`, 'm'), planted.output);
+  const twin = codecs('pub fn falloff(c: f32) -> f32 {\n    c.powf(3.0)\n}\n');
+  assert.equal(twin.status, 0, twin.output);
+  assert.match(twin.output, /^PASS canvas-lint: .*1 crate read for sRGB curves \(deep-codecs\)/m, twin.output);
 });
 
 test('a libm dependency renamed in Cargo.toml is caught under its new name outside src/ops.rs', (t) => {
@@ -303,6 +324,26 @@ test('two resolved versions of one third-party crate fail the canvas lint, which
     assert.equal(status, 1, output);
     assert.match(output, /^FAIL canvas-lint: tick is resolved at 0\.1\.0 for deep-canvas-planted and 0\.2\.0 for helper, but the listing audits one version/m, output);
   }
+});
+
+test('two resolved versions pass once the listing audits each; a listing that names another version, or two where one is resolved, fails', (t) => {
+  const source = 'pub fn tick() -> u128 {\n    7\n}\n';
+  const registry = [{ name: 'tick', version: '0.1.0', source }, { name: 'tick', version: '0.2.0', source, via: 'helper' }];
+  const lib = `${TWIN}\npub fn stamped() -> u128 {\n    tick::tick() + helper::stamped()\n}\n`;
+  const helper = 'pub fn stamped() -> u128 {\n    tick::tick()\n}\n';
+  const entry = { class: 'no float math', why: 'A test stand-in.' };
+  const both = lint(t, lib, { registry, helper, listing: { tick: { ...entry, versions: ['0.1.0', '0.2.0'] } } });
+  assert.equal(both.status, 0, both.output);
+  const other = lint(t, lib, { registry, helper, listing: { tick: { ...entry, versions: ['0.1.0', '0.3.0'] } } });
+  assert.equal(other.status, 1, other.output);
+  assert.match(other.output, /^FAIL canvas-lint: tick is resolved at 0\.1\.0 for deep-canvas-planted and 0\.2\.0 for helper, but the listing audits 0\.1\.0 and 0\.3\.0/m, other.output);
+  const single = [{ name: 'tick', version: '0.1.0', source }];
+  const stale = lint(t, `${TWIN}\npub fn stamped() -> u128 {\n    tick::tick()\n}\n`, { registry: single, listing: { tick: { ...entry, versions: ['0.1.0', '0.2.0'] } } });
+  assert.equal(stale.status, 1, stale.output);
+  assert.match(stale.output, /^FAIL canvas-lint: tick is listed at 0\.1\.0 and 0\.2\.0, but 0\.1\.0 is resolved for deep-canvas-planted/m, stale.output);
+  const one = lint(t, lib, { registry, helper, listing: { tick: { ...entry, versions: ['0.1.0'] } } });
+  assert.notEqual(one.status, 0, one.output);
+  assert.match(one.output, /tick gives versions, which is two or more different versions/, one.output);
 });
 
 test('a #[path] module under the build directory, which the walk skips, fails the canvas lint', (t) => {
@@ -635,6 +676,92 @@ test('every static item is refused, since a static with interior mutability is s
   assert.equal(status, 1, output);
   for (const [mark, column] of [['// plant: static mut', 1], ['// plant: atomic', 1], ['// plant: thread local', 1], ['// plant: lock in a body', 5]]) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:${column} a static item`, 'm'), output);
   for (const mark of ['// twin: const', '// twin: static lifetime']) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:`, 'm'), output);
+});
+
+test('a static that declares both bounds of a cache is let through; one that declares a single bound, or a static mut that declares both, is refused', (t) => {
+  const lib = `${TWIN}\nuse std::sync::Mutex;\n\n// cache: entries 64, bytes 4096\nstatic MEMO: Mutex<Vec<u64>> = Mutex::new(Vec::new()); // twin: both bounds\n// cache: entries 64\nstatic HALF: Mutex<Vec<u64>> = Mutex::new(Vec::new()); // plant: no byte bound\n// cache: entries 1, bytes 8\nstatic mut N: u64 = 0; // plant: static mut\n// cache: entries 8, bytes 512\nthread_local! {\n    static LOCAL: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) }; // twin: thread local\n}\n\npub fn kept() -> usize {\n    MEMO.lock().unwrap().len() + HALF.lock().unwrap().len() + LOCAL.with(|l| l.borrow().len())\n}\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const { status, output } = lint(t, lib);
+  assert.equal(status, 1, output);
+  for (const mark of ['// plant: no byte bound', '// plant: static mut']) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:1 a static item`, 'm'), output);
+  for (const line of [at('// twin: both bounds'), at('// twin: thread local') - 1, at('// twin: thread local')]) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${line}:\\d+ a static item`, 'm'), output);
+});
+
+test("a test's own static, threads and fixture outside the crate are let through under cfg(test); the same outside it, and a target predicate inside it, are refused", (t) => {
+  const lib = `${TWIN}\nstatic OUTSIDE: std::sync::Mutex<u64> = std::sync::Mutex::new(0); // plant: static outside tests\npub const SHIPPED: &str = include_str!("../../Cargo.toml"); // plant: include outside tests\n\n#[cfg(test)]\nconst FIXTURE: &str = include_str!("../../Cargo.toml"); // twin: include in a test item\n\n#[cfg(test)]\nmod tests {\n    static SEEN: std::sync::Mutex<u64> = std::sync::Mutex::new(0); // twin: static in tests\n    const WHOLE: &str = include_str!("../../Cargo.toml"); // twin: include in tests\n\n    #[cfg(target_os = "macos")] // plant: target predicate in tests\n    fn only_here() {}\n\n    #[test]\n    fn threads() {\n        std::thread::scope(|s| { s.spawn(|| *SEEN.lock().unwrap() += 1); }); // twin: thread in tests\n        assert!(!super::FIXTURE.is_empty() && !WHOLE.is_empty() && *super::OUTSIDE.lock().unwrap() == 0);\n    }\n}\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const { status, output } = lint(t, lib);
+  assert.equal(status, 1, output);
+  for (const [mark, finding] of [['// plant: static outside tests', 'a static item'], ['// plant: include outside tests', 'include_str! of a file'], ['// plant: target predicate in tests', 'a target predicate \\(target_os\\)']]) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ ${finding}`, 'm'), output);
+  for (const mark of ['// twin: include in a test item', '// twin: static in tests', '// twin: include in tests', '// twin: thread in tests']) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:`, 'm'), output);
+});
+
+test("include_str! of a file this repository tracks, outside the crate, is let through; one it doesn't track, or one reached through a symlink, is refused", (t) => {
+  const lib = `${TWIN}\npub const TABLE: &str = include_str!("../../data/table.txt"); // twin: tracked\npub const LOCAL: &str = include_str!("../../data/local.txt"); // plant: untracked\npub const LINKED: &str = include_str!("../../linked/table.txt"); // plant: through a symlink\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const root = workspace(lib);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'data'));
+  for (const name of ['table.txt', 'local.txt']) writeFileSync(join(root, 'data', name), 'a row\n');
+  symlinkSync(join(root, 'data'), join(root, 'linked'));
+  for (const args of [['init', '-q'], ['add', 'data/table.txt']]) assert.equal(spawnSync('git', args, { cwd: root }).status, 0);
+  const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const output = `${run.stdout}\n${run.stderr}`;
+  assert.equal(run.status, 1, output);
+  for (const mark of ['// plant: untracked', '// plant: through a symlink']) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ include_str! of a file the lint can't read`, 'm'), output);
+  assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at('// twin: tracked')}:`, 'm'), output);
+});
+
+test("a predicate on a test- feature no shipped build turns on is let through; a feature under another name, one beside another predicate, and a test- feature the default turns on are refused", (t) => {
+  const lib = `${TWIN}\npub fn version() -> u8 {\n    if cfg!(feature = "test-next") { 2 } else { 1 } // twin: a test build's feature\n}\n\n#[cfg(feature = "fast")] // plant: no test- name\npub fn fast() {}\n\n#[cfg(any(feature = "test-next", debug_assertions))] // plant: beside another predicate\npub fn either() {}\n\n#[cfg(feature = "test-on")] // plant: on by default\npub fn on() {}\n`;
+  const at = (mark) => lib.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const root = workspace(lib, { features: ['test-next', 'fast', 'test-on'] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = join(root, 'deep-canvas-planted', 'Cargo.toml');
+  const text = readFileSync(manifest, 'utf8');
+  assert.ok(text.includes('[features]\n'), text);
+  writeFileSync(manifest, text.replace('[features]\n', '[features]\ndefault = ["test-on"]\n'));
+  const run = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const output = `${run.stdout}\n${run.stderr}`;
+  assert.equal(run.status, 1, output);
+  for (const [mark, name] of [['// plant: no test- name', 'feature'], ['// plant: beside another predicate', 'feature'], ['// plant: on by default', 'feature']]) assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(mark)}:\\d+ a build predicate \\(${name}\\)`, 'm'), output);
+  assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at('// twin: a test build')}:`, 'm'), output);
+});
+
+test('a finding the accepted list counts exactly is let through; one more than it counts, one fewer, a finding it cannot name and an entry with no reason are refused', (t) => {
+  const lib = `${TWIN}\n#[cfg(target_os = "macos")] // plant: target predicate\npub fn mac() {}\n`;
+  const two = `${lib}\n#[cfg(target_os = "linux")] // plant: a second predicate\npub fn linux() {}\n`;
+  const file = 'deep-canvas-planted/src/lib.rs';
+  const at = (source, mark) => source.split('\n').findIndex((text) => text.includes(mark)) + 1;
+  const run = (source, entry) => {
+    const root = workspace(source);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'lint', 'canvas'), { recursive: true });
+    writeFileSync(join(root, 'lint', 'canvas', 'accepted.json'), JSON.stringify({ [file]: [entry] }));
+    const done = spawnSync(process.execPath, [lintScript, '--root', root], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return { status: done.status, output: `${done.stdout}\n${done.stderr}` };
+  };
+  const entry = { finding: 'a target predicate', count: 1, why: 'A test stand-in.' };
+  const twin = run(lib, entry);
+  assert.equal(twin.status, 0, twin.output);
+  assert.match(twin.output, /^PASS canvas-lint: .*; 1 finding accepted by lint\/canvas\/accepted\.json$/m, twin.output);
+  const none = lint(t, lib);
+  assert.equal(none.status, 1, none.output);
+  assert.match(none.output, new RegExp(`^FAIL canvas-lint: ${file.replace('.', '\\.')}:${at(lib, '// plant: target predicate')}:\\d+ a target predicate \\(target_os\\)`, 'm'), none.output);
+  const more = run(two, entry);
+  assert.equal(more.status, 1, more.output);
+  for (const mark of ['// plant: target predicate', '// plant: a second predicate']) assert.match(more.output, new RegExp(`^FAIL canvas-lint: ${file.replace('.', '\\.')}:${at(two, mark)}:\\d+ a target predicate \\(target_os\\)`, 'm'), more.output);
+  const fewer = run(lib, { ...entry, count: 2 });
+  assert.equal(fewer.status, 1, fewer.output);
+  assert.match(fewer.output, /^FAIL canvas-lint: lint\/canvas\/accepted\.json accepts 2 of "a target predicate" in deep-canvas-planted\/src\/lib\.rs/m, fewer.output);
+  assert.match(fewer.output, /a target predicate \(target_os\)/, fewer.output);
+  const unnamed = run(`${TWIN}\npub fn read(p: *const u8) -> u8 {\n    unsafe { *p }\n}\n`, { ...entry, finding: 'unsafe code' });
+  assert.notEqual(unnamed.status, 0, unnamed.output);
+  assert.match(unnamed.output, /accepts "unsafe code", which is none of/, unnamed.output);
+  assert.match(unnamed.output, /unsafe code, whose reads/, unnamed.output);
+  const silent = run(lib, { ...entry, why: ' ' });
+  assert.notEqual(silent.status, 0, silent.output);
+  assert.match(silent.output, /gives a target predicate no why/, silent.output);
 });
 
 test('an attribute macro, a derive or an import in the ops module is refused as a macro the lint cannot read', (t) => {

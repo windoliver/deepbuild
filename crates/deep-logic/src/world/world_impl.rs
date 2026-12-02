@@ -210,6 +210,13 @@ impl World {
         out
     }
 
+    pub fn deep_digests(&mut self) -> Vec<(String, String)> {
+        let ids = self.piece.items.iter().map(|i| i.id.clone());
+        ids.zip(self.lives.iter_mut())
+            .map(|(id, l)| (id, hex(&l.deep_digest())))
+            .collect()
+    }
+
     /// A same-machine counter's full-state hash.
     pub(crate) fn seen_hash(&self) -> u64 {
         h64(&self.seen.to_le_bytes())
@@ -692,6 +699,22 @@ impl World {
                         o += 8 + v.len();
                     }
                 }
+                Read::Control if e.ty == "device" => {
+                    let list = &taken[e.name.as_str()];
+                    region[at..at + 4].copy_from_slice(&(list.len() as u32).to_le_bytes());
+                    let mut o = at + 8;
+                    for x in list {
+                        let Given::Record(v) = &x.value else {
+                            continue;
+                        };
+                        if o + 8 + v.len() > at + e.size as usize {
+                            break;
+                        }
+                        region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
+                        region[o + 8..o + 8 + v.len()].copy_from_slice(v);
+                        o += 8 + v.len().div_ceil(8) * 8;
+                    }
+                }
                 // #542: a scroll's entries, each `i32 position, i32 delta`, the delta from the
                 // entry before it on the track, or from the control's default.
                 Read::Control if e.ty == "scroll" => {
@@ -943,9 +966,11 @@ impl World {
         let mut rows = match emitted(item, memory, &self.planted) {
             Ok(rows) => rows,
             // A count past its kind's max_per_step traps as any trap does: no row is dropped.
-            Err((kind, count)) => {
+            Err(unfit) => {
                 l.failed = true;
-                rec.traps.push(json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "occurrence": kind, "count": count, "function": null, "offset": null, "inputs": inputs}));
+                let mut trap = json!({"item": item.id, "step": k, "t": t, "kind": "occurrences", "function": null, "offset": null, "inputs": inputs});
+                extend(&mut trap, unfit.named());
+                rec.traps.push(trap);
                 report(rec, item, k, l, None, fuel, pages, &Vec::new());
                 return;
             }

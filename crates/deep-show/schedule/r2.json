@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "1938dd52304759028146295681bfcfcf97400ae38e23901d1987d9804b7a05cd",
+  "set_digest": "53773768cbb31e1d7afabdc991b1c6df7975a79d5c5f43c31b35ae017eb0eea4",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -35,7 +35,7 @@
       }
     },
     "data@1": {
-      "digest": "2142cd1c512dd10e5b453dab41ba1e5ef47ce50d06b00be35d1009ef26d0fb29",
+      "digest": "58d7d07a222a1ab1a8c09dd5cc69c7595894ecb75b8080736e7c689791d6a164",
       "reference": "data",
       "kit": [
         "fixtures",
@@ -93,7 +93,7 @@
       }
     },
     "graph@1": {
-      "digest": "8245f5f5ac084732c688dcedafe59f7d7e3931a37df0533426b5a1388932cd24",
+      "digest": "8f171c5908aca109d31fcc934fdc67381853e0fbe7e9780d3e04139048d90621",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -238,7 +238,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "685202408aad1ddca3654ec369cddfd207137dbf8b2bc1877e79f2669522efec",
+      "digest": "87922ae4f40529f905eafd415b197e6a98900b4cbade26f4031b6d8c487e1b6f",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -518,6 +518,20 @@
         "per": "item"
       },
       {
+        "operator": "data.match",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.match"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "data.vector_field",
         "module": "data",
         "version": "1.0.0",
@@ -596,6 +610,19 @@
         "writes": [
           "motion.at",
           "motion.fields"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "graph.bands",
+        "module": "graph",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "graph.bands"
         ],
         "per": "item"
       },
@@ -1015,7 +1042,9 @@
     "core.fields": [
       "data.columns",
       "data.grid",
+      "data.match",
       "data.vector_field",
+      "graph.bands",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",

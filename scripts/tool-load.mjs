@@ -3,7 +3,6 @@
 // while a hub runs, so it holds no tokenizer. Run after `npm run build -w @deepbuild/hub`;
 // packages/hub/test/tool-load.test.ts fails while the file holds anything else.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { countTokens } from 'gpt-tokenizer/encoding/o200k_base';
 
 /** The names `deep setup` gives the two servers in Claude Code's config (packages/hub/src/setup.ts), which prefix their tools there. */
@@ -26,7 +25,7 @@ export function toolLoadCounts({ lists, instructions, skill }) {
   };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const { actionToolList, instructionsFor, toolList } = await import('../packages/hub/dist/tools.js');
   const counts = toolLoadCounts({
     lists: { deep: toolList(), 'deep-actions': actionToolList() },

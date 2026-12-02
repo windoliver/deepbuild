@@ -1,0 +1,198 @@
+The #543 suite at base commit e98333d0d302d0bb5bbd75acdf27f62df652047d (no implementation of #543), on 2026-11-30, an
+arm64 Mac of 18 cores shared with other sessions: the one-minute load was 43.92 when the runs below began and 50.70
+when they ended.
+
+The base build made for this job (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked --bin deep-show
+--bin deep-input --bin deep-logic --bin deep-canvas, exit 0) ended 1 h 54 min after the job began; until then no
+cargo command was allowed.
+
+NOT RUN UNDER A GRANT. What was asked for, once, from <checkout>, on the final files:
+
+  export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+  node scripts/throttle.mjs build --wait 120 -- cargo build --locked --manifest-path <a copy of tests/acceptance/544/wat>/Cargo.toml
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/543 --no-file-parallelism \
+    --testTimeout=600000 --hookTimeout=600000 <each file in turn>
+  node scripts/throttle.mjs build --wait 120 -- cargo build --locked --bin deep-show --features test-leave-out-logic
+
+The first of these, the build grant for #544's assembler, had not come 12 minutes after it was asked for, when
+the suite was handed over, so no file of this folder has run as the README's Run section gives it, and
+ac02-without-logic.test.ts, whose two builds need cargo, has not run at all. The request was then withdrawn: its
+three processes, this job's own, were stopped by PID, and no cargo command of this job ever started.
+
+WHAT RAN INSTEAD, once, on the final files, outside the throttle, and is given below: the eight other files from a
+copy of this folder in the job's scratch folder, whose helpers.ts differs in three places: REPO is the checkout's
+path written out; `build` copies the base build's target/debug/deep-show and target/debug/deep-input where the
+suite's calls cargo for them (after the base build that call compiles nothing); and `assemble` returns the bytes of
+the two programs (`echo`, `base`) encoded by hand where the suite's calls #544's assembler. Each file ran as
+node node_modules/vitest/vitest.mjs run --root <the copy> --no-file-parallelism --testTimeout=600000
+--hookTimeout=600000 <file>.
+
+Test Files 8 failed (8); Tests 23 failed (23); 33 s in all, each file between 1 and 6 s. No test passes. Every test
+fails at an assertion of the suite's or at a refusal the base gives because the behaviour is missing: the base
+answers a scenario that holds a `motion` event or a `pointer_lock` call, and a `look` op, with bad_input, which
+the helpers read and assert on. None fails from a typo, a crash in a helper or a hang. `node
+node_modules/typescript/bin/tsc -p tests/acceptance/543/tsconfig.json` exits 0 on the folder itself.
+
+ac02-without-logic.test.ts: not run (2 tests). What it would meet at the base, from reading and not from a run:
+test 1 builds deep-show with test-leave-out-logic, which the base declares, and fails where control@1 of that build
+holds 9 entries and none of point, actions, text and scroll; test 2 fails at its first assertion, since
+crates/deep-show/Cargo.toml declares no feature test-actions-reads-logic-array, before any build.
+
+ac07-budgets.test.ts's second test stops at its first assertion (no task canvas-game-input), so its debug reading on
+the 4,097 x 4,097 plate did not run; a probe of the base's point control on that plate took 158 s for the one
+scenario. ac09-taste.test.ts stops before it takes a picture; `deep-show screen` on the map fixture was probed at
+the base: about 4 s a picture, the same bytes twice.
+
+❯ ac01-goto-edge-pan.test.ts (5 tests | 5 failed) 5636ms
+  × AC1 #543.21a4f8a2 a click on minimap cell (10, 20) eases the camera's target to (21, 41) over 0.4 s 3509ms
+      AssertionError: the minimap click's goto:
+      0.1 s after the click on minimap cell (10, 20) the camera's target is (110, 80), want a point strictly between
+        (110, 80) and (21, 41): the move is eased over 0.4 s
+      0.2 s after the click on minimap cell (10, 20) the camera's target is (110, 80), want a point strictly between
+        (110, 80) and (21, 41): the move is eased over 0.4 s
+      0.3 s after the click on minimap cell (10, 20) the camera's target is (110, 80), want a point strictly between
+        (110, 80) and (21, 41): the move is eased over 0.4 s
+      0.4 s after the click on minimap cell (10, 20) the camera's target is (110, 80), want (21, 41)
+      1 s after the click on minimap cell (10, 20) the camera's target is (110, 80), want (21, 41): expected [ …(5) ]
+        to deeply equal []
+  × AC1 #543.21a4f8a2 a key bound to camera.goto with the array base.pos moves the target to the point that array holds 406ms
+      AssertionError: the key's goto to base.pos:
+      0.4 s after the key at step 180 the camera's target is (110, 80), want (64, 100), the point base.pos holds
+      1 s after the key at step 180 the camera's target is (110, 80), want (64, 100), the point base.pos holds:
+        expected [ …(2) ] to deeply equal []
+  × AC1 #543.21a4f8a2 with user.pan.edge {margin 8, rate 0.5}, the pointer resting at the right edge for 2.0 s pans the target right by one view width and stops at the pan bounds, and never without focus or with a button held 352ms
+      AssertionError: the edge pan with the window focused and no button held:
+      after the pointer rests 1 s at the right edge the camera's target is (110, 80), want (140, 80): half a view
+        width (30 u) to the right
+      after the pointer rests 2 s at the right edge the camera's target is (110, 80), want (170, 80): one view width
+        (60 u) to the right
+      after 6 s at the right edge the camera's target is (110, 80), want (240, 80): the pan stops at the pan bounds,
+        the content's right edge (an unbounded pan would be at x 290)
+      after 10 s at the right edge the camera's target is (110, 80), want (240, 80): the pan stops at the pan bounds,
+        the content's right edge (an unbounded pan would be at x 410): expected [ …(4) ] to deeply equal []
+  × AC1 #543.21a4f8a2 neither the jump nor the edge pan adds an entry to the input track or changes the golden or the document's hash 459ms
+      AssertionError: the jump and the edge pan move the camera, so what follows is about a camera that moved:
+      the click left the target at (110, 80), want (21, 41)
+      the key left the target at (110, 80), want (64, 100): expected [ …(2) ] to deeply equal []
+  × AC1 #543.21a4f8a2 with reduced motion the jump cuts 199ms
+      AssertionError: the jump under reduced motion:
+      with reduced motion, one 60 Hz step after the click on minimap cell (10, 20) the camera's target is (110, 80),
+        want (21, 41): the jump cuts: expected [ Array(1) ] to deeply equal []
+  Test Files 1 failed (1); Tests 5 failed (5); Duration 5.90s (tests 98%, transform 1%, import 1%)
+
+❯ ac03-mouse-look.test.ts (2 tests | 2 failed) 3851ms
+  × AC3 #543.0c2a96d4 on an actions control with look, a press in the view locks the pointer and writes no entry; motions of (3.5, −1.25) px and (0.5, 0) px stamped on one step of a 60 Hz logic item write one look entry (64, −20), which the logic reads as tag 2, 0, 64 and −20 3301ms
+      AssertionError: the look piece with a press and two motions on step 300: deep-show run takes the scenario (ok:
+        true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface under test); it
+        answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC3 #543.0c2a96d4 the same recorded motions replayed at 30, 60 and 120 frames a second give one track hash 134ms
+      AssertionError: the recorded motions at 30 frames a second: deep-input plays the session (ok: true), which holds
+        this suite's `look` op (README: The surface under test); it answered
+        {"ok":false,"code":"bad_input","path":"op"}: expected false to be true // Object.is equality
+  Test Files 1 failed (1); Tests 2 failed (2); Duration 4.07s (tests 97%, transform 2%, import 1%)
+
+❯ ac04-release.test.ts (5 tests | 5 failed) 4764ms
+  × AC4 #543.b5de2937 with the pointer locked, Esc releases it and writes no entry, though the current context binds Esc; after the release, motion writes no look entry until the next press 3298ms
+      AssertionError: the look piece with Esc before the lock, Esc while locked, and a second press: deep-show run
+        takes the scenario (ok: true), which holds this suite's `pointer_lock` call and `motion` events (README: The
+        surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is
+        equality
+  × AC4 #543.b5de2937 a question card presenting releases it before the card's first frame, and the card arms as usual 336ms
+      AssertionError: the look piece locked when a question card presents: deep-show run takes the scenario (ok:
+        true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface under test); it
+        answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC4 #543.b5de2937 focus moving to another panel releases it; after the release, motion writes no look entry until the next press 331ms
+      AssertionError: the look piece locked when a press in another panel takes keyboard focus: deep-show run takes
+        the scenario (ok: true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface
+        under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC4 #543.b5de2937 the piece's window losing activation releases it, and so does an ask; after each release, motion writes no look entry 197ms
+      AssertionError: the look piece locked before the window losing activation: deep-show run takes the scenario (ok:
+        true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface under test); it
+        answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC4 #543.b5de2937 a synthetic press from another process, without a serial, doesn't lock 233ms
+      AssertionError: the look piece with a synthetic press, then a hardware press: deep-show run takes the scenario
+        (ok: true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface under test);
+        it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  Test Files 1 failed (1); Tests 5 failed (5); Duration 4.90s (tests 99%, transform 1%)
+
+❯ ac05-look-classes.test.ts (3 tests | 3 failed) 4256ms
+  × AC5 #543.b63c2d1d a document of class figure whose actions control has look is refused at check, naming the control, and so is a data view and a core view, while the same document of class work_product is presented 3206ms
+      AssertionError: a look by the document's class:
+      the document of class figure whose actions control moves has look is presented, want refused at check, naming
+        the control moves
+      the document of class data_view whose actions control moves has look is presented, want refused at check, naming
+        the control moves
+      the document of class core_view whose actions control moves has look is presented, want refused at check, naming
+        the control moves: expected [ …(3) ] to deeply equal []
+  × AC5 #543.b63c2d1d a piece with look shown inside another document, as on a return card, never locks on a press and writes no look entry, while the same piece opened on its own locks 169ms
+      AssertionError: the look piece shown inside another document, as on a return card: deep-show run takes the
+        scenario (ok: true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface
+        under test) and the scenario's docs.<doc>.inside; it answered {"ok":false,"code":"bad_input"}: expected false
+        to be true // Object.is equality
+  × AC5 #543.b63c2d1d a point control's press while locked writes a ray along the camera's axis within 1e-9 193ms
+      AssertionError: the look piece with a point control, pressed while locked: deep-show run takes the scenario (ok:
+        true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface under test); it
+        answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  Test Files 1 failed (1); Tests 3 failed (3); Duration 4.38s (tests 99%, transform 1%)
+
+❯ ac06-kinds-sealed.test.ts (3 tests | 3 failed) 4463ms
+  × AC6 #543.9e3ef31a the four kinds this task adds, point, actions, text and scroll, seal as control@1 entries, each passing the kit (#308), so control@1 holds 13 entries 3389ms
+      AssertionError: the entries of control@1:
+      control@1 holds 9 entries (slider, toggle, choice, stages, transport, drag_along, turn, press, hover), want 13
+      control@1 holds no entry point
+      control@1 holds no entry actions
+      control@1 holds no entry text
+      control@1 holds no entry scroll: expected [ …(5) ] to deeply equal []
+  × AC6 #543.9e3ef31a deep_kinds lists the new control kinds, their fields and their read-region forms 294ms
+      AssertionError: deep_kinds' listing of the new control kinds:
+      deep_kinds lists no control@1 entry point; it lists slider, toggle, choice, stages, transport, drag_along, turn,
+        press, hover
+      deep_kinds lists no control@1 entry actions; it lists slider, toggle, choice, stages, transport, drag_along,
+        turn, press, hover
+      deep_kinds lists no control@1 entry text; it lists slider, toggle, choice, stages, transport, drag_along, turn,
+        press, hover
+      deep_kinds lists no control@1 entry scroll; it lists slider, toggle, choice, stages, transport, drag_along,
+        turn, press, hover: expected [ …(4) ] to deeply equal []
+  × AC6 #543.9e3ef31a planted input_point_no_keyboard: a point kind with no keyboard path is refused at the seal, naming the kind 246ms
+      AssertionError: without the plant, control@1's point kind passes the kit's keyboard part: undefined: expected
+        false to be true // Object.is equality
+  Test Files 1 failed (1); Tests 3 failed (3); Duration 4.61s (tests 99%, transform 1%)
+
+❯ ac07-budgets.test.ts (2 tests | 2 failed) 630ms
+  × AC7 #543.f5ff3dd2 a document without these controls gains no work per frame 241ms
+      AssertionError: a document with a look control, a motion a step for a second, each step played before the next
+        at 60 frames a second: deep-input plays the session (ok: true), which holds this suite's `look` op (README:
+        The surface under test); it answered {"ok":false,"code":"bad_input","path":"op"}: expected false to be true //
+        Object.is equality
+  × AC7 #543.f5ff3dd2 a point on a 4,097 × 4,097 terrain plate resolves in under 0.1 ms, a pick on 10,000 rows in under 0.1 ms, a focus move in under 0.05 ms and a 16 KiB text entry fills a read region in under 20 µs, recorded against the merge base and judged on the reference Mac 3ms
+      AssertionError: benchmarks/budgets.json has the task canvas-game-input: expected undefined to be defined
+  Test Files 1 failed (1); Tests 2 failed (2); Duration 764ms (tests 94%, transform 4%, import 2%)
+
+❯ ac08-first-motion.test.ts (2 tests | 2 failed) 3911ms
+  × AC8 #543.923cb7c0 a lock whose first motion reports (812, −340) px, followed on the same step of a 60 Hz logic item by a motion of (1, 0) px, writes one look entry (16, 0) 3264ms
+      AssertionError: the look piece with two locks, each followed by two motions on one step: deep-show run takes the
+        scenario (ok: true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface
+        under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  × AC8 #543.923cb7c0 each lock drops its own first motion: after Esc and a new press, a first motion of (500, 250) px and a motion of (2, 0) px write one look entry (32, 0) 204ms
+      AssertionError: the look piece with two locks, each followed by two motions on one step: deep-show run takes the
+        scenario (ok: true), which holds this suite's `pointer_lock` call and `motion` events (README: The surface
+        under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+  Test Files 1 failed (1); Tests 2 failed (2); Duration 4.04s (tests 99%, transform 1%)
+
+❯ ac09-taste.test.ts (1 test | 1 failed) 3915ms
+  × AC9 #543.bb7eda16 the check run takes the screenshots and the recording from the app at the reference window, and the call recorded on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS 3461ms
+      AssertionError: what the pictures of the goto and the edge pan are of, read from the run and never from a
+        picture:
+      0.2 s after the click the camera's target is (110, 80), want it on its way from (110, 80) to (21, 41)
+      0.5 s after the click the camera's target is (110, 80), want (21, 41)
+      after 2 s at the right edge the camera's target is (110, 80), want (170, 80): expected [ …(3) ] to deeply equal
+        []
+  Test Files 1 failed (1); Tests 1 failed (1); Duration 4.06s (tests 99%, transform 1%)
+
+Lints, on the final files: the public text lane's word check (`findings` of scripts/studied-names.mjs over each file
+of this folder) finds no listed word; `node scripts/repo-rules.mjs`, run with no cargo on PATH, prints "PASS
+secrets" and names no file of this folder (its physics-build, deps and licenses lines could not run without cargo);
+`node scripts/comment-ratchet.mjs`, `wait-ratchet.mjs`, `public-text.mjs`, `glossary-lint.mjs`, `plant-lint.mjs`
+and `alone-lint.mjs` name no file of this folder; scripts/lanes-lists.mjs reads the folder alone from its lane.json,
+ac07 timed, ac02 and ac09 slow.

@@ -183,7 +183,7 @@ const FOLLOW_A_LATE_ANSWER_MS = PRESENT_MS / 2;
 interface Waiting { id: string; answer: (line: Obj) => void; follow: NodeJS.Timeout | undefined; deadline: NodeJS.Timeout }
 interface Core { child: ChildProcessWithoutNullStreams; waiting: Waiting[]; unmatched: string | undefined; expire: () => void }
 const DEADLINE_MS = ((ms) => (Number.isSafeInteger(ms) && ms > 0 ? ms : 60_000))(Number(process.env.DEEP_HUB_TEST_CANVAS_DEADLINE_MS));
-interface Queued { revises: string | undefined; whole: boolean; arrived: number; play: () => Promise<void>; answer: (reply: Obj) => void; reject: (error: unknown) => void }
+interface Queued { revises: string | undefined; whole: boolean; key: string | undefined; arrived: number; play: () => Promise<void>; answer: (reply: Obj) => void; reject: (error: unknown) => void }
 const SHOWS = new Set(['deep_show', 'deep show']);
 const idText = (id: unknown): string => (typeof id === 'string' ? id : JSON.stringify(id) ?? 'none').slice(0, 200);
 
@@ -191,6 +191,8 @@ const idText = (id: unknown): string => (typeof id === 'string' ? id : JSON.stri
 export class Canvas {
   private core: Core | undefined;
   private readonly lanes = new Map<string, Queued[]>();
+  private readonly served = new Map<string, number>();
+  private turns = 0;
   private playing = false;
   private arrivals = 0;
   private world = '';
@@ -278,14 +280,16 @@ export class Canvas {
     const lane = typeof call.session === 'string' ? call.session : isObj(call.peer) ? 'you' : '';
     const revises = SHOWS.has(String(call.call)) && typeof call.doc === 'string' && (call.document !== undefined || call.patch !== undefined) ? call.doc : undefined;
     const whole = revises !== undefined && call.document !== undefined;
+    const key = revises !== undefined && isObj(call.patch) && typeof call.patch.coalesce_key === 'string' ? call.patch.coalesce_key : undefined;
+    const supersedes = (q: Queued): boolean => q.revises === revises && (whole || (key !== undefined && q.key === key));
     const superseded = (): { reply: Obj } => ({ reply: { outcome: 'superseded', superseded_by: { session: lane || null, doc: revises }, issues: [], snapshots: [] } });
     return new Promise((resolve, reject) => {
       const queue = this.lanes.get(lane) ?? [];
-      if (revises !== undefined && queue.some((q) => q.whole && q.revises === revises && q.arrived > arrived)) return resolve(superseded());
-      const kept = whole ? queue.filter((q) => q.revises !== revises || q.arrived > arrived) : queue;
+      if (revises !== undefined && queue.some((q) => q.revises === revises && q.arrived > arrived && (q.whole || (key !== undefined && q.key === key)))) return resolve(superseded());
+      const kept = queue.filter((q) => !supersedes(q) || q.arrived > arrived);
       for (const q of queue) if (!kept.includes(q)) q.answer(superseded().reply);
       const play = () => this.play(world, call).then(resolve, reject);
-      kept.splice(kept.filter((q) => q.arrived < arrived).length, 0, { revises, whole, arrived, play, answer: (reply) => resolve({ reply }), reject });
+      kept.splice(kept.filter((q) => q.arrived < arrived).length, 0, { revises, whole, key, arrived, play, answer: (reply) => resolve({ reply }), reject });
       this.lanes.set(lane, kept);
       this.next();
     });
@@ -293,21 +297,20 @@ export class Canvas {
 
   private next(): void {
     if (this.playing) return;
-    for (const [lane, queue] of this.lanes) {
-      this.lanes.delete(lane);
-      const turn = queue.shift();
-      if (!turn) continue;
-      if (queue.length) this.lanes.set(lane, queue);
-      this.playing = true;
-      void turn.play().finally(() => { this.playing = false; this.next(); });
-      return;
-    }
+    for (const [lane, queue] of this.lanes) if (!queue.length) this.lanes.delete(lane);
+    if (!this.lanes.size) return this.served.clear();
+    const lane = [...this.lanes.keys()].sort((a, b) => (this.served.get(a) ?? 0) - (this.served.get(b) ?? 0))[0]!;
+    const turn = this.lanes.get(lane)!.shift()!;
+    this.served.set(lane, ++this.turns);
+    this.playing = true;
+    void turn.play().finally(() => { this.playing = false; this.next(); });
   }
 
   private rejectWaiting(): void {
     const error = refuse('unavailable', '', `The canvas core gave no answer within its ${DEADLINE_MS / 1000} s deadline (helper_timeout) while this call waited behind it: the hub stopped it; call again, and a fresh core answers.`, 'canvas', true);
     for (const queue of this.lanes.values()) for (const q of queue) q.reject(error);
     this.lanes.clear();
+    this.served.clear();
   }
 
   private async play(world: CanvasWorld, call: CanvasCall): Promise<{ reply: Obj; presented?: Obj }> {
@@ -401,7 +404,7 @@ export function waitForApp(appConnected: () => boolean): Promise<boolean> {
 }
 
 /** A diagnostic mode's fields on a deep_show call, as the canvas core takes them (#411, #427). */
-const MODE_FIELDS = ['mode', 'cursor', 'item', 'reference', 'select', 'span', 'depth'] as const;
+const MODE_FIELDS = ['mode', 'cursor', 'item', 'reference', 'select', 'span', 'depth', 'from'] as const;
 
 /**
  * A deep_show call's fields as the canvas core takes them (#393's): the document and a patch parsed from their JSON

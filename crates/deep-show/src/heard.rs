@@ -28,9 +28,10 @@ const ACTIVITY: &str = "bake.activity";
 const ASKED: &str = "narration.exception.asked";
 const ANSWERED: &str = "narration.exception.answered";
 /// The codes a compiled script's first problem can carry, as a document issue names them.
-const SCRIPT_CODES: [&str; 13] = [
+const SCRIPT_CODES: [&str; 14] = [
     "narration.words_unbaked",
     "narration.speech_job",
+    "narration.direction",
     "narration.words_differ",
     "narration.no_asset",
     "narration.after",
@@ -62,18 +63,20 @@ pub(crate) fn heard_call(c: &serde_json::Map<String, Value>) -> Value {
     let (Some(expected), Some(said)) = (text("expected"), text("heard")) else {
         return json!({"code": "bad_input", "what": "expected and heard, as strings"});
     };
-    let names: Vec<String> = c
-        .get("names")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect();
+    let texts = |k: &str| -> Vec<String> {
+        c.get(k)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    let (names, tags) = (texts("names"), texts("tags"));
     // The comparison alone, the same for every locale: a polyphonic character's reading is a
     // script line's say's to give, so here it matches any of its readings.
-    let e = Expected::plain(expected, &names);
-    let toks = heard::normalize(said);
+    let e = Expected::plain(&heard::without_tags(expected, &tags), &names);
+    let toks = heard::normalize(&heard::without_tags(said, &tags));
     let got = heard::compare(&e, &toks, &BTreeMap::new(), &BTreeMap::new(), 0);
     json!({"expected": e.say.iter().map(heard::Tok::shown).collect::<Vec<_>>(), "heard": toks.iter().map(heard::Tok::shown).collect::<Vec<_>>(),
         "match": got.matched, "missing": got.missing, "extra": got.extra, "wrong": got.wrong})
@@ -102,6 +105,75 @@ impl Scope {
     }
 }
 
+pub(crate) fn expected_of(line: &Line) -> Result<Expected, heard::SayProblem> {
+    let untagged = |text: &str| heard::without_tags(text, &line.tags);
+    Expected::of(
+        &untagged(&line.text),
+        line.say.as_deref().map(untagged).as_deref(),
+        &line.names,
+        &line.locale,
+    )
+}
+
+pub(crate) fn compared(
+    expected: &Expected,
+    transcript: &Value,
+    tags: &[String],
+    extra: usize,
+) -> heard::Compared {
+    let phonemes = |k: &str| {
+        let list: Vec<(&str, Vec<String>)> = transcript[k]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|w| {
+                Some((
+                    w["text"].as_str()?,
+                    w["phonemes"]
+                        .as_array()?
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect(),
+                ))
+            })
+            .collect();
+        heard::phonemes_by_text(list)
+    };
+    let said = transcript["text"].as_str().unwrap_or_default();
+    heard::compare(
+        expected,
+        &heard::normalize(&heard::without_tags(said, tags)),
+        &phonemes("words"),
+        &phonemes("names"),
+        extra,
+    )
+}
+
+pub(crate) fn passes_alone(line: &Line, records: &[Value], pcm_sha256: &str) -> bool {
+    let Ok(expected) = expected_of(line) else {
+        return false;
+    };
+    records
+        .iter()
+        .find(|r| {
+            r["kind"] == TRANSCRIPT && r["pcm_sha256"] == pcm_sha256 && r["analyzer"] == ANALYZER
+        })
+        .is_some_and(|transcript| compared(&expected, transcript, &line.tags, 0).matched)
+}
+
+fn program_end(doc: &Value, mix: &deep_canvas_media::mix::Mix) -> i64 {
+    match doc.pointer("/transport/span") {
+        Some(v) if v != "open" => deep_canvas_media::doc::time(doc, Some(v)).unwrap_or(0),
+        _ => mix
+            .strips
+            .iter()
+            .map(|s| s.start + s.span)
+            .max()
+            .unwrap_or(0),
+    }
+}
+
 /// What one line's transcripts say; #1518's `cut.heard` judges its rows the same way.
 #[derive(Default)]
 pub(crate) struct Judged {
@@ -116,17 +188,8 @@ impl Hub<'_> {
     pub(crate) fn power_bakes(&mut self, doc: &Value) -> Result<Bakes, Value> {
         let mix = Arc::new(self.mix_of(doc)?);
         let rate = mix.rate;
-        let end = match doc.pointer("/transport/span") {
-            Some(v) if v != "open" => deep_canvas_media::doc::time(doc, Some(v)).unwrap_or(0),
-            _ => mix
-                .strips
-                .iter()
-                .map(|s| s.start + s.span)
-                .max()
-                .unwrap_or(0),
-        };
-        let frames = sample_at(end, rate);
-        let mut player = Player::tapped(mix, planted_of(self.scenario.planted, false));
+        let frames = sample_at(program_end(doc, &mix), rate);
+        let mut player = Player::tapped(mix, planted_of(self.scenario, false));
         let mut buf = vec![0f32; 2 * 4096];
         let mut left = frames.max(0) as usize;
         while left > 0 {
@@ -147,6 +210,26 @@ impl Hub<'_> {
             energy,
             bytes,
         })
+    }
+
+    pub(crate) fn mix_readings(&mut self, doc: &Value) -> Result<Value, Value> {
+        let mix = Arc::new(self.mix_of(doc)?);
+        let rate = mix.rate;
+        let frames = sample_at(program_end(doc, &mix), rate).max(0) as usize;
+        if frames == 0 {
+            return Err(json!({"code": "no_sound", "what": "the document's mix holds no sample"}));
+        }
+        let mut player = Player::new(mix, planted_of(self.scenario, false));
+        let mut pcm = vec![0f32; 2 * frames];
+        for chunk in pcm.chunks_mut(2 * 4096) {
+            player.read(chunk);
+        }
+        let read = loudness::measure(&pcm, &[1.0, 1.0], rate, 8);
+        let held = deep_canvas_media::delivery::Readings::of(&read);
+        let mut readings = crate::export::readings(&read);
+        readings.insert("seconds".into(), json!(held.seconds));
+        readings.insert("max_s_at".into(), json!(held.max_s_at));
+        Ok(Value::Object(readings))
     }
 
     /// `script.spoken`, written into a document whose times name a narration line or its words:
@@ -336,7 +419,7 @@ impl Hub<'_> {
     fn window_pcm(&mut self, d: &Value, from: i64, to: i64) -> Result<Scope, Value> {
         let mix = Arc::new(self.mix_of(d)?);
         let rate = mix.rate;
-        let mut player = Player::new(mix, planted_of(self.scenario.planted, false));
+        let mut player = Player::new(mix, planted_of(self.scenario, false));
         let (first, last) = (sample_at(from, rate), sample_at(to, rate));
         if first != 0 {
             player.seek(first);
@@ -405,8 +488,7 @@ impl Hub<'_> {
             }
             return;
         }
-        let Ok(expected) = Expected::of(&line.text, line.say.as_deref(), &line.names, &line.locale)
-        else {
+        let Ok(expected) = expected_of(line) else {
             return;
         };
         let (_, a, b) = line.take.clone().unwrap_or_default();
@@ -436,32 +518,7 @@ impl Hub<'_> {
                 continue;
             };
             let said = rec["text"].as_str().unwrap_or_default();
-            let phonemes = |k: &str| {
-                let list: Vec<(&str, Vec<String>)> = rec[k]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|w| {
-                        Some((
-                            w["text"].as_str()?,
-                            w["phonemes"]
-                                .as_array()?
-                                .iter()
-                                .filter_map(Value::as_str)
-                                .map(str::to_string)
-                                .collect(),
-                        ))
-                    })
-                    .collect();
-                heard::phonemes_by_text(list)
-            };
-            let got = heard::compare(
-                &expected,
-                &heard::normalize(said),
-                &phonemes("words"),
-                &phonemes("names"),
-                usize::from(scope.name == "mix"),
-            );
+            let got = compared(&expected, rec, &line.tags, usize::from(scope.name == "mix"));
             j.measure.push(json!({"line": line.id, "scope": scope.name, "pcm_sha256": sha, "heard": said, "match": got.matched}));
             if !got.matched && failed.is_none() {
                 let words: Vec<String> = got

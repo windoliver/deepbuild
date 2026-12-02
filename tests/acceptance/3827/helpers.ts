@@ -13,6 +13,7 @@ import type { CheckResult, CheckSpec } from '../../../packages/conformance/src/i
 import { openExtensionHost, openTrust, packageDigest, type ActionResult, type ExtensionHost, type InstallFrom } from '../../../packages/extension-host/src/index.ts';
 import { openRecord, type Connection, type Event, type RecordStore } from '../../../packages/record/src/index.ts';
 import { openSupervisor, type Supervisor } from '../../../packages/supervisor/src/index.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const C1 = '#3827.a40dfadf';
 export const C2 = '#3827.94b368ff';
@@ -385,7 +386,7 @@ export const tallied = (counts: Map<string, number>, id: string, processes: bool
   [...counts].filter(([name]) => name.includes(id) && /process/i.test(name) === processes).sort(([a], [b]) => a.localeCompare(b));
 
 export function rowTasks(): { id: unknown; command: unknown }[] {
-  const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks?: { id?: unknown; command?: unknown; criteria?: unknown }[] };
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks?: { id?: unknown; command?: unknown; criteria?: unknown }[] };
   return (budgets.tasks ?? []).filter((task) => Array.isArray(task.criteria) && task.criteria.includes(C5)).map((task) => ({ id: task.id, command: task.command }));
 }
 export const inCheckout = (path: unknown): boolean => typeof path === 'string' && !path.startsWith('/') && !path.split('/').includes('..') && existsSync(join(REPO, path));

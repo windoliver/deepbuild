@@ -1,0 +1,12 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "      end({ label, log, status, output: readUpTo(log), idle, ms: performance.now() - began });"
+      ],
+      "wrong": [
+        "      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, ms: performance.now() - began });"
+      ]
+    }
+  ]
+}

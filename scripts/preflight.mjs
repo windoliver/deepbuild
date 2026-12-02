@@ -8,6 +8,7 @@ import { measureOnce, warm } from './benchmark.mjs';
 import { checks, exactTree, lanesFolder, releaseLanes, runLanes, unrunOf } from './lanes.mjs';
 import { keptTime, runKey } from './proof-kept.mjs';
 import { acquire, descendants, killTree, release } from './throttle.mjs';
+import { budgetsText } from './budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Parity and budgets run ./target/debug binaries; a shared Cargo target directory would misplace them.
@@ -120,7 +121,7 @@ function fill(args) {
 function work(args) {
   const kept = keptOf(args);
   // The checks and their builds share one budget; perf's merge-base run is extra.
-  const budgets = JSON.parse(readFileSync(new URL('../benchmarks/budgets.json', import.meta.url), 'utf8'));
+  const budgets = JSON.parse(budgetsText(new URL('../benchmarks/budgets.json', import.meta.url)));
   const budgetMs = budgets.preflight.limits.elapsedMs;
   const allowanceMs = Math.ceil(budgetMs * (1 + budgets.preflight.margin));
   const parent = process.ppid;

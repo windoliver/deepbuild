@@ -10,6 +10,8 @@
 //! past a limit the anchor moves by the overshoot; ⌘ snaps to `increment`.
 
 mod actions;
+mod device;
+mod game;
 mod scrolls;
 
 use std::collections::BTreeMap;
@@ -102,6 +104,11 @@ pub struct Planted {
     pub pointer_takes_hits: bool,
     /// #1048: the kind's entry declares no edge values.
     pub no_edges: bool,
+    pub device_bridge_serial: bool,
+    pub device_hardware_no_serial: bool,
+    pub keyboard_skips_fallback: bool,
+    pub lock_end_without_serial: bool,
+    pub actions: Option<&'static str>,
 }
 
 impl Planted {
@@ -124,7 +131,7 @@ impl Planted {
             "tour_pointer_frame_clock" => p.pointer_frame_clock = true,
             "tour_pointer_glide_before_key" => p.pointer_glide_before_key = true,
             "tour_pointer_takes_hits" => p.pointer_takes_hits = true,
-            _ => return None,
+            _ => p.actions = Some(*crate::actions::PLANTED.iter().find(|a| **a == name)?),
         }
         Some(p)
     }
@@ -246,6 +253,8 @@ pub struct Session {
     /// #542: the document's scroll controls.
     scrolls: scrolls::Scrolls,
     actions: actions::Actions,
+    games: game::Games,
+    devices: device::Devices,
 }
 
 /// A refusal: the code and what it names.
@@ -315,7 +324,9 @@ impl Session {
             hover: BTreeMap::new(),
             built: BTreeMap::new(),
             scrolls: scrolls::Scrolls::of(doc),
-            actions: actions::Actions::of(doc),
+            actions: actions::Actions::of(doc, planted.actions),
+            games: game::Games::of(doc),
+            devices: device::Devices::of(doc),
         })
     }
 
@@ -367,6 +378,7 @@ impl Session {
                 writer: Writer::You,
                 serial: Some(self.serial),
                 player: None,
+                device: None,
             });
         }
         Ok(())
@@ -611,6 +623,7 @@ impl Session {
             writer: Writer::You,
             serial: Some(serial),
             player: None,
+            device: None,
         })
     }
 
@@ -626,6 +639,12 @@ impl Session {
         let kind = op.get("op").and_then(Value::as_str).unwrap_or("");
         let t = op.get("t").and_then(Value::as_i64);
         let need_t = || t.ok_or_else(|| refused("bad_input", "t"));
+        if let Some(done) = self.game_op(kind, op, t) {
+            return done;
+        }
+        if let Some(done) = self.device_op(kind, op, t) {
+            return done;
+        }
         match kind {
             "pointer" => {
                 let phase = op.get("phase").and_then(Value::as_str).unwrap_or("");
@@ -665,6 +684,7 @@ impl Session {
             }
             "scroll" => self.scroll(op, need_t()?),
             "pad" => self.pad(op, need_t()?),
+            "look" => self.looked(op, need_t()?),
             "advance" => {
                 let (frames, work, appended) = self.advance(need_t()?, true);
                 let appended = appended + self.actions_due(need_t()?);
@@ -1224,6 +1244,7 @@ impl Session {
             writer,
             serial,
             player: None,
+            device: None,
         });
         Ok(json!({"appended": 1, "dropped": dropped}))
     }
@@ -1248,6 +1269,7 @@ impl Session {
             writer: Writer::Agent,
             serial: None,
             player: None,
+            device: None,
         });
         Ok(1)
     }

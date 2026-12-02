@@ -45,6 +45,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { checkout, isWebm, journey, journeyPath, NODE, openWorld, REPO, runOptions, VIEWPORT } from '../helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 const JOURNEY = 'checkout';
 const EVIDENCE_LIMIT = 20_000_000;   // bytes
@@ -252,9 +253,9 @@ type Task = { id: string; command: string[]; initialReason?: string };
 describe('AC16 #37.2f7f3193 budgets on the reference Mac in the local preflight, compared with the merge base: a journey run\'s evidence under 20 MB (video at 720p and 15 fps); the runner adds under 10% to Playwright\'s own time', () => {
   it('AC16 the perf lane has a #37 first-measurement task for a journey run, valid against the merge base\'s budgets, whose command runs and exits 0', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const tasks = current.tasks.filter((t) => /#37\b/.test(t.initialReason ?? ''));
     expect(tasks.length, 'benchmarks/budgets.json has a task whose first-measurement reason names issue #37').toBeGreaterThan(0);
     for (const task of tasks) {

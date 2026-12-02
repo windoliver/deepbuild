@@ -215,6 +215,7 @@ pub enum Twin {
     LinksWithoutLimits,
     LinksAtZero,
     TreeCountsOnly,
+    IgnoresFrameBAxis,
     Small(runner::contact::Small),
     /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
     /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; and one
@@ -726,6 +727,14 @@ impl Rapier {
                     .into()
             }
         };
+        let axis_b = v3(j.b.axis).normalize();
+        if matches!(j.kind, JointKind::Hinge | JointKind::Slider)
+            && axis_b != axis
+            && self.twin != Twin::IgnoresFrameBAxis
+        {
+            data.local_frame2.rotation =
+                Rotation::from_rotation_arc(axis, axis_b) * data.local_frame1.rotation;
+        }
         data.set_contacts_enabled(j.collide_connected);
         data.set_enabled(j.active);
         if link {
@@ -1179,6 +1188,8 @@ impl Backend for Rapier {
             self.drive_vehicle(&id)?;
         }
         self.pull();
+        #[cfg(feature = "test-nan-plant")]
+        self.plant_nan();
         let (particles, quarantined) = (
             self.soft.particles(&self.world),
             self.soft.quarantined(&self.world),
@@ -1207,6 +1218,8 @@ impl Backend for Rapier {
         let touched = self.vehicles.touch(&self.world, &self.uses);
         self.last.extend(touched);
         let faults = self.soft_faults(particles, &quarantined);
+        self.last.extend(faults);
+        let faults = self.nan_faults();
         self.last.extend(faults);
         // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
         // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run

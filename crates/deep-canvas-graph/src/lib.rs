@@ -13,6 +13,7 @@
 //! Issue #1826: graph's other own layouts, `tree`, `treemap` and `grid`, beside `layered` and
 //! `pinned`, each under the memory's rules; [`lay`] lays a graph out by its layout's `algo`.
 
+mod flow;
 pub mod labels;
 pub mod layouts;
 pub mod module;

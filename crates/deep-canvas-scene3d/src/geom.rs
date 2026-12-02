@@ -68,7 +68,18 @@ pub struct Mesh {
     /// A terrain plate's horizon table, baked with it (#1381; uv1 is the place on the plate's
     /// grid), or none.
     pub horizon: Option<std::sync::Arc<crate::horizon::Horizon>>,
+    pub chunk: Option<Chunk>,
     pub cycle: Option<std::sync::Arc<crate::cycle::Frames>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chunk {
+    pub item: std::sync::Arc<str>,
+    pub index: u32,
+    pub slot: u64,
+    pub caps: [u32; 2],
+    pub revision: u64,
+    pub bounds: [V3; 2],
 }
 
 /// What a mesh-edge line draws.
@@ -183,11 +194,11 @@ pub fn cross(a: V3, b: V3) -> V3 {
 pub fn length(a: V3) -> f64 {
     sqrt(dot(a, a))
 }
-/// `a` at unit length, or +Y for a zero vector.
+/// `a` at unit length, or the zero vector for a zero vector.
 pub fn unit(a: V3) -> V3 {
     let l = length(a);
     if l < 1e-15 {
-        [0.0, 1.0, 0.0]
+        [0.0; 3]
     } else {
         scale(a, 1.0 / l)
     }
@@ -475,6 +486,9 @@ impl Mesh {
 
     /// The axis-aligned bounds of the positions.
     pub fn bounds(&self) -> [V3; 2] {
+        if let Some(c) = &self.chunk {
+            return c.bounds;
+        }
         let mut b = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
         for p in &self.positions {
             for k in 0..3 {
@@ -608,28 +622,27 @@ impl Mesh {
                 _ => self.edges(false, true),
             },
             EdgeKind::Crease { angle, border, .. } => {
-                let set = self.crease_set(angle, border, materials, planted);
-                set.0.as_ref().clone()
+                let below = planted == Some("crease_below_angle");
+                let shared = planted == Some(PLANTED_SHARED) && materials.is_some();
+                self.creases(angle, border, materials, (below, shared))
             }
         }
     }
 
     /// The crease set and whether this call derived it: derived once per content key (its
     /// positions and triangles, the angle and `border`, and with `materials` each triangle's
-    /// material, #1782) and kept while the process runs, at most 64 sets. #1640's planted
+    /// material, #1782) and kept in the host's `memo`, at most 64 sets. #1640's planted
     /// readers: `crease_below_angle` keeps the edges under the angle, `edges_derive_every_frame`
-    /// skips the cache; #1782's [`PLANTED_SHARED`] keeps every edge two triangles share.
+    /// skips the memo; #1782's [`PLANTED_SHARED`] keeps every edge two triangles share.
     pub fn crease_set(
         &self,
         angle: f64,
         border: bool,
         materials: Option<&[u32]>,
         planted: Option<&str>,
+        memo: &crate::memo::Memo,
     ) -> (std::sync::Arc<Vec<[V3; 2]>>, bool) {
-        use std::collections::BTreeMap;
-        use std::sync::{Arc, Mutex, OnceLock};
-        type Made = BTreeMap<[u8; 16], Arc<Vec<[V3; 2]>>>;
-        static MADE: OnceLock<Mutex<Made>> = OnceLock::new();
+        use std::sync::Arc;
         let below = planted == Some("crease_below_angle");
         let shared = planted == Some(PLANTED_SHARED) && materials.is_some();
         let mut h = deep_canvas::schedule::Hasher::new("scene3d.creases");
@@ -641,7 +654,7 @@ impl Mesh {
             h.bytes(&bytes);
         }
         let key = h.finish().0;
-        let made = MADE.get_or_init(Default::default);
+        let made = &memo.creases;
         let cached = planted != Some("edges_derive_every_frame");
         if let Some(set) = cached
             .then(|| made.lock().ok()?.get(&key).cloned())

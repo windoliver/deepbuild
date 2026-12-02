@@ -25,6 +25,7 @@ pub mod grid_bot;
 pub mod interfaces;
 pub mod judder;
 mod judge;
+pub mod jumper;
 pub mod keyframes;
 pub mod lane;
 pub mod lanes;
@@ -41,6 +42,7 @@ pub mod point;
 pub mod probe;
 pub mod process;
 pub mod profile;
+pub mod provenance;
 pub mod saves;
 pub mod separation;
 pub mod services;
@@ -192,6 +194,10 @@ fn track(piece: &Piece, line: &Value, steps: i64, planted: &Planted) -> Option<V
         } else {
             0
         };
+        let step = piece.items.iter().map(|i| i.step).min().unwrap_or(1);
+        if period > 0 && period < step {
+            return None;
+        }
         for (control, ks) in keys {
             let mut seq = 0;
             for lap in 0.. {
@@ -481,10 +487,16 @@ impl Logic {
             Some("open") => self.open(line).unwrap_or_else(|e| e),
             Some("step") => self.step(line).unwrap_or_else(|e| e),
             Some("query") => self.query(line).unwrap_or_else(|e| e),
+            Some("provenance") => provenance::provenance(
+                &line["piece"],
+                &line["claim"],
+                self.planted.provenance_passes_sourceless,
+            ),
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
             Some("first_party") => first_party::reply(),
+            Some("jump_graph") => jumper::jump_graph(line, self.planted.jumper),
             Some("claim") => self.claim(line).unwrap_or_else(|e| e),
             Some("judge") => self.judge(line).unwrap_or_else(|e| e),
             Some("append") => self.append(line).unwrap_or_else(|e| e),
@@ -683,8 +695,9 @@ impl Logic {
             .and_then(Value::as_array)
             .ok_or_else(|| bad("at_times"))?
             .iter()
-            .map(|t| t.as_f64().map(|t| flicks(t) / len))
+            .map(|t| t.as_f64().map(|t| flicks(t).div_euclid(len)))
             .collect::<Option<_>>()
+            .filter(|a: &Vec<i64>| !a.is_empty() || line.get("orders").is_some())
             .ok_or_else(|| bad("at_times"))?;
         let mut out = checks::determinism(&piece, &entries, steps, &at, self.planted)?;
         // #211: with `orders`, two or more tracks that move through a world with pages.
@@ -1002,8 +1015,7 @@ impl Logic {
                     "regions": regions, "writes": writes, "globals": n.globals, "pages": n.pages,
                     "assets": (!i.assets.is_empty()).then(|| B64.encode(i.asset_bytes())), "assets_at": i.assets_at,
                     "emits_at": i.emits_at, "world_pages": i.pages.as_ref().map(pages::Pages::web), "parallel": i.parallel.as_ref().map(world::step_blocks::Parallel::web),
-                    "emits": i.emits.iter().map(|e| json!({"kind": e.kind, "max": e.max, "row": e.row(), "size": e.size(),
-                        "fields": e.fields.iter().map(|(n, t)| json!([n, t.name()])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                    "emits": i.emits.iter().map(piece::Emit::web).collect::<Vec<_>>(),
                 })
             })
             .collect();

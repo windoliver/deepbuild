@@ -13,7 +13,7 @@ use deep_canvas_scene3d::scene::Scene;
 
 /// #1431: the proxies made (`proxy_of`'s process-wide map), a failed one counted in entries:
 /// past either bound, the proxies asked for longest ago go first.
-static PROXY_GAUGE: Gauge = Gauge::new("PROXIES", Place::Heap, 1_024, 64_000_000);
+static PROXY_GAUGE: Gauge = Gauge::new("PROXIES", Place::Heap, 64, 64_000_000);
 
 /// The heap bytes a proxy level's mesh holds: its vertices' arrays and its indices.
 fn level_bytes(level: &Option<Level>) -> u64 {
@@ -30,7 +30,7 @@ fn level_bytes(level: &Option<Level>) -> u64 {
 /// made once per content key by meshoptimizer and stored by hash, never per frame.
 fn proxy_of(mesh: &Mesh, hash: u64, p: Proxy) -> Option<Level> {
     type Key = (u64, u64, u64);
-    // cache: entries 1_024, bytes 64_000_000
+    // cache: entries 64, bytes 64_000_000
     static PROXIES: OnceLock<Mutex<Kept<Key, Option<Level>>>> = OnceLock::new();
     let key = (hash, p.ratio.to_bits(), p.error.unwrap_or(-1.0).to_bits());
     let made = PROXIES.get_or_init(|| Mutex::new(Kept::new(&PROXY_GAUGE)));
@@ -66,7 +66,11 @@ fn proxy_of(mesh: &Mesh, hash: u64, p: Proxy) -> Option<Level> {
                 lods: vec![(indices, f64::from(error))],
                 ..mesh.clone()
             };
-            lod::levels(&Arc::new(leveled), hash ^ 0x5052_4f58_5900_0000).pop()
+            let level_hash = hash
+                ^ 0x5052_4f58_5900_0000
+                ^ p.ratio.to_bits().rotate_left(17)
+                ^ p.error.unwrap_or(-1.0).to_bits().rotate_left(41);
+            lod::levels(&Arc::new(leveled), level_hash).pop()
         });
     if let Ok(mut m) = made.lock() {
         m.insert(key, level.clone(), level_bytes(&level));

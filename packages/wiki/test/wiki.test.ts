@@ -1,7 +1,7 @@
 // #355's scope beyond its acceptance tests: the default index's tables in the ledger, your edits kept as decisions,
 // and standing questions rewritten as the wiki learns. Real record, evidence store and pages in a temp folder.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
@@ -217,4 +217,34 @@ test('a repo source whose commit is no object name is refused, and git writes no
   }
   expect(existsSync(`${planted}:NOTES.md`) || existsSync(planted), 'git wrote a file the commit named').toBe(false);
   expect((await w.wiki.learn([source(head)])).written).toEqual(['wiki:repos/api#queue']);
+});
+
+test('a claim from a person\'s unshared session, named by a dashed id and archived by the hub as yours, stays that person\'s, and keeping your page edits leaves it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wiki3398-'));
+  dirs.push(dir);
+  const store = await openEvidenceStore({ root: join(dir, 'evidence'), now: () => t });
+  const record = await openRecord({ path: join(dir, 'ledger.db'), now: () => t, evidence: store, readers: transcriptReaders });
+  records.push(record);
+  const session = '3f2a8b1c-0d4e-4f5a-9b6c-7d8e9f0a1b2c';
+  const bare = session.replace(/-/g, '');
+  await record.append({ writer: 'hook', actor: 'bob', scope: 'repo:api', session, project: 'api', agent: 'claude-code' }, { v: 1, id: ulid(tick()), kind: 'session.start', ts: t, data: { agent: 'claude-code', worktree: dir, branch: 'main', thread: session } });
+  const habit = 'bob squashes before each push';
+  const put = await store.connect({ role: 'deepbuild', via: 'capture' }).put({ bytes: new TextEncoder().encode(JSON.stringify({ type: 'user', uuid: 'm0', message: { role: 'user', content: `as usual ${habit}` } })), kind: 'transcript', source: 'claude-code', redaction: 'complete', license: { name: 'own', allows: [] } });
+  if (put.status !== 'stored') throw Error(put.reason);
+  await record.append({ ...YOU, project: 'api' }, { v: 1, id: ulid(tick()), kind: 'transcript.archived', ts: t, data: { session: `session:${bare}`, evidence: put.evidence.sha256 } });
+  const folder = join(dir, 'wiki');
+  const wiki = await openWiki({ record, folder, now: tick });
+  const learned = await wiki.learn([{ page: 'repos/api', id: 'squash', text: habit, scope: 'repo:api', sources: [{ at: `session:${bare}#m0`, quote: habit }] }]);
+  expect(learned.dropped).toEqual([]);
+  expect(await record.raw("SELECT scope, state FROM wiki_claims WHERE handle = 'wiki:repos/api#squash'")).toEqual([{ scope: 'person:bob', state: 'in force' }]);
+  expect(await record.raw("SELECT scope FROM learned_layer WHERE target = 'slice:repos/api' AND state = 'applied'")).toEqual([{ scope: 'person:bob' }]);
+  const page = join(folder, 'repos/api.md');
+  expect(existsSync(page) ? readFileSync(page, 'utf8') : '').not.toContain(habit);
+  mkdirSync(join(folder, 'repos'), { recursive: true });
+  writeFileSync(page, '# repos/api\n\nThe api logs go to stderr\n');
+  await wiki.keepEdits(YOU);
+  expect(await record.raw("SELECT scope, state FROM wiki_claims WHERE handle = 'wiki:repos/api#squash'")).toEqual([{ scope: 'person:bob', state: 'in force' }]);
+  await wiki.forget(YOU, 'wiki:repos/api#squash');
+  expect(await record.raw("SELECT handle FROM wiki_claims WHERE handle = 'wiki:repos/api#squash' AND state = 'in force'")).toEqual([]);
+  expect(await record.raw("SELECT id FROM learned_layer WHERE target = 'slice:repos/api' AND state = 'applied' AND kind = 'learn.applied' AND id NOT IN (SELECT substr(supersedes, 5) FROM learned_layer WHERE kind = 'learn.rolled_back')")).toEqual([]);
 });

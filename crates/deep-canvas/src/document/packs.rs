@@ -32,12 +32,16 @@ use parser::Parser;
 mod aliases;
 pub mod census;
 pub mod deps;
+mod driven;
+pub use driven::driven_counts;
 mod entries;
 mod inputs;
 pub mod module_fields;
+pub use module_fields::Ran;
 mod moved;
 mod parser;
 mod parts;
+mod passed;
 mod place;
 mod refused;
 pub mod retired;
@@ -89,6 +93,7 @@ pub struct Planted {
     pub orphan_drops: bool,
     /// #1961: that load hands the broken-out ID to the new expansion, which writes it.
     pub orphan_hands_id: bool,
+    pub module: Option<&'static str>,
     /// #222: a canvas module's planted wrong expansion of its own kind, by name.
     pub expander: Option<&'static str>,
     /// #1857: the expansion's count refuses nothing until everything is expanded.
@@ -157,6 +162,7 @@ pub struct Input {
     pub max: Option<f64>,
     pub soft: (Option<f64>, Option<f64>),
     pub options: Vec<String>,
+    pub signature: BTreeMap<String, String>,
 }
 
 /// One step of a recipe (Recipe: `steps`).
@@ -357,7 +363,7 @@ const STEP_OPS: &[&str] = &[
 /// The input types this slice reads.
 const INPUT_TYPES: &[&str] = &[
     "number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records",
-    "record", "word",
+    "record", "word", "recipe",
 ];
 
 /// The document map a film recipe's step op writes into, for the ops that write no item.
@@ -377,20 +383,14 @@ pub fn section_of(op: &str) -> Option<&'static str> {
 /// The pack check (Pack: checked once per version). Refuses with the issues at the manifest's
 /// paths; a module the build lacks is `module_missing` naming it.
 pub fn check_pack(manifest: &Value, sealed: &Sealed, planted: Planted) -> Result<Pack, Vec<Issue>> {
-    run_check(manifest, sealed, planted, None, &mut Ran::default())
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Ran {
-    pub kits: u64,
-    pub fields: u64,
+    run_check(manifest, sealed, planted, (None, None), &mut Ran::default())
 }
 
 fn run_check(
     manifest: &Value,
     sealed: &Sealed,
     planted: Planted,
-    left: Option<&Value>,
+    (left, pool): (Option<&Value>, Option<&dyn crate::schedule::Pool>),
     ran: &mut Ran,
 ) -> Result<Pack, Vec<Issue>> {
     let mut issues = Vec::new();
@@ -617,7 +617,7 @@ fn run_check(
     for key in fields.keys().filter(|k| !PACK_KEYS.contains(&k.as_str())) {
         if left.is_none() {
             ran.fields += 1;
-            issues.extend(module_fields::check(sealed, manifest, key));
+            issues.extend(module_fields::check(sealed, manifest, key, pool));
         }
     }
     if !issues.is_empty() {
@@ -964,6 +964,7 @@ fn check_recipe(
                     max: num("max"),
                     soft: (num("soft_min"), num("soft_max")),
                     options,
+                    signature: passed::signature(spec, &format!("{path}/{at}"), &mut issues),
                 };
                 issues.extend(inputs::soft_faults(&input, &format!("{path}/{at}")));
                 if let Some(what) = input_fault(&input, &input.default) {
@@ -1014,6 +1015,9 @@ fn check_recipe(
                 let kind = s.get("kind").and_then(Value::as_str).unwrap_or_default();
                 let parsed = match op {
                     "cue" | "place" => Some((String::new(), 0)),
+                    "recipe" if passed::passed_input(&inputs, kind).is_some() => {
+                        Some((String::new(), 0))
+                    }
                     _ if section_of(op).is_some() => Some((String::new(), 0)),
                     _ => crate::kinds::parse_kind(kind),
                 };
@@ -1158,6 +1162,19 @@ fn check_recipe(
                             (Some(c), Some(a)) if well_named(a) => {
                                 Some((Template::of(&c), a.to_string()))
                             }
+                            (Some(_), _) => {
+                                let what = if member(r, "as").is_some() {
+                                    "is no name"
+                                } else {
+                                    "is missing"
+                                };
+                                issues.push(bad(
+                                    &format!("{at}/repeat"),
+                                    r.clone(),
+                                    &format!("step `{step_id}`'s repeat is `{{count, as}}`: `as` names its index, and {what}"),
+                                ));
+                                continue;
+                            }
                             _ => {
                                 issues.push(bad(
                                     &format!("{at}/repeat"),
@@ -1220,6 +1237,11 @@ fn check_recipe(
                             "not an object",
                         ));
                     }
+                }
+                let passing = passed::passed_input(&inputs, kind).filter(|_| op == "recipe");
+                if let Some(input) = passing {
+                    let at = format!("{path}/{at}");
+                    issues.extend(passed::step_faults(step_id, kind, input, &params, &at));
                 }
                 steps.push(Step {
                     id: step_id.clone(),
@@ -1506,6 +1528,7 @@ pub struct Packs {
     /// The versions uninstalled while something names them: kept, and taking no new instance.
     retired: BTreeSet<String>,
     pub planted: Planted,
+    pub pool: Option<std::sync::Arc<dyn crate::schedule::Pool>>,
     /// The host's reader of assets and records, for a module's expansion (#1518).
     pub reads: Option<super::expands::Reader>,
 }
@@ -1557,8 +1580,9 @@ impl Packs {
         // The pack check, its place in the pack graph (#1957), then each kind's kit (#202), which
         // checks documents of the pack beside the versions it requires.
         let mut ran = self.ran;
+        let lent = (None, self.pool.as_deref());
         let checked =
-            run_check(manifest, sealed, self.planted, None, &mut ran).and_then(|mut pack| {
+            run_check(manifest, sealed, self.planted, lent, &mut ran).and_then(|mut pack| {
                 deps::cycle(self, &pack)?;
                 // Each move followed to a kind that exists, and no kind dropped silently (#1962).
                 moved::check(self, &pack)?;
@@ -1613,7 +1637,7 @@ impl Packs {
     pub fn admit_kept(&mut self, manifest: &Value, sealed: &Sealed, left: &Value) -> Option<&Pack> {
         let key = manifest_id(manifest).filter(|k| !self.by_id.contains_key(k))?;
         let mut ran = Ran::default();
-        let pack = run_check(manifest, sealed, self.planted, Some(left), &mut ran);
+        let pack = run_check(manifest, sealed, self.planted, (Some(left), None), &mut ran);
         self.ran.kits += ran.kits;
         let mut pack = pack.ok().filter(|_| ran == Ran::default())?;
         deps::cycle(self, &pack).ok()?;
@@ -1853,6 +1877,7 @@ pub struct Expansion {
     pub placed: Vec<String>,
     /// What a module kind's expansion reports beside what it wrote (#1518).
     pub report: Map<String, Value>,
+    pub passed: Vec<(String, String, String)>,
 }
 
 impl Expansion {
@@ -1929,93 +1954,6 @@ pub fn expand(
     out
 }
 
-/// A channel or driver of `doc` on an instance's input that one of its recipe's repeat counts
-/// reads: the count would change while playing, so it is no longer fixed at check (Recipe:
-/// "repeats have counts fixed at check"; #420).
-pub fn driven_counts(
-    doc: &Value,
-    items: &Map<String, Value>,
-    resolved: &Resolved<'_>,
-) -> Vec<Issue> {
-    let mut out = Vec::new();
-    if resolved.is_empty() {
-        return out;
-    }
-    for (id, item) in items {
-        let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
-            continue;
-        };
-        let counted: BTreeSet<String> = recipe
-            .steps
-            .iter()
-            .filter_map(|s| s.repeat.as_ref())
-            .flat_map(|(count, _)| count.names())
-            .filter(|n| recipe.inputs.contains_key(n))
-            .collect();
-        for section in ["channels", "drivers"] {
-            for (cid, c) in member(doc, section)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
-                let Some(target) = member(c, "target").and_then(Value::as_str) else {
-                    continue;
-                };
-                let hit = counted.iter().find(|n| {
-                    let at = format!("items/{id}/params/{n}");
-                    target == at || target.starts_with(&format!("{at}/"))
-                });
-                if let Some(n) = hit {
-                    out.push(Issue::error(
-                        "out_of_range",
-                        id,
-                        format!("{section}/{cid}/target"),
-                        json!(target),
-                        &format!("`{target}` drives `{n}`, which a repeat of `{}` counts by: a count is fixed at check, so no channel or driver may move it", recipe.id),
-                    ));
-                }
-            }
-        }
-    }
-    out
-}
-
-/// The derived items one instance expands to, without writing them: what a break-out copies.
-pub fn derived_of(
-    items: &Map<String, Value>,
-    instance: &str,
-    resolved: &Resolved<'_>,
-) -> Option<Map<String, Value>> {
-    let item = items.get(instance)?;
-    let kind = super::kind_text(item)?;
-    let (pack, recipe) = resolved.recipe(kind)?;
-    let mut scratch = Map::new();
-    scratch.insert(instance.to_string(), item.clone());
-    // The items it broke out before, which its `broken_out` must find.
-    for broken in member(item, "broken_out")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        if let Some(held) = items.get(broken) {
-            scratch.insert(broken.to_string(), held.clone());
-        }
-    }
-    expand_counted(
-        &mut scratch,
-        instance,
-        (pack, recipe),
-        resolved,
-        Planted::default(),
-        &mut 0,
-        &mut Spent::default(),
-        &mut Vec::new(),
-    )?;
-    scratch.shift_remove(instance);
-    Some(scratch)
-}
-
 /// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
 /// item, which no patch targets while the instance writes it.
 pub fn is_derived(items: &Map<String, Value>, id: &str, resolved: &Resolved<'_>) -> Option<String> {
@@ -2065,10 +2003,14 @@ fn truthy(v: &Value) -> bool {
 }
 
 mod cap;
+mod could_be_expression;
 mod curve;
+mod derived_of;
 mod expand;
 use cap::{expand_counted, Spent};
+use could_be_expression::could_be_expression;
 use curve::{along_at, curve_points, polyline_length};
+pub use derived_of::derived_of;
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")
@@ -2361,7 +2303,7 @@ enum Expr {
 }
 
 /// The most terms a bounded sum adds (The closed function list: bounded sums).
-const MAX_SUM: f64 = 256.0;
+const MAX_SUM: f64 = 1024.0;
 
 impl Expr {
     fn parse(text: &str) -> Result<Expr, String> {
@@ -2421,6 +2363,9 @@ impl Expr {
             // `has(record, name)`: its name is a field's, never a read (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
                 args[0].free(bound, out, words);
+                if !matches!(&args[1], Expr::Name(_)) {
+                    args[1].free(bound, out, words);
+                }
             }
             // `find(list, name, value)`: its name is a field's, and its value may be a word.
             Expr::Call(name, args) if name == "find" && args.len() == 3 => {
@@ -2493,6 +2438,15 @@ impl Expr {
                         &owned
                     }
                 };
+                if let Value::Object(record) = list {
+                    return match i.value(scope)? {
+                        Value::String(key) => record
+                            .get(&key)
+                            .cloned()
+                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(list))),
+                        other => Err(format!("`{}` names no field", shown(&other))),
+                    };
+                }
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
@@ -2682,12 +2636,16 @@ impl Expr {
             }
             // Whether a record holds a field, such as a cue's `sub` (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
-                let Expr::Name(field) = &args[1] else {
-                    return Err("has(record, name) names a field".into());
+                let field = match &args[1] {
+                    Expr::Name(field) => field.clone(),
+                    e => match e.value(scope)? {
+                        Value::String(key) => key,
+                        other => return Err(format!("`{}` names no field", shown(&other))),
+                    },
                 };
                 let record = args[0].value(scope)?;
                 n(f64::from(u8::from(
-                    record.get(field).is_some_and(|v| !v.is_null()),
+                    record.get(&field).is_some_and(|v| !v.is_null()),
                 )))
             }
             Expr::Call(name, args) if name == "len" && args.len() == 1 => {
@@ -2805,102 +2763,6 @@ impl Tokens {
             i: 0,
         }
     }
-}
-
-/// Whether `text` could be an expression, read flat in one pass: an operand after each
-/// operator, open brackets closed in order, a comma only between a call's arguments, a `:` for
-/// each `?`, at most one comparison between them, nothing left over. It reads more than the
-/// grammar does, never less, so text a cap stops is refused only when the grammar might read it.
-fn could_be_expression(text: &str) -> bool {
-    /// One open bracket (or the whole text): its closer, whether it is a call's, its `?`s
-    /// waiting for their `:` and whether its current operand has compared already.
-    struct Open {
-        close: Option<char>,
-        call: bool,
-        asks: usize,
-        compared: bool,
-    }
-    let open = |close, call| Open {
-        close: Some(close),
-        call,
-        asks: 0,
-        compared: false,
-    };
-    let mut stack = vec![Open {
-        close: None,
-        call: false,
-        asks: 0,
-        compared: false,
-    }];
-    // Whether the next token must be an operand.
-    let mut operand = true;
-    let mut tokens = Tokens::of(text).peekable();
-    while let Some(t) = tokens.next() {
-        let Ok(t) = t else { return false };
-        let Some(top) = stack.last_mut() else {
-            return false;
-        };
-        operand = match (operand, t.as_str()) {
-            (true, "-" | "!") => true,
-            (true, "(") => {
-                stack.push(open(')', false));
-                true
-            }
-            // A number's name (`pi`, `inf`) is read as the number, as atom reads it.
-            (true, _) if t.parse::<f64>().is_ok() || t == "pi" || t == "tau" => false,
-            (true, _) if well_named_member(&t) => {
-                if matches!(tokens.peek(), Some(Ok(p)) if p == "(") {
-                    tokens.next();
-                    if matches!(tokens.peek(), Some(Ok(p)) if p == ")") {
-                        tokens.next();
-                        false
-                    } else {
-                        stack.push(open(')', true));
-                        true
-                    }
-                } else {
-                    false
-                }
-            }
-            (true, _) => return false,
-            (false, ")" | "]") => {
-                if top.close != t.chars().next() || top.asks > 0 {
-                    return false;
-                }
-                stack.pop();
-                false
-            }
-            (false, "[") => {
-                stack.push(open(']', false));
-                true
-            }
-            (false, ".") => match tokens.next() {
-                Some(Ok(m)) if well_named_member(&m) => false,
-                _ => return false,
-            },
-            (false, "+" | "-" | "*" | "/" | "%") => true,
-            (false, "==" | "!=" | "<" | "<=" | ">" | ">=") => {
-                if top.compared {
-                    return false;
-                }
-                top.compared = true;
-                true
-            }
-            (false, "&&" | "||" | "?" | ":" | ",") => {
-                match t.as_str() {
-                    "?" => top.asks += 1,
-                    ":" if top.asks == 0 => return false,
-                    ":" => top.asks -= 1,
-                    "," if !top.call || top.asks > 0 => return false,
-                    _ => {}
-                }
-                top.compared = false;
-                true
-            }
-            _ => return false,
-        };
-    }
-    !operand && stack.len() == 1 && stack[0].asks == 0
 }
 
 /// A name token: a letter or `_` first.

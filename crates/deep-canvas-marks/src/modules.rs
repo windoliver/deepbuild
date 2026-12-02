@@ -216,7 +216,9 @@ pub struct Run {
     pub shaped: Arc<Shaped>,
 }
 
+mod decimation;
 mod runs;
+use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
 
 /// The text module's shapers: a fixed count, never one taken from the machine, so texts shaping
 /// on several of the scheduler's threads don't wait on one (#857). Each holds only the bundled
@@ -993,6 +995,7 @@ fn register_data(r: &mut Registrar, decimate: fn(&mut View<'_>) -> Result<(), Op
         .applies(is_line_series)
         .run(decimate);
     crate::arrays::register(r);
+    crate::find::register(r);
     // #226: 3D axes' marks and their deform, through the core's fills.
     crate::axes3d::register(r);
     // #225: the vector field, its stream table and flow, and its `follow_stream` entry.
@@ -1022,63 +1025,6 @@ fn register_data(r: &mut Registrar, decimate: fn(&mut View<'_>) -> Result<(), Op
             "oracles": ["analytic"],
             "codes": [],
         }));
-}
-
-/// A `series@1` item drawn as a line, not as candles.
-fn is_line_series(_: &Value, _: &str, item: &Value) -> bool {
-    let p = item.get("params");
-    item.get("kind").and_then(Value::as_str) == Some("series@1")
-        && p.and_then(|p| p.get("decimate")).and_then(Value::as_str) != Some("ohlc")
-        && !p
-            .and_then(|p| p.get("marks"))
-            .and_then(Value::as_array)
-            .is_some_and(|m| m.iter().any(|m| m == "candle"))
-}
-
-/// The rows a line series keeps, in draw order (`data.decimated`): m4's per pixel column, or
-/// every row under `decimate: "none"`.
-fn decimated_rows(v: &mut View<'_>, m4: crate::data::Decimate) -> Result<(), OpError> {
-    let fields = fields_of(v)?;
-    let id = v.id().unwrap_or_default();
-    let how = match fields["params"]["decimate"].as_str() {
-        Some("none") => crate::data::Decimate::None,
-        _ => m4,
-    };
-    let d = crate::data::decimated(id, &fields, how).map_err(refused)?;
-    let rows: Vec<u64> = d.rows().into_iter().map(|r| r as u64).collect();
-    v.write("data.decimated", Val::typed(rows))
-}
-
-fn decimate(v: &mut View<'_>) -> Result<(), OpError> {
-    decimated_rows(v, crate::data::Decimate::M4)
-}
-
-/// The planted decimation: m4 without each column's last row.
-fn decimate_drops_last(v: &mut View<'_>) -> Result<(), OpError> {
-    decimated_rows(v, crate::data::Decimate::DropsLast)
-}
-
-fn decimated_board() -> Value {
-    // Twelve rows at t = 1..12 flicks over the window [0, 12], three columns of four; in each,
-    // v runs 0.5, 0, 1, 0.25.
-    let le = |bytes: Vec<u8>| deep_canvas::base64::encode(&bytes);
-    let t: Vec<u8> = (1..=12i64).flat_map(i64::to_le_bytes).collect();
-    let v: Vec<u8> = (0..12)
-        .map(|i| [0.5f32, 0.0, 1.0, 0.25][i % 4])
-        .flat_map(f32::to_le_bytes)
-        .collect();
-    json!({
-        "format": 1, "profile": "board", "seed": 399, "title": "Decimated",
-        "description": "A line of twelve rows in three pixel columns, decimated by m4: the data module's decimation fixture.",
-        "size": [320, 200],
-        "items": {
-            "line": {"id": "line", "kind": "series@1", "name": "Line", "order": "a0",
-                     "params": {"t": {"dtype": "i64", "len": 12, "data": le(t)},
-                                "v": {"dtype": "f32", "len": 12, "data": le(v)},
-                                "window": [0, 12], "decimate": "m4", "bucket": "1px",
-                                "marks": ["line"], "box": [20, 20, 3, 60]}}
-        }
-    })
 }
 
 fn is_scale(_: &Value, _: &str, item: &Value) -> bool {
@@ -1475,7 +1421,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.code(
         "scale_type",
         "A scale of a type the marks module doesn't map.",
-        "Use a linear, log, symlog, time, ordinal or quantize scale.",
+        "Use a linear, log, symlog, time, ordinal, quantize, classes, matrix, quantile or natural scale.",
         false,
     );
     r.code(

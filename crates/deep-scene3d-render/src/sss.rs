@@ -14,6 +14,7 @@
 use crate::{
     bind_group, buffer_entry, culled, multisampled, texture2d, Profiler, DEPTH, IDS_MS, LINEAR,
 };
+use deep_gpu::degradations::Pipelined as _;
 
 /// The pass names in a frame's timings.
 pub const SHARE_PASS: &str = "scene3d.subsurface_share";
@@ -479,7 +480,7 @@ impl Subsurface {
                     pass.set_bind_group(i as u32, b, &[]);
                 }
                 for (vertices, indices, count, instances, n, maps, own) in draws {
-                    pass.set_pipeline(own.as_ref().unwrap_or(&self.share_pipeline));
+                    pass.uses(own.as_ref().unwrap_or(&self.share_pipeline));
                     pass.set_bind_group(3, maps, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
                     pass.set_vertex_buffer(1, instances.slice(..));

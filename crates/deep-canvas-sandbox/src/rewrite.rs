@@ -34,6 +34,11 @@ pub const OFFSETS: &str = "sandbox.offsets";
 pub const TRAP_FUEL: i32 = 1;
 pub const TRAP_STACK: i32 = 2;
 pub const TRAP_GROW: i32 = 3;
+pub const TRAP_BLOCK_WRITE: i32 = 4;
+
+pub const SLICE: &str = "sandbox.slice.";
+pub const WRITE_AT: &str = "sandbox.write_at";
+pub const SLICES_MOST: u32 = 12;
 
 pub const CANONICAL_F32: u32 = 0x7FC0_0000;
 pub const CANONICAL_F64: u64 = 0x7FF8_0000_0000_0000;
@@ -61,6 +66,8 @@ pub struct Faults {
     /// Copies every `i64.rotl` as `i64.rotr` (#458).
     pub rotl_as_rotr: bool,
     pub store_skips_page_marked_last: bool,
+    pub skip_block_bounds: bool,
+    pub skip_copy_bounds: bool,
 }
 
 /// The exported global names a logic item's program gains (#531): each mutable global of the
@@ -155,6 +162,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     let mut globals = GlobalSection::new();
     let mut exports = ExportSection::new();
     let mut start = None;
+    let mut block_export = None;
     let mut bodies: Vec<Body> = Vec::new();
     // One function validator's buffers, handed from each function to the next (#2662).
     let mut buffers = FuncValidatorAllocations::default();
@@ -201,6 +209,12 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
                 last = order(6);
             }
             Payload::ExportSection(s) => {
+                for e in s.clone() {
+                    let e = e.map_err(err)?;
+                    if e.name == "block" && e.kind == wasmparser::ExternalKind::Func {
+                        block_export = Some(e.index);
+                    }
+                }
                 re.parse_export_section(&mut exports, s.clone())
                     .map_err(err)?;
                 last = order(7);
@@ -322,6 +336,31 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         }
     }
     let mark = funcs.len() as u32;
+    let reach = (logic && !faults.skip_block_bounds)
+        .then(|| block_export.map(|f| reachable(f, &bodies)))
+        .flatten();
+    let slices = reach.as_ref().map(|_| {
+        let first = globals.len();
+        for i in 0..2 * SLICES_MOST + 1 {
+            let init = match i {
+                1 => ConstExpr::i64_const(-1),
+                _ => ConstExpr::i64_const(0),
+            };
+            globals.global(
+                GlobalType {
+                    val_type: ValType::I64,
+                    mutable: true,
+                    shared: false,
+                },
+                &init,
+            );
+        }
+        for i in 0..2 * SLICES_MOST {
+            exports.export(&format!("{SLICE}{i}"), ExportKind::Global, first + i);
+        }
+        exports.export(WRITE_AT, ExportKind::Global, first + 2 * SLICES_MOST);
+        first
+    });
 
     // A block type for each function body's wrapper: a type of its own when it returns several.
     let mut type_section = TypeSection::new();
@@ -351,6 +390,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         only_bitmap_word: (logic && words == 1).then_some(bitmap),
         planted_last_marked_page,
         counted: (mode == Mode::Counted).then_some(counted),
+        bounds: slices.map(|first| (mark + 1, first)),
     };
     let mut blocks = Vec::new();
     for (i, body) in bodies.iter().enumerate() {
@@ -377,7 +417,13 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
             });
         }
         let first = blocks.len() - body.starts(faults).len();
-        let (f, t) = body.rewrite(params, wrapper, &counters, faults, first as u32)?;
+        let checked = Counters {
+            bounds: counters
+                .bounds
+                .filter(|_| reach.as_ref().is_some_and(|r| r[i])),
+            ..counters
+        };
+        let (f, t) = body.rewrite(params, wrapper, &checked, faults, first as u32)?;
         code.function(&f);
         tags.push(t);
     }
@@ -388,6 +434,14 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
         for f in &funcs {
             functions.function(*f);
         }
+        functions.function(type_section.len() - 1);
+        tags.push(Vec::new());
+    }
+    if let Some(first) = slices {
+        type_section
+            .ty()
+            .function([ValType::I64, ValType::I64], [ValType::I32]);
+        code.function(&bounds(first));
         functions.function(type_section.len() - 1);
         tags.push(Vec::new());
     }
@@ -528,6 +582,88 @@ fn tracker(bitmap: u32, words: u32) -> Function {
     i(I::End);
     i(I::End);
     f
+}
+
+fn bounds(first: u32) -> Function {
+    let (from, to, p, moved) = (0, 1, 2, 3);
+    let mut f = Function::new([(1, ValType::I64), (1, ValType::I32)]);
+    let mut i = |ins: I<'_>| {
+        f.instruction(&ins);
+    };
+    let range = |r: u32| (first + 2 * r, first + 2 * r + 1);
+    for r in 0..SLICES_MOST {
+        let (lo, hi) = range(r);
+        i(I::LocalGet(from));
+        i(I::GlobalGet(lo));
+        i(I::I64GeU);
+        i(I::LocalGet(to));
+        i(I::GlobalGet(hi));
+        i(I::I64LeU);
+        i(I::I32And);
+        i(I::If(BlockType::Empty));
+        i(I::I32Const(0));
+        i(I::Return);
+        i(I::End);
+    }
+    i(I::LocalGet(from));
+    i(I::LocalSet(p));
+    i(I::Loop(BlockType::Empty));
+    i(I::I32Const(0));
+    i(I::LocalSet(moved));
+    for r in 0..SLICES_MOST {
+        let (lo, hi) = range(r);
+        i(I::LocalGet(p));
+        i(I::GlobalGet(lo));
+        i(I::I64GeU);
+        i(I::LocalGet(p));
+        i(I::GlobalGet(hi));
+        i(I::I64LtU);
+        i(I::I32And);
+        i(I::If(BlockType::Empty));
+        i(I::GlobalGet(hi));
+        i(I::LocalSet(p));
+        i(I::I32Const(1));
+        i(I::LocalSet(moved));
+        i(I::End);
+    }
+    i(I::LocalGet(p));
+    i(I::LocalGet(to));
+    i(I::I64GeU);
+    i(I::If(BlockType::Empty));
+    i(I::I32Const(0));
+    i(I::Return);
+    i(I::End);
+    i(I::LocalGet(moved));
+    i(I::BrIf(0));
+    i(I::End);
+    i(I::LocalGet(p));
+    i(I::GlobalSet(first + 2 * SLICES_MOST));
+    i(I::I32Const(1));
+    i(I::End);
+    f
+}
+
+fn reachable(root: u32, bodies: &[Body<'_>]) -> Vec<bool> {
+    let mut seen = vec![false; bodies.len()];
+    let mut todo = vec![root as usize];
+    let mut indirect = false;
+    while let Some(f) = todo.pop() {
+        if f >= bodies.len() || seen[f] {
+            continue;
+        }
+        seen[f] = true;
+        for op in &bodies[f].ops {
+            match op {
+                Operator::Call { function_index } => todo.push(*function_index as usize),
+                Operator::CallIndirect { .. } if !indirect => {
+                    indirect = true;
+                    todo.extend(0..bodies.len());
+                }
+                _ => {}
+            }
+        }
+    }
+    seen
 }
 
 /// The bytes a store writes, and the type of the value it takes, if `op` is a store.
@@ -681,6 +817,7 @@ fn section(payload: &Payload<'_>, bytes: &[u8], last: &mut u8) -> (u8, usize, u8
     )
 }
 
+#[derive(Clone, Copy)]
 struct Counters {
     fuel: u32,
     stack: u32,
@@ -692,6 +829,7 @@ struct Counters {
     planted_last_marked_page: Option<u32>,
     /// The first block count's global, in a counted rewrite.
     counted: Option<u32>,
+    bounds: Option<(u32, u32)>,
 }
 
 struct Body<'a> {
@@ -894,6 +1032,29 @@ impl Body<'_> {
                 e.i(I::Call(m));
             }
         };
+        let bounded = |e: &mut Emit, offset: u64, len: Option<u32>| {
+            let Some((check, _)) = c.bounds else {
+                return;
+            };
+            e.begin();
+            e.i(I::LocalGet(a));
+            e.i(I::I64ExtendI32U);
+            e.i(I::I64Const(offset as i64));
+            e.i(I::I64Add);
+            e.i(I::LocalGet(a));
+            e.i(I::I64ExtendI32U);
+            match len {
+                Some(l) => e.i(I::I64Const((offset + u64::from(l)) as i64)),
+                None => {
+                    e.i(I::LocalGet(n));
+                    e.i(I::I64ExtendI32U);
+                }
+            }
+            e.i(I::I64Add);
+            e.i(I::Call(check));
+            raise(e, TRAP_BLOCK_WRITE);
+            e.end();
+        };
         for (i, op) in self.ops.iter().enumerate() {
             e.at = self.at[i];
             if let Some(&(_, len)) = next.next_if(|(s, _)| *s == i) {
@@ -944,11 +1105,14 @@ impl Body<'_> {
                     e.i(I::I64Sub);
                     check_fuel(&mut e);
                     e.end();
+                    let copy = matches!(op, Operator::MemoryCopy { .. });
+                    if !(copy && faults.skip_copy_bounds) {
+                        bounded(&mut e, 0, None);
+                    }
                     e.i(I::LocalGet(a));
                     e.i(I::LocalGet(b));
                     e.i(I::LocalGet(n));
                     e.op(re.instruction(op.clone()).map_err(err)?);
-                    let copy = matches!(op, Operator::MemoryCopy { .. });
                     let skip = if copy {
                         faults.skip_copy_pages
                     } else {
@@ -969,7 +1133,13 @@ impl Body<'_> {
                         _ => f64_tmp,
                     };
                     e.i(I::LocalSet(value));
-                    e.i(I::LocalTee(a));
+                    if c.bounds.is_some() {
+                        e.i(I::LocalSet(a));
+                        bounded(&mut e, offset, Some(size));
+                        e.i(I::LocalGet(a));
+                    } else {
+                        e.i(I::LocalTee(a));
+                    }
                     e.i(I::LocalGet(value));
                     e.op(re.instruction(op.clone()).map_err(err)?);
                     if let Some(word) = c.only_bitmap_word {

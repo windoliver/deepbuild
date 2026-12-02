@@ -1,0 +1,11 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "      const over = overBound();",
+        "      if (over) return stop({ ...over, killed: true });"
+      ],
+      "wrong": []
+    }
+  ]
+}

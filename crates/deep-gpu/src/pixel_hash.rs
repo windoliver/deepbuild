@@ -3,6 +3,7 @@
 //! bytes read back. `cpu` is the same function on the CPU, bit for bit. The WGSL is
 //! `pixel_hash.wgsl`.
 
+use crate::degradations::Pipelined as _;
 use deep_canvas::steps::hash1;
 
 const SOURCE: &str = include_str!("pixel_hash.wgsl");
@@ -264,7 +265,7 @@ impl PixelHash {
         );
         {
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &group, &[]);
             pass.dispatch_workgroups(groups, 1, 1);
         }
@@ -276,10 +277,7 @@ impl PixelHash {
         for b in std::iter::once(&sums_back).chain(copy_back.as_ref()) {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         }
-        let _ = device.poll(wgpu::PollType::Wait {
-            submission_index: Some(sent),
-            timeout: None,
-        });
+        let _ = crate::wait::poll_until(device, sent, "pixel hash");
         let read = |b: &wgpu::Buffer| {
             let view = b
                 .slice(..)

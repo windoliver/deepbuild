@@ -1,0 +1,20 @@
+{
+  "crates/deep-physics-rapier/src/lib.rs": [
+    {
+      "find": [
+        "        let faults = self.nan_faults();",
+        "        self.last.extend(faults);"
+      ],
+      "wrong": []
+    }
+  ],
+  "crates/deep-physics-rapier/src/dim2.rs": [
+    {
+      "find": [
+        "        let faults = self.nan_faults();",
+        "        self.last.extend(faults);"
+      ],
+      "wrong": []
+    }
+  ]
+}

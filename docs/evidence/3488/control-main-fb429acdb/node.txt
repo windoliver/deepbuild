@@ -1,0 +1,347 @@
+✖ #3139.0cf32f1a AC3: no base-failure or run record under tests/acceptance/ holds a home path (2551.803471ms)
+✖ #337.05b344ec Claude Code's and Codex's JavaScript panels, written from the docs alone, each pass the headless test within two rounds of fixes (170.162042ms)
+✔ #337.9e506bd8 the decision is gpui-kit only when every criterion passed, and otherwise a small native app per platform (Swift on macOS) with no web view while extension panels wait; it says which, with its numbers, in the technical design (18.110214ms)
+✔ #337.e2f507ac the stocks panel loads from recorded quotes, and a report from them opens in the browser (57.514123ms)
+✔ #337.649cb21e cold start, idle CPU, memory, app size and the local preflight are each five runs on the reference Mac, beside the merge base's (41.077818ms)
+✔ #337.649cb21e the toolkit passes only with cold start under 1 s, idle CPU under 1%, memory under 200 MB, an app under 60 MB and the local preflight under 5 minutes (33.942549ms)
+✔ scope: a window with a 1,000-row session list and the menu-bar count (0.58037ms)
+✔ scope: every screen is rendered to a snapshot and clicked headlessly, the window, the count and both panels among them (45.395047ms)
+✖ scope: the headless renders and clicks run in the local preflight, and nothing runs in CI (1.637541ms)
+✔ scope: the build time is recorded (1.552581ms)
+✔ #338.6257cd5b a replica launched headless at the reference window, under 2 s on every run, with a text snapshot of roles, names and canvas item IDs and a screenshot of each shipped view (46.899915ms)
+✔ #338.ed0f5115 the fixture record holds 40 open asks of every kind, one in Later, one held for an unread message, five folded into an exception, one superseded and one moot, as of its log_pos on the virtual clock (15.380429ms)
+✖ #338.ed0f5115 the fixture panel that replaces Needs you lists the inbox projection's rows, recomputed from the fixture's events, row for row, and passes needs-you@1; the planted views that cap at 20, drop the folded asks, list the superseded one or hide the newest each fail, naming the ask (133.162299ms)
+✖ #338.78331b15 for Needs you, the sidebar and a session page, the replica's snapshot with bounds equals the live accessibility tree captured on the reference Mac, node for node, and a replica laid out at scale 1 fails, naming the first node that differs (42.02198ms)
+✖ scope: gpui-shell's panel registry fills every slot of the app (a sidebar item, a home gadget, a tab in any panel, the line) and replaces the shipped Needs you, each from a tracked panel, and the decision says it covers them (111.478603ms)
+✔ scope: the canvas is a component in gpui-shell's registry with argument schemas and a retained-state handle, and gpui-kit and gpui-shell come from upstream at a commit, with no fork (66.900311ms)
+✔ scope: the decision records the finished macOS GPU-layer spike, the IOSurface handoff and its cost, with what the registry and the replica do, in the technical design (13.977721ms)
+✔ scope: the headless command runs in the local preflight, and nothing runs in CI (140.2352ms)
+✔ a change reaches the tests that import it, near or far, through the packages' entries, and no others (34.877607ms)
+✔ a test reached through a helper that starts another package's build is selected only in the changed file's package (7.815991ms)
+✔ a test starting a package's build sees that package; one it reaches through another package is wide, and a fixture reaches its folder (17.090466ms)
+✔ a test the change deletes is left out of the run, and the tests naming it still run (1.449605ms)
+✔ a Rust change reaches its crate and the crates depending on it, their [[test]] files outside them, and the tests that run it (195.852278ms)
+✔ a budget task runs when the change reaches its script or its binary's crates, when it can't be placed, and when the change feeds every suite (49.143906ms)
+✔ .cargo/config.toml feeds every suite: its [patch] tables reach every crate cargo builds under the checkout (0.52597ms)
+✔ the files a runner config names feed every suite, wherever the config names them, and a setup file the change deletes still does (15.736847ms)
+✔ each test runs with its own runner, alone or in parallel as lanes.mjs says, and never one it leaves to a person (3.433818ms)
+✔ results come from the runners' reports and cargo's lines, each by an ID that reruns it (29.069814ms)
+✔ a failure main already has reads apart from a new one, and a timing budget missed under load is INCONCLUSIVE (2.095511ms)
+✔ a report line that can't be parsed, such as a record a full disk cut short with the next glued on, reads INCONCLUSIVE for each file it names, and the rest still reads (3.690443ms)
+✖ the vitest reporter finishes a record a full disk cut short once space is back, and a record that never lands leaves its report unfinished, never a pass (72.7546ms)
+✔ Vitest lists only the exact failing test ID, not its passing or newly failing sibling (8239.812982ms)
+✖ Cargo results use the same rerunnable IDs as the known-failure list (10427.470081ms)
+✔ the real unit Cargo command runs a later unlisted target after a listed failure, and still fails (4489.533186ms)
+✔ listed evidence is never PASS; an unrun state or a crashed runner is never excused by that ID (30.336138ms)
+✔ an unrun row sharing a listed failure ID keeps its own state in the evidence (0.626594ms)
+✔ an unfinished Vitest report cannot turn a listed failure and missing results into PASS (0.719826ms)
+✖ every test file that starts perf.mjs or preflight.mjs from a copy of scripts/ on the machine's table is in lanes.mjs timed list (23038.409882ms)
+ℹ tests 38
+ℹ suites 0
+ℹ pass 29
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 25277.548967
+
+✖ failing tests:
+
+test at tests/acceptance/3139/ac3-records.test.mjs:25:1
+✖ #3139.0cf32f1a AC3: no base-failure or run record under tests/acceptance/ holds a home path (2551.803471ms)
+  AssertionError [ERR_ASSERTION]: 4 home paths in 2 of the 1445 records, the first 40:
+  tests/acceptance/3250/BASE-FAILURE.txt:8: home folder spelled with dashes
+  tests/acceptance/3293/BASE-FAILURE.txt:28: home folder spelled with dashes
+  tests/acceptance/3293/BASE-FAILURE.txt:52: home folder spelled with dashes
+  tests/acceptance/3293/BASE-FAILURE.txt:78: home folder spelled with dashes
+  
+  4 !== 0
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/acceptance/3139/ac3-records.test.mjs:52:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 4,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/337/spike.test.mjs:14:1
+✖ #337.05b344ec Claude Code's and Codex's JavaScript panels, written from the docs alone, each pass the headless test within two rounds of fixes (170.162042ms)
+  AssertionError [ERR_ASSERTION]: 
+  claude-code's panel: crates/deep-app/panels/claude-code/main.js doesn't hash to its recorded sha256
+  codex's panel: crates/deep-app/panels/codex/main.js doesn't hash to its recorded sha256
+  + actual - expected
+  
+  + [
+  +   "claude-code's panel: crates/deep-app/panels/claude-code/main.js doesn't hash to its recorded sha256",
+  +   "codex's panel: crates/deep-app/panels/codex/main.js doesn't hash to its recorded sha256"
+  + ]
+  - []
+  
+      at holds (file:///var/tmp/prq/m3488/tree/tests/acceptance/337/spike.test.mjs:12:36)
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/acceptance/337/spike.test.mjs:15:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "claude-code's panel: crates/deep-app/panels/claude-code/main.js doesn't hash to its recorded sha256", "codex's panel: crates/deep-app/panels/codex/main.js doesn't hash to its recorded sha256" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/337/spike.test.mjs:44:1
+✖ scope: the headless renders and clicks run in the local preflight, and nothing runs in CI (1.637541ms)
+  AssertionError [ERR_ASSERTION]: 
+  headless.command ["cargo","test","--workspace","--locked"] isn't run by any local preflight lane
+  + actual - expected
+  
+  + [
+  +   `headless.command ["cargo","test","--workspace","--locked"] isn't run by any local preflight lane`
+  + ]
+  - []
+  
+      at holds (file:///var/tmp/prq/m3488/tree/tests/acceptance/337/spike.test.mjs:12:36)
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/acceptance/337/spike.test.mjs:45:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ `headless.command ["cargo","test","--workspace","--locked"] isn't run by any local preflight lane` ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/338/spike.test.mjs:29:1
+✖ #338.ed0f5115 the fixture panel that replaces Needs you lists the inbox projection's rows, recomputed from the fixture's events, row for row, and passes needs-you@1; the planted views that cap at 20, drop the folded asks, list the superseded one or hide the newest each fail, naming the ask (133.162299ms)
+  AssertionError [ERR_ASSERTION]: 
+  the fixture Needs you panel: crates/deep-app/panels/338-needs-you/main.js doesn't hash to its recorded sha256
+  planted cap20: crates/deep-app/panels/338-cap20/main.js doesn't hash to its recorded sha256
+  planted drop-folded: crates/deep-app/panels/338-drop-folded/main.js doesn't hash to its recorded sha256
+  planted list-superseded: crates/deep-app/panels/338-list-superseded/main.js doesn't hash to its recorded sha256
+  planted hide-newest: crates/deep-app/panels/338-hide-newest/main.js doesn't hash to its recorded sha256
+  + actual - expected
+  
+  + [
+  +   "the fixture Needs you panel: crates/deep-app/panels/338-needs-you/main.js doesn't hash to its recorded sha256",
+  +   "planted cap20: crates/deep-app/panels/338-cap20/main.js doesn't hash to its recorded sha256",
+  +   "planted drop-folded: crates/deep-app/panels/338-drop-folded/main.js doesn't hash to its recorded sha256",
+  +   "planted list-superseded: crates/deep-app/panels/338-list-superseded/main.js doesn't hash to its recorded sha256",
+  +   "planted hide-newest: crates/deep-app/panels/338-hide-newest/main.js doesn't hash to its recorded sha256"
+  + ]
+  - []
+  
+      at holds (file:///var/tmp/prq/m3488/tree/tests/acceptance/338/spike.test.mjs:12:36)
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/acceptance/338/spike.test.mjs:31:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "the fixture Needs you panel: crates/deep-app/panels/338-needs-you/main.js doesn't hash to its recorded sha256", "planted cap20: crates/deep-app/panels/338-cap20/main.js doesn't hash to its recorded sha256", "planted drop-folded: crates/deep-app/panels/338-drop-folded/main.js doesn't hash to its recorded sha256", "planted list-superseded: crates/deep-app/panels/338-list-superseded/main.js doesn't hash to its recorded sha256", "planted hide-newest: crates/deep-app/panels/338-hide-newest/main.js doesn't hash to its recorded sha256" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/338/spike.test.mjs:34:1
+✖ #338.78331b15 for Needs you, the sidebar and a session page, the replica's snapshot with bounds equals the live accessibility tree captured on the reference Mac, node for node, and a replica laid out at scale 1 fails, naming the first node that differs (42.02198ms)
+  AssertionError [ERR_ASSERTION]: 
+  needs-you: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"
+  sidebar: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"
+  session: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"
+  + actual - expected
+  
+  + [
+  +   `needs-you: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"`,
+  +   `sidebar: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"`,
+  +   `session: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"`
+  + ]
+  - []
+  
+      at holds (file:///var/tmp/prq/m3488/tree/tests/acceptance/338/spike.test.mjs:12:36)
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/acceptance/338/spike.test.mjs:36:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ `needs-you: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"`, `sidebar: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"`, `session: the replica's snapshot differs from the live tree: node 1 (label "Tasks") differs in role: "label" vs "group"` ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/338/spike.test.mjs:39:1
+✖ scope: gpui-shell's panel registry fills every slot of the app (a sidebar item, a home gadget, a tab in any panel, the line) and replaces the shipped Needs you, each from a tracked panel, and the decision says it covers them (111.478603ms)
+  AssertionError [ERR_ASSERTION]: 
+  slot sidebar: crates/deep-app/panels/338-sidebar/main.js doesn't hash to its recorded sha256
+  slot home: crates/deep-app/panels/338-home/main.js doesn't hash to its recorded sha256
+  slot tab: crates/deep-app/panels/338-tab/main.js doesn't hash to its recorded sha256
+  slot line: crates/deep-app/panels/338-line/main.js doesn't hash to its recorded sha256
+  slot replace: crates/deep-app/panels/338-needs-you/main.js doesn't hash to its recorded sha256
+  + actual - expected
+  
+  + [
+  +   "slot sidebar: crates/deep-app/panels/338-sidebar/main.js doesn't hash to its recorded sha256",
+  +   "slot home: crates/deep-app/panels/338-home/main.js doesn't hash to its recorded sha256",
+  +   "slot tab: crates/deep-app/panels/338-tab/main.js doesn't hash to its recorded sha256",
+  +   "slot line: crates/deep-app/panels/338-line/main.js doesn't hash to its recorded sha256",
+  +   "slot replace: crates/deep-app/panels/338-needs-you/main.js doesn't hash to its recorded sha256"
+  + ]
+  - []
+  
+      at holds (file:///var/tmp/prq/m3488/tree/tests/acceptance/338/spike.test.mjs:12:36)
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/acceptance/338/spike.test.mjs:40:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "slot sidebar: crates/deep-app/panels/338-sidebar/main.js doesn't hash to its recorded sha256", "slot home: crates/deep-app/panels/338-home/main.js doesn't hash to its recorded sha256", "slot tab: crates/deep-app/panels/338-tab/main.js doesn't hash to its recorded sha256", "slot line: crates/deep-app/panels/338-line/main.js doesn't hash to its recorded sha256", "slot replace: crates/deep-app/panels/338-needs-you/main.js doesn't hash to its recorded sha256" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/affected.test.mjs:235:1
+✖ the vitest reporter finishes a record a full disk cut short once space is back, and a record that never lands leaves its report unfinished, never a pass (72.7546ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   failures: [],
+  +   passed: []
+  -   failures: [
+  -     {
+  -       id: 'tests/b.test.ts › b',
+  -       message: '',
+  -       state: 'FAIL'
+  -     }
+  -   ],
+  -   passed: [
+  -     'tests/a.test.ts › aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+  -   ]
+    }
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/affected.test.mjs:254:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { failures: [], passed: [] },
+    expected: { failures: [ [Object] ], passed: [ 'tests/a.test.ts › aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' ] },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/listed-failures.test.mjs:59:1
+✖ Cargo results use the same rerunnable IDs as the known-failure list (10427.470081ms)
+  AssertionError [ERR_ASSERTION]: RUN unit
+  The hub isn't answering; start it with deep hub start. `cargo test --workspace --locked --no-fail-fast` runs with no lease.
+     Compiling lane-fixture v0.0.0 ($TMPDIR/deep-listed-9mUQJe)
+      Finished `test` profile [unoptimized + debuginfo] target(s) in 7.09s
+       Running unittests src/lib.rs (target/debug/deps/lane_fixture-a2e4573b01dfb342)
+  
+  running 1 test
+  test listed_on_main ... FAILED
+  
+  failures:
+  
+  ---- listed_on_main stdout ----
+  
+  thread 'listed_on_main' (3524559) panicked at src/lib.rs:2:23:
+  assertion `left == right` failed: listed failure ran
+    left: 1
+   right: 2
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+  
+  
+  failures:
+      listed_on_main
+  
+  test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  error: test failed, to rerun pass `--lib`
+     Doc-tests lane_fixture
+  
+  running 0 tests
+  
+  test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  
+  error: 1 target failed:
+      `--lib`
+  LISTED cargo -p lane-fixture --lib › listed_on_main: assertion `left == right` failed: listed failure ran (fixture failure on main (#2444, added 2026-11-15))
+  INCONCLUSIVE unit (platform): ran on linux-arm64 with no Mac reference list of the unit lane on tree null in $TMPDIR/deep-listed-9mUQJe/home/.deepbuild/lanes, so the tests absent on this platform are unknown
+    INCONCLUSIVE cargo test: ran on linux-arm64 with no Mac reference list of the unit lane on tree null in $TMPDIR/deep-listed-9mUQJe/home/.deepbuild/lanes, so the tests absent on this platform are unknown
+    Fix: fixture
+    Elapsed: 9.94 s
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/listed-failures.test.mjs:62:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/takes-timed.test.mjs:60:1
+✖ every test file that starts perf.mjs or preflight.mjs from a copy of scripts/ on the machine's table is in lanes.mjs timed list (23038.409882ms)
+  AssertionError [ERR_ASSERTION]: test files that take the machine's timed grant but are not in lanes.mjs's timed list:
+  tests/acceptance/1624/lanes.test.mjs
+  tests/preflight-exclusion.test.mjs
+  + actual - expected
+  
+  + [
+  +   'tests/acceptance/1624/lanes.test.mjs',
+  +   'tests/preflight-exclusion.test.mjs'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///var/tmp/prq/m3488/tree/tests/takes-timed.test.mjs:64:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ 'tests/acceptance/1624/lanes.test.mjs', 'tests/preflight-exclusion.test.mjs' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

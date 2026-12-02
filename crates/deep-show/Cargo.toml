@@ -49,9 +49,11 @@ test-glyph-label = ["dep:deep-canvas-test-modules"]
 # stricter rule; nothing else changes.
 test-hold-min-2s = []
 test-leave-out-logic = []
+test-ladder-kind = []
 # #538: the planted data module whose operator reads a logic array itself, not through the core's
 # column view; built with test-leave-out-logic, the seal refuses it.
 test-data-reads-logic-array = []
+test-actions-reads-logic-array = []
 # Issue #489: the full set without the data module, so motion@1's digest is compared without it.
 test-leave-out-data = []
 # Issue #1919: the full set without the physics module, whose physics shapes mode answers
@@ -61,6 +63,8 @@ test-physics-shapes-empty = ["test-leave-out-physics"]
 # Issue #490: the full set without the motion module; the planted layout that declares ease@1 in
 # the motion module; and the planted opening that renumbers ease@1's entries.
 test-leave-out-motion = []
+# Issue #207: the app with no input backend that reads motion@1.
+test-leave-out-motion-backend = []
 test-ease-in-motion = []
 test-ease-renumbered = []
 # Issue #225: the planted motion module that fills follow_stream in constraint@1 itself; built
@@ -129,6 +133,11 @@ test-cue-span = ["dep:deep-canvas-test-modules"]
 test-ring-a = ["dep:deep-canvas-test-modules"]
 test-ring-b = ["dep:deep-canvas-test-modules"]
 test-sheet-wordy = ["dep:deep-canvas-test-modules"]
+test-bare = ["dep:deep-canvas-test-modules"]
+test-rounded-restated = ["dep:deep-canvas-test-modules"]
+test-rounded = ["dep:deep-canvas-test-modules"]
+test-rounded-copied = ["dep:deep-canvas-test-modules"]
+test-long-descriptions = ["dep:deep-canvas-test-modules"]
 test-up-1-0 = ["dep:deep-canvas-test-modules"]
 test-up-1-1 = ["dep:deep-canvas-test-modules"]
 test-nudge = ["dep:deep-canvas-test-modules"]
@@ -294,6 +303,7 @@ test-effects-audit-in-loop = []
 # decode worker, and its planted twin that calls through media; the planted media@1 whose reverb
 # checkpoint leaves out its tail.
 test-leave-out-media = []
+test-core-motion-media = []
 test-probe = ["dep:deep-canvas-test-modules"]
 test-probe-via-media = ["dep:deep-canvas-test-modules"]
 test-media-checkpoint-without-tail = []
@@ -383,6 +393,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 # indexed PNG; both already in the lockfile.
 gif = "0.14"
 png = "0.18"
+# #3887: a terminal recording's decode reply read straight into its typed conversion.
+serde = "1"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #542: the planted text control that normalizes its commit to NFC; already in the lockfile.
 unicode-normalization = "0.1"
@@ -433,3 +445,13 @@ raw-window-handle = "0.6"
 # and plants, and the pointer move a `wake` posts at a point (NSPoint); both already in the lockfile.
 gpui-pre-macos = "=0.3.14"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_render_back"
+path = "../../tests/acceptance/1414/render_back.rs"
+
+[[test]]
+name = "acceptance_1414_kit"
+path = "../../tests/acceptance/1414/kit.rs"
+required-features = ["test-kit-gpu-pass"]

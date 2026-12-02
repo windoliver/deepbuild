@@ -124,7 +124,7 @@ impl Draw {
             }
         }
         let seconds = p.t() as f64 / crate::play::FLICKS as f64;
-        let seed = p.document()["seed"].as_u64().unwrap_or(0);
+        let seed = deep_canvas::document::seed(p.document());
         let all = deep_effects_render::scene::settings(
             &scene,
             &serde_json::Value::Null,

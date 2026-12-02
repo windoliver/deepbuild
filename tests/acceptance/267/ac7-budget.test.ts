@@ -6,6 +6,7 @@ import {
   ARENA, CRITERIA, REPO, SHOWPIECE, TIMEOUT, ac, arenaDoc, drawnFrames, framesOf, inconclusive, judge, lane, loadNow, operatorMs, p95, requireGpu, run,
   timingProblem, useBins, useDir, view3dCall, writeJson, type JsonObject, type Load,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bins = useBins(['deep-gpu']);
 const dir = useDir();
@@ -28,7 +29,7 @@ function timedRun(what: string): { ms: number; load: Load; live: number[]; hashe
 
 describe(`${ac(7)} the landing's operator time inside the showpiece's 4 ms`, () => {
   it(`${ac(7)} (task) benchmarks/budgets.json holds the task ${TASK.id} with the issue's 4 ms and 128 MB, compared with the merge base at the lane's margin, and it passes the lane's validator`, () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const entry = current.tasks.find((t) => t['id'] === TASK.id);
     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -38,7 +39,7 @@ describe(`${ac(7)} the landing's operator time inside the showpiece's 4 ms`, () 
     expect(String(entry!['initialReason']), `${TASK.id} says why, naming #267`).toMatch(/#267\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     expect(lane('b.validateBudgets(input.current, input.base); return "valid";', { current: current as unknown as JsonObject, base: JSON.parse(base.stdout) as JsonObject }), 'the lane\'s validator accepts budgets.json against the merge base\'s').toBe('valid');
   }, TIMEOUT);

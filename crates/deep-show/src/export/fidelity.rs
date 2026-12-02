@@ -203,7 +203,16 @@ impl Hub<'_> {
             job,
         );
         let stale = self.media.encoder_stale.clone();
-        let mut part = Part::open(self.encode_tool()?, ask, path.clone(), 0, 1, !alpha, stale)?;
+        let mut part = Part::open(
+            self.encode_tool()?,
+            ask,
+            path.clone(),
+            0,
+            1,
+            !alpha,
+            stale,
+            None,
+        )?;
         // The probe's planes by the conversion's own formula, as a 4:2:0 delivery's frames are.
         let planes = (!alpha).then(|| deep_gpu::frame_checks::nv12(&bgra, px[0], px[1]));
         let frame = planes.as_deref().unwrap_or(&bgra);
@@ -653,9 +662,11 @@ impl Hub<'_> {
     /// the evidence store: its SHA-256.
     fn picture(&self, worker: &mut Helper, path: &Path, i: i64, size: [u16; 2]) -> Option<String> {
         let out = std::env::temp_dir().join(format!("deep-157-picture-{}-{i}", std::process::id()));
-        let reply = worker.ask(
-            &json!({"op": "decode", "path": path, "out": out, "frames": [i], "format": "bgra"}),
-        );
+        let reply = worker
+            .ask(
+                &json!({"op": "decode", "path": path, "out": out, "frames": [i], "format": "bgra"}),
+            )
+            .unwrap_or_else(|e| json!({"error": e}));
         let streams = reply
             .pointer("/decoded/streams")
             .and_then(Value::as_array)

@@ -9,6 +9,7 @@ use deep_canvas_effects::graph::{Kind, Tex, Ty};
 use deep_canvas_effects::interp::Val;
 
 use crate::compile::Compiled;
+use deep_gpu::degradations::Pipelined as _;
 
 /// Every effects-chain and bloom target: linear, before tone mapping.
 pub const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -437,7 +438,7 @@ impl Runner {
             timestamp_writes: timestamps,
             ..Default::default()
         });
-        pass.set_pipeline(pipeline);
+        pass.uses(pipeline);
         pass.set_bind_group(0, &groups.0, &[]);
         pass.set_bind_group(1, &groups.1, &[]);
         if let Some([x, y, w, h]) = scissor {
@@ -462,7 +463,7 @@ impl Runner {
             label: Some(&self.compiled.checked.op.id),
             timestamp_writes: timestamps,
         });
-        pass.set_pipeline(pipeline);
+        pass.uses(pipeline);
         pass.set_bind_group(0, &groups.0, &[]);
         pass.set_bind_group(1, &groups.1, &[]);
         pass.dispatch_workgroups(
@@ -488,7 +489,7 @@ impl Runner {
             label: Some(&self.compiled.checked.op.id),
             timestamp_writes: timestamps,
         });
-        pass.set_pipeline(pipeline);
+        pass.uses(pipeline);
         pass.set_bind_group(0, &groups.0, &[]);
         pass.set_bind_group(1, &groups.1, &[]);
         pass.dispatch_workgroups_indirect(args, 0);
@@ -540,7 +541,7 @@ pub fn dispatch(device: &deep_gpu::device::Device, c: &Compiled, inputs: &[Vec<u
     enc.copy_buffer_to_buffer(&out, 0, &back, 0, u64::from(n) * 4);
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "runner::dispatch");
     let words = back
         .slice(..)
         .get_mapped_range()

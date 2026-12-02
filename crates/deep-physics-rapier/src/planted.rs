@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 29] = [
+pub const PLANTED: [&str; 30] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -38,6 +38,7 @@ pub const PLANTED: [&str; 29] = [
     "wind_noise_from_platform_sin",
     "inertia_ignored",
     "set_applies_both",
+    "joint_ignores_frame_b_axis",
 ];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped
@@ -97,6 +98,26 @@ impl Rapier {
                     bincode::deserialize(&built.state).expect("the built world loads back");
                 self.world.multibody_joints = fresh.multibody_joints;
             }
+        }
+    }
+}
+
+#[cfg(feature = "test-nan-plant")]
+impl Rapier {
+    pub(crate) fn plant_nan(&mut self) {
+        if self.step != 10 {
+            return;
+        }
+        for (id, h) in &self.bodies {
+            if id == "nan_velocity" {
+                let v = Vector::new(f32::NAN, 0.0, 0.0);
+                self.world.bodies[*h].set_linvel(v, true);
+            }
+        }
+        let mut used = self.uses.iter();
+        let shape = used.find(|(_, u)| u.body == "nan_shape" && u.index == 1);
+        if let Some(c) = shape.map(|(c, _)| *c) {
+            self.world.colliders[c].set_shape(SharedShape::ball(f32::NAN));
         }
     }
 }

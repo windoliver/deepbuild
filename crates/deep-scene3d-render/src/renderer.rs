@@ -293,6 +293,12 @@ pub struct Renderer {
     pub(super) post_bind: Option<(wgpu::TextureView, wgpu::TextureView, wgpu::BindGroup)>,
 }
 
+impl Renderer {
+    pub fn pancaked(&self) -> bool {
+        self.shadow_mark == -2.0 && !(self.cascaded.list.is_empty() && self.locals.list.is_empty())
+    }
+}
+
 /// The pass that draws thin lines and outlines at full size after the upscale (#386).
 pub(super) struct Outlines {
     pub(super) pipeline: wgpu::RenderPipeline,

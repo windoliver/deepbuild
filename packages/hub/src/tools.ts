@@ -29,7 +29,7 @@ const LOCATOR = object({
   label: maybe(str('The form control whose accessible name, or else visible label, is this.')),
 });
 /** deep_show's diagnostic modes, the canvas core's closed list (crates/deep-show/src/modes.rs, MODES; #411, #427). */
-const MODES = ['lighting_only', 'overdraw', 'normals', 'cascade_splits', 'shadow_atlas', 'luminance_false_color', 'lights_per_cluster', 'lod_per_item', 'receivers_casters', 'skeleton', 'lights_cameras', 'bounds', 'physics_shapes', 'uv_checker', 'deviation', 'tangents', 'probes', 'sound_sources', 'motion_paths', 'pick_hierarchy'] as const;
+const MODES = ['lighting_only', 'overdraw', 'normals', 'cascade_splits', 'shadow_atlas', 'luminance_false_color', 'lights_per_cluster', 'lod_per_item', 'receivers_casters', 'skeleton', 'lights_cameras', 'bounds', 'physics_shapes', 'uv_checker', 'deviation', 'tangents', 'probes', 'sound_sources', 'motion_paths', 'pick_hierarchy', 'atlas_cells'] as const;
 /** The same fields where another locator goes: every session loads this schema, so they are described once, above. */
 const LOCATOR_BARE = object(Object.fromEntries(Object.keys(LOCATOR.properties as object).map((field) => [field, maybe(str())])));
 
@@ -89,11 +89,12 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     sheet: maybe({ ...object({ views: { type: 'array', items: { type: 'string', enum: ['front', 'back', 'left', 'right', 'top', 'three_quarter'] }, description: 'The named views, each framing the whole scene.' } }), description: 'With no document or patch, a contact sheet of a 3D revision in one call: one snapshot per view, each with its view and its own visible table. Display only, never evidence. null for one frame through its camera.' }),
     mode: oneOf([...MODES], 'A diagnostic mode: the same frame at t drawn as a view in place of the look, with what it drew as numbers in drawn; with no document or patch, of the current revision. Display only, never evidence. null for none.'),
     cursor: maybe(str('mode: where the readings an earlier page cut left off, as its next gave it.')),
-    item: maybe(str('mode deviation: the item measured, by its ID.')),
+    item: maybe(str('mode deviation: the item measured, by its ID; mode atlas_cells: the atlas tile set whose cells it draws, by its ID.')),
     reference: maybe(str('mode deviation: the reference asset, by its SHA-256.', '^[0-9a-f]{64}$')),
     select: maybe({ type: 'array', items: str(), description: 'mode motion_paths: the items whose paths it draws, by ID.' }),
     span: maybe({ type: 'array', items: str(), description: 'mode motion_paths: [from, to] in the time grammar.' }),
     depth: maybe({ type: 'integer', description: 'mode pick_hierarchy: the deepest level drawn, the root\'s 0.' }),
+    from: maybe({ type: 'integer', description: 'mode atlas_cells: the first cell drawn, by its index, as an earlier reply\'s next gave it; null for 0.' }),
   }),
   deep_query: object({
     doc: str('The document, by its doc ID.', '^[0-9A-Za-z]{26}$'),
@@ -174,7 +175,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     })),
   }),
   deep_kinds: object({
-    op: { type: 'string', enum: ['list', 'word', 'search', 'read', 'gallery', 'sheet', 'step_ceilings', 'field', 'closure', 'bindings', 'assets'], description: 'list the registries and their entries; word for another tool\'s word; search the entries, guides and gallery; read an example by hash or a guide; gallery for the examples and whether each is verified here; sheet for every available name, on one page when it fits what your client keeps of a reply and else in pages by next; step_ceilings for the fuel one logic step may use in a live frame, by step rate, budget class and host; field for one line per field of a kind or of a patch, by path; closure for one list of words a document sets, by name: its words and its closure, a registry, open, or closed with its reason, what would reopen it and what to write instead; bindings for a logic item\'s typed bindings in Rust, each read, write and emit entry a field at its region map offset, with its layout digest as regions_digest; assets to search the enabled model libraries for models, HDRIs and textures, fetching nothing but thumbnails.' },
+    op: { type: 'string', enum: ['list', 'word', 'search', 'read', 'gallery', 'coverage', 'sheet', 'step_ceilings', 'field', 'closure', 'bindings', 'assets'], description: 'list the registries and their entries; word for another tool\'s word; search the entries, guides and gallery; read an example by hash or a guide; gallery for the examples and whether each is verified here, the ladder of short numbered examples among them, each with its grade, line count and hash; coverage for each kind and library export with the ladder examples that use it and the smallest of them; sheet for every available name, on one page when it fits what your client keeps of a reply and else in pages by next; step_ceilings for the fuel one logic step may use in a live frame, by step rate, budget class and host; field for one line per field of a kind or of a patch, by path; closure for one list of words a document sets, by name: its words and its closure, a registry, open, or closed with its reason, what would reopen it and what to write instead; bindings for a logic item\'s typed bindings in Rust, each read, write and emit entry a field at its region map offset, with its layout digest as regions_digest; assets to search the enabled model libraries for models, HDRIs and textures, fetching nothing but thumbnails.' },
     registry: maybe(str('list: one registry or hub slot, name@major; null for all.')),
     cursor: maybe(str('The next an earlier page gave; null for the first page.')),
     word: maybe(str('word: the word, as the other tool spells it.')),

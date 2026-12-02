@@ -2280,6 +2280,7 @@ dependencies = [
  "deep-effects-render",
  "deep-gpu",
  "deep-images",
+ "deep-local-socket",
  "deep-marks-gpui",
  "deep-play",
  "deep-scene3d-render",
@@ -2329,7 +2330,9 @@ name = "deep-canvas-cells"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+ "serde",
  "serde_json",
+ "unicode-width",
 ]
 
 [[package]]
@@ -2346,6 +2349,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-scene3d",
+ "naga",
  "serde_json",
 ]
 
@@ -2397,6 +2401,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "taffy 0.14.0",
+ "unicase",
  "unicode-normalization",
 ]
 
@@ -2405,7 +2410,6 @@ name = "deep-canvas-media"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
- "deep-canvas-scene3d",
  "serde_json",
  "sha2 0.10.9",
  "unicode-normalization",
@@ -2462,6 +2466,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-marks",
+ "deep-canvas-media",
  "deep-canvas-motion",
  "deep-text",
  "serde_json",
@@ -2518,6 +2523,7 @@ name = "deep-codecs"
 version = "0.0.0"
 dependencies = [
  "basisu_c_sys",
+ "deep-canvas",
  "deep-canvas-cells",
  "deep-catalog",
  "image",
@@ -2526,6 +2532,7 @@ dependencies = [
  "opuscule",
  "png 0.18.1",
  "rusty_aac",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "symphonia",
@@ -2654,6 +2661,7 @@ name = "deep-hook"
 version = "0.0.0"
 dependencies = [
  "deep-contracts",
+ "deep-local-socket",
  "ring",
  "rustls",
 ]
@@ -2680,13 +2688,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-local-socket"
+version = "0.0.0"
+dependencies = [
+ "ring",
+]
+
+[[package]]
 name = "deep-logic"
 version = "0.0.0"
 dependencies = [
  "addr2line 0.26.1",
  "base64 0.22.1",
  "deep-canvas",
+ "deep-canvas-input",
  "deep-canvas-sandbox",
+ "deep-canvas-test-modules",
  "deep-catalog",
  "deep-sandbox-wasmtime",
  "gimli 0.33.0",
@@ -2969,11 +2986,13 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-effects",
  "deep-canvas-marks",
+ "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-gpu",
  "meshopt",
  "naga",
  "serde_json",
+ "sha2 0.10.9",
  "web-time",
  "wgpu",
  "wgpu-profiler",
@@ -3040,6 +3059,7 @@ dependencies = [
  "read-fonts 0.47.0",
  "rustls",
  "rustls-native-certs",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "skera",
@@ -7238,6 +7258,7 @@ dependencies = [
  "naga-types",
  "num-traits",
  "once_cell",
+ "pp-rs",
  "rustc-hash 1.1.0",
  "spirv",
  "thiserror 2.0.21",
@@ -8822,6 +8843,15 @@ name = "powerfmt"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
+
+[[package]]
+name = "pp-rs"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb458bb7f6e250e6eb79d5026badc10a3ebb8f9a15d1fff0f13d17c71f4d6dee"
+dependencies = [
+ "unicode-xid",
+]
 
 [[package]]
 name = "ppv-lite86"

@@ -123,7 +123,7 @@ pub(crate) fn checked(
 ) -> Result<BTreeMap<String, Held>, Vec<deep_canvas::document::Issue>> {
     let mut issues = rule::issues(doc, every);
     if !issues.iter().any(|i| i.severity == "error") {
-        let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(doc);
         let mut out = BTreeMap::new();
         for (id, _) in rule::items(doc) {
             match baked(
@@ -183,8 +183,8 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         return Ok(json!({"outcome": "refused", "issues": issues_json(&early)}));
     }
     let look = Look3::read(&closed::neutral_look(&doc)).map_err(|e| bad(&format!("look: {e}")))?;
-    let mut scene =
-        evaluate(&doc, 0, &look, &mut Labels::new()).map_err(|r| refused(r.code, r.path))?;
+    let mut scene = evaluate(&doc, 0, &look, &mut Labels::sharing(app.memo.clone()))
+        .map_err(|r| refused(r.code, r.path))?;
     if let Err(r) = follow_effects(&mut scene, &doc) {
         return Ok(json!({"outcome": "refused", "issues": r["issues"]}));
     }
@@ -227,7 +227,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 Some(sf) if h.0.spec.follow => times
                     .iter()
                     .map(|t| {
-                        evaluate(&doc, *t, &look, &mut Labels::new())
+                        evaluate(&doc, *t, &look, &mut Labels::sharing(app.memo.clone()))
                             .map(|sc| Some(sf.now(&sc)))
                             .map_err(|r| refused(r.code, r.path))
                     })
@@ -322,7 +322,7 @@ fn reading(
             .collect();
         let words = tables.words.clone();
         let now32: Vec<Vec<f32>> = nows.iter().map(|n| flat(n.as_deref())).collect();
-        app.worker.call(move |state| {
+        app.worker.run(move |state| {
             let device = state.gpu.device();
             let kernel = deep_effects_render::closed::Closed::new(&device);
             uniforms

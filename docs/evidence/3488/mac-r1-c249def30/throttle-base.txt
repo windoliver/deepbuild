@@ -1,0 +1,1 @@
+h1-base-hidden exit=0 after 2 s; hidden after 1.65 s; file ok, jq .focus null; last line: live $TMPDIR/h-base.json: 190 nodes, 0 canvas items 21:20:20 load { 32.71 28.11 25.11 } thermal 1 free KB 87074136 lock 0 front [Windows App]

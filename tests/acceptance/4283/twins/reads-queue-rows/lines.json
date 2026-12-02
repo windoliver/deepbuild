@@ -1,0 +1,12 @@
+{
+  "scripts/proof-reporter.mjs": [
+    {
+      "find": [
+        "      yield `${JSON.stringify({ type: type === 'test:enqueue' ? 'queue' : 'complete', file: data.entryFile ?? data.file, name: data.name, nesting: data.nesting, id: data.testId, entry: !data.entryFile })}\\n`;"
+      ],
+      "wrong": [
+        "      yield `${JSON.stringify({ type: type === 'test:enqueue' ? 'queue' : 'pass', file: data.entryFile ?? data.file, name: data.name, nesting: data.nesting, id: data.testId, entry: !data.entryFile })}\\n`;"
+      ]
+    }
+  ]
+}

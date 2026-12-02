@@ -87,6 +87,10 @@ function closures() {
   const dir = at('packages/contracts/canvas-schemas');
   const registries = new Set(readJson(at('packages/contracts/canvas-registries.json'), []).map((r) => r.registry));
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
+  if (!files.length) {
+    console.log(`BLOCKED closures: no schema under ${dir}`);
+    return 3;
+  }
   const failed = [];
   let count = 0;
   for (const file of files) {
@@ -501,12 +505,71 @@ function paths() {
   return failed.length ? 1 : 0;
 }
 
+const DESCRIPTIONS = 'crates/deep-show/descriptions.json';
+const DESCRIPTION_CAP = 200;
+const FILLER = new Set(['a', 'an', 'the', 'of', 'entry', 'kind']);
+const wordsOf = (text) => text.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+
+function descriptionProblem(entry) {
+  const text = entry.description;
+  if (!text.trim()) return 'its description is empty';
+  const own = new Set(wordsOf(entry.name));
+  if (wordsOf(text).every((w) => own.has(w) || FILLER.has(w))) return `its description ${JSON.stringify(text)} only restates its name`;
+  const length = [...text].length;
+  if (length > DESCRIPTION_CAP) return `its description is ${length} characters, over ${DESCRIPTION_CAP}`;
+  return '';
+}
+
+function descriptions() {
+  const listing = listingOf({ built: true });
+  if (!listing) {
+    console.log('BLOCKED descriptions: no sealed listing: build deep-show (cargo build --locked --bin deep-show) or name a dump with --listing');
+    return 3;
+  }
+  if (listing.refused) {
+    console.log(`FAIL descriptions: the sealed listing: ${listing.from} kinds --dump is refused: ${listing.refused}`);
+    return 1;
+  }
+  const countsPath = resolve(flag('--counts') ?? at(DESCRIPTIONS));
+  const rows = (listing.dump.registries ?? []).filter(isObj);
+  const missing = Object.fromEntries(rows.map((r) => [r.name, (r.entries ?? []).filter((e) => typeof e.description !== 'string').length]));
+  if (flag('--planted') === 'raises_recorded_count') writeFileSync(countsPath, `${JSON.stringify(missing, null, 2)}\n`);
+  const recorded = readJson(countsPath, {});
+  const failed = [];
+  for (const r of rows) {
+    const entries = (r.entries ?? []).filter(isObj);
+    const described = entries.filter((e) => typeof e.description === 'string');
+    if (r.described !== described.length || r.total !== entries.length) {
+      failed.push(`${r.name}: the listing counts ${r.described} described of ${r.total}, but holds ${entries.length} entries, ${described.length} with a description`);
+    }
+    for (const e of described) {
+      const why = descriptionProblem(e);
+      if (why) failed.push(`${e.name} (${r.name}): ${why}`);
+    }
+    const same = new Map();
+    for (const e of described) same.set(e.description, [...(same.get(e.description) ?? []), e.name]);
+    for (const [text, names] of same) if (names.length > 1) failed.push(`${names.join(', ')} (${r.name}): each has the description ${JSON.stringify(text)}`);
+    const was = recorded[r.name] ?? 0;
+    const bare = entries.filter((e) => typeof e.description !== 'string').map((e) => e.name);
+    if (bare.length > was) failed.push(`${r.name}: ${bare.length} entries carry no description, ${was} recorded in ${DESCRIPTIONS}; give the new one a description: ${bare.join(', ')}`);
+    if (bare.length < was) failed.push(`${r.name}: the recorded count ${was} is stale: the listing holds ${bare.length} entries with no description; lower it in ${DESCRIPTIONS}`);
+  }
+  for (const [name, was] of Object.entries(recorded)) {
+    if (!(name in missing) && was > 0) failed.push(`${name}: the recorded count ${was} is stale: the listing holds no such registry; take it out of ${DESCRIPTIONS}`);
+  }
+  for (const r of rows) if (missing[r.name] > 0) console.log(`count descriptions: ${r.name}: ${r.described} described of ${r.total}, ${missing[r.name]} with none`);
+  for (const f of failed) console.log(`FAIL descriptions: ${f}`);
+  if (!failed.length) console.log(`PASS descriptions: ${rows.length} registries, ${rows.reduce((n, r) => n + r.described, 0)} of ${rows.reduce((n, r) => n + r.total, 0)} entries described, each description checked, and no registry holds more with none than ${DESCRIPTIONS} records`);
+  return failed.length ? 1 : 0;
+}
+
 if (command === 'closures') process.exitCode = closures();
 else if (command === 'drift') process.exitCode = drift();
 else if (command === 'fields') process.exitCode = fields();
 else if (command === 'table') process.exitCode = table();
 else if (command === 'paths') process.exitCode = paths();
+else if (command === 'descriptions') process.exitCode = descriptions();
 else {
-  console.log('BLOCKED closures: usage: canvas-closures.mjs closures|drift|fields|table|paths [--root <tree>] [--listing <dump>] [--base <dump>] [--built]');
+  console.log('BLOCKED closures: usage: canvas-closures.mjs closures|drift|fields|table|paths|descriptions [--root <tree>] [--listing <dump>] [--base <dump>] [--built] [--counts <file>]');
   process.exitCode = 3;
 }

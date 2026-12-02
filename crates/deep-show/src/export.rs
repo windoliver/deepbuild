@@ -27,6 +27,7 @@ mod pptx;
 mod program;
 mod qualify;
 mod reuse;
+mod share;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -181,6 +182,10 @@ pub enum Guard {
     WebSkipsWorkerDecode,
     WebShipsOpusDecoded,
     WebMixesInFrameLoop,
+    ShareRelativeImage,
+    ShareUnescaped,
+    ShareEmptyStillAllowed,
+    ShareReadsAiField,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
 }
@@ -305,6 +310,10 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_skips_worker_decode" => Planted::Export(G::WebSkipsWorkerDecode),
         "web_ships_opus_decoded" => Planted::Export(G::WebShipsOpusDecoded),
         "web_mixes_in_frame_loop" => Planted::Export(G::WebMixesInFrameLoop),
+        "share_relative_image" => Planted::Export(G::ShareRelativeImage),
+        "share_unescaped" => Planted::Export(G::ShareUnescaped),
+        "share_empty_still_allowed" => Planted::Export(G::ShareEmptyStillAllowed),
+        "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
         other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
     })
 }
@@ -472,10 +481,7 @@ impl Hub<'_> {
     ) -> (Vec<String>, bool) {
         let hz = mix.rate as u32;
         let span = |k: i64| self.span_start(k, shard.frame, hz);
-        let mut player = Player::new(
-            mix.clone(),
-            crate::mixdown::export_planted(self.scenario.planted),
-        );
+        let mut player = Player::new(mix.clone(), crate::mixdown::export_planted(self.scenario));
         player.delivery = amp(shard.gain);
         if let Some(db) = shard.ceiling {
             player.set_ceiling(db);
@@ -518,6 +524,8 @@ impl Hub<'_> {
         }
     }
 }
+
+pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
@@ -576,6 +584,7 @@ pub struct Job {
     pub gif: Value,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
+    pub share: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
     pub draft: bool,
@@ -620,6 +629,7 @@ impl Default for Job {
             pins: Vec::new(),
             gif: Value::Null,
             web: Value::Null,
+            share: Value::Null,
             draft: false,
             readings: Vec::new(),
         }
@@ -818,6 +828,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("web")))
             .cloned()
             .unwrap_or(Value::Null),
+        share: c
+            .get("share")
+            .or_else(|| video.and_then(|v| v.get("share")))
+            .cloned()
+            .unwrap_or(Value::Null),
         draft: match c.get("purpose") {
             None => false,
             Some(p) => match p.as_str()? {
@@ -847,7 +862,7 @@ pub(crate) fn no_software_adapter() -> Value {
 
 pub(crate) fn adapter_named(a: &wgpu::AdapterInfo) -> Value {
     json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
-        "software": a.device_type == wgpu::DeviceType::Cpu})
+        "software": deep_gpu::seam::software_adapter(a)})
 }
 
 pub(crate) fn bundled_adapter_removed() -> Option<Value> {
@@ -1033,10 +1048,10 @@ const SIDECAR_24: &str = "sidecar_times_at_24fps";
 /// The planted normalizer (#502): it rides gain to −23 LUFS.
 const NORMALIZER: &str = "normalizer_rides_gain";
 
-/// The captions as a sidecar writes them: as they are, or, planted, each time's frame count
-/// at 1/24 s a frame.
-fn sidecar_cues(captions: &[Caption], frame: i64) -> Vec<Caption> {
-    if !deep_canvas_media::planted(SIDECAR_24) {
+/// The captions as a sidecar writes them: as they are, or, when `planted`, each time's frame
+/// count at 1/24 s a frame.
+fn sidecar_cues(captions: &[Caption], frame: i64, planted: bool) -> Vec<Caption> {
+    if !planted {
         return captions.to_vec();
     }
     let at_24 = |t: i64| t / frame * (deep_canvas::grammar::FLICKS_PER_SECOND / 24);
@@ -1077,7 +1092,7 @@ fn ride_gain(pcm: &mut [u8], hz: u32) {
 }
 
 /// A loudness bake's readings as a receipt carries them.
-fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
+pub(crate) fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
     let n = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
     let plr = l.true_peak - l.integrated;
     [

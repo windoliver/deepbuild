@@ -32,6 +32,9 @@ meshopt = "0.7"
 
 [dev-dependencies]
 serde_json = "1"
+# Issue #1997: AC4's blind check test seals the core with the motion module, as the scene3d profile does.
+deep-canvas-motion = { path = "../deep-canvas-motion" }
+sha2 = "0.10"
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
 # Issue #2657: the acceptance tests, written blind in tests/acceptance/2657.
@@ -93,3 +96,49 @@ path = "../../tests/acceptance/3016-redraft-3169/views.rs"
 [[test]]
 name = "acceptance_3256_twin_shaders"
 path = "../../tests/acceptance/3256/twin_shaders.rs"
+
+# Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
+[[test]]
+name = "acceptance_2142_fast_path_print"
+path = "../../tests/acceptance/2142/fast_path_print.rs"
+
+[[test]]
+name = "acceptance_2142_range_auto"
+path = "../../tests/acceptance/2142/range_auto.rs"
+
+[[test]]
+name = "acceptance_2142_glb_borrow"
+path = "../../tests/acceptance/2142/glb_borrow.rs"
+
+[[test]]
+name = "acceptance_2142_proxy_hash"
+path = "../../tests/acceptance/2142/proxy_hash.rs"
+
+[[test]]
+name = "acceptance_2142_tangent_sign"
+path = "../../tests/acceptance/2142/tangent_sign.rs"
+
+[[test]]
+name = "acceptance_2142_proxy_store"
+path = "../../tests/acceptance/2142/proxy_store.rs"
+
+[[test]]
+name = "acceptance_2142_dead_export"
+path = "../../tests/acceptance/2142/dead_export.rs"
+
+# Issue #1997: AC4's blind redraft, written in tests/acceptance/1997-redraft-ac4 (README there).
+[[test]]
+name = "acceptance_1997_redraft_ac4_zero_direction"
+path = "../../tests/acceptance/1997-redraft-ac4/zero_direction.rs"
+
+[[test]]
+name = "acceptance_1997_redraft_ac4_axis_fit"
+path = "../../tests/acceptance/1997-redraft-ac4/axis_fit.rs"
+
+[[test]]
+name = "acceptance_1997_zero_direction_check"
+path = "../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs"
+
+[[test]]
+name = "acceptance_1997_axis_shadow_fit"
+path = "../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs"

@@ -58,7 +58,7 @@ impl GridFrame {
         let bytes = 16 * items.len() as u64;
         let slice = read.slice(..bytes);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(device, "grid_gpu::draw_ms");
         let ms: Vec<f64> = match slice.get_mapped_range() {
             Ok(data) => data
                 .as_chunks::<16>()

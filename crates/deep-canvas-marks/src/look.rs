@@ -323,7 +323,10 @@ pub enum Refusal {
     GlyphShared([&'static str; 2]),
     /// #1592: two states' drawn marks that can't be told apart with color off: where they're most alike, only one of
     /// them covers `share` of what either covers, under [`TOLD_APART`].
-    MarkShared { pair: [&'static str; 2], share: f64 },
+    MarkShared {
+        pair: [&'static str; 2],
+        share: f64,
+    },
     /// A data role within the look's `min_distance` of a status color, in a theme, at `distance`.
     Distance {
         theme: &'static str,
@@ -332,7 +335,10 @@ pub enum Refusal {
         distance: f64,
     },
     /// A role at an alpha that isn't the one ink's color.
-    NotInk { theme: &'static str, role: String },
+    NotInk {
+        theme: &'static str,
+        role: String,
+    },
     /// An ink tier under its contrast floor on a surface (`ground`, `raised`, `hover over ...`,
     /// `selected over ...`).
     InkContrast {
@@ -418,7 +424,9 @@ impl Refusal {
             Refusal::Font(font) => json!({"ok": false, "code": "font_unshippable", "font": font}),
             Refusal::Bad(path) => json!({"ok": false, "code": "bad_look", "path": path}),
             Refusal::Range(path) => json!({"ok": false, "code": "out_of_range", "path": path}),
-            Refusal::LitFixedRole(role) => json!({"ok": false, "code": "lit_fixed_role", "role": role}),
+            Refusal::LitFixedRole(role) => {
+                json!({"ok": false, "code": "lit_fixed_role", "role": role})
+            }
         }
     }
 }
@@ -703,6 +711,17 @@ pub fn nearest_vision(a: Rgb, b: Rgb) -> (&'static str, f64) {
         }
     }
     nearest
+}
+
+pub fn deuteranopia_distance(a: Rgb, b: Rgb) -> f64 {
+    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
+    let m = MACHADO_100[1].1;
+    let seen = |c: Rgb| {
+        let c = lin(c);
+        let [r, g, b] = m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
+        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
+    };
+    delta(seen(a), seen(b))
 }
 
 /// WCAG 2.x relative luminance of an sRGB-encoded color.

@@ -86,7 +86,28 @@ impl Hub<'_> {
     /// Render-back of a 3D revision `shown` at `t` for `session`: drawn on the GPU through
     /// `probes.camera` or its own camera, its snapshot kept by hash, and with probes, `hits`: one
     /// list a probe, nearest first.
-    pub(crate) fn render_back_3d(
+    pub(super) fn drawn_back_3d(
+        &mut self,
+        session: &str,
+        rev: u64,
+        shown: &Value,
+        t: i64,
+        size: Option<[u16; 2]>,
+        probes: &Probes,
+    ) -> Value {
+        crate::kit::waits::plant(self.scenario.module_planted.as_deref());
+        let reply = self.gpu_drawn_back_3d(session, rev, shown, t, size, probes);
+        match deep_gpu::wait::first_expired() {
+            Some(expired) => json!({
+                "rev": rev, "t": t, "outcome": "not_presented", "reason": "wait_expired",
+                "wait": &expired.wait, "thread": &expired.thread, "why": expired.to_string(),
+                "snapshots": [],
+            }),
+            None => reply,
+        }
+    }
+
+    fn gpu_drawn_back_3d(
         &mut self,
         session: &str,
         rev: u64,

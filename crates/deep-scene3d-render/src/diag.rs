@@ -18,6 +18,7 @@ use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
 use crate::{bind_group, buffer_entry, read_texture, target, texture2d, Renderer};
+use deep_gpu::degradations::Pipelined as _;
 
 const SHADER: &str = include_str!("diag.wgsl");
 /// What a view counts per pixel: overdraw, lights reaching it, the cascade that holds it.
@@ -596,12 +597,7 @@ pub fn white(scene: &Scene) -> Scene {
 
 /// sRGB byte to linear.
 fn linear(b: u8) -> f64 {
-    let c = f64::from(b) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(b) / 255.0)
 }
 
 /// A frame's luminance through the ramp: the encoded luminance (0 black, 1 white) picks the
@@ -609,11 +605,7 @@ fn linear(b: u8) -> f64 {
 fn luminance(bgra: &mut [u8]) {
     for p in bgra.as_chunks_mut::<4>().0 {
         let y = 0.2126 * linear(p[2]) + 0.7152 * linear(p[1]) + 0.0722 * linear(p[0]);
-        let encoded = if y <= 0.003_130_8 {
-            12.92 * y
-        } else {
-            1.055 * y.powf(1.0 / 2.4) - 0.055
-        };
+        let encoded = deep_canvas::color::srgb_encode(y);
         let c = ramp(encoded);
         p[2] = (c[0] * 255.0).round() as u8;
         p[1] = (c[1] * 255.0).round() as u8;
@@ -970,7 +962,7 @@ fn draw(
                     )],
                     ..Default::default()
                 });
-                pass.set_pipeline(&pipes.count);
+                pass.uses(&pipes.count);
                 pass.set_bind_group(0, &bind0, &[]);
                 pass.set_vertex_buffer(0, vertices.slice(..));
                 pass.draw(0..vertex_count, 0..1);
@@ -1007,7 +999,7 @@ fn draw(
                     }
                 }
                 for (cull, run) in runs {
-                    pass.set_pipeline(&pipes.shaded[cull as usize]);
+                    pass.uses(&pipes.shaded[cull as usize]);
                     pass.draw(run, 0..1);
                 }
             }
@@ -1023,7 +1015,7 @@ fn draw(
                 color_attachments: &[attachment(&color_view, wgpu::LoadOp::Clear(clear))],
                 ..Default::default()
             });
-            pass.set_pipeline(&pipes.overdraw);
+            pass.uses(&pipes.overdraw);
             pass.set_bind_group(0, &bind0, &[]);
             pass.set_bind_group(1, &bind1, &[]);
             pass.draw(0..3, 0..1);
@@ -1065,7 +1057,7 @@ fn draw(
                 color_attachments: &[attachment(&color_view, wgpu::LoadOp::Clear(clear))],
                 ..Default::default()
             });
-            pass.set_pipeline(&pipes.atlas);
+            pass.uses(&pipes.atlas);
             pass.set_bind_group(0, &bind0, &[]);
             pass.set_bind_group(1, &bind1, &[]);
             pass.draw(0..3, 0..1);
@@ -1087,7 +1079,7 @@ fn draw(
                 }),
                 ..Default::default()
             });
-            pass.set_pipeline(&pipes.solid);
+            pass.uses(&pipes.solid);
             pass.set_bind_group(0, &bind0, &[]);
             pass.set_vertex_buffer(0, vertices.slice(..));
             pass.draw(0..vertex_count, 0..1);
@@ -1111,7 +1103,7 @@ fn draw(
             }),
             ..Default::default()
         });
-        pass.set_pipeline(&pipes.line);
+        pass.uses(&pipes.line);
         pass.set_bind_group(0, &bind0, &[]);
         pass.set_vertex_buffer(0, segments.slice(..));
         pass.draw(0..6, 0..line_count);
@@ -1138,6 +1130,14 @@ mod tests {
 
     fn look() -> Look3 {
         Look3::read(&json!({"roles": {"ink": "#202020", "ground": "#ffffff"}})).unwrap()
+    }
+
+    #[test]
+    fn the_luminance_decode_is_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
+            assert_eq!(linear(c).to_bits(), core.to_bits(), "diag.rs linear at code {c}");
+        }
     }
 
     /// One mark box, its mesh swapped for a 2 × 1 m plate whose uv0 runs in metres.

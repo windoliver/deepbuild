@@ -6,6 +6,7 @@
 use std::sync::mpsc;
 
 use deep_canvas_effects::particles::pack::SLOTS;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
 const SOURCE: &str = include_str!("closed.wgsl");
@@ -128,7 +129,7 @@ impl Closed {
             label: Some("particles closed form"),
             timestamp_writes: timestamps,
         });
-        pass.set_pipeline(&self.pipeline);
+        pass.uses(&self.pipeline);
         pass.set_bind_group(0, &bound.bind, &[]);
         pass.dispatch_workgroups(bound.count.div_ceil(WORKGROUP).max(1), 1, 1);
     }
@@ -167,8 +168,8 @@ impl Closed {
         back.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        if !matches!(rx.recv(), Ok(Ok(()))) {
+        let _ = deep_gpu::wait::poll(d, "closed::columns");
+        if !matches!(rx.try_recv(), Ok(Ok(()))) {
             return Vec::new();
         }
         let floats = back

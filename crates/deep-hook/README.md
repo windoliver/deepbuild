@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The binary every agent hook runs as `deep-hook <agent> <event>`: it stamps the call with its seq and ID, matches it against the guard entries in `~/.deepbuild/rules.json`, forwards it to the hub and prints the reply; with the hub away it applies the fail-closed entries, allows the rest and spools the request for replay. It is also Claude Code's status line command, its background Stop waiter and, as `deep-hook mcp actions`, its deep-actions MCP server (#824), so a session runs one Node server rather than two. It only appends events and reads `rules.json`; it never holds the control token, and its waiter says hello as its session's waiter, which the hub binds by the agent process it runs under (#1851; technical design: deep-hook, Socket roles).
+The binary every agent hook runs as `deep-hook <agent> <event>`: it stamps the call with its seq and ID, matches it against the guard entries in `~/.deepbuild/rules.json`, forwards it to the hub and prints the reply; with the hub away it applies the fail-closed entries, allows the rest and spools the request for replay, and with the hub reached but late every block entry the call matched denies it too, saying to retry (#3920). It is also Claude Code's status line command, its background Stop waiter and, as `deep-hook mcp actions`, its deep-actions MCP server (#824), so a session runs one Node server rather than two. It only appends events and reads `rules.json`; it never holds the control token, and its waiter says hello as its session's waiter, which the hub binds by the agent process it runs under (#1851; technical design: deep-hook, Socket roles).
 
 ## Where new code goes
 
@@ -10,6 +10,10 @@ The binary every agent hook runs as `deep-hook <agent> <event>`: it stamps the c
 - `src/waiter.rs`: the waiter's wait for its session's answers, bound to the session by its agent (#1851).
 - `src/matcher.rs`: each `match` predicate of a guard@1 entry. `src/shell.rs`: the shell reader those predicates read a command through.
 - `default-rules.json`: the shipped guard entries, which packages/hub/src/setup.ts installs into `rules.json`.
+- `src/matcher/http.rs`: the API form of an effect (#345). A `gh api`, `curl`, `wget`, `http` or `xh` request to a host that isn't loopback whose method is a write, named or implied by a body flag, counts as send; DELETE as delete; a write to a pull request's merge endpoint as merge, to `git/refs` as push, and a PATCH of an issue to `state=closed` as `close`. The same request to localhost, 127.0.0.0/8 or `::1` matches no class.
+- `src/matcher/message.rs`: `message:<prefix>`, a line starting with `<prefix>` in the message a call carries (a commit's `-m`, `-F` file or here-document and `--trailer`; a pull request's `--body` or `--body-file`), and the `commit` and `wip-commit` effect classes (a commit whose message starts `WIP`).
+- `src/matcher/rewrite.rs`: `rewrite:half`, a Write that replaces an existing file while changing under half its lines.
+- `src/matcher/secrets.rs`: credential-store read filtering, recursive folder reads (`tar`, `cp -r`, `ditto`, `zip -r`, `rsync`), `effect:prints-credential`, and `effect:credential-send` (#1504).
 - Tests: unit tests in each file's `#[cfg(test)]` module; the binary's behavior in `tests/cli.rs`, and the waiter's against a stand-in hub in `tests/waiter.rs`; acceptance suites under tests/acceptance drive the built binary.
 - A public item in `src/matcher.rs` or `src/shell.rs` is an interface: the interfaces lane (scripts/api-surface.mjs) diffs it.
 

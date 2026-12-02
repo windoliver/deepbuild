@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { availableParallelism, loadavg } from 'node:os';
-import { dirname, isAbsolute, join, relative } from 'node:path';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 import { readFacts } from '@deepbuild/adapters';
 
@@ -168,7 +168,10 @@ export const reusedPids = (): number[] => {
 export { isObj };
 
 /** A verdict as the hub records and returns it: the gate's, or its opposite in #1334's planted misjudging build. */
-export const misjudged = <V extends { outcome: string }>(v: V, plant: Plant | undefined): V => (plant === 'judges-claims-wrongly' ? { ...v, outcome: v.outcome === 'PASS' ? 'FAIL' : 'PASS' } : v);
+export const misjudged = <V extends { outcome: string; requirements: { outcome: string }[] }>(v: V, plant: Plant | undefined): V => {
+  if (plant !== 'judges-claims-wrongly') return v;
+  return v.outcome === 'PASS' ? { ...v, outcome: 'FAIL' } : { ...v, outcome: 'PASS', requirements: v.requirements.map((requirement) => ({ ...requirement, outcome: 'PASS' })) };
+};
 
 export const isUnder = (path: string, dir: string) => {
   const rel = relative(dir, path);
@@ -196,7 +199,7 @@ export function inCheckout(cwd: string, path: string, what: string): string {
   const file = join(cwd, path);
   let folder = dirname(file);
   while (!existsSync(folder)) folder = dirname(folder);
-  if (!`${realpathSync(folder)}/`.startsWith(`${realpathSync(cwd)}/`) || !`${file}/`.startsWith(`${cwd}/`)) throw Error(`${what} ${path} lies outside its checkout`);
+  if (!`${realpathSync(folder)}${sep}`.startsWith(`${realpathSync(cwd)}${sep}`) || !`${file}${sep}`.startsWith(`${cwd}${sep}`)) throw Error(`${what} ${path} lies outside its checkout`);
   return file;
 }
 /** An approved file of a run, written into its checkout from its bytes (#322): never through a link the snapshot holds, at its folder or at its temporary name. */
@@ -438,7 +441,7 @@ export function planOf(plansSeen: Map<string, { key: string; at: number; plan: P
   return plan;
 }
 /** What setup wrote to <root>/config.json for the runner: the login shell's PATH and the plan's reserve. */
-export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null } } {
+export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number } } {
   let c: Obj = {};
   try { c = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Obj; } catch { /* none yet: no binary resolves, so every job is refused saying so */ }
   const runner = isObj(c.runner) ? c.runner : {};
@@ -451,6 +454,7 @@ export function hubConfig(dir: string): { loginPath: string; reservePct: number;
     rules: { margin: typeof rules.margin === 'number' ? rules.margin : 1.5, windowMs: (typeof rules.window_days === 'number' ? rules.window_days : 30) * DAY },
     // The issues that run at once, and the gate identity's key (#1325): with none, a swap goes to you.
     acceptance: { slots: isObj(c.acceptance) && typeof c.acceptance.slots === 'number' ? c.acceptance.slots : 1, gateKey: isObj(c.gate) && typeof c.gate.key === 'string' ? c.gate.key : null },
+    reading: { after: isObj(c.reading) && typeof c.reading.after_sessions === 'number' ? c.reading.after_sessions : 10, everyMs: (isObj(c.reading) && typeof c.reading.every_hours === 'number' ? c.reading.every_hours : 6) * HOUR },
   };
 }
 

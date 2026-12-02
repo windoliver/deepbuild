@@ -111,12 +111,16 @@ fn load_columns(
     columns: i64,
 ) {
     let writes = deep_canvas_physics::written::writes(form);
-    if form.get("variants").is_none() && !writes {
+    let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
+    if form.get("variants").is_none() && !writes && !skins {
         return;
     }
     let mut shown = at(form, t);
     if writes {
         deep_canvas_physics::written::write(shown.to_mut(), columns);
+    }
+    if skins {
+        deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), t);
     }
     if session.document() != Some(shown.as_ref()) {
         session.load(sched, shown.as_ref());
@@ -322,6 +326,7 @@ impl Hub<'_> {
                     writer: Writer::You,
                     serial: Some(serial as u32),
                     player: None,
+                    device: None,
                 };
                 appended = Some(entry.to_json());
                 self.tracks

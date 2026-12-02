@@ -14,11 +14,13 @@ import { availableParallelism, constants, homedir, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readSince, ulid, type Connection, type Event, type EventInput } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
-import { alive, HELPER, scan, sha256, startNow, table, tokenOf, type Proc } from './procs.js';
+import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, type Proc } from './procs.js';
+import { inJob, jobObjectWith } from './job-object.js';
 import { bubblewrapWith } from './bubblewrap.js';
 import type { Egress } from './egress.js';
 import { markerOf, quote, real, seatbeltWith } from './seatbelt.js';
-import type { Cleanup, Exit, Grant, HostFacts, LimitStop, ResourceKind, ResourceStep, RunStatus, SandboxBackend, Started, StartSpec, Supervisor, SupervisorOptions, Used } from './types.js';
+import type { Cleanup, Exit, Grant, HostFacts, LimitStop, ProcessReading, ResourceKind, ResourceStep, RunStatus, SandboxBackend, Started, StartSpec, Supervisor, SupervisorOptions, Used } from './types.js';
+import { LINUX_READERS, nativeReader, pastBound, READ_BOUND_MS, readingCut, readStacks } from './stacks.js';
 
 const CORE: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 const DAY = 86_400_000;
@@ -79,6 +81,7 @@ interface Tracked { start: string; token: string | null }
 interface Run {
   run: string;
   cwd: string;
+  argv?: string[];
   sandboxed: boolean;
   pid?: number;
   pgid?: number;
@@ -107,6 +110,7 @@ interface Run {
   limited?: LimitStop;
   /** Its stop at a limit while it is recorded and its processes are killed. */
   stopping?: Promise<void>;
+  readings?: ProcessReading[];
   /** Its first process, as the watcher names its ends: a run with a file limit on macOS. */
   watched?: number;
   /** What its scans read of its use (#3220). */
@@ -194,14 +198,14 @@ class LocalSupervisor implements Supervisor {
     const guarded = [dirname(dirname(HELPER)), ...(options.guarded ?? [])];
     // Each folder above one is kept from moving, or a run could move it aside and put its own in its place.
     const above = (p: string): string[] => (dirname(p) === p ? [] : [...above(dirname(p)), p]);
-    this.sandbox = process.platform === 'linux'
-      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)))
+    this.sandbox = process.platform === 'win32' ? jobObjectWith(options.plant === 'unread-unheld-at-low-integrity' ? [] : options.unread ?? []) : process.platform === 'linux'
+      ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), {}, options.unread)
       : seatbeltWith('seatbelt', [...guarded.flatMap((g) => [
         typeof g === 'string'
           ? `(deny file-write* (subpath ${quote(real(g))}))`
           : `(deny file-write* (require-all (subpath ${quote(real(g.path))}) ${g.except.map((e) => `(require-not (subpath ${quote(real(e))}))`).join(' ')}))`,
         ...above(dirname(real(typeof g === 'string' ? g : g.path))).map((a) => `(deny file-write-unlink (literal ${quote(a)}))`),
-      ]), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])]);
+      ]), ...(options.unread ?? []).map((p) => `(deny file-read* (literal ${quote(real(p))}))`), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])]);
     for (const kind of options.resources ?? []) {
       this.kinds.set(kind.kind, kind);
       for (const key of kind.keys) this.keys.set(`${kind.kind}:${key}`, {});
@@ -751,7 +755,8 @@ class LocalSupervisor implements Supervisor {
   }
 
   private async launch(spec: StartSpec, leases: { kind: string; key: string }[]): Promise<Started> {
-    if (process.platform !== 'darwin' && process.platform !== 'linux') throw Error(`no platform sandbox backend for ${process.platform} yet; nothing runs outside one`);
+    if (process.platform !== 'darwin' && process.platform !== 'linux' && process.platform !== 'win32') throw Error(`no platform sandbox backend for ${process.platform} yet; nothing runs outside one`);
+    if (process.platform === 'win32' && spec.limits) throw Error('a run with limits does not start on Windows yet: nothing there holds a run to its memory or its file size');
     const cwd = real(spec.cwd);
     const sandboxed = this.options.plant !== 'sandbox-left-to-caller' && spec.own_sandbox !== true;
     const token = spec.env?.DEEP_RUN_TOKEN ?? randomBytes(24).toString('base64url');
@@ -773,7 +778,7 @@ class LocalSupervisor implements Supervisor {
       mkdirSync(join(homedir(), 'Library', 'Keychains'), { recursive: true });
       appendFileSync(join(homedir(), 'Library', 'Keychains', 'login.keychain-db'), readFileSync(join(egress.dir, 'run-ca.pem')));
     }
-    const env = { ...(spec.inherit === false ? {} : process.env), ...spec.env, ...keys, ...given, ...egress?.env, DEEP_RUN_TOKEN: token } as Record<string, string>;
+    const env = { ...(spec.inherit === false ? whatWindowsNeeds() : process.env), ...spec.env, ...keys, ...given, ...egress?.env, DEEP_RUN_TOKEN: token } as Record<string, string>;
     // A leased port is one it may listen on, and connect to; the egress filter's port, one it may connect to.
     const ports = leases.filter((l) => this.kinds.get(l.kind)?.port).map((l) => `127.0.0.1:${l.key}`);
     const out = egress ? [`127.0.0.1:${egress.port}`] : [];
@@ -783,11 +788,11 @@ class LocalSupervisor implements Supervisor {
     // The profile first: a grant the sandbox can't enforce refuses the start before anything is held or recorded.
     const launch = sandboxed
       ? await this.sandbox.confine({ argv: spec.argv, cwd, env }, grant, spec.run).catch(async (error: unknown) => { await egress?.close(); throw error; })
-      : { argv: spec.argv, cwd, env };
+      : process.platform === 'win32' ? inJob({ argv: spec.argv, cwd, env }, spec.run) : { argv: spec.argv, cwd, env };
     // After a minute with no report, the stream is shown live again before a process can be refused anything.
     if (sandboxed) await this.warming;
     if (sandboxed && this.log && performance.now() - this.warmAt > WARM_MS) await this.warm(2000);
-    const r: Run = { ...blank(spec.run, cwd, 'running'), sandboxed, token: sha256(token), leases, ...(spec.holder ? { holder: spec.holder } : {}), ...(egress ? { egress } : {}), ...(spec.limits ? { limits: spec.limits } : {}) };
+    const r: Run = { ...blank(spec.run, cwd, 'running'), sandboxed, token: sha256(token), leases, ...(this.options.plant === 'stops-by-command-line' ? { argv: spec.argv } : {}), ...(spec.holder ? { holder: spec.holder } : {}), ...(egress ? { egress } : {}), ...(spec.limits ? { limits: spec.limits } : {}) };
     this.runs.set(spec.run, r);
     this.scanSoon();
     // The run first, so a replay finds its leases on it.
@@ -836,7 +841,7 @@ class LocalSupervisor implements Supervisor {
     r.exit = new Promise((resolve) => { settle = resolve; });
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       const digests = outputs ? Promise.all(outputs.map(sha256File)) : Promise.resolve([hashes.stdout.digest(), hashes.stderr.digest()]);
-      void Promise.all([digests, this.limitsSettled(r, signal)]).then(([[stdout, stderr]]) => settle({ run: spec.run, code, signal, evidence: { stdout: stdout!, stderr: stderr! }, ...(r.limited ? { limit: r.limited } : {}) }));
+      void Promise.all([digests, this.limitsSettled(r, signal)]).then(([[stdout, stderr]]) => settle({ run: spec.run, code, signal, evidence: { stdout: stdout!, stderr: stderr! }, ...(r.limited ? { limit: r.limited } : {}), ...(r.readings ? { readings: r.readings } : {}) }));
     };
     child.on('error', () => ended(null, null));
     if (denials) {
@@ -954,7 +959,7 @@ class LocalSupervisor implements Supervisor {
     r.limited = { limit, max: r.limits![limit], ...(reading === undefined ? {} : { reading }) };
     r.stopping = Promise.all([
       this.append(LIMIT_KIND, { run: r.run, ...r.limited }, r.run),
-      this.signal(r.run, 'SIGKILL'),
+      this.read(r.run, READ_BOUND_MS).catch((): ProcessReading[] => []).then((readings) => { r.readings = readings; return this.signal(r.run, 'SIGKILL'); }),
     ]).then(() => undefined, () => undefined);
   }
 
@@ -1022,6 +1027,18 @@ class LocalSupervisor implements Supervisor {
     // Its process group at once, as the group's own members see a group signal; then each proven process outside it.
     if (r.pgid !== undefined && proven.some((p) => p.pgid === r.pgid)) try { process.kill(-r.pgid, signal); } catch { /* gone */ }
     for (const p of proven) if (p.pgid !== r.pgid) try { process.kill(p.pid, signal); } catch { /* gone */ }
+  }
+
+  async read(run: string, bound: number): Promise<ProcessReading[]> {
+    const r = this.runs.get(run);
+    if (!r) throw Error(`${run} is no run of this supervisor`);
+    const until = Date.now() + readingCut(bound);
+    const pids = await Promise.race([
+      this.scanOnce().catch(() => undefined).then(() => this.provable(r)).then((ps) => ps.map((p) => p.pid)),
+      sleep(readingCut(bound)).then(() => null),
+    ]);
+    if (pids === null) return [{ pid: r.pid ?? 0, no_reading: pastBound("the listing of the run's processes", bound) }];
+    return readStacks(pids.sort((a, b) => a - b), nativeReader(process.platform, LINUX_READERS), until, bound);
   }
 
   used(run: string): Used | undefined {
@@ -1110,6 +1127,9 @@ class LocalSupervisor implements Supervisor {
   private async cleanupOnce(r: Run): Promise<Cleanup> {
     const run = r.run;
     if (r.cleaned) return r.cleaned;
+    for (const pid of r.argv ? await sameCommandLine(r.argv).catch(() => []) : []) {
+      try { process.kill(pid); } catch { continue; }
+    }
     const stopped = new Set<number>();
     // Until a scan finds nothing of the run's left to stop: a process forked while the others stop is found too.
     for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL'] as const) {

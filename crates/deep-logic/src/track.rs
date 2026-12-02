@@ -103,8 +103,23 @@ impl Given {
             let (tag, of, values) = (0, u32::try_from(of).ok()?, [int("repeat")?, 0]);
             return Some(Given::Action { tag, of, values });
         }
+        if let Some(of) = v.get("release").and_then(Value::as_u64) {
+            let (tag, of, values) = (3, u32::try_from(of).ok()?, [0, 0]);
+            return Some(Given::Action { tag, of, values });
+        }
+        if v.get("lock_end").and_then(Value::as_str) == Some("esc") {
+            return Some(Given::Action {
+                tag: 4,
+                of: 0,
+                values: [0, 0],
+            });
+        }
         if let Some(of) = side("stick", ["left", "right"]) {
             let (tag, values) = (1, [int("x")?, int("y")?]);
+            return Some(Given::Action { tag, of, values });
+        }
+        if let (Some(dx), Some(dy)) = (int("dx"), int("dy")) {
+            let (tag, of, values) = (2, 0, [dx, dy]);
             return Some(Given::Action { tag, of, values });
         }
         let (tag, of, values) = (5, side("trigger", ["l2", "r2"])?, [int("value")?, 0]);
@@ -146,6 +161,9 @@ impl Given {
                 let stick = ["left", "right"][*of as usize % 2];
                 json!({"stick": stick, "x": values[0], "y": values[1]})
             }
+            Given::Action { tag: 2, values, .. } => json!({"dx": values[0], "dy": values[1]}),
+            Given::Action { tag: 3, of, .. } => json!({"release": of}),
+            Given::Action { tag: 4, .. } => json!({"lock_end": "esc"}),
             Given::Action { of, values, .. } => {
                 let trigger = ["l2", "r2"][*of as usize % 2];
                 json!({"trigger": trigger, "value": values[0]})
@@ -299,6 +317,25 @@ impl Entry {
                 arrived: 0,
             });
         }
+        if let Some(bytes) = v.get("bytes").and_then(Value::as_str) {
+            let bytes = (0..bytes.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(bytes.get(i..i + 2)?, 16).ok())
+                .collect::<Option<Vec<u8>>>()?;
+            return Some(Entry {
+                t: v.get("t")?.as_i64()?,
+                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
+                control: v.get("control")?.as_str()?.to_string(),
+                value: Given::Record(bytes),
+                writer: v
+                    .get("writer")
+                    .map_or(Some("you"), Value::as_str)?
+                    .to_string(),
+                player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
+                as_of: None,
+                arrived: 0,
+            });
+        }
         let reading = v
             .get("reading")
             .and_then(Value::as_str)
@@ -403,7 +440,11 @@ mod tests {
             words(json!({"trigger": "r2", "value": 8192})),
             [5, 1, 8192, 0]
         );
+        assert_eq!(words(json!({"release": 7})), [3, 7, 0, 0]);
+        assert_eq!(words(json!({"lock_end": "esc"})), [4, 0, 0, 0]);
         for written in [
+            json!({"release": 7}),
+            json!({"lock_end": "esc"}),
             json!({"action": 3, "repeat": 2}),
             json!({"stick": "left", "x": -64, "y": 0}),
             json!({"trigger": "l2", "value": 0}),

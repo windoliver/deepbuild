@@ -40,7 +40,7 @@ const indexed = (db: Db): boolean => db.prepare("SELECT count(*) AS n FROM sqlit
 const COMMIT_TEXT_BYTES = 64 * 1024;
 const DROPPED_ROWS = 500;
 
-export interface IndexSource {
+interface IndexSource {
   parts(sha: string): Promise<CopyPart[] | undefined>;
   lines(parts: readonly CopyPart[], from: number, lines: number): AsyncIterable<CopyLine>;
 }

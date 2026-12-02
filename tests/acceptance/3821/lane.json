@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and threads: every file builds and runs deep-show from this checkout's target/ when no DEEP_BIN_DIR is given and steps worlds on pools of up to 4 threads, and ac3-step-time is a timed file whose ratio another lane's load would move", "timed": ["ac3-step-time.test.ts"], "slow": ["ac2-pool-sizes.test.ts", "ac6-planted.test.ts"] }

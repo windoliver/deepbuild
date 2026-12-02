@@ -19,12 +19,13 @@ import { dirname, join } from 'node:path';
 import test, { after as afterAll } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { APPROVERS, people, tag } from '../../fixtures/approver.mjs';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = '#3137.3f5777c3';
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 const { approvedItems, references, validateBudgets } = await import(join(CHECKOUT, 'scripts/benchmark.mjs'));
 const BUDGETS = 'benchmarks/budgets.json';
-const base = JSON.parse(readFileSync(join(CHECKOUT, BUDGETS), 'utf8'));
+const base = JSON.parse(budgetsText(join(CHECKOUT, BUDGETS)));
 const before = base.preflight.limits.elapsedMs;
 const after = before + 600_000;
 const item = (from, to, limit = 'elapsedMs', id = 'preflight') => `benchmarks/budgets.json › ${id} › ${limit} ${from} → ${to}`;
@@ -82,7 +83,7 @@ function fixture() {
   const { maintainer, stranger, list } = people();
   git('init', '-q', '-b', 'main');
   write(APPROVERS, list);
-  write(BUDGETS, readFileSync(join(CHECKOUT, BUDGETS), 'utf8'));
+  write(BUDGETS, budgetsText(join(CHECKOUT, BUDGETS)));
   git('add', '-A');
   git('commit', '-qm', 'merge base');
   const baseSha = git('rev-parse', 'HEAD');
@@ -95,7 +96,7 @@ function fixture() {
   git('commit', '-qam', 'Raise the preflight budget, tagged by a stranger');
   const strangerSha = git('rev-parse', 'HEAD');
   tag(dir, 'deep/approved/3137-stranger', strangerSha, [ITEM], stranger);
-  return (scene = { repo: dir, base: baseSha, approved, stranger: strangerSha, read: (sha) => JSON.parse(execFileSync('git', ['show', `${sha}:${BUDGETS}`], { cwd: dir, encoding: 'utf8' })) });
+  return (scene = { repo: dir, base: baseSha, approved, stranger: strangerSha, read: (sha) => JSON.parse(budgetsTextAt(dir, sha)) });
 }
 
 test(`${ID} a commit that moves the preflight budget, approved by the maintainer's signed tag naming that move and recording the measured full run it moves for, passes validateBudgets with the approvals' items`, () => {

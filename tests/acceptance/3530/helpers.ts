@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, expect } from 'vitest';
 import { PIECE_ITEM, brief, isObject, type Json, type JsonObject, type JudgeLimit, type Machine } from './judges.ts';
 import type { Program } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(HERE, '..', '..', '..');
@@ -201,7 +202,7 @@ export const fingerprintAtRest = (mac: Reference): Machine => ({ model: mac.mode
 
 export interface BenchmarkTaskHolders { budgets: unknown; refusal: string; timed: string[]; runs: string }
 export async function benchmarkTaskHolders(): Promise<BenchmarkTaskHolders> {
-  const budgets: unknown = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8'));
+  const budgets: unknown = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   let refusal = '';
   try { (await benchmark()).validateBudgets(budgets, { tasks: [] }); } catch (error) { refusal = error instanceof Error ? error.message : String(error); }
   const lanes = (await import(join(REPO, 'scripts', 'lanes.mjs'))) as { timed: string[] };

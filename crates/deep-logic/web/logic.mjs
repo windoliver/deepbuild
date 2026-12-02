@@ -217,6 +217,14 @@ function firstStray(own, m, before, pages) {
   }
   return null;
 }
+const SLICES_MOST = 12;
+function bound(l, own) {
+  for (let r = 0; r < SLICES_MOST; r++) {
+    const [from, to] = own[r] ?? [0, 0];
+    l.ex[`sandbox.slice.${2 * r}`].value = BigInt(from);
+    l.ex[`sandbox.slice.${2 * r + 1}`].value = BigInt(to);
+  }
+}
 function runBlocks(l, k, joinFuel) {
   const p = l.item.parallel;
   const m = memoryOf(l);
@@ -228,12 +236,15 @@ function runBlocks(l, k, joinFuel) {
     ran.order.push(b);
     for (const [at, bytes] of p.scratch) m.fill(0, at, at + bytes);
     l.item.pages.forEach((n) => { l.ex[n].value = 0n; });
+    const own = ownOf(p, b);
+    const bounds = 'sandbox.write_at' in l.ex;
+    if (bounds) bound(l, own);
     const trap = call(l, 'block', [BigInt(k), b], p.fuel);
+    if (bounds) bound(l, [[0, Number.MAX_SAFE_INTEGER]]);
     ran.blocks[b] = used(p.fuel, l.ex['sandbox.fuel'].value);
     const pages = writtenPages(l);
-    const own = ownOf(p, b);
-    const stray = trap ? null : firstStray(own, m, before, pages);
-    const stop = trap ? { ...trap, block: b } : stray === null ? null : { kind: 'block_write', function: null, offset: stray, block: b };
+    const stray = trap?.kind === 'block_write' ? Number(l.ex['sandbox.write_at'].value) : trap || bounds ? null : firstStray(own, m, before, pages);
+    const stop = trap && stray === null ? { ...trap, block: b } : stray === null ? null : { kind: 'block_write', function: null, offset: stray, block: b };
     if (!stop) kept.push(p.out.map(([at, stride]) => m.slice(at + b * stride, at + (b + 1) * stride)));
     const wrote = stop ? [...pages.map((page) => [page * PAGE, Math.min((page + 1) * PAGE, m.length)]), ...p.scratch.map(([at, bytes]) => [at, at + bytes])] : own;
     for (const [start, end] of wrote) m.set(before.subarray(start, end), start);
@@ -266,9 +277,11 @@ const SIZE = { bool: 4, i32: 4, f64: 8, vec2: 16, vec3: 24, quat: 32 };
 function rowValue(e, r) {
   const d = new DataView(r.buffer, r.byteOffset, r.length);
   const fields = {};
-  let at = 8;
+  let at = e.offset ? 16 : 8;
   for (const [name, type] of e.fields) { fields[name] = value(type, r.subarray(at, at + SIZE[type])); at += SIZE[type]; }
-  return { kind: e.kind, a: d.getUint32(0, true), b: d.getUint32(4, true), fields };
+  const row = { kind: e.kind, a: d.getUint32(0, true), b: d.getUint32(4, true), fields };
+  if (e.offset) row.offset = d.getUint32(8, true);
+  return row;
 }
 
 // The rows a step wrote to the emit region, each kind's sorted by (a, b) with ties in write order,
@@ -281,6 +294,8 @@ function emitted(item, m) {
     const count = d.getUint32(at, true);
     if (count > e.max) return { over: { occurrence: e.kind, count } };
     const kind = Array.from({ length: count }, (_, r) => m.slice(at + 4 + r * e.row, at + 4 + (r + 1) * e.row));
+    const late = e.offset ? kind.map((r) => new DataView(r.buffer).getUint32(8, true)).find((offset) => offset >= item.step) : undefined;
+    if (late !== undefined) return { over: { occurrence: e.kind, row_offset: late } };
     const pair = (r) => { const v = new DataView(r.buffer); return [v.getUint32(0, true), v.getUint32(4, true)]; };
     kind.sort((x, y) => { const [a, b] = pair(x); const [c, e2] = pair(y); return a - c || b - e2; });
     for (const r of kind) rows.push([j, r]);

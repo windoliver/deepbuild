@@ -197,7 +197,11 @@ pub(crate) fn cross(a: V3, b: V3) -> V3 {
 }
 fn unit(a: V3) -> V3 {
     let l = sqrt(dot(a, a));
-    a.map(|x| x / l)
+    if l > 0.0 {
+        a.map(|x| x / l)
+    } else {
+        [0.0; 3]
+    }
 }
 
 #[cfg(test)]
@@ -205,6 +209,12 @@ mod tests {
     use super::*;
     use crate::scene::{evaluate, Labels};
     use serde_json::json;
+
+    #[test]
+    fn unit_of_the_zero_vector_is_the_zero_vector() {
+        assert_eq!(unit([0.0; 3]), [0.0; 3]);
+        assert_eq!(unit([0.0, 3.0, 4.0]), [0.0, 0.6, 0.8]);
+    }
 
     /// #1401: twelve see-through panes in a row along the view axis: a probe through them all
     /// answers the eight nearest, nearest first, and nothing past its cap.

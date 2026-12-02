@@ -7,6 +7,7 @@ import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const NODE = process.execPath;
@@ -519,4 +520,4 @@ export function saysNoHandshake(listed: Ev): boolean {
 }
 
 export interface BudgetTask { id: string; command?: unknown; margin?: unknown; limits?: Record<string, unknown> }
-export const budgets = (): { tasks: BudgetTask[] } => JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')) as { tasks: BudgetTask[] };
+export const budgets = (): { tasks: BudgetTask[] } => JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))) as { tasks: BudgetTask[] };

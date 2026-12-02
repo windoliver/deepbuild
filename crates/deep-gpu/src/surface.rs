@@ -183,9 +183,7 @@ impl Handoff for Copy {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        device
-            .device
-            .poll(wgpu::PollType::wait_indefinitely())
+        crate::wait::poll(&device.device, "surface::finish")
             .map_err(|e| format!("read back: {e}"))?;
         rx.recv()
             .map_err(|_| "read back: no reply".to_string())?
@@ -231,7 +229,7 @@ impl Handoff for Copy {
 }
 
 #[cfg(target_os = "macos")]
-pub use macos::Slot;
+pub use macos::{PlanesSlot, Slot};
 
 #[cfg(target_os = "macos")]
 pub(crate) mod macos {
@@ -239,9 +237,10 @@ pub(crate) mod macos {
     use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
     use objc2_core_video::{
         kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferMetalCompatibilityKey,
-        kCVPixelFormatType_32BGRA, kCVReturnSuccess, CVPixelBuffer, CVPixelBufferCreate,
-        CVPixelBufferGetBaseAddress, CVPixelBufferGetBytesPerRow, CVPixelBufferGetIOSurface,
-        CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
+        kCVPixelFormatType_32BGRA, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        kCVReturnSuccess, CVPixelBuffer, CVPixelBufferCreate, CVPixelBufferGetBaseAddress,
+        CVPixelBufferGetBytesPerRow, CVPixelBufferGetIOSurface, CVPixelBufferLockBaseAddress,
+        CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
     };
     use objc2_metal::{
         MTLDevice as _, MTLPixelFormat, MTLStorageMode, MTLTextureDescriptor, MTLTextureType,
@@ -251,6 +250,10 @@ pub(crate) mod macos {
 
     /// A BGRA pixel buffer backed by an IOSurface, which GPUI's Metal renderer can sample.
     pub fn pixel_buffer(size: [u32; 2]) -> Result<Shown, String> {
+        pixel_buffer_of(size, kCVPixelFormatType_32BGRA)
+    }
+
+    fn pixel_buffer_of(size: [u32; 2], format: u32) -> Result<Shown, String> {
         let empty = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
         let yes = objc2_core_foundation::CFBoolean::new(true);
         // SAFETY: the keys are CoreVideo's own statics.
@@ -271,7 +274,7 @@ pub(crate) mod macos {
                 None,
                 size[0] as usize,
                 size[1] as usize,
-                kCVPixelFormatType_32BGRA,
+                format,
                 Some(attrs.as_opaque()),
                 NonNull::from(&mut out),
             )
@@ -325,71 +328,119 @@ pub(crate) mod macos {
     // SAFETY: the pixel buffer is only read or handed to GPUI, both thread-safe CoreVideo calls.
     unsafe impl Send for ZeroCopy {}
 
-    /// A pixel buffer of `size` and the wgpu texture, of `usage`, that is its IOSurface.
     fn aliased(
         device: &Device,
         size: [u32; 2],
         usage: wgpu::TextureUsages,
     ) -> Result<(Shown, wgpu::Texture), String> {
-        {
-            let buffer = pixel_buffer(size)?;
-            let surface =
-                CVPixelBufferGetIOSurface(Some(&buffer)).ok_or("pixel buffer has no IOSurface")?;
-            // SAFETY: the Metal texture aliases the IOSurface, which `buffer` keeps alive as long
-            // as the texture lives; wgpu takes it as an initialized render target.
-            let texture = unsafe {
-                let hal = device
-                    .device
-                    .as_hal::<wgpu::hal::api::Metal>()
-                    .ok_or("not a Metal device")?;
-                let desc =
-                    MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
-                        MTLPixelFormat::BGRA8Unorm,
-                        size[0] as usize,
-                        size[1] as usize,
-                        false,
-                    );
-                desc.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
-                desc.setStorageMode(MTLStorageMode::Shared);
-                let raw = hal
-                    .raw_device()
-                    .newTextureWithDescriptor_iosurface_plane(&desc, &surface, 0)
-                    .ok_or("Metal refused the IOSurface texture")?;
-                let hal_texture = wgpu::hal::metal::Device::texture_from_raw(
-                    raw,
-                    FORMAT,
-                    MTLTextureType::Type2D,
-                    1,
-                    1,
-                    wgpu::hal::CopyExtent {
-                        width: size[0],
-                        height: size[1],
-                        depth: 1,
-                    },
-                    None,
+        let buffer = pixel_buffer(size)?;
+        let texture = plane(
+            device,
+            &buffer,
+            0,
+            (MTLPixelFormat::BGRA8Unorm, FORMAT),
+            size,
+            usage,
+        )?;
+        Ok((buffer, texture))
+    }
+
+    fn plane(
+        device: &Device,
+        buffer: &CVPixelBuffer,
+        index: usize,
+        (metal, format): (MTLPixelFormat, wgpu::TextureFormat),
+        size: [u32; 2],
+        usage: wgpu::TextureUsages,
+    ) -> Result<wgpu::Texture, String> {
+        let surface =
+            CVPixelBufferGetIOSurface(Some(buffer)).ok_or("pixel buffer has no IOSurface")?;
+        // SAFETY: the Metal texture aliases the IOSurface, which `buffer` keeps alive as long
+        // as the texture lives; wgpu takes it as an initialized render target.
+        let texture = unsafe {
+            let hal = device
+                .device
+                .as_hal::<wgpu::hal::api::Metal>()
+                .ok_or("not a Metal device")?;
+            let desc =
+                MTLTextureDescriptor::texture2DDescriptorWithPixelFormat_width_height_mipmapped(
+                    metal,
+                    size[0] as usize,
+                    size[1] as usize,
+                    false,
                 );
-                device
-                    .device
-                    .create_texture_from_hal::<wgpu::hal::api::Metal>(
-                        hal_texture,
-                        &wgpu::TextureDescriptor {
-                            label: Some("deep-gpu IOSurface slot"),
-                            size: wgpu::Extent3d {
-                                width: size[0],
-                                height: size[1],
-                                depth_or_array_layers: 1,
-                            },
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2,
-                            format: FORMAT,
-                            usage,
-                            view_formats: &[],
+            desc.setUsage(MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead);
+            desc.setStorageMode(MTLStorageMode::Shared);
+            let raw = hal
+                .raw_device()
+                .newTextureWithDescriptor_iosurface_plane(&desc, &surface, index)
+                .ok_or("Metal refused the IOSurface texture")?;
+            let hal_texture = wgpu::hal::metal::Device::texture_from_raw(
+                raw,
+                format,
+                MTLTextureType::Type2D,
+                1,
+                1,
+                wgpu::hal::CopyExtent {
+                    width: size[0],
+                    height: size[1],
+                    depth: 1,
+                },
+                None,
+            );
+            device
+                .device
+                .create_texture_from_hal::<wgpu::hal::api::Metal>(
+                    hal_texture,
+                    &wgpu::TextureDescriptor {
+                        label: Some("deep-gpu IOSurface slot"),
+                        size: wgpu::Extent3d {
+                            width: size[0],
+                            height: size[1],
+                            depth_or_array_layers: 1,
                         },
-                        wgpu::TextureUses::UNINITIALIZED,
-                    )
-            };
-            Ok((buffer, texture))
+                        mip_level_count: 1,
+                        sample_count: 1,
+                        dimension: wgpu::TextureDimension::D2,
+                        format,
+                        usage,
+                        view_formats: &[],
+                    },
+                    wgpu::TextureUses::UNINITIALIZED,
+                )
+        };
+        Ok(texture)
+    }
+
+    pub struct PlanesSlot {
+        buffer: Shown,
+        luma: wgpu::Texture,
+        chroma: wgpu::Texture,
+    }
+
+    unsafe impl Send for PlanesSlot {}
+
+    impl PlanesSlot {
+        pub fn new(device: &Device, size: [u32; 2]) -> Result<Self, String> {
+            let buffer = pixel_buffer_of(size, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)?;
+            let usage = wgpu::TextureUsages::COPY_DST;
+            let luma = (MTLPixelFormat::R8Unorm, wgpu::TextureFormat::R8Unorm);
+            let chroma = (MTLPixelFormat::RG8Unorm, wgpu::TextureFormat::Rg8Unorm);
+            Ok(Self {
+                luma: plane(device, &buffer, 0, luma, size, usage)?,
+                chroma: plane(device, &buffer, 1, chroma, size.map(|s| s / 2), usage)?,
+                buffer,
+            })
+        }
+
+        pub fn surface(&self) -> *mut std::ffi::c_void {
+            CVPixelBufferGetIOSurface(Some(&self.buffer)).map_or(std::ptr::null_mut(), |s| {
+                CFRetained::as_ptr(&s).as_ptr().cast()
+            })
+        }
+
+        pub fn planes(&self) -> (&wgpu::Texture, &wgpu::Texture) {
+            (&self.luma, &self.chroma)
         }
     }
 
@@ -444,10 +495,7 @@ pub(crate) mod macos {
                 },
             );
             let sent = device.queue.submit([encoder.finish()]);
-            let _ = device.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            });
+            let _ = crate::wait::poll_until(&device.device, sent, "slot copy");
         }
 
         /// Writes a frame's BGRA8 rows into the slot on the GPU and waits for that work, and so
@@ -469,10 +517,7 @@ pub(crate) mod macos {
                 },
             );
             let sent = device.queue.submit(std::iter::empty());
-            let _ = device.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            });
+            let _ = crate::wait::poll_until(&device.device, sent, "slot fill");
         }
     }
 

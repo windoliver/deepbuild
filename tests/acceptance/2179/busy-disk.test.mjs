@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { test, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 // Its own target folder, so the stand-in hook never replaces the deep-hook any other build or session runs.
@@ -84,7 +85,7 @@ function runBusyDisk(t, hook) {
   if (!readFileSync(HOOK, 'utf8').includes(hookLog)) throw new Error('BLOCKED: the stand-in hook was replaced before the test ran it');
   if (calls.hook === 0) throw new Error(`BLOCKED: busy_disk's test never ran the stand-in hook (it exited ${result.status}): ${output.split('\n').filter(Boolean).slice(-5).join(' | ')}`);
   // affected.mjs's reading of its cargo job (scripts/affected.mjs, main): at load 0, so no timing budget reads unmeasured.
-  const baseline = JSON.parse(readFileSync(join(CHECKOUT, 'scripts/known-failures.json'), 'utf8'));
+  const baseline = JSON.parse(knownText(join(CHECKOUT, 'scripts/known-failures.json')));
   const results = cargoResults(output, result.status, crates(CHECKOUT));
   const { covered, open } = readSkips(results.skips ?? [], baseline.skips, timed);
   const { known, fresh, unsure } = classify([...results.failures, ...open], [], baseline, 0);

@@ -1,0 +1,68 @@
+Base 762da65bf7690ca812552d3afe1219e0762e31c4, with the two [[test]] entries the README names added for the run and removed after.
+Command, under a build grant (it was granted):
+  node scripts/throttle.mjs build --wait 60 -- cargo test -p deep-canvas-scene3d --test acceptance_1997_zero_direction_check -p deep-scene3d-render --test acceptance_1997_axis_shadow_fit --no-fail-fast
+Exit 101. Output past the Compiling lines:
+
+    Finished `test` profile [unoptimized] target(s) in 37.06s
+     Running ../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs (target/debug/deps/acceptance_1997_zero_direction_check-e2b599bee4e5c0b2)
+
+running 2 tests
+test the_same_sun_kept_at_half_scale_at_that_t_checks_clean ... ok
+test a_shadow_casting_sun_whose_direction_has_zero_length_at_one_t_is_refused_at_check_naming_the_sun_and_the_time ... FAILED
+
+failures:
+
+---- a_shadow_casting_sun_whose_direction_has_zero_length_at_one_t_is_refused_at_check_naming_the_sun_and_the_time stdout ----
+
+thread 'a_shadow_casting_sun_whose_direction_has_zero_length_at_one_t_is_refused_at_check_naming_the_sun_and_the_time' (69098170) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs:80:5:
+#1997.027a3102: a shadow-casting sun scaled to zero along its own Z at 1.25s, so its direction has zero length there, checked ok; errors:
+  
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_shadow_casting_sun_whose_direction_has_zero_length_at_one_t_is_refused_at_check_naming_the_sun_and_the_time
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_1997_zero_direction_check`
+     Running ../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs (target/debug/deps/acceptance_1997_axis_shadow_fit-7fd8975a8e3cc0f9)
+
+running 2 tests
+test spots_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_shadow_matrix ... ok
+test suns_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_shadow_matrix ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: 1 target failed:
+    `-p deep-canvas-scene3d --test acceptance_1997_zero_direction_check`
+
+The twin helper-meets-zero laid over the base's crates/deep-scene3d-render/src/shadow.rs, the same command for acceptance_1997_axis_shadow_fit:
+
+     Running ../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs (target/debug/deps/acceptance_1997_axis_shadow_fit-7fd8975a8e3cc0f9)
+
+running 2 tests
+test spots_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_shadow_matrix ... ok
+
+thread 'suns_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_shadow_matrix' (69100570) panicked at crates/deep-scene3d-render/../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs:108:5:
+#1997.027a3102: a shadow fit is not finite for:
+  `sun-straight-down`: light_clip has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN)]
+  `sun-straight-down`: cascade 0 has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN), (12, NaN), (13, NaN)]
+  `sun-straight-down`: cascade 1 has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN), (12, NaN), (13, NaN)]
+  `sun-straight-down`: cascade 2 has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN), (12, NaN), (13, NaN)]
+  `sun-straight-up`: light_clip has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN)]
+  `sun-straight-up`: cascade 0 has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN), (12, NaN), (13, NaN)]
+  `sun-straight-up`: cascade 1 has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN), (12, NaN), (13, NaN)]
+  `sun-straight-up`: cascade 2 has non-finite entries [(0, NaN), (1, NaN), (4, NaN), (5, NaN), (8, NaN), (9, NaN), (12, NaN), (13, NaN)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test suns_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_shadow_matrix ... FAILED
+
+failures:
+
+failures:
+    suns_shining_straight_down_and_along_each_world_axis_each_fit_a_finite_shadow_matrix
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p deep-scene3d-render --test acceptance_1997_axis_shadow_fit`
+    `-p deep-scene3d-render --test acceptance_1997_axis_shadow_fit`

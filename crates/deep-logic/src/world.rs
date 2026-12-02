@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START};
+use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
@@ -31,13 +31,14 @@ use crate::Planted;
 pub(crate) use rewind::{branch_opened, fits};
 pub use rewind::{carry_of, Branch, Branches};
 
-/// The exports the rewrite gave a logic item's program: its mutable globals (with their types) and
-/// the page bitmap's words.
+/// The exports the rewrite gave a logic item's program: its mutable globals (with their types), the
+/// page bitmap's words, and whether its `block` carries the block bounds checks.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub globals: Vec<(String, &'static str)>,
     pub pages: Vec<String>,
     pub blocks: usize,
+    pub bounds: bool,
 }
 
 pub fn names(bytes: &[u8]) -> Names {
@@ -69,6 +70,8 @@ pub fn names(bytes: &[u8]) -> Names {
                         out.pages.push(e.name.to_string());
                     } else if e.name.starts_with(BLOCK) {
                         out.blocks += 1;
+                    } else if e.name == WRITE_AT {
+                        out.bounds = true;
                     }
                 }
             }
@@ -193,7 +196,8 @@ impl Record {
                     .into_iter()
                     .flatten()
                 {
-                    let mut r = json!({"step": k, "t": k * item.step});
+                    let offset = row.get("offset").and_then(Value::as_i64).unwrap_or(0);
+                    let mut r = json!({"step": k, "t": k * item.step + offset});
                     if let (Some(o), Some(fields)) = (r.as_object_mut(), row.as_object()) {
                         o.extend(fields.clone());
                     }
@@ -319,6 +323,20 @@ pub(crate) struct Live {
 
 /// The rows a step emitted, in list order: each its kind's index and its bytes.
 type Rows = Vec<(usize, Vec<u8>)>;
+
+enum Unfit {
+    Count(String, u32),
+    Offset(String, u32),
+}
+
+impl Unfit {
+    fn named(self) -> Value {
+        match self {
+            Unfit::Count(kind, count) => json!({"occurrence": kind, "count": count}),
+            Unfit::Offset(kind, offset) => json!({"occurrence": kind, "row_offset": offset}),
+        }
+    }
+}
 
 impl Stored {
     fn bytes(&self) -> u64 {
@@ -532,6 +550,9 @@ impl Live {
     }
     /// The full state's hash: the step after the last that ran, memory, globals and arrays.
     pub(crate) fn deep_hash(&mut self) -> u64 {
+        u64::from_be_bytes(self.deep_digest()[..8].try_into().expect("8 bytes"))
+    }
+    pub(crate) fn deep_digest(&mut self) -> [u8; 32] {
         use sha2::Digest as _;
         let pending: usize = self.pending.values().map(VecDeque::len).sum();
         let mut h = sha2::Sha256::new();
@@ -544,7 +565,7 @@ impl Live {
         if let Some(p) = &self.paged {
             h.update(p.hashed());
         }
-        u64::from_be_bytes(h.finalize()[..8].try_into().expect("8 bytes"))
+        h.finalize().into()
     }
 }
 
@@ -748,18 +769,28 @@ fn walled(item: &Item, arrays: &mut [u8]) {
 /// The rows a step wrote to the item's emit region, each kind's in declaration order and sorted by
 /// (a, b) with ties in the order the program wrote them; or the first kind whose count passes its
 /// `max_per_step`, and the count.
-fn emitted(item: &Item, memory: &[u8], planted: &Planted) -> Result<Rows, (String, u32)> {
+fn emitted(item: &Item, memory: &[u8], planted: &Planted) -> Result<Rows, Unfit> {
     let mut rows = Vec::new();
     let mut at = item.emits_at as usize;
     for (j, e) in item.emits.iter().enumerate() {
         let count = u32::from_le_bytes(memory[at..at + 4].try_into().expect("4 bytes"));
         if count > e.max && !planted.occurrences_keep_cap {
-            return Err((e.kind.clone(), count));
+            return Err(Unfit::Count(e.kind.clone(), count));
         }
         let size = e.row() as usize;
         let mut kind: Vec<Vec<u8>> = (0..count.min(e.max) as usize)
             .map(|r| memory[at + 4 + r * size..][..size].to_vec())
             .collect();
+        for row in &mut kind {
+            let late = e.offset_of(row).filter(|o| i64::from(*o) >= item.step);
+            if planted.occurrences_drop_offset && e.offset {
+                row[8..12].fill(0);
+            } else if let (Some(_), true) = (late, planted.occurrence_offset_clamped) {
+                row[8..12].copy_from_slice(&((item.step - 1) as u32).to_le_bytes());
+            } else if let Some(offset) = late {
+                return Err(Unfit::Offset(e.kind.clone(), offset));
+            }
+        }
         let pair = |r: &Vec<u8>| {
             (
                 u32::from_le_bytes(r[..4].try_into().expect("4 bytes")),
@@ -835,7 +866,7 @@ fn report(
 }
 
 /// An item's arrays by `<item ID>.<name>`, each value as its type reads.
-pub(crate) fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
+pub fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
     item.writes
         .iter()
         .map(|w| {

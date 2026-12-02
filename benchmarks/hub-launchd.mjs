@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { onPath, underTemp } from '../packages/hub/dist/paths.js';
 import { PROCESS_TYPE } from '../packages/hub/dist/service.js';
 import { fingerprint, judgeLimit, references } from '../scripts/benchmark.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const REPO = fileURLToPath(new URL('../', import.meta.url));
@@ -68,7 +69,7 @@ function asApp(hub) {
       for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
         const line = JSON.parse(buffer.slice(0, i));
         buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(hub.home, '.deepbuild', 'control.token'), 'utf8').trim() })}\n`);
+        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(hub.home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
         else if (line.role) resolve(app);
         else if (line.event?.kind === 'run.finished') { ended.set(line.event.subject, line.event); waiting.get(line.event.subject)?.(line.event); }
         else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
@@ -268,7 +269,7 @@ const JUDGES = {
   },
 };
 function judge(current) {
-  const targets = JSON.parse(readFileSync(new URL('./budgets.json', import.meta.url), 'utf8')).tasks.find(({ id }) => id === current?.task)?.targets;
+  const targets = JSON.parse(budgetsText(new URL('./budgets.json', import.meta.url))).tasks.find(({ id }) => id === current?.task)?.targets;
   if (!targets) return { status: 'BLOCKED', reason: 'no report of a task that reads a hub launchd started', targets: {}, asks: [] };
   const { hub, machine, readings = {}, asks = [] } = current;
   if (!hub) return { status: 'BLOCKED', reason: asks.map(({ what }) => what).join('; ') || 'the report names no hub launchd started', targets: {}, asks };

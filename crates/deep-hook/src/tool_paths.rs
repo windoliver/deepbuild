@@ -183,3 +183,22 @@ fn source(server: &str, cwd: &Path, home: &Path) -> Option<(&'static str, Value)
     }
     user.as_ref().and_then(entry).map(|mine| ("user", mine))
 }
+
+pub(crate) type Texts = (Option<String>, Vec<(String, String)>);
+
+pub(crate) fn content(tool: &str, input: Option<&Value>) -> Texts {
+    let text = |v: &Value, key: &str| match member(v, key) {
+        Some(Value::String(t)) => Some(t.clone()),
+        _ => None,
+    };
+    let pair = |v: &Value| text(v, "old_string").zip(text(v, "new_string"));
+    match (tool, input) {
+        ("Write", Some(input)) => (text(input, "content"), Vec::new()),
+        ("Edit", Some(input)) => (None, pair(input).into_iter().collect()),
+        ("MultiEdit", Some(input)) => match member(input, "edits") {
+            Some(Value::Array(edits)) => (None, edits.iter().filter_map(pair).collect()),
+            _ => (None, Vec::new()),
+        },
+        _ => (None, Vec::new()),
+    }
+}

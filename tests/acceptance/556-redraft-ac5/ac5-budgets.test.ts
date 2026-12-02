@@ -38,6 +38,7 @@ import {
 } from '../555/programs.ts';
 import { bench, load, none, readJson } from '../184/helpers.ts';
 import { bakeCall, onLogic } from '../533/helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const FILE = 'tests/acceptance/556-redraft-ac5/ac5-budgets.test.ts';
 const READINGS = 5;
@@ -82,7 +83,7 @@ async function idleGaps(pool: Pool, body: Obj): Promise<string[]> {
 /** The record's gaps: the task as the surface gives it, naming this criterion and #556, valid by the lane's validator, this file timed. */
 async function recordGaps(): Promise<string[]> {
   const gaps: string[] = [];
-  const budgets = readJson(join(REPO, 'benchmarks', 'budgets.json'));
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   const found = (budgets['tasks'] as Obj[] | undefined)?.find((t) => t['id'] === TASK.id);
   if (!found) gaps.push(`benchmarks/budgets.json has no task ${TASK.id} for the perf lane and the budget window to compare with the merge base`);
   else {
