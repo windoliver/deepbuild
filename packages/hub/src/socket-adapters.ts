@@ -46,4 +46,19 @@ export const adapterOf = adapterIn(registry);
  * Whether an agent's hooks take words as context: its adapter has a contextReply part, and it isn't a foreign tool
  * that maps through another agent's adapter (#1689: read from the part, never the agent's name).
  */
+const factsOf = (agent: string): JsonObject | undefined => (FOREIGN.has(agent) ? undefined : (adapterOf(agent)?.facts as JsonObject | undefined));
+const objectAt = (value: unknown): JsonObject | undefined => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : undefined);
+/** An agent's name in words: its adapter's facts' `entries.name`, else the agent as it names itself (#1689). */
+export const agentWords = (agent: string): string => {
+  const name = objectAt(factsOf(agent)?.entries)?.name;
+  return typeof name === 'string' ? name : agent;
+};
+/** The command that resumes a session: the facts' binary and `launch.resume` args, the session's ID in `{session}`; none without them (#1689). */
+export const resumeCommand = (agent: string, session: string): string | undefined => {
+  const facts = factsOf(agent);
+  const binary = objectAt(facts?.process)?.binary;
+  const args = objectAt(objectAt(facts?.launch)?.resume)?.args;
+  if (typeof binary !== 'string' || !Array.isArray(args)) return undefined;
+  return [binary, ...args.map((arg) => String(arg).replaceAll('{session}', session))].join(' ');
+};
 export const takesContext = (agent: string): boolean => !FOREIGN.has(agent) && adapterOf(agent)?.contextReply !== undefined;
