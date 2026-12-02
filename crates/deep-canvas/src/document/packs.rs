@@ -2064,9 +2064,11 @@ fn truthy(v: &Value) -> bool {
 }
 
 mod cap;
+mod could_be_expression;
 mod curve;
 mod expand;
 use cap::{expand_counted, Spent};
+use could_be_expression::could_be_expression;
 use curve::{along_at, curve_points, polyline_length};
 
 fn at_path(id: &str, step: &str) -> String {
@@ -2820,102 +2822,6 @@ impl Tokens {
             i: 0,
         }
     }
-}
-
-/// Whether `text` could be an expression, read flat in one pass: an operand after each
-/// operator, open brackets closed in order, a comma only between a call's arguments, a `:` for
-/// each `?`, at most one comparison between them, nothing left over. It reads more than the
-/// grammar does, never less, so text a cap stops is refused only when the grammar might read it.
-fn could_be_expression(text: &str) -> bool {
-    /// One open bracket (or the whole text): its closer, whether it is a call's, its `?`s
-    /// waiting for their `:` and whether its current operand has compared already.
-    struct Open {
-        close: Option<char>,
-        call: bool,
-        asks: usize,
-        compared: bool,
-    }
-    let open = |close, call| Open {
-        close: Some(close),
-        call,
-        asks: 0,
-        compared: false,
-    };
-    let mut stack = vec![Open {
-        close: None,
-        call: false,
-        asks: 0,
-        compared: false,
-    }];
-    // Whether the next token must be an operand.
-    let mut operand = true;
-    let mut tokens = Tokens::of(text).peekable();
-    while let Some(t) = tokens.next() {
-        let Ok(t) = t else { return false };
-        let Some(top) = stack.last_mut() else {
-            return false;
-        };
-        operand = match (operand, t.as_str()) {
-            (true, "-" | "!") => true,
-            (true, "(") => {
-                stack.push(open(')', false));
-                true
-            }
-            // A number's name (`pi`, `inf`) is read as the number, as atom reads it.
-            (true, _) if t.parse::<f64>().is_ok() || t == "pi" || t == "tau" => false,
-            (true, _) if well_named_member(&t) => {
-                if matches!(tokens.peek(), Some(Ok(p)) if p == "(") {
-                    tokens.next();
-                    if matches!(tokens.peek(), Some(Ok(p)) if p == ")") {
-                        tokens.next();
-                        false
-                    } else {
-                        stack.push(open(')', true));
-                        true
-                    }
-                } else {
-                    false
-                }
-            }
-            (true, _) => return false,
-            (false, ")" | "]") => {
-                if top.close != t.chars().next() || top.asks > 0 {
-                    return false;
-                }
-                stack.pop();
-                false
-            }
-            (false, "[") => {
-                stack.push(open(']', false));
-                true
-            }
-            (false, ".") => match tokens.next() {
-                Some(Ok(m)) if well_named_member(&m) => false,
-                _ => return false,
-            },
-            (false, "+" | "-" | "*" | "/" | "%") => true,
-            (false, "==" | "!=" | "<" | "<=" | ">" | ">=") => {
-                if top.compared {
-                    return false;
-                }
-                top.compared = true;
-                true
-            }
-            (false, "&&" | "||" | "?" | ":" | ",") => {
-                match t.as_str() {
-                    "?" => top.asks += 1,
-                    ":" if top.asks == 0 => return false,
-                    ":" => top.asks -= 1,
-                    "," if !top.call || top.asks > 0 => return false,
-                    _ => {}
-                }
-                top.compared = false;
-                true
-            }
-            _ => return false,
-        };
-    }
-    !operand && stack.len() == 1 && stack[0].asks == 0
 }
 
 /// A name token: a letter or `_` first.
