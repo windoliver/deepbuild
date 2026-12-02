@@ -18,7 +18,7 @@ import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
-import { adapterOf, FOREIGN, registry } from './socket-adapters.js';
+import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
@@ -647,7 +647,7 @@ class Hub {
         : this.waits.hook(this.seen(meta, parsed.drafts), now);
       if (meta.event === 'SessionEnd') rmSync(this.ticker(meta.session), { force: true });
       // An agent whose hooks take no context hears the words at its next prompt instead.
-      if (wait.context && meta.agent !== 'claude-code' && meta.agent !== 'claude') {
+      if (wait.context && !takesContext(meta.agent)) {
         this.core.post({ op: 'later', session: meta.session, cwd: meta.cwd, text: wait.context });
         delete wait.context;
       }
@@ -1000,7 +1000,7 @@ class Hub {
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');
-    if (!warns.length || (meta.agent !== 'claude-code' && meta.agent !== 'claude')) return EMPTY_REPLY;
+    if (!warns.length || !takesContext(meta.agent)) return EMPTY_REPLY;
     const additionalContext = warns.map((n) => `DeepBuild warns: ${words(n)}`).join('\n');
     return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext } }), stderr: '' });
   }

@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ADAPTERS, factsAdapter, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
 import type { AdapterParts } from '@deepbuild/adapters';
-export { FOREIGN } from '@deepbuild/adapters/unchecked';
+import { FOREIGN } from '@deepbuild/adapters/unchecked';
+export { FOREIGN };
 
 /**
  * `base`; DEEP_HUB_TEST_FACTS (only tests set it) names a folder whose facts files its adapters read instead, in a
@@ -41,3 +42,8 @@ let adapters: AdapterRegistry | undefined;
 /** The event loop's adapters, read once. */
 export const registry = (): AdapterRegistry => (adapters ??= widened(shipped(), emptyRegistry));
 export const adapterOf = adapterIn(registry);
+/**
+ * Whether an agent's hooks take words as context: its adapter has a contextReply part, and it isn't a foreign tool
+ * that maps through another agent's adapter (#1689: read from the part, never the agent's name).
+ */
+export const takesContext = (agent: string): boolean => !FOREIGN.has(agent) && adapterOf(agent)?.contextReply !== undefined;
