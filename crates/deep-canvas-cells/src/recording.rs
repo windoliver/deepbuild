@@ -106,7 +106,7 @@ pub fn color_of(v: &Value) -> Color {
 /// attribute bits and link are the defaults, and else an object naming those that aren't.
 fn cell_value(c: &Cell) -> Value {
     let (fg, bg) = (color_value(c.fg), color_value(c.bg));
-    if fg.is_none() && bg.is_none() && c.attrs == 0 && c.link == 0 {
+    if fg.is_none() && bg.is_none() && c.attrs == 0 && c.link == 0 && c.w == 1 {
         return match &c.g {
             G::Empty => Value::Null,
             g => json!(g.text()),
@@ -125,6 +125,9 @@ fn cell_value(c: &Cell) -> Value {
     }
     if c.link != 0 {
         m.insert("link".into(), json!(c.link));
+    }
+    if c.w != 1 {
+        m.insert("w".into(), json!(c.w));
     }
     Value::Object(m)
 }
@@ -152,6 +155,7 @@ pub fn cell_of(v: &Value) -> Cell {
         bg: color_of(&v["bg"]),
         attrs: u16::try_from(n("attrs")).unwrap_or(0),
         link: u32::try_from(n("link")).unwrap_or(0),
+        w: v["w"].as_u64().map_or(1, |w| w.min(2) as u8),
     }
 }
 

@@ -1,0 +1,117 @@
+The #510 suite run at the base commit a04b680c5 ("design(#510): …", docs only, on top of a75521550; nothing of #510
+is built), on November 29, 2026, on macOS 27.2 arm64 (Mac17,10, shared; 1-minute load from about 200 down to 14 while
+the suite was written and run), Node 24.22.2, vitest 5.0.5. The base was built for this job before it ran, each step
+exit 0: npm run build --workspaces; cargo build --locked -p deep-hook; cargo build --locked --bin deep-show
+--no-default-features --features full, with CARGO_INCREMENTAL=0 and CARGO_PROFILE_DEV_DEBUG=0. The model hosts' weights
+were already in the machine's model cache, and port 8720 was free.
+
+The type-check first:
+
+  node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/510/tsconfig.json          (exit 0, no error)
+
+then each file once, in a test grant of the throttle, with the two cargo variables set and NO_COLOR=1:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/510 <file> --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 3 failed (3); Tests 16 failed (16); 13.3 s, 5.5 s and 21.9 s. Every test fails at an assertion of
+this suite, for what the base lacks: none fails at an import, in a crash of a helper or at a timeout, none is BLOCKED,
+and none passes. Vitest's cache under tests/acceptance/510/node_modules was deleted after. Each file's output follows,
+its lines cut at 640 characters, the code frames left out, home folders as ~ and this checkout as <checkout>.
+
+What the base answers:
+  - no registry profile.loudness@1 or profile.caption@1: deep://registries lists neither, and a pack that fills one
+    is refused at pack check, "this build declares no registry `profile.loudness@1`" (rows.test.ts, all four; the
+    fixture films' mixes read −24 and −20 LUFS before those assertions);
+  - media_heard reads `[whispers]` as the word whispers whatever `tags` says, and a line's `direction` is not read,
+    so no narration.direction is raised (direction.test.ts, both);
+  - the speech kind refuses the param: "speech's params: the params don't hold to the kind's params schema:
+    /direction unlisted_field", on the test extension's tag-voice@1.0.0, which installs and is listed, and on
+    kokoro@0.9.4 (engines.test.ts, the first four);
+  - deep_job lists no elevenlabs@1.0.0 under speech (engines.test.ts, the last six).
+
+==== rows.test.ts
+ RUN  v5.0.5 <checkout>/tests/acceptance/510
+ ❯ rows.test.ts (4 tests | 4 failed) 13144ms
+   ❯ #510.efc1ea86 loudness and caption profiles are rows of data that packs fill, each value with its source (4)
+     × #510.efc1ea86 profile.loudness@1 and profile.caption@1 are registries the media module declares for modules, first-party packs and packs, binding author; r128, streaming, podcast and netflix-en-adult are their first-party rows, each target and each rule beside one with a page and the date it was read 6845ms
+     × #510.efc1ea86 a pack's row broadcast_us {integrated: −24 ± 2 LU, true_peak: ≤ −2 dBTP}, a source for each value, holds the film mixed to −24 LUFS and fails the one at −20, naming integrated alone with its reading; a claim on that film whose definition doesn't name the row is not held to it 1816ms
+     × #510.efc1ea86 a row with a target and no source is refused at pack check by the rule sourced, the error naming profile.loudness@1, the row and targets/true_peak and not the target it sources; so is a caption row's limit with no source; a source with no date and a target on a measure the registry doesn't hold are refused, naming the registry and the row 202ms
+     × #510.efc1ea86 the same row in a pack installed through the working agent's session is listed with origin agent, and the requirement only it covers stays INCONCLUSIVE, the film inside the row, with one approval ask naming the requirement, profile.loudness@1 and the row 1465ms
+AssertionError: deep://registries lists the registry profile.loudness@1; it lists builder@1, check.kind.doc@1, column.source@1, constraint@1, control@1, cue.kind@1, data.layout@1, device.class@1, ease@1, export.target@1, gpu.function@1, gpu.output@1, gpu.step@1, lib.interface@1, logic.service@1, mark@1, modifier@1, outline.source@1, synth.preset@1: expected undefined to be defined
+ ❯ registryOf helpers.ts:64:126
+ ❯ rows.test.ts:36:17
+AssertionError: test/delivery@1.0.0 installs: its row passes the kit at pack check: expected { state: 'refused', …(1) } to match object { state: 'installed' }
+ ❯ rows.test.ts:66:98
+AssertionError: the control test/delivery@1.0.0, a source for each value, installs: expected { state: 'refused', …(1) } to match object { state: 'installed' }
+ ❯ rows.test.ts:107:104
+AssertionError: the working agent's pack installs: {"outcome":"refused","pack":"alpha/agentmix","version":"1.0.0","issues":[{"check":"document.validate","code":"out_of_range","severity":"error","ids":[],"path":"entries/profile.loudness@1","actual":{"registry":"profile.loudness@1"},"what":"this build declares no registry `profile.loudness@1`","fix":"Give the field a value of its type inside its range."}],"layouts":[],"check_ms":0.127041,"core":"core@0.0.0","set_digest":"b53078dc804388045e83a244e69c9d8da2afe5fe64dbea695d5236a00a77f377"}: expected 'refused' to be 'installed' // Object.is equality
+ ❯ rows.test.ts:118:92
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Duration  13.34s (tests 99%)
+exit 1
+
+==== direction.test.ts
+ RUN  v5.0.5 <checkout>/tests/acceptance/510
+ ❯ direction.test.ts (2 tests | 2 failed) 5395ms
+   ❯ #510.504a66c1 a line's direction is held to its form, and the comparison takes the line's tags out of both sides (2)
+     × #510.504a66c1 media_heard with tags: [whispers] matches when the tag was heard and when the expected text holds it, whatever its case, the tokens of both sides without it; a bracketed word the tags don't list, the tag's word with no brackets, and a bracketed tag when none is listed stay words 3565ms
+     × #510.504a66c1 an emotion outside the six, a style over 200 characters, an empty tag and a tag that holds a square bracket are each refused with narration.direction, naming the line and the field; calm, a 200-character style and the tag whispers are not 287ms
+AssertionError: the tag is taken out of what was heard: {"match":false,"expected":["the","quick","brown","fox"],"heard":["whispers","the","quick","brown","fox"],"missing":[],"extra":["whispers"]}: expected [ false, [ 'whispers', 'the', …(3) ] ] to deeply equal [ true, …(1) ]
+ ❯ direction.test.ts:19:125
+AssertionError: the direction {"emotion":"furious"} is refused with narration.direction, naming l1 and emotion: []: expected false to be true // Object.is equality
+ ❯ direction.test.ts:33:219
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  5.54s (tests 99%, import 1%)
+exit 1
+
+==== engines.test.ts
+ RUN  v5.0.5 <checkout>/tests/acceptance/510
+ ❯ engines.test.ts (10 tests | 10 failed) 21712ms
+   ❯ #510.504a66c1 a line's tags reach an engine that takes them and are dropped, with direction_ignored, by one that doesn't (5)
+     × #510.504a66c1 the line with tags: [whispers] renders on tag-voice@1.0.0, a test extension's engine that takes tags: its record names the direction and ignores nothing, its transcript row PASSes, and its film raises no direction_ignored 19544ms
+     × #510.504a66c1 a transcriber that writes the tag down, "[Whispers]" before the line, still passes the line that lists whispers; the same record on the same words rendered with no direction FAILs, naming l1 and the extra word whispers 1ms
+     × #510.504a66c1 the line asking tags: [shouts] over the take made for tags: [whispers] is BLOCKED with narration.speech_job, naming l1 0ms
+     × #510.504a66c1 on kokoro@0.9.4 the same line renders with direction_ignored naming tags, and its film is presented with the notice direction_ignored for l1, {line, engine, ignored: [tags]} 2ms
+     × #510.504a66c1 elevenlabs@1.0.0 takes tags and drops emotion and style: its one call's text is "[whispers] " then the line, its record names the direction, ignores emotion and style, and holds the service's alignment as marks, the tag's entries left out 2ms
+   ❯ #510.6b0e82fb a networked engine's alignments time the line's word markers only within 20 ms of the aligner's and after the transcript passes; otherwise the aligner's do, and the receipt says so (3)
+     × #510.6b0e82fb every word's mark within 20 ms of the aligner's, four of them exactly 20 ms away: @l1 and each word marker resolve to the marks' starts, none to the aligner's, and the receipt lists l1 with source tts_marks 1ms
+     × #510.6b0e82fb with fox's mark 21 ms from the aligner's, every other word as before: each word marker resolves to the aligner's start, and the receipt lists l1 with source aligner, reason differs, word l1.word:fox#1 and ms 21 1ms
+     × #510.6b0e82fb with the marks within 20 ms and no transcript of the line attached: each word marker resolves to the aligner's start, and the receipt lists l1 with source aligner, reason transcript 1ms
+   ❯ #510.a381a861 the networked engine runs only on your yes to its authority ask, its price reserved before its call (2)
+     × #510.a381a861 a run of elevenlabs@1.0.0, asked for twice, is held on one authority ask naming the tool and $0.08, and the service sees no call; after your yes it sees one 1ms
+     × #510.a381a861 when the service sees the call the record already holds the run's spend.reserved of $0.08, nothing was charged before your yes, and that run is charged $0.08 1ms
+AssertionError: the line with tags: [whispers] on the engine that takes tags: deep_job runs speech on tag-voice@1.0.0 to done, its audio and its record by hash: {"status":"refused","reason":"speech's params: the params don't hold to the kind's params schema: /direction unlisted_field"}: expected false to be true // Object.is equality
+ ❯ spokeOf helpers.ts:308:190
+ ❯ engines.test.ts:37:18
+ ❯ engines.test.ts:62:32
+AssertionError: the line with tags: [whispers] on the engine that takes tags: deep_job runs speech on tag-voice@1.0.0 to done, its audio and its record by hash: {"status":"refused","reason":"speech's params: the params don't hold to the kind's params schema: /direction unlisted_field"}: expected false to be true // Object.is equality
+ ❯ spokeOf helpers.ts:308:190
+ ❯ engines.test.ts:37:18
+ ❯ engines.test.ts:62:32
+AssertionError: the line with tags: [whispers] on kokoro@0.9.4: deep_job runs speech on kokoro@0.9.4 to done, its audio and its record by hash: {"status":"refused","reason":"speech's params: the params don't hold to the kind's params schema: /direction unlisted_field"}: expected false to be true // Object.is equality
+ ❯ spokeOf helpers.ts:308:190
+ ❯ engines.test.ts:91:20
+AssertionError: deep_job lists elevenlabs@1.0.0 under speech, registered by deepbuild/speech: ["kokoro@0.9.4","platform-say@1.0.0","azure-speech@1.0.0","tag-voice@1.0.0"]: expected undefined to be 'deepbuild/speech' // Object.is equality
+ ❯ networked engines.test.ts:26:152
+ ❯ engines.test.ts:101:34
+AssertionError: deep_job lists elevenlabs@1.0.0 under speech, registered by deepbuild/speech: ["kokoro@0.9.4","platform-say@1.0.0","azure-speech@1.0.0","tag-voice@1.0.0"]: expected undefined to be 'deepbuild/speech' // Object.is equality
+ ❯ networked engines.test.ts:26:152
+ ❯ engines.test.ts:113:25
+AssertionError: deep_job lists elevenlabs@1.0.0 under speech, registered by deepbuild/speech: ["kokoro@0.9.4","platform-say@1.0.0","azure-speech@1.0.0","tag-voice@1.0.0"]: expected undefined to be 'deepbuild/speech' // Object.is equality
+ ❯ networked engines.test.ts:26:152
+ ❯ engines.test.ts:121:31
+AssertionError: deep_job lists elevenlabs@1.0.0 under speech, registered by deepbuild/speech: ["kokoro@0.9.4","platform-say@1.0.0","azure-speech@1.0.0","tag-voice@1.0.0"]: expected undefined to be 'deepbuild/speech' // Object.is equality
+ ❯ networked engines.test.ts:26:152
+ ❯ engines.test.ts:131:25
+AssertionError: deep_job lists elevenlabs@1.0.0 under speech, registered by deepbuild/speech: ["kokoro@0.9.4","platform-say@1.0.0","azure-speech@1.0.0","tag-voice@1.0.0"]: expected undefined to be 'deepbuild/speech' // Object.is equality
+ ❯ networked engines.test.ts:26:152
+ ❯ engines.test.ts:141:22
+AssertionError: deep_job lists elevenlabs@1.0.0 under speech, registered by deepbuild/speech: ["kokoro@0.9.4","platform-say@1.0.0","azure-speech@1.0.0","tag-voice@1.0.0"]: expected undefined to be 'deepbuild/speech' // Object.is equality
+ ❯ networked engines.test.ts:26:152
+ ❯ engines.test.ts:152:22
+ Test Files  1 failed (1)
+      Tests  10 failed (10)
+   Duration  21.89s (tests 100%)
+exit 1

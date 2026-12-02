@@ -1361,6 +1361,10 @@
         "serde": {
           "spec": "^1",
           "why": "Issue #3887: a converted recording written and read as its JSON without a JSON value per cell. Already in the tree."
+        },
+        "unicode-width": {
+          "spec": "^0.2.2",
+          "why": "Issue #991: the Unicode width tables the emulator gives each character its one or two cells by. Already in the workspace tree."
         }
       }
     },

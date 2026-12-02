@@ -2332,6 +2332,7 @@ dependencies = [
  "deep-canvas",
  "serde",
  "serde_json",
+ "unicode-width",
 ]
 
 [[package]]

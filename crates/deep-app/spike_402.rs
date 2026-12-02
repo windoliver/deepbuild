@@ -121,7 +121,7 @@ mod spike {
             let bytes = busy(k);
             let t0 = Instant::now();
             term.feed(&bytes);
-            let rows = term.take_dirty();
+            let rows = term.take_changes().rows.len();
             let screen = Screen::of(&term, k as u64 + 1, FG, BG, &ansi);
             let t1 = Instant::now();
             let want: Vec<String> = screen.rows.iter().map(|r| r.text.clone()).collect();

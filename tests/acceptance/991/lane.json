@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with cargo and drives it; memory.test.ts runs 10 programs that each write 50 MB through a PTY to a panel host of its own, twice, and reads each host's memory", "slow": ["memory.test.ts"] }
