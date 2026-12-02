@@ -238,7 +238,6 @@ pub struct Host<S: Stepper> {
     runtime: String,
     conns: BTreeMap<u32, Conn>,
     players: BTreeMap<u8, u32>,
-    next_player: u8,
     pending: BTreeMap<u8, Vec<(String, Value)>>,
     pub next: i64,
     track: Vec<Value>,
@@ -257,7 +256,6 @@ impl<S: Stepper> Host<S> {
             runtime,
             conns: BTreeMap::new(),
             players: BTreeMap::new(),
-            next_player: 1,
             pending: BTreeMap::new(),
             next: 0,
             track: Vec::new(),
@@ -331,12 +329,13 @@ impl<S: Stepper> Host<S> {
         }
         let late = self.next > 0 && !self.cfg.join_in_progress;
         let full = self.players.len() >= usize::from(self.cfg.max_players);
-        if full || late || self.next_player == u8::MAX {
+        let seat = u8::try_from(conn)
+            .ok()
+            .filter(|p| *p > 0 && !self.players.contains_key(p));
+        let Some(player) = seat.filter(|_| !full && !late) else {
             let why = json!({"code": SERVER_FULL, "max_players": self.cfg.max_players});
             return Some(self.close(conn, why));
-        }
-        let player = self.next_player;
-        self.next_player += 1;
+        };
         self.players.insert(player, conn);
         let state = Conn::Playing {
             player,
@@ -421,11 +420,16 @@ impl<S: Stepper> Host<S> {
         let _ = self.sim.plant(&defect);
     }
 
-    pub fn leave(&mut self, conn: u32) {
-        if let Some(Conn::Playing { player, .. }) = self.conns.insert(conn, Conn::Closed) {
-            self.players.remove(&player);
-            self.pending.remove(&player);
-            self.leaves.push((player, self.next));
+    pub fn leave(&mut self, conn: u32) -> Option<Out> {
+        match self.conns.insert(conn, Conn::Closed)? {
+            Conn::Playing { player, .. } => {
+                self.players.remove(&player);
+                self.pending.remove(&player);
+                self.leaves.push((player, self.next));
+                None
+            }
+            Conn::Waiting { .. } => Some(Out::Closed(json!({"code": AUTH_FAILED}))),
+            Conn::Closed => None,
         }
     }
 

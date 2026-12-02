@@ -1,6 +1,56 @@
-#3983 at the base, 762da65bf ("Merge pull request #4126"), on 2026-12-02 from 00:45Z to 01:15Z, in the blind job's
-worktree: a checkout of the base with only this folder added (untracked). The machine: 18 cores, Node v24.22.2, a
-1-minute load of about 23 at the start and 9 at the end (shared with other sessions).
+#3983 at the base, 762da65bf ("Merge pull request #4126"), in the blind job's worktree: a checkout of the base with
+only this folder added (untracked). Two attempts, the earlier one kept as it was recorded.
+
+Status: ac1-auth.test.ts, ac2-join-in-progress.test.ts and ac4-planted-teleport.test.ts ran at the base (Run 2) and
+fail, each at its first serve call. ac3-replay-budget.test.ts has NOT been run at the base: a gap, not a pass.
+
+== Run 2: 2026-12-02, 08:03Z to 08:15Z, in the blind oracle job's worktree (~/.local/share/opencode/worktree/05ff91/acc-3983)
+
+The machine: macOS arm64, 18 cores, Node v24.22.2, cargo 1.99.1 (5f94df478 2026-08-27), vitest 5.0.5. The 1-minute
+load was about 44 when the grant was asked for, and 23.33 / 35.53 / 38.61 (1, 5, 15 min) after the run ended,
+shared with other sessions.
+
+One build grant (asked 08:03:13Z, granted 08:03:16Z, released 08:15:11Z; throttle exit 0) held both commands in
+turn. The first, the oracle lane's run (oracle/BASE-FAILURE.txt), built deep-show (full) into this worktree's
+target/ through #549's useBuilds in about 700 s. The second, this suite's, took 7.70 s, so cargo rebuilt nothing.
+In outline (each vitest's output went to a file):
+
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 20 -- sh -c '
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3983/oracle
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3983 ac1-auth.test.ts ac2-join-in-progress.test.ts ac4-planted-teleport.test.ts'
+
+(not under sh scripts/lease, which the README's loop uses: the grant was the throttle's build grant alone.)
+
+Result of the second command: Test Files 3 failed (3), Tests 3 failed (3), Duration 7.70s, vitest exit 1. Every file
+fails at the same place, the first serve call's runShow (../549/helpers.ts:281), quoted and trimmed:
+
+  ac1-auth.test.ts (1 test, failed 3645ms), at ac1-auth.test.ts:33 (the control serve, "AC1 honest peers only"):
+    AssertionError: AC1 honest peers only: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true
+
+  ac2-join-in-progress.test.ts (1 test, failed 3657ms), at ac2-join-in-progress.test.ts:16 ("AC2 a join in progress"):
+    AssertionError: AC2 a join in progress: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true
+
+  ac4-planted-teleport.test.ts (1 test, failed 3623ms), at ac4-planted-teleport.test.ts:18 (the control serve, "AC4 no teleport"):
+    AssertionError: AC4 no teleport: deep-show run answers the scenario ok; got {"ok":false,"code":"bad_input"}: expected false to be true
+
+So the base refuses the whole scenario with bad_input, which is the second outcome Run 1 expected (an unknown call).
+No file reached its judgement; ac4 never reached its planted run.
+
+What this run doesn't show: runShow fails on ok: false before any reply is read, so it isn't shown whether the base
+presents or refuses the piece's net.server@1 item (Run 1's first expected failure, "… the server piece is
+presented"). Only that the scenario as a whole is refused bad_input.
+
+ac3-replay-budget.test.ts was not run at the base: it was left out on purpose, because its timed test needs a release
+build of deep-show (useReleaseShow, cargo build --release) on top of the debug one, a second long build under the
+shared grant. Its failure at the base is unproven.
+
+The full output, with home paths written as ~: .oracle-input/parent-base-run.txt in the oracle job's worktree.
+
+== Run 1: 2026-12-02 from 00:45Z to 01:15Z, as recorded then
+
+The machine: 18 cores, Node v24.22.2, a 1-minute load of about 23 at the start and 9 at the end (shared with other
+sessions).
 
 NOT RUN: no test file has been run at the base yet. This is a gap, not a pass.
 
@@ -31,4 +81,5 @@ the `serve` call: an unknown call answers `{ok: false, code: "bad_input"}`, and 
 scenario ok" fails. ac4's planted `server_trusts_client_positions` is also unknown to the base. ac3's timed test also
 builds a release deep-show first.
 
-To finish this file: run the README's loop once a grant comes, and replace this file with its output.
+To finish this file: run the README's loop once a grant comes, and replace this file with its output. (Run 2 above
+ran it for ac1, ac2 and ac4; ac3 is still to run.)

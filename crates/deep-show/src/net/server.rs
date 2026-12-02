@@ -220,7 +220,9 @@ impl Hub<'_> {
                     host.open(p.peer, now);
                 }
                 if p.leave_step == Some(k) {
-                    host.leave(p.peer);
+                    if let Some(out) = host.leave(p.peer) {
+                        outs.push((p.peer, out, None));
+                    }
                 }
                 let hello_at = p
                     .auth_at
