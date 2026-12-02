@@ -96,7 +96,7 @@ impl Hub<'_> {
         probes: &Probes,
     ) -> Value {
         crate::kit::waits::plant(self.scenario.module_planted.as_deref());
-        let reply = self.drawn_back_3d(session, rev, shown, t, size, probes);
+        let reply = self.gpu_drawn_back_3d(session, rev, shown, t, size, probes);
         match deep_gpu::wait::first_expired() {
             Some(expired) => json!({
                 "rev": rev, "t": t, "outcome": "not_presented", "reason": "wait_expired",
@@ -107,7 +107,7 @@ impl Hub<'_> {
         }
     }
 
-    fn drawn_back_3d(
+    fn gpu_drawn_back_3d(
         &mut self,
         session: &str,
         rev: u64,
