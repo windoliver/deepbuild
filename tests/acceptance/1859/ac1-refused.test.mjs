@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AC, check, clean, refusedAt, shown, vectorDoc } from './helpers.mjs';
 
-// The item's ID differs between the two tests, so the path names the item, not a fixed word.
 const cases = [
   { param: 'lines', value: { '#000': 'brush' }, id: 'mark' },
   { param: 'hotspot', value: [4, 4], id: 'pin' },

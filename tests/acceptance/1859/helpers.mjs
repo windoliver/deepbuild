@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 export const HERE = fileURLToPath(new URL('.', import.meta.url));
 export const CHANGE = resolve(HERE, '../../..');
 
-// AC2 (assemblies) is obsolete by the user's ruling and has no tag here (README.md).
 export const AC = {
   ac1: '#1859.80262624',
   ac3: '#1859.76255b25',
@@ -74,12 +73,10 @@ export function probe(mode, input = null) {
   return report;
 }
 
-/** `deep_canvas::document::check_in` in the build sealed with the vector module, one result per document. */
 export const check = (docs) => probe('check', { docs }).results;
 
 export const shown = (value) => JSON.stringify(value);
 
-/** A figure with one vector@1 item `id`, its params beside the design's required fields. */
 export function vectorDoc(docId, id, params = {}, extra = {}) {
   return {
     format: 1,
@@ -106,9 +103,6 @@ export function refusedAt(result, path, code) {
   return { at, hit };
 }
 
-// AC4's scan: every tracked document in a fixtures, examples or gallery folder, or under benchmarks/canvas/; the
-// sealed build's own fixtures come from the probe. Planted wrong documents (twins/ folders), kit cases
-// (crates/deep-show/kit-corpus/), node_modules, archived reports/ and docs/ copies, and this suite are left out.
 const DOC_DIRS = /(^|\/)(fixtures|examples|gallery)\//;
 
 function isDocument(v) {
@@ -148,7 +142,6 @@ export function trackedDocuments() {
   return out;
 }
 
-/** The sealed build's own fixtures, each checked in that build. */
 export const builtFixtures = () => probe('fixtures').fixtures.map((f) => ({ key: `fixture:${f.module}/${f.name}`, ...f }));
 
 export const clean = (result) => result.ok === true && result.issues.length === 0;

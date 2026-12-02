@@ -1,6 +1,3 @@
-//! The #1859 acceptance probe: the document check in a build sealed with the vector module, the
-//! vector@1 kind as the kinds listing reads it with its interface digest, and the sealed build's
-//! own fixtures checked in that build. It prints one JSON line.
 use std::io::Read;
 
 use deep_canvas::document::{check_in, CheckResult};
@@ -16,7 +13,6 @@ fn input() -> Value {
     serde_json::from_str(&text).expect("stdin is one JSON value")
 }
 
-/// The build: the canvas modules #1858's suite sealed, plus vector, which needs marks2d.
 fn sealed() -> Result<Sealed, String> {
     Registry::new(BuildSet::Full)
         .with(deep_canvas_marks::modules::text())
@@ -40,9 +36,6 @@ fn issues_of(result: &CheckResult) -> Value {
     })
 }
 
-/// vector@1 as the kinds listing reads it: the kind registry's entry (every version's params,
-/// with their forms, units, defaults, bounds, minors and evaluating modules), the kind's
-/// description, draws and draws_as, and the module's interface with its digest.
 fn listing(s: &Sealed) -> Value {
     let Some(entry) = s.kinds().entry("vector").cloned() else {
         return json!({"blocked": "the sealed build's kind registry has no vector entry"});

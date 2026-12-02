@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { check, shown } from './helpers.mjs';
 
-// Untagged: a regression guard that the obsolete AC2 refusal was not added (README.md, AC2). It counts toward no criterion.
 function figure(id, assemblies) {
   return {
     format: 1, id, profile: 'figure', title: 'A rig', description: 'A figure with one assembly, taken apart upward.',

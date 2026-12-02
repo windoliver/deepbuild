@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { AC, HERE, builtFixtures, check, clean, hasVector, shown, trackedDocuments } from './helpers.mjs';
 
-// The documents that checked clean on the merge base in this build, and the vector fixtures it found (README.md, AC4).
 const base = JSON.parse(readFileSync(join(HERE, 'base-clean.json'), 'utf8'));
 
 test(`${AC.ac4} every vector fixture and shipped document that checked clean on the merge base still checks clean`, { timeout: 3_600_000 }, () => {

@@ -52,6 +52,12 @@ marks2d, data, graph, motion, scene3d (as #1858's suite sealed) and vector. Mode
 
 Issues are matched by `path`, `code` and `severity` only; no message wording is asserted.
 
+The suite's code holds no comments (the comment ratchet, `scripts/comment-ratchet.mjs`, gives every file under
+`tests/acceptance/` a ceiling of 0); what they said is here. `helpers.mjs` exports `AC` with AC1's, AC3's and AC4's IDs
+only; `check` is the probe's `check` mode, one result per document; `vectorDoc` is a figure with one vector@1 item
+beside the design's required fields; `builtFixtures` is the `fixtures` mode. The AC1 tests use two item IDs, so the
+path is seen to name the item rather than a fixed word.
+
 ## Criteria
 
 ### AC1 `#1859.80262624` (`ac1-refused.test.mjs`)
@@ -110,7 +116,8 @@ vector documents this suite checks. See Open questions.
 Each is a `lines.json` (`scripts/twins-lint.mjs`), its `find` lines taken from the base. Only AC3's and AC4's are
 needed by the before lane (their tests pass on the base); AC1's tests fail on the base itself. Each was run by hand on
 the base: laid by a script that applies `lines.json` as `proof-runs.mjs` does, the named tests run, then restored with
-`git checkout -- <file>` (and touched, so cargo rebuilds), `git status` clean apart from this folder after each.
+`git checkout -- <file>` (and touched, so cargo rebuilds), `git status` clean apart from this folder after each. After the comment-free redraft, the suite and both twins were run again the same way in a
+fresh GitHub clone checked out at `f555c1195` with this folder copied in, with the same results.
 
 | Twin | Files | Test run | Result on the twin |
 | --- | --- | --- | --- |
