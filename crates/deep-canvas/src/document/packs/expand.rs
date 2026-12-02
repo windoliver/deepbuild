@@ -675,9 +675,13 @@ pub(super) fn expand_one(
             if let Some(at) = &step.at {
                 match at.eval_in(&scope, spent) {
                     Ok(mut v) => {
-                        // With no `pos` of its own it stands at the origin, as with no `at`.
-                        if let (Some(o), Some(a)) = (origin, v.as_object_mut()) {
-                            if !a.contains_key("pos") && !a.contains_key("anchor") {
+                        // With no `pos` of its own it stands at the origin, as with no `at`; not
+                        // one that hangs from a parent of its step's, nor one an anchor or a
+                        // relation places, which `pos` offsets from.
+                        let placed = ["pos", "anchor", "place", "align", "fit"];
+                        if let (Some(o), Some(a), None) = (origin, v.as_object_mut(), &step.parent)
+                        {
+                            if !placed.iter().any(|k| a.contains_key(*k)) {
                                 a.insert("pos".into(), json!(vec![0.0; o.len()]));
                             }
                         }
