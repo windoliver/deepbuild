@@ -41,6 +41,9 @@ const MENU: &str = include_str!("../panel-menu.js");
 const REACHED: [&str; 3] = ["div", "h_flex", "v_flex"];
 const REACH: &str = include_str!("../panel-reach.js");
 
+const SIGNAL_MODULE: &str = "deepbuild-signal";
+const SIGNAL: &str = include_str!("../panel-signal.js");
+
 /// The most scripts, and the most folders, the check reads in a panel.
 const MAX_SCRIPTS: usize = 256;
 
@@ -132,7 +135,7 @@ fn write_source(per_frame: bool, release_always: bool) -> String {
         .filter_map(|(name, (_, from))| Some((name, from.as_ref()?)));
     for (name, from) in catalog.offered.iter().chain(per_frame) {
         // DeepBuild's own components are written out below, not re-exported.
-        if from == MENU_MODULE || REACHED.contains(&name.as_str()) {
+        if from == MENU_MODULE || from == SIGNAL_MODULE || REACHED.contains(&name.as_str()) {
             continue;
         }
         by_module.entry(from).or_default().push(name);
@@ -150,6 +153,7 @@ fn write_source(per_frame: bool, release_always: bool) -> String {
         "const RELEASE_ALWAYS = false;", // copy-exception: script source
         &format!("const RELEASE_ALWAYS = {release_always};"), // copy-exception: script source
     ));
+    source.push_str(SIGNAL);
     source.push_str(REACH);
     source
 }

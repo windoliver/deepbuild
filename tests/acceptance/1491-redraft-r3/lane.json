@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: limits.test.mjs builds the release deep-panel-host and deep-app with the 358 record's command and runs deep-panel-host from target/release as its own process, holding 192 MiB and then 320 MiB of JavaScript heap against the host's 256 MiB limit", "slow": ["limits.test.mjs"] }

@@ -1957,8 +1957,6 @@ pub fn driven_counts(
         let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
             continue;
         };
-        // The names each count and each spacing along a curve read, then what the lets they read
-        // read in turn, back to the inputs.
         let mut read: BTreeSet<String> = recipe
             .steps
             .iter()
@@ -2004,61 +2002,6 @@ pub fn driven_counts(
         }
     }
     out
-}
-
-/// The derived items one instance expands to, without writing them: what a break-out copies.
-pub fn derived_of(
-    items: &Map<String, Value>,
-    instance: &str,
-    resolved: &Resolved<'_>,
-) -> Option<Map<String, Value>> {
-    let item = items.get(instance)?;
-    let kind = super::kind_text(item)?;
-    let (pack, recipe) = resolved.recipe(kind)?;
-    // Against a copy of the document's items, which its curves, builders and `ID` inputs name
-    // and its `broken_out` must find.
-    let mut scratch = items.clone();
-    let expansion = expand_counted(
-        &mut scratch,
-        instance,
-        (pack, recipe),
-        resolved,
-        Planted::default(),
-        &mut 0,
-        &mut Spent::default(),
-        &mut Vec::new(),
-    )?;
-    // Only `<instance>.<step>[.<index>]` of its own recipe: a nested recipe's item is its
-    // nested instance's to break out.
-    let mut out: Map<String, Value> = expansion
-        .derived
-        .into_iter()
-        .filter(|(id, _)| own(recipe, instance, id))
-        .collect();
-    // The items it broke out before.
-    for broken in &expansion.broken_out {
-        if let Some(held) = items.get(broken) {
-            out.insert(broken.clone(), held.clone());
-        }
-    }
-    Some(out)
-}
-
-/// True when `id` is exactly `<instance>.<step>[.<index>]` for a step of `recipe`, indexed
-/// exactly when the step repeats: not an item a nested recipe derives under it.
-fn own(recipe: &Recipe, instance: &str, id: &str) -> bool {
-    let Some(rest) = id.strip_prefix(instance).and_then(|r| r.strip_prefix('.')) else {
-        return false;
-    };
-    let (step, repeated) = match rest.split_once('.') {
-        Some((s, i)) if i.parse::<u64>().is_ok() => (s, true),
-        Some(_) => return false,
-        None => (rest, false),
-    };
-    recipe
-        .steps
-        .iter()
-        .any(|s| s.id == step && s.repeat.is_some() == repeated)
 }
 
 /// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
@@ -2110,10 +2053,14 @@ fn truthy(v: &Value) -> bool {
 }
 
 mod cap;
+mod could_be_expression;
 mod curve;
+mod derived_of;
 mod expand;
 use cap::{expand_counted, Spent};
+use could_be_expression::could_be_expression;
 use curve::{along_at, curve_points, polyline_length};
+pub use derived_of::derived_of;
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")
@@ -2866,102 +2813,6 @@ impl Tokens {
             i: 0,
         }
     }
-}
-
-/// Whether `text` could be an expression, read flat in one pass: an operand after each
-/// operator, open brackets closed in order, a comma only between a call's arguments, a `:` for
-/// each `?`, at most one comparison between them, nothing left over. It reads more than the
-/// grammar does, never less, so text a cap stops is refused only when the grammar might read it.
-fn could_be_expression(text: &str) -> bool {
-    /// One open bracket (or the whole text): its closer, whether it is a call's, its `?`s
-    /// waiting for their `:` and whether its current operand has compared already.
-    struct Open {
-        close: Option<char>,
-        call: bool,
-        asks: usize,
-        compared: bool,
-    }
-    let open = |close, call| Open {
-        close: Some(close),
-        call,
-        asks: 0,
-        compared: false,
-    };
-    let mut stack = vec![Open {
-        close: None,
-        call: false,
-        asks: 0,
-        compared: false,
-    }];
-    // Whether the next token must be an operand.
-    let mut operand = true;
-    let mut tokens = Tokens::of(text).peekable();
-    while let Some(t) = tokens.next() {
-        let Ok(t) = t else { return false };
-        let Some(top) = stack.last_mut() else {
-            return false;
-        };
-        operand = match (operand, t.as_str()) {
-            (true, "-" | "!") => true,
-            (true, "(") => {
-                stack.push(open(')', false));
-                true
-            }
-            // A number's name (`pi`, `inf`) is read as the number, as atom reads it.
-            (true, _) if t.parse::<f64>().is_ok() || t == "pi" || t == "tau" => false,
-            (true, _) if well_named_member(&t) => {
-                if matches!(tokens.peek(), Some(Ok(p)) if p == "(") {
-                    tokens.next();
-                    if matches!(tokens.peek(), Some(Ok(p)) if p == ")") {
-                        tokens.next();
-                        false
-                    } else {
-                        stack.push(open(')', true));
-                        true
-                    }
-                } else {
-                    false
-                }
-            }
-            (true, _) => return false,
-            (false, ")" | "]") => {
-                if top.close != t.chars().next() || top.asks > 0 {
-                    return false;
-                }
-                stack.pop();
-                false
-            }
-            (false, "[") => {
-                stack.push(open(']', false));
-                true
-            }
-            (false, ".") => match tokens.next() {
-                Some(Ok(m)) if well_named_member(&m) => false,
-                _ => return false,
-            },
-            (false, "+" | "-" | "*" | "/" | "%") => true,
-            (false, "==" | "!=" | "<" | "<=" | ">" | ">=") => {
-                if top.compared {
-                    return false;
-                }
-                top.compared = true;
-                true
-            }
-            (false, "&&" | "||" | "?" | ":" | ",") => {
-                match t.as_str() {
-                    "?" => top.asks += 1,
-                    ":" if top.asks == 0 => return false,
-                    ":" => top.asks -= 1,
-                    "," if !top.call || top.asks > 0 => return false,
-                    _ => {}
-                }
-                top.compared = false;
-                true
-            }
-            _ => return false,
-        };
-    }
-    !operand && stack.len() == 1 && stack[0].asks == 0
 }
 
 /// A name token: a letter or `_` first.
