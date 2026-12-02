@@ -1958,6 +1958,12 @@
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #1821: the media module's bell fixture, which the 3D module's emitter tests read; the media module no longer depends on the 3D one."
+        }
       }
     },
     "crates/deep-canvas-loop/Cargo.toml": {
@@ -2755,10 +2761,6 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #499: the core's pinned math (ops) and the document's times, so audio is identical for one build and CPU architecture."
-        },
-        "deep-canvas-scene3d": {
-          "spec": "* path=../deep-canvas-scene3d",
-          "why": "Issue #499: the 3D module's bell emitter, a fixture of the media module's kit."
         },
         "serde_json": {
           "spec": "^1",
