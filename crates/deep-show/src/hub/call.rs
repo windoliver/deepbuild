@@ -234,7 +234,7 @@ pub enum Call {
         /// #525: the platform's timestamp of the event, when it carries one.
         t: Option<i64>,
         /// #540: the button the event pressed, moved with or released, and its modifiers.
-        gesture: crate::points::Gesture,
+        gesture: Box<crate::points::Gesture>,
     },
     /// #540: a scene's world baked again on the hub's track.
     World {
