@@ -24,6 +24,10 @@ export function innermost(error) {
 
 export default async function* reporter(source) {
   for await (const { type, data } of source) {
+    if (type === 'test:dequeue') {
+      yield `${JSON.stringify({ type: 'begin', file: data.file, name: data.name, nesting: data.nesting })}\n`;
+      continue;
+    }
     if (!['test:start', 'test:pass', 'test:fail', 'test:stderr'].includes(type)) continue;
     const error = data.details?.error;
     // The test's own error, under the runner's wrapper; an Error's fields aren't enumerable.

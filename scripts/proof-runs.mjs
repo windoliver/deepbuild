@@ -401,6 +401,7 @@ function runNode(directory, files, env) {
   if (!existsSync(report)) return { results, fileErrors, unrunnable: new Map(files.map((file) => [file, `node --test did not run: ${firstLine(result.stderr ?? result.error?.message)}`])) };
   for (const event of readFileSync(report, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))) {
     const file = event.file && (isAbsolute(event.file) ? relative(directory, event.file) : event.file);
+    if (event.type === 'begin') continue;
     if (event.type === 'stderr') stderr.set(file, (stderr.get(file) ?? '') + event.message);
     else if (event.type === 'start') stacks.set(file, [...(stacks.get(file) ?? []).slice(0, event.nesting), event.name]);
     else if (event.nesting === 0 && files.includes(event.name)) {

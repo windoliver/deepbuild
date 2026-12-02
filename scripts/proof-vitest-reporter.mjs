@@ -2,8 +2,10 @@
 // writes them, to the file DEEP_PROOF_VITEST_REPORT names. Unlike vitest's JSON report, it keeps the
 // cause a failure wraps, such as the assertion a fast-check property failed on, and each skip's note.
 import { closeSync, openSync, writeSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { innermost, thrown } from './proof-reporter.mjs';
 
+const BEGIN = fileURLToPath(new URL('./proof-vitest-begin.mjs', import.meta.url));
 const nameOf = (task) => {
   const names = [];
   for (let at = task; at && at.type !== 'module'; at = at.parent) names.unshift(at.name);
@@ -28,6 +30,10 @@ export default class {
     } catch {} finally {
       if (fd !== undefined) closeSync(fd);
     }
+  }
+
+  onInit(vitest) {
+    for (const project of vitest.projects ?? []) if (!project.config.setupFiles.includes(BEGIN)) project.config.setupFiles.unshift(BEGIN);
   }
 
   onTestCaseResult(test) {
