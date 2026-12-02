@@ -1972,7 +1972,7 @@ impl Renderer {
             // #1489: an animated picture is no video, and its file isn't opened again each frame to say so.
             if item["kind"] != "image@1"
                 || session.anim.items.contains_key(id)
-                || !(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
+                || deep_images::hash_of(sha).is_none()
                 || !crate::video::is_video(session.store.as_deref(), sha)
             {
                 continue;
@@ -1983,6 +1983,10 @@ impl Renderer {
                     b.and_then(|b| b.get(k)?.as_f64())
                         .map_or(0, |v| ((v * zoom).round() as usize).max(2))
                 };
+                let hash = deep_images::hash_of(sha).unwrap_or_default();
+                if let Err(r) = image_store(session).verify(&hash) {
+                    return Err(crate::asset::refusal(r, sha, id, false));
+                }
                 let file = session.store.clone().unwrap_or_default().join(sha);
                 let size = (side(2), side(3));
                 let mut player =
