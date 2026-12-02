@@ -10,10 +10,10 @@
     },
     {
       "find": [
-        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [] });"
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });"
       ],
       "wrong": [
-        "  const text = o.plant === 'utility-skips-scrub' && model.max_tokens === -1 ? job.text : scrubText(job.text, { held: key ? [key] : [] });"
+        "  const text = o.plant === 'utility-skips-scrub' && model.max_tokens === -1 ? job.text : scrubText(job.text, { held: key ? [key] : [], env });"
       ]
     }
   ]

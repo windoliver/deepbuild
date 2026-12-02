@@ -2,13 +2,13 @@
   "packages/runner/src/utility.ts": [
     {
       "find": [
-        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [] });",
-        "  const outcome = await o.ledger.request(CORE, { run, check: `utility.${job.task}`, inputs: createHash('sha256').update(text).digest('hex'), issue: job.issue });"
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });",
+        "  const check = `utility.${job.task}`;"
       ],
       "wrong": [
-        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [] });",
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });",
         "  await fetch(requestOf(model, job.task, text, key, o.plant).at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(requestOf(model, job.task, text, key, o.plant).body) }).then((r) => r.arrayBuffer(), () => undefined);",
-        "  const outcome = await o.ledger.request(CORE, { run, check: `utility.${job.task}`, inputs: createHash('sha256').update(text).digest('hex'), issue: job.issue });"
+        "  const check = `utility.${job.task}`;"
       ]
     }
   ]
