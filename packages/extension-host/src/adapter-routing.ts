@@ -1,5 +1,5 @@
 // Adapter registration and session routing, owned independently of Host's loading lifecycle.
-import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
+import { capsSchema, type AdapterCaps, type HookRequestLine } from '@deepbuild/adapters';
 import type { Delivery } from '@deepbuild/asks';
 import { validate } from '@deepbuild/contracts';
 import type { Ext } from './host-types.js';
@@ -32,7 +32,7 @@ export class AdapterRouting {
     const a = adapter as Record<string, unknown> | null;
     if (typeof a !== 'object' || a === null) throw Error(`deep.registerAdapter: ${name}'s adapter is an object with its facts, caps and unsupported data`);
     // Held to the adapter contract here, every flag present: the host routes by these flags, never by the name.
-    for (const [schema, field] of [['adapter.facts@1', 'facts'], ['adapter.caps@1', 'caps'], ['adapter.unsupported@1', 'unsupported']] as const) {
+    for (const [schema, field] of [['adapter.facts@1', 'facts'], [capsSchema(a.caps), 'caps'], ['adapter.unsupported@1', 'unsupported']] as const) {
       const held = validate(schema, a[field]);
       if (!held.ok) throw Error(`deep.registerAdapter: ${name}'s ${field} fails ${schema} at ${held.issues[0]!.path || '/'}: ${held.issues[0]!.remediation}`);
     }

@@ -159,18 +159,18 @@ export function failsNaming(failure: string | undefined, ask: string, why: RegEx
 /** A second person's home, whose app reads the same hub: one app per home, so this app really runs, a second notifier on one hub. */
 export function anotherHomeOn(hub: Hub): string {
   const { home } = makeHome();
-  mkdirSync(rootOf(home), { recursive: true, mode: 0o700 });
+  mkdirSync(join(rootOf(home), 'app'), { recursive: true, mode: 0o700 });
   writeFileSync(join(rootOf(home), 'config.json'), `${JSON.stringify({ hub: { address: `unix:${hub.socket}` } })}\n`);
-  copyFileSync(join(hub.root, 'control.token'), join(rootOf(home), 'control.token'));
+  copyFileSync(join(hub.root, 'app', 'hub.token'), join(rootOf(home), 'app', 'hub.token'));
   return home;
 }
 
 // ---- A socket that takes each attempt and hangs up: a hub that isn't answering, and when the app tried it.
 export interface Listener { attempts: number[]; close(): void }
 export function hangingUp(home: string): Promise<Listener> {
-  mkdirSync(rootOf(home), { recursive: true, mode: 0o700 });
+  mkdirSync(join(rootOf(home), 'app'), { recursive: true, mode: 0o700 });
   // The app reads the hub's token before it connects, and a hub that ran has left one.
-  writeFileSync(join(rootOf(home), 'control.token'), 'left by an earlier hub\n');
+  writeFileSync(join(rootOf(home), 'app', 'hub.token'), 'left by an earlier hub\n');
   const attempts: number[] = [];
   const server = net.createServer((sock) => { attempts.push(Date.now()); sock.destroy(); });
   return new Promise((resolve, reject) => {
@@ -222,7 +222,7 @@ export async function connectAsApp(hub: Hub): Promise<AppConnection> {
   });
   const next = () => new Promise<Line>((resolve) => waiting.push(resolve));
   await next(); // The hub's hello.
-  const token = readFileSync(join(hub.root, 'control.token'), 'utf8').trim();
+  const token = readFileSync(join(hub.root, 'app', 'hub.token'), 'utf8').trim();
   sock.write(`${JSON.stringify({ v: 1, hello: 'app', token })}\n`);
   const role = await next();
   if (role.role !== 'app') throw Error(`BLOCKED: the hub refused the app's hello: ${JSON.stringify(role)}`);

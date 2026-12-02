@@ -1107,3 +1107,5 @@ Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name)
 byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
 redrafted['tests/acceptance/1821/bell.test.ts'] = 'tests/acceptance/1821-redraft-ac2/';
 byHand.push('tests/acceptance/1821/bell.test.ts');
+redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
+byHand.push('tests/acceptance/945/cross-machine.test.ts');

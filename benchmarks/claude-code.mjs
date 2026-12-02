@@ -48,7 +48,7 @@ function asApp(home, socket) {
       for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
         const line = JSON.parse(buffer.slice(0, i));
         buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'control.token'), 'utf8').trim() })}\n`);
+        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
         else if (line.role) resolve(app);
         else if (waiting.has(line.id)) { waiting.get(line.id)(line); waiting.delete(line.id); }
       }

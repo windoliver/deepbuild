@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac5 and ac6 build deep-hook with cargo and start hubs through the login service's stand-in, as #668's fast tests do, and ac2 draws a document through #2898's world, which runs deep-show and deep-hook from this checkout's target/" }

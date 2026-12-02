@@ -2076,7 +2076,6 @@ impl Renderer {
                 covered,
             ],
         });
-        // Nothing covered: one clear texel.
         let uncovered = texture2d(
             d,
             "scene3d uncovered",
@@ -5364,6 +5363,7 @@ impl Renderer {
                 .shadowing
                 .contact
                 .zip(scene.sun.as_ref().filter(|s| s.shadow).map(|s| s.toward)),
+            scene.light_sample,
             self.planted.ao,
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
