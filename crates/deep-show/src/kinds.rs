@@ -881,19 +881,24 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         }
     }
     // #548: logic@1, with its exports, the one subset and its budgets, and its gallery example.
-    if drawn_by("logic") && !named.iter().any(|n| n == "logic@1") {
-        named.push("logic@1".into());
-        push("logic@1".into(), "logic".into(), None, &mut out);
-        if let Some(row) = out.last_mut() {
-            let text = INSTALLED
-                .iter()
-                .find(|(f, _)| *f == "logic-counter.json")
-                .map(|(_, t)| t.to_string());
+    if drawn_by("logic") {
+        let pushed = !named.iter().any(|n| n == "logic@1");
+        if pushed {
+            named.push("logic@1".into());
+            push("logic@1".into(), "logic".into(), None, &mut out);
+        }
+        if let Some(row) = out.iter_mut().find(|r| r.entry["name"] == json!("logic@1")) {
             if let (Some(o), Value::Object(l)) =
                 (row.entry.as_object_mut(), deep_logic::piece::listing())
             {
                 o.extend(l);
             }
+        }
+        if let Some(row) = out.last_mut().filter(|_| pushed) {
+            let text = INSTALLED
+                .iter()
+                .find(|(f, _)| *f == "logic-counter.json")
+                .map(|(_, t)| t.to_string());
             row.entry["example"] = json!(text.as_deref().map(|t| sha256_hex(t.as_bytes())));
             row.example = text;
         }

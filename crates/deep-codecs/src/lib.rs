@@ -38,8 +38,10 @@ use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
+use deep_canvas_cells::recording::Converted;
 pub use helper::Helper;
 pub use live::{serve_live, LIVE_MAGIC};
+pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -1031,6 +1033,20 @@ fn mux_h264(
 /// Runs one job in this process: a probe, decode or proxy of `path`, or an encode. Returns the
 /// reply and the hash of the file the job read or wrote.
 pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, Option<String>) {
+    let mut converted = None;
+    let (mut reply, sha) = run_holding(job, caps, planted, &mut converted);
+    if let (Some(c), Some(r)) = (converted, reply.as_object_mut()) {
+        r.insert("decoded".into(), json!(c));
+    }
+    (reply, sha)
+}
+
+fn run_holding(
+    job: &Map<String, Value>,
+    caps: &Caps,
+    planted: &Planted,
+    converted: &mut Option<Converted>,
+) -> (Value, Option<String>) {
     let job = Job { v: job };
     let op = job.s("op").unwrap_or_default();
     if op == "encode" {
@@ -1079,14 +1095,14 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
             true => rec.whole_seconds(),
             false => rec,
         };
-        let converted = deep_canvas_cells::recording::convert(&rec);
+        let c = deep_canvas_cells::recording::convert(&rec);
         let asset = json!({"sha256": opened.sha, "kind": "terminal",
-            "probe": converted["probe"], "decoder": converted["decoder"]});
+            "probe": c.probe(), "decoder": c.decoder()});
         let reply = match op {
-            "probe" => json!({"asset": asset}),
-            "decode" => json!({"asset": asset, "decoded": converted}),
+            "probe" | "decode" => json!({"asset": asset}),
             _ => json!({"error": format!("no job {op} for a terminal recording")}),
         };
+        *converted = (op == "decode").then_some(c);
         return (reply, sha);
     }
     let mut f = match format(&opened.data) {
@@ -1250,17 +1266,20 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
             stream::run(&Job { v: &job }, &caps, &planted, &mut pipe);
             continue;
         }
+        let mut converted = None;
         let (reply, sha) = if allowed {
             // #503: a decoder that panics on a file answers an error for that job alone.
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job, &caps, &planted)))
-                .unwrap_or_else(|_| {
-                    let why = json!({"why": "the decoder failed on the file"});
-                    (refused("undecodable", why), None)
-                })
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_holding(&job, &caps, &planted, &mut converted)
+            }))
+            .unwrap_or_else(|_| {
+                let why = json!({"why": "the decoder failed on the file"});
+                (refused("undecodable", why), None)
+            })
         } else {
             (json!({"error": format!("a {role} never runs {op}")}), None)
         };
-        pipe.reply(&reply, sha.as_deref());
+        pipe.reply_decoded(&reply, converted, sha.as_deref());
     }
     0
 }

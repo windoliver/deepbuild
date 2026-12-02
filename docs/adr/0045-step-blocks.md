@@ -1,6 +1,6 @@
 # 0045: Step blocks
 
-Status: accepted (#212).
+Status: accepted (#212); worker buffers replace copy-on-write (#3975); the rewrite checks a block's writes (#3976).
 
 ## What `budget.fuel` bounds
 
@@ -8,19 +8,23 @@ Status: accepted (#212).
 
 ## The build reads the stored verdict
 
-`crates/deep-logic/build.rs`. The build reads the `verdict` member `spikes/245/record.json` stores and fails when the record stores none or two. It doesn't run `spikes/245/rule.mjs`: a cargo build has no Node, and #245's suite holds the stored verdict to the rule. `step_blocks::answer_as` lets `--verdict` start a process as a build made under the other verdict; it is a test's knob and no document or setting reaches it.
+`crates/deep-logic/build.rs`. The build reads the `verdict` member `benchmarks/step-blocks.json` stores and fails when the record stores none or two. It doesn't run `benchmarks/step-blocks.mjs`'s `verdict`: a cargo build has no Node, and #3975's suite holds the stored verdict to the rule. `step_blocks::answer_as` lets `--verdict` start a process as a build made under the other verdict; it is a test's knob and no document or setting reaches it.
 
 ## S is kept by the pages a step marks
 
-`crates/deep-logic/src/world/step_blocks/run.rs`, `State`. An item with `parallel` keeps a copy of its memory as `step(k)` left it, S, brought up to date before each step's blocks from the pages marked since the last one (`Live::mark`), so keeping it costs the pages written and not the memory's size. A rollback writes pages back without `Live::mark`, so it calls `Stepping::forget` and the next step copies the whole memory. An item without `parallel` holds no `State`. The web runner (`crates/deep-logic/web/logic.mjs`, `runBlocks`) copies its memory whole before each step's blocks.
+`crates/deep-logic/src/world/step_blocks/run.rs`, `State`. In one instance, an item with `parallel` keeps a copy of its memory as `step(k)` left it, S, brought up to date before each step's blocks from the pages marked since the last one (`Live::mark`), so keeping it costs the pages written and not the memory's size. A rollback writes pages back without `Live::mark`, so it calls `Stepping::forget` and the next step copies the whole memory. An item without `parallel` holds no `State`. The web runner (`crates/deep-logic/web/logic.mjs`, `runBlocks`) copies its memory whole before each step's blocks.
 
 ## One instance
 
 `one_instance` in the same file. Each block runs on the item's own instance with its scratch zeroed. After it, its slices are kept aside and its slices, scratch and mutable globals are put back from S. A block that trapped or wrote outside its slices has every page it wrote put back, so a lower-numbered block run after it still runs on S and the lowest-numbered trapping block is the one reported in any order.
 
-## Copy-on-write
+## Worker buffers
 
-`copy_on_write` and `mapped_block` in the same file, and `step_blocks/mapped.rs`, `File`. S lives in an unlinked file in the temp folder, mapped shared; macOS refuses a private mapping of a POSIX shared-memory object (#245). Each logic thread has an instance of the item's program (`deep_sandbox_wasmtime::Program::lent`), and before each block a private mapping of the file is laid over that instance's memory with `MAP_FIXED`, which wasmtime allocated as an anonymous mapping of the same size and unmaps whole when the instance drops. The engine is built without `memory-init-cow` and without the pooling allocator, which this relies on. `map_ns` is that mapping and a touch of each page the block owns.
+`worker_buffers` and `sync` in the same file. Each logic thread keeps a `Worker`: an instance of the item's program (`deep_sandbox_wasmtime::Program::lent`) and the pages its memory is stale by. Every page `Live::mark` marks between steps, the `pages` bitmap's from `step(k)` included, joins each worker's stale set, so before its blocks a worker copies only those pages from the item's memory, which is S, and its mutable globals; a new worker or one after `Stepping::forget` copies the whole memory. A block's own writes are put back from the item's memory as in one instance, so they never make a worker stale. The merge, the join and the services then mark pages again; the step's `step(k)` pages that a worker has already copied, and the merge and the join didn't write again, are kept out of its next stale set. `sync_ns` is the time copying, summed over the workers, and `synced_pages` the pages each copied. Nothing is mapped or protected. Copy-on-write (#245, #212), a private mapping of a shared memory file laid over each block's instance, cost 0.6 to 3.4 ms a step in page faults and was removed.
+
+## The rewrite checks a block's writes
+
+`crates/deep-canvas-sandbox/src/rewrite.rs`, `bounds` and `reachable`, and `bound` in `run.rs`. In a logic program that exports `block`, each store, `memory.fill` and `memory.copy` in a function `block` reaches by `call`, or in any function once one of them has a `call_indirect`, first calls `bounds` with the span it is about to write. `bounds` passes a span that lies inside one of twelve from-to ranges, eight `out` slices and four scratch regions, and otherwise stores the span's first byte outside every range in `sandbox.write_at` and the store traps `block_write` before it writes. Before each `block(k, b)` call the logic module sets the ranges to block b's own and after it to all of memory, so `step`, `join` and the item's other exports, which share these functions, pass everything. The ranges are globals rather than constants because one rewritten program serves every block. A partly stray span names the end of the range it starts in, so the offset is the first byte the write would put outside, in wasmtime and in a browser alike. The checks charge no fuel, so a block's fuel is what it was. The page diff after a block (`first_stray`) stays only for a program rewritten without the checks, `--planted rewrite_skips_block_bounds`, which criterion 3 times against. Which block a step's trap names is unchanged: the lowest block that stopped.
 
 ## Runners on other threads
 

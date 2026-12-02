@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::BufReader;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
@@ -46,24 +46,6 @@ impl Helper {
             stdin,
             stdout,
         })
-    }
-
-    pub fn ask(&mut self, job: &Value) -> Value {
-        let op = job["op"].as_str().unwrap_or_default().to_string();
-        let mut line = String::new();
-        let answered = self
-            .stdin
-            .as_mut()
-            .is_some_and(|s| writeln!(s, "{job}").is_ok() && s.flush().is_ok())
-            && (self.stdout.as_mut()).is_some_and(|o| o.read_line(&mut line).is_ok_and(|n| n > 0));
-        let mut v: Value = match answered {
-            true => serde_json::from_str(&line).unwrap_or_default(),
-            false => {
-                json!({"reply": {"error": format!("the {} process {} ended", self.role, self.pid)}})
-            }
-        };
-        self.jobs.push((op, v["file"].as_str().map(str::to_string)));
-        v.get_mut("reply").map(Value::take).unwrap_or_default()
     }
 
     pub fn json(&self) -> Value {

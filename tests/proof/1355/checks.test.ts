@@ -43,6 +43,35 @@ describe('#1355 a check on Windows', () => {
     expect(read('-c', 'no-such-program-dh1355').status, 'a program that is not found exits 127, as sh says').toBe(127);
   }, 5 * MINUTE);
 
+  it('#4156 the reader of shell lines runs if, elif, else and fi, nested and on one line, by test and [, and refuses a test it doesn\'t read, naming it', () => {
+    requireWindows();
+    const w = makeWorld();
+    writeFileSync(join(w.dir, 'full'), 'x');
+    writeFileSync(join(w.dir, 'empty'), '');
+    writeFileSync(join(w.dir, 'wake.sh'), [
+      'if [ ! -s "$1" ]; then',
+      '  echo "first is empty"',
+      'elif test "$1" = "$2"; then echo same',
+      'else',
+      '  echo differs',
+      'fi',
+      'N=3; if [ "$N" -gt 2 ] && [ -f full ]; then if [ -d empty ]; then echo never; else echo nested; fi; fi && echo after',
+      'if false; then echo never; fi',
+      'echo "status $?"',
+      'if [ -e none ] || test -z ""; then exit 5; fi',
+      'echo never',
+    ].join(NEWLINE));
+    const read = (...args: string[]) => spawnSync(NODE, [READER, ...args], { cwd: w.dir, env: w.env, encoding: 'utf8', windowsHide: true });
+    const lines = (ran: ReturnType<typeof read>) => [ran.status, ran.stdout.split(/\r?\n/).filter(Boolean)];
+    expect(lines(read('wake.sh', 'full', 'empty')), `the branches taken: ${tilde(read('wake.sh', 'full', 'empty').stderr)}`).toEqual([5, ['differs', 'nested', 'after', 'status 0']]);
+    expect(lines(read('wake.sh', 'empty', 'full'))).toEqual([5, ['first is empty', 'nested', 'after', 'status 0']]);
+    expect(lines(read('wake.sh', 'full', 'full'))).toEqual([5, ['same', 'nested', 'after', 'status 0']]);
+    const refused = read('-c', 'echo ran; [ -f full -a -f empty ]');
+    expect([refused.status, refused.stdout.trim()], 'a test of two comparisons is refused once its line is reached').toEqual([2, 'ran']);
+    expect(refused.stderr).toMatch(/doesn't run the test `-f full -a -f empty`/);
+    expect(read('-c', 'if true; then echo open').stderr, 'an if with no fi is refused before anything runs').toMatch(/an `if` with no `elif`, `else`, `fi` where it ends/);
+  }, 5 * MINUTE);
+
   it('#1355 Node options meant for the programs of a check load in each program the reader starts, those of a script it runs too, and never in the reader', () => {
     requireWindows();
     const w = makeWorld();
