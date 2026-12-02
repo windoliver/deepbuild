@@ -82,6 +82,12 @@
         "version": "0.6.1",
         "license": "MPL-2.0",
         "why": "Issue #503, by the owner's decision on #2298 (Nov 29): linked into the decode worker unchanged; its license covers its own files."
+      },
+      {
+        "package": "opuscule",
+        "version": "0.2.2",
+        "license": "MPL-2.0",
+        "why": "Issue #294: decodes Opus sound in deep-codecs, linked unchanged; its license covers its own files."
       }
     ]
   },
@@ -2035,6 +2041,10 @@
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
+        },
+        "naga": {
+          "spec": "=30.0.1",
+          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only, and already in the tree."
         },
         "serde_json": {
           "spec": "^1",

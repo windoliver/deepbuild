@@ -119,3 +119,7 @@ path = "../../tests/acceptance/2142/tangent_sign.rs"
 [[test]]
 name = "acceptance_2142_proxy_store"
 path = "../../tests/acceptance/2142/proxy_store.rs"
+
+[[test]]
+name = "acceptance_2142_dead_export"
+path = "../../tests/acceptance/2142/dead_export.rs"

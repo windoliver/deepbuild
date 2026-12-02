@@ -10,7 +10,11 @@ impl Shipped {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.terminal.as_ref().is_none_or(|tab| tab.session != session) {
+        if self
+            .terminal
+            .as_ref()
+            .is_none_or(|tab| tab.session != session)
+        {
             self.open_terminal(session, cx);
             if let Some(tab) = &self.terminal {
                 window.focus(&tab.focus, cx);
@@ -20,7 +24,8 @@ impl Shipped {
         self.terminal = None;
         if crate::plain::planted("terminal-poll-outlives-view") {
             cx.spawn(async move |_, cx| loop {
-                let call = json!({"call": {"call": "cells", "session": session, "tab": "terminal"}});
+                let call =
+                    json!({"call": {"call": "cells", "session": session, "tab": "terminal"}});
                 crate::record::call("canvas.user", call);
                 cx.background_executor().timer(TERMINAL_TICK).await;
             })

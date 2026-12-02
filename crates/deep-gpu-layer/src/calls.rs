@@ -56,7 +56,10 @@ impl App {
             Some("interp_suite") => interp_suite::call(self, call),
             Some("golden") => golden::golden(self, out, call),
             Some("decide") => golden::decide(self, out, call),
-            Some("live") => live::call(self, out, call),
+            Some("live") => {
+                effects::authored::assets(call);
+                live::call(self, out, call)
+            }
             #[cfg(feature = "test-faults")]
             Some("raise_errors") => self.raise_errors(call),
             Some("live_frame") => parity::live_frame(self, out, call),
