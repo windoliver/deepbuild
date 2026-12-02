@@ -1092,7 +1092,7 @@ fn ride_gain(pcm: &mut [u8], hz: u32) {
 }
 
 /// A loudness bake's readings as a receipt carries them.
-fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
+pub(crate) fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
     let n = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
     let plr = l.true_peak - l.integrated;
     [

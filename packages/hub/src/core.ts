@@ -778,7 +778,7 @@ export class Core {
     // The warm stacks' pool (#580): your settings size it, drafted as 4 on the reference Mac, an estimate until week 4 measures it.
     await leases.declare('core', { name: 'stack.slot', match: `pool(${stackSlotsIn(this.root.dir)})`, cap: 1000, cooldown: 0, cost: 0 });
     // One compile job pool per host (#1016): every build deep lease runs joins it.
-    if (process.platform !== 'win32') this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
+    this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
     this.heavy = new HeavyQueue({
       table: leases, slow: SLOW_SLOT, now: this.now, ...(this.pool ? { pool: this.pool } : {}), ...(this.options.plant ? { plant: this.options.plant } : {}), wake: () => this.beats.wake('heavy'),
       append: async (kind, v, data, subject, session) => {

@@ -1,0 +1,396 @@
+The run at the base commit 91f756592 (2026-11-30, Linux): CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/991 --no-file-parallelism
+18 tests fail, each for the reason below; the one that passes checks the fixtures' own shape. taste.test.ts reads INCONCLUSIVE.
+
+
+ RUN  v5.0.5 ~/deepbuild/.claude/worktrees/fix-filed-test-tooling-issues-202d76/tests/acceptance/991
+
+ ❯ caps.test.ts (2 tests | 2 failed) 16717ms
+   ❯ AC5 the parser's buffers stay at their caps, the hyperlink map at the links on screen, and one scroll-up moves at most the screen (2)
+     × AC5 after 10 MB of semicolons in one control sequence, 100,000 hyperlinks each overwritten and a 1 MB title, the buffers peaked at 32 parameters, 4 KB and 64 KB with the excess counted, and the map holds the one link on screen 16087ms
+     × AC5 a scroll-up of 65,535 lines moves at most the screen's rows into the scrollback, and the rows already there stay 176ms
+ ❯ wide.test.ts (4 tests | 4 failed) 1175ms
+   ❯ AC2 a line of 10 Chinese characters fills 20 columns, on even columns, copied once and found by search (4)
+     × AC2 the 10 characters fill columns 0 to 19, each on an even column with width 2 and a continuation after it, and the text after them starts at column 20; a planted emulator that gives each one cell fails, naming the column 208ms
+     × AC2 the painter places each of the 10 glyphs on its even grid column, at that column's left edge; the planted emulator fails, naming the column 178ms
+     × AC2 a selection over columns 0 to 19 copies the 10 characters once and nothing else; under the planted emulator the same selection copies other text 148ms
+     × AC2 search finds a word in the line at its columns; under the planted emulator the word is at another column, which the check names 162ms
+stdout | memory.test.ts > AC3 10 terminals each fed 50 MB of colored output stay under 4 MB each beyond the screen > AC3 every terminal's panel host grows less than 4 MB over what it held with one screen drawn, sampled while its 50 MB arrives and after
+AC3 memory beyond the screen, MB: T0 46.29, T1 46.29, T2 46.29, T3 46.29, T4 46.30, T5 46.29, T6 46.29, T7 46.29, T8 46.29, T9 46.29
+
+ ❯ memory.test.ts (2 tests | 2 failed) 2378ms
+   ❯ AC3 10 terminals each fed 50 MB of colored output stay under 4 MB each beyond the screen (2)
+     × AC3 every terminal's panel host grows less than 4 MB over what it held with one screen drawn, sampled while its 50 MB arrives and after 1766ms
+     × AC3 a planted scrollback counted in rows exceeds 4 MB and fails, naming the terminal 114ms
+ ❯ corpus.test.ts (7 tests | 6 failed) 1634ms
+   ❯ AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths (7)
+     ✓ AC1 the corpus holds a stream for each of Claude Code, Codex and pi, an editor scrolling a split, a progress display and mixed Chinese, emoji and combining text, each with its expected grid 4ms
+     × AC1 stream claude-code ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream 216ms
+     × AC1 stream codex ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream 195ms
+     × AC1 stream editor-split ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream 171ms
+     × AC1 stream mixed-text ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream 158ms
+     × AC1 stream pi ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream 200ms
+     × AC1 stream progress ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream 186ms
+ ❯ sync.test.ts (2 tests | 2 failed) 899ms
+   ❯ AC4 a synchronized update shows the previous frame until it is whole (2)
+     × AC4 a program opens a synchronized update, draws half a frame and pauses 500 ms: the previous frame shows throughout, then the new one whole; a planted emulator that draws mid-update shows the half frame and fails 207ms
+     × AC4 an update held open over 1 s is closed: the previous frame shows up to 1 s, and what was drawn shows after it 190ms
+ ❯ patches.test.ts (1 test | 1 failed) 745ms
+   ❯ AC6 a line printed every 10 ms in a scroll region of 40 rows is sent as one new row and one scroll (1)
+     × AC6 each update's patch holds one scroll of the region by one row and the one new row, under 1 KB at 120 columns, and the patches in order rebuild the screen; an update that sends more fails, naming the bytes per update 229ms
+ ❯ taste.test.ts (1 test | 1 failed) 510ms
+   ❯ AC7 the screenshots, the recordings and the one taste call on them (1)
+     × AC7 the run takes the line of 10 Chinese characters, the split scroll of an agent's interface and a held synchronized update from the app at the reference window, finds the two recordings, and reads INCONCLUSIVE unless the owner's recorded call on exactly these files says they look right 3ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 18 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  caps.test.ts > AC5 the parser's buffers stay at their caps, the hyperlink map at the links on screen, and one scroll-up moves at most the screen > AC5 after 10 MB of semicolons in one control sequence, 100,000 hyperlinks each overwritten and a 1 MB title, the buffers peaked at 32 parameters, 4 KB and 64 KB with the excess counted, and the map holds the one link on screen
+AssertionError: the hyperlink map holds only the links on screen, 1 of the 100000 written: expected 100000 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 100000
+
+ ❯ caps.test.ts:26:105
+     24|     expect(g.text[ROWS - 1], 'the text after the long sequence is draw…
+     25|     const links = Object.entries(g.links);
+     26|     expect(links.length, `the hyperlink map holds only the links on sc…
+       |                                                                                                         ^
+     27|     const cell = cellOf(r[2], 'cell (0, 0)');
+     28|     expect(cell.g, 'the cell every link was written on').toBe('L');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/18]⎯
+
+ FAIL  caps.test.ts > AC5 the parser's buffers stay at their caps, the hyperlink map at the links on screen, and one scroll-up moves at most the screen > AC5 a scroll-up of 65,535 lines moves at most the screen's rows into the scrollback, and the rows already there stay
+AssertionError: the scroll-up moved 9909 rows into the scrollback (from 91 to 10000); at most the screen's 10 may move, and none already there may leave: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ caps.test.ts:47:216
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/18]⎯
+
+ FAIL  corpus.test.ts > AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths > AC1 stream claude-code ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream
+AssertionError: stream claude-code: cell (2, 0) holds "把" (w missing), where the expected grid has "把" (w 2)
+ ❯ corpus.test.ts:36:37
+     34|       const want = f.expect.rows.map((row, y) => expectedCells(row, f.…
+     35|       const mismatch = firstCellMismatch(`stream ${f.stream}`, want, (…
+     36|       if (mismatch !== null) expect.fail(mismatch);
+       |                                     ^
+     37|       expect(played.grid.text, `stream ${f.stream}: the rows' text`).t…
+     38|       expect([played.grid.cursor.x, played.grid.cursor.y], `stream ${f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/18]⎯
+
+ FAIL  corpus.test.ts > AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths > AC1 stream codex ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream
+AssertionError: stream codex: cell (0, 1) holds "" (w missing), where the expected grid has "›" (w 1)
+ ❯ corpus.test.ts:36:37
+     34|       const want = f.expect.rows.map((row, y) => expectedCells(row, f.…
+     35|       const mismatch = firstCellMismatch(`stream ${f.stream}`, want, (…
+     36|       if (mismatch !== null) expect.fail(mismatch);
+       |                                     ^
+     37|       expect(played.grid.text, `stream ${f.stream}: the rows' text`).t…
+     38|       expect([played.grid.cursor.x, played.grid.cursor.y], `stream ${f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/18]⎯
+
+ FAIL  corpus.test.ts > AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths > AC1 stream editor-split ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream
+AssertionError: stream editor-split: cell (0, 1) holds "3" (w missing), where the expected grid has "2" (w 1)
+ ❯ corpus.test.ts:36:37
+     34|       const want = f.expect.rows.map((row, y) => expectedCells(row, f.…
+     35|       const mismatch = firstCellMismatch(`stream ${f.stream}`, want, (…
+     36|       if (mismatch !== null) expect.fail(mismatch);
+       |                                     ^
+     37|       expect(played.grid.text, `stream ${f.stream}: the rows' text`).t…
+     38|       expect([played.grid.cursor.x, played.grid.cursor.y], `stream ${f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/18]⎯
+
+ FAIL  corpus.test.ts > AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths > AC1 stream mixed-text ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream
+AssertionError: stream mixed-text: cell (0, 0) holds "中" (w missing), where the expected grid has "中" (w 2)
+ ❯ corpus.test.ts:36:37
+     34|       const want = f.expect.rows.map((row, y) => expectedCells(row, f.…
+     35|       const mismatch = firstCellMismatch(`stream ${f.stream}`, want, (…
+     36|       if (mismatch !== null) expect.fail(mismatch);
+       |                                     ^
+     37|       expect(played.grid.text, `stream ${f.stream}: the rows' text`).t…
+     38|       expect([played.grid.cursor.x, played.grid.cursor.y], `stream ${f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/18]⎯
+
+ FAIL  corpus.test.ts > AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths > AC1 stream pi ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream
+AssertionError: stream pi: cell (9, 1) holds "🚀" (w missing), where the expected grid has "🚀" (w 2)
+ ❯ corpus.test.ts:36:37
+     34|       const want = f.expect.rows.map((row, y) => expectedCells(row, f.…
+     35|       const mismatch = firstCellMismatch(`stream ${f.stream}`, want, (…
+     36|       if (mismatch !== null) expect.fail(mismatch);
+       |                                     ^
+     37|       expect(played.grid.text, `stream ${f.stream}: the rows' text`).t…
+     38|       expect([played.grid.cursor.x, played.grid.cursor.y], `stream ${f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/18]⎯
+
+ FAIL  corpus.test.ts > AC1 a conformance corpus of byte streams ends with the expected grid for each, cell by cell with widths > AC1 stream progress ends with its expected grid, every cell's grapheme and width, its cursor and its screen; the first cell that differs is named with the stream
+AssertionError: stream progress: cell (0, 0) holds "G" (w missing), where the expected grid has "F" (w 1)
+ ❯ corpus.test.ts:36:37
+     34|       const want = f.expect.rows.map((row, y) => expectedCells(row, f.…
+     35|       const mismatch = firstCellMismatch(`stream ${f.stream}`, want, (…
+     36|       if (mismatch !== null) expect.fail(mismatch);
+       |                                     ^
+     37|       expect(played.grid.text, `stream ${f.stream}: the rows' text`).t…
+     38|       expect([played.grid.cursor.x, played.grid.cursor.y], `stream ${f…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/18]⎯
+
+ FAIL  memory.test.ts > AC3 10 terminals each fed 50 MB of colored output stay under 4 MB each beyond the screen > AC3 every terminal's panel host grows less than 4 MB over what it held with one screen drawn, sampled while its 50 MB arrives and after
+AssertionError: every terminal's memory beyond the screen: expected [ …(10) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "terminal T0: its memory grew 46.29 MB beyond the screen (from 28.15 MB to 74.44 MB), not under 4.00 MB",
++   "terminal T1: its memory grew 46.29 MB beyond the screen (from 28.15 MB to 74.44 MB), not under 4.00 MB",
++   "terminal T2: its memory grew 46.29 MB beyond the screen (from 28.14 MB to 74.43 MB), not under 4.00 MB",
++   "terminal T3: its memory grew 46.29 MB beyond the screen (from 28.14 MB to 74.43 MB), not under 4.00 MB",
++   "terminal T4: its memory grew 46.30 MB beyond the screen (from 28.15 MB to 74.45 MB), not under 4.00 MB",
++   "terminal T5: its memory grew 46.29 MB beyond the screen (from 28.15 MB to 74.44 MB), not under 4.00 MB",
++   "terminal T6: its memory grew 46.29 MB beyond the screen (from 28.14 MB to 74.43 MB), not under 4.00 MB",
++   "terminal T7: its memory grew 46.29 MB beyond the screen (from 28.15 MB to 74.44 MB), not under 4.00 MB",
++   "terminal T8: its memory grew 46.29 MB beyond the screen (from 28.15 MB to 74.44 MB), not under 4.00 MB",
++   "terminal T9: its memory grew 46.29 MB beyond the screen (from 28.15 MB to 74.44 MB), not under 4.00 MB",
++ ]
+
+ ❯ memory.test.ts:77:84
+     75|     console.log(`AC3 memory beyond the screen, MB: ${readings.map((r) …
+     76|     expect(readings.length, 'ten terminals').toBe(TERMINALS);
+     77|     expect(memoryProblems(readings), 'every terminal\'s memory beyond …
+       |                                                                                    ^
+     78|   }, 120 * 60_000);
+     79|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/18]⎯
+
+ FAIL  memory.test.ts > AC3 10 terminals each fed 50 MB of colored output stay under 4 MB each beyond the screen > AC3 a planted scrollback counted in rows exceeds 4 MB and fails, naming the terminal
+AssertionError: deep-show serve accepts the setup (README: The surface under test); got {"ok":false,"code":"bad_input"}; stderr: : expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ Serve.start ../402/helpers.ts:180:152
+    178|     try {
+    179|       const first = await s.call(setup, 120_000);
+    180|       expect(first['ok'], `deep-show serve accepts the setup (${SURFAC…
+       |                                                                                                                                                        ^
+    181|     } catch (e) {
+    182|       await s.close();
+ ❯ withServe ../402/helpers.ts:236:13
+ ❯ memory.test.ts:81:33
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/18]⎯
+
+ FAIL  patches.test.ts > AC6 a line printed every 10 ms in a scroll region of 40 rows is sent as one new row and one scroll > AC6 each update's patch holds one scroll of the region by one row and the one new row, under 1 KB at 120 columns, and the patches in order rebuild the screen; an update that sends more fails, naming the bytes per update
+AssertionError: every update is one new row and one scroll under 1024 bytes (200 are not): expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "update 2 (revision 2): at least 120 bytes per update (the reply carries no patch; it reports 1 rows of 120 columns), over 1024",
++   "update 3 (revision 3): at least 5040 bytes per update (the reply carries no patch; it reports 42 rows of 120 columns), over 1024",
++   "update 4 (revision 4): at least 5040 bytes per update (the reply carries no patch; it reports 42 rows of 120 columns), over 1024",
++   "update 5 (revision 5): at least 5040 bytes per update (the reply carries no patch; it reports 42 rows of 120 columns), over 1024",
++   "update 6 (revision 6): at least 5040 bytes per update (the reply carries no patch; it reports 42 rows of 120 columns), over 1024",
++ ]
+
+ ❯ patches.test.ts:40:116
+     38|       if (u.rows !== 1) f.push(`${name}: ${bytes} bytes per update, it…
+     39|     });
+     40|     expect(f.slice(0, 5), `every update is one new row and one scroll …
+       |                                                                                                                    ^
+     41|     expect(grid.text, 'the screen ends on the header, the last 40 line…
+     42|     let screen: string[] = Array.from({ length: ROWS }, () => '');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/18]⎯
+
+ FAIL  sync.test.ts > AC4 a synchronized update shows the previous frame until it is whole > AC4 a program opens a synchronized update, draws half a frame and pauses 500 ms: the previous frame shows throughout, then the new one whole; a planted emulator that draws mid-update shows the half frame and fails
+AssertionError: what the grid shows before, during and after the update: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "1 ms into the update the grid shows the half frame: row 0 is \"B row 01\" and row 6 is \"A row 07\"",
++   "100 ms into the update the grid shows the half frame: row 0 is \"B row 01\" and row 6 is \"A row 07\"",
++   "250 ms into the update the grid shows the half frame: row 0 is \"B row 01\" and row 6 is \"A row 07\"",
++   "400 ms into the update the grid shows the half frame: row 0 is \"B row 01\" and row 6 is \"A row 07\"",
++   "499 ms into the update the grid shows the half frame: row 0 is \"B row 01\" and row 6 is \"A row 07\"",
++ ]
+
+ ❯ sync.test.ts:47:88
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/18]⎯
+
+ FAIL  sync.test.ts > AC4 a synchronized update shows the previous frame until it is whole > AC4 an update held open over 1 s is closed: the previous frame shows up to 1 s, and what was drawn shows after it
+AssertionError: 500 ms into an update still open: expected [ 'B row 01', 'B row 02', …(10) ] to deeply equal [ 'A row 01', 'A row 02', …(10) ]
+
+- Expected
++ Received
+
+@@ -1,12 +1,12 @@
+  [
+-   "A row 01",
+-   "A row 02",
+-   "A row 03",
+-   "A row 04",
+-   "A row 05",
+-   "A row 06",
++   "B row 01",
++   "B row 02",
++   "B row 03",
++   "B row 04",
++   "B row 05",
++   "B row 06",
+    "A row 07",
+    "A row 08",
+    "A row 09",
+    "A row 10",
+    "A row 11",
+
+ ❯ sync.test.ts:54:55
+     52|   it('AC4 an update held open over 1 s is closed: the previous frame s…
+     53|     const [early, late, closed, later] = shownAt([T1 + 500 * MS, T1 + …
+     54|     expect(early, '500 ms into an update still open').toEqual(A);
+       |                                                       ^
+     55|     expect(late, '990 ms into an update still open').toEqual(A);
+     56|     expect(closed, '1.1 s after it opened, the update is closed and it…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/18]⎯
+
+ FAIL  taste.test.ts > AC7 the screenshots, the recordings and the one taste call on them > AC7 the run takes the line of 10 Chinese characters, the split scroll of an agent's interface and a held synchronized update from the app at the reference window, finds the two recordings, and reads INCONCLUSIVE unless the owner's recorded call on exactly these files says they look right
+AssertionError: INCONCLUSIVE: the screenshots are taken from the app at the reference window on the reference Mac; this is linux, not macOS; this is not a pass
+ ❯ inconclusive helpers.ts:23:10
+     21|
+     22| export function inconclusive(reason: string): never {
+     23|   expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |          ^
+     24| }
+     25|
+ ❯ taste.test.ts:61:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/18]⎯
+
+ FAIL  wide.test.ts > AC2 a line of 10 Chinese characters fills 20 columns, on even columns, copied once and found by search > AC2 the 10 characters fill columns 0 to 19, each on an even column with width 2 and a continuation after it, and the text after them starts at column 20; a planted emulator that gives each one cell fails, naming the column
+AssertionError: every column of the line: expected [ …(24) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "column 10: the cursor stands here after the 10 characters, not at column 20",
++   "column 0: holds \"终\" (w missing), where \"终\" (w 2) belongs",
++   "column 1: holds \"端\" (w missing), where the continuation of \"终\" belongs",
++   "column 2: holds \"里\" (w missing), where \"端\" (w 2) belongs",
++   "column 3: holds \"的\" (w missing), where the continuation of \"端\" belongs",
++   "column 4: holds \"十\" (w missing), where \"里\" (w 2) belongs",
++   "column 5: holds \"个\" (w missing), where the continuation of \"里\" belongs",
++   "column 6: holds \"中\" (w missing), where \"的\" (w 2) belongs",
++   "column 7: holds \"文\" (w missing), where the continuation of \"的\" belongs",
++   "column 8: holds \"字\" (w missing), where \"十\" (w 2) belongs",
++   "column 9: holds \"符\" (w missing), where the continuation of \"十\" belongs",
++   "column 10: holds \"|\" (w missing), where \"个\" (w 2) belongs",
++   "column 11: holds \"o\" (w missing), where the continuation of \"个\" belongs",
++   "column 12: holds \"k\" (w missing), where \"中\" (w 2) belongs",
++   "column 13: holds \"\" (w missing), where the continuation of \"中\" belongs",
++   "column 14: holds \"\" (w missing), where \"文\" (w 2) belongs",
++   "column 15: holds \"\" (w missing), where the continuation of \"文\" belongs",
++   "column 16: holds \"\" (w missing), where \"字\" (w 2) belongs",
++   "column 17: holds \"\" (w missing), where the continuation of \"字\" belongs",
++   "column 18: holds \"\" (w missing), where \"符\" (w 2) belongs",
++   "column 19: holds \"\" (w missing), where the continuation of \"符\" belongs",
++   "column 20: holds \"\" (w missing), where \"|\" (w 1) belongs",
++   "column 21: holds \"\" (w missing), where \"o\" (w 1) belongs",
++   "column 22: holds \"\" (w missing), where \"k\" (w 1) belongs",
++ ]
+
+ ❯ wide.test.ts:74:55
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/18]⎯
+
+ FAIL  wide.test.ts > AC2 a line of 10 Chinese characters fills 20 columns, on even columns, copied once and found by search > AC2 the painter places each of the 10 glyphs on its even grid column, at that column's left edge; the planted emulator fails, naming the column
+AssertionError: the grid: cell (the cell's size in px) is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr ../401/helpers.ts:36:100
+     34| }
+     35| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     36|   expect(Array.isArray(value), `${what} is an array, got ${JSON.string…
+       |                                                                                                    ^
+     37|   return value as JsonValue[];
+     38| }
+ ❯ glyphRows helpers.ts:102:16
+ ❯ glyphProblems wide.test.ts:45:26
+ ❯ wide.test.ts:80:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/18]⎯
+
+ FAIL  wide.test.ts > AC2 a line of 10 Chinese characters fills 20 columns, on even columns, copied once and found by search > AC2 a selection over columns 0 to 19 copies the 10 characters once and nothing else; under the planted emulator the same selection copies other text
+AssertionError: a selection from 0,0 to 19,0: deep-show run answers the scenario ok (README: The surface under test); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../402/helpers.ts:130:191
+
+ ❯ Driver.step ../402/helpers.ts:147:21
+ ❯ copyOf wide.test.ts:60:29
+ ❯ wide.test.ts:86:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/18]⎯
+
+ FAIL  wide.test.ts > AC2 a line of 10 Chinese characters fills 20 columns, on even columns, copied once and found by search > AC2 search finds a word in the line at its columns; under the planted emulator the word is at another column, which the check names
+AssertionError: a search for 中文: deep-show run answers the scenario ok (README: The surface under test); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../402/helpers.ts:130:191
+
+ ❯ Driver.step ../402/helpers.ts:147:21
+ ❯ found wide.test.ts:65:29
+ ❯ wide.test.ts:93:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/18]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  18 failed | 1 passed (19)
+   Start at  13:36:19
+   Duration  24.79s (tests 99%, import 1%)
+

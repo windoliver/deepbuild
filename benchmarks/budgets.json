@@ -2898,7 +2898,7 @@
       "command": [
         "node",
         "benchmarks/canvas-world.mjs",
-        "tests/acceptance/212/ac9-merge.test.ts"
+        "tests/acceptance/212-redraft-3975/ac9-merge.test.ts"
       ],
       "margin": 0.5,
       "limits": {},
@@ -2912,19 +2912,19 @@
       ]
     },
     {
-      "id": "logic-step-blocks-copy-on-write",
+      "id": "logic-step-blocks-worker-buffers",
       "command": [
         "node",
         "benchmarks/canvas-world.mjs",
-        "tests/acceptance/212/ac9-copy-on-write.test.ts"
+        "tests/acceptance/212-redraft-3975/ac9-worker-buffers.test.ts"
       ],
       "margin": 0.5,
       "limits": {},
       "targets": {
         "step_times_one_instance": 0.5,
-        "mapping_and_faults_ms": 0.3
+        "sync_ms": 0.2
       },
-      "initialReason": "Issue #212 first measurement (#212.bc3751ef): the merge base runs no step block and has no such task. The 8,000-agent fixture's step with 8 blocks in the copy-on-write form on 4 logic threads, as a multiple of its one-instance step's wall time, and its time mapping the step's state and taking page faults, summed over the blocks. The vitest file runs the blind acceptance test itself, which is BLOCKED while spikes/245/record.json stores the verdict one_instance, since the app then runs no copy-on-write step; under a stored copy_on_write it takes five readings on a release deep-logic and judges them against 0.5 and 0.3 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "initialReason": "Issue #212 first measurement (#212.bc3751ef), its step budget redrafted by #3975, which replaces the copy-on-write form with worker_buffers: the merge base runs no worker_buffers step and has no such task. The 8,000-agent fixture's step with 8 blocks in the worker_buffers form on 4 logic threads, as a multiple of its one-instance step's wall time, and its time syncing dirty pages into the workers' memories. The vitest file runs the blind redraft's acceptance test itself, which takes five readings on a release deep-logic and judges them against 0.5 and 0.2 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#212.bc3751ef"
       ]
@@ -2999,6 +2999,24 @@
       "initialReason": "Issue #1467 first measurement (#1467.41fa94ba): the merge base ranks by substring classes and has no such task. The vitest file runs the blind acceptance test itself, which builds deep-app at opt-level 3 with a ranker beside the merge base's rank, types eight queries one code point at a time over 10,000 entries (48 keystrokes), takes each run's slowest keystroke as one reading beside the merge base's on the same keystrokes, and on a reference Mac at rest judges five runs after a warm-up against 2 ms; the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#1467.41fa94ba"
+      ]
+    },
+    {
+      "id": "operator-subset",
+      "command": [
+        "node",
+        "benchmarks/operator-subset.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "lower_ms": 2,
+        "pack_check_ms": 1000,
+        "gpu_time_ratio": 0.02
+      },
+      "initialReason": "Issue #205 first measurement (#205.addd3dca): the merge base has no WGSL-subset front end, no pack of 50 graphs and 50 step functions and no such task. One deep-gpu process checks a 300-line source and reads the time its parse and lowering took off the UI thread, against 2 ms; one deep-show process installs bulk@1 and reads its pack check's time, against 1 s; two live runs draw a moving 640 x 360 figure through an operator written in the subset and through the hand-written graph of its canonical steps, and the reading is the median pass span's ratio less one, against 0.02, on a reference Mac at rest; p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#205.addd3dca"
       ]
     }
   ]

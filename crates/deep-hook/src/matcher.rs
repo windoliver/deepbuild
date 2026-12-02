@@ -43,7 +43,7 @@
 //!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
 //!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
 //!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`).
+//!   `gh release delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -63,6 +63,7 @@ use std::path::{Path, PathBuf};
 
 use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 
+mod deletes;
 mod deps;
 mod effects;
 mod forge;

@@ -50,6 +50,7 @@ pub struct Profile {
     pub limits: Limits,
     pub locales: &'static [&'static str],
     pub sources: &'static [(&'static str, &'static str, &'static str)],
+    pub covers: &'static [&'static str],
 }
 
 /// The general rules every netflix profile here takes: 5/6 s to 7 s per caption, 2-frame gaps,
@@ -85,6 +86,7 @@ pub const PROFILES: [Profile; 4] = [
             GENERAL[1],
             GENERAL[2],
         ],
+        covers: &["max_chars max_cps", "max_lines min_dur max_dur", "gap_frames", "cuts"],
     },
     // #407: the CJK profiles, read from each language's guide on the date given.
     Profile {
@@ -108,6 +110,7 @@ pub const PROFILES: [Profile; 4] = [
             GENERAL[1],
             GENERAL[2],
         ],
+        covers: &["max_chars", "max_lines", "max_cps", "min_dur max_dur", "gap_frames", "cuts"],
     },
     Profile {
         name: "netflix-ja",
@@ -131,6 +134,7 @@ pub const PROFILES: [Profile; 4] = [
             GENERAL[1],
             GENERAL[2],
         ],
+        covers: &["max_chars half_width", "max_lines", "max_cps", "min_dur", "max_dur", "gap_frames", "cuts"],
     },
     Profile {
         name: "netflix-ko",
@@ -153,6 +157,7 @@ pub const PROFILES: [Profile; 4] = [
             GENERAL[1],
             GENERAL[2],
         ],
+        covers: &["max_chars half_width", "max_lines", "max_cps", "min_dur max_dur", "gap_frames", "cuts"],
     },
 ];
 

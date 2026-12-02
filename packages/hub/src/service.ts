@@ -4,7 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
@@ -12,6 +12,7 @@ import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
 import { COLLECTOR } from './settle.js';
 import { line } from './wire.js';
+import { activePlant } from './plant.js';
 
 const LABEL = 'com.deepbuild.hub';
 const UNIT = 'deepbuild-hub.service';
@@ -410,6 +411,24 @@ export function startService(program: string[], logs: string): string | undefine
   if (process.platform === 'win32') writeFileSync(file, `${String.fromCharCode(0xfeff)}${text}`, 'utf16le');
   else writeFileSync(file, text);
   return launch(file);
+}
+
+const loginctl = (args: string[]): string | undefined => {
+  const ran = spawnSync(process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl', ['--no-ask-password', ...args], { encoding: 'utf8', timeout: 10_000 });
+  return ran.status === 0 ? ran.stdout : undefined;
+};
+
+export function lingers(): boolean | undefined {
+  const value = loginctl(['show-user', userInfo().username, '--property=Linger', '--value'])?.trim();
+  return value === 'yes' ? true : value === 'no' ? false : undefined;
+}
+
+export function linger(): string | undefined {
+  if (process.platform !== 'linux' || activePlant() === 'setup-skips-linger') return undefined;
+  if (underTemp(homedir()) && !process.env.DEEP_HUB_TEST_LOGINCTL) return undefined;
+  if (lingers()) return undefined;
+  const user = userInfo().username;
+  return loginctl(['enable-linger', user]) === undefined ? `loginctl enable-linger ${user} didn't turn lingering on, so ${UNIT} stops at your last logout; run it yourself, and deep doctor says when it is on` : undefined;
 }
 /** Where the login service's definition is: the launchd plist on macOS, the systemd user unit elsewhere. */
 export const serviceFile = (): string => definition([], '').file;
