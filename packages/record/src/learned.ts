@@ -182,6 +182,19 @@ function projectsOf(db: Db, evidence: readonly Quote[]): Set<string> | undefined
   return projects.size ? projects : undefined;
 }
 
+export const PERSONAL_READER = `SELECT CASE s.actor WHEN 'you' THEN 'you' ELSE 'person:' || s.actor END AS scope FROM events s
+  WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? AND s.scope LIKE 'repo:%'
+  AND EXISTS (SELECT 1 FROM events a WHERE a.kind = 'transcript.archived' AND replace(replace(json_extract(a.data, '$.session'), 'session:', ''), '-', '') = ?)
+  AND NOT EXISTS (SELECT 1 FROM events b WHERE b.kind = 'transcript.archived' AND replace(replace(json_extract(b.data, '$.session'), 'session:', ''), '-', '') = ? AND b.scope LIKE 'repo:%')
+  ORDER BY s.log_pos LIMIT 1`;
+const personalReader = (db: Db, session: string): string | undefined =>
+  (q(db, PERSONAL_READER).get(session, session, session) as { scope: string } | undefined)?.scope;
+const readsAlone = (db: Db, evidence: readonly Quote[], scope: string): boolean =>
+  evidence.every(({ at }) => {
+    const session = /^session:([0-9A-Za-z]+)#/.exec(at)?.[1];
+    return session !== undefined && personalReader(db, session) === scope;
+  });
+
 /** The sessions a change came from, as scopes: each session it quotes, and the session of each session-scoped change it cites. */
 function sourcesOf(db: Db, evidence: readonly Quote[]): Set<string> {
   const sources = new Set<string>();
@@ -297,7 +310,7 @@ export function judge(db: Db, change: LearnedChange, writer: string, kind = 'lea
     const projects = projectsOf(db, change.evidence);
     const covered = !projects ? undefined : projects.size > 1 || projects.has(EVERY) ? 'all' : `repo:${[...projects][0]!}`;
     if (!covered) return refused(`${target} was learned at install from no session of a known repo`);
-    if (covered !== 'all' && scope !== covered) return refused(`${target} claims ${scope}, but its evidence covers ${covered}`);
+    if (covered !== 'all' && scope !== covered && !readsAlone(db, change.evidence, scope)) return refused(`${target} claims ${scope}, but its evidence covers ${covered}`);
   } else if (by !== null && by !== 'you' && by !== LOCAL_FIRST
     && !q(db, `SELECT 1 FROM learned_layer WHERE ${IN_FORCE} AND layer = 'base' AND target = ?`).get(by)) return refused(`${by}, which applied ${target}, is not a rule you approved`);
 
@@ -724,6 +737,8 @@ function fold(rows: readonly FoldRow[], covers: (scope: string) => boolean): Sli
 function coversSession(db: Db, session: string): (scope: string) => boolean {
   const row = q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
   const scopes = new Set([`session:${letters(session)}`, 'all', ...(row?.project_id ? [`repo:${letters(row.project_id)}`] : [])]);
+  const person = q(db, "SELECT actor FROM events WHERE kind = 'session.start' AND replace(session_id, '-', '') = ? AND scope LIKE 'repo:%' ORDER BY log_pos LIMIT 1").get(letters(session)) as { actor: string } | undefined;
+  if (person) scopes.add(person.actor === 'you' ? 'you' : `person:${person.actor}`);
   return (scope) => scopes.has(scope);
 }
 

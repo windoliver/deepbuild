@@ -45,7 +45,7 @@ export type Plant =
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
   // before its card is answered, a repo made public on an unchanged card, and a list with no row while the research runs.
-  | 'asks-which-home' | 'creates-before-approval' | 'repo-public-by-default' | 'empty-list-while-researching'
+  | 'asks-which-home' | 'creates-before-approval' | 'repo-public-by-default' | 'empty-list-while-researching' | 'job-exits-read-as-zero'
   // #1349's: a hub that closes an agent's sign-in task when the sign-in command `signin.open` started ends, with no probe.
   | 'closes-on-return'
   | 'fix-leaves-item-failing' | 'fix-exit-code-trusted' | 'second-item-list' | 'starts-on-full-disk' | 'offline-spends-attempts' | 'clear-takes-record-file'
@@ -499,7 +499,7 @@ const PLANTS: readonly string[] = [
   'starts-before-blockers-done', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
-  'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching',
+  'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
