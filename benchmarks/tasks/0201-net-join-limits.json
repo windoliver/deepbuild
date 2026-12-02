@@ -1,0 +1,14 @@
+{
+  "id": "net-join-limits",
+  "command": [
+    "node",
+    "benchmarks/net-join.mjs",
+    "limits"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #281 first measurement (#281.df2c2353): the merge base has no such task, since its relay's limits can't be set, its copies keep to none and its app shows no overlay. Eight connections seated in one match of a release deep-relay each send 600 frames of 77 B at 200 a second, under its limits of 240 frames_per_s and 65,536 B frame_bytes: the shipped relay's CPU time a frame with its limits counted, in microseconds, with no copy closed. A reading, held to no limit: the script prints it as one JSON line. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#281.df2c2353"
+  ]
+}

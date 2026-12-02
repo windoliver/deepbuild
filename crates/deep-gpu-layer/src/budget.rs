@@ -274,7 +274,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
     };
     let planted = app.planted;
     let memo = app.memo.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let mut labels = Labels::sharing(memo);
         let a = match admitted(&args, &mut labels) {
             Ok(a) => a,

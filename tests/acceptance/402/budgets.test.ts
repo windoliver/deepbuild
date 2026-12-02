@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALPHA, BETA, REPO, SEC, SLOTS, at, judge, lineText, openCall, terminalPlugin, scenario, timed, useOut, useShow, type JsonObject, type World } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const show = useShow();
 const out = useOut();
@@ -63,7 +64,7 @@ const TASKS = ['terminal-60hz', 'cell-grid-60hz'] as const;
 
 describe('budgets in the local preflight, compared with the merge base', () => {
   it('AC1 the perf lane has a task for the terminal and one for the cell grid, each a #402 first measurement, valid against the merge base\'s budgets', async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     for (const id of TASKS) {
       const task = current.tasks.find((t) => t.id === id);
       expect(task, `budgets.json has a task ${id}`).toBeDefined();
@@ -72,6 +73,6 @@ describe('budgets in the local preflight, compared with the merge base', () => {
     }
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   });
 });

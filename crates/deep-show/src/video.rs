@@ -48,6 +48,7 @@ pub struct Stream {
     timescale: i64,
     matrix: String,
     range: String,
+    transfer: String,
     /// Width and height in px.
     size: [u64; 2],
 }
@@ -123,6 +124,7 @@ impl Hub<'_> {
                     .as_str()
                     .unwrap_or("limited")
                     .to_string(),
+                transfer: v["color"]["transfer"].as_str().unwrap_or("").to_string(),
                 size: [
                     v["size"][0].as_u64().unwrap_or(0),
                     v["size"][1].as_u64().unwrap_or(0),
@@ -259,4 +261,57 @@ impl Hub<'_> {
         }
         issues
     }
+
+    pub(crate) fn videos_drawn_by_their_transfer(&mut self, doc: &Value) -> Vec<Issue> {
+        let reads_transfer = self.scenario.planted != Some(Planted::ChecksMatrixAndRangeOnly);
+        let mut issues = Vec::new();
+        for (id, path, named) in drawn_videos(doc) {
+            let sha = doc
+                .pointer(&format!("/assets/{named}/sha256"))
+                .and_then(Value::as_str)
+                .unwrap_or(&named)
+                .to_ascii_lowercase();
+            let Some(stream) = self.stream(&sha) else {
+                continue;
+            };
+            let transfer = stream.transfer.as_str();
+            if !(reads_transfer && matches!(transfer, "pq" | "hlg")) {
+                continue;
+            }
+            let what = format!("{id} draws the video {sha}, whose transfer is `{transfer}`; no tone map draws a `{transfer}` video here");
+            let actual = json!({"asset": sha, "transfer": transfer});
+            issues.push(Issue {
+                fix: "Convert it to BT.709 before intake.".into(),
+                ..Issue::error("unsupported_transfer", &id, path, actual, &what)
+            });
+        }
+        issues
+    }
+}
+
+fn drawn_videos(doc: &Value) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    for (sid, s) in doc["strips"].as_object().into_iter().flatten() {
+        if let Some(a) = media_doc::strip_asset(s) {
+            out.push((sid.clone(), format!("strips/{sid}/src"), a.to_string()));
+        }
+    }
+    for (iid, item) in doc["items"].as_object().into_iter().flatten() {
+        let p = &item["params"];
+        let named = match item["kind"].as_str() {
+            Some("media.strip@1") => media_doc::strip_asset(p).map(|a| (a, "src")),
+            Some("image@1") if p.get("frames").is_some() => {
+                p["asset"].as_str().map(|a| (a, "asset"))
+            }
+            _ => None,
+        };
+        if let Some((a, field)) = named {
+            out.push((
+                iid.clone(),
+                format!("items/{iid}/params/{field}"),
+                a.to_string(),
+            ));
+        }
+    }
+    out
 }

@@ -11,6 +11,7 @@ import {
   AC4, bench, BENCH_PATH, cleanupRun, COUNTS, LIMIT, lineFrom, mergeBase, MINUTE, perSession, recorded, REPO, ROLES,
   shown, sizesNamed, TRANSCRIPT_BYTES, worded, type Line, type Ran, type Reading, type Role, type Sample,
 } from './helpers.ts';
+import { budgetsText } from '../../../../../scripts/budget-tasks.mjs';
 
 // One healthy run serves the second and third tests: 30 sessions with 32 MiB transcripts each is minutes and a GB of
 // disk. Whichever test comes first starts it; its home is removed only after the file, so neither test's cleanup can
@@ -44,7 +45,7 @@ function around(samples: Sample[], t: number): [Sample | undefined, Sample | und
 describe(`${AC4} On the reference Mac, compared with the merge base, each session added past the first raises the summed memory of DeepBuild's own processes by under 25 MB: the per-session reading`, () => {
   it(`${AC4} the local preflight runs it: a lane in scripts/lanes.mjs or a task in benchmarks/budgets.json names ${BENCH_PATH}`, async () => {
     const lanes = (await import(join(REPO, 'scripts/lanes.mjs'))) as { checks: unknown[]; releaseLanes: unknown[] };
-    const budgets = readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8');
+    const budgets = budgetsText(join(REPO, 'benchmarks/budgets.json'));
     const named = [JSON.stringify(lanes.checks), JSON.stringify(lanes.releaseLanes), budgets].some((text) => text.includes(BENCH_PATH));
     expect(named, `no lane or perf task runs ${BENCH_PATH}`).toBe(true);
   });

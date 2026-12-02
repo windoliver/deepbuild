@@ -1,0 +1,46 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>#1910 — two hubs, one cache by hash</title>
+<style>
+body{margin:0;background:#0d1117;color:#c9d1d9;font:14px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace}
+header{padding:16px 24px;border-bottom:1px solid #30363d}
+h1{font-size:17px;margin:0 0 4px;color:#f0f6fc}
+header p{margin:0;color:#8b949e}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.col{padding:12px 20px}
+.col h2{font-size:14px;margin:0 0 8px;padding:6px 10px;border-radius:6px;display:inline-block}
+.mac h2{background:#1f3a5f;color:#9ecbff}
+.lin h2{background:#3b2d12;color:#ffd58a}
+.both{grid-column:1/3;padding:8px 20px;border-top:1px dashed #30363d;border-bottom:1px dashed #30363d;background:#11161d}
+.step{margin:0 0 10px;padding:8px 10px;border:1px solid #30363d;border-radius:6px;background:#161b22;opacity:0;transition:opacity .35s}
+.step.on{opacity:1}
+.cmd{color:#7ee787}
+.cmd::before{content:"$ ";color:#6e7681}
+.out{white-space:pre-wrap;color:#c9d1d9}
+.out .hit{color:#3fb950;font-weight:700}
+.out .miss{color:#d29922;font-weight:700}
+.out .notice{color:#ff7b72;font-weight:700}
+.verdict{margin-top:4px;color:#a5d6ff}
+.verdict::before{content:"→ ";}
+.row{display:contents}
+</style></head><body>
+<header><h1>#1910 · asset job keys by input hash, reused across target triples only for qualified tools</h1>
+<p>Two real hubs on this Mac, started with DEEP_HUB_TEST_TRIPLE=arm64-darwin and x64-linux; stub tools read DEEP_TARGET_TRIPLE. Every line below is the hub's own reply.</p></header>
+<div id="g" class="grid"></div>
+<script>
+const steps = STEPS;
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const paint = (l) => esc(l).replace(/cache hit/, '<span class="hit">cache hit</span>').replace(/cache miss/, '<span class="miss">cache miss</span>').replace(/^NOTICE.*/, (m) => `<span class="notice">${m}</span>`).replace(/same_bytes true/g,'<span class="hit">same_bytes true</span>').replace(/same_bytes false/g,'<span class="miss">same_bytes false</span>');
+const g = document.getElementById('g');
+let macCol, linCol;
+function cols(){ const m=document.createElement('div');m.className='col mac';m.innerHTML='<h2>hub A · arm64-darwin</h2>'; const l=document.createElement('div');l.className='col lin';l.innerHTML='<h2>hub B · x64-linux</h2>'; g.append(m,l); macCol=m; linCol=l; }
+const nodes = [];
+for (const s of steps) {
+  const d = document.createElement('div'); d.className = 'step';
+  d.innerHTML = `<div class="cmd">${esc(s.cmd)}</div><div class="out">${s.out.map(paint).join('\n')}</div>${s.verdict ? `<div class="verdict">${esc(s.verdict)}</div>` : ''}`;
+  if (s.hub === 'both') { const b = document.createElement('div'); b.className='both'; b.append(d); g.append(b); macCol = linCol = undefined; }
+  else { if (!macCol) cols(); (s.hub === 'arm64-darwin' ? macCol : linCol).append(d); }
+  nodes.push(d);
+}
+const all = location.hash === '#all';
+nodes.forEach((n, i) => all ? n.classList.add('on') : setTimeout(() => { n.classList.add('on'); n.scrollIntoView({block:'nearest'}); }, 400 + i * 1400));
+</script></body></html>

@@ -6,6 +6,7 @@ import { FULL, REPO, TIMEOUT, copyOf, isObject, none, show, useBuilds, useCertif
 import { timingProblem } from '../280/helpers.ts';
 import { DOC, RATE, paddle, programs, rally } from './fixtures.ts';
 import { AC, DEFAULT_FRAMES_PER_S, DEFAULT_FRAME_BYTES, client, freshMatch, inconclusive, joinAnswer, median, showAndCall, startRelay, useClients, useRelayBins, useRelays } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const builds = useBuilds({ show: [FULL] });
 const bin = useRelayBins();
@@ -23,7 +24,7 @@ const ROUND_TRIPS = 21;
 const gitEnv = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
 function mergeBaseBudgets(): JsonObject {
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', env: gitEnv(), maxBuffer: 64 * 1024 * 1024 }).trim();
-  return JSON.parse(git('show', `${git('merge-base', 'HEAD', 'origin/main')}:benchmarks/budgets.json`)) as JsonObject;
+  return JSON.parse(budgetsTextAt(REPO, git('merge-base', 'HEAD', 'origin/main'))) as JsonObject;
 }
 interface Bench { validateBudgets: (current: unknown, base: unknown) => unknown }
 const READINGS: [string, RegExp][] = [
@@ -37,7 +38,7 @@ const READINGS: [string, RegExp][] = [
 describe(`${AC[7]} the Join details' budgets and readings, on the reference Mac, compared with the merge base`, () => {
   it(`${AC[7]} benchmarks/budgets.json records the refusal's round trip, the overlay's and the relay's limits' per-frame costs and the eight-copy match's highest frames a second and largest frame, in tasks naming this criterion, so the budget window measures them against the merge base`, async () => {
     const b = (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as Bench;
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     expect(() => b.validateBudgets(budgets, mergeBaseBudgets()), 'the lane accepts benchmarks/budgets.json against the merge base\'s').not.toThrow();
     const tasks = (Array.isArray(budgets['tasks']) ? budgets['tasks'] : []).filter(isObject).filter((t) => Array.isArray(t['criteria']) && t['criteria'].includes(ID));
     const f: string[] = [];

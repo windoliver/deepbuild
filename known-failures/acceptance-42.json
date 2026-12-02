@@ -1,0 +1,10 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/42/live.test.ts › AC1 live: a Claude Code session exporting to the receiver › AC1 live: claude -p with telemetry on runs Bash once; the record holds its tool.span and a request.cost for that session",
+      "note": "INCONCLUSIVE: the live session spends plan usage; set DEEP_OTLP_LIVE=1 to run it",
+      "reason": "gated on the opt-in variable DEEP_OTLP_LIVE: the live session spends plan usage",
+      "approval": "#1115, the scan on main"
+    }
+  ]
+}

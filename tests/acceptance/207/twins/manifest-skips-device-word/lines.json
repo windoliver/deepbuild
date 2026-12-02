@@ -1,0 +1,12 @@
+{
+  "packages/contracts/src/manifest.ts": [
+    {
+      "find": [
+        "    return words.includes(`device:${d}`) ? [] : [issue('required', '/access/words', `device:${d}`)];"
+      ],
+      "wrong": [
+        "    return [];"
+      ]
+    }
+  ]
+}

@@ -170,7 +170,7 @@ pub(crate) fn publish(app: &App, doc: &mut Value, operators: &Value) {
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let ops_doc = operators.clone();
-    let published = app.worker.call(move |state| {
+    let published = app.worker.run(move |state| {
         let device = state.gpu.device();
         let none = BTreeMap::new();
         let mut ops = DocOps::with(&device, &ops_doc, options, check, &[], hooks, none);
@@ -303,7 +303,7 @@ pub(crate) fn bake(
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let (ops_doc, items, files) = (operators.clone(), rates.clone(), dir.clone());
-    let steps = app.worker.call(
+    let steps = app.worker.run(
         move |state| -> Result<BTreeMap<String, Map<String, Value>>, String> {
             let device = state.gpu.device();
             let mut ops = DocOps::with(

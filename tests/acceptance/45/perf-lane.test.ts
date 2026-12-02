@@ -7,20 +7,21 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 interface Task { id: string; command: string[]; initialReason?: string }
 function tasks(): Task[] {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   return current.tasks.filter((t) => /#45\b/.test(String(t.initialReason)) && t.command.some((part) => part.endsWith('benchmarks/readings.mjs')));
 }
 
 describe('AC9 in the local preflight', () => {
   it('#45.d0a882a2 AC9 the perf lane has two readings tasks, recompute and update, each a #45 first measurement running benchmarks/readings.mjs, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as unknown;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as unknown;
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     expect(tasks().map((t) => t.id), 'budgets.json has a #45 task for each of the two budgets').toHaveLength(2);
   });
 

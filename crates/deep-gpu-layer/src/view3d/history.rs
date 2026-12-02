@@ -124,16 +124,19 @@ pub(super) fn hash128(app: &mut App, bgra: &[u8], size: [u32; 2]) -> Result<Stri
         .iter()
         .flat_map(|p| [p[2], p[1], p[0], p[3]])
         .collect();
-    let sums = app.worker.call(move |state| {
-        let d = state.gpu.device();
-        PixelHash::new(&d.device, Default::default()).sums(
-            &d.device,
-            &d.queue,
-            &rgba,
-            size,
-            Format::Rgba8,
-        )
-    });
+    let sums = app
+        .worker
+        .call(move |state| {
+            let d = state.gpu.device();
+            PixelHash::new(&d.device, Default::default()).sums(
+                &d.device,
+                &d.queue,
+                &rgba,
+                size,
+                Format::Rgba8,
+            )
+        })
+        .map_err(|e| refused("render_thread", e))?;
     Ok(sums.iter().map(|b| format!("{b:02x}")).collect())
 }
 
