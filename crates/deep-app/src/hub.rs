@@ -1,6 +1,6 @@
 //! The app's client for the hub's socket (#16): it takes the hub's address from the one setting every client
 //! reads (`hub.address` in ~/.deepbuild/config.json, `unix:<path>`; absent, ~/.deepbuild/hub.sock), presents
-//! the control token as the app, and calls the hub's methods. Every line both ways is one JSON object with `v`.
+//! the app's own token (#3914), and calls the hub's methods. Every line both ways is one JSON object with `v`.
 
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Write};
@@ -40,7 +40,17 @@ pub fn address() -> PathBuf {
 }
 
 pub fn token(socket: &Path) -> PathBuf {
-    let file = "control.token";
+    beside_or_installed(socket, &Path::new("app").join("hub.token"))
+}
+
+pub fn control_token(socket: &Path) -> String {
+    std::fs::read_to_string(beside_or_installed(socket, Path::new("control.token")))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+fn beside_or_installed(socket: &Path, file: &Path) -> PathBuf {
     socket
         .parent()
         .map(|dir| dir.join(file))
@@ -286,7 +296,7 @@ impl HubClient {
         Ok(client)
     }
 
-    /// Presents the control token as the app; the hub answers with the role it took.
+    /// Presents the app's token as the app; the hub answers with the role it took.
     pub fn hello_app(&mut self, token: &str) -> Result<(), HubError> {
         self.send(json!({ "v": 1, "hello": "app", "token": token }))?;
         let reply = self.read()?;
@@ -334,8 +344,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let socket = dir.join("hub.sock");
         assert_eq!(token(&socket), installed);
-        std::fs::write(dir.join(installed.file_name().unwrap()), "t").unwrap();
-        assert_eq!(token(&socket), dir.join(installed.file_name().unwrap()));
+        let beside = dir.join(installed.strip_prefix(root()).unwrap());
+        std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
+        std::fs::write(&beside, "t").unwrap();
+        assert_eq!(token(&socket), beside);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

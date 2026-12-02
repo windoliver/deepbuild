@@ -1,0 +1,58 @@
+Blind redraft of AC5 run at merge base f3a568730 (unit i3596b, 2026-12-01T04:38Z), before the fix:
+
+
+ RUN  v5.0.5 ~/runs/i3596b/repo
+
+ ❯ tests/acceptance/3596-redraft-ac5/first-command.test.ts (2 tests | 2 failed) 14289ms
+   ❯ AC5 #3596.52b5aa54 In a `~/.deepbuild` with neither setup record and no `claude-hooks.json`, the first `deep status` sets up. With `claude-hooks.json` there it runs no setup: it writes no setup record, calls no login service and changes no file of setup's. After `deep setup --undo`, the first `deep status` sets up again. A planted first command that sets up over `claude-hooks.json` fails this test (2)
+     × AC5 #3596.52b5aa54: with a ~/.deepbuild that holds neither setup record nor claude-hooks.json the first deep status sets up; with claude-hooks.json there it writes no setup record, calls no login service and changes no file deep setup writes; after deep setup --undo the first deep status sets up again 14266ms
+     × AC5 #3596.52b5aa54 (planted first command first-command-sets-up-over-hooks) a first command that sets up over claude-hooks.json fails the check, naming claude-hooks.json 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/3596-redraft-ac5/first-command.test.ts > AC5 #3596.52b5aa54 In a `~/.deepbuild` with neither setup record and no `claude-hooks.json`, the first `deep status` sets up. With `claude-hooks.json` there it runs no setup: it writes no setup record, calls no login service and changes no file of setup's. After `deep setup --undo`, the first `deep status` sets up again. A planted first command that sets up over `claude-hooks.json` fails this test > AC5 #3596.52b5aa54: with a ~/.deepbuild that holds neither setup record nor claude-hooks.json the first deep status sets up; with claude-hooks.json there it writes no setup record, calls no login service and changes no file deep setup writes; after deep setup --undo the first deep status sets up again
+AssertionError: #3596.52b5aa54 the first deep status in each home: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#3596.52b5aa54 in a ~/.deepbuild that holds neither setup record nor claude-hooks.json, the first deep status must set up, yet it wrote no ~/.deepbuild/setup-finished.json: exit 3, stdout \"\", stderr \"The hub isn't answering; start it with deep hub start.\\n\"",
++   "#3596.52b5aa54 in a ~/.deepbuild that holds neither setup record nor claude-hooks.json, the first deep status must set up, yet it wrote no ~/.deepbuild/claude-hooks.json: exit 3, stdout \"\", stderr \"The hub isn't answering; start it with deep hub start.\\n\"",
++   "#3596.52b5aa54 in a ~/.deepbuild that holds neither setup record nor claude-hooks.json, the first deep status must set up, yet it called no login service: exit 3, stdout \"\", stderr \"The hub isn't answering; start it with deep hub start.\\n\"",
++   "#3596.52b5aa54 after deep setup --undo, the first deep status must set up, yet it wrote no ~/.deepbuild/setup-finished.json: exit 3, stdout \"The hub isn't answering, since 10:08; start it with deep hub start. This is the list its database holds.\\nStart a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.\\n0 asks need you\\n\", stderr \"\"",
++   "#3596.52b5aa54 after deep setup --undo, the first deep status must set up, yet it wrote no ~/.deepbuild/claude-hooks.json: exit 3, stdout \"The hub isn't answering, since 10:08; start it with deep hub start. This is the list its database holds.\\nStart a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.\\n0 asks need you\\n\", stderr \"\"",
++   "#3596.52b5aa54 after deep setup --undo, the first deep status must set up, yet it called no login service: exit 3, stdout \"The hub isn't answering, since 10:08; start it with deep hub start. This is the list its database holds.\\nStart a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.\\n0 asks need you\\n\", stderr \"\"",
++ ]
+
+ ❯ tests/acceptance/3596-redraft-ac5/first-command.test.ts:120:67
+    118|       ...setUpProblems(w.again, 'after deep setup --undo'),
+    119|     ];
+    120|     expect(problems, `${AC5} the first deep status in each home`).toEq…
+       |                                                                   ^
+    121|   }, 30 * 60_000);
+    122|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/3596-redraft-ac5/first-command.test.ts > AC5 #3596.52b5aa54 In a `~/.deepbuild` with neither setup record and no `claude-hooks.json`, the first `deep status` sets up. With `claude-hooks.json` there it runs no setup: it writes no setup record, calls no login service and changes no file of setup's. After `deep setup --undo`, the first `deep status` sets up again. A planted first command that sets up over `claude-hooks.json` fails this test > AC5 #3596.52b5aa54 (planted first command first-command-sets-up-over-hooks) a first command that sets up over claude-hooks.json fails the check, naming claude-hooks.json
+AssertionError: #3596.52b5aa54 the check must fail on DEEP_HUB_PLANT=first-command-sets-up-over-hooks, naming claude-hooks.json: exit 3, stdout "", stderr "The hub isn't answering; start it with deep hub start.\n"; changed []: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/3596-redraft-ac5/first-command.test.ts:126:231
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  20:38:23
+   Duration  14.99s (tests 96%, transform 3%, import 1%)
+

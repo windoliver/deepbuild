@@ -13,7 +13,7 @@ import { canonicalize, type JsonValue } from '../../../packages/contracts/src/in
 import { openRecord } from '../../../packages/record/src/index.ts';
 import { askSources, openAsks } from '../../../packages/asks/src/index.ts';
 import { shownPlanHash, withPlans } from '../plans.ts';
-import { cleanup as cleanup16, openAs, result, startHub, stopHub, tokenOf, type Conn, type Hub, type Line } from '../16/helpers.ts';
+import { cleanup as cleanup16, openAs, result, startHub, stopHub, appTokenOf, tokenOf, type Conn, type Hub, type Line } from '../16/helpers.ts';
 import { Confirmer, signed as oldSigned } from '../34/helpers.ts';
 
 export { result, type Conn, type Hub, type Line };
@@ -120,7 +120,7 @@ export async function world(o: WorldOptions): Promise<World> {
   const confirm = new Confirmer();
   const env = { DEEP_HUB_TEST_CONFIRM: confirm.path, DEEP_HUB_TEST_CLOCK_STEPS: '1', TZ: 'UTC' };
   const hub = await startHub({ home, env, ...(o.plant ? { plant: o.plant } : {}) }, 120_000);
-  const app = await openAs(hub.socket, 'app', tokenOf(hub.root));
+  const app = await openAs(hub.socket, 'app', appTokenOf(hub.root));
   const cli = await openAs(hub.socket, 'cli', tokenOf(hub.root));
   const hubId = app.hello?.hub;
   if (typeof hubId !== 'string' || !hubId) throw Error(`BLOCKED: setup: the hub's hello names no hub ID: ${JSON.stringify(app.hello)}`);
@@ -144,7 +144,7 @@ export async function restart(w: World): Promise<void> {
   w.app.close(); w.cli.close();
   await stopHub(w.hub);
   w.hub = await startHub({ home: w.home, env: w.env, ...(w.plant ? { plant: w.plant } : {}) }, 120_000);
-  w.app = await openAs(w.hub.socket, 'app', tokenOf(w.hub.root));
+  w.app = await openAs(w.hub.socket, 'app', appTokenOf(w.hub.root));
   w.cli = await openAs(w.hub.socket, 'cli', tokenOf(w.hub.root));
   if (w.app.hello?.hub !== w.hubId) throw Error(`BLOCKED: setup: the hub's ID changed across its restart: ${String(w.app.hello?.hub)} after ${w.hubId}`);
 }

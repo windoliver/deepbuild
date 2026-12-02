@@ -1,0 +1,29 @@
+{
+  "format": 1, "profile": "figure", "title": "Forklift: send a load to the rack",
+  "description": "lanes@1 drives a vehicle on a lane graph built from the two floor paths: it reserves its way, speeds up and slows down, and lifts. Sending it carries the load from the park bay to the rack, lifts it, sets it down and parks at the dock, which wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"send": {"kind": "press", "class": "document", "label": "Send", "role": "button", "keys": {"s": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Send the forklift with its load."}},
+    "p": {"id": "p", "kind": "path@1", "name": "Park to rack", "order": "a1", "params": {"d": "M 40 90 L 160 90", "paint": {"stroke": {"role": "muted", "width": 2}}}},
+    "q": {"id": "q", "kind": "path@1", "name": "Rack to dock", "order": "a2", "params": {"d": "M 160 90 L 280 90", "paint": {"stroke": {"role": "muted", "width": 2}}}},
+    "truck": {"id": "truck", "kind": "rect@1", "name": "Forklift", "order": "a3", "at": {"pos": [40, 90, 0]}, "params": {"box": [-10, -5, 20, 10], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "696c69b6b12365c26ddbb62ee8f3f1242c0a6d5b21bcde1394cc0ebe1c3a9e09", "step_rate": 60, "links": [{"name": "lanes_ref@1.0.0", "asset": "30472e40720d0dfbec009ad9b9949d8e6ef54cdd9bcb749266d3263f9b99b482"}], "reads": ["send"],
+      "writes": {
+        "pos": {"type": "vec2", "count": 1}, "heading": {"type": "f64", "count": 1}, "speed": {"type": "f64", "count": 1},
+        "state": {"type": "i32", "count": 1}, "fork": {"type": "f64", "count": 1}, "load": {"type": "vec3", "count": 1},
+        "phase": {"type": "i32"}, "eta": {"type": "f64"}, "x": {"type": "f64"}, "won": {"type": "i32"}, "step": {"type": "i32"}
+      },
+      "lanes": {
+        "graph": {"paths": ["p", "q"], "two_way": ["p", "q"], "speed": {"p": 120, "q": 120}, "bays": {"dock.d": [280, 90], "park.p": [40, 90], "rack.r": [160, 90]}},
+        "vehicle": {"length": 20, "width": 10, "gap": 5, "speed": 120, "accel": 120, "decel": 120, "lift": {"max": 2, "speed": 2}}
+      }
+    }}
+  },
+  "drivers": {"truck_x": {"target": "items/truck/at/pos/0", "expr": "x", "vars": {"x": "game.x"}}},
+  "assets": {"game_program": {"sha256": "696c69b6b12365c26ddbb62ee8f3f1242c0a6d5b21bcde1394cc0ebe1c3a9e09", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

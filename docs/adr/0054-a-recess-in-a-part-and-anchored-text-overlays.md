@@ -1,4 +1,4 @@
-# 0053: A recess in a part, and anchored text overlays
+# 0054: A recess in a part, and anchored text overlays
 
 Status: accepted (#2511).
 

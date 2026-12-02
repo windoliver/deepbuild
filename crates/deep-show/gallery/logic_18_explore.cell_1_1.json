@@ -1,0 +1,1 @@
+{"format": 1, "profile": "figure", "title": "Ground [1,1]", "description": "The ground of cell [1,1] of the explore example.", "size": [320, 180], "items": {"ground": {"id": "ground", "kind": "rect@1", "name": "Ground [1,1]", "order": "a0", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}}}}
