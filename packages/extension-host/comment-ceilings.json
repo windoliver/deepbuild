@@ -11,7 +11,7 @@
   "packages/extension-host/src/host-api.ts": 159,
   "packages/extension-host/src/host-shared.ts": 7,
   "packages/extension-host/src/host-types.ts": 61,
-  "packages/extension-host/src/host.ts": 508,
+  "packages/extension-host/src/host.ts": 507,
   "packages/extension-host/src/index.ts": 3,
   "packages/extension-host/src/job-kinds.ts": 52,
   "packages/extension-host/src/jobs.ts": 69,

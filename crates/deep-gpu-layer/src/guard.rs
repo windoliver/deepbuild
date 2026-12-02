@@ -49,7 +49,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let guard = status::guard_of(&status, distance, mode);
     let (bytes, moved) = app
         .worker
-        .call(move |state| -> Result<(Vec<u8>, u32), String> {
+        .run(move |state| -> Result<(Vec<u8>, u32), String> {
             let device = state.gpu.recover()?;
             let mut stage = Stage::new(&device);
             stage

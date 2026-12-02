@@ -1,0 +1,35 @@
+#1997.8a4b28f2 redraft ac3-b on the base, before any change: the real output of its one file, run once at the base and
+once with the planted twin applied by hand (then restored; `git status` shows only this folder afterwards).
+The base passes: the base already decodes through the pinned power in each definition the probe reaches. The planted
+wrong program, twins/core-decode-platform-power, fails at the assertion. Each build got a throttle build grant.
+Paths are relative to the checkout root, home written as ~.
+
+base: 762da65bf
+date: 2026-12-02T11:31Z
+node: v24.22.2; cargo: cargo 1.99.1 (5f94df478 2026-08-27)
+uptime: 3:31  up 4 days,  4:27, 12 users, load averages: 1.71 11.12 20.36
+machine: Mac17,10, macOS 27.2; x86_64 emulated under Rosetta 2
+
+$ node --test tests/acceptance/1997-redraft-ac3-b/ac3-table-hash.test.mjs
+#1997.8a4b28f2 table hashes: {"arm64":"35e6023fff8e189ebc2f482c58b30258411da18ff0a8d2d41811dea89b55d553","x86_64":"35e6023fff8e189ebc2f482c58b30258411da18ff0a8d2d41811dea89b55d553","wasm32":"35e6023fff8e189ebc2f482c58b30258411da18ff0a8d2d41811dea89b55d553"} (x86_64 emulated under Rosetta 2)
+✔ #1997.8a4b28f2 the edge-case table's results hash the same on arm64, x86_64 under Rosetta 2 and wasm32 in Node's engine (61483.4025ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+
+With twins/core-decode-platform-power applied (crates/deep-canvas/src/color.rs: srgb_decode through `powf`):
+$ node --test tests/acceptance/1997-redraft-ac3-b/ac3-table-hash.test.mjs
+✖ #1997.8a4b28f2 the edge-case table's results hash the same on arm64, x86_64 under Rosetta 2 and wasm32 in Node's engine (43159.111459ms)
+  AssertionError [ERR_ASSERTION]: the table's hash on wasm32 is the one on arm64; first differing row 38: srgb code=17 3f76f5addb50c915 3f76f5addb50c914 3fb1111111111112 3fb1111111111112 | srgb code=17 3f76f5addb50c914 3f76f5addb50c914 3fb1111111111112 3fb1111111111112
+  + actual - expected
+
+  + '35e6023fff8e189ebc2f482c58b30258411da18ff0a8d2d41811dea89b55d553'
+  - '930ce478fdbe56a41fa12ff8f95c98eeabfff821188ff8554ec5b2d193890600'
+
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/blind-1997-ac3b/tests/acceptance/1997-redraft-ac3-b/ac3-table-hash.test.mjs:15:12)
+ℹ pass 0
+ℹ fail 1
+
+Also tried by hand, not a twin: quat::normalized with its zero guard removed. The row reads
+`quat.normalized zero nan nan nan nan` on arm64 and on x86_64, so the three hashes stay equal and the test passes. NaN
+is hashed by class on purpose (README.md, "Readings chosen"); criterion 2 catches that program.

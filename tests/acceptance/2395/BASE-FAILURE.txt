@@ -1,0 +1,42 @@
+#2395 acceptance suite at the base, ebd6c3edf, before any implementation.
+
+The whole suite was run once at the base. `deep-show` was built by the suite (`cargo build --locked --bin deep-show`,
+the default features, into target/), and #544's assembler was built into target/acceptance-535-wat through
+../535/helpers.ts. The command:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    scripts/lease npx vitest run --root tests/acceptance/2395 --testTimeout=600000 --no-file-parallelism
+
+Result: Test Files 4 failed (4); Tests 7 failed (7). Every test fails on an assertion its file names. There was no
+crash, no timeout and no missing fixture. `npx tsc --noEmit -p tests/acceptance/2395` exits 0.
+
+Every presented document was presented at the base, including dead-hand, whose `alive` comes from a logic array.
+
+ac1-hand.test.ts (2 failed of 2)
+- honest: "the twelve clicks:
+    click (184, 124) selects row 9, not row 10
+    click (192, 124) selects row 9, not row 11".
+  Clicks k = 0 to 9 select row k.
+- twin: "AC1 the hand and its scope (planted rows_without_draw_place): deep-show run answers the scenario ok ...;
+  got {"ok":false,"code":"bad_input"}".
+
+ac2-text-keys.test.ts (2 failed of 2)
+- honest: "the two clicks:
+    the first click, (230, 230) with `b` at (216, 216) and `a` at (224, 224), selects `b`, not `a`".
+  The exchanged click selects `b`.
+- twin: "AC2 the two pairs and their scopes (planted rows_stacked_by_key): ... got {"ok":false,"code":"bad_input"}".
+
+ac3-dead-and-two-sets.test.ts (1 failed of 1)
+- "the click on the dead hand and the clicks over two sets:
+    with row 11 not alive, click (192, 124) selects row 9, not row 10".
+  Over two sets, the twelve clicks select first-set rows and (300, 124) selects back#0.
+
+ac4-budget.test.ts (2 failed of 2)
+- record: "benchmarks/budgets.json has the task canvas-row-hit: expected undefined to be defined".
+- timing: "INCONCLUSIVE: a press's hit test counts only on a reference Mac at rest: ... thermal state is "fair", not
+  "nominal"; load 31.24 at a run's start or end is above the 18 cores; this is not a pass". This was an M5 Max
+  (Mac17,10) under load, so nothing was built in release or timed.
+
+`node scripts/repo-rules.mjs` (with rustup on PATH): every rule passes except physics-build, which is BLOCKED because
+target/debug/deep-physics isn't built in this worktree (unrelated to this folder). The size note says +456 handwritten
+lines; this is a test suite, not an implementation PR.

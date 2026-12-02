@@ -126,7 +126,7 @@ const PARAMS: [(&str, &str); 32] = [
     ),
     (
         "source",
-        "{paths: [repo path], build: {toolchain: name@version, lockfile: repo path, target: wasm32-unknown-unknown, command: [arg]}}",
+        "{paths: [path], build: {toolchain: text, lockfile: path, target: text, command: [text]}} (paths and the lockfile are repo paths; toolchain is name@version; target is wasm32-unknown-unknown)",
     ),
     ("wasm", "text (the program's bytes, which the hub inlines)"),
 ];

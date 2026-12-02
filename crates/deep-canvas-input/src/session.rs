@@ -10,6 +10,7 @@
 //! past a limit the anchor moves by the overshoot; ⌘ snaps to `increment`.
 
 mod actions;
+mod device;
 mod game;
 mod scrolls;
 
@@ -103,6 +104,9 @@ pub struct Planted {
     pub pointer_takes_hits: bool,
     /// #1048: the kind's entry declares no edge values.
     pub no_edges: bool,
+    pub device_bridge_serial: bool,
+    pub device_hardware_no_serial: bool,
+    pub keyboard_skips_fallback: bool,
     pub lock_end_without_serial: bool,
     pub actions: Option<&'static str>,
 }
@@ -250,6 +254,7 @@ pub struct Session {
     scrolls: scrolls::Scrolls,
     actions: actions::Actions,
     games: game::Games,
+    devices: device::Devices,
 }
 
 /// A refusal: the code and what it names.
@@ -321,6 +326,7 @@ impl Session {
             scrolls: scrolls::Scrolls::of(doc),
             actions: actions::Actions::of(doc, planted.actions),
             games: game::Games::of(doc),
+            devices: device::Devices::of(doc),
         })
     }
 
@@ -372,6 +378,7 @@ impl Session {
                 writer: Writer::You,
                 serial: Some(self.serial),
                 player: None,
+                device: None,
             });
         }
         Ok(())
@@ -616,6 +623,7 @@ impl Session {
             writer: Writer::You,
             serial: Some(serial),
             player: None,
+            device: None,
         })
     }
 
@@ -632,6 +640,9 @@ impl Session {
         let t = op.get("t").and_then(Value::as_i64);
         let need_t = || t.ok_or_else(|| refused("bad_input", "t"));
         if let Some(done) = self.game_op(kind, op, t) {
+            return done;
+        }
+        if let Some(done) = self.device_op(kind, op, t) {
             return done;
         }
         match kind {
@@ -1233,6 +1244,7 @@ impl Session {
             writer,
             serial,
             player: None,
+            device: None,
         });
         Ok(json!({"appended": 1, "dropped": dropped}))
     }
@@ -1257,6 +1269,7 @@ impl Session {
             writer: Writer::Agent,
             serial: None,
             player: None,
+            device: None,
         });
         Ok(1)
     }

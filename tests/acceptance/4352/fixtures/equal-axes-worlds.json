@@ -1,0 +1,931 @@
+[
+ {
+  "name": "hinge_limit",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "bar": {
+     "kind": "box",
+     "half": [
+      0.5,
+      0.05,
+      0.05
+     ]
+    }
+   },
+   "bodies": {
+    "bar": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "bar",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0.5,
+       2,
+       0
+      ]
+     },
+     "sleep": false
+    }
+   },
+   "joints": {
+    "pin": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "bar",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       -0.5,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     },
+     "limits": {
+      "min": -30,
+      "max": 30
+     }
+    }
+   }
+  },
+  "steps": 240,
+  "track": []
+ },
+ {
+  "name": "slider_limit",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "car": {
+     "kind": "box",
+     "half": [
+      0.1,
+      0.1,
+      0.1
+     ]
+    }
+   },
+   "bodies": {
+    "car": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "car",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0,
+       2,
+       0
+      ]
+     },
+     "sleep": false
+    }
+   },
+   "joints": {
+    "rail": {
+     "kind": "slider",
+     "a": "world",
+     "b": "car",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       -1,
+       0
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       -1,
+       0
+      ]
+     },
+     "limits": {
+      "min": 0,
+      "max": 0.5
+     }
+    }
+   }
+  },
+  "steps": 240,
+  "track": []
+ },
+ {
+  "name": "hinge_motor",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "bar": {
+     "kind": "box",
+     "half": [
+      0.5,
+      0.05,
+      0.05
+     ]
+    }
+   },
+   "bodies": {
+    "bar": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "bar",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0.5,
+       2,
+       0
+      ]
+     },
+     "sleep": false
+    }
+   },
+   "joints": {
+    "pin": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "bar",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       -0.5,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ]
+     },
+     "motor": {
+      "mode": "velocity",
+      "target": 90,
+      "max_torque": 1000,
+      "hz": 10
+     }
+    }
+   }
+  },
+  "steps": 60,
+  "track": []
+ },
+ {
+  "name": "bar_period",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "bar": {
+     "kind": "box",
+     "half": [
+      0.02,
+      0.5,
+      0.02
+     ]
+    }
+   },
+   "bodies": {
+    "bar": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "bar",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0.08682408883346517,
+       1.507596123493896,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       10
+      ]
+     },
+     "sleep": false,
+     "mass": 1
+    }
+   },
+   "joints": {
+    "pin": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "bar",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0.5,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    }
+   }
+  },
+  "steps": 360,
+  "track": []
+ },
+ {
+  "name": "bar_period_centre",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "bar": {
+     "kind": "box",
+     "half": [
+      0.02,
+      0.5,
+      0.02
+     ]
+    }
+   },
+   "bodies": {
+    "bar": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "bar",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0.08682408883346517,
+       1.507596123493896,
+       0
+      ],
+      "rot": [
+       0,
+       0,
+       10
+      ]
+     },
+     "sleep": false,
+     "mass": 1,
+     "centre_of_mass": [
+      0,
+      -0.25,
+      0
+     ]
+    }
+   },
+   "joints": {
+    "pin": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "bar",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0.5,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     }
+    }
+   }
+  },
+  "steps": 360,
+  "track": []
+ },
+ {
+  "name": "vehicle_beam",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0.8,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "floor": {
+     "kind": "box",
+     "half": [
+      200,
+      0.1,
+      200
+     ]
+    },
+    "chassis": {
+     "kind": "box",
+     "half": [
+      0.9,
+      0.25,
+      2
+     ]
+    },
+    "beam": {
+     "kind": "box",
+     "half": [
+      1.5,
+      0.1,
+      5
+     ]
+    }
+   },
+   "bodies": {
+    "floor": {
+     "kind": "static",
+     "shapes": [
+      {
+       "shape": "floor",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0,
+       -0.1,
+       0
+      ]
+     }
+    },
+    "car": {
+     "kind": "vehicle",
+     "shapes": [
+      {
+       "shape": "chassis",
+       "contact_material": "m"
+      }
+     ],
+     "mass": 1000,
+     "sleep": false,
+     "pose": {
+      "pos": [
+       0,
+       2.6999999999999997,
+       2.5
+      ]
+     },
+     "vehicle": {
+      "wheels": {
+       "fl": {
+        "at": [
+         0.8,
+         0,
+         1.25
+        ],
+        "radius": 0.3,
+        "suspension": {
+         "rest": 0.3,
+         "travel": 0.2,
+         "hz": 2,
+         "damping_ratio": 0.3
+        },
+        "steers": true,
+        "drives": false
+       },
+       "fr": {
+        "at": [
+         -0.8,
+         0,
+         1.25
+        ],
+        "radius": 0.3,
+        "suspension": {
+         "rest": 0.3,
+         "travel": 0.2,
+         "hz": 2,
+         "damping_ratio": 0.3
+        },
+        "steers": true,
+        "drives": false
+       },
+       "rl": {
+        "at": [
+         0.8,
+         0,
+         -1.25
+        ],
+        "radius": 0.3,
+        "suspension": {
+         "rest": 0.3,
+         "travel": 0.2,
+         "hz": 2,
+         "damping_ratio": 0.3
+        },
+        "steers": false,
+        "drives": true
+       },
+       "rr": {
+        "at": [
+         -0.8,
+         0,
+         -1.25
+        ],
+        "radius": 0.3,
+        "suspension": {
+         "rest": 0.3,
+         "travel": 0.2,
+         "hz": 2,
+         "damping_ratio": 0.3
+        },
+        "steers": false,
+        "drives": true
+       }
+      }
+     }
+    },
+    "beam": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "beam",
+       "contact_material": "m"
+      }
+     ],
+     "mass": 200,
+     "sleep": false,
+     "pose": {
+      "pos": [
+       0,
+       2,
+       0
+      ]
+     }
+    }
+   },
+   "inputs": {
+    "go": {
+     "kind": "launch",
+     "targets": [
+      "car"
+     ]
+    },
+    "drive": {
+     "kind": "drive",
+     "targets": [
+      "car"
+     ]
+    },
+    "steer": {
+     "kind": "steer",
+     "targets": [
+      "car"
+     ]
+    },
+    "brake": {
+     "kind": "brake",
+     "targets": [
+      "car"
+     ]
+    }
+   },
+   "joints": {
+    "pivot": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "beam",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       1,
+       0,
+       0
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       0,
+       0,
+       0
+      ],
+      "axis": [
+       1,
+       0,
+       0
+      ]
+     },
+     "limits": {
+      "min": -15,
+      "max": 15
+     }
+    }
+   }
+  },
+  "steps": 240,
+  "track": [
+   {
+    "step": 0,
+    "kind": "brake",
+    "target": "car",
+    "data": {
+     "force": 4000
+    }
+   }
+  ]
+ },
+ {
+  "name": "articulated/hinge_limit",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "bar": {
+     "kind": "box",
+     "half": [
+      0.5,
+      0.05,
+      0.05
+     ]
+    }
+   },
+   "bodies": {
+    "bar": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "bar",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0.5,
+       2,
+       0
+      ]
+     },
+     "sleep": false
+    }
+   },
+   "joints": {
+    "pin": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "bar",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       -0.5,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ]
+     },
+     "limits": {
+      "min": -30,
+      "max": 30
+     },
+     "articulated": true
+    }
+   }
+  },
+  "steps": 240,
+  "track": []
+ },
+ {
+  "name": "articulated/hinge_motor",
+  "world": {
+   "kind": "physics.world@1",
+   "dimensions": 3,
+   "step_rate": 120,
+   "substeps": 4,
+   "gravity": [
+    0,
+    -9.81,
+    0
+   ],
+   "mode": "dynamic",
+   "capacity": {
+    "bodies": 32,
+    "shapes": 32,
+    "joints": 4,
+    "contacts": 128,
+    "particles": 0
+   },
+   "contact_materials": {
+    "m": {
+     "friction": 0,
+     "restitution": 0,
+     "density": 1000
+    }
+   },
+   "shapes": {
+    "bar": {
+     "kind": "box",
+     "half": [
+      0.5,
+      0.05,
+      0.05
+     ]
+    }
+   },
+   "bodies": {
+    "bar": {
+     "kind": "dynamic",
+     "shapes": [
+      {
+       "shape": "bar",
+       "contact_material": "m"
+      }
+     ],
+     "pose": {
+      "pos": [
+       0.5,
+       2,
+       0
+      ]
+     },
+     "sleep": false
+    }
+   },
+   "joints": {
+    "pin": {
+     "kind": "hinge",
+     "a": "world",
+     "b": "bar",
+     "frame_a": {
+      "anchor": [
+       0,
+       2,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ]
+     },
+     "frame_b": {
+      "anchor": [
+       -0.5,
+       0,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ]
+     },
+     "motor": {
+      "mode": "velocity",
+      "target": 90,
+      "max_torque": 1000,
+      "hz": 10
+     },
+     "articulated": true
+    }
+   }
+  },
+  "steps": 60,
+  "track": []
+ }
+]

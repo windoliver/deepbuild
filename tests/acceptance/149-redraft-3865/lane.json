@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts runs benchmarks/canvas.mjs drawn-frames, every #149 family fixture drawn on Metal in 2D and 3D at 1080p, and judges its p95 frame times with each run's load", "timed": ["budgets.test.ts"] }

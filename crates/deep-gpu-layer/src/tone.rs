@@ -35,7 +35,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect();
-    let output = app.worker.call(move |state| {
+    let output = app.worker.run(move |state| {
         let device = state.gpu.device();
         deep_scene3d_render::tone(&device, map, &grade, &input, size)
     });

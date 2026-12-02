@@ -18,7 +18,10 @@ pub fn keyed(
     items: &Map<String, Value>,
     channels: Option<&Value>,
 ) -> Scale {
-    if scale.follows.is_some() || matches!(scale.kind, ScaleKind::Ordinal | ScaleKind::Quantize) {
+    if scale.follows.is_some()
+        || scale.classing.is_some()
+        || matches!(scale.kind, ScaleKind::Ordinal | ScaleKind::Quantize)
+    {
         return scale;
     }
     let Some(now) = pair(item.pointer("/params/domain")) else {
