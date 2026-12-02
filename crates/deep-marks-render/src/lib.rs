@@ -665,6 +665,7 @@ fn check(
         "curves": curves,
         "lowered": result.lowered,
         "expansions": expansions,
+        "classes": deep_canvas_marks::check::recounts(items.unwrap_or(&Map::new())).1,
     });
     (answer, vectors)
 }

@@ -276,9 +276,7 @@ fn wgpu_swatches(
     queue.submit([encoder.finish()]);
     queue.present(frame);
     readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("the read back");
+    deep_gpu::wait::poll(&device, "color_check::wgpu_swatches").expect("the read back");
     let data = readback
         .slice(..)
         .get_mapped_range()

@@ -508,17 +508,17 @@ impl Clock {
             }
             device.queue.submit([enc.finish()]);
         }
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(d, "calibrate::run");
         // Resolved in a submission of their own once the passes have completed (timing.rs: on
         // Apple GPUs an end-of-pass sample resolved with its pass can land after the resolve).
         let mut enc = d.create_command_encoder(&Default::default());
         enc.resolve_query_set(&self.query, 0..self.count, &self.resolve, 0);
         enc.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, u64::from(self.count) * 8);
         device.queue.submit([enc.finish()]);
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(d, "calibrate::run");
         let slice = self.read.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(d, "calibrate::run");
         let frames = {
             let data = slice.get_mapped_range().ok()?;
             let t: Vec<u64> = data
@@ -577,7 +577,7 @@ pub fn calibrate(app: &mut App) -> Value {
                 measured: true,
             }),
     );
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let Some(period) = device.timestamps.period_ns.map(f64::from) else {
             return refused("no_timestamps", "the device writes no pass timestamps");

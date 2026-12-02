@@ -33,7 +33,7 @@
 // the selection without running it. A test that starts a package's build is selected when the change is in that
 // package or the test is in the changed file's own package; otherwise it is WIDE, and --wide also runs it (select, below).
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { availableParallelism, constants, homedir, loadavg, tmpdir } from 'node:os';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
@@ -47,6 +47,7 @@ import { childEnv } from './proof-runs.mjs';
 import { binaryNames, binaryPlan, buildBinaries, buildInPlace, builtIn, commandFiles, watchBinaries } from './proof-binaries.mjs';
 import { claimShards, cloneBuilds, roomy, shardsRoom } from './shards.mjs';
 import { acquire, asking, descendants, killTree, release } from './throttle.mjs';
+import { begun, keep, look, reportOptions } from './job-look.mjs';
 
 export { cargoResults, crates, reportResults };
 
@@ -490,6 +491,36 @@ function sweepLeftovers() {
 const IDLE_MIN = Number(process.env.DEEP_JOB_IDLE_MIN ?? 360);
 const LINGER_MIN = Number(process.env.DEEP_JOB_LINGER_MIN ?? 10);
 const size = (path) => { try { return statSync(path).size; } catch { return 0; } };
+const LOG_MIB = Number(process.env.DEEP_JOB_LOG_MIB ?? 256), LOG_BYTES = LOG_MIB * 2 ** 20, QUOTE = 64 * 1024;
+function readUpTo(path, limit = LOG_BYTES) {
+  const fd = openSync(path, 'r');
+  try {
+    const { size: whole } = fstatSync(fd), bytes = Buffer.alloc(Math.min(whole, limit, LOG_BYTES));
+    const read = bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, 0));
+    return (read.length < whole ? read.subarray(0, read.lastIndexOf(10) + 1) : read).toString('utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+function quoted(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const { size: whole } = fstatSync(fd);
+    const at = (from, length) => { const bytes = Buffer.alloc(length); return bytes.subarray(0, readSync(fd, bytes, 0, length, from)).toString('utf8'); };
+    const head = at(0, Math.min(whole, QUOTE)), tail = at(QUOTE + Math.max(0, whole - 2 * QUOTE), Math.max(0, Math.min(QUOTE, whole - QUOTE)));
+    return `its first 64 KiB ${JSON.stringify(head)}, ${Math.max(0, whole - 2 * QUOTE)} bytes left out, its last 64 KiB ${JSON.stringify(tail)}`;
+  } finally {
+    closeSync(fd);
+  }
+}
+const clip = (text = '') => {
+  if (Buffer.byteLength(text) <= 2 * QUOTE) return text;
+  const bytes = Buffer.from(text);
+  return `${bytes.subarray(0, QUOTE)} … ${bytes.length - 2 * QUOTE} bytes left out … ${bytes.subarray(-QUOTE)}`;
+};
+const clipped = (failures) => failures.map((failure) => ({ ...failure, message: clip(failure.message) }));
+const pastBound = ({ over, bytes, killed }) => `its ${over} reached ${bytes} bytes, past the bound of ${LOG_MIB} MiB${killed ? ', and its job was stopped' : ''}`;
+
 const QUEUED = /^\{"type":"(?:queue|complete)",/;
 
 function lingering(cwd, report) {
@@ -539,23 +570,32 @@ function run(logs, label, command, args, env = {}, cwd = root) {
   const log = join(logs, `${label.replace(/\W+/g, '-')}.log`);
   const report = /^(?:vitest|node)/.test(label) ? join(logs, `${label}.jsonl`) : null;
   const descriptor = openSync(log, 'w');
+  const lookFolder = report && join(logs, `${label.replace(/\W+/g, '-')}.look`);
+  if (lookFolder) {
+    mkdirSync(lookFolder);
+    env = { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ?? process.env.NODE_OPTIONS ?? ''} ${reportOptions(lookFolder)}`.trim() };
+  }
   const cls = /timed(?:-\d+)?$/.test(label) ? 'timed' : /^(?:vitest|node)/.test(label) ? 'test' : 'build';
   const leased = [join(root, 'scripts/lease'), command, ...args], began = performance.now();
   return new Promise((done) => {
     const child = spawn(LIGHT.test(label) ? leased[0] : process.execPath, LIGHT.test(label) ? leased.slice(1) : [join(root, 'scripts/throttle.mjs'), cls, '--wait', '30', '--', ...leased], { cwd, stdio: ['ignore', descriptor, descriptor], env: childEnv(env) });
     let idle = null, watch = null;
+    const looking = (stop, tree, looks) => look(tree, lookFolder, looks).catch((error) => [`  the look failed: ${error.message}`]).then((lines) => { stop.look = lines; });
     // At the run's bound the job is stopped as one that stood still is, sooner, so the run ends within seconds of it.
-    const stop = () => {
+    const stop = (why = { bound: true }) => {
       if (idle) return;
       let tree = [];
       try { tree = descendants(child.pid); } catch {}
-      idle = { cut: report ? size(report) : undefined, bound: true };
-      child.kill('SIGTERM');
-      // deadline: a stopped job's tree is given 3 s to end on SIGTERM before it is killed, and its throttle 2 s more.
-      idle.killed = new Promise((killed) => setTimeout(() => {
-        try { killTree([...tree, ...child.exitCode === null && child.signalCode === null ? descendants(child.pid) : []]); } catch {}
-        setTimeout(() => { child.kill('SIGKILL'); killed(); }, 2_000);
-      }, 3_000));
+      idle = { cut: report ? size(report) : undefined, ...why };
+      const sigterm = () => {
+        child.kill('SIGTERM');
+        // deadline: a stopped job's tree is given 3 s to end on SIGTERM before it is killed, and its throttle 2 s more.
+        return new Promise((killed) => setTimeout(() => {
+          try { killTree([...tree, ...child.exitCode === null && child.signalCode === null ? descendants(child.pid) : []]); } catch {}
+          setTimeout(() => { child.kill('SIGKILL'); killed(); }, 2_000);
+        }, 3_000));
+      };
+      idle.killed = lookFolder && why.bound && bound && !stopped ? looking(idle, tree, 1).then(sigterm) : sigterm();
     };
     stoppers.add(stop);
     const lingered = [], lingerKills = [];
@@ -571,36 +611,37 @@ function run(logs, label, command, args, env = {}, cwd = root) {
       lingerKills.push(kill);
       return true;
     };
-    if (report) {
-      let seen = '', since = performance.now();
-      // deadline: the look only stops a job that wrote nothing for IDLE_MIN minutes, a hang turned into a result.
-      watch = setInterval(() => {
-        const now = `${size(log)} ${size(report)}`;
-        if (now !== seen) [seen, since] = [now, performance.now()];
-        else if (!idle && label.startsWith('node') && looked !== seen && performance.now() - since >= LINGER_MIN * 60_000) {
-          let text = '';
-          try { text = readFileSync(report, 'utf8'); } catch {}
-          if (lingering(cwd, text).filter((file) => !lingered.includes(file)).every(endFile)) looked = seen;
-        }
-        if (now === seen && !idle && performance.now() - since >= IDLE_MIN * 60_000) {
-          // Without a listing, nothing is stopped: the next look tries again. A job whose throttle still asks the table
-          // has started nothing: it waits for its turn.
-          let tree, waits;
-          try { waits = asking(child.pid); tree = descendants(child.pid); } catch { return; }
-          if (waits) { since = performance.now(); return; }
-          // What the report holds now stands; what a job writes as it is stopped, a cancelled file's error, is no result.
-          idle = { cut: size(report), minutes: IDLE_MIN };
-          child.kill('SIGTERM');
-          // deadline: a stopped job's tree is given 10 s to end on SIGTERM before it is killed.
-          idle.killed = new Promise((killed) => setTimeout(() => {
-            try { killTree([...tree, ...child.exitCode === null && child.signalCode === null ? descendants(child.pid) : []]); } catch {}
-            // The throttle ends once its command has; one that doesn't is ended too.
-            // deadline: the throttle is given 5 s to end once its command has, then killed.
-            setTimeout(() => { child.kill('SIGKILL'); killed(); }, 5_000);
-          }, 10_000));
-        }
-      }, Math.min(10_000, IDLE_MIN * 10_000, LINGER_MIN * 10_000));
-    }
+    const overBound = () => [['log', log], ['report', report]].map(([over, file]) => ({ over, bytes: file ? size(file) : 0 })).find(({ bytes }) => bytes > LOG_BYTES);
+    let seen = '', since = performance.now();
+    // deadline: the look only stops a job that wrote nothing for IDLE_MIN minutes, a hang turned into a result.
+    watch = setInterval(() => {
+      const over = overBound();
+      if (over) return stop({ ...over, killed: true });
+      if (!report) return;
+      const now = `${size(log)} ${size(report)}`;
+      if (now !== seen) [seen, since] = [now, performance.now()];
+      else if (!idle && label.startsWith('node') && looked !== seen && performance.now() - since >= LINGER_MIN * 60_000) {
+        let text = '';
+        try { text = readUpTo(report); } catch {}
+        if (lingering(cwd, text).filter((file) => !lingered.includes(file)).every(endFile)) looked = seen;
+      }
+      if (now === seen && !idle && performance.now() - since >= IDLE_MIN * 60_000) {
+        // Without a listing, nothing is stopped: the next look tries again. A job whose throttle still asks the table
+        // has started nothing: it waits for its turn.
+        let tree, waits;
+        try { waits = asking(child.pid); tree = descendants(child.pid); } catch { return; }
+        if (waits) { since = performance.now(); return; }
+        // What the report holds now stands; what a job writes as it is stopped, a cancelled file's error, is no result.
+        idle = { cut: size(report), minutes: IDLE_MIN };
+        idle.killed = looking(idle, tree, 2).then(() => child.kill('SIGTERM')).then(() => new Promise((killed) => setTimeout(() => {
+          try { killTree([...tree, ...child.exitCode === null && child.signalCode === null ? descendants(child.pid) : []]); } catch {}
+          // The throttle ends once its command has; one that doesn't is ended too.
+          // deadline: the throttle is given 5 s to end once its command has, then killed.
+          setTimeout(() => { child.kill('SIGKILL'); killed(); }, 5_000);
+        // deadline: a stopped job's tree is given 10 s to end on SIGTERM before it is killed.
+        }, 10_000)));
+      }
+    }, Math.min(10_000, IDLE_MIN * 10_000, LINGER_MIN * 10_000));
     let ended = false;
     const end = (result) => {
       if (ended) return;
@@ -615,7 +656,11 @@ function run(logs, label, command, args, env = {}, cwd = root) {
       clearInterval(watch);
       for (const kill of lingerKills) kill();
       await idle?.killed;
-      end({ label, log, status, output: readFileSync(log, 'utf8'), idle, lingered, ms: performance.now() - began });
+      const over = idle ? undefined : overBound();
+      if (over) idle = { cut: report ? size(report) : undefined, ...over };
+      if (idle?.over) Object.assign(idle, { bytes: size(idle.over === 'log' ? log : report), quote: quoted(idle.over === 'log' ? log : report) });
+      if (lookFolder) keep(lookFolder);
+      end({ label, log, status, output: readUpTo(log), idle, lingered, ms: performance.now() - began });
     });
   });
 }
@@ -909,9 +954,9 @@ async function main(args) {
     // Keeps a job as it ends, whole, for the next run of this tree; a stopped or cut one is run again.
     const ended = (job) => {
       let report = '';
-      try { report = readFileSync(join(logs, `${job.label}.jsonl`), 'utf8'); } catch {}
+      try { report = readUpTo(join(logs, `${job.label}.jsonl`)); } catch {}
       const results = withLingered(reportResults(job.cwd ?? root, report, job.label), job.lingered);
-      if (kept && wholeJob({ ...job, results })) kept.keep(job.label, job.files, results, job.ms);
+      if (kept && wholeJob({ ...job, results })) kept.keep(job.label, job.files, { ...results, failures: clipped(results.failures) }, job.ms);
     };
     const built = new Map(held.prep.built);
     const ready = (cwd) => {
@@ -1014,8 +1059,12 @@ async function main(args) {
         failures.push({ id: `${job.label} job`, state: 'INCONCLUSIVE', message: `not finished: the run reached its bound of ${bound} min and stopped it` });
         continue;
       }
+      if (job.idle?.over && !tests) {
+        failures.push({ id: `${job.label} job`, state: 'INCONCLUSIVE', message: `not finished: ${pastBound(job.idle)}; ${job.idle.quote} (${job.log})` });
+        continue;
+      }
       let report = '';
-      try { if (tests) report = readFileSync(join(logs, `${job.label}.jsonl`)).subarray(0, job.idle?.cut).toString('utf8'); } catch {}
+      try { if (tests) report = readUpTo(join(logs, `${job.label}.jsonl`), job.idle?.cut); } catch {}
       // A stopped job's report may end part way through a row.
       if (job.idle) report = report.slice(0, report.lastIndexOf('\n') + 1);
       report = report.split('\n').filter((line) => !QUEUED.test(line)).join('\n');
@@ -1029,27 +1078,30 @@ async function main(args) {
         failures.push({ id: `${job.label} job`, state, message });
         continue;
       }
-      if (job.label === 'build' && job.status !== 0) failures.push({ id: 'npm run build --workspaces', state: 'FAIL', message: job.output.split('\n').find((line) => /error/.test(line)) ?? '' });
-      if (job.label.startsWith('lint')) findings.push(...lintFindings(root, job.label.slice(5), job.output, job.status));
-      if (job.label === 'cargo') { const cargo = cargoResults(job.output, job.status, workspace); failures.push(...cargo.failures); passed.push(...cargo.passed); skips.push(...cargo.skips ?? []); }
+      if (job.label === 'build' && job.status !== 0) failures.push({ id: 'npm run build --workspaces', state: 'FAIL', message: clip(job.output.split('\n').find((line) => /error/.test(line))) });
+      if (job.label.startsWith('lint')) findings.push(...lintFindings(root, job.label.slice(5), job.output, job.status).map((finding) => ({ ...finding, key: clip(finding.key) })));
+      if (job.label === 'cargo') { const cargo = cargoResults(job.output, job.status, workspace); failures.push(...clipped(cargo.failures)); passed.push(...cargo.passed); skips.push(...cargo.skips ?? []); }
       if (tests) {
         const files = job.files ?? ({ ...blocks, timed: timedFiles })[job.label.split('-')[1] ?? 'parallel'][job.label.split('-')[0]];
-        failures.push(...results.failures);
+        failures.push(...clipped(results.failures));
         passed.push(...results.passed);
         skips.push(...results.skips ?? []);
         // A file that reported no test didn't run, and nothing unrun passes. A job stopped for standing still may have
         // stopped part way through a file that reported, so it reads INCONCLUSIVE itself, and the run with it.
-        const stuck = job.idle && (job.idle.bound ? `the run reached its bound of ${bound} min and stopped its job` : `its job reported nothing for ${job.idle.minutes} min and was stopped`);
+        const stuck = job.idle && (job.idle.bound ? `the run reached its bound of ${bound} min and stopped its job` : job.idle.over ? pastBound(job.idle) : `its job reported nothing for ${job.idle.minutes} min and was stopped`);
         if (job.idle?.bound) for (const file of files) failures.push({ id: file, state: 'INCONCLUSIVE', message: `not finished: ${stuck}` });
         for (const [file, ms] of fileMs(job.cwd ?? root, report)) if (ms > 600_000) slowRan.push(`SLOW ${file} ran ${Math.round(ms / 60_000)} min: a file over ten minutes belongs on the slow list`);
         if (stuck || results.cut || results.failures.some(({ id }) => id === `${job.label} report`)) for (const file of files) partial.add(file);
-        if (stuck) failures.push({ id: `${job.label} job`, state: 'INCONCLUSIVE', message: `${stuck}; a file it reported may be part run (${job.log})` });
+        const flight = stuck ? begun(job.cwd ?? root, report).map((name) => `\n  in flight: ${name}`).join('') + (job.idle.look ?? []).map((line) => `\n${line}`).join('') : '';
+        if (stuck) failures.push({ id: `${job.label} job`, state: 'INCONCLUSIVE', message: `${stuck}; a file it reported may be part run${job.idle.over ? `; ${job.idle.quote}` : ''} (${job.log})${flight}` });
         // A runner that a signal or an error ended with no failed test may have left a file it had started part run (#2136).
         else if (job.status !== 0 && !results.failures.length && !results.noGrant) {
           for (const file of files) partial.add(file);
           failures.push({ id: `${job.label} job`, state: 'INCONCLUSIVE', message: `its runner ${job.status === null ? 'was ended by a signal' : `exited ${job.status}`} with no failed test (${job.log})` });
         }
-        for (const file of files.filter((file) => !job.idle?.bound && !report.includes(file))) failures.push({ id: named(file, '(file)'), state: results.noGrant || stuck ? 'INCONCLUSIVE' : 'FAIL', message: results.noGrant ?? stuck ?? 'reported no test' });
+        const unbegun = report.split('\n').filter((line) => !line.startsWith('{"type":"begin"')).join('\n');
+        const reported = (file) => (job.idle?.over ? [...results.passed, ...results.failures.map(({ id }) => id)].some((id) => id.startsWith(named(file, ''))) : unbegun.includes(file));
+        for (const file of files.filter((file) => !job.idle?.bound && !reported(file))) failures.push({ id: named(file, '(file)'), state: results.noGrant || stuck ? 'INCONCLUSIVE' : 'FAIL', message: results.noGrant ?? stuck ?? 'reported no test' });
       }
     }
     const baseline = { failures: {}, ...readKnown(root) };

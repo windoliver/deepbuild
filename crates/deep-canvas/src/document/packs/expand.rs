@@ -248,8 +248,6 @@ pub(super) fn expand_one(
     let base = env.len();
     let mut scope = env;
     for step in recipe.steps.iter().filter(|s| s.op != "cue") {
-        // A recipe kind is expanded only by the `recipe` op: under another its item would keep
-        // the recipe's kind and draw nothing (#2131).
         if step.op != "recipe" && resolved.recipe(&step.kind).is_some() {
             issues.push(Issue::error(
                 "out_of_range",
@@ -263,8 +261,6 @@ pub(super) fn expand_one(
             ));
             return None;
         }
-        // A condition false at check leaves the step out before its curve, spacing and count are
-        // read: it derives nothing. Over a list, it is read once per element instead.
         if let Some(when) = step.when.as_ref().filter(|_| step.over.is_none()) {
             match when.eval_in(&scope[..base], spent) {
                 Ok(v) if !truthy(&v) => continue,
@@ -675,9 +671,6 @@ pub(super) fn expand_one(
             if let Some(at) = &step.at {
                 match at.eval_in(&scope, spent) {
                     Ok(mut v) => {
-                        // With no `pos` of its own it stands at the origin, as with no `at`; not
-                        // one that hangs from a parent of its step's, nor one an anchor or a
-                        // relation places, which `pos` offsets from.
                         let placed = ["pos", "anchor", "place", "align", "fit"];
                         if let (Some(o), Some(a), None) = (origin, v.as_object_mut(), &step.parent)
                         {

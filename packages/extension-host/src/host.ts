@@ -22,7 +22,6 @@
 // judged by what the hub recorded for it (./schedules.ts); a notice goes out only for a subscription you made and only
 // on fresh readings; and a send leaves only under your standing rule or your yes, its key claimed before it goes out
 // (./sends.ts).
-//
 // Live readings (#262): Read now re-reads what a view binds, each source through its quota; a while-shown cadence runs
 // once a period while a view that binds its source is shown, as the app reports it; and a series call lands as one
 // batch file named by one reading.batch event, its windows' rollups as files named by reading.rollup events
@@ -57,7 +56,7 @@ export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFil
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
@@ -2155,7 +2154,7 @@ class Host implements ExtensionHost {
         quiet();
         return this.readNow(ext, args[0]);
       default:
-        throw Error(`${method} isn't wired into this host yet`);
+        return registerDevice(ext, method, args);
     }
   }
   /**

@@ -1,0 +1,18 @@
+INCONCLUSIVE: not run at the base. `node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-canvas-render`
+waited its whole hour for a build grant on a loaded shared machine and was stopped at 3600 s with no output; no binary was
+built, and AGENTS.md's hour for testing was spent, so the run was not repeated.
+
+Read from 513165b9d's code, not observed: crates/deep-canvas-marks/src/data.rs's Scale::read takes `linear | time | log |
+symlog | ordinal | quantize` and refuses any other `type` as `scale_type`. Each file's documents name `type: classes`,
+`matrix`, `quantile` or `natural`, so every test stops at its first `passes(...)` with
+`... passes the check: [{"code":"scale_type",...}]`:
+
+classify.test.ts     2 tests  both fail at the check (scale_type on items/cls)
+legend.test.ts       2 tests  test 1 fails at the check; test 2 expects number_unsourced naming cls and gets scale_type only
+missing-key.test.ts  1 test   fails at the check
+matrix.test.ts       2 tests  both fail at the check (scale_type on items/bi)
+computed.test.ts     2 tests  both fail at the check
+recount.test.ts      1 test   fails at the check; the base answers no `classes` recount either
+taste.test.ts        1 test   fails at the check before writing pictures; with an implementation and no TASTE.json it reads INCONCLUSIVE:
+
+`node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/1370/tsconfig.json` exits 0.

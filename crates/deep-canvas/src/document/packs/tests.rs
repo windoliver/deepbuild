@@ -780,9 +780,6 @@ fn lights_a_recipe_derives_count_against_the_documents_light_cap() {
 
 #[test]
 fn an_at_with_no_pos_takes_no_origin_under_its_steps_parent_or_a_relation() {
-    // #2131: an `at` with no `pos` stands at the instance's origin, but a step that hangs from a
-    // parent of its own (the math pack's parts under `id(instance, all)`) or that a relation
-    // places is already offset by it.
     let result = checked(
         json!({"nest.part@1": {
             "id": "nest.part", "version": "1.0",
@@ -813,7 +810,6 @@ fn an_at_with_no_pos_takes_no_origin_under_its_steps_parent_or_a_relation() {
 
 #[test]
 fn a_channel_on_an_input_a_spacing_reads_through_a_let_is_refused() {
-    // #2131: a spacing along a curve counts the copies, so it is fixed at check as a count is.
     let recipes = json!({"nest.row@1": {
         "id": "nest.row", "version": "1.0",
         "inputs": {"rail": {"type": "ID", "default": "rail"},

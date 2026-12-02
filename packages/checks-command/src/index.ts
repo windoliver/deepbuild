@@ -14,18 +14,19 @@ import { basename, delimiter, dirname, isAbsolute, join, parse, resolve, sep } f
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure, RunOutcome } from '@deepbuild/conformance';
 import { scrubValues } from '@deepbuild/evidence';
-import { after, badDeadline, type Exit, type Host } from '@deepbuild/supervisor';
+import { after, badDeadline, READ_BOUND_MS, REPORT_SIGNAL, type Exit, type Host, type ProcessReading } from '@deepbuild/supervisor';
 import { segmentsOf } from '@deepbuild/gate';
 import { isControl, plantControls, removeControls, unheld, type Control } from './controls.js';
 import { listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
+import { reportsIn, standingOf } from './standing.js';
 import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
 
 /** Planted twins the criteria name, selected per check; tests only. */
-type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track';
+type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track' | 'stops-before-reading' | 'waits-for-reader';
 export interface CommandCheck {
   /** Where every start, signal and wait goes. */
   host: Host;
@@ -80,6 +81,7 @@ export interface CommandRun extends CheckResult {
   timing: TimedRepeat[] | null;
   /** Ms the run's clock was moved ahead. */
   clock: number;
+  reading?: { text: string; sha256: string; quote: string | null; ms: number };
 }
 
 const RUNTIME = fileURLToPath(new URL('../runtime/', import.meta.url));
@@ -310,7 +312,8 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     // The run's folder is its own already: the evidence files' folder inside it needs no second random name.
     const work = join(temp, 'deep-check-run-evidence');
     mkdirSync(work);
-    const files = { reads: join(work, 'reads.txt'), spawns: join(work, 'spawns.jsonl'), node: join(work, 'report.jsonl'), vitest: join(work, 'vitest.jsonl') };
+    const files = { reads: join(work, 'reads.txt'), spawns: join(work, 'spawns.jsonl'), node: join(work, 'report.jsonl'), vitest: join(work, 'vitest.jsonl'), reports: join(work, 'reports') };
+    mkdirSync(files.reports);
     mkdirSync(join(temp, 'home'));
     const token = randomBytes(24).toString('base64url');
     const env: Record<string, string> = {
@@ -320,7 +323,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       PATH, HOME: join(temp, 'home'), TMPDIR: temp, ...(WINDOWS ? { USERPROFILE: join(temp, 'home'), TEMP: temp, TMP: temp } : {}), NO_COLOR: '1', ...(plant === 'no-do-not-track' ? {} : { DO_NOT_TRACK: '1' }),
       DEEP_CHECK_READS: files.reads, DEEP_CHECK_SPAWNS: files.spawns, DEEP_CHECK_REPORT: files.vitest, DEEP_CHECK_CLOCK_MS: String(clock),
       // The preload first, so it takes the report's name before the tracer hides the runner's variables from the run.
-      NODE_OPTIONS: `${WINDOWS ? '--preserve-symlinks --preserve-symlinks-main ' : ''}--import=${asImport(join(RUNTIME, 'preload.mjs'))} --import=${asImport(join(CHECK_RUNTIME, 'tracer.mjs'))} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${asImport(join(CHECK_RUNTIME, 'reporter.mjs'))} --test-reporter-destination=${files.node}`,
+      NODE_OPTIONS: `${WINDOWS ? '--preserve-symlinks --preserve-symlinks-main ' : `--report-on-signal --report-signal=${REPORT_SIGNAL} --report-directory=${files.reports} --report-compact --report-exclude-env --report-exclude-network `}--import=${asImport(join(RUNTIME, 'preload.mjs'))} --import=${asImport(join(CHECK_RUNTIME, 'tracer.mjs'))} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=${asImport(join(CHECK_RUNTIME, 'reporter.mjs'))} --test-reporter-destination=${files.node}`,
       // Python loads the runner's read tracer and pytest its reporter; the check's own entries follow.
       PYTHONPATH: [PYTHON_RUNTIME, check.env?.PYTHONPATH].filter(Boolean).join(delimiter),
       PYTEST_PLUGINS: ['deep_check_pytest', check.env?.PYTEST_PLUGINS].filter(Boolean).join(','),
@@ -331,6 +334,9 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     };
     const chunks = { stdout: [] as Buffer[], stderr: [] as Buffer[] };
     let cause = 'exit' as 'exit' | 'deadline' | 'stop' | 'limit';
+    let bound: NodeJS.Timeout | undefined;
+    let reading: Promise<ProcessReading[]> | undefined;
+    let took = 0;
     // A run that names its tests runs only those, so a control it never selects proves nothing either way (#1099 adds theirs).
     if (!filters.length) controls = await plantControls(checkout);
     const started = host.start({
@@ -344,7 +350,17 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const halt = (why: 'deadline' | 'stop'): void => {
       if (cause !== 'exit') return;
       cause = why;
-      kill = setTimeout(() => void started.then((s) => (s.status === 'started' ? host.signal(run, 'SIGKILL') : undefined)).catch(() => undefined), SETTLE_MS);
+      const stop = (): Promise<void> => started.then((s) => (s.status === 'started' ? host.signal(run, 'SIGKILL') : undefined)).catch(() => undefined);
+      const read = (within = READ_BOUND_MS): Promise<ProcessReading[]> => started.then((s) => (s.status === 'started' && host.read ? host.read(run, within) : [])).catch((error: unknown) => [{ pid: 0, no_reading: error instanceof Error ? error.message : String(error) }]);
+      const began = Date.now();
+      if (plant === 'stops-before-reading') {
+        reading = stop().then(() => read()).finally(() => { took = Date.now() - began; });
+        return;
+      }
+      const late = new Promise<ProcessReading[]>((done) => { bound = setTimeout(() => void started.then((s) => done([{ pid: s.status === 'started' ? s.pid : 0, no_reading: `still reading at the bound of ${READ_BOUND_MS} ms` }])), READ_BOUND_MS); });
+      reading = (plant === 'waits-for-reader' ? read(check.deadline * 1000) : Promise.race([read(), late])).finally(() => { took = Date.now() - began; });
+      const settled = new Promise<void>((done) => { kill = setTimeout(done, SETTLE_MS); });
+      void Promise.all([settled, reading]).then(stop);
     };
     let disarm = (): void => undefined;
     const onStop = (): void => halt('stop');
@@ -396,8 +412,17 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const stderr = scrub(Buffer.concat(chunks.stderr.splice(0)).toString('utf8'));
     const output = { stdout, stderr, sha256: { stdout: sha256(stdout), stderr: sha256(stderr) } };
     const limited = exit?.limit ? [`stopped at its ${exit.limit.limit} of ${exit.limit.max} MiB${exit.limit.reading === undefined ? '' : `, reading ${exit.limit.reading.toFixed(1)} MiB`}`] : [];
-    const ended = { output, env: Object.keys(env).sort(), exit: exit ? { code: exit.code, signal: exit.signal, cause } : null, evidence: [`stdout ${output.sha256.stdout}`, `stderr ${output.sha256.stderr}`, ...limited] };
     await stopping;
+    clearTimeout(bound);
+    const readings = exit?.readings ?? (reading ? await reading : undefined);
+    const standing = readings && standingOf(readings, reportsIn(files.reports), checkout);
+    const kept = standing ? { text: scrub(standing.text), quote: standing.quote === null ? null : scrub(standing.quote) } : undefined;
+    const taken = kept?.text ? { ...kept, sha256: sha256(kept.text), ms: took } : undefined;
+    const ended = {
+      output, env: Object.keys(env).sort(), exit: exit ? { code: exit.code, signal: exit.signal, cause } : null, ...(taken ? { reading: taken } : {}),
+      evidence: [`stdout ${output.sha256.stdout}`, `stderr ${output.sha256.stderr}`, ...limited, ...(taken ? [`reading ${taken.sha256}`] : []), ...(standing?.none ?? []).map(scrub)],
+    };
+    const stackOf = (file: string | null): string | null => (standing && file !== null ? [...standing.stacks.values()].find((s) => s.includes(file)) : undefined) ?? taken?.quote ?? null;
     if (failed !== null) return done('missing', { ...ended, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: null, assertion: false, message: failed }] }, []);
 
     // The evidence files are the runner's, but the run could write them: a line no reporter wrote that breaks a
@@ -450,7 +475,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       if (cause === 'deadline') {
         // A test still running at the deadline: where it was, so a base run can tell an overrun after a test started from one before any did (#31).
         const unended = (vitestRun?.started ?? []).filter((s) => !ran.some((t) => t.test === s.test && t.file === s.file));
-        return done('overran', { ...rest, failures: [...failures, ...unended.map((s) => ({ test: s.test, file: s.file ?? '.', line: 1, stack: null, assertion: false, unended: true, message: `${s.test} was still running at the deadline` }))] }, ran);
+        return done('overran', { ...rest, failures: [...failures, ...unended.map((s) => ({ test: s.test, file: s.file ?? '.', line: 1, stack: stackOf(s.file), assertion: false, unended: true, message: `${s.test} was still running at the deadline` }))] }, ran);
       }
       if (cause === 'stop' || cause === 'limit') return done('stopped', rest, ran);
       if (plant === 'exit-code-only') return done(code === 0 ? 'passed' : 'failed', { ...rest, mask }, ran);
