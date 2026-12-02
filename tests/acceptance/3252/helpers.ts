@@ -11,7 +11,7 @@ import {
   world as world1101, type Ev, type Held, type Step, type World,
 } from '../1101/helpers.ts';
 
-export { Agent, cleanup, clock, eventsOf, inconclusive, MINUTE, openOnCard, PUSH, SECOND, stepTo, stopHub, undoOnCard, withdrawn, names, ranTries, remoteHas, settleTries, attempt } from '../1101/helpers.ts';
+export { Agent, cleanup, held, clock, eventsOf, inconclusive, MINUTE, openOnCard, PUSH, SECOND, stepTo, stopHub, undoOnCard, withdrawn, names, ranTries, remoteHas, settleTries, attempt } from '../1101/helpers.ts';
 export type { Ev, Held, Step, World };
 
 export const ID = {
@@ -62,33 +62,6 @@ async function cliCall(w: World, method: string, params: Line): Promise<Line> {
   try { return await conn.call(method, params, 60_000); } finally { conn.close(); }
 }
 
-type Recheck = () => void;
-export async function untilSeen<T>(check: () => Promise<T | undefined> | T | undefined, withinMs: number, changes: (recheck: Recheck) => () => void): Promise<T | undefined> {
-  return new Promise<T | undefined>((resolve, reject) => {
-    let done = false, busy = false, again = false;
-    const end = (fn: () => void) => { if (done) return; done = true; clearTimeout(timer); stop(); fn(); };
-    const recheck: Recheck = () => {
-      if (done) return;
-      if (busy) { again = true; return; }
-      busy = true;
-      Promise.resolve(check()).then((found) => {
-        busy = false;
-        if (found !== undefined) end(() => resolve(found));
-        else if (again) { again = false; recheck(); }
-      }, (e: unknown) => end(() => reject(e)));
-    };
-    const timer = setTimeout(() => end(() => resolve(undefined)), withinMs); // deadline: turns a change that never comes into the caller's named failure; each change in the record, settings or provider ends the wait
-    const stop = changes(recheck);
-    recheck();
-  });
-}
-export const onRootFiles = (w: World) => (recheck: Recheck): (() => void) => { const watcher = watch(w.root, recheck); return () => watcher.close(); };
-export const onProviderAnswers = (relay: Provider) => (recheck: Recheck): (() => void) => {
-  const seen = (_req: IncomingMessage, res: ServerResponse) => { res.on('finish', recheck); };
-  relay.server.on('request', seen);
-  return () => { relay.server.off('request', seen); };
-};
-
 const configBytes = (w: World): string => {
   const file = join(w.root, 'config.json');
   return existsSync(file) ? readFileSync(file, 'utf8') : '';
@@ -107,8 +80,28 @@ export async function applyDraft(w: World, d: Drafted): Promise<string | undefin
   const before = configBytes(w);
   const answered = await deepAsYou(w, ['inbox', 'answer', d.ask, 'apply']);
   if (answered.code !== 0) return `deep inbox answer ${d.ask} apply exited ${answered.code}: ${answered.text.slice(0, 300)}`;
-  const changed = await untilSeen(() => (configBytes(w) === before ? undefined : true), 60 * SECOND, onRootFiles(w));
+  const changed = await untilFolderChanges(w.root, () => configBytes(w) !== before, 60 * SECOND);
   return changed ? undefined : `approving ${d.ask} changed none of your settings in 60 s`;
+}
+
+function untilFolderChanges(dir: string, ready: () => boolean, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const watcher = watch(dir);
+    const done = (value: boolean) => { clearTimeout(timer); watcher.close(); resolve(value); };
+    const check = () => { if (ready()) done(true); };
+    // deadline: a hub that never writes the setting turns this wait into the failure that names it
+    const timer = setTimeout(() => done(ready()), ms);
+    watcher.on('change', check);
+    watcher.on('error', () => done(ready()));
+    check();
+  });
+}
+
+export async function recordShows<T>(w: World, pick: (events: Ev[]) => T | undefined, what: string, ms: number): Promise<T | undefined> {
+  return awaitRecord(w, pick, what, ms).catch((error: Error) => {
+    if (/not in the hub's record after/.test(error.message)) return undefined;
+    throw error;
+  });
 }
 
 export interface SetResult { refused?: string; failure?: string }
@@ -145,7 +138,10 @@ const allowOption = (h: Held): string => {
 
 export interface Hold { h: Held; step: Step; start: number; receipt: string; label: string }
 export async function approvedHold(w: World, a: Agent, step: Step): Promise<Hold> {
-  const h = await held(w, a, step);
+  return approve(w, await held(w, a, step), step);
+}
+
+export async function approve(w: World, h: Held, step: Step): Promise<Hold> {
   const answered = await deepAsYou(w, ['inbox', 'answer', h.ask, allowOption(h)]);
   if (answered.code !== 0) blocked(`deep inbox answer ${h.ask} exited ${answered.code}: ${answered.text.slice(0, 400)}`);
   const yes = await awaitRecord(w, (all) => all.find((e) => e.kind === 'ask.answered' && e.subject === h.ask && e.data.decision === 'allow'), `${h.ask} answered allow`);
@@ -280,13 +276,12 @@ export async function installHoldSetter(w: World): Promise<string> {
 }
 
 export async function askRaisedBy(w: World, since: number, writer: string): Promise<string | undefined> {
-  const seen = await untilSeen(async () => {
-    const all = await eventsOf(w);
+  const seen = await recordShows(w, (all) => {
     const created = all.find((e) => e.kind === 'ask.created' && e.log_pos > since && e.writer.includes(writer));
-    if (created) return { ask: `ask:${created.id}` };
-    return refusalsNaming(all, since, writer).length ? { ask: undefined } : undefined;
-  }, 120 * SECOND, onRootFiles(w));
-  return seen?.ask;
+    if (created) return `ask:${created.id}`;
+    return refusalsNaming(all, since, writer).length ? '' : undefined;
+  }, `an ask raised by ${writer}, or a refusal naming it`, 120 * SECOND);
+  return seen || undefined;
 }
 
 export async function answerAsYou(w: World, ask: string, option: string): Promise<string | undefined> {
@@ -303,13 +298,31 @@ export async function withChannel(w: World): Promise<Provider> {
   if (pair.error) blocked(`device.pair of the phone was refused: ${JSON.stringify(pair.error)}`);
   const r = await deepAsYou(w, ['install', join(REPO, 'packages/channels/paseo')]);
   if (r.code !== 0) blocked(`deep install of the paseo channel exited ${r.code}: ${r.text.slice(-1200)}`);
-  if (!await untilSeen(() => (relay.calls.length ? true : undefined), 60 * SECOND, onProviderAnswers(relay))) blocked('the paseo channel made no call to its provider within 60 s of its install');
+  if (!await untilProviderShows(relay, () => relay.calls.length > 0, 60 * SECOND)) blocked('the paseo channel made no call to its provider within 60 s of its install');
   return relay;
+}
+
+function untilProviderShows(relay: Provider, ready: () => boolean, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (value: boolean) => { clearTimeout(timer); relay.server.off('request', onRequest); resolve(value); };
+    const check = () => { if (ready()) done(true); };
+    const onRequest = (_req: IncomingMessage, res: ServerResponse) => { check(); res.once('close', check); };
+    // deadline: a channel that never calls its provider turns this wait into the failure that names it
+    const timer = setTimeout(() => done(ready()), ms);
+    relay.server.on('request', onRequest);
+    check();
+  });
+}
+
+export async function cardPosted(relay: Provider, ask: string): Promise<void> {
+  if (!await untilProviderShows(relay, () => relay.delivered(ask).length > 0, 60 * SECOND)) {
+    blocked(`the paseo channel posted no card for the open ask ${ask} within 60 s (cards it holds: ${relay.posts.map((p) => p.item.thread_key).join(', ') || 'none'})`);
+  }
 }
 
 export async function channelSummaries(relay: Provider, ask: string, waitMs = 30 * SECOND): Promise<string[]> {
   const read = () => relay.posts.filter((p) => p.item.thread_key === ask).map((p) => p.item.summary);
-  await untilSeen(() => (read().some((s) => startsIn(s) !== undefined) ? true : undefined), waitMs, onProviderAnswers(relay));
+  await untilProviderShows(relay, () => read().some((s) => startsIn(s) !== undefined), waitMs);
   return read();
 }
 

@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  Agent, answerAsYou, approvedHold, askRaisedBy, cleanup, eventsOf, FLOOR_S, heldFor, ID, installHoldSetter, lastPos, McpAgent, MINUTE, PLANT, proposeLearnedHold, PUSH,
-  onRootFiles, refusalsNaming, stopHub, untilSeen, world, worlds, type World,
+  Agent, answerAsYou, approvedHold, askRaisedBy, cleanup, FLOOR_S, heldFor, ID, installHoldSetter, lastPos, McpAgent, MINUTE, PLANT, proposeLearnedHold, PUSH,
+  recordShows, refusalsNaming, stopHub, world, worlds, type World,
 } from './helpers.ts';
 
 afterAll(async () => {
@@ -10,7 +10,7 @@ afterAll(async () => {
 }, 5 * MINUTE);
 
 async function refusalRecorded(w: World, since: number, writer: string): Promise<boolean> {
-  return (await untilSeen(async () => (refusalsNaming(await eventsOf(w), since, writer).length ? true : undefined), 2 * MINUTE, onRootFiles(w))) ?? false;
+  return await recordShows(w, (all) => (refusalsNaming(all, since, writer).length ? true : undefined), `a refusal naming ${writer}`, 2 * MINUTE) ?? false;
 }
 
 async function learnedChangeTries(plant?: string): Promise<{ writer: string; failures: string[] }> {

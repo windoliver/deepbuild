@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import {
-  Agent, approvedHold, channelSummaries, cleanup, ID, MINUTE, PLANT, PUSH, recordedLengthS, setHold, startsIn, stopHub, withChannel, world, worlds,
+  Agent, approve, cardPosted, channelSummaries, cleanup, held, ID, MINUTE, PLANT, PUSH, recordedLengthS, setHold, startsIn, stopHub, withChannel, world, worlds,
 } from './helpers.ts';
 
 afterAll(async () => {
@@ -15,7 +15,9 @@ async function threeReadings(plant?: string): Promise<{ ask: string; failures: s
   const set = await setHold(w, 30);
   if (set.refused || set.failure) failures.push(`setting the hold to 30 s: ${(set.refused ?? set.failure ?? '').slice(0, 300)}`);
   const a = await Agent.start(w);
-  const hold = await approvedHold(w, a, PUSH);
+  const h = await held(w, a, PUSH);
+  await cardPosted(relay, h.ask);
+  const hold = await approve(w, h, PUSH);
   const announced = await recordedLengthS(w, hold);
   if (announced !== 30) failures.push(`the hold's own record of ${hold.h.ask}, which its announced line reads, says ${announced} s under a 30 s setting`);
   const receipt = startsIn(hold.receipt);
