@@ -1,4 +1,4 @@
-# 0060: Camera follow
+# 0062: Camera follow
 
 Status: accepted (#1257). The design gives the fields and semantics (canvas primitives: Camera `camera@1`: goto and edge pan; Selection (session state); Check input: loop kinds: camera paths; Export: web player). These are the choices it leaves open, each with the symbol that holds it.
 

@@ -409,7 +409,6 @@ pub fn run(relay: &str, ca: &[u8]) -> Value {
         .collect(),
         next_match: 0,
     };
-    // A play that stopped at an error never ran the checks after it: one with no failure then never passed (#2135).
     let stopped = match play(&mut run) {
         Ok(()) => false,
         Err(e) => {

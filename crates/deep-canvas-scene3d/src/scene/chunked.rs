@@ -10,13 +10,7 @@ pub(super) type At<'a> = (
 );
 
 pub(super) fn encode8(v: f64) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let e = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * deep_canvas::ops::pow(v, 1.0 / 2.4) - 0.055
-    };
-    (e * 255.0).round() as u8
+    (deep_canvas::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as u8
 }
 
 pub(super) fn draw(
