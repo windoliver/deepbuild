@@ -8,12 +8,13 @@ const BODY = { role: 'paragraph', name: 'Body' };
 const text = (ink: string, fills: (Rgba | 'picture')[]) => ({ locator: BODY, box: { x: 0, y: 0, width: 100, height: 20 }, text: 'Body', name: '', clipped: false, ink: rgb(ink), fills });
 const PAY = { role: 'button', name: 'Pay', container: { role: 'region', name: 'Actions' } };
 
-it('names a used control beyond what scrolling reaches by its locator, and not one scrolling reaches', () => {
+it('names a used control no scroll reaches by its locator, and not one a scroll reaches', () => {
   const box = { x: 500, y: 100, width: 100, height: 32 };
-  expect(findings(facts({ used: [{ locator: PAY, box, reach: { x: 0, y: 0, width: 390, height: 844 }, count: 1 }] }))).toEqual([
+  expect(findings(facts({ used: [{ locator: PAY, box, reachable: false, count: 1 }] }))).toEqual([
     { kind: 'outside-viewport', locator: { role: 'button', name: 'Pay', within: { role: 'region', name: 'Actions' } }, box },
   ]);
-  expect(findings(facts({ used: [{ locator: PAY, box, reach: { x: 0, y: 0, width: 600, height: 844 }, count: 1 }] }))).toEqual([]);
+  expect(findings(facts({ used: [{ locator: PAY, box, reachable: true, count: 1 }] }))).toEqual([]);
+  expect(findings(facts({ used: [{ locator: PAY, box, reachable: null, count: 1 }] }))).toEqual([]);
 });
 
 it('reads #333 on #111 at 1.4945:1 and a pair just over 4.5:1 as no finding', () => {
@@ -28,12 +29,14 @@ it('reads no contrast where the fill behind the text is a picture, and composite
   expect(findings(facts({ texts: [text('#555555', [[0, 0, 0, 0.9], rgb('#ffffff')])] }))).toMatchObject([{ kind: 'contrast' }]);
 });
 
-it('names two overlapping controls together, and neither when a gap stacks them or one sits inside the other', () => {
+it('names two overlapping controls together, one drawn wholly over the other too, and neither when a gap stacks them or one holds the other', () => {
   const a = { locator: { role: 'button', name: 'Add tea' }, name: 'Add tea', box: { x: 0, y: 0, width: 100, height: 40 } };
   const b = { locator: { role: 'button', name: 'Pay' }, name: 'Pay', box: { x: 88, y: 0, width: 100, height: 40 } };
   expect(findings(facts({ controls: [a, b] }))).toEqual([{ kind: 'overlap', locator: a.locator, box: a.box, with: { locator: b.locator, box: b.box } }]);
   expect(findings(facts({ controls: [a, { ...b, box: { x: 0, y: 48, width: 100, height: 40 } }] }))).toEqual([]);
-  expect(findings(facts({ controls: [a, { ...b, box: { x: 10, y: 5, width: 20, height: 20 } }] }))).toEqual([]);
+  const small = { ...b, box: { x: 10, y: 5, width: 20, height: 20 } };
+  expect(findings(facts({ controls: [a, small] }))).toMatchObject([{ kind: 'overlap' }]);
+  expect(findings(facts({ controls: [a, { ...small, inside: [0] }] }))).toEqual([]);
 });
 
 it('reads a link wrapped over two lines by its line boxes, so a control beside its first line is not drawn over it', () => {

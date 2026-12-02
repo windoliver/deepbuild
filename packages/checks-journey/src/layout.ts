@@ -2,8 +2,8 @@ import type { DriverLocator, Locator } from './journey.js';
 import type { Box } from './png.js';
 
 export type Rgba = [number, number, number, number];
-export interface UsedFact { locator: DriverLocator; box: Box | null; reach: Box | null; count: number }
-interface ControlFact { locator: Locator; name: string; box: Box; rects?: Box[] }
+export interface UsedFact { locator: DriverLocator; box: Box | null; reachable: boolean | null; count: number }
+interface ControlFact { locator: Locator; name: string; box: Box; rects?: Box[]; inside?: number[] }
 interface TextFact { locator: Locator; box: Box; text: string; name: string; clipped: boolean; ink: Rgba; fills: (Rgba | 'picture')[] }
 export interface LayoutFacts { viewport: { width: number; height: number }; used: UsedFact[]; controls: ControlFact[]; texts: TextFact[] }
 
@@ -12,12 +12,10 @@ export interface Finding { kind: FindingKind; locator: Locator; box: Box; with?:
 
 const CONTRAST_FLOOR = 4.5;
 
-const within = (inner: Box, outer: Box): boolean => inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
 const overlaps = (a: Box, b: Box): boolean => Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
 
 const partsOf = (c: ControlFact): Box[] => (c.rects?.length ? c.rects : [c.box]);
 const drawnOver = (a: ControlFact, b: ControlFact): boolean => partsOf(a).some((x) => partsOf(b).some((y) => overlaps(x, y)));
-const nestedIn = (a: ControlFact, b: ControlFact): boolean => partsOf(b).some((r) => within(a.box, r));
 
 const channel = (c: number): number => { const s = c / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
 const luminance = ([r, g, b]: Rgba): number => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
@@ -52,13 +50,13 @@ const fromDriver = (l: DriverLocator): Locator => {
 
 export function findings(facts: LayoutFacts): Finding[] {
   const out: Finding[] = [];
-  for (const u of facts.used) if (u.box && u.count === 1 && u.reach && !within(u.box, u.reach)) out.push({ kind: 'outside-viewport', locator: fromDriver(u.locator), box: u.box });
+  for (const u of facts.used) if (u.box && u.count === 1 && u.reachable === false) out.push({ kind: 'outside-viewport', locator: fromDriver(u.locator), box: u.box });
   for (const c of facts.controls) if (!c.name.trim()) out.push({ kind: 'no-name', locator: c.locator, box: c.box });
   facts.controls.forEach((a, i) => {
-    for (const b of facts.controls.slice(i + 1)) {
-      if (!drawnOver(a, b) || nestedIn(a, b) || nestedIn(b, a)) continue;
+    facts.controls.forEach((b, j) => {
+      if (j <= i || !drawnOver(a, b) || a.inside?.includes(j) || b.inside?.includes(i)) return;
       out.push({ kind: 'overlap', locator: a.locator, box: a.box, with: { locator: b.locator, box: b.box } });
-    }
+    });
   });
   for (const t of facts.texts) {
     if (t.clipped && !t.name.includes(t.text)) out.push({ kind: 'cut-off', locator: t.locator, box: t.box });

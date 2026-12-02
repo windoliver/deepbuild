@@ -116,7 +116,7 @@ interface TasteAsk { kind: 'taste'; screenshot: string; reading: string }
 /** What the core would make of the run for a requirement: the checks that count, and the verdict row that applies. */
 export interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean; failure?: Failure }
 export interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
-export interface LayoutProfile { name: ProfileName; width: number; height: number; theme: 'light' | 'dark'; environment: Record<string, string>; key: string; steps: LayoutStep[] }
+export interface LayoutProfile { name: ProfileName; width: number; height: number; theme: 'light' | 'dark'; environment: Record<string, string>; key: string; outcome: JourneyRun['outcome']; failures: Failure[]; steps: LayoutStep[] }
 export interface LayoutReading { journey: string; run: string; profiles: LayoutProfile[]; record: string | null }
 export interface ScreenOptions {
   host: Host; evidence: EvidenceStore;
@@ -126,7 +126,6 @@ export interface ScreenOptions {
   cache: string;
   spec: string;
   requirement: 'no-visible-change' | 'visual';
-  profile?: ProfileName;
   answer: (ask: MaskAsk) => Promise<boolean>;
   plant?: Plant;
 }
@@ -419,7 +418,7 @@ async function record(o: JourneyRunOptions, journey: Journey, text: string, url:
       controls: r.controls ?? { appeared: [], left: [], changed: [] }, screenshot, errors: pageErrors.filter((e) => e.step === s.id),
       animations: r.animations.filter((a) => a.target).map((a) => ({ target: a.target!, property: a.property, from: a.from, to: a.to, duration: a.duration ?? 0, delay: a.delay, easing: a.easing })),
       firstFrame: r.firstFrame,
-      layout: r.reached === false ? null : r.layout ?? null,
+      layout: r.layout ?? null,
     });
   }
   run.testsRun = report.steps.length;
@@ -563,8 +562,14 @@ function layoutFailure(named: Named, reading: LayoutReading | undefined): Failur
       if (f) return { test: `${reading!.journey} › ${s.id} at ${theProfile(p)}`, file: reading!.journey, line: s.line ?? 0, stack: null, assertion: true, message: `step ${s.id} at ${theProfile(p)}: ${describeLocator(f.locator)} is ${f.kind}${f.with ? ` with ${describeLocator(f.with.locator)}` : ''}${f.ratio !== undefined ? ` at ${f.ratio}:1` : ''}, box ${f.box.x},${f.box.y} ${f.box.width}×${f.box.height}` };
     }
   }
+  for (const p of profiles) {
+    const f = p.failures[0];
+    if ((p.outcome === 'failed' || p.outcome === 'overran') && f) return { ...f, message: `at ${theProfile(p)}: ${f.message}` };
+  }
   const unreached = profiles.flatMap((p) => p.steps.filter((s) => s.state === 'not reached').map((s) => `step ${s.id} at ${theProfile(p)}`));
-  return unreached.length ? { unread: `the requirement names ${what}, and the journey's ${unreached.join(', ')} was not reached` } : null;
+  if (unreached.length) return { unread: `the requirement names ${what}, and the journey's ${unreached.join(', ')} was not reached` };
+  const unpassed = profiles.filter((p) => p.outcome !== 'passed');
+  return unpassed.length ? { unread: `the requirement names ${what}, and the journey's replay at ${unpassed.map((p) => `${theProfile(p)} ${p.outcome}`).join(', ')}` } : null;
 }
 
 type ProfileName = 'fixed' | 'narrow' | 'dark' | 'narrow-dark';
@@ -599,7 +604,7 @@ export async function readLayout(run: JourneyRun, o: JourneyRunOptions): Promise
       steps.push({ id: s.id, line: lines.get(s.id) ?? null, state: facts ? 'read' : 'not reached', findings: found, screenshot: s.screenshot, marked: found.length && s.screenshot ? await marked(o.evidence, writer, s.screenshot, found, replay.redaction) : null });
     }
     const keyed = o.plant === 'one-key-across-profiles' ? { ...PROFILE, reducedMotion: run.reducedMotion } : p;
-    return { name, width: p.width, height: p.height, theme: p.colorScheme, environment: environmentOf(p), key: renderKey(run.tree ?? '', saved.id, environmentOf(keyed), toolsOf(), hostname()), steps };
+    return { name, width: p.width, height: p.height, theme: p.colorScheme, environment: environmentOf(p), key: renderKey(run.tree ?? '', saved.id, environmentOf(keyed), toolsOf(), hostname()), outcome: replay.outcome, failures: replay.failures, steps };
   };
   try {
     const profiles: LayoutProfile[] = [];
@@ -650,11 +655,11 @@ function loadRender(dir: string, n: number): Render | null {
 }
 export async function compareScreens(o: ScreenOptions): Promise<ScreenResult> {
   const masks = masksOf(o.spec);
-  const profile = PROFILES[o.profile ?? 'fixed'];
+  const profile = PROFILE;
   const dir = join(o.cache, renderKey(o.base.commit, o.journey, environmentOf(profile), toolsOf(), hostname()));
   // A side's screens count only from a run that passed: a journey that failed, overran or never ran its steps rendered no screen to compare.
   const render = async (checkout: string): Promise<Render | { cause: string }> => {
-    const ran = await runInternal({ host: o.host, evidence: o.evidence, run: newRun(), checkout, journey: o.journey, trees: { checkout, worktree: '', others: [], digests: {} } }, { settle: true, masks, profile });
+    const ran = await runInternal({ host: o.host, evidence: o.evidence, run: newRun(), checkout, journey: o.journey, trees: { checkout, worktree: '', others: [], digests: {} } }, { settle: true, masks });
     if (ran.run.outcome !== 'passed' || !ran.render) return { cause: `the journey ${ran.run.outcome}: ${ran.run.cause ?? ran.run.failures[0]?.message ?? 'no record'}` };
     return ran.render;
   };

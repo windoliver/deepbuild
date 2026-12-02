@@ -191,31 +191,35 @@ const LAYOUT_IN_PAGE = `
   const clamp = (v) => Math.max(-1e7, Math.min(1e7, v));
   const boxOf = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.right) - Math.round(r.left), height: Math.round(r.bottom) - Math.round(r.top) });
   const locked = (v) => v === 'hidden' || v === 'clip';
-  const reachOf = (el) => {
-    const r = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
-    let fixed = false;
-    for (let a = el; a && a !== document.documentElement; a = a.parentElement) {
-      const cs = getComputedStyle(a);
+  const reachable = (el) => {
+    const r = el.getBoundingClientRect();
+    const box = { X: [r.left, r.right], Y: [r.top, r.bottom] };
+    let fixed = getComputedStyle(el).position === 'fixed';
+    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a), ar = a.getBoundingClientRect();
       if (cs.position === 'fixed') fixed = true;
-      if (a === el || a === document.body) continue;
-      const ar = a.getBoundingClientRect();
-      if (locked(cs.overflowX)) { r.left = Math.max(r.left, ar.left); r.right = Math.min(r.right, ar.right); }
-      if (locked(cs.overflowY)) { r.top = Math.max(r.top, ar.top); r.bottom = Math.min(r.bottom, ar.bottom); }
+      for (const [axis, overflow, lo, hi, scrolled, size] of [['X', cs.overflowX, ar.left, ar.right, a.scrollLeft, a.scrollWidth], ['Y', cs.overflowY, ar.top, ar.bottom, a.scrollTop, a.scrollHeight]]) {
+        const [from, to] = box[axis];
+        if (locked(overflow)) { if (from < lo - 1 || to > hi + 1) return false; }
+        else if (overflow === 'auto' || overflow === 'scroll') {
+          if (from < lo - scrolled - 1 || to > lo - scrolled + size + 1) return false;
+          box[axis] = [lo, lo + Math.min(to - from, hi - lo)];
+        }
+      }
     }
     const root = document.scrollingElement || document.documentElement;
     const h = getComputedStyle(document.documentElement), b = getComputedStyle(document.body);
-    const w = document.documentElement.clientWidth, ht = document.documentElement.clientHeight;
     const lockX = fixed || locked(h.overflowX) || locked(b.overflowX), lockY = fixed || locked(h.overflowY) || locked(b.overflowY);
-    r.left = Math.max(r.left, lockX ? 0 : -scrollX); r.right = Math.min(r.right, lockX ? w : root.scrollWidth - scrollX);
-    r.top = Math.max(r.top, lockY ? 0 : -scrollY); r.bottom = Math.min(r.bottom, lockY ? ht : root.scrollHeight - scrollY);
-    return { x: clamp(r.left), y: clamp(r.top), width: Math.max(0, clamp(r.right) - clamp(r.left)), height: Math.max(0, clamp(r.bottom) - clamp(r.top)) };
+    const [minX, maxX] = lockX ? [0, document.documentElement.clientWidth] : [-scrollX, root.scrollWidth - scrollX];
+    const [minY, maxY] = lockY ? [0, document.documentElement.clientHeight] : [-scrollY, root.scrollHeight - scrollY];
+    return box.X[0] >= minX - 1 && box.X[1] <= maxX + 1 && box.Y[0] >= minY - 1 && box.Y[1] <= maxY + 1;
   };
   const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0; };
   const squash = (s) => (s || '').trim().replace(/\\s+/g, ' ');
   const explicitName = (el) => squash((el.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' ') || el.getAttribute('aria-label') || el.getAttribute('title'));
   const buttonValue = (el) => (el.tagName === 'INPUT' ? (['submit', 'button', 'reset'].includes(el.type) ? el.value || ({ submit: 'Submit', reset: 'Reset' })[el.type] || '' : el.type === 'image' ? el.alt : '') : '');
-  const content = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 ? (n.tagName === 'IMG' ? n.alt || '' : content(n)) : '')).join(' ');
-  const accName = (el) => squash(explicitName(el) || buttonValue(el) || (el.labels && [...el.labels].map((l) => l.textContent).join(' ')) || el.getAttribute('alt') || content(el) || el.getAttribute('placeholder'));
+  const content = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 ? (n.tagName === 'IMG' ? n.alt || '' : n.tagName.toLowerCase() === 'svg' ? n.querySelector('title')?.textContent || '' : content(n)) : '')).join(' ');
+  const accName = (el) => squash(explicitName(el) || buttonValue(el) || (el.labels && [...el.labels].map((l) => l.textContent).join(' ')) || el.getAttribute('alt') || (['SELECT', 'TEXTAREA', 'INPUT'].includes(el.tagName) ? '' : content(el)) || el.getAttribute('placeholder'));
   const CONTROL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=textbox],[role=combobox],[role=slider]';
   const fillsOf = (el) => {
     const fills = [];
@@ -227,7 +231,7 @@ const LAYOUT_IN_PAGE = `
       if (c[3] > 0) fills.push(c);
       if (c[3] >= 1) return fills;
     }
-    const dark = getComputedStyle(document.documentElement).colorScheme.includes('dark') && matchMedia('(prefers-color-scheme: dark)').matches;
+    const dark = (getComputedStyle(document.documentElement).colorScheme + ' ' + (document.querySelector('meta[name=color-scheme]')?.content || '')).includes('dark') && matchMedia('(prefers-color-scheme: dark)').matches;
     fills.push(dark ? [18, 18, 18, 1] : [255, 255, 255, 1]);
     return fills;
   };
@@ -235,7 +239,8 @@ const LAYOUT_IN_PAGE = `
 const LAYOUT = `(() => {
   ${LAYOUT_IN_PAGE}
   const controls = [];
-  for (const el of document.querySelectorAll(CONTROL)) if (shown(el)) controls.push({ role: roleOf(el), testId: el.getAttribute('data-testid'), name: accName(el).slice(0, 80), box: boxOf(el.getBoundingClientRect()), rects: [...el.getClientRects()].map(boxOf) });
+  const all = [...document.querySelectorAll(CONTROL)].filter(shown);
+  for (const el of all) controls.push({ role: roleOf(el), testId: el.getAttribute('data-testid'), name: accName(el).slice(0, 80), box: boxOf(el.getBoundingClientRect()), rects: [...el.getClientRects()].map(boxOf), inside: all.filter((o) => o !== el && o.contains(el)).map((o) => all.indexOf(o)) });
   const texts = [];
   for (const el of document.body.querySelectorAll('*')) {
     if (['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) || !shown(el)) continue;
@@ -250,7 +255,7 @@ const LAYOUT = `(() => {
   }
   return { viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }, controls, texts };
 })()`;
-const reachOf = new Function('el', `${LAYOUT_IN_PAGE} return reachOf(el);`);
+const reachableIn = new Function('el', `${LAYOUT_IN_PAGE} return reachable(el);`);
 const locatorOf = (e) => (e.testId ? { testId: e.testId } : { role: e.role, ...(e.name ? { name: e.name } : {}) });
 async function usedFact(l, timeout) {
   const one = locate(page, l).first();
@@ -258,15 +263,15 @@ async function usedFact(l, timeout) {
     await one.waitFor({ state: 'attached', timeout });
     const count = await locate(page, l).count();
     const box = await one.boundingBox({ timeout: 1000 }).then((r) => (r ? round(r) : null), () => null);
-    return { locator: l, box, reach: await one.evaluate(reachOf, undefined, { timeout: 1000 }).catch(() => null), count };
-  } catch { return { locator: l, box: null, reach: null, count: 0 }; }
+    return { locator: l, box, reachable: box ? await one.evaluate(reachableIn, undefined, { timeout: 1000 }).catch(() => null) : null, count: box ? count : 0 };
+  } catch { return { locator: l, box: null, reachable: null, count: 0 }; }
 }
 async function layoutFacts(used) {
   const read = await evaluate(LAYOUT, null);
   if (!read) return null;
   return {
     viewport: read.viewport, used,
-    controls: read.controls.map((c) => ({ locator: locatorOf(c), name: c.name, box: c.box, rects: c.rects })),
+    controls: read.controls.map((c) => ({ locator: locatorOf(c), name: c.name, box: c.box, rects: c.rects, inside: c.inside })),
     texts: read.texts.filter((t) => t.ink).map((t) => ({ locator: locatorOf(t), box: t.box, text: t.text, name: t.label, clipped: t.clipped, ink: t.ink, fills: t.fills })),
   };
 }
