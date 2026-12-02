@@ -140,19 +140,20 @@ function onLinux(count) {
   if (image.status !== 0 || image.stdout.toString().trim() !== 'amd64') return { ask: `Docker has no linux/amd64 image of the pinned ${ref} and the job never pulls one: run docker pull --platform linux/amd64 ${ref}` };
   if (name !== 'rust' || version !== pinned) return { ask: `the Linux x86_64 host's image is pinned to rust@${pinned} in scripts/lane-x86.json, not ${toolchain}: pin a rust:${version} image by digest there, then run node scripts/rebuild.mjs again` };
   const tc = `/usr/local/rustup/toolchains/${pinned}-x86_64-unknown-linux-gnu`;
-  const std = docker(['run', '--rm', '--pull', 'never', '--platform', 'linux/amd64', ref, 'sh', '-c', `rustup target add ${target} >&2 && tar -c -C ${tc}/lib/rustlib ${target}`]);
-  if (std.status !== 0) return { ask: `the Linux x86_64 host couldn't install ${toolchain}'s ${target} target: ${tail(std)}` };
-  const script = `set -e; mkdir -p /build/home; cd "$0"; cargo fetch --locked >&2; CARGO_NET_OFFLINE=true "$@" >&2; uname -m; base64 -w0 target/${target}/release/*.wasm`;
+  const prep = `set -e; rustup target add ${target} >&2; mkdir -p /fetch/crate /fetch/home/.cargo; tar -x -C /fetch/crate; cd /fetch/crate; CARGO_HOME=/fetch/home/.cargo HOME=/fetch/home cargo fetch --locked >&2; tar -c -C / ${tc.slice(1)}/lib/rustlib/${target} fetch/home`;
+  const std = docker(['run', '-i', '--rm', '--pull', 'never', '--platform', 'linux/amd64', ref, 'sh', '-c', prep], { input: archive() });
+  if (std.status !== 0) return { ask: `the Linux x86_64 host couldn't install ${toolchain}'s ${target} target or fetch what ${lockfile} pins: ${tail(std)}` };
+  const script = `set -e; cd "$0"; CARGO_NET_OFFLINE=true "$@" >&2; uname -m; base64 -w0 target/${target}/release/*.wasm`;
   const modules = [];
   for (let i = 0; i < count; i++) {
     const at = `/build/${i}/crate`;
     const created = docker(['create', '--pull', 'never', '--platform', 'linux/amd64', '--network', 'none', '-e', `PATH=${tc}/bin:/usr/bin:/bin`,
-      '-e', 'HOME=/build/home', '-e', 'CARGO_HOME=/build/home/.cargo', ref, 'sh', '-c', script, at, ...command]);
+      '-e', 'HOME=/fetch/home', '-e', 'CARGO_HOME=/fetch/home/.cargo', ref, 'sh', '-c', script, at, ...command]);
     const id = created.stdout.toString().trim();
     if (created.status !== 0 || !id) return { ask: `docker create of the Linux x86_64 build failed: ${tail(created)}` };
     try {
-      for (const [tar, to] of [[std.stdout, `${tc}/lib/rustlib`], [archive(`${at.slice(1)}/`), '/']]) {
-        const copied = docker(['cp', '-', `${id}:${to}`], { input: tar });
+      for (const tar of [std.stdout, archive(`${at.slice(1)}/`)]) {
+        const copied = docker(['cp', '-', `${id}:/`], { input: tar });
         if (copied.status !== 0) return { ask: `docker cp into the Linux x86_64 build failed: ${tail(copied)}` };
       }
       const built = docker(['start', '-a', id]);
