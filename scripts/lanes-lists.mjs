@@ -247,6 +247,7 @@ timed.push('tests/acceptance/1486/grid.test.ts');
 alone.push('tests/acceptance/2494/');
 alone.push('tests/acceptance/1485-redraft-ac2/');
 byHand.push('tests/acceptance/1485/cap.test.ts');
+byHand.push('tests/acceptance/1485/panel.test.ts');
 alone.push(...['word', 'recipe', 'document'].map((f) => `tests/acceptance/1493/${f}.test.ts`));
 byHand.push('tests/acceptance/1493/census.test.ts');
 byHand.push('tests/acceptance/33/next-pr.live.test.ts', 'tests/acceptance/33/spine.live.test.ts');
