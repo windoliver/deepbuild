@@ -425,6 +425,7 @@ pub struct Eval {
     pub carried: bool,
     /// #903: the tour pointer as the frame draws it.
     pub tour_pointer: bool,
+    pub rows: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Scenario {

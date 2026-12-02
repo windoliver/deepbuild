@@ -617,7 +617,7 @@ class Hub {
     if (person) meta.person = person;
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
-    if (meta.agent === 'codex' && meta.session && !meta.host) this.versionHeard(meta);
+    if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
@@ -921,7 +921,7 @@ class Hub {
     // With DeepBuild off every gate is watch-only: a status answer shows beside the prompt, never in its place.
     const shown = reply && this.off && meta.event === 'UserPromptSubmit' && reply.block ? { ...(reply.context ? { context: reply.context } : {}), message: reply.block } : reply;
     const watch = meta.event === 'SessionStart' && !meta.watchOnly && meta.session && this.watches(meta.agent) ? [this.ticker(meta.session)] : undefined;
-    const sent = (error?: Error | null) => { if (reply && meta.agent === 'codex') this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
+    const sent = (error?: Error | null) => { if (reply && adapterOf(meta.agent)?.caps.replyUnseen === true) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
     conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
   }
 

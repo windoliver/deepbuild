@@ -922,7 +922,7 @@ impl<'a> Hub<'a> {
         {
             sched.look_hook = Some(crate::planted::look_hook);
         }
-        let pack_planted = crate::packs::planted(scenario);
+        let packs = crate::packs::lent(scenario, sched.options.pool.clone());
         let mut hub = Hub {
             scenario,
             startup,
@@ -973,7 +973,7 @@ impl<'a> Hub<'a> {
             audit_asks: BTreeMap::new(),
             review: Default::default(),
             light_cost: Default::default(),
-            packs: Packs::new(pack_planted),
+            packs,
             pack_rows: Vec::new(),
             pack_authors: BTreeMap::new(),
             expansions: BTreeMap::new(),

@@ -30,6 +30,10 @@ impl Hub<'_> {
         issues.extend(self.inline_vectors(&mut form));
         self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
+        issues.extend(deep_canvas_marks::find::check(
+            &form,
+            self.scenario.module_planted.as_deref(),
+        ));
         // #466: an operator transition's pass, checked before any frame draws it.
         issues.extend(crate::film_operator::check(&form));
         issues.extend(deep_canvas_input::point::check(&form));
@@ -43,7 +47,7 @@ impl Hub<'_> {
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits
         // before any step runs; then the logic items baked into the lists their readers read.
-        if !deep_canvas_media::planted("undeclared_field_reads_zero") {
+        if self.scenario.module_planted.as_deref() != Some("undeclared_field_reads_zero") {
             issues.extend(crate::spawn::undeclared_issues(&form));
         }
         issues.extend(self.inline_baked(&mut form));

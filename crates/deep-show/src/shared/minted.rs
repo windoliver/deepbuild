@@ -21,6 +21,12 @@ pub struct Recorded {
     doc: Option<Value>,
 }
 
+impl Recorded {
+    pub(crate) fn rev_hashed(&self, hash: &str) -> Option<u64> {
+        (self.hash == hash).then_some(self.rev)
+    }
+}
+
 /// A world's documents as a release stored them, `docs.<id>.document` (#96).
 pub fn seeds(input: &Map<String, Value>) -> Option<BTreeMap<String, Value>> {
     let seeds = crate::entries(input, "docs", |d| Some(d.get("document").cloned()))?;

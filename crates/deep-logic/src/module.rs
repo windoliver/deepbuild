@@ -63,7 +63,10 @@ const PARAMS: [(&str, &str); 29] = [
         "writes",
         "{name → {type, count?: u32, interpolate?, unit?}}",
     ),
-    ("emits", "{kind → {fields, max_per_step?: u16, always_visible?: bool}}"),
+    (
+        "emits",
+        "{kind → {fields, max_per_step?: u16, always_visible?: bool, offset?: bool}}",
+    ),
     ("fires", "{world → [input ID]}"),
     (
         "budget",

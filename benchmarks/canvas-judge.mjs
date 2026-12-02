@@ -62,6 +62,7 @@ export const EFFICIENCY = {
   'canvas-water-sea': { sea_gpu_ms: (r) => r.sea_gpu_ms },
   'canvas-atlas-draw': { draw_rows_frame_ms: (r) => r.draw_rows_frame_ms },
   'canvas-atlas-slice': { slice_rows_frame_ms: (r) => r.slice_rows_frame_ms },
+  'canvas-atlas-cells': { cells_256_added_ms: (r) => r.cells_256_added_ms, no_mode_cells_drawn: (r) => r.no_mode_cells_drawn },
   'canvas-fx-pack': Object.fromEntries(['pack_check_ms', 'operator_compile_ms', 'still_dispatches'].map((k) => [k, (r) => r[k]])),
   'canvas-pack-checks': { first_reply_ms: (r) => r.first_reply_ms },
   'canvas-local-tone-map': { local_1080p_gpu_ms: (r) => r.local_1080p_gpu_ms, local_2160p_gpu_ms: (r) => r.local_2160p_gpu_ms },
@@ -93,7 +94,7 @@ export const EFFICIENCY = {
   'canvas-particle-landing': { landing_operator_ms: (r) => r.landing_operator_ms, landing_storage_bytes: (r) => r.landing_storage_bytes },
   'canvas-reading-lens': { lens_gpu_ms: (r) => r.lens_gpu_ms, lens_cpu_ms: (r) => r.lens_cpu_ms },
 };
-export const COUNTS = new Set(['summary_tokens', 'page_rows', 'frames', 'upload_bytes_per_item', 'indexed_target_bytes', 'still_steps', 'idle_steps', 'still_maps', 'still_code_steps', 'idle_work', 'frame_expansions', 'forest_draws_per_variant_material', 'light_lists_bytes', 'checkpoint_50_bytes', 'landing_storage_bytes']);
+export const COUNTS = new Set(['summary_tokens', 'page_rows', 'frames', 'upload_bytes_per_item', 'indexed_target_bytes', 'still_steps', 'idle_steps', 'still_maps', 'still_code_steps', 'idle_work', 'frame_expansions', 'forest_draws_per_variant_material', 'light_lists_bytes', 'checkpoint_50_bytes', 'landing_storage_bytes', 'no_mode_cells_drawn']);
 /** Targets that are floors, each reading at or above its limit (#184's multiple of real time). */
 export const FLOORS = new Set(['fixture_realtime_x']);
 /**

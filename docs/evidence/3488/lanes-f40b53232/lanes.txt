@@ -1,0 +1,4 @@
+PASS guard: 8 commits checked: no guarded edit lacks its own approved proposal
+PASS before: no tagged test to run on the merge base
+PASS trace: Part of #2690; open: #2690.50174a03, #2690.9af6aab5
+proof: wall time 9.6 s
