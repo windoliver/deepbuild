@@ -31,6 +31,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 import { openEvidenceStore, type Writer } from '../../../packages/evidence/src/index.ts';
 import { anyUse, mulberry32, removeRoots, storeText, stored, T0, tempRoot, text, utf8, word, type Rng } from '../15/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(removeRoots, 120_000);
 
@@ -110,12 +111,12 @@ async function scrubbed(writer: Writer, bytes: Uint8Array, held: string[], env: 
 describe('AC3 #761.51e647b5 budgets on the reference Mac in the local preflight, compared with the merge base', () => {
   it('AC3 the perf lane still has #15\'s evidence-redact-text task, unchanged, and the budgets are valid against the merge base\'s', async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[] }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[] }[] };
     let base: string;
     let baseBudgets: unknown;
     try {
       base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-      baseBudgets = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
+      baseBudgets = JSON.parse(budgetsTextAt(REPO, base));
     } catch (e) {
       throw Error(`BLOCKED: no merge base to compare with (git merge-base HEAD origin/main in ${REPO}): ${(e as Error).message.split('\n')[0]}`);
     }

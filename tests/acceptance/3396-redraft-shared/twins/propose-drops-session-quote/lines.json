@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": ["    const evidence = [...staged.evidence, ...(ask ? [{ at: ask, quote: change }] : [])];"],
+      "wrong": ["    const evidence = [...staged.evidence.filter((quote) => !quote.at.startsWith('session:')), ...(ask ? [{ at: ask, quote: change }] : [])];"]
+    }
+  ]
+}

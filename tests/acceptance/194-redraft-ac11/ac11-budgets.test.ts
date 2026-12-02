@@ -33,6 +33,7 @@ import {
   judgeLimit, load, none, num, obj, presented, putEvidence, runShow, scenario, sha256, show, showCall, useTemp, validateBudgets,
   type JsonObject, type JsonValue, type Program,
 } from '../538/helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = '#194.60b4ab87';
 const FILE = 'tests/acceptance/194-redraft-ac11/ac11-budgets.test.ts';
@@ -470,7 +471,7 @@ function frameGaps(workshop: Packed): string[] {
 
 async function recordGaps(): Promise<string[]> {
   const gaps: string[] = [];
-  const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
   const found = arr(budgets['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
   if (!found) gaps.push(`benchmarks/budgets.json has no task ${TASK.id} for the perf lane and the budget window to compare with the merge base`);
   else {

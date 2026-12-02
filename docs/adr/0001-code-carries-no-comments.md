@@ -94,6 +94,11 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; HEVC and ProRes 4444 are left to the platform
 - [0053](0053-the-example-ladder.md): where a ladder example lives, how its lines, uses and grade are read, what a corpus run plays and records, and how the listing and the coverage report read it.
 - [0054](0054-flow-diagrams.md): flow diagrams: what the sankey provider decides, where a band is drawn at each frame, what reaches a derived graph, and how flow@1's rules read a graph
+- [0055](0055-a-recess-in-a-part-and-anchored-text-overlays.md): a recess cut into a part's mesh, an inset's `proxy: auto` density and schema, one placement for frame, text and controls overlays, a text overlay's roles, runs, wrapping and `below`, and a leader's dashes and arrow
+- [0057](0057-an-answered-cards-receipt-keeps-its-page-ten-seconds.md): an answered card's receipt keeps its page 10 s while another ask is open, then the next ask opens; Undo drops the timer, and with no other ask open by then the receipt stays.
+- [0058](0058-device-classes-and-bridges.md): device classes as integer layouts whose bytes ride on the entry, the read region's packing, the class kit at the seal and at install, a bridge's stamping and focus, the device kind's fallback, and the pointer lock parts
+- [0059](0059-recipe-steps-and-break-out.md): a recipe kind expands only under the `recipe` op; a false condition, an `at` with no `pos`, and a spacing along a curve at check; what a break-out expands against and copies.
+- [0061](0061-panel-copies-and-stopped-plays.md): an installed view's panel copy is keyed by package and name; a check a stopped play never ran reads INCONCLUSIVE.
 
 ## Open
 

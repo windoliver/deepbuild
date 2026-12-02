@@ -5,7 +5,7 @@
 //! work; nothing here makes a sound.
 
 use deep_canvas::camera::Vec3;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::scene::{placed_at, Refused};
 
@@ -132,32 +132,11 @@ fn forward(m: &crate::scene::Affine3) -> Vec3 {
     }
 }
 
-/// A bell on a box: a document with strips and an emitter (#427), a media module fixture.
-pub fn bell() -> Value {
-    json!({
-        "format": 1, "profile": "scene", "title": "A bell",
-        "description": "A small box with a positional voice playing a sine chime.",
-        "size": [320, 240], "camera": "cam",
-        "requires": {"modules": {"scene3d": "^1", "media": "^1"}},
-        "transport": {"span": "2s"},
-        "items": {
-            "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
-                    "params": {"projection": "perspective", "target": [0, 0, 0],
-                               "orbit": {"azimuth": 30, "elevation": 25, "distance": 6}, "fov": 40}},
-            "bell": {"id": "bell", "kind": "mark.box@1", "name": "Bell", "order": "a1",
-                     "params": {"size": [0.3, 0.3, 0.3], "paint": {"fill": {"role": "muted"}}},
-                     "at": {"pos": [0, 0.5, 0]}}
-        },
-        "strips": {"chime": {"synth": "sine", "freq": 440, "span": "2s"}},
-        "emitters": {"voice": {"item": "bell", "src": "chime",
-                               "distance": {"model": "inverse", "ref": 1, "max": 12, "rolloff": 1},
-                               "cone": {"inner": 40, "outer": 100, "outer_gain": 0.25}}}
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use deep_canvas_media::fixtures::bell;
+    use serde_json::json;
 
     #[test]
     fn an_emitter_reads_its_fields_and_its_parented_items_world_position() {

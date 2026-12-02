@@ -1400,7 +1400,7 @@ pub fn mix_read_back(
         t.resolve_queries(&mut enc);
         queue.submit([enc.finish()]);
         let _ = t.end_frame();
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(device, "regions::mix_read_back");
         while let Some(results) = t.process_finished_frame(queue.get_timestamp_period()) {
             if let Some(span) = results
                 .iter()

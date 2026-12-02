@@ -1,0 +1,1 @@
+{"issues":[{"code":"property_not_imported","at":"map","name":"onEnter","type":"string","what":"the property onEnter (string) at map isn't imported: a map's property may hold a script, which the import never runs or keeps"}],"orientation":"orthogonal","layers":{"ground":{"size":[8,6],"flipped":{"first":null,"cells":0},"cells":48}},"tiles":16}

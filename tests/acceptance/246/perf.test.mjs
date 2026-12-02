@@ -5,6 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFile
 import { join } from 'node:path';
 import test from 'node:test';
 import { git, root, scratch, show, write } from './helpers.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 test('perf measures a merge base whose checks call git ls-files, in a throwaway repository of its own', (t) => {
   const cwd = scratch(t, 'deep-perf-246-');
@@ -65,7 +66,7 @@ test('perf measures a merge base whose checks call git ls-files, in a throwaway 
 });
 
 test('benchmarks/budgets.json gains the repo-rules task with its limits, margin and first-measurement reason', () => {
-  const budgets = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8'));
+  const budgets = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   const task = budgets.tasks.find(({ id }) => id === 'repo-rules');
   assert.ok(task, 'no repo-rules task in benchmarks/budgets.json');
   assert.deepEqual(task.command, ['node', 'scripts/repo-rules.mjs']);

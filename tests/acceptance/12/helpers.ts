@@ -22,6 +22,7 @@ import { chmodSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, m
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 /** The checkout these tests are in: the change, a twin laid over it, or the merge base with these tests. */
 export const ROOT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -382,7 +383,7 @@ function git(cwd: string, ...args: string[]): string {
 
 /** The preflight budget a checkout declares, which a fixture holds its checks to unless a test sets its own. */
 export function declaredPreflightBudget(root = ROOT): unknown {
-  const budgets = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')) as { preflight?: unknown };
+  const budgets = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))) as { preflight?: unknown };
   return budgets.preflight;
 }
 

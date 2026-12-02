@@ -56,6 +56,7 @@ import { briefing, headOf, loadsOf } from './session-facts.js';
 import { toolLoad } from './tool-load.js';
 
 import { GateRunner, type KeptRow } from './gate-runner.js';
+import { GateTokens } from './gate-tokens.js';
 import { loopHoldFor, resolvePeerSender } from './peer-sender.js';
 import { Siblings } from './siblings.js';
 import { groupUnder } from './children.js';
@@ -129,6 +130,7 @@ type HookReply = { context?: string; block?: string; message?: string };
 /** Internal kernel. Production constructs it through hub-runtime.createCore; package entry points stay unchanged. */
 export class Core {
   private readonly options: CoreOptions & { forge: string };
+  private get triple(): string { return this.options.triple ?? `${process.arch}-${process.platform}`; }
   /** The shared spec reader stays in the wiring owner; domains receive it as a capability. */
   private readonly doneSpec = (cwd: string): unknown => {
     try { return parseYaml(readFileSync(join(cwd, '.deepbuild', 'done.yaml'), 'utf8')); } catch { return undefined; }
@@ -706,7 +708,7 @@ export class Core {
       // The asks core plays its own planted programs: #2646's, and #1101's of the hold.
       errorTurnHook: (agent) => adapterOf(agent)?.caps.errorTurnHook === true,
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
-      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
+      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
     asks.registerResolver('resolver-decisions', this.providers.decisions.resolver({ record: this.record })); await asks.tick();
     await this.delivery.continues(); this.askingSoon();
@@ -778,7 +780,7 @@ export class Core {
     // The warm stacks' pool (#580): your settings size it, drafted as 4 on the reference Mac, an estimate until week 4 measures it.
     await leases.declare('core', { name: 'stack.slot', match: `pool(${stackSlotsIn(this.root.dir)})`, cap: 1000, cooldown: 0, cost: 0 });
     // One compile job pool per host (#1016): every build deep lease runs joins it.
-    if (process.platform !== 'win32') this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
+    this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
     this.heavy = new HeavyQueue({
       table: leases, slow: SLOW_SLOT, now: this.now, ...(this.pool ? { pool: this.pool } : {}), ...(this.options.plant ? { plant: this.options.plant } : {}), wake: () => this.beats.wake('heavy'),
       append: async (kind, v, data, subject, session) => {
@@ -893,7 +895,7 @@ export class Core {
       root: this.root.dir, socket: this.root.socket, lock: this.root.lock, loginPath: () => this.config().loginPath, now: this.now, plant: this.options.plant,
       supervisor: () => this.supervisor, asks: () => asks, raw: this.raw, appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who),
       agentAbove: (peer) => this.state.agentAbove(peer), windowUsed: (agent, home) => this.runner.windowUsed(agent as JobSpec['agent'], home),
-      forge: this.options.forge, agentsApp: () => forgeAppIn(this.root.dir, 'agents'), gateToken: (repo) => this.gateToken(repo),
+      forge: this.options.forge, agentsApp: () => forgeAppIn(this.root.dir, 'agents'), gateToken: (repo) => this.gateTokens.status(repo),
     });
     await this.sessionStarts.open();
     // Every installed extension loads, sandboxed until a signed release lists it; one refused is named and left out.
@@ -918,8 +920,8 @@ export class Core {
       root: this.root.dir, api: this.options.forge, plant: this.options.plant,
       repoOf: (remote) => this.providers.forge.repoOf(remote),
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
-      gateToken: (repo) => this.gateToken(repo), gateApp: () => forgeAppIn(this.root.dir, 'gate'),
-      landingToken: (repo) => (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), true))(repo),
+      gateToken: (repo) => this.gateTokens.status(repo), gateApp: () => forgeAppIn(this.root.dir, 'gate'),
+      landingToken: (repo) => this.gateTokens.landing(repo),
       judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
       appendCore: (kind, data, extra) => this.appendCore(kind, data, extra),
@@ -935,11 +937,11 @@ export class Core {
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
-      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), ...plant, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
+      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
       // Nothing in the hub records its source calls, so it keeps no answer (#2650).
       recording: false });
     this.jobKinds = new Jobs({
-      root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant,
+      root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant, triple: this.triple,
       keep: async (bytes, source) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license: { name: 'job output', allows: [] } }), `a job output from ${source}`)).sha256,
       has: async (sha) => (await this.store.get(sha)) !== undefined,
       read: (sha) => this.store.read(sha),
@@ -1003,7 +1005,7 @@ export class Core {
     await this.judging.judgedAcrossRestart();
     await this.runs.recover();
     await this.control.retain();
-    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle());
+    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick());
     // Each staged copy is let go at its set time (#347): at start, then once an hour.
     await this.staging.prune().catch(() => undefined);
     this.every('staging', HOUR, () => this.staging.prune());
@@ -1069,11 +1071,13 @@ export class Core {
       api: this.options.forge, state: join(this.root.dir, 'github.json'), snapshots: join(this.root.dir, 'objects'), raw: this.raw,
       reads: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       // The gate's own identity once your settings name it; until then your login, which no ruleset counts (#1325).
-      posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateTokens.status(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      comments: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateTokens.landing(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      evidence: { store: { get: (sha) => this.store.get(sha) }, dir: this.root.evidence },
       settings: () => {
-        let github: { delivery?: unknown; yours?: unknown } | undefined;
+        let github: { delivery?: unknown; screenshots?: unknown; yours?: unknown } | undefined;
         try { github = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { github?: typeof github }).github; } catch { /* none yet: nothing is on */ }
-        return { delivery: isObj(github?.delivery) ? github.delivery : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
+        return { delivery: isObj(github?.delivery) ? github.delivery : {}, screenshots: isObj(github?.screenshots) ? github.screenshots : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
       },
       sessions: () => [...this.state.live].map(([id, l]) => ({ id, agent: l.agent, cwd: l.cwd })),
       unguarded: (session, data) => {
@@ -1085,13 +1089,7 @@ export class Core {
       ...(plant ? { plant } : {}),
     });
   }
-  private gateTokens?: (repo: string) => Promise<string | undefined>;
-  /** The gate's landing tokens (#1331), minted in this process and kept only in its memory, as its status tokens are. */
-  private landingTokens?: (repo: string) => Promise<string | undefined>;
-  /** The gate's token for a repo: minted in this process, kept only in its memory. */
-  private gateToken(repo: string): Promise<string | undefined> {
-    return (this.gateTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate')))(repo);
-  }
+  private readonly gateTokens = new GateTokens((landing) => this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), landing));
   private config(): ReturnType<typeof hubConfig> { return hubConfig(this.root.dir); }
 
   private writeState(state: 'running' | 'stopped'): void {
@@ -1658,7 +1656,7 @@ export class Core {
       if (project && meta.session) this.state.projects.set(meta.session, project);
       // The person is the hook connection's, and a session is the person's whose connection first sent its hooks (#1337).
       const actor = meta.person ?? OWNER;
-      if (meta.session && !this.state.sessionPeople.has(meta.session)) this.state.sessionPeople.set(meta.session, actor);
+      this.state.sentBy(meta, actor);
       const connection = this.connection(writer, { ...(meta.session ? { session: meta.session } : {}), agent: meta.agent, verified, actor, ...(meta.host ? { host: meta.host } : {}) });
       // The tasks a prompt opens are appended after it, as the core.
       return [this.append(connection, {
@@ -1793,7 +1791,7 @@ export class Core {
     const d = (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) as Obj;
     const rules = readJson(join(this.root.dir, 'rules.json'));
     const entries = isObj(rules) && isObj(rules.entries) ? rules.entries : {};
-    const blocks = (Array.isArray(d.matched) ? d.matched.map(String) : []).filter((n) => { const e = entries[n]; return isObj(e) && e.mode === 'block' && !/^effect:(dependency|cloud-resource|unknown-reach-delete|unrestorable-delete|discard-edits|drop-stash)$/.test(String(e.match)); });
+    const blocks = (Array.isArray(d.matched) ? d.matched.map(String) : []).filter((n) => { const e = entries[n]; return isObj(e) && e.mode === 'block' && !/^effect:(dependency|cloud-resource|unknown-reach-delete|unrestorable-delete|discard-edits|drop-stash|force-push)$/.test(String(e.match)); });
     return blocks.length ? { guard: blocks.join(', ').slice(0, 2000), label: callOf(d, effectEntries(this.root.dir)).label.slice(0, 2000) } : undefined;
   }
   /** Fills what the core reads beside a hook, off the parser: what a session loads, a prompt's origin, a stop's records and loop. */
@@ -2144,7 +2142,7 @@ export class Core {
     const scoped = call.mcp ? this.agents.scopeDenial(call.mcp.server, meta.cwd) : undefined;
     if (scoped) return { deny: scoped, rule: "the server's scope (#148)" };
     const leased = call.writes && meta.session && !FOREIGN.has(meta.agent) ? await this.siblings.paths.gate(meta, call.writes, call.label) : undefined;
-    if (leased || (call.writes && !call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined && !call.resend && !call.pr)) return leased ?? {};
+    if (leased || (call.writes && !call.classes.length && !call.named && !call.mcp && !call.decided?.length && !call.asks && call.stage === undefined && !call.resend && !call.pr)) return leased ?? {};
     // A question card is sorted like a question at a stop (#84).
     if (call.card) {
       if (FOREIGN.has(meta.agent) || !meta.session) return {};
@@ -2157,7 +2155,7 @@ export class Core {
       const deny = await this.judging.closesGate(meta.session, call.command, meta.cwd)
         .catch((error: unknown) => `DeepBuild denied this: the Closes rule failed: ${error instanceof Error ? error.message : String(error)}`);
       if (deny) return { deny, rule: "the gate's Closes rule (#322)" };
-      if (!call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined && !call.screen && !call.resend) return {};
+      if (!call.classes.length && !call.named && !call.mcp && !call.decided?.length && !call.asks && call.stage === undefined && !call.screen && !call.resend) return {};
     }
     // Computer use stays on what the session leases (#332), so your own screen and browser are never touched.
     const off = call.screen && meta.call ? offScreen(await this.leases.leases(), meta.session, this.state.onScreen.get(meta.session), meta.call.tool, meta.call.input) : undefined;
@@ -2169,12 +2167,12 @@ export class Core {
       const deny = await this.delivery.resent(meta)
         .catch((error: unknown) => `DeepBuild denied this: the repeated-send rule failed: ${error instanceof Error ? error.message : String(error)}`);
       if (deny) return { deny, rule: "the gate's repeated-send rule (#85)" };
-      if (!call.classes.length && !call.named && !call.mcp && !call.decided?.length && call.stage === undefined) return {};
+      if (!call.classes.length && !call.named && !call.mcp && !call.decided?.length && !call.asks && call.stage === undefined) return {};
     }
     // A cloud resource nobody can be asked about from here stays denied, as with the hub down; a destructive command
     // runs only staged.
     if (FOREIGN.has(meta.agent) || !meta.session) {
-      if (call.decided?.includes('cloud-resource')) return { deny: 'DeepBuild blocked this: creating a cloud resource the plan doesn\'t name needs the person\'s rule or answer, and this session can\'t be asked.' };
+      if (call.decided?.includes('cloud-resource') || call.asks) return { deny: `DeepBuild blocked this: ${call.asks ? `\`${call.label}\` needs the person's yes (guard ${call.asks.map((a) => a.rule).join(', ')})` : 'creating a cloud resource the plan doesn\'t name needs the person\'s rule or answer'}, and this session can't be asked.` };
       return call.stage !== undefined ? this.staging.gate(meta, call, false) : {};
     }
     const held = await this.holds.gate(meta, call);
@@ -2497,8 +2495,7 @@ export class Core {
    */
   call(method: string, params: unknown, context: CallContext): Promise<unknown> {
     const p = isObj(params) ? params : {};
-    if (method === 'mcp.call') return this.mcp.mcpCall(p, context);
-    return this.queue(async () => undefined).then(() => this.control.dispatch(method, p, context));
+    return this.mcp.answer(method, p, context) ?? this.queue(async () => undefined).then(() => this.control.dispatch(method, p, context));
   }
 
   /** Streams every event after `after` to the subscriber, then each one appended from then on; a scope narrows it (#1575). */
@@ -2584,7 +2581,7 @@ export class Core {
   async paseoAppAnswer(meta: HookMeta): Promise<Obj> { return this.delivery.paseoAppAnswer(meta); }
 
   waiterGone(key: number): void { return this.delivery.waiterGone(key); }
-  mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> { return this.state.mcpHello(fd, claimed, paseo); }
+  mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string, person?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> { return this.state.mcpHello(fd, claimed, paseo, person); }
   cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> { return this.state.cliPeer(fd, named); }
   waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> { return this.state.waiterHello(fd, session, at); }
   async notifierGone(): Promise<void> { return this.control.notifierGone(); }

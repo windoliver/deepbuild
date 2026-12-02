@@ -11,13 +11,13 @@
 // "ran unleased" in its session's row.
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { shellQuote } from './shell.js';
-import { randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, lstatSync, openSync, readFileSync, readSync, rmSync, writeSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { accessSync, closeSync, constants, lstatSync, openSync, readFileSync, readSync, rmSync, statSync, writeSync } from 'node:fs';
 import { Socket } from 'node:net';
-import { availableParallelism, homedir, loadavg, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { availableParallelism, homedir, loadavg, setPriority, totalmem } from 'node:os';
+import { delimiter, extname, isAbsolute, join, sep } from 'node:path';
 import type { Caller, Lease, LeaseTable, Mode, Resource } from '@deepbuild/leases';
-import type { Supervisor, Used } from '@deepbuild/supervisor';
+import { HELPER, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, type Admission } from './admission.js';
 import { call, failure, type Reply } from './client.js';
 import { DISK_FLOOR, freeBytes } from './disk.js';
@@ -25,6 +25,8 @@ import { controlToken, deepHook, hubAddress } from './paths.js';
 import { startOf, ulidTime } from './wire.js';
 
 type Obj = Record<string, unknown>;
+const WINDOWS = process.platform === 'win32';
+const pooled = (...args: (string | number)[]): string => execFileSync(HELPER, args.map(String), { encoding: 'utf8', windowsHide: true }).trim();
 
 /** The deny an agent whose calls can't be rewritten gets once: the leased command to run instead, in backticks. */
 export function heavyDenial(command: string, form: string, entry: string): string {
@@ -98,7 +100,15 @@ export function draftedPools(cores = availableParallelism(), memoryGb = totalmem
 export class JobPool {
   private readonly fd: number;
   private closed = false;
+  private readonly name: string;
+  private readonly kept: string = '';
   constructor(readonly path: string, readonly tokens: number) {
+    this.fd = -1;
+    this.name = `deepbuild-jobserver-${createHash('sha256').update(path.toLowerCase()).digest('hex').slice(0, 16)}`;
+    if (WINDOWS) {
+      this.kept = pooled('semaphore', this.name, tokens, process.pid);
+      return;
+    }
     let fifo = false;
     try { fifo = lstatSync(path).isFIFO(); } catch { /* none yet */ }
     if (!fifo) {
@@ -109,10 +119,11 @@ export class JobPool {
     this.fd = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
   }
   /** The MAKEFLAGS a build joins the pool by. */
-  get makeflags(): string { return `-j${this.tokens} --jobserver-auth=fifo:${this.path}`; }
+  get makeflags(): string { return `-j${this.tokens} --jobserver-auth=${WINDOWS ? this.name : `fifo:${this.path}`}`; }
   /** Takes up to `max` free tokens from the pipe without waiting; how many it took. */
   take(max: number): number {
     if (this.closed) return 0;
+    if (WINDOWS) return Number(pooled('take', this.name, max));
     let got = 0;
     const buf = Buffer.alloc(Math.max(1, max));
     while (got < max) {
@@ -124,7 +135,12 @@ export class JobPool {
     }
     return got;
   }
-  give(n: number): void { if (n > 0 && !this.closed) writeSync(this.fd, Buffer.alloc(n, '+')); }
+  give(n: number): void {
+    if (n > 0 && !this.closed) {
+      if (WINDOWS) pooled('give', this.name, n);
+      else writeSync(this.fd, Buffer.alloc(n, '+'));
+    }
+  }
   /** The tokens the hub holds back for memory pressure (#1411): out of the pipe, and never one a job holds. */
   private held = 0;
   /** How many it means to hold back; it reads the rest as jobs give them back. */
@@ -143,7 +159,7 @@ export class JobPool {
       this.give(this.held - n);
       this.held = n;
     }
-    if (this.held >= this.want) {
+    if (this.held >= this.want || WINDOWS) {
       this.reader?.pause();
       return;
     }
@@ -179,7 +195,7 @@ export class JobPool {
     if (this.closed) return;
     this.closed = true;
     this.reader?.destroy();
-    try { closeSync(this.fd); } catch { /* closed */ }
+    try { if (WINDOWS) pooled('drop', process.pid, this.kept); else closeSync(this.fd); } catch { /* closed */ }
     if (remove) rmSync(this.path, { force: true });
   }
 }
@@ -292,7 +308,7 @@ export interface HeavyOptions {
 }
 
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
-const groupAlive = (pgid: number): boolean => { try { process.kill(-pgid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
+const groupAlive = (pgid: number): boolean => { try { process.kill(WINDOWS ? pgid : -pgid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
 const span = (ms: number): string => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
 const letters = (s: string): string => s.replace(/[^0-9A-Za-z]/g, '');
 /** A `deep lease` run's ID starts so, which tells its leases from the gate runner's and the supervisor's after a restart. */
@@ -446,7 +462,9 @@ export class HeavyQueue {
     const fits = this.o.plant === 'serves-whichever-fits';
     const passes = fits || this.o.plant === 'serves-most-asks' || (this.o.plant === 'shared-passes-waiting-exclusive' && w.needs.some((n) => n.kind === 'gpu' && n.mode === 'shared'));
     const inOrder = gpu(w) && !passes ? before.find(gpu) : undefined;
-    const passed = before.filter((x) => x.blockedOn === 'memory' && x.outside && (x.passed ?? 0) < PASSES);
+    const passable = before.filter((x) => ((x.blockedOn === 'memory' && x.outside) || x.blockedOn === MEM) && x.memory && (x.passed ?? 0) < PASSES);
+    const room = passable.length && this.o.memory ? Math.min((await this.o.memory.available()) ?? Infinity, await this.o.memory.free()) : Infinity;
+    const passed = passable.filter((x) => room < x.memory!.mb);
     const ahead = inOrder ?? (w.draws || fits ? undefined : before.find((x) => !passed.includes(x) && (x.blockedOn === 'memory' || x.blockedOn === 'disk' || w.needs.some((n) => n.kind === x.blockedOn) || (x.blockedOn === 'jobs' && this.takes(w)))));
     if (ahead && (inOrder || ahead.blockedOn)) {
       const kind = inOrder ? 'gpu' : ahead.blockedOn!;
@@ -734,13 +752,18 @@ function jobsFor(argv: string[]): { jobs: Jobs; flag?: string } {
   return { jobs: 'none' };
 }
 
-function unstartable(command: string): string | undefined {
-  const paths = command.includes('/') ? [command] : (process.env.PATH ?? '').split(':').filter(Boolean).map((dir) => join(dir, command));
+function programOf(command: string): { at: string } | { missing: string } {
+  const named = command.includes('/') || (WINDOWS && (command.includes(sep) || isAbsolute(command)));
+  const bases = named ? [command] : (process.env.PATH ?? '').split(delimiter).filter(Boolean).map((dir) => join(dir, command));
+  const endings = WINDOWS && !extname(command) ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
   let code: string | undefined;
-  for (const path of paths) {
-    try { accessSync(path, constants.X_OK); return undefined; } catch (error) { code ??= (error as NodeJS.ErrnoException).code; }
+  for (const path of bases.flatMap((base) => endings.map((ending) => base + ending))) {
+    try {
+      accessSync(path, constants.X_OK);
+      if (!WINDOWS || statSync(path).isFile()) return { at: path };
+    } catch (error) { code ??= (error as NodeJS.ErrnoException).code; }
   }
-  return code ?? 'ENOENT';
+  return { missing: code ?? 'ENOENT' };
 }
 
 /**
@@ -751,8 +774,11 @@ function unstartable(command: string): string | undefined {
 function runGroup(argv: string[], env: NodeJS.ProcessEnv, started: (pid: number) => void, exited: () => Promise<unknown> = async () => undefined): Promise<number> {
   return new Promise((resolve) => {
     // A `deep lease` inside a leased command runs under its lease: it takes no slot of its own, so nested leases never wait on each other.
-    const child = spawn('/usr/bin/nice', ['-n', '10', ...argv], { stdio: 'inherit', detached: true, env: { ...process.env, ...env, DEEP_LEASED: '1' } });
-    const forward = (signal: NodeJS.Signals) => { try { process.kill(-child.pid!, signal); } catch { /* gone */ } };
+    if (WINDOWS) setPriority(10);
+    const child = WINDOWS
+      ? spawn(HELPER, ['job', `deepbuild-lease-${process.pid}`, '--', ...argv], { stdio: 'inherit', windowsHide: true, env: { ...process.env, ...env, DEEP_LEASED: '1' } })
+      : spawn('/usr/bin/nice', ['-n', '10', ...argv], { stdio: 'inherit', detached: true, env: { ...process.env, ...env, DEEP_LEASED: '1' } });
+    const forward = (signal: NodeJS.Signals) => { try { if (WINDOWS) child.kill(signal); else process.kill(-child.pid!, signal); } catch { /* gone */ } };
     const signals: NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
     for (const s of signals) process.on(s, () => forward(s));
     if (child.pid) started(child.pid);
@@ -773,22 +799,23 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
     process.stderr.write(`${USAGE}\n`);
     return 2;
   }
-  const missing = unstartable(argv[0]!);
-  if (missing) {
-    process.stderr.write(`BLOCKED deep lease: ${argv[0]} could not start: spawn ${argv[0]} ${missing}\n`);
+  const program = programOf(argv[0]!);
+  if ('missing' in program) {
+    process.stderr.write(`BLOCKED deep lease: ${argv[0]} could not start: spawn ${argv[0]} ${program.missing}\n`);
     return 127;
   }
-  if (process.env.DEEP_LEASED) return runGroup(argv, {}, () => undefined);
+  const spawned = WINDOWS ? [program.at, ...argv.slice(1)] : argv;
+  if (process.env.DEEP_LEASED) return runGroup(spawned, {}, () => undefined);
   const socket = hubAddress().path;
   let token: string;
-  try { token = controlToken(socket); } catch (error) { return unleased(argv, await failure(error)); }
+  try { token = controlToken(socket); } catch (error) { return unleased(spawned, await failure(error)); }
   // Its own start is read while deep-hook heavy finds the command's entry: neither needs the other's result (#2328).
   const start = startOf(process.pid);
   const { jobs, flag } = jobsFor(argv);
   const peer = { pid: process.pid, start: (await start) ?? '' };
   const ask = async (method: string, params: Obj): Promise<Reply> => call(socket, token, method, params, peer);
   let reply: Reply;
-  try { reply = await ask('lease.wait', { kinds, command: argv.join(' '), cwd: process.cwd(), jobs }); } catch (error) { return unleased(argv, await failure(error, socket)); }
+  try { reply = await ask('lease.wait', { kinds, command: argv.join(' '), cwd: process.cwd(), jobs }); } catch (error) { return unleased(spawned, await failure(error, socket)); }
   let shown = -Infinity;
   for (;;) {
     if ('error' in reply) {
@@ -814,6 +841,6 @@ export async function leaseCommand(args: readonly string[]): Promise<number> {
   let told: Promise<unknown> = Promise.resolve();
   // A build joins the host's job pool; a runner starts with its share of the pool's free tokens as its worker count.
   const env: NodeJS.ProcessEnv = typeof granted.makeflags === 'string' ? { MAKEFLAGS: granted.makeflags, CARGO_MAKEFLAGS: granted.makeflags } : {};
-  const run = flag && typeof granted.workers === 'number' ? [...argv, `${flag}=${granted.workers}`] : argv;
+  const run = flag && typeof granted.workers === 'number' ? [...spawned, `${flag}=${granted.workers}`] : spawned;
   return runGroup(run, env, (pid) => { told = tell('lease.started', { pid, pgid: pid, cwd: process.cwd() }); }, () => told.then(() => tell('lease.exited')));
 }

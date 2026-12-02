@@ -1,0 +1,39 @@
+#49's acceptance suite, run at the base 513165b9d0f43a72411c05e9c116f48e2800ef90 by the blind job.
+The checkout is the job's own git worktree under ~, detached at that commit: no implementation, only
+tests/acceptance/49/ untracked.
+
+Built first:
+  npm ci --ignore-scripts --no-audit --no-fund    exit 0
+  npm run build --workspaces                       exit 0
+deep-hook (cargo) was not built: no test here starts a hub.
+
+When: 2026-12-02 04:41 UTC. Machine: Mac17,10 (not a reference Mac), Node v24.22.2 (the repo pins 24.22.0), load
+averages 8.66, 9.57, 10.95 just before the runs.
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/49/tsconfig.json
+  exit 2. subject.ts: '"../../../packages/github/src/index.ts"' has no exported member 'commentBody', 'highlightCopy',
+  'postComment', 'writeReport', 'GitHubSettings', 'ReportChange'; and three TS7006 implicit-any errors in
+  comment.test.ts and report.test.ts that follow from ReportChange being missing. With the throwaway right
+  implementation in place (twins/README.md), the typecheck was clean.
+
+Run: each test file once, one command per file:
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/49 --no-file-parallelism <file>
+
+  file              result                         first failure in each test
+  comment.test.ts   5 tests, 5 failed, exit 1      TypeError: postComment is not a function (AC1, AC4 x2);
+                                                   TypeError: commentBody is not a function (AC7 x2)
+  report.test.ts    5 tests, 5 failed, exit 1      TypeError: writeReport is not a function (AC2, AC3 report, AC5 lib);
+                                                   TypeError: highlightCopy is not a function (AC3 copy);
+                                                   AC5 CLI: AssertionError: deep report exits 0: Unsupported command
+                                                   "report". Did you mean deep export? Run deep --help for available
+                                                   commands.
+  budgets.test.ts   2 tests, 1 failed, 1 passed    AC6 budget: AssertionError: the warm-up run: deep report exited 2:
+                                                   Unsupported command "report"...; the lane.json test passed, as
+                                                   lane.json is this suite's own
+  shown.test.ts     1 test, 1 failed, exit 1       TypeError: writeReport is not a function
+
+Result: 13 tests: 12 failed, 1 passed (AC6's lane.json check), none skipped. Every failure is the missing surface:
+no export, or no deep report command. None failed at load or in a helper.
+
+Not run at the base: the twins (they wrap the surface the base lacks). They were run against the throwaway right
+implementation, as twins/README.md says; that run is not a run at the base.

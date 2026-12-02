@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { affectedNested, CHECKOUT, dump, failIds, gitIn, idOf, KNOWN, laneState, LONG, mergeBaseScripts, nodeFile, sandbox, summary, timedPath, tree, unit, vitestFile } from './helpers.mjs';
+import { knownText, knownTextAt } from '../../../scripts/known-lists.mjs';
 
 const VITEST = 'tests/fixture-1115/set.test.ts';
 const NODE = 'tests/fixture-1115-set.test.mjs';
@@ -57,8 +58,8 @@ test('#1115.07ca71fc failures on main equal today\'s: the unit lane with the mer
 test('#1115.07ca71fc failures on main equal today\'s: known-failures.json keeps the merge base\'s failures, lint and timing', LONG, async (t) => {
   const box = sandbox(t);
   const { rev } = mergeBaseScripts(box);
-  const at = JSON.parse(gitIn(CHECKOUT)('show', `${rev}:${KNOWN}`));
-  const now = JSON.parse(readFileSync(join(CHECKOUT, KNOWN), 'utf8'));
+  const at = JSON.parse(knownTextAt(CHECKOUT, rev));
+  const now = JSON.parse(knownText(join(CHECKOUT, KNOWN)));
   assert.ok(Object.keys(at.failures).length, `the merge base's ${KNOWN} lists no failure, so there is nothing to compare`);
   for (const key of ['failures', 'lint', 'timing']) assert.deepEqual(now[key], at[key], `${KNOWN}'s ${key} differ from the merge base's`);
 });

@@ -126,6 +126,7 @@ const WRAPPER = (select) => `// #689's preflight fixture (tests/acceptance/689-r
 // lanes-689.mjs with every export kept, and the check lanes the test chose: the real lane objects, their commands swapped.
 export * from './lanes-689.mjs';
 import { checks as all } from './lanes-689.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 export const checks = (${select})(all);
 `;
 const STAND_IN = (name) => `// #689's preflight fixture: ${name} stands in, so the fixture measures nothing and starts no agent.
@@ -148,7 +149,7 @@ export function fixturePreflight(box, name, { select, env, timeout = 20 * MINUTE
     copyFileSync(from, to);
     chmodSync(to, statSync(from).mode & 0o777);
   }
-  copyFileSync(join(ROOT, 'benchmarks/budgets.json'), join(repo, 'benchmarks/budgets.json'));
+  writeFileSync(join(repo, 'benchmarks/budgets.json'), budgetsText(join(ROOT, 'benchmarks/budgets.json')));
   renameSync(join(repo, 'scripts/lanes.mjs'), join(repo, 'scripts/lanes-689.mjs'));
   writeFileSync(join(repo, 'scripts/lanes.mjs'), WRAPPER(select));
   for (const stood of ['perf.mjs', 'agent-harness.mjs']) writeFileSync(join(repo, 'scripts', stood), STAND_IN(stood));

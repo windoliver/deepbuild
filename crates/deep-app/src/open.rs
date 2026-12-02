@@ -322,7 +322,10 @@ pub(crate) fn how_closed(events: &[serde_json::Value], handle: &str) -> Option<[
     let ask = events
         .iter()
         .find(|event| event["kind"] == "ask.created" && states::handle(event) == handle)?;
-    let end = events.iter().rev().find(|event| states::closes(event, handle))?;
+    let end = events
+        .iter()
+        .rev()
+        .find(|event| states::closes(event, handle))?;
     let kind = end["kind"].as_str().unwrap_or_default();
     // The machine's word for how it closed is the core's text; the outcome it names has words of its own (#2029).
     let how = match kind {

@@ -13,6 +13,7 @@ import { judgeTargets, judgeTask, prepareCopy, validateBudgets } from './benchma
 import { worst, writeRecord } from './lanes.mjs';
 import { listFiles } from './proof-change.mjs';
 import { holds } from './throttle.mjs';
+import { budgetsTextAt } from '../../../../../../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = 'benchmarks/budgets.json';
@@ -39,7 +40,7 @@ function sides(commit) {
   const [first, second] = git('rev-list', '--parents', '-n', '1', commit).split(' ').slice(1);
   return second ? { change: second, base: git('merge-base', first, second) } : { change: commit, base: first };
 }
-const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ? JSON.parse(git('show', `${commit}:${manifest}`)) : null);
+const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ? JSON.parse(budgetsTextAt(root, commit)) : null);
 
 /** A side's copy of `commit`, at the same path every window, so the builds kept beside it stay valid. */
 function copyOf(side, commit) {

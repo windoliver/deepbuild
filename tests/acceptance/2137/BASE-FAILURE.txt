@@ -1,0 +1,94 @@
+Base run of tests/acceptance/2137 by the blind job, at base commit 91f756592 (HEAD of the worktree, no fix), on the Spark (linux-arm64, Node v24.22.0), 2026-11-30. Each run was its own systemd unit (MemoryMax=24G).
+
+Run here: criterion 3's test and criterion 4's list test. Both fail at their assertion, for the reason the issue gives under "Today".
+Not run here (they need builds this job may not start; the base output is the parent's to append below):
+- ac1-staged-plants.test.ts: needs npm run build --workspaces and the cargo release builds scripts/release-stage.mjs --here starts (deep-hook, deep-show).
+- ac2-interface-lane.test.ts: needs cargo-semver-checks, which this machine does not have (cargo semver-checks --version: "no such command"), and its rustdoc builds.
+- ac4-loop-facts.test.ts, the replay test: needs packages/*/dist (not built in this worktree) and target/debug/deep-hook.
+
+The root vitest.config.ts does not load in a worktree with no built packages, so these two runs used --root.
+
+==> node node_modules/vitest/vitest.mjs run --root tests/acceptance/2137 ac3-closures-blocked
+
+
+ RUN  v5.0.5 ~/deepbuild-worktree/tests/acceptance/2137
+
+ ❯ ac3-closures-blocked.test.ts (1 test | 1 failed) 33ms
+   ❯ #2137.410fc323 the closure lint is BLOCKED when it finds no schema to read (1)
+     × #2137.410fc323 canvas-closures.mjs closures --root <a root with no packages/contracts/canvas-schemas folder> prints BLOCKED closures and exits 3, not PASS and 0 32ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac3-closures-blocked.test.ts > #2137.410fc323 the closure lint is BLOCKED when it finds no schema to read > #2137.410fc323 canvas-closures.mjs closures --root <a root with no packages/contracts/canvas-schemas folder> prints BLOCKED closures and exits 3, not PASS and 0
+AssertionError: closures on a root with no schema folder: exit 0, stdout "PASS closures: 0 lists in 0 canvas schemas each carry a closure\n", stderr "": expected { Object (blocked, pass, ...) } to deeply equal { blocked: true, pass: false, exit: 3 }
+
+- Expected
++ Received
+
+  {
+-   "blocked": true,
+-   "exit": 3,
+-   "pass": false,
++   "blocked": false,
++   "exit": 0,
++   "pass": true,
+  }
+
+ ❯ ac3-closures-blocked.test.ts:29:7
+     27|       { blocked: lines.some((l) => l.startsWith('BLOCKED closures')), …
+     28|       `closures on a root with no schema folder: ${shown(r, root)}`,
+     29|     ).toEqual({ blocked: true, pass: false, exit: 3 });
+       |       ^
+     30|   });
+     31| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  13:41:00
+   Duration  134ms (tests 50%, transform 33%, import 11%, worker 5%)
+
+
+==> node node_modules/vitest/vitest.mjs run --root tests/acceptance/2137 ac4-loop-facts -t "equals versions"
+
+
+ RUN  v5.0.5 ~/deepbuild-worktree/tests/acceptance/2137
+
+ ❯ ac4-loop-facts.test.ts (2 tests | 1 failed | 1 skipped) 5ms
+   ❯ #2137.24cd3160 the loop facts cover every Codex version the adapter facts cover (2)
+     × #2137.24cd3160 agents.codex.versions in adapters/loops.facts.json equals versions in adapters/codex.facts.json 4ms
+     ↓ #2137.24cd3160 the corpus's 0.166.0-alpha.5.1 goal session replayed through the hub reads at each Stop as its goal, active, never as past the loop facts
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-loop-facts.test.ts > #2137.24cd3160 the loop facts cover every Codex version the adapter facts cover > #2137.24cd3160 agents.codex.versions in adapters/loops.facts.json equals versions in adapters/codex.facts.json
+AssertionError: the loop facts list the Codex versions the adapter facts list: expected [ '0.144.0', '0.160.0', …(1) ] to deeply equal [ '0.144.0', '0.160.0', …(2) ]
+
+- Expected
++ Received
+
+  [
+    "0.144.0",
+    "0.160.0",
+    "0.163.0-alpha.10.2",
+-   "0.166.0-alpha.5.1",
+  ]
+
+ ❯ ac4-loop-facts.test.ts:61:92
+     59|     const adapter = readJson('adapters/codex.facts.json').versions as …
+     60|     expect(Array.isArray(adapter) && adapter.length > 0, 'codex.facts.…
+     61|     expect(sorted(loops), 'the loop facts list the Codex versions the …
+       |                                                                                            ^
+     62|   });
+     63|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  13:41:00
+   Duration  131ms (transform 64%, import 22%, tests 10%, worker 3%)
+

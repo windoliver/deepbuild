@@ -49,6 +49,7 @@ pub fn form(control: &Value) -> (u32, &'static str) {
         Some("actions") => (slot(16), "action"),
         // #542: a scroll's `i32 position, i32 delta`.
         Some("scroll") => (slot(8), "scroll"),
+        Some("device") => checks::device_form(control),
         Some("text") => {
             let max = control
                 .pointer("/text/max_bytes")
@@ -98,6 +99,7 @@ pub fn listing() -> Value {
             "max_program_bytes": MAX_PROGRAM, "max_table_entries": MAX_TABLE},
         "budgets": {"fuel": {"default": FUEL.0, "most": FUEL.1}, "memory_mib": {"default": MEMORY_MIB.0, "most": MEMORY_MIB.1},
             "stack_kib": {"default": STACK_KIB.0, "most": STACK_KIB.1}},
+        "check_kinds": ["logic.determinism", "logic.budget", "logic.layout", "logic.tuning", "logic.provenance"],
     })
 }
 

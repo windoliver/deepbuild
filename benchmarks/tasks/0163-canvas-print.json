@@ -1,0 +1,19 @@
+{
+  "id": "canvas-print",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "print"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "frame_gpu_p95_ms": 10,
+    "frame_cpu_p95_ms": 4,
+    "pack_check_ms": 1000
+  },
+  "initialReason": "Issue #152 first measurement: the merge base has no print@1 pack. A run starts two fresh processes: a release deep-show installs packs/print-1.0.0 as deepbuild/print and answers the pack's own check's wall time (pack_check_ms, under 1 s); a release deep-gpu plays the shared test scene (tests/acceptance/152/fixtures/scene.json) in each of the fourteen print@1 looks by ID, the pack installed, at 1080p, in 2D through film2d and in 3D through view3d with the fixture's states, 300 timed frames after 30 warm ones, and the worst look's p95s are held to the showpiece class's limits. One warm-up run and five. tests/acceptance/152/ac5-budgets.test.mjs holds the issue's numbers on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#152.bf3ca25d"
+  ]
+}

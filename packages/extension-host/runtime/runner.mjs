@@ -36,5 +36,5 @@ if (entry === 'main') {
     const code = await imported('index.ts', params?.source);
     return await code.default(deep);
   }, imported);
-  wire = peer(socket, side.serve);
+  wire = peer(socket, side.serve, Infinity);
 }

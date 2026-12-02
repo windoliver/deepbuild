@@ -22,6 +22,10 @@ pub fn undo(params: &Value) -> Result<Value, HubError> {
     signed("ask.undo", params)
 }
 
+pub fn fix(params: &Value) -> Result<Value, HubError> {
+    signed("doctor.fix", params)
+}
+
 pub fn used(rows: Vec<Value>) {
     if rows.is_empty() || crate::hub::local().is_some() {
         return;

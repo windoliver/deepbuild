@@ -1,0 +1,4837 @@
+{
+  "reference": {
+    "commit": "e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77",
+    "version": "4.5-stable",
+    "files": [
+      "godot/e83fd0904c13356ed1d4c3d09f8bb9132bdc6b77/gdextension/extension_api.json"
+    ]
+  },
+  "scope": "every class the game engine's extension API lists at 4.5-stable, editor classes included; parameters are each mapped class's properties, its own and those it inherits",
+  "names": [
+    {
+      "name": "AESContext",
+      "state": "open"
+    },
+    {
+      "name": "AStar2D",
+      "state": "open"
+    },
+    {
+      "name": "AStar3D",
+      "state": "open"
+    },
+    {
+      "name": "AStarGrid2D",
+      "state": "open"
+    },
+    {
+      "name": "AcceptDialog",
+      "state": "open"
+    },
+    {
+      "name": "AimModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "AnimatableBody2D",
+      "state": "open"
+    },
+    {
+      "name": "AnimatableBody3D",
+      "state": "open"
+    },
+    {
+      "name": "AnimatedSprite2D",
+      "state": "open"
+    },
+    {
+      "name": "AnimatedSprite3D",
+      "state": "open"
+    },
+    {
+      "name": "AnimatedTexture",
+      "state": "open"
+    },
+    {
+      "name": "Animation",
+      "state": "open"
+    },
+    {
+      "name": "AnimationLibrary",
+      "state": "open"
+    },
+    {
+      "name": "AnimationMixer",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNode",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeAdd2",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeAdd3",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeAnimation",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeBlend2",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeBlend3",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeBlendSpace1D",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeBlendSpace2D",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeBlendTree",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeExtension",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeOneShot",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeOutput",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeStateMachine",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeStateMachinePlayback",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeStateMachineTransition",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeSub2",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeSync",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeTimeScale",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeTimeSeek",
+      "state": "open"
+    },
+    {
+      "name": "AnimationNodeTransition",
+      "state": "open"
+    },
+    {
+      "name": "AnimationPlayer",
+      "state": "open"
+    },
+    {
+      "name": "AnimationRootNode",
+      "state": "open"
+    },
+    {
+      "name": "AnimationTree",
+      "state": "open"
+    },
+    {
+      "name": "Area2D",
+      "state": "open"
+    },
+    {
+      "name": "Area3D",
+      "state": "open"
+    },
+    {
+      "name": "ArrayMesh",
+      "state": "open"
+    },
+    {
+      "name": "ArrayOccluder3D",
+      "state": "open"
+    },
+    {
+      "name": "AspectRatioContainer",
+      "state": "open"
+    },
+    {
+      "name": "AtlasTexture",
+      "state": "open"
+    },
+    {
+      "name": "AudioBusLayout",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffect",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectAmplify",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectBandLimitFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectBandPassFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectCapture",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectChorus",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectCompressor",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectDelay",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectDistortion",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectEQ",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectEQ10",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectEQ21",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectEQ6",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectHardLimiter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectHighPassFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectHighShelfFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectInstance",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectLimiter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectLowPassFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectLowShelfFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectNotchFilter",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectPanner",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectPhaser",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectPitchShift",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectRecord",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectReverb",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectSpectrumAnalyzer",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectSpectrumAnalyzerInstance",
+      "state": "open"
+    },
+    {
+      "name": "AudioEffectStereoEnhance",
+      "state": "open"
+    },
+    {
+      "name": "AudioListener2D",
+      "state": "open"
+    },
+    {
+      "name": "AudioListener3D",
+      "state": "open"
+    },
+    {
+      "name": "AudioSample",
+      "state": "open"
+    },
+    {
+      "name": "AudioSamplePlayback",
+      "state": "open"
+    },
+    {
+      "name": "AudioServer",
+      "state": "open"
+    },
+    {
+      "name": "AudioStream",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamGenerator",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamGeneratorPlayback",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamInteractive",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamMP3",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamMicrophone",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamOggVorbis",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlayback",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaybackInteractive",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaybackOggVorbis",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaybackPlaylist",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaybackPolyphonic",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaybackResampled",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaybackSynchronized",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlayer",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlayer2D",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlayer3D",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPlaylist",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamPolyphonic",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamRandomizer",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamSynchronized",
+      "state": "open"
+    },
+    {
+      "name": "AudioStreamWAV",
+      "state": "open"
+    },
+    {
+      "name": "BackBufferCopy",
+      "state": "open"
+    },
+    {
+      "name": "BaseButton",
+      "state": "open"
+    },
+    {
+      "name": "BaseMaterial3D",
+      "state": "open"
+    },
+    {
+      "name": "BitMap",
+      "state": "open"
+    },
+    {
+      "name": "Bone2D",
+      "state": "open"
+    },
+    {
+      "name": "BoneAttachment3D",
+      "state": "open"
+    },
+    {
+      "name": "BoneConstraint3D",
+      "state": "open"
+    },
+    {
+      "name": "BoneMap",
+      "state": "open"
+    },
+    {
+      "name": "BoxContainer",
+      "state": "open"
+    },
+    {
+      "name": "BoxMesh",
+      "state": "open"
+    },
+    {
+      "name": "BoxOccluder3D",
+      "state": "open"
+    },
+    {
+      "name": "BoxShape3D",
+      "state": "open"
+    },
+    {
+      "name": "Button",
+      "state": "open"
+    },
+    {
+      "name": "ButtonGroup",
+      "state": "open"
+    },
+    {
+      "name": "CPUParticles2D",
+      "state": "open"
+    },
+    {
+      "name": "CPUParticles3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGBox3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGCombiner3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGCylinder3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGMesh3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGPolygon3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGPrimitive3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGShape3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGSphere3D",
+      "state": "open"
+    },
+    {
+      "name": "CSGTorus3D",
+      "state": "open"
+    },
+    {
+      "name": "CallbackTweener",
+      "state": "open"
+    },
+    {
+      "name": "Camera2D",
+      "state": "open"
+    },
+    {
+      "name": "Camera3D",
+      "state": "open"
+    },
+    {
+      "name": "CameraAttributes",
+      "state": "open"
+    },
+    {
+      "name": "CameraAttributesPhysical",
+      "state": "open"
+    },
+    {
+      "name": "CameraAttributesPractical",
+      "state": "open"
+    },
+    {
+      "name": "CameraFeed",
+      "state": "open"
+    },
+    {
+      "name": "CameraServer",
+      "state": "open"
+    },
+    {
+      "name": "CameraTexture",
+      "state": "open"
+    },
+    {
+      "name": "CanvasGroup",
+      "state": "open"
+    },
+    {
+      "name": "CanvasItem",
+      "state": "open"
+    },
+    {
+      "name": "CanvasItemMaterial",
+      "state": "open"
+    },
+    {
+      "name": "CanvasLayer",
+      "state": "open"
+    },
+    {
+      "name": "CanvasModulate",
+      "state": "open"
+    },
+    {
+      "name": "CanvasTexture",
+      "state": "open"
+    },
+    {
+      "name": "CapsuleMesh",
+      "state": "open"
+    },
+    {
+      "name": "CapsuleShape2D",
+      "state": "open"
+    },
+    {
+      "name": "CapsuleShape3D",
+      "state": "open"
+    },
+    {
+      "name": "CenterContainer",
+      "state": "open"
+    },
+    {
+      "name": "CharFXTransform",
+      "state": "open"
+    },
+    {
+      "name": "CharacterBody2D",
+      "state": "open"
+    },
+    {
+      "name": "CharacterBody3D",
+      "state": "open"
+    },
+    {
+      "name": "CheckBox",
+      "state": "open"
+    },
+    {
+      "name": "CheckButton",
+      "state": "open"
+    },
+    {
+      "name": "CircleShape2D",
+      "state": "open"
+    },
+    {
+      "name": "ClassDB",
+      "state": "open"
+    },
+    {
+      "name": "CodeEdit",
+      "state": "open"
+    },
+    {
+      "name": "CodeHighlighter",
+      "state": "open"
+    },
+    {
+      "name": "CollisionObject2D",
+      "state": "open"
+    },
+    {
+      "name": "CollisionObject3D",
+      "state": "open"
+    },
+    {
+      "name": "CollisionPolygon2D",
+      "state": "open"
+    },
+    {
+      "name": "CollisionPolygon3D",
+      "state": "open"
+    },
+    {
+      "name": "CollisionShape2D",
+      "state": "open"
+    },
+    {
+      "name": "CollisionShape3D",
+      "state": "open"
+    },
+    {
+      "name": "ColorPalette",
+      "state": "open"
+    },
+    {
+      "name": "ColorPicker",
+      "state": "open"
+    },
+    {
+      "name": "ColorPickerButton",
+      "state": "open"
+    },
+    {
+      "name": "ColorRect",
+      "state": "open"
+    },
+    {
+      "name": "Compositor",
+      "state": "open"
+    },
+    {
+      "name": "CompositorEffect",
+      "state": "open"
+    },
+    {
+      "name": "CompressedCubemap",
+      "state": "open"
+    },
+    {
+      "name": "CompressedCubemapArray",
+      "state": "open"
+    },
+    {
+      "name": "CompressedTexture2D",
+      "state": "open"
+    },
+    {
+      "name": "CompressedTexture2DArray",
+      "state": "open"
+    },
+    {
+      "name": "CompressedTexture3D",
+      "state": "open"
+    },
+    {
+      "name": "CompressedTextureLayered",
+      "state": "open"
+    },
+    {
+      "name": "ConcavePolygonShape2D",
+      "state": "open"
+    },
+    {
+      "name": "ConcavePolygonShape3D",
+      "state": "open"
+    },
+    {
+      "name": "ConeTwistJoint3D",
+      "state": "open"
+    },
+    {
+      "name": "ConfigFile",
+      "state": "open"
+    },
+    {
+      "name": "ConfirmationDialog",
+      "state": "open"
+    },
+    {
+      "name": "Container",
+      "state": "open"
+    },
+    {
+      "name": "Control",
+      "state": "open"
+    },
+    {
+      "name": "ConvertTransformModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "ConvexPolygonShape2D",
+      "state": "open"
+    },
+    {
+      "name": "ConvexPolygonShape3D",
+      "state": "open"
+    },
+    {
+      "name": "CopyTransformModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "Crypto",
+      "state": "open"
+    },
+    {
+      "name": "CryptoKey",
+      "state": "open"
+    },
+    {
+      "name": "Cubemap",
+      "state": "open"
+    },
+    {
+      "name": "CubemapArray",
+      "state": "open"
+    },
+    {
+      "name": "Curve",
+      "state": "open"
+    },
+    {
+      "name": "Curve2D",
+      "state": "open"
+    },
+    {
+      "name": "Curve3D",
+      "state": "open"
+    },
+    {
+      "name": "CurveTexture",
+      "state": "open"
+    },
+    {
+      "name": "CurveXYZTexture",
+      "state": "open"
+    },
+    {
+      "name": "CylinderMesh",
+      "state": "open"
+    },
+    {
+      "name": "CylinderShape3D",
+      "state": "open"
+    },
+    {
+      "name": "DPITexture",
+      "state": "open"
+    },
+    {
+      "name": "DTLSServer",
+      "state": "open"
+    },
+    {
+      "name": "DampedSpringJoint2D",
+      "state": "open"
+    },
+    {
+      "name": "Decal",
+      "state": "open"
+    },
+    {
+      "name": "DirAccess",
+      "state": "open"
+    },
+    {
+      "name": "DirectionalLight2D",
+      "state": "open"
+    },
+    {
+      "name": "DirectionalLight3D",
+      "state": "open"
+    },
+    {
+      "name": "DisplayServer",
+      "state": "open"
+    },
+    {
+      "name": "ENetConnection",
+      "state": "open"
+    },
+    {
+      "name": "ENetMultiplayerPeer",
+      "state": "open"
+    },
+    {
+      "name": "ENetPacketPeer",
+      "state": "open"
+    },
+    {
+      "name": "EditorCommandPalette",
+      "state": "open"
+    },
+    {
+      "name": "EditorContextMenuPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorDebuggerPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorDebuggerSession",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatform",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformAndroid",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformAppleEmbedded",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformExtension",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformIOS",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformLinuxBSD",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformMacOS",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformPC",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformVisionOS",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformWeb",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlatformWindows",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorExportPreset",
+      "state": "open"
+    },
+    {
+      "name": "EditorFeatureProfile",
+      "state": "open"
+    },
+    {
+      "name": "EditorFileDialog",
+      "state": "open"
+    },
+    {
+      "name": "EditorFileSystem",
+      "state": "open"
+    },
+    {
+      "name": "EditorFileSystemDirectory",
+      "state": "open"
+    },
+    {
+      "name": "EditorFileSystemImportFormatSupportQuery",
+      "state": "open"
+    },
+    {
+      "name": "EditorImportPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorInspector",
+      "state": "open"
+    },
+    {
+      "name": "EditorInspectorPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorInterface",
+      "state": "open"
+    },
+    {
+      "name": "EditorNode3DGizmo",
+      "state": "open"
+    },
+    {
+      "name": "EditorNode3DGizmoPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorPaths",
+      "state": "open"
+    },
+    {
+      "name": "EditorPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorProperty",
+      "state": "open"
+    },
+    {
+      "name": "EditorResourceConversionPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorResourcePicker",
+      "state": "open"
+    },
+    {
+      "name": "EditorResourcePreview",
+      "state": "open"
+    },
+    {
+      "name": "EditorResourcePreviewGenerator",
+      "state": "open"
+    },
+    {
+      "name": "EditorResourceTooltipPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorSceneFormatImporter",
+      "state": "open"
+    },
+    {
+      "name": "EditorSceneFormatImporterBlend",
+      "state": "open"
+    },
+    {
+      "name": "EditorSceneFormatImporterFBX2GLTF",
+      "state": "open"
+    },
+    {
+      "name": "EditorSceneFormatImporterGLTF",
+      "state": "open"
+    },
+    {
+      "name": "EditorSceneFormatImporterUFBX",
+      "state": "open"
+    },
+    {
+      "name": "EditorScenePostImport",
+      "state": "open"
+    },
+    {
+      "name": "EditorScenePostImportPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorScript",
+      "state": "open"
+    },
+    {
+      "name": "EditorScriptPicker",
+      "state": "open"
+    },
+    {
+      "name": "EditorSelection",
+      "state": "open"
+    },
+    {
+      "name": "EditorSettings",
+      "state": "open"
+    },
+    {
+      "name": "EditorSpinSlider",
+      "state": "open"
+    },
+    {
+      "name": "EditorSyntaxHighlighter",
+      "state": "open"
+    },
+    {
+      "name": "EditorToaster",
+      "state": "open"
+    },
+    {
+      "name": "EditorTranslationParserPlugin",
+      "state": "open"
+    },
+    {
+      "name": "EditorUndoRedoManager",
+      "state": "open"
+    },
+    {
+      "name": "EditorVCSInterface",
+      "state": "open"
+    },
+    {
+      "name": "EncodedObjectAsID",
+      "state": "open"
+    },
+    {
+      "name": "Engine",
+      "state": "open"
+    },
+    {
+      "name": "EngineDebugger",
+      "state": "open"
+    },
+    {
+      "name": "EngineProfiler",
+      "state": "open"
+    },
+    {
+      "name": "Environment",
+      "state": "open"
+    },
+    {
+      "name": "Expression",
+      "state": "open"
+    },
+    {
+      "name": "ExternalTexture",
+      "state": "open"
+    },
+    {
+      "name": "FBXDocument",
+      "state": "open"
+    },
+    {
+      "name": "FBXState",
+      "state": "open"
+    },
+    {
+      "name": "FastNoiseLite",
+      "state": "open"
+    },
+    {
+      "name": "FileAccess",
+      "state": "open"
+    },
+    {
+      "name": "FileDialog",
+      "state": "open"
+    },
+    {
+      "name": "FileSystemDock",
+      "state": "open"
+    },
+    {
+      "name": "FlowContainer",
+      "state": "open"
+    },
+    {
+      "name": "FogMaterial",
+      "state": "open"
+    },
+    {
+      "name": "FogVolume",
+      "state": "open"
+    },
+    {
+      "name": "FoldableContainer",
+      "state": "open"
+    },
+    {
+      "name": "FoldableGroup",
+      "state": "open"
+    },
+    {
+      "name": "Font",
+      "state": "open"
+    },
+    {
+      "name": "FontFile",
+      "state": "open"
+    },
+    {
+      "name": "FontVariation",
+      "state": "open"
+    },
+    {
+      "name": "FramebufferCacheRD",
+      "state": "open"
+    },
+    {
+      "name": "GDExtension",
+      "state": "open"
+    },
+    {
+      "name": "GDExtensionManager",
+      "state": "open"
+    },
+    {
+      "name": "GDScript",
+      "state": "open"
+    },
+    {
+      "name": "GDScriptSyntaxHighlighter",
+      "state": "open"
+    },
+    {
+      "name": "GLTFAccessor",
+      "state": "open"
+    },
+    {
+      "name": "GLTFAnimation",
+      "state": "open"
+    },
+    {
+      "name": "GLTFBufferView",
+      "state": "open"
+    },
+    {
+      "name": "GLTFCamera",
+      "state": "open"
+    },
+    {
+      "name": "GLTFDocument",
+      "state": "open"
+    },
+    {
+      "name": "GLTFDocumentExtension",
+      "state": "open"
+    },
+    {
+      "name": "GLTFDocumentExtensionConvertImporterMesh",
+      "state": "open"
+    },
+    {
+      "name": "GLTFLight",
+      "state": "open"
+    },
+    {
+      "name": "GLTFMesh",
+      "state": "open"
+    },
+    {
+      "name": "GLTFNode",
+      "state": "open"
+    },
+    {
+      "name": "GLTFObjectModelProperty",
+      "state": "open"
+    },
+    {
+      "name": "GLTFPhysicsBody",
+      "state": "open"
+    },
+    {
+      "name": "GLTFPhysicsShape",
+      "state": "open"
+    },
+    {
+      "name": "GLTFSkeleton",
+      "state": "open"
+    },
+    {
+      "name": "GLTFSkin",
+      "state": "open"
+    },
+    {
+      "name": "GLTFSpecGloss",
+      "state": "open"
+    },
+    {
+      "name": "GLTFState",
+      "state": "open"
+    },
+    {
+      "name": "GLTFTexture",
+      "state": "open"
+    },
+    {
+      "name": "GLTFTextureSampler",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticles2D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticles3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesAttractor3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesAttractorBox3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesAttractorSphere3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesAttractorVectorField3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesCollision3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesCollisionBox3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesCollisionHeightField3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesCollisionSDF3D",
+      "state": "open"
+    },
+    {
+      "name": "GPUParticlesCollisionSphere3D",
+      "state": "open"
+    },
+    {
+      "name": "Generic6DOFJoint3D",
+      "state": "open"
+    },
+    {
+      "name": "Geometry2D",
+      "state": "open"
+    },
+    {
+      "name": "Geometry3D",
+      "state": "open"
+    },
+    {
+      "name": "GeometryInstance3D",
+      "state": "open"
+    },
+    {
+      "name": "Gradient",
+      "state": "open"
+    },
+    {
+      "name": "GradientTexture1D",
+      "state": "open"
+    },
+    {
+      "name": "GradientTexture2D",
+      "state": "open"
+    },
+    {
+      "name": "GraphEdit",
+      "state": "open"
+    },
+    {
+      "name": "GraphElement",
+      "state": "open"
+    },
+    {
+      "name": "GraphFrame",
+      "state": "open"
+    },
+    {
+      "name": "GraphNode",
+      "state": "open"
+    },
+    {
+      "name": "GridContainer",
+      "state": "open"
+    },
+    {
+      "name": "GridMap",
+      "state": "open"
+    },
+    {
+      "name": "GridMapEditorPlugin",
+      "state": "open"
+    },
+    {
+      "name": "GrooveJoint2D",
+      "state": "open"
+    },
+    {
+      "name": "HBoxContainer",
+      "state": "open"
+    },
+    {
+      "name": "HFlowContainer",
+      "state": "open"
+    },
+    {
+      "name": "HMACContext",
+      "state": "open"
+    },
+    {
+      "name": "HScrollBar",
+      "state": "open"
+    },
+    {
+      "name": "HSeparator",
+      "state": "open"
+    },
+    {
+      "name": "HSlider",
+      "state": "open"
+    },
+    {
+      "name": "HSplitContainer",
+      "state": "open"
+    },
+    {
+      "name": "HTTPClient",
+      "state": "open"
+    },
+    {
+      "name": "HTTPRequest",
+      "state": "open"
+    },
+    {
+      "name": "HashingContext",
+      "state": "open"
+    },
+    {
+      "name": "HeightMapShape3D",
+      "state": "open"
+    },
+    {
+      "name": "HingeJoint3D",
+      "state": "open"
+    },
+    {
+      "name": "IP",
+      "state": "open"
+    },
+    {
+      "name": "Image",
+      "state": "open"
+    },
+    {
+      "name": "ImageFormatLoader",
+      "state": "open"
+    },
+    {
+      "name": "ImageFormatLoaderExtension",
+      "state": "open"
+    },
+    {
+      "name": "ImageTexture",
+      "state": "open"
+    },
+    {
+      "name": "ImageTexture3D",
+      "state": "open"
+    },
+    {
+      "name": "ImageTextureLayered",
+      "state": "open"
+    },
+    {
+      "name": "ImmediateMesh",
+      "state": "open"
+    },
+    {
+      "name": "ImporterMesh",
+      "state": "open"
+    },
+    {
+      "name": "ImporterMeshInstance3D",
+      "state": "open"
+    },
+    {
+      "name": "Input",
+      "state": "open"
+    },
+    {
+      "name": "InputEvent",
+      "state": "open"
+    },
+    {
+      "name": "InputEventAction",
+      "state": "open"
+    },
+    {
+      "name": "InputEventFromWindow",
+      "state": "open"
+    },
+    {
+      "name": "InputEventGesture",
+      "state": "open"
+    },
+    {
+      "name": "InputEventJoypadButton",
+      "state": "open"
+    },
+    {
+      "name": "InputEventJoypadMotion",
+      "state": "open"
+    },
+    {
+      "name": "InputEventKey",
+      "state": "open"
+    },
+    {
+      "name": "InputEventMIDI",
+      "state": "open"
+    },
+    {
+      "name": "InputEventMagnifyGesture",
+      "state": "open"
+    },
+    {
+      "name": "InputEventMouse",
+      "state": "open"
+    },
+    {
+      "name": "InputEventMouseButton",
+      "state": "open"
+    },
+    {
+      "name": "InputEventMouseMotion",
+      "state": "open"
+    },
+    {
+      "name": "InputEventPanGesture",
+      "state": "open"
+    },
+    {
+      "name": "InputEventScreenDrag",
+      "state": "open"
+    },
+    {
+      "name": "InputEventScreenTouch",
+      "state": "open"
+    },
+    {
+      "name": "InputEventShortcut",
+      "state": "open"
+    },
+    {
+      "name": "InputEventWithModifiers",
+      "state": "open"
+    },
+    {
+      "name": "InputMap",
+      "state": "open"
+    },
+    {
+      "name": "InstancePlaceholder",
+      "state": "open"
+    },
+    {
+      "name": "IntervalTweener",
+      "state": "open"
+    },
+    {
+      "name": "ItemList",
+      "state": "open"
+    },
+    {
+      "name": "JNISingleton",
+      "state": "open"
+    },
+    {
+      "name": "JSON",
+      "state": "open"
+    },
+    {
+      "name": "JSONRPC",
+      "state": "open"
+    },
+    {
+      "name": "JavaClass",
+      "state": "open"
+    },
+    {
+      "name": "JavaClassWrapper",
+      "state": "open"
+    },
+    {
+      "name": "JavaObject",
+      "state": "open"
+    },
+    {
+      "name": "JavaScriptBridge",
+      "state": "open"
+    },
+    {
+      "name": "JavaScriptObject",
+      "state": "open"
+    },
+    {
+      "name": "Joint2D",
+      "state": "open"
+    },
+    {
+      "name": "Joint3D",
+      "state": "open"
+    },
+    {
+      "name": "KinematicCollision2D",
+      "state": "open"
+    },
+    {
+      "name": "KinematicCollision3D",
+      "state": "open"
+    },
+    {
+      "name": "Label",
+      "state": "open"
+    },
+    {
+      "name": "Label3D",
+      "state": "open"
+    },
+    {
+      "name": "LabelSettings",
+      "state": "open"
+    },
+    {
+      "name": "Light2D",
+      "state": "open"
+    },
+    {
+      "name": "Light3D",
+      "state": "open"
+    },
+    {
+      "name": "LightOccluder2D",
+      "state": "open"
+    },
+    {
+      "name": "LightmapGI",
+      "state": "open"
+    },
+    {
+      "name": "LightmapGIData",
+      "state": "open"
+    },
+    {
+      "name": "LightmapProbe",
+      "state": "open"
+    },
+    {
+      "name": "Lightmapper",
+      "state": "open"
+    },
+    {
+      "name": "LightmapperRD",
+      "state": "open"
+    },
+    {
+      "name": "Line2D",
+      "state": "open"
+    },
+    {
+      "name": "LineEdit",
+      "state": "open"
+    },
+    {
+      "name": "LinkButton",
+      "state": "open"
+    },
+    {
+      "name": "Logger",
+      "state": "open"
+    },
+    {
+      "name": "LookAtModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "MainLoop",
+      "state": "open"
+    },
+    {
+      "name": "MarginContainer",
+      "state": "open"
+    },
+    {
+      "name": "Marker2D",
+      "state": "open"
+    },
+    {
+      "name": "Marker3D",
+      "state": "open"
+    },
+    {
+      "name": "Marshalls",
+      "state": "open"
+    },
+    {
+      "name": "Material",
+      "state": "open"
+    },
+    {
+      "name": "MenuBar",
+      "state": "open"
+    },
+    {
+      "name": "MenuButton",
+      "state": "open"
+    },
+    {
+      "name": "Mesh",
+      "state": "open"
+    },
+    {
+      "name": "MeshConvexDecompositionSettings",
+      "state": "open"
+    },
+    {
+      "name": "MeshDataTool",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance2D",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "state": "mapped",
+      "target": "godot.mesh_instance_3d@1"
+    },
+    {
+      "name": "MeshLibrary",
+      "state": "open"
+    },
+    {
+      "name": "MeshTexture",
+      "state": "open"
+    },
+    {
+      "name": "MethodTweener",
+      "state": "open"
+    },
+    {
+      "name": "MissingNode",
+      "state": "open"
+    },
+    {
+      "name": "MissingResource",
+      "state": "open"
+    },
+    {
+      "name": "MobileVRInterface",
+      "state": "open"
+    },
+    {
+      "name": "ModifierBoneTarget3D",
+      "state": "open"
+    },
+    {
+      "name": "MovieWriter",
+      "state": "open"
+    },
+    {
+      "name": "MultiMesh",
+      "state": "open"
+    },
+    {
+      "name": "MultiMeshInstance2D",
+      "state": "open"
+    },
+    {
+      "name": "MultiMeshInstance3D",
+      "state": "open"
+    },
+    {
+      "name": "MultiplayerAPI",
+      "state": "open"
+    },
+    {
+      "name": "MultiplayerAPIExtension",
+      "state": "open"
+    },
+    {
+      "name": "MultiplayerPeer",
+      "state": "open"
+    },
+    {
+      "name": "MultiplayerPeerExtension",
+      "state": "open"
+    },
+    {
+      "name": "MultiplayerSpawner",
+      "state": "open"
+    },
+    {
+      "name": "MultiplayerSynchronizer",
+      "state": "open"
+    },
+    {
+      "name": "Mutex",
+      "state": "open"
+    },
+    {
+      "name": "NativeMenu",
+      "state": "open"
+    },
+    {
+      "name": "NavigationAgent2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationAgent3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationLink2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationLink3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationMesh",
+      "state": "open"
+    },
+    {
+      "name": "NavigationMeshGenerator",
+      "state": "open"
+    },
+    {
+      "name": "NavigationMeshSourceGeometryData2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationMeshSourceGeometryData3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationObstacle2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationObstacle3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationPathQueryParameters2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationPathQueryParameters3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationPathQueryResult2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationPathQueryResult3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationPolygon",
+      "state": "open"
+    },
+    {
+      "name": "NavigationRegion2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationRegion3D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationServer2D",
+      "state": "open"
+    },
+    {
+      "name": "NavigationServer3D",
+      "state": "open"
+    },
+    {
+      "name": "NinePatchRect",
+      "state": "open"
+    },
+    {
+      "name": "Node",
+      "state": "open"
+    },
+    {
+      "name": "Node2D",
+      "state": "open"
+    },
+    {
+      "name": "Node3D",
+      "state": "open"
+    },
+    {
+      "name": "Node3DGizmo",
+      "state": "open"
+    },
+    {
+      "name": "Noise",
+      "state": "open"
+    },
+    {
+      "name": "NoiseTexture2D",
+      "state": "open"
+    },
+    {
+      "name": "NoiseTexture3D",
+      "state": "open"
+    },
+    {
+      "name": "ORMMaterial3D",
+      "state": "open"
+    },
+    {
+      "name": "OS",
+      "state": "open"
+    },
+    {
+      "name": "Object",
+      "state": "open"
+    },
+    {
+      "name": "Occluder3D",
+      "state": "open"
+    },
+    {
+      "name": "OccluderInstance3D",
+      "state": "open"
+    },
+    {
+      "name": "OccluderPolygon2D",
+      "state": "open"
+    },
+    {
+      "name": "OfflineMultiplayerPeer",
+      "state": "open"
+    },
+    {
+      "name": "OggPacketSequence",
+      "state": "open"
+    },
+    {
+      "name": "OggPacketSequencePlayback",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "state": "mapped",
+      "target": "godot.omni_light_3d@1"
+    },
+    {
+      "name": "OpenXRAPIExtension",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRAction",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRActionBindingModifier",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRActionMap",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRActionSet",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRAnalogThresholdModifier",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRBindingModifier",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRBindingModifierEditor",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRCompositionLayer",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRCompositionLayerCylinder",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRCompositionLayerEquirect",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRCompositionLayerQuad",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRDpadBindingModifier",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRExtensionWrapper",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRExtensionWrapperExtension",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRFutureExtension",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRFutureResult",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRHand",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRHapticBase",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRHapticVibration",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRIPBinding",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRIPBindingModifier",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRInteractionProfile",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRInteractionProfileEditor",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRInteractionProfileEditorBase",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRInteractionProfileMetadata",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRInterface",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRRenderModel",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRRenderModelExtension",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRRenderModelManager",
+      "state": "open"
+    },
+    {
+      "name": "OpenXRVisibilityMask",
+      "state": "open"
+    },
+    {
+      "name": "OptimizedTranslation",
+      "state": "open"
+    },
+    {
+      "name": "OptionButton",
+      "state": "open"
+    },
+    {
+      "name": "PCKPacker",
+      "state": "open"
+    },
+    {
+      "name": "PackedDataContainer",
+      "state": "open"
+    },
+    {
+      "name": "PackedDataContainerRef",
+      "state": "open"
+    },
+    {
+      "name": "PackedScene",
+      "state": "open"
+    },
+    {
+      "name": "PacketPeer",
+      "state": "open"
+    },
+    {
+      "name": "PacketPeerDTLS",
+      "state": "open"
+    },
+    {
+      "name": "PacketPeerExtension",
+      "state": "open"
+    },
+    {
+      "name": "PacketPeerStream",
+      "state": "open"
+    },
+    {
+      "name": "PacketPeerUDP",
+      "state": "open"
+    },
+    {
+      "name": "Panel",
+      "state": "open"
+    },
+    {
+      "name": "PanelContainer",
+      "state": "open"
+    },
+    {
+      "name": "PanoramaSkyMaterial",
+      "state": "open"
+    },
+    {
+      "name": "Parallax2D",
+      "state": "open"
+    },
+    {
+      "name": "ParallaxBackground",
+      "state": "open"
+    },
+    {
+      "name": "ParallaxLayer",
+      "state": "open"
+    },
+    {
+      "name": "ParticleProcessMaterial",
+      "state": "open"
+    },
+    {
+      "name": "Path2D",
+      "state": "open"
+    },
+    {
+      "name": "Path3D",
+      "state": "open"
+    },
+    {
+      "name": "PathFollow2D",
+      "state": "open"
+    },
+    {
+      "name": "PathFollow3D",
+      "state": "open"
+    },
+    {
+      "name": "Performance",
+      "state": "open"
+    },
+    {
+      "name": "PhysicalBone2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicalBone3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicalBoneSimulator3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicalSkyMaterial",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsBody2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsBody3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectBodyState2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectBodyState2DExtension",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectBodyState3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectBodyState3DExtension",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectSpaceState2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectSpaceState2DExtension",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectSpaceState3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsDirectSpaceState3DExtension",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsMaterial",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsPointQueryParameters2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsPointQueryParameters3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsRayQueryParameters2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsRayQueryParameters3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer2DExtension",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer2DManager",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer3DExtension",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer3DManager",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsServer3DRenderingServerHandler",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsShapeQueryParameters2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsShapeQueryParameters3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsTestMotionParameters2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsTestMotionParameters3D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsTestMotionResult2D",
+      "state": "open"
+    },
+    {
+      "name": "PhysicsTestMotionResult3D",
+      "state": "open"
+    },
+    {
+      "name": "PinJoint2D",
+      "state": "open"
+    },
+    {
+      "name": "PinJoint3D",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderCubemap",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderCubemapArray",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderMaterial",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderMesh",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderTexture2D",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderTexture2DArray",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderTexture3D",
+      "state": "open"
+    },
+    {
+      "name": "PlaceholderTextureLayered",
+      "state": "open"
+    },
+    {
+      "name": "PlaneMesh",
+      "state": "open"
+    },
+    {
+      "name": "PointLight2D",
+      "state": "open"
+    },
+    {
+      "name": "PointMesh",
+      "state": "open"
+    },
+    {
+      "name": "Polygon2D",
+      "state": "open"
+    },
+    {
+      "name": "PolygonOccluder3D",
+      "state": "open"
+    },
+    {
+      "name": "PolygonPathFinder",
+      "state": "open"
+    },
+    {
+      "name": "Popup",
+      "state": "open"
+    },
+    {
+      "name": "PopupMenu",
+      "state": "open"
+    },
+    {
+      "name": "PopupPanel",
+      "state": "open"
+    },
+    {
+      "name": "PortableCompressedTexture2D",
+      "state": "open"
+    },
+    {
+      "name": "PrimitiveMesh",
+      "state": "open"
+    },
+    {
+      "name": "PrismMesh",
+      "state": "open"
+    },
+    {
+      "name": "ProceduralSkyMaterial",
+      "state": "open"
+    },
+    {
+      "name": "ProgressBar",
+      "state": "open"
+    },
+    {
+      "name": "ProjectSettings",
+      "state": "open"
+    },
+    {
+      "name": "PropertyTweener",
+      "state": "open"
+    },
+    {
+      "name": "QuadMesh",
+      "state": "open"
+    },
+    {
+      "name": "QuadOccluder3D",
+      "state": "open"
+    },
+    {
+      "name": "RDAttachmentFormat",
+      "state": "open"
+    },
+    {
+      "name": "RDFramebufferPass",
+      "state": "open"
+    },
+    {
+      "name": "RDPipelineColorBlendState",
+      "state": "open"
+    },
+    {
+      "name": "RDPipelineColorBlendStateAttachment",
+      "state": "open"
+    },
+    {
+      "name": "RDPipelineDepthStencilState",
+      "state": "open"
+    },
+    {
+      "name": "RDPipelineMultisampleState",
+      "state": "open"
+    },
+    {
+      "name": "RDPipelineRasterizationState",
+      "state": "open"
+    },
+    {
+      "name": "RDPipelineSpecializationConstant",
+      "state": "open"
+    },
+    {
+      "name": "RDSamplerState",
+      "state": "open"
+    },
+    {
+      "name": "RDShaderFile",
+      "state": "open"
+    },
+    {
+      "name": "RDShaderSPIRV",
+      "state": "open"
+    },
+    {
+      "name": "RDShaderSource",
+      "state": "open"
+    },
+    {
+      "name": "RDTextureFormat",
+      "state": "open"
+    },
+    {
+      "name": "RDTextureView",
+      "state": "open"
+    },
+    {
+      "name": "RDUniform",
+      "state": "open"
+    },
+    {
+      "name": "RDVertexAttribute",
+      "state": "open"
+    },
+    {
+      "name": "RandomNumberGenerator",
+      "state": "open"
+    },
+    {
+      "name": "Range",
+      "state": "open"
+    },
+    {
+      "name": "RayCast2D",
+      "state": "open"
+    },
+    {
+      "name": "RayCast3D",
+      "state": "open"
+    },
+    {
+      "name": "RectangleShape2D",
+      "state": "open"
+    },
+    {
+      "name": "RefCounted",
+      "state": "open"
+    },
+    {
+      "name": "ReferenceRect",
+      "state": "open"
+    },
+    {
+      "name": "ReflectionProbe",
+      "state": "open"
+    },
+    {
+      "name": "RegEx",
+      "state": "open"
+    },
+    {
+      "name": "RegExMatch",
+      "state": "open"
+    },
+    {
+      "name": "RemoteTransform2D",
+      "state": "open"
+    },
+    {
+      "name": "RemoteTransform3D",
+      "state": "open"
+    },
+    {
+      "name": "RenderData",
+      "state": "open"
+    },
+    {
+      "name": "RenderDataExtension",
+      "state": "open"
+    },
+    {
+      "name": "RenderDataRD",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneBuffers",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneBuffersConfiguration",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneBuffersExtension",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneBuffersRD",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneData",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneDataExtension",
+      "state": "open"
+    },
+    {
+      "name": "RenderSceneDataRD",
+      "state": "open"
+    },
+    {
+      "name": "RenderingDevice",
+      "state": "open"
+    },
+    {
+      "name": "RenderingServer",
+      "state": "open"
+    },
+    {
+      "name": "Resource",
+      "state": "open"
+    },
+    {
+      "name": "ResourceFormatLoader",
+      "state": "open"
+    },
+    {
+      "name": "ResourceFormatSaver",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporter",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterBMFont",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterBitMap",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterCSVTranslation",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterDynamicFont",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterImage",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterImageFont",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterLayeredTexture",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterMP3",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterOBJ",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterOggVorbis",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterSVG",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterScene",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterShaderFile",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterTexture",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterTextureAtlas",
+      "state": "open"
+    },
+    {
+      "name": "ResourceImporterWAV",
+      "state": "open"
+    },
+    {
+      "name": "ResourceLoader",
+      "state": "open"
+    },
+    {
+      "name": "ResourcePreloader",
+      "state": "open"
+    },
+    {
+      "name": "ResourceSaver",
+      "state": "open"
+    },
+    {
+      "name": "ResourceUID",
+      "state": "open"
+    },
+    {
+      "name": "RetargetModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "RibbonTrailMesh",
+      "state": "open"
+    },
+    {
+      "name": "RichTextEffect",
+      "state": "open"
+    },
+    {
+      "name": "RichTextLabel",
+      "state": "open"
+    },
+    {
+      "name": "RigidBody2D",
+      "state": "open"
+    },
+    {
+      "name": "RigidBody3D",
+      "state": "open"
+    },
+    {
+      "name": "RootMotionView",
+      "state": "open"
+    },
+    {
+      "name": "SceneMultiplayer",
+      "state": "open"
+    },
+    {
+      "name": "SceneReplicationConfig",
+      "state": "open"
+    },
+    {
+      "name": "SceneState",
+      "state": "open"
+    },
+    {
+      "name": "SceneTree",
+      "state": "open"
+    },
+    {
+      "name": "SceneTreeTimer",
+      "state": "open"
+    },
+    {
+      "name": "Script",
+      "state": "open"
+    },
+    {
+      "name": "ScriptBacktrace",
+      "state": "open"
+    },
+    {
+      "name": "ScriptCreateDialog",
+      "state": "open"
+    },
+    {
+      "name": "ScriptEditor",
+      "state": "open"
+    },
+    {
+      "name": "ScriptEditorBase",
+      "state": "open"
+    },
+    {
+      "name": "ScriptExtension",
+      "state": "open"
+    },
+    {
+      "name": "ScriptLanguage",
+      "state": "open"
+    },
+    {
+      "name": "ScriptLanguageExtension",
+      "state": "open"
+    },
+    {
+      "name": "ScrollBar",
+      "state": "open"
+    },
+    {
+      "name": "ScrollContainer",
+      "state": "open"
+    },
+    {
+      "name": "SegmentShape2D",
+      "state": "open"
+    },
+    {
+      "name": "Semaphore",
+      "state": "open"
+    },
+    {
+      "name": "SeparationRayShape2D",
+      "state": "open"
+    },
+    {
+      "name": "SeparationRayShape3D",
+      "state": "open"
+    },
+    {
+      "name": "Separator",
+      "state": "open"
+    },
+    {
+      "name": "Shader",
+      "state": "open"
+    },
+    {
+      "name": "ShaderGlobalsOverride",
+      "state": "open"
+    },
+    {
+      "name": "ShaderInclude",
+      "state": "open"
+    },
+    {
+      "name": "ShaderIncludeDB",
+      "state": "open"
+    },
+    {
+      "name": "ShaderMaterial",
+      "state": "open"
+    },
+    {
+      "name": "Shape2D",
+      "state": "open"
+    },
+    {
+      "name": "Shape3D",
+      "state": "open"
+    },
+    {
+      "name": "ShapeCast2D",
+      "state": "open"
+    },
+    {
+      "name": "ShapeCast3D",
+      "state": "open"
+    },
+    {
+      "name": "Shortcut",
+      "state": "open"
+    },
+    {
+      "name": "Skeleton2D",
+      "state": "open"
+    },
+    {
+      "name": "Skeleton3D",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonIK3D",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2D",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DCCDIK",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DFABRIK",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DJiggle",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DLookAt",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DPhysicalBones",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DStackHolder",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModification2DTwoBoneIK",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModificationStack2D",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonProfile",
+      "state": "open"
+    },
+    {
+      "name": "SkeletonProfileHumanoid",
+      "state": "open"
+    },
+    {
+      "name": "Skin",
+      "state": "open"
+    },
+    {
+      "name": "SkinReference",
+      "state": "open"
+    },
+    {
+      "name": "Sky",
+      "state": "open"
+    },
+    {
+      "name": "Slider",
+      "state": "open"
+    },
+    {
+      "name": "SliderJoint3D",
+      "state": "open"
+    },
+    {
+      "name": "SoftBody3D",
+      "state": "open"
+    },
+    {
+      "name": "SphereMesh",
+      "state": "open"
+    },
+    {
+      "name": "SphereOccluder3D",
+      "state": "open"
+    },
+    {
+      "name": "SphereShape3D",
+      "state": "open"
+    },
+    {
+      "name": "SpinBox",
+      "state": "open"
+    },
+    {
+      "name": "SplitContainer",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "state": "mapped",
+      "target": "godot.spot_light_3d@1"
+    },
+    {
+      "name": "SpringArm3D",
+      "state": "open"
+    },
+    {
+      "name": "SpringBoneCollision3D",
+      "state": "open"
+    },
+    {
+      "name": "SpringBoneCollisionCapsule3D",
+      "state": "open"
+    },
+    {
+      "name": "SpringBoneCollisionPlane3D",
+      "state": "open"
+    },
+    {
+      "name": "SpringBoneCollisionSphere3D",
+      "state": "open"
+    },
+    {
+      "name": "SpringBoneSimulator3D",
+      "state": "open"
+    },
+    {
+      "name": "Sprite2D",
+      "state": "open"
+    },
+    {
+      "name": "Sprite3D",
+      "state": "open"
+    },
+    {
+      "name": "SpriteBase3D",
+      "state": "open"
+    },
+    {
+      "name": "SpriteFrames",
+      "state": "open"
+    },
+    {
+      "name": "StandardMaterial3D",
+      "state": "open"
+    },
+    {
+      "name": "StaticBody2D",
+      "state": "open"
+    },
+    {
+      "name": "StaticBody3D",
+      "state": "open"
+    },
+    {
+      "name": "StatusIndicator",
+      "state": "open"
+    },
+    {
+      "name": "StreamPeer",
+      "state": "open"
+    },
+    {
+      "name": "StreamPeerBuffer",
+      "state": "open"
+    },
+    {
+      "name": "StreamPeerExtension",
+      "state": "open"
+    },
+    {
+      "name": "StreamPeerGZIP",
+      "state": "open"
+    },
+    {
+      "name": "StreamPeerTCP",
+      "state": "open"
+    },
+    {
+      "name": "StreamPeerTLS",
+      "state": "open"
+    },
+    {
+      "name": "StyleBox",
+      "state": "open"
+    },
+    {
+      "name": "StyleBoxEmpty",
+      "state": "open"
+    },
+    {
+      "name": "StyleBoxFlat",
+      "state": "open"
+    },
+    {
+      "name": "StyleBoxLine",
+      "state": "open"
+    },
+    {
+      "name": "StyleBoxTexture",
+      "state": "open"
+    },
+    {
+      "name": "SubViewport",
+      "state": "open"
+    },
+    {
+      "name": "SubViewportContainer",
+      "state": "open"
+    },
+    {
+      "name": "SubtweenTweener",
+      "state": "open"
+    },
+    {
+      "name": "SurfaceTool",
+      "state": "open"
+    },
+    {
+      "name": "SyntaxHighlighter",
+      "state": "open"
+    },
+    {
+      "name": "SystemFont",
+      "state": "open"
+    },
+    {
+      "name": "TCPServer",
+      "state": "open"
+    },
+    {
+      "name": "TLSOptions",
+      "state": "open"
+    },
+    {
+      "name": "TabBar",
+      "state": "open"
+    },
+    {
+      "name": "TabContainer",
+      "state": "open"
+    },
+    {
+      "name": "TextEdit",
+      "state": "open"
+    },
+    {
+      "name": "TextLine",
+      "state": "open"
+    },
+    {
+      "name": "TextMesh",
+      "state": "open"
+    },
+    {
+      "name": "TextParagraph",
+      "state": "open"
+    },
+    {
+      "name": "TextServer",
+      "state": "open"
+    },
+    {
+      "name": "TextServerAdvanced",
+      "state": "open"
+    },
+    {
+      "name": "TextServerDummy",
+      "state": "open"
+    },
+    {
+      "name": "TextServerExtension",
+      "state": "open"
+    },
+    {
+      "name": "TextServerManager",
+      "state": "open"
+    },
+    {
+      "name": "Texture",
+      "state": "open"
+    },
+    {
+      "name": "Texture2D",
+      "state": "open"
+    },
+    {
+      "name": "Texture2DArray",
+      "state": "open"
+    },
+    {
+      "name": "Texture2DArrayRD",
+      "state": "open"
+    },
+    {
+      "name": "Texture2DRD",
+      "state": "open"
+    },
+    {
+      "name": "Texture3D",
+      "state": "open"
+    },
+    {
+      "name": "Texture3DRD",
+      "state": "open"
+    },
+    {
+      "name": "TextureButton",
+      "state": "open"
+    },
+    {
+      "name": "TextureCubemapArrayRD",
+      "state": "open"
+    },
+    {
+      "name": "TextureCubemapRD",
+      "state": "open"
+    },
+    {
+      "name": "TextureLayered",
+      "state": "open"
+    },
+    {
+      "name": "TextureLayeredRD",
+      "state": "open"
+    },
+    {
+      "name": "TextureProgressBar",
+      "state": "open"
+    },
+    {
+      "name": "TextureRect",
+      "state": "open"
+    },
+    {
+      "name": "Theme",
+      "state": "open"
+    },
+    {
+      "name": "ThemeDB",
+      "state": "open"
+    },
+    {
+      "name": "Thread",
+      "state": "open"
+    },
+    {
+      "name": "TileData",
+      "state": "open"
+    },
+    {
+      "name": "TileMap",
+      "state": "open"
+    },
+    {
+      "name": "TileMapLayer",
+      "state": "open"
+    },
+    {
+      "name": "TileMapPattern",
+      "state": "open"
+    },
+    {
+      "name": "TileSet",
+      "state": "open"
+    },
+    {
+      "name": "TileSetAtlasSource",
+      "state": "open"
+    },
+    {
+      "name": "TileSetScenesCollectionSource",
+      "state": "open"
+    },
+    {
+      "name": "TileSetSource",
+      "state": "open"
+    },
+    {
+      "name": "Time",
+      "state": "open"
+    },
+    {
+      "name": "Timer",
+      "state": "open"
+    },
+    {
+      "name": "TorusMesh",
+      "state": "open"
+    },
+    {
+      "name": "TouchScreenButton",
+      "state": "open"
+    },
+    {
+      "name": "Translation",
+      "state": "open"
+    },
+    {
+      "name": "TranslationDomain",
+      "state": "open"
+    },
+    {
+      "name": "TranslationServer",
+      "state": "open"
+    },
+    {
+      "name": "Tree",
+      "state": "open"
+    },
+    {
+      "name": "TreeItem",
+      "state": "open"
+    },
+    {
+      "name": "TriangleMesh",
+      "state": "open"
+    },
+    {
+      "name": "TubeTrailMesh",
+      "state": "open"
+    },
+    {
+      "name": "Tween",
+      "state": "open"
+    },
+    {
+      "name": "Tweener",
+      "state": "open"
+    },
+    {
+      "name": "UDPServer",
+      "state": "open"
+    },
+    {
+      "name": "UPNP",
+      "state": "open"
+    },
+    {
+      "name": "UPNPDevice",
+      "state": "open"
+    },
+    {
+      "name": "UndoRedo",
+      "state": "open"
+    },
+    {
+      "name": "UniformSetCacheRD",
+      "state": "open"
+    },
+    {
+      "name": "VBoxContainer",
+      "state": "open"
+    },
+    {
+      "name": "VFlowContainer",
+      "state": "open"
+    },
+    {
+      "name": "VScrollBar",
+      "state": "open"
+    },
+    {
+      "name": "VSeparator",
+      "state": "open"
+    },
+    {
+      "name": "VSlider",
+      "state": "open"
+    },
+    {
+      "name": "VSplitContainer",
+      "state": "open"
+    },
+    {
+      "name": "VehicleBody3D",
+      "state": "open"
+    },
+    {
+      "name": "VehicleWheel3D",
+      "state": "open"
+    },
+    {
+      "name": "VideoStream",
+      "state": "open"
+    },
+    {
+      "name": "VideoStreamPlayback",
+      "state": "open"
+    },
+    {
+      "name": "VideoStreamPlayer",
+      "state": "open"
+    },
+    {
+      "name": "VideoStreamTheora",
+      "state": "open"
+    },
+    {
+      "name": "Viewport",
+      "state": "open"
+    },
+    {
+      "name": "ViewportTexture",
+      "state": "open"
+    },
+    {
+      "name": "VisibleOnScreenEnabler2D",
+      "state": "open"
+    },
+    {
+      "name": "VisibleOnScreenEnabler3D",
+      "state": "open"
+    },
+    {
+      "name": "VisibleOnScreenNotifier2D",
+      "state": "open"
+    },
+    {
+      "name": "VisibleOnScreenNotifier3D",
+      "state": "open"
+    },
+    {
+      "name": "VisualInstance3D",
+      "state": "open"
+    },
+    {
+      "name": "VisualShader",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNode",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeBillboard",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeBooleanConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeBooleanParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeClamp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeColorConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeColorFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeColorOp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeColorParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeComment",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeCompare",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeCubemap",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeCubemapParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeCurveTexture",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeCurveXYZTexture",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeCustom",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeDerivativeFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeDeterminant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeDistanceFade",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeDotProduct",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeExpression",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFaceForward",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFloatConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFloatFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFloatOp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFloatParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFrame",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeFresnel",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeGlobalExpression",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeGroupBase",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeIf",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeInput",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeIntConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeIntFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeIntOp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeIntParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeIs",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeLinearSceneDepth",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeMix",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeMultiplyAdd",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeOuterProduct",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeOutput",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParameterRef",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleAccelerator",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleBoxEmitter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleConeVelocity",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleEmit",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleEmitter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleMeshEmitter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleMultiplyByAxisAngle",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleOutput",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleRandomness",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleRingEmitter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeParticleSphereEmitter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeProximityFade",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeRandomRange",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeRemap",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeReroute",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeResizableBase",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeRotationByAxis",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeSDFRaymarch",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeSDFToScreenUV",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeSample3D",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeScreenNormalWorldSpace",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeScreenUVToSDF",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeSmoothStep",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeStep",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeSwitch",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTexture",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTexture2DArray",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTexture2DArrayParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTexture2DParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTexture3D",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTexture3DParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTextureParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTextureParameterTriplanar",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTextureSDF",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTextureSDFNormal",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformCompose",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformDecompose",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformOp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeTransformVecMult",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeUIntConstant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeUIntFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeUIntOp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeUIntParameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeUVFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeUVPolarCoord",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVarying",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVaryingGetter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVaryingSetter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVec2Constant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVec2Parameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVec3Constant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVec3Parameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVec4Constant",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVec4Parameter",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorBase",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorCompose",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorDecompose",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorDistance",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorFunc",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorLen",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorOp",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeVectorRefract",
+      "state": "open"
+    },
+    {
+      "name": "VisualShaderNodeWorldPositionFromDepth",
+      "state": "open"
+    },
+    {
+      "name": "VoxelGI",
+      "state": "open"
+    },
+    {
+      "name": "VoxelGIData",
+      "state": "open"
+    },
+    {
+      "name": "WeakRef",
+      "state": "open"
+    },
+    {
+      "name": "WebRTCDataChannel",
+      "state": "open"
+    },
+    {
+      "name": "WebRTCDataChannelExtension",
+      "state": "open"
+    },
+    {
+      "name": "WebRTCMultiplayerPeer",
+      "state": "open"
+    },
+    {
+      "name": "WebRTCPeerConnection",
+      "state": "open"
+    },
+    {
+      "name": "WebRTCPeerConnectionExtension",
+      "state": "open"
+    },
+    {
+      "name": "WebSocketMultiplayerPeer",
+      "state": "open"
+    },
+    {
+      "name": "WebSocketPeer",
+      "state": "open"
+    },
+    {
+      "name": "WebXRInterface",
+      "state": "open"
+    },
+    {
+      "name": "Window",
+      "state": "open"
+    },
+    {
+      "name": "WorkerThreadPool",
+      "state": "open"
+    },
+    {
+      "name": "World2D",
+      "state": "open"
+    },
+    {
+      "name": "World3D",
+      "state": "open"
+    },
+    {
+      "name": "WorldBoundaryShape2D",
+      "state": "open"
+    },
+    {
+      "name": "WorldBoundaryShape3D",
+      "state": "open"
+    },
+    {
+      "name": "WorldEnvironment",
+      "state": "open"
+    },
+    {
+      "name": "X509Certificate",
+      "state": "open"
+    },
+    {
+      "name": "XMLParser",
+      "state": "open"
+    },
+    {
+      "name": "XRAnchor3D",
+      "state": "open"
+    },
+    {
+      "name": "XRBodyModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "XRBodyTracker",
+      "state": "open"
+    },
+    {
+      "name": "XRCamera3D",
+      "state": "open"
+    },
+    {
+      "name": "XRController3D",
+      "state": "open"
+    },
+    {
+      "name": "XRControllerTracker",
+      "state": "open"
+    },
+    {
+      "name": "XRFaceModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "XRFaceTracker",
+      "state": "open"
+    },
+    {
+      "name": "XRHandModifier3D",
+      "state": "open"
+    },
+    {
+      "name": "XRHandTracker",
+      "state": "open"
+    },
+    {
+      "name": "XRInterface",
+      "state": "open"
+    },
+    {
+      "name": "XRInterfaceExtension",
+      "state": "open"
+    },
+    {
+      "name": "XRNode3D",
+      "state": "open"
+    },
+    {
+      "name": "XROrigin3D",
+      "state": "open"
+    },
+    {
+      "name": "XRPose",
+      "state": "open"
+    },
+    {
+      "name": "XRPositionalTracker",
+      "state": "open"
+    },
+    {
+      "name": "XRServer",
+      "state": "open"
+    },
+    {
+      "name": "XRTracker",
+      "state": "open"
+    },
+    {
+      "name": "XRVRS",
+      "state": "open"
+    },
+    {
+      "name": "ZIPPacker",
+      "state": "open"
+    },
+    {
+      "name": "ZIPReader",
+      "state": "open"
+    }
+  ],
+  "params": [
+    {
+      "name": "MeshInstance3D",
+      "param": "mesh",
+      "state": "mapped",
+      "target": "mesh"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "skin",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "skeleton",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "material_override",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "material_overlay",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "transparency",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "cast_shadow",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "extra_cull_margin",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "custom_aabb",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "lod_bias",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "ignore_occlusion_culling",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "gi_mode",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "gi_lightmap_texel_scale",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "gi_lightmap_scale",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visibility_range_begin",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visibility_range_begin_margin",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visibility_range_end",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visibility_range_end_margin",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visibility_range_fade_mode",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "layers",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "sorting_offset",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "sorting_use_aabb_center",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "transform",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "global_transform",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "position",
+      "state": "mapped",
+      "target": "position"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "rotation",
+      "state": "mapped",
+      "target": "rotation"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "rotation_degrees",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "quaternion",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "basis",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "scale",
+      "state": "mapped",
+      "target": "scale"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "rotation_edit_mode",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "rotation_order",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "top_level",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "global_position",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "global_basis",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "global_rotation",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "global_rotation_degrees",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visible",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "visibility_parent",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "name",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "unique_name_in_owner",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "scene_file_path",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "owner",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "multiplayer",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "process_mode",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "process_priority",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "process_physics_priority",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "process_thread_group",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "process_thread_group_order",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "process_thread_messages",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "physics_interpolation_mode",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "auto_translate_mode",
+      "state": "open"
+    },
+    {
+      "name": "MeshInstance3D",
+      "param": "editor_description",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "omni_range",
+      "state": "mapped",
+      "target": "omni_range"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "omni_attenuation",
+      "state": "mapped",
+      "target": "omni_attenuation"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "omni_shadow_mode",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_intensity_lumens",
+      "state": "mapped",
+      "target": "light_intensity_lumens"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_intensity_lux",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_temperature",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_color",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_energy",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_indirect_energy",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_volumetric_fog_energy",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_projector",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_size",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_angular_distance",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_negative",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_specular",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_bake_mode",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "light_cull_mask",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_enabled",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_bias",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_normal_bias",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_reverse_cull_face",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_transmittance_bias",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_opacity",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_blur",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "shadow_caster_mask",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "distance_fade_enabled",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "distance_fade_begin",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "distance_fade_shadow",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "distance_fade_length",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "editor_only",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "layers",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "sorting_offset",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "sorting_use_aabb_center",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "transform",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "global_transform",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "position",
+      "state": "mapped",
+      "target": "position"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "rotation",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "rotation_degrees",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "quaternion",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "basis",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "scale",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "rotation_edit_mode",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "rotation_order",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "top_level",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "global_position",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "global_basis",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "global_rotation",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "global_rotation_degrees",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "visible",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "visibility_parent",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "name",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "unique_name_in_owner",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "scene_file_path",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "owner",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "multiplayer",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "process_mode",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "process_priority",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "process_physics_priority",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "process_thread_group",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "process_thread_group_order",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "process_thread_messages",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "physics_interpolation_mode",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "auto_translate_mode",
+      "state": "open"
+    },
+    {
+      "name": "OmniLight3D",
+      "param": "editor_description",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "spot_range",
+      "state": "mapped",
+      "target": "spot_range"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "spot_attenuation",
+      "state": "mapped",
+      "target": "spot_attenuation"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "spot_angle",
+      "state": "mapped",
+      "target": "spot_angle"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "spot_angle_attenuation",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_intensity_lumens",
+      "state": "mapped",
+      "target": "light_intensity_lumens"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_intensity_lux",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_temperature",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_color",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_energy",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_indirect_energy",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_volumetric_fog_energy",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_projector",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_size",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_angular_distance",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_negative",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_specular",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_bake_mode",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "light_cull_mask",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_enabled",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_bias",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_normal_bias",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_reverse_cull_face",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_transmittance_bias",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_opacity",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_blur",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "shadow_caster_mask",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "distance_fade_enabled",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "distance_fade_begin",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "distance_fade_shadow",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "distance_fade_length",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "editor_only",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "layers",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "sorting_offset",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "sorting_use_aabb_center",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "transform",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "global_transform",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "position",
+      "state": "mapped",
+      "target": "position"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "rotation",
+      "state": "mapped",
+      "target": "rotation"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "rotation_degrees",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "quaternion",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "basis",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "scale",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "rotation_edit_mode",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "rotation_order",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "top_level",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "global_position",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "global_basis",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "global_rotation",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "global_rotation_degrees",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "visible",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "visibility_parent",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "name",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "unique_name_in_owner",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "scene_file_path",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "owner",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "multiplayer",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "process_mode",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "process_priority",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "process_physics_priority",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "process_thread_group",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "process_thread_group_order",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "process_thread_messages",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "physics_interpolation_mode",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "auto_translate_mode",
+      "state": "open"
+    },
+    {
+      "name": "SpotLight3D",
+      "param": "editor_description",
+      "state": "open"
+    }
+  ],
+  "totals": {
+    "names": {
+      "mapped": 3,
+      "refused": 0,
+      "open": 968
+    },
+    "params": {
+      "mapped": 14,
+      "refused": 0,
+      "open": 168
+    }
+  }
+}
