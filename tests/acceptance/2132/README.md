@@ -76,6 +76,8 @@ call this test doesn't make (the live view's per-reply hash).
   one copy instead of two): it fails, "the 64 MiB item peaks 115.9 MiB above its 4 MiB twin (144.0 against 28.2
   MiB) … expected 115.890625 to be less than 92", while the hash-equality test still passes on it (the hash is the
   same). The hash-equality test can only fail on a change that moves a hash; at the base it passes, as it must.
+  That mutant is this suite's planted twin `hash-copies-memory` (`twins.json` names it for `#2132.7fee8ec4`;
+  `twins/hash-copies-memory/lines.json` edits `crates/deep-logic/src/world.rs`'s `deep_digest`).
 
 ### Assemblers
 
