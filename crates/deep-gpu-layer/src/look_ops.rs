@@ -65,7 +65,7 @@ pub fn pack_def(id: &str, manifests: &[Value], planted: Option<Planted>) -> Opti
 /// A GPU profiler on the worker's device, for a surface that keeps none of its own.
 pub fn profiler(app: &crate::App) -> Option<deep_scene3d_render::Profiler> {
     app.worker
-        .call(|state| -> Result<deep_scene3d_render::Profiler, String> {
+        .run(|state| -> Result<deep_scene3d_render::Profiler, String> {
             let p = wgpu_profiler::GpuProfiler::new(&state.gpu.device().device, Default::default())
                 .map_err(|e| e.to_string())?;
             Ok(Arc::new(Mutex::new(p)))
@@ -92,7 +92,7 @@ pub fn apply(
     let before = std::mem::take(bytes);
     let (out, ms) = app
         .worker
-        .call(move |state| {
+        .run(move |state| {
             f.apply(
                 &state.gpu.device(),
                 profiler,

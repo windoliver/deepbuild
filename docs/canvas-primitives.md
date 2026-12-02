@@ -9161,7 +9161,7 @@ For: files people already have: a sprite editor's layered sheet, a tile map from
 
 ##### Asset job imports as built
 
-**As built (#3035):** `from: urdf`, a robot description, runs on `urdf-import@1.0.0`; `crates/deep-urdf/README.md` says what each element becomes.
+**As built (#3035, #4290):** `from: urdf`, a robot description, runs on `urdf-import@1.1.0`; `crates/deep-urdf/README.md` says what each element becomes. A revolute or prismatic joint whose range leaves out 0 starts at the value in its range nearest 0, and the report lists it in `placed: [{joint, at}]`.
 
 **As built (#3570):** `from: table` runs on `table-import@1.0.0`, its fields beside `from` and its file the job's input `file`, by its hash, which the key already holds; a column comes from a header text (`from`) or a 0-based `index`. It writes the outputs `table` (CSV, its columns in the file's order) and `report` (the receipt); `packages/jobs/import/README.md` says what each form reads.
 

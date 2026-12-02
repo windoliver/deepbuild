@@ -137,7 +137,7 @@ impl Session {
         }
         self.fed = !jobs.is_empty();
         let fx = fx.clone();
-        let fed = app.worker.call(move |state| -> Result<(), String> {
+        let fed = app.worker.run(move |state| -> Result<(), String> {
             let device = state.gpu.device();
             let mut fx = lock(&fx);
             let mut out = deep_scene3d_render::clouds::Clouds::new();
@@ -255,7 +255,7 @@ fn read_words(device: &deep_gpu::device::Device, buffer: &wgpu::Buffer, n: u64) 
     enc.copy_buffer_to_buffer(buffer, 0, &back, 0, n * 4);
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "video::read_words");
     let words = (back.slice(..).get_mapped_range())
         .map(|v| {
             v.as_chunks::<4>()
@@ -309,7 +309,9 @@ fn probe(app: &mut App, v: &Named, path: &Path) -> Result<Stream, Value> {
     if let Some(s) = app.made.videos.streams.get(&v.sha) {
         return Ok(s.clone());
     }
-    let reply = textures::decoder(app)?.ask(&json!({"op": "probe", "path": path}));
+    let reply = textures::decoder(app)?
+        .ask(&json!({"op": "probe", "path": path}))
+        .unwrap_or_else(|e| json!({"error": e}));
     let read = || {
         let streams = reply["asset"]["probe"]["streams"].as_array()?;
         let s = streams.iter().find(|s| s["type"] == "video")?;
@@ -342,7 +344,9 @@ fn frame(app: &mut App, v: &Named, path: &Path, k: usize) -> Result<Arc<Texels>,
     app.made.videos.made += 1;
     let out = std::env::temp_dir().join(format!("deep-gpu-video-{}-{made}", std::process::id()));
     let job = json!({"op": "decode", "path": path, "out": out, "frames": [k], "format": "bgra"});
-    let reply = textures::decoder(app)?.ask(&job);
+    let reply = textures::decoder(app)?
+        .ask(&job)
+        .unwrap_or_else(|e| json!({"error": e}));
     let read = || {
         let streams = reply["decoded"]["streams"].as_array()?;
         let s = streams.iter().find(|s| s["type"] == "video")?;

@@ -19,7 +19,7 @@ import { tableProbe } from './table/probe.mjs';
 import { tilemapOutputs } from './tilemap/check.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
-const URDF_TOOL = 'urdf-import@1.0.0';
+const URDF_TOOL = 'urdf-import@1.1.0';
 const TABLE_TOOL = 'table-import@1.0.0';
 const TILEMAP_TOOL = 'tilemap-import@1.0.0';
 
