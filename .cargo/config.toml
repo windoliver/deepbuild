@@ -28,6 +28,10 @@ accesskit_macos = { path = "vendor/accesskit_macos" }
 # is the hook that hears each request-frame callback, a screen change that leaves a still window
 # alone, and the planted twins.
 gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+# Issue #4155: a GPU-layer frame reaches the window through a DXGI shared handle, and a
+# headless window draws through the Direct3D 11 renderer. vendor/gpui-pre-windows is
+# gpui-pre-windows 0.3.14 from crates.io, each change marked "DeepBuild patch".
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 # Issue #503: our own Vorbis decoder decodes within -90 dBFS of FFmpeg's decode on macOS.
 # vendor/symphonia-codec-vorbis is symphonia-codec-vorbis 0.6.1 from crates.io whose inverse coupling
 # takes a magnitude of +0.0 down the positive branch, as FFmpeg's arm64 decode does, marked

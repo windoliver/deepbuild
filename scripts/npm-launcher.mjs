@@ -47,7 +47,7 @@ if (!existsSync(sqlite) || !existsSync(core)) {
     process.exit(1);
   }
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
-  if (existsSync(join(platform, 'bin', coreName))) link(join(platform, 'bin', coreName), core);
+  for (const name of [coreName, 'dxcompiler.dll', 'dxil.dll']) if (existsSync(join(platform, 'bin', name))) link(join(platform, 'bin', name), join(dirname(core), name));
 }
 const git = join(root, 'git', 'cmd');
 if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;

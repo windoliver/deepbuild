@@ -54,7 +54,13 @@ pub struct Ui {
 pub fn identity(shown: &Shown) -> u64 {
     std::ptr::from_ref::<objc2_core_video::CVPixelBuffer>(shown) as usize as u64
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn identity(shown: &Shown) -> u64 {
+    shown
+        .handle()
+        .map_or(Arc::as_ptr(shown) as usize as u64, |h| h as u64)
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn identity(shown: &Shown) -> u64 {
     Arc::as_ptr(shown) as usize as u64
 }

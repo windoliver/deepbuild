@@ -60,6 +60,7 @@ run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook'], cargoEnv
 // for this host's package only: it links the platform's graphics stack, which zig can't link for Linux.
 run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
+const DXC = join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Windows Kits', '10', 'Redist', 'D3D', process.arch === 'arm64' ? 'arm64' : 'x64');
 // The release's platforms: this host's, and Linux on both architectures, whose deep-hook is a static musl build
 // linked by zig from any host. Each needs its rustup target (`rustup target add <triple>`) and zig.
 const builds = new Map([[HOST, join(REPO, 'target', 'release', program('deep-hook'))]]);
@@ -174,6 +175,7 @@ for (const [platform, hook] of builds) {
   const sources = {
     [platform === HOST ? program('deep-hook') : 'deep-hook']: hook, 'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
     ...(platform === HOST && { [program('deep-show')]: join(REPO, 'target', 'release', program('deep-show')) }),
+    ...(platform === HOST && WINDOWS && { 'dxcompiler.dll': join(DXC, 'dxcompiler.dll'), 'dxil.dll': join(DXC, 'dxil.dll') }),
   };
   for (const [name, from] of Object.entries(sources)) {
     if (!existsSync(from)) fail(`${from} is not built for ${platform}`);

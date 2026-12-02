@@ -360,6 +360,12 @@
           "spec": "^0.28",
           "why": "Issue #177: the hdr-fixture build times each frame's passes, the HDR pass among them, for the budgets' added GPU per frame."
         }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4155: the Direct3D 11 renderer's shared-surface reports, which release a GPU-layer slot once the window is done sampling it, on Windows; the vendored tree carries the patch."
+        }
       }
     },
     "crates/deep-panel-host/Cargo.toml": {
@@ -1760,6 +1766,16 @@
           "spec": "^1.5.5",
           "why": "Issue #501: the CPU hash the GPU frame hash is tested against."
         }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4155: wgpu's Direct3D 12 backend on Windows, where a slot is a shared D3D12 texture wrapped as a wgpu texture."
+        },
+        "windows": {
+          "spec": "^0.62",
+          "why": "Issue #4155: the shared slot's committed D3D12 resource and its NT handle; the version wgpu-hal and gpui-pre-windows use, already in the lockfile."
+        }
       }
     },
     "crates/deep-gpu-layer/Cargo.toml": {
@@ -1917,6 +1933,20 @@
         "gpui-shell": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "deep-app": {
+          "spec": "* path=../deep-app",
+          "why": "Issue #4155: the GPU-layer view painted into the headless window on Windows, as on macOS."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #4155: the headless window, the page and the view the handoff is captured from, on Windows as on macOS."
+        },
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4155: the Direct3D 11 renderer as the headless window's renderer, so a capture is what the app's windows draw."
         }
       }
     },
