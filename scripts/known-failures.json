@@ -4,8 +4,26 @@
     "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
     "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
-  "lint": {},
-  "lintIssues": {},
+  "lint": {
+    "twins: tests/acceptance/49/twins/cut-silently: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/highlight-over-frame: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/highlight-without-hash: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/home-left-as-is: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/links-evidence-by-path: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/posts-each-run: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/quotes-plain: holds a whole file, subject.ts": 1,
+    "twins: tests/acceptance/49/twins/screenshots-to-public: holds a whole file, subject.ts": 1
+  },
+  "lintIssues": {
+    "twins: tests/acceptance/49/twins/cut-silently: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/highlight-over-frame: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/highlight-without-hash: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/home-left-as-is: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/links-evidence-by-path: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/posts-each-run: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/quotes-plain: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)",
+    "twins: tests/acceptance/49/twins/screenshots-to-public: holds a whole file, subject.ts": "#49's blind twins hold whole files; a blind redraft keeps each as its lines.json (#4434, added 2026-12-02)"
+  },
   "timing": [],
   "skips": [
     {

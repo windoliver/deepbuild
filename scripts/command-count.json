@@ -35,6 +35,7 @@
     "quotes": "#3396: it runs on the machine that holds a session's transcript and checks, for the project's hub, the quotes of learned changes from that machine's sessions; every other command acts on its own hub or the project's, not for another",
     "race": "held before #1814",
     "read": "held before #1814",
+    "report": "#49: the issue names deep report; it writes one self-contained HTML file for a change, its verdict, pictures and receipt, which no command that runs, gates or shows a session makes",
     "restore": "held before #1814",
     "rules": "held before #1814",
     "run": "held before #1814",
