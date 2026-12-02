@@ -12,7 +12,6 @@ import { createPublicKey, randomBytes, verify } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { canonicalize, type JsonValue } from '@deepbuild/contracts';
 import type { Devices } from './trusted.js';
-import { loginctl } from './service.js';
 import { startOf, ulid } from './wire.js';
 
 const HELPER = fileURLToPath(new URL('./deep-confirm', import.meta.url));
@@ -31,9 +30,9 @@ interface Subject { handle: string; revision: string; process?: { pid: number; s
 const isProgram = (file: string): Promise<boolean> => (process.platform === 'win32' ? Promise.resolve(/\.(exe|cmd|bat)$/i.test(file)) : access(file, constants.X_OK).then(() => true, () => false));
 
 /** A program's output, whatever its exit code: that counts for nothing here. */
-function ran(file: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: Uint8Array } = {}): Promise<{ stdout: string; stderr: string; failed?: Error }> {
+function ran(file: string, args: string[], o: { env?: NodeJS.ProcessEnv; input?: Uint8Array; timeout?: number } = {}): Promise<{ stdout: string; stderr: string; failed?: Error }> {
   return new Promise((done) => {
-    const child = execFile(file, args, { env: o.env ?? process.env, maxBuffer: 1 << 20, windowsHide: true }, (error, stdout, stderr) => done({ stdout, stderr, ...(error ? { failed: error } : {}) }));
+    const child = execFile(file, args, { env: o.env ?? process.env, maxBuffer: 1 << 20, windowsHide: true, timeout: o.timeout ?? 0 }, (error, stdout, stderr) => done({ stdout, stderr, ...(error ? { failed: error } : {}) }));
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(o.input ?? new Uint8Array());
   });
@@ -64,10 +63,23 @@ export async function atConsole(peer: Subject['process']): Promise<boolean> {
   const seat = process.env.DEEP_HUB_TEST_SEAT;
   if (seat) return (await readFile(seat, 'utf8').catch(() => '')).trim() === 'console';
   if (!peer || (await startOf(peer.pid)) !== peer.start) return false;
-  const session = /\/session-([0-9A-Za-z]+)\.scope(?:\/|$)/m.exec(await readFile(`/proc/${peer.pid}/cgroup`, 'utf8').catch(() => ''))?.[1];
+  const uid = process.getuid!();
+  const [cgroup, stat] = await Promise.all([readFile(`/proc/${peer.pid}/cgroup`, 'utf8').catch(() => ''), readFile(`/proc/${peer.pid}/stat`, 'utf8').catch(() => '')]);
+  const session = new RegExp(`^0::/user\\.slice/user-${uid}\\.slice/session-([0-9A-Za-z]+)\\.scope$`, 'm').exec(cgroup)?.[1];
   if (!session) return false;
-  const said = loginctl(['show-session', session, '--property=Remote', '--property=Seat', '--property=Class']) ?? '';
-  return /^Remote=no$/m.test(said) && /^Seat=\S+$/m.test(said) && /^Class=user$/m.test(said);
+  const { stdout, failed } = await ran(process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl', ['--no-ask-password', 'show-session', session, '--property=Remote', '--property=Seat', '--property=Class', '--property=User', '--property=Active', '--property=TTY'], { timeout: 10_000 });
+  const said = (name: string): string | undefined => failed ? undefined : new RegExp(`^${name}=(.*)$`, 'm').exec(stdout)?.[1];
+  return said('Remote') === 'no' && Boolean(said('Seat')) && said('Class') === 'user' && said('User') === String(uid) && said('Active') === 'yes' && Boolean(said('TTY')) && ttyOf(stat) === said('TTY');
+}
+
+function ttyOf(stat: string): string | undefined {
+  const tty = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[4]);
+  if (!tty) return undefined;
+  const major = (tty >> 8) & 0xfff;
+  const minor = (tty & 0xff) | ((tty >> 12) & 0xfff00);
+  if (major === 4 && minor < 64) return `tty${minor}`;
+  if (major >= 136 && major <= 143) return `pts/${(major - 136) * 256 + minor}`;
+  return undefined;
 }
 
 /** One JSON object from the helper's first line of output, or undefined. */

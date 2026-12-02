@@ -413,7 +413,7 @@ export function startService(program: string[], logs: string): string | undefine
   return launch(file);
 }
 
-export const loginctl = (args: string[]): string | undefined => {
+const loginctl = (args: string[]): string | undefined => {
   const ran = spawnSync(process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl', ['--no-ask-password', ...args], { encoding: 'utf8', timeout: 10_000 });
   return ran.status === 0 ? ran.stdout : undefined;
 };
