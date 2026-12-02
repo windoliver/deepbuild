@@ -186,6 +186,33 @@ pub struct LogicCall {
     pub web: Option<Option<Value>>,
     pub prompts: Map<String, Value>,
     pub timings: bool,
+    pub corpus: Option<(Option<String>, Value)>,
+}
+
+fn corpus_call(c: &Map<String, Value>) -> Option<LogicCall> {
+    let tree = match c.get("tree") {
+        None => None,
+        Some(tree) => Some(tree.as_str()?.to_string()),
+    };
+    Some(LogicCall {
+        doc: String::new(),
+        steps: 1,
+        check: None,
+        seeks: Vec::new(),
+        regions: false,
+        at_times: None,
+        track: None,
+        saves_dir: None,
+        open: None,
+        web: None,
+        prompts: Map::new(),
+        timings: false,
+        corpus: Some((tree, c.get("web").cloned().unwrap_or(Value::Null))),
+    })
+}
+
+pub fn call(c: &Map<String, Value>) -> Option<crate::hub::Call> {
+    parse(c).map(|l| crate::hub::Call::Logic(Box::new(l)))
 }
 
 fn fill_ns(rec: &Record, step: &Value) -> u64 {
@@ -195,6 +222,9 @@ fn fill_ns(rec: &Record, step: &Value) -> u64 {
 }
 
 pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
+    if c.get("call").and_then(Value::as_str) == Some("corpus_run") {
+        return corpus_call(c);
+    }
     let check = match c.get("check") {
         None => None,
         Some(v) => Some(
@@ -254,6 +284,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
         web,
         prompts: crate::optional(c.get("prompts"), |p| p.as_object().cloned())?.unwrap_or_default(),
         timings: crate::optional(c.get("timings"), Value::as_bool)?.unwrap_or(false),
+        corpus: None,
     })
 }
 
@@ -261,7 +292,7 @@ pub fn parse(c: &Map<String, Value>) -> Option<LogicCall> {
 /// `{step_hashes: {<item>: [hash | null]}}`) against the app's bake, step by step: PASS only when
 /// every step of the bake has the web run's same hash; a failure names each item's first step that
 /// differs or that the web run lacks. With no web run it stays BLOCKED.
-fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -> Value {
+pub(crate) fn against_web(steps: &[Value], web: Option<&Value>, piece: &Piece) -> Value {
     let Some(golden) = web.and_then(|w| w.get("step_hashes")) else {
         let why = json!({"kind": "logic.determinism", "compare": "web",
                          "what": "no web run: the web player's golden of the piece's steps is needed"});
@@ -529,9 +560,12 @@ impl Hub<'_> {
                 )
             })
             .collect();
-        let mut shown = doc.clone();
-        shown["items"] = Value::Object(targets);
-        match scope.hit(&shown, pos) {
+        let mut shown: Map<String, Value> = (doc.as_object().into_iter().flatten())
+            .filter(|(key, _)| key.as_str() != "items")
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        shown.insert("items".into(), Value::Object(targets));
+        match scope.hit(&Value::Object(shown), pos) {
             Hit::Item(id) => rows.iter().find(|r| r.id == id).cloned(),
             _ => None,
         }
@@ -624,9 +658,12 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
         let appended: Vec<Value> = self
-            .enter(doc, control, value, t, serial)?
+            .enter(doc, control, value.clone(), t, serial)?
             .into_iter()
             .collect();
+        if !appended.is_empty() {
+            self.pick_jumps(doc, control, &value);
+        }
         if self
             .forms
             .get(doc)
@@ -932,6 +969,9 @@ impl Hub<'_> {
     /// `check`, logic.determinism runs, and a run whose step hash differs from the record's
     /// fails, naming the step and the entry it read.
     pub fn logic_call(&mut self, l: &LogicCall) -> Value {
+        if let Some((tree, web)) = &l.corpus {
+            return self.corpus_run(tree.as_deref(), web);
+        }
         if let Some(slot) = l.open {
             return crate::physics::saves::open(self, l, slot);
         }

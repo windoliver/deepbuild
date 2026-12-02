@@ -224,7 +224,7 @@ export class Client {
     });
     sock.on('error', () => undefined);
     await within(c.first, 30_000, 'the hub\'s hello on its socket');
-    sock.write(`${JSON.stringify({ v: 1, hello: role, token: readFileSync(join(hub.root, 'control.token'), 'utf8').trim() })}\n`);
+    sock.write(`${JSON.stringify({ v: 1, hello: role, token: readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim() })}\n`);
     await within(roled, 30_000, `the ${role} role on the hub's socket`);
     return c;
   }

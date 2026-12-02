@@ -372,7 +372,7 @@ impl Hub<'_> {
         v["ray"] = json!({"origin": ray.origin, "dir": ray.dir});
         let started = std::time::Instant::now();
         let heights = match &c.on {
-            On::Plate(plate) => self.heights(doc, plate, t),
+            On::Plate(plate) => self.heights(doc, plate, t, Some(&scene)),
             _ => None,
         };
         let ground = match (&c.on, &heights) {
@@ -556,14 +556,27 @@ impl Hub<'_> {
     }
 
     /// The terrain plate `plate`'s height samples where it stands at `t`.
-    fn heights(&self, doc: &str, plate: &str, t: i64) -> Option<Arc<Heights>> {
+    fn heights(
+        &self,
+        doc: &str,
+        plate: &str,
+        t: i64,
+        seen: Option<&Scene>,
+    ) -> Option<Arc<Heights>> {
         let form = self.forms.get(doc)?;
         let params = form.pointer(&format!("/items/{plate}/params"))?;
-        let m = placed_at(form, t)
-            .ok()?
-            .into_iter()
-            .find(|(id, ..)| id == plate)
-            .map(|(.., m)| m)?;
+        let drawn = seen.into_iter().flat_map(|scene| &scene.layers);
+        let solid = drawn
+            .flat_map(|layer| &layer.solids)
+            .find(|s| s.id == plate);
+        let m = match solid {
+            Some(solid) => solid.model,
+            None => placed_at(form, t)
+                .ok()?
+                .into_iter()
+                .find(|(id, ..)| id == plate)
+                .map(|(.., m)| m)?,
+        };
         let (shape, centre) = (params.to_string(), [m[0][3], m[1][3], m[2][3]]);
         let mut kept = PLATE
             .lock()
@@ -588,7 +601,7 @@ impl Hub<'_> {
             .unwrap_or_default();
         for c in &controls {
             if let On::Plate(plate) = &c.on {
-                self.heights(doc, plate, self.now);
+                self.heights(doc, plate, self.now, None);
             }
         }
     }
@@ -696,7 +709,7 @@ impl Hub<'_> {
                 "box_corners_on_replay" if e["value"]["corners"].is_array() => {
                     let from = self.frame_px(&panel, &scene, k.press);
                     let heights = match &c.on {
-                        On::Plate(plate) => self.heights(doc, plate, t),
+                        On::Plate(plate) => self.heights(doc, plate, t, Some(&scene)),
                         _ => None,
                     };
                     let g = match (&c.on, &heights) {

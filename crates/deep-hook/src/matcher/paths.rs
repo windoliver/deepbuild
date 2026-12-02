@@ -3,12 +3,22 @@
 
 use std::collections::HashSet;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, MAIN_SEPARATOR};
 
 use super::{command_of, git_cwd, git_rest, Call, Hit};
 use crate::shell::reach::{found, spread};
 use crate::shell::{glob as glob_path, lexical, one, real, same_name, Run};
+
+fn spelled(text: &str) -> String {
+    if !cfg!(windows) {
+        return same_name(text);
+    }
+    let slashed = text.replace(MAIN_SEPARATOR, "/");
+    slashed
+        .strip_prefix("//?/")
+        .unwrap_or(&slashed)
+        .to_lowercase()
+}
 
 impl Call {
     /// A hit when a path this call writes (`kind` is `write`) or reads matches one of `rest`'s globs and none of its
@@ -89,8 +99,10 @@ impl Call {
             Some(rest) => format!("{}/{rest}", self.home.display()),
             None if pattern == "~" => self.home.display().to_string(),
             None => pattern.to_string(),
-        };
-        let anchored = pattern.starts_with('/');
+        }
+        .replace(MAIN_SEPARATOR, "/");
+        let anchored =
+            pattern.starts_with('/') || (cfg!(windows) && pattern.as_bytes().get(1) == Some(&b':'));
         let mut patterns = vec![pattern.clone()];
         // The file a config path links to is guarded as the config is: the glob's literal part, resolved.
         if anchored {
@@ -111,7 +123,7 @@ impl Call {
         patterns
             .iter()
             .map(|p| {
-                let p = same_name(p);
+                let p = spelled(p);
                 if anchored {
                     p
                 } else {
@@ -131,7 +143,7 @@ impl Call {
         };
         forms
             .iter()
-            .map(|form| same_name(&form.to_string_lossy()))
+            .map(|form| spelled(&form.to_string_lossy()))
             .collect()
     }
 }
@@ -311,15 +323,55 @@ fn each_expansion_within(exception: &[u8], path: &[u8]) -> bool {
     }
 }
 
+#[cfg(unix)]
+fn identity(path: &Path) -> Option<(u64, u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = fs::metadata(path).ok().filter(fs::Metadata::is_file)?;
+    Some((meta.dev(), meta.ino(), meta.nlink()))
+}
+
+#[cfg(windows)]
+fn identity(path: &Path) -> Option<(u64, u64, u64)> {
+    use std::os::windows::io::AsRawHandle;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Information {
+        attributes: u32,
+        times: [u32; 6],
+        volume: u32,
+        size_high: u32,
+        size_low: u32,
+        links: u32,
+        index_high: u32,
+        index_low: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetFileInformationByHandle(
+            file: *mut std::ffi::c_void,
+            information: *mut Information,
+        ) -> i32;
+    }
+    let file = fs::File::open(path).ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut read = Information::default();
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut read) } == 0 {
+        return None;
+    }
+    let index = (u64::from(read.index_high) << 32) | u64::from(read.index_low);
+    Some((u64::from(read.volume), index, u64::from(read.links)))
+}
+
 fn hard_link_of(written: &Path, globs: &[Vec<String>], cwd: Option<&Path>) -> bool {
-    let Ok(meta) = fs::metadata(written) else {
+    let Some((volume, index, links)) = identity(written) else {
         return false;
     };
-    if !meta.is_file() || meta.nlink() < 2 {
+    if links < 2 {
         return false;
     }
-    let same =
-        |p: &Path| fs::metadata(p).is_ok_and(|m| (m.dev(), m.ino()) == (meta.dev(), meta.ino()));
+    let same = |p: &Path| identity(p).is_some_and(|(v, i, _)| (v, i) == (volume, index));
     globs.iter().flatten().any(|g| {
         let Some(g) = g.strip_prefix("*/").map_or(Some(g.clone()), |rest| {
             (!expands(rest.as_bytes()))
@@ -328,7 +380,7 @@ fn hard_link_of(written: &Path, globs: &[Vec<String>], cwd: Option<&Path>) -> bo
         }) else {
             return false;
         };
-        if !g.starts_with('/') {
+        if !g.starts_with('/') && !Path::new(&g).is_absolute() {
             return false;
         }
         if !expands(g.as_bytes()) {

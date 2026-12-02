@@ -146,13 +146,15 @@ fn listed_names() -> Vec<(&'static str, String, Vec<String>)> {
 }
 
 fn look_with(r: &mut Registrar, finish: fn(&mut View<'_>) -> Result<(), OpError>) {
-    r.pack_field("looks", pack_looks);
+    r.pack_field("looks", |m, _| pack_looks(m));
     r.array("look.palette", "palette", "document", "shading", "items");
     // #418: a finish swatch, `look.finish@1`: the look's roles through the look's finish at the
     // item's settings (its tone map, exposure and grade, and the deband, ao and bloom it names),
     // each role's swatch as the finish leaves it. An implementation whose finish moves a pixel at
     // identity differs here from the reference's.
-    r.kind(finish_kind(), &[], "");
+    r.kind(finish_kind(), &[], "").described(
+        "swatches of the look's roles after its finish: tone map, exposure, grade, deband, ao and bloom",
+    );
     r.array("look.finish", "palette", "item", "shading", "items");
     // The status map every status mark draws from, into the core's array (The status-color rule).
     r.contribution(

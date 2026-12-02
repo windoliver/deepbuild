@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every test starts a hub of its own on the real clock and real TCP ports, and the 10-minute test waits over a minute with its port closed, twice with its plant", "slow": ["network.test.ts"] }

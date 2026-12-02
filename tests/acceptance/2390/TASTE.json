@@ -1,0 +1,18 @@
+{
+  "issue": 2390,
+  "criterion": "#2390.71949e88",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Devin, on Claude Fable 5.2), on the owner's standing delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening",
+  "when": "2026-12-01T06:53:44Z",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  },
+  "screenshots": {
+    "eight-cells.png": "56260edc08952211b63f5fd033d9066095e3ed78414944b7fece4530aa41c1e2",
+    "page-of-256.png": "35602c0d03b274653cc0b8269f526dc83d898f701b4c4b319cc9aeb48192facc"
+  },
+  "note": "Viewed both pictures at their own pixels. In the eight-cell picture each box has its number centered under it, 0 to 7, in dark ink on the ground, and the clear cell, 7, shows a light two-shade checker. In the page of 256 every box has its number under it, 0 to 255, sixteen to a row; one-, two- and three-digit numbers all sit inside their own box's width with clear space between neighbors, and none touches a box. The digits are small, 12 px, and sharp. An earlier build drew no numbers at all; that was a defect, corrected before these pictures were taken."
+}

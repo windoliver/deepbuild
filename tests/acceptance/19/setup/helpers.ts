@@ -389,7 +389,7 @@ export class Conn {
 export async function control<T>(home: string, use: (conn: Conn) => Promise<T>, role: 'cli' | 'app' = 'cli'): Promise<T> {
   const conn = await Conn.open(socketOf(home));
   try {
-    await conn.hello(readFileSync(join(rootOf(home), 'control.token'), 'utf8').trim(), role);
+    await conn.hello(readFileSync(role === 'app' ? join(rootOf(home), 'app', 'hub.token') : join(rootOf(home), 'control.token'), 'utf8').trim(), role);
     return await use(conn);
   } finally {
     conn.close();

@@ -7,6 +7,7 @@
 
 use crate::blake3::Frames;
 use crate::counted::{Queue, Wgpu};
+use crate::degradations::Pipelined as _;
 use crate::frame_checks::{read_back, Lost};
 
 const SOURCE: &str = include_str!("nv12.wgsl");
@@ -153,7 +154,7 @@ impl Planes {
     fn encode(&self, encoder: &mut wgpu::CommandEncoder) {
         for p in &self.passes {
             let mut pass = encoder.begin_compute_pass(&Default::default());
-            pass.set_pipeline(&p.pipeline);
+            pass.uses(&p.pipeline);
             pass.set_bind_group(0, &p.group, &[]);
             pass.dispatch_workgroups((self.stride / 4).div_ceil(GROUP), p.rows, 1);
         }

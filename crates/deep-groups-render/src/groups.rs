@@ -26,6 +26,7 @@ use serde_json::{json, Map, Value};
 use crate::drawn::{self, Page};
 use crate::read::{f32_bytes, read_texture};
 use crate::{refused, Planted};
+use deep_gpu::degradations::Pipelined as _;
 
 /// Flicks a second.
 pub const FLICKS: f64 = 705_600_000.0;
@@ -54,7 +55,7 @@ impl Clock {
         Clock {
             t,
             frame_rate: rate,
-            seed: doc.get("seed").and_then(Value::as_u64).unwrap_or(0),
+            seed: deep_canvas::document::seed(doc),
         }
     }
 
@@ -775,7 +776,7 @@ impl Groups {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(if into.format() == ACC {
+            pass.uses(if into.format() == ACC {
                 &self.mix
             } else {
                 &self.mix_linear
@@ -1250,7 +1251,7 @@ impl Groups {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(pipeline);
+        pass.uses(pipeline);
         pass.set_bind_group(0, &group, &[]);
         pass.draw(0..3, 0..1);
     }

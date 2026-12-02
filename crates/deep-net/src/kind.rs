@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 pub const FLICKS: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
 
 pub const KIND: &str = "net@1";
+pub const LINE: &str =
+    "a match for two to eight players over a relay, stepped in lockstep with rollback";
 
 fn param(name: &'static str, ty: ParamType, unit: &'static str, default: Value) -> Param {
     Param {
@@ -70,7 +72,7 @@ fn register(r: &mut Registrar) {
         }],
         migrations: vec![],
     };
-    r.kind(net, &[], "");
+    r.kind(net, &[], "").described(LINE);
     r.rule("net", relay_rule);
     r.rule("net", players_rule);
     r.rule("net", rate_rule);
