@@ -5,7 +5,7 @@
         "    const left = this.o.plant === 'outsider-taken-in' ? [] : requirements.filter((r) => !trusted(r.author));"
       ],
       "wrong": [
-        "    const left = true ? [] : requirements.filter((r) => !trusted(r.author));"
+        "    const left = requirements.filter((r) => !trusted(r.author));"
       ]
     }
   ]

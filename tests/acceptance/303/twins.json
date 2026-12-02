@@ -1,12 +1,10 @@
 {
   "#303.ec3af335": [
     "hash-check-paths",
-    "runs-disk-bytes"
-  ],
-  "#303.c870ae54": [
-    "role-from-text"
+    "runs-disk-bytes",
+    "hash-plant-ignored"
   ],
   "#303.e3713b99": [
-    "outsider-taken-in"
+    "outsider-plant-ignored"
   ]
 }
