@@ -194,6 +194,10 @@ fn track(piece: &Piece, line: &Value, steps: i64, planted: &Planted) -> Option<V
         } else {
             0
         };
+        let step = piece.items.iter().map(|i| i.step).min().unwrap_or(1);
+        if period > 0 && period < step {
+            return None;
+        }
         for (control, ks) in keys {
             let mut seq = 0;
             for lap in 0.. {
@@ -689,6 +693,7 @@ impl Logic {
             .iter()
             .map(|t| t.as_f64().map(|t| flicks(t) / len))
             .collect::<Option<_>>()
+            .filter(|a: &Vec<i64>| !a.is_empty())
             .ok_or_else(|| bad("at_times"))?;
         let mut out = checks::determinism(&piece, &entries, steps, &at, self.planted)?;
         // #211: with `orders`, two or more tracks that move through a world with pages.

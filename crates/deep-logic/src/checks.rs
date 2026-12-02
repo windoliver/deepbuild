@@ -320,8 +320,15 @@ pub fn determinism(
     // state there, and its run on through the first checkpoint after it.
     let ring = straight.checkpoint_steps();
     for &s in at {
-        let Some(next) = ring.iter().copied().find(|c| *c > s) else {
-            continue;
+        let Some(next) = ring
+            .iter()
+            .copied()
+            .find(|c| *c > s)
+            .or_else(|| ring.contains(&s).then_some(s))
+        else {
+            return Err(
+                json!({"ok": false, "code": "bad_input", "what": "at_times", "why": format!("no checkpoint at or after step {s}")}),
+            );
         };
         for c in ring.iter().copied().filter(|c| *c <= s) {
             let mut w = straight.restore(c, None)?;
