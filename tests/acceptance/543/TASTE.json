@@ -5,7 +5,10 @@
   "who": "the implementing agent, on the owner's delegation (AGENTS.md, Delivery); the owner overrules by reopening",
   "when": "2026-12-01T04:56:59Z",
   "maker": {
-    "agent": "coding agent"
+    "agent": {
+      "model": null,
+      "session": null
+    }
   },
   "screenshots": {
     "goto-before.png": "e7105bfa4aa73c6698d4884ab5036a1bb8d1f69d71ebdfd2f446c91d3e3c3dd6",

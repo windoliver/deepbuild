@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { endpoint, installedRoot } from '@deepbuild/hub/paths';
@@ -156,6 +157,12 @@ function logEnd(path: string, byBytes: boolean): { text: string; left_out: numbe
 // with the control token among the values held, so no form of the token or of a secret-shaped string goes in
 // (#34's slice of #19's bundle). A log is cut before it is scrubbed, at the start of a line, so the cut never splits
 // a line a value is on, and the bundle says how many bytes of each log it left out (#3548).
+const claudeEnv = (): Record<string, string> => {
+  try {
+    const env = (JSON.parse(readFileSync(join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json'), 'utf8')) as { env?: unknown }).env;
+    return env && typeof env === 'object' ? Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => typeof e[1] === 'string')) : {};
+  } catch { return {}; }
+};
 async function debugBundle(): Promise<number> {
   const { scrubText } = await import('@deepbuild/evidence');
   const { activePlant, rootOf, rootToken } = await import('@deepbuild/hub');
@@ -164,9 +171,10 @@ async function debugBundle(): Promise<number> {
   try { token = rootToken(rootOf(root)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   // The values the hub holds by handle, as a test names them (DEEP_HUB_TEST_HELD), are scrubbed here too.
   const held = [token, ...(process.env.DEEP_HUB_TEST_HELD && existsSync(process.env.DEEP_HUB_TEST_HELD) ? readFileSync(process.env.DEEP_HUB_TEST_HELD, 'utf8').split('\n').map((v) => v.trim()) : [])].filter(Boolean);
+  const env = claudeEnv();
   // The planted wrong program copies the logs as they are.
-  const scrubLogs = process.env.DEEP_CLI_PLANT === 'bundle-raw-logs' || activePlant() === 'bundle-raw-logs' ? (text: string) => text : (text: string) => scrubText(text, { held });
-  const scrub = (text: string) => scrubText(text, { held });
+  const scrubLogs = process.env.DEEP_CLI_PLANT === 'bundle-raw-logs' || activePlant() === 'bundle-raw-logs' ? (text: string) => text : (text: string) => scrubText(text, { held, env });
+  const scrub = (text: string) => scrubText(text, { held, env });
   const files = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? files(path) : [path];
@@ -258,6 +266,8 @@ const usage = [
   'deep mcp-exec <name>   what an agent\'s entry for a synced MCP server runs: its command, its secrets by handle',
   'deep secret add <package> <name> | list [--json]   a package\'s secret, typed at your terminal and kept in the OS secret store',
   'deep join <repo link> --invite <invite>   a project\'s hub on another machine, from a clone of its repo',
+  'deep pair   a one-time code, good for 5 minutes, that pairs one device; at the host\'s own console',
+  'deep quotes   checks, on this machine, the quotes of learned changes from its sessions that the project\'s hub waits on, from a clone of the project',
   'deep person invite <login> --address <host>:<port> | revoke <login>   a one-time invite to this clone\'s project, for deep join; or a person\'s credentials ended *',
   'deep library on <library> | off <library> | rule <library> <license>...   an installed model library in or out of your agents\' asset search, and the licenses it fetches under with no ask *',
   'deep pack rule <owner/name> <license>...   the licenses an installed pack fetches its assets under with no ask *',
@@ -282,7 +292,7 @@ const help = asksHelp && !(args[0] === 'backup' && (await import('@deepbuild/hub
 // Start here's one line a command (#1814), your work with their other forms, then developers' (#1455), the default.
 const groups: [string, string[]][] = [
   ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],
-  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'person', 'gate', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
+  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gate', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
   ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find']],
 ];
 const groupOf = (line: string): number => {
@@ -405,7 +415,7 @@ const hubCommands = {
   workspace: 'workspaceCommand', numbers: 'numbersCommand', show: 'showCommand', export: 'exportCommand',
   undo: 'undoCommand',
   // A project's hub on another machine, joined with the repo link and an invite (#1338).
-  join: 'joinCommand',
+  join: 'joinCommand', quotes: 'quotesCommand',
 } as const;
 
 if (help) {
@@ -439,7 +449,7 @@ if (help) {
 } else if (Object.hasOwn(hubCommands, args[0]!)) {
   const hub = await import('@deepbuild/hub');
   process.exitCode = await hub[hubCommands[args[0] as keyof typeof hubCommands]](args.slice(1));
-} else if (['library', 'pack', 'job', 'person'].includes(args[0]!)) {
+} else if (['library', 'pack', 'job', 'person', 'pair'].includes(args[0]!)) {
   // What the hub takes only from your own terminal, once the OS confirms you.
   const { confirmedCommand } = await import('@deepbuild/hub');
   process.exitCode = await confirmedCommand(args);

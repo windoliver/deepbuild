@@ -48,7 +48,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 31] = [
+const PARAMS: [(&str, &str); 32] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -123,6 +123,10 @@ const PARAMS: [(&str, &str); 31] = [
     (
         "separation",
         "{movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}",
+    ),
+    (
+        "source",
+        "{paths: [repo path], build: {toolchain: name@version, lockfile: repo path, target: wasm32-unknown-unknown, command: [arg]}}",
     ),
     ("wasm", "text (the program's bytes, which the hub inlines)"),
 ];
@@ -204,7 +208,9 @@ fn kind() -> KindEntry {
 
 fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
-    r.kind(kind(), &[], "");
+    r.kind(kind(), &[], "").described(
+        "a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate",
+    );
     // #3379: the controls an item reads, so refs_to lists each read and a removed control's
     // reads are refused at check.
     r.refs(&[
