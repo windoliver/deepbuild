@@ -1252,6 +1252,17 @@ impl Reader {
         }
         let a = self.end(j, "a", "frame_a", p, bodies);
         let b = self.end(j, "b", "frame_b", p, bodies);
+        if matches!(kind, JointKind::Hinge | JointKind::Slider) {
+            for (frame, axis) in [("frame_a", a.axis), ("frame_b", b.axis)] {
+                if axis == [0.0; 3] {
+                    let path = join(&join(p, frame), "axis");
+                    let what = format!(
+                        "{path} has no length, so it names no direction to turn or slide along"
+                    );
+                    self.refuse("out_of_range", path, &Value::from(axis.to_vec()), what);
+                }
+            }
+        }
         let limits = j.get("limits").map(|l| {
             let m = &self.obj(l, &join(p, "limits"), &["min", "max"]);
             [

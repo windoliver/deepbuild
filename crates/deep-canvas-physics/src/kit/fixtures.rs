@@ -594,13 +594,14 @@ pub fn all() -> Vec<Fixture> {
         articulated(hinge_limit()),
         articulated(hinge_motor()),
     ]);
+    out.extend(super::frames::all());
     out.extend(super::laws::all());
     out
 }
 
 /// #2310: `f` a second time, every joint of its world articulated, for a backend that claims
 /// articulations.
-fn articulated(mut f: Fixture) -> Fixture {
+pub(super) fn articulated(mut f: Fixture) -> Fixture {
     f.name = format!("articulated/{}", f.name);
     for (_, j) in f.world["joints"].as_object_mut().into_iter().flatten() {
         j["articulated"] = json!(true);

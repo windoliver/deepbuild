@@ -1,0 +1,102 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "tiledversion": "1.11.0",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 6,
+ "height": 4,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "nextlayerid": 3,
+ "nextobjectid": 3,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "tiles",
+   "tilewidth": 16,
+   "tileheight": 16,
+   "tilecount": 32,
+   "columns": 8,
+   "spacing": 0,
+   "margin": 0,
+   "image": "tiles.png",
+   "imagewidth": 128,
+   "imageheight": 64
+  }
+ ],
+ "layers": [
+  {
+   "id": 1,
+   "name": "Floor",
+   "type": "tilelayer",
+   "width": 6,
+   "height": 4,
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "data": [
+    1,
+    2147483652,
+    1073741831,
+    536870922,
+    0,
+    3221225488,
+    1073741832,
+    536870923,
+    2684354574,
+    0,
+    1610612756,
+    3758096407,
+    2684354575,
+    3221225490,
+    0,
+    3758096408,
+    27,
+    2147483678,
+    1610612758,
+    0,
+    28,
+    2147483679,
+    1073741826,
+    536870917
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Marks",
+   "type": "objectgroup",
+   "x": 0,
+   "y": 0,
+   "opacity": 1,
+   "visible": true,
+   "draworder": "topdown",
+   "objects": [
+    {
+     "id": 1,
+     "name": "chest",
+     "type": "item",
+     "x": 32,
+     "y": 16,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 2,
+     "name": "exit, east",
+     "type": "door",
+     "x": 80,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 90,
+     "visible": true
+    }
+   ]
+  }
+ ]
+}
