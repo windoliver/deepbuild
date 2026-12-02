@@ -40,10 +40,6 @@ use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
 use crate::workers::{Priority, Workers};
 
-/// deep_show answers within 2 s: a snapshot whose frame hasn't settled by then is not presented
-/// (Admission and latch; Render-back).
-const SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
-
 /// The criteria's wrong programs, each reachable only through the scenario's `planted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Planted {
@@ -228,6 +224,7 @@ pub enum Planted {
     Join(crate::joins::Planted),
     /// #525's live worlds' wrong programs.
     Ahead(crate::stepped::Planted),
+    Steps(crate::steps::Planted),
     /// #1250's planted clips.
     Clip(crate::clip::write::Plant),
     /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
@@ -342,6 +339,8 @@ pub enum Planted {
     Terminal30PerSecond,
     /// #402: the cell grid draws each patch a frame after the frame it should.
     CellsAFrameLate,
+    CellsOneCellWide,
+    CellsDrawsMidUpdate,
     /// #402: a video stream shows the frames a pause queued when its panel resumes.
     VideoShowsLate,
     /// #402: a video stream drops frames and its counter stays 0.
@@ -695,28 +694,24 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod back;
 mod bands;
 mod call;
+mod job;
 mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
 mod reply;
 mod revise;
+pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use job::Job;
 use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
-
-/// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
-/// one, each evaluated frame after frame at the background priority.
-pub struct Job {
-    pub kind: &'static str,
-    pub replicas: usize,
-    pub document: Value,
-}
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -729,6 +724,7 @@ pub struct Row {
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
+    pub(crate) back: Option<back::Back>,
 }
 
 /// A document's current revision among `revisions`.
@@ -1446,6 +1442,7 @@ impl<'a> Hub<'a> {
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
+            Call::Steps(s) => self.steps_call(s),
             Call::SceneQuery(q) => self.scene_query(q),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
@@ -1817,7 +1814,7 @@ impl<'a> Hub<'a> {
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
-                notices = self.notices_reply(&show.doc, &result.notices);
+                notices = self.with_script(&doc, self.notices_reply(&show.doc, &result.notices));
                 skipped = crate::verdict::unknown_items(&result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
@@ -1998,6 +1995,7 @@ impl<'a> Hub<'a> {
                 hash,
                 state: if error { "refused" } else { "current" },
                 doc: doc.clone(),
+                back: None,
             };
             self.push_row(&show.doc, row);
         }
@@ -2340,7 +2338,7 @@ impl<'a> Hub<'a> {
     /// Waits, from admission, until the frame has settled or 2 s have passed.
     fn settle(&self) -> Result<(), ()> {
         let admitted = Instant::now();
-        let deadline = admitted + SETTLE_TIMEOUT;
+        let deadline = admitted + Duration::from_secs(2);
         loop {
             let now = Instant::now();
             if self.unsettled(admitted, now).is_none() {
