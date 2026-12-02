@@ -29,7 +29,7 @@ describe(`${TAG} a note sent from the app over the hub's socket is recorded as u
     await withHub(async (hub) => {
       const s = newSession(hub, checkout(hub.home, 'shop'));
       await idleAfterQuestion(hub, s);
-      const wait = waiter(hub, s.id);
+      const wait = waiter(hub, s);
       await wait.sent;
       const text = noteWords();
       const request = requestId();

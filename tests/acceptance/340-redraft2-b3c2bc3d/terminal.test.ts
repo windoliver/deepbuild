@@ -23,7 +23,7 @@ describe(`${TAG} the same words written into the session's terminal by a test pr
     await withHub(async (hub) => {
       const s = newSession(hub, checkout(hub.home, 'shop'));
       await idleAfterQuestion(hub, s);
-      const wait = waiter(hub, s.id);
+      const wait = waiter(hub, s);
       await wait.sent;
       const text = noteWords();
       const request = requestId();

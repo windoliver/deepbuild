@@ -6,6 +6,9 @@ hub's socket, `session.note` and `session.wait`, the hook lines deep-hook sends,
 schemas and `serveAt` in `packages/conformance`. Nothing under `tests/acceptance/340*` was read. This is the blind
 redraft of `#340.b3c2bc3d`; never edit it, a dispute goes to this job's next blind redraft.
 
+Revised blind for main's base `bc82ac37d` by the same job, from the same inputs at that base: the app's hello and the
+waiter's hello follow the hub's socket roles as they stand there.
+
 ## The criterion
 
 > A note sent over the hub's socket with the control token, as the app sends one, that asks for changed behavior is
@@ -37,10 +40,14 @@ taken out of `from`'s set and `request` taken out of `data`: the schema says bot
 - A Claude Code session's hook lines on the hub's socket as deep-hook sends them, its transcript as Claude Code writes
   it, and a process of this test's standing as its agent, stopped by PID. Its folder is a git checkout in the home.
 - The session goes idle after a question you typed (no task), then its Stop.
-- The waiter is Claude Code's Stop entry's `session.wait` on a `cli` connection with the control token. The wake's turn
-  is a `UserPromptSubmit` whose prompt is the task notification carrying the waiter's text, as Claude Code starts it.
-- The note is `session.note {session, text, request}` on an `app` connection with the control token, as the app sends
-  it. Its words ask for changed behavior (they start with "Make").
+- The waiter is Claude Code's Stop entry as deep-hook runs it: a child process of the session's agent that says hello as
+  `waiter` for the session, with no token, and sends `session.wait {session, cwd, since}`, so the hub binds it by its
+  OS-reported peer whose parent is the session's agent. The wake's turn is a `UserPromptSubmit` whose prompt is the
+  task notification carrying the waiter's text, as Claude Code starts it.
+- The note is `session.note {session, text, request}` on an `app` connection, as the app sends it. Its words ask for
+  changed behavior (they start with "Make"). The criterion says the control token, but at `bc82ac37d` the design gives
+  the app a token of its own and the CLI the control token, and the hub takes an `app` hello only with the app token it
+  wrote to `<home>/.deepbuild/app/hub.token`, so the note is sent with that one.
 - Words typed into the terminal are a transcript entry of a typed prompt (`turnOrigin: human`) and its
   `UserPromptSubmit`, written by this test.
 - The record is read from `<home>/.deepbuild/ledger.db`, read-only.
