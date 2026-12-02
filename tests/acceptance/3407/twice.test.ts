@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import {
-  AC, addCarol, advanceTo, cardAs, cleanup, created, handedOf, handOn, handOnAccepted, mayaAsksOnHerPath, MINUTE, needsYou, reaching, record, sleep, world,
+  AC, addCarol, advanceTo, cardAs, cleanup, created, handedOf, handOn, handOnAccepted, mayaAsksOnHerPath, MINUTE, needsYou, opensInMayasNeedsYou, reaching, record, world,
   type HandOnOffer,
 } from './helpers.ts';
 
@@ -15,8 +15,7 @@ it(`${AC[6]} at half its deadline the second route skips the person who handed t
   await handOnAccepted(w, w.maya, handle, 'bob');
   const handedAt = Math.max(...handedOf(await record(w), handle).map((e) => e.ts));
   await advanceTo(w, half + MINUTE);
-  await sleep(3000);
-  const mayaOpen = await needsYou(w, w.maya);
+  const mayaOpen = await opensInMayasNeedsYou(w, 5_000);
   expect(mayaOpen.includes(handle), `${AC[6]}: ${handle}, which maya handed to bob, is not given back to her by the half-deadline route: her Needs you holds ${JSON.stringify(mayaOpen)}`).toBe(false);
   const bobOpen = await reaching(w, w.bob, handle);
   expect(bobOpen.filter((h) => h === handle), `${AC[6]}: ${handle} is in bob's Needs you once past half its deadline: ${JSON.stringify(bobOpen)}`).toEqual([handle]);

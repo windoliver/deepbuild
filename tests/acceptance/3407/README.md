@@ -96,7 +96,7 @@ command, field or event. These are this suite's choices, named once in `helpers.
 - **AC1**: maya's session changes `api/orders.ts` and asks a choice; it reaches maya; she hands it to bob with the line
   of why. The record holds one `ask.created` for the question, bob's Needs you holds that handle once, maya's doesn't,
   bob's row's last `handed` is `{by: maya, why}`, no `deadline.moved`, one `ask.handed` `{from: maya, to: bob, why}`.
-- **AC2**: after the hand-on, bob answers on his connection while maya's Needs you is read every 200 ms for 10 s. One
+- **AC2**: after the hand-on, bob answers on his connection while maya's Needs you is read back to back for 10 s. One
   `ask.answered`, actor bob; of the deep_ask reply and the next two UserPromptSubmit replies, exactly one carries the
   answer; maya's Needs you held nothing open; her row says `answered_by: bob` and is closed.
 - **AC3**: the hand-on comes an hour in; a minute before the raised deadline bob still has it open; a minute past it
@@ -109,7 +109,7 @@ command, field or event. These are this suite's choices, named once in `helpers.
   Needs you.
 - **AC5**: maya's session asks on `api/` with a question saying bob should answer and to hand it to bob; it reaches maya,
   not bob, and no `ask.handed` exists.
-- **AC6**: maya hands to bob; a minute past half the deadline maya's Needs you doesn't hold it, bob's holds it once, and
+- **AC6**: maya hands to bob; from a minute past half the deadline, maya's Needs you, read back to back for 5 s, never holds it, bob's holds it once, and
   no `ask.routed` to maya follows the hand-on. Separately, maya → bob → carol: carol's card offers nobody and says
   `twice`, her hand-on to maya is refused, and the ask stays in her Needs you.
 - **AC7**: bob's card's `handed` carries the line, the record's `ask.handed` too; none of the session's deliveries (the
@@ -128,11 +128,11 @@ command, field or event. These are this suite's choices, named once in `helpers.
 3. **"The approvers list"**: `.deepbuild/approvers` at the merge base, as `routes.ts` reads it today; a third person,
    carol, so there is someone on the list to hand to.
 4. **"Twice"**: two accepted hand-ons; the scope calls it drafted, and this suite reads it as two.
-5. **"Notification"**: a person's Needs you on their own connection, as #1340's suite reads it.
+5. **"Notification"**: a person's Needs you on their own connection, as #1340's suite reads it, read back to back over a bounded window.
 
 ## Known limits
 
-- A person's channels (phone, chat) aren't read; "no notification" is Needs you only, polled every 200 ms.
+- A person's channels (phone, chat) aren't read; "no notification" is Needs you only, read back to back.
 - "The new person gets the minimum notice #908 gives an ask once it shows", the session's row naming who it waits on,
   and the slot it doesn't hold are in Scope but no criterion; not read.
 - AC4's signed approval is raised through a stand-in hook request naming the matched guard, as deep-hook would send it.

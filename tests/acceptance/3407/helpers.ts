@@ -4,11 +4,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { hookRequest } from '../16/helpers.ts';
 import {
-  advanceTo, agentReads, answer, callAs, callOwner, choice, cleanup, created, deepAs, failureOf, FIRST, lastJson, needsYou, PersonSession, reaching, record, shown, sleep, world,
+  advanceTo, agentReads, answer, callAs, callOwner, choice, cleanup, created, deepAs, failureOf, FIRST, lastJson, needsYou, PersonSession, reaching, record, shown, world,
   type Ev, type Line, type Person, type Raised, type World,
 } from '../1340/helpers.ts';
 
-export { advanceTo, answer, callOwner, choice, cleanup, created, deepAs, failureOf, FIRST, needsYou, PersonSession, reaching, record, shown, sleep, world };
+export { advanceTo, answer, callOwner, choice, cleanup, created, deepAs, failureOf, FIRST, needsYou, PersonSession, reaching, record, shown, world };
 export type { Ev, Line, Person, Raised, World };
 
 export const AC = {
@@ -76,7 +76,6 @@ export async function recordUntil(w: World, enough: (events: Ev[]) => boolean, t
   for (;;) {
     const events = await record(w);
     if (enough(events) || Date.now() > deadline) return events;
-    await sleep(250);
   }
 }
 
@@ -92,7 +91,8 @@ export async function mayaAsksOnHerPath(w: World, question = DRAFT_QUESTION): Pr
 
 export interface Delivery { name: string; text: string[] }
 export async function whatTheSessionReceives(raising: Raising): Promise<Delivery[]> {
-  const reply = await Promise.race([raising.raised.reply, sleep(60_000).then(() => ({ timeout: '60 s' }) as Line)]);
+  // deadline: deep_ask holds its reply at most 40 s, so none by 60 s is a hang
+  const reply = await Promise.race([raising.raised.reply, new Promise<Line>((resolve) => { setTimeout(() => resolve({ timeout: '60 s' }), 60_000).unref(); })]);
   const out: Delivery[] = [{ name: `the deep_ask reply to ${raising.raised.handle}`, text: agentReads([reply]) }];
   for (const n of [1, 2]) {
     const next = await raising.session.hook('UserPromptSubmit', { prompt: `Go on with the orders, turn ${n}.` });
@@ -154,7 +154,6 @@ export async function opensInMayasNeedsYou(w: World, forMs: number): Promise<str
   const until = Date.now() + forMs;
   while (Date.now() < until) {
     for (const h of await needsYou(w, w.maya)) if (!seen.includes(h)) seen.push(h);
-    await sleep(200);
   }
   return seen;
 }
