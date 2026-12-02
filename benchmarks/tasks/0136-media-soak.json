@@ -1,0 +1,11 @@
+{
+  "id": "media-soak",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "media-soak"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #501 first measurement: the merge base plays no media document on a real device. One process plays 32 looping voices, each a 2 s stereo tone in the decode worker's hands, live through the device gate on the default output for 5 s of the real clock through `deep-show run`'s soak, failing unless it played, and prints the gate's stats; p50 includes Node's and the binary's start and the 5 s. The issue's no underruns over 10 minutes with 32 voices and the media worker under 200 MB stay in tests/acceptance/501/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

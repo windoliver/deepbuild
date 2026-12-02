@@ -4,6 +4,7 @@ import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, type TestContext } from 'vitest';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = '#237.5459ad56';
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
@@ -75,8 +76,8 @@ function mergeBase(): string {
 describe('#237.5459ad56 Budgets, on the reference Mac in the local preflight, compared with the merge base: a lease is granted in under 50 ms', () => {
   it('#237.5459ad56 the perf lane has a task for lease grants that runs, and the budgets are valid against the merge base\'s', async () => {
     const base = mergeBase();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as Budgets;
-    const established = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 << 20 })) as Budgets;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as Budgets;
+    const established = JSON.parse(budgetsTextAt(REPO, base)) as Budgets;
     const task = current.tasks.find((t) => /#237\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(task, `${ID} benchmarks/budgets.json must hold a task whose reason names #237, timing lease grants, so the perf lane compares it with the merge base`).toBeDefined();
     const { validateBudgets, approvedItems } = await benchmark();

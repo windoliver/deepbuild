@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { environmentProblem, judge } from '../356/machine.ts';
 import { NODE } from '../356/helpers.ts';
 import { AGENTS, cleanup, compile, memoryFile, memoryHome, REPO_ROOT, ruleClaims, TWO } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 60_000);
 const AC4 = '#111.5691aa30';
@@ -17,14 +18,14 @@ const SHARED = 100;
 const SEEN = 'shared rule number 7 of the corpus';
 
 interface Task { id: string; command: string[]; initialReason?: string }
-const tasks = (): Task[] => (JSON.parse(readFileSync(join(REPO_ROOT, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] }).tasks
+const tasks = (): Task[] => (JSON.parse(budgetsText(join(REPO_ROOT, 'benchmarks/budgets.json'))) as { tasks: Task[] }).tasks
   .filter((t) => /#111\b/.test(String(t.initialReason)));
 
 describe(`${AC4} budgets`, () => {
   it(`${AC4} the perf lane has a #111 task, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO_ROOT, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO_ROOT, encoding: 'utf8' }).trim();
-    validateBudgets(JSON.parse(readFileSync(join(REPO_ROOT, 'benchmarks/budgets.json'), 'utf8')), JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO_ROOT, encoding: 'utf8' })));
+    validateBudgets(JSON.parse(budgetsText(join(REPO_ROOT, 'benchmarks/budgets.json'))), JSON.parse(budgetsTextAt(REPO_ROOT, base)));
     expect(tasks().length, 'budgets.json has a #111 task for compiling the memory files').toBeGreaterThan(0);
     for (const t of tasks()) {
       const [cmd, ...args] = t.command;

@@ -1,8 +1,9 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { AGENT, COVERED, DEEP_HOOK, NODE, REPO, childEnv, cleanup, makeWorld, own, parseObject, settle, tempDir, type Ev, type Hub, type Line, type World } from '../303/helpers.ts';
 
@@ -266,8 +267,8 @@ function slowHook(): string {
 describe('#303.447eb97a Budgets, on the reference Mac in the local preflight, compared with the merge base: turning a message into a task adds under 5 ms to the prompt hook', () => {
   it('#303.447eb97a the perf lane has a task for the prompt hook that runs, and the budgets are valid against the merge base\'s', async () => {
     const commit = mergeBase();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as Budgets;
-    const established = JSON.parse(git(['show', `${commit}:benchmarks/budgets.json`])) as Budgets;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as Budgets;
+    const established = JSON.parse(budgetsTextAt(REPO, commit)) as Budgets;
     const task = current.tasks.find((t) => /#303\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(task, `${ID} benchmarks/budgets.json must hold a task whose reason names #303, timing the prompt hook, so the perf lane compares it with the merge base`).toBeDefined();
     const { validateBudgets, approvedItems } = await benchmark();

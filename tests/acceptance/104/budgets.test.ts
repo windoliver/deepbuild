@@ -22,6 +22,7 @@ import {
   REPO, RUN_AS_YOU, YOU, cpuSeconds, installAndLoad, judge, numberIn, openHost, openTerminal, openWorld, outputOf, pidsIn, pkg, proc, program, quit, rssBytes,
   sleep, tempDir, trackedPids, waitFor,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = 'test/agent-terminals';
 const OPEN = 'ext.agent-terminals.open';
@@ -111,7 +112,7 @@ const TASKS = ['hosted-terminal-60hz', 'hosted-terminals-10'] as const;
 
 describe('AC4 budgets in the local preflight, compared with the merge base', () => {
   it('AC4 the perf lane has a task for a hosted terminal at 60 updates a second and one for 10 hosted terminals, each a #104 first measurement, valid against the merge base\'s budgets', async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     for (const id of TASKS) {
       const task = current.tasks.find((t) => t.id === id);
       expect(task, `budgets.json has a task ${id}`).toBeDefined();
@@ -120,6 +121,6 @@ describe('AC4 budgets in the local preflight, compared with the merge base', () 
     }
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   });
 });

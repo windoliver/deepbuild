@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { environmentProblem, judge } from '../1097/helpers.ts';
 import { AC8, doneYaml, gb, GB, hostFree, makeRepo, NODE, REPO, waitBuilt, World, worktree, type Product } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 /** The merge base this suite was written on, pinned, so the comparison stays with the pre-#1017 code after it merges. */
 const BASE = '79d98cbc200df73472c7aba3511ed48c39afaf75';
@@ -79,8 +80,8 @@ describe(`${AC8} placing products in a new worktree stays within its budget`, ()
 
   it(`${AC8} the perf lane has a task naming #1017, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string; changeReason?: string }[] };
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${BASE}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string; changeReason?: string }[] };
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, BASE)));
     const task = current.tasks.find((t) => /#1017\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(task, 'benchmarks/budgets.json must have a task whose reason names issue #1017, timing a placement against the merge base').toBeDefined();
     const [cmd, ...args] = task!.command;

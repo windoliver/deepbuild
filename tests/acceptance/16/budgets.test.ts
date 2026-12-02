@@ -13,6 +13,7 @@ import {
   alive, cleanup, Conn, control, DAY, environmentProblem, fromHere, health, hookRequest, installedRoot, judge, makeHome, newSession, NODE,
   p95, REPO, run, sleep, spawnHub, startHub, stopHub, ulid, type Line,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
@@ -23,9 +24,9 @@ describe('AC12 #16.6034dec3 budgets, compared with the merge base in the local p
   it('AC12 the perf lane has the hub\'s three tasks, each a #16 first measurement, valid against the merge base\'s budgets', async () => {
     const perf = join(REPO, 'scripts/benchmark.mjs');
     const { validateBudgets } = (await import(perf)) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    const baseBudgets = JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' }));
+    const baseBudgets = JSON.parse(budgetsTextAt(REPO, base));
     validateBudgets(current, baseBudgets);
     for (const [id, mode] of Object.entries(TASKS)) {
       const task = current.tasks.find((t) => t.id === id);

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it, type TestContext } from 'vitest';
 import {
   Agent, archived, cleanup, filler, jobsOf, makeWorld, NODE, readAfterTen, REPO, reportWindow, sessionThatEnds, startHub, stopHub, tagOf, type Ended, type Hub,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 120_000);
 
@@ -96,8 +97,8 @@ async function decides(): Promise<string[]> {
 describe(`AC8 ${AC8} deciding whether to start a read stays off the hook path and cheap`, () => {
   it(`AC8 ${AC8} the perf lane has a task naming #1567, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
-    validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['-C', REPO, 'show', `${BASE}:benchmarks/budgets.json`], { encoding: 'utf8', env: gitEnv() })));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, BASE)));
     const tasks = current.tasks.filter((t) => /#1567\b/.test(String(t.initialReason)));
     expect(tasks.map((t) => t.id), 'benchmarks/budgets.json holds a task whose first measurement names #1567, timing the read decision against the merge base').not.toEqual([]);
     for (const task of tasks) {

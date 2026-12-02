@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inputs as configInputs } from './config-eval.mjs';
 import { inputs as verdictInputs } from './verdict-proofs.mjs';
 import { alone, byHand, exclusive, fromLaneFiles, LANE_FILE, ownLane, redrafted, slow, timed } from './lanes-lists.mjs';
+import { readKnown } from './known-lists.mjs';
 // Lane definitions are imported without the build tooling by runner configs and minimal fixture repositories.
 const require = createRequire(import.meta.url);
 
@@ -852,7 +853,7 @@ function testFilesOf(cwd, command) {
 
 export function knownFailures(cwd) {
   try {
-    return JSON.parse(readFileSync(join(cwd, 'scripts/known-failures.json'), 'utf8'));
+    return readKnown(cwd);
   } catch {
     return {};
   }

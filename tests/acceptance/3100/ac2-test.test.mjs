@@ -16,12 +16,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AC2, MINUTE, ROOT, WORKSPACE_TEST, cameToItsEnd, childEnv, inconclusive, machineMark, readCargo, rustupBin, shown, workspaceCargo } from './helpers.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const NAMED = /\(#(\d+), added \d{4}-\d{2}-\d{2}\)$/;
 
 /** Each FAIL, as known-failures.json excuses it: by a listing whose issue is open, not at all, or unknown (no answer). */
 function excuses(fails) {
-  const listed = JSON.parse(readFileSync(join(ROOT, 'scripts/known-failures.json'), 'utf8')).failures ?? {};
+  const listed = JSON.parse(knownText(join(ROOT, 'scripts/known-failures.json'))).failures ?? {};
   const issues = new Map();
   const state = (issue) => {
     if (!issues.has(issue)) {

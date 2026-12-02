@@ -1,0 +1,5 @@
+{
+  "failures": {
+    "tests/acceptance/451/ac2-world-anchor.test.ts › AC2 #451.6846b36f a world-space emitter's anchor: refused when logic or a drag moves it, emitting at the same buckets on two displays when a channel does › AC2 #451.6846b36f a world-space emitter whose anchor a logic array or a live drag moves is refused at check, naming the anchor": "fails on main fdab407a4: since #265, which reads a world-space emitter's logic-moved anchor from the logic bake instead of refusing it (its live-drag half still holds); a blind redraft against the amended Particles: space and paths line (#3010, added 2026-11-21)"
+  }
+}

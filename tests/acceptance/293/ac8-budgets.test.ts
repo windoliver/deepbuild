@@ -1,5 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -7,6 +6,7 @@ import {
   type ShowPlanted,
 } from './helpers.ts';
 import { CROWD, CROWD_SECONDS, TRACK_B, crowdDoc, crowdTone, firstFixture, trackNoise } from './fixtures.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 prebuild(['deep-show']);
 const temp = useTemp();
@@ -14,7 +14,6 @@ const temp = useTemp();
 const TAG = AC[8].split(' ')[1]!;
 const EACH_BLOCK = 'spawn_requantizes_each_block';
 const TWO_PERCENT_OF_ONE_CORE_MS = 0.02 * CROWD_SECONDS * 1000;
-const MIB = 1024 * 1024;
 
 function gridLineFailures(planted?: ShowPlanted): string[] {
   const what = `media_mix of the first fixture, whose Spawn b is quantized${planted ? ` (planted ${planted})` : ''}`;
@@ -34,10 +33,10 @@ const ownPlanning = once(() => gridLineFailures());
 describe(`${AC[8]} budgets: quantized planning adds no work per block, and what 48 voices with air add is read against 2% of one core`, () => {
   it(`${AC[8]} the perf lane holds a task whose criteria name ${TAG}, and its budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[] }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[] }[] };
     expect(current.tasks.filter((t) => t.criteria?.includes(TAG)).length, `benchmarks/budgets.json has a task whose criteria name ${TAG}, the comparison of a quantized Spawn's planning with the merge base`).toBeGreaterThan(0);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * MIB })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[8]} a quantized Spawn computes one grid line a voice at planning, the same over 7 s and over 8 s of blocks`, () => {

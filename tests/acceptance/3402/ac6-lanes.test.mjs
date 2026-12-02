@@ -6,6 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { CHECKOUT, ORIGINAL, REDRAFT, laneLists, listed } from './helpers.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 // The first-draft files whose tests fail at the finder and the Decided count, each replaced by the redraft folder.
 const REPLACED = ['ac1-section', 'ac3-agent-routes', 'ac5-taste-call'].map((name) => `${ORIGINAL}${name}.test.mjs`);
@@ -32,7 +33,7 @@ test('#3402.76e0cb78 the lanes run the redraft in the originals\' place: each of
 });
 
 test('#3402.76e0cb78 scripts/known-failures.json has no entry for #1352: no string in it, key or value at any depth, names a test under tests/acceptance/1352 or its redraft, or a #1352 criterion', () => {
-  const known = JSON.parse(readFileSync(join(CHECKOUT, 'scripts/known-failures.json'), 'utf8'));
+  const known = JSON.parse(knownText(join(CHECKOUT, 'scripts/known-failures.json')));
   assert.ok(known.failures && typeof known.failures === 'object', 'scripts/known-failures.json has no "failures" to read');
   // Every string: an object's keys, and each value down to the leaves, list items included (`skips` and `timing`).
   const strings = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? [...(Array.isArray(value) ? [] : Object.keys(value)), ...Object.values(value).flatMap(strings)] : []);

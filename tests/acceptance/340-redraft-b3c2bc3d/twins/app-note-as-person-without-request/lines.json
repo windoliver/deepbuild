@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": [
+        "      return { msg: 0, text: `${note.from ? `${note.from} wrote ${JSON.stringify(text)}` : text} (request ${note.request})`, tasks: [], from: 'app', request: note.request };"
+      ],
+      "wrong": [
+        "      return { msg: 0, text, tasks: [], from: 'person' };"
+      ]
+    }
+  ]
+}
