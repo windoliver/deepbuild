@@ -1111,3 +1111,7 @@ Object.assign(redrafted, { 'tests/acceptance/85/hub/network.test.ts': 'tests/acc
 byHand.push('tests/acceptance/85/hub/network.test.ts');
 redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
 byHand.push('tests/acceptance/945/cross-machine.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/3396/shared.test.ts': 'tests/acceptance/3396-redraft-shared/' });
+byHand.push('tests/acceptance/3396/shared.test.ts', 'tests/acceptance/3396-redraft-shared-2/shared.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/3396/one-person.test.ts': 'tests/acceptance/3396-redraft-one-person/' });
+byHand.push('tests/acceptance/3396/one-person.test.ts');

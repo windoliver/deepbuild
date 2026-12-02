@@ -139,6 +139,7 @@ export interface HookMeta {
   payloadActor?: string;
   /** The host whose forwarded socket the hook came over (#999), set by the event loop alone; none for this machine. */
   host?: string;
+  machine?: string;
   /** Why the adapter can't read this patch's paths, so its PreToolUse is denied before it runs (#39). */
   denied?: string;
   /** Set by the server on a PreToolUse its guard entries blocked: the entries, by name, for a PostToolUse that shows it ran anyway (#1033). */

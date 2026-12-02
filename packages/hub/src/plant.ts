@@ -56,6 +56,7 @@ export type Plant =
   | 'actor-from-payload' | 'reads-unfiltered'
   // #1338: a hub that listens on its network listener with no project members.
   | 'listen-without-members'
+  | 'keeps-unshared-quote' | 'holder-finds-every-quote' | 'applies-unchecked' | 'refuses-while-away' | 'takes-proposal-word' | 'result-from-any-person' | 'drops-shared-quote' | 'history-prints-quote'
   // #1840: a person's deep_search that reads every decision, whatever scope it was saved at.
   | 'search-decisions-unfiltered'
   | 'route-by-words' | 'note-as-owner-prompt'
@@ -502,7 +503,7 @@ const PLANTS: readonly string[] = [
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
-  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
+  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-host-down-done', 'job-speech-tools-enum',

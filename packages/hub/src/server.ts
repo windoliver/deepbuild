@@ -99,7 +99,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
   ['wiki.build', ['cli']], ['setup.report', ['cli']],
   // Every agent's memory: the ranked list, and your keep or remove of a lesson (#111).
-  ['memory.list', ['cli']], ['memory.act', ['cli']],
+  ['memory.list', ['cli']], ['memory.act', ['cli']], ['learn.history', ['cli', 'person']], ['quote.pending', ['person']], ['quote.result', ['person']],
   // The rules page (#344): written from your rule files, a scope's reach before you save it, who a rule reached, a session's set.
   ['rules.sync', ['app', 'cli']], ['rules.draft', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
   // The blind acceptance job (#1328).
@@ -539,6 +539,7 @@ class Hub {
     if (parsed.kind === 'hook' && conn.spool) {
       // Stamped with the connection's person, as a live hook is, and recorded once whichever copy arrives first.
       if (conn.person) parsed.meta.person = conn.person;
+      if (conn.remote?.key) parsed.meta.machine = conn.remote.key;
       this.core.post({ op: 'replayed', drafts: parsed.drafts, meta: parsed.meta });
       conn.first = true;
       return conn.write({ ack: parsed.meta.id });
@@ -620,6 +621,7 @@ class Hub {
     if (person) meta.person = person;
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
+    if (conn.remote?.key) meta.machine = conn.remote.key; else delete meta.machine;
     if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
@@ -1079,7 +1081,7 @@ class Hub {
       conn.write({ joined: { ...joined, hub: this.identity.id } });
       return conn.end();
     }
-    if (value.hello !== 'hook' && value.hello !== 'cli' && value.hello !== 'spool') return refuse('/hello', 'Over the network a hub takes a person\'s hooks, the ones spooled while the link was down, and reads only: say hello as hook, spool or cli.');
+    if (value.hello !== 'hook' && value.hello !== 'cli' && value.hello !== 'spool' && value.hello !== 'mcp') return refuse('/hello', 'Over the network a hub takes a person\'s hooks, the ones spooled while the link was down, their agents\' deep mcp, and reads only: say hello as hook, spool, mcp or cli.');
     const holder = this.people.holder(value.token);
     if (!holder) return refuse('/token', "Present a person's credential this hub issued; a revoked one no longer counts, and the control token stays on the hub's own machine.");
     if (!holder.key || holder.key !== key) {
@@ -1094,6 +1096,16 @@ class Hub {
       conn.spool = true;
       conn.first = true;
       return conn.write({ role: `spool:${holder.person}` });
+    }
+    if (value.hello === 'mcp') {
+      const parent = value.parent;
+      const claimed = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const bound = (await this.core.request({ op: 'mcp-hello', fd: undefined, parent: claimed, person: holder.person }).catch(() => undefined)) as { session: string | null } | undefined;
+      conn.role = 'mcp';
+      conn.session = bound?.session ?? null;
+      conn.name = conn.session ? `mcp:${conn.session}` : 'mcp';
+      if (typeof value.cwd === 'string') conn.cwd = value.cwd;
+      return conn.write({ role: conn.name });
     }
     conn.role = 'person';
     conn.name = `person:${holder.person}`;
@@ -1300,7 +1312,7 @@ class Hub {
         {
           const call = method === 'mcp.call' ? `${conn.id}:${String(id)}` : undefined;
           if (call) conn.calls.add(call);
-          const work = this.core.request({ op: 'call', method, params, context: { role: conn.name, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}), ...(conn.cwd ? { cwd: conn.cwd } : {}), ...(conn.peer ? { peer: conn.peer } : {}), ...(call ? { call } : {}), ...(method === 'canvas.drawn' ? { conn: conn.id } : {}) } });
+          const work = this.core.request({ op: 'call', method, params, context: { role: conn.name, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}), ...(conn.cwd ? { cwd: conn.cwd } : {}), ...(conn.peer ? { peer: conn.peer } : {}), ...(call ? { call } : {}), ...(method === 'canvas.drawn' ? { conn: conn.id } : {}), ...(conn.person && conn.remote?.key ? { machine: conn.remote.key } : {}) } });
           return void reply(call ? work.finally(() => conn.calls.delete(call)) : work);
         }
     }
