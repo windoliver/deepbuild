@@ -4,7 +4,7 @@
 // code the rewrite left, or maps the engine's own trap to its kind, and names the function and the
 // offset in the program as written through the rewrite's offset map, as the app's runner does.
 
-const RAISED = { 1: 'fuel', 2: 'stack', 3: 'grow' };
+const RAISED = { 1: 'fuel', 2: 'stack', 3: 'grow', 4: 'block_write' };
 
 function bytesOf(base64) {
   const text = atob(base64);

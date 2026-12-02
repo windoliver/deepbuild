@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START};
+use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
@@ -31,13 +31,14 @@ use crate::Planted;
 pub(crate) use rewind::{branch_opened, fits};
 pub use rewind::{carry_of, Branch, Branches};
 
-/// The exports the rewrite gave a logic item's program: its mutable globals (with their types) and
-/// the page bitmap's words.
+/// The exports the rewrite gave a logic item's program: its mutable globals (with their types), the
+/// page bitmap's words, and whether its `block` carries the block bounds checks.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub globals: Vec<(String, &'static str)>,
     pub pages: Vec<String>,
     pub blocks: usize,
+    pub bounds: bool,
 }
 
 pub fn names(bytes: &[u8]) -> Names {
@@ -69,6 +70,8 @@ pub fn names(bytes: &[u8]) -> Names {
                         out.pages.push(e.name.to_string());
                     } else if e.name.starts_with(BLOCK) {
                         out.blocks += 1;
+                    } else if e.name == WRITE_AT {
+                        out.bounds = true;
                     }
                 }
             }
@@ -547,6 +550,9 @@ impl Live {
     }
     /// The full state's hash: the step after the last that ran, memory, globals and arrays.
     pub(crate) fn deep_hash(&mut self) -> u64 {
+        u64::from_be_bytes(self.deep_digest()[..8].try_into().expect("8 bytes"))
+    }
+    pub(crate) fn deep_digest(&mut self) -> [u8; 32] {
         use sha2::Digest as _;
         let pending: usize = self.pending.values().map(VecDeque::len).sum();
         let mut h = sha2::Sha256::new();
@@ -559,7 +565,7 @@ impl Live {
         if let Some(p) = &self.paged {
             h.update(p.hashed());
         }
-        u64::from_be_bytes(h.finalize()[..8].try_into().expect("8 bytes"))
+        h.finalize().into()
     }
 }
 
@@ -860,7 +866,7 @@ fn report(
 }
 
 /// An item's arrays by `<item ID>.<name>`, each value as its type reads.
-pub(crate) fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
+pub fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
     item.writes
         .iter()
         .map(|w| {

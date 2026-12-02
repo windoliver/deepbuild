@@ -1,0 +1,13 @@
+{
+  "failures": {
+    "cargo -p deep-replica --test acceptance_327_card › ac6_each_kind_renders_from_its_fixture_with_question_options_deadline_default_and_its_fields": "fails on main b6317234f: the card says when its default applies as a moment (\"at 23:50\", #1458's one form) where #327's judge wants the time left (\"23 h\"). A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
+  },
+  "skips": [
+    {
+      "id": "tests/acceptance/327/answers.test.ts › AC2 #327.da06e3b1 the option the card sends is recorded and reaches the agent's next input with its ID and label, delivered › #327.da06e3b1 the app's answer C to a taste call (options A, C, B in the record; B recommended) records option C in ask.answered, the held Stop continues with C's ID and label, and delivery.outcome says delivered",
+      "note": "",
+      "reason": "retired with the owner's approval on #906's PR: answers-redraft/ac2.test.ts is AC2's hub-side test",
+      "approval": "#1115, Skips: known today"
+    }
+  ]
+}

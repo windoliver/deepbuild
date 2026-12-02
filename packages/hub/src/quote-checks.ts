@@ -10,13 +10,13 @@ interface Held { quote: string; session: string; person: string; machine: string
 interface Waiting { session: string; target: string; diff: string; evidence: Quote[]; held: Map<string, Held> }
 interface CheckRow { id: string; actor: string; ts: number; change: string; handle: string; result: string; machine: string }
 interface ChangeRow { id: string; kind: string; data: string; state: string | null }
-export interface Staged { evidence: Quote[]; held: Map<string, Held> }
+interface Staged { evidence: Quote[]; held: Map<string, Held> }
 
 export const QUOTE_METHODS = new Set(['quote.pending', 'quote.result', 'learn.history']);
 const AWAY_MS = 5000;
 const WEEK_MS = 7 * 24 * 3600 * 1000;
 
-export interface QuoteCheckOptions {
+interface QuoteCheckOptions {
   plant: () => string | undefined;
   raw: RecordStore['raw'];
   now: () => number;

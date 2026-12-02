@@ -210,6 +210,13 @@ impl World {
         out
     }
 
+    pub fn deep_digests(&mut self) -> Vec<(String, String)> {
+        let ids = self.piece.items.iter().map(|i| i.id.clone());
+        ids.zip(self.lives.iter_mut())
+            .map(|(id, l)| (id, hex(&l.deep_digest())))
+            .collect()
+    }
+
     /// A same-machine counter's full-state hash.
     pub(crate) fn seen_hash(&self) -> u64 {
         h64(&self.seen.to_le_bytes())

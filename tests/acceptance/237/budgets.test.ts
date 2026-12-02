@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, environmentProblem, judge, median, NODE, REPO, session } from './helpers.ts';
 import { as, granted, openWorld } from './world.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup);
 
@@ -19,9 +20,9 @@ interface Line { id: string; command: string[]; initialReason?: string }
 describe('AC7 #237.5459ad56 a lease is granted in under 50 ms, compared with the merge base', () => {
   it('AC7 the perf lane has a lease-grant task, a #237 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => t.id === 'lease-grant');
     expect(task, 'budgets.json has a task lease-grant').toBeDefined();
     expect(task!.command).toEqual(['node', 'benchmarks/lease.mjs']);

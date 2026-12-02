@@ -1,0 +1,48 @@
+{
+  "stream": "mixed-text",
+  "synthetic": true,
+  "imitates": "mixed Chinese, emoji and combining text: wide characters, a combining accent, a ZWJ emoji sequence, an emoji presentation selector, and a wide character that does not fit the last column wrapping to the next row",
+  "cols": 12,
+  "rows": 6,
+  "chunks": [
+    "中文text\r\n",
+    "café ok\r\n",
+    "👩‍💻 dev\r\n",
+    "❤️ 🚀 ✅\r\n",
+    "abcdefghijk中end"
+  ],
+  "expect": {
+    "cursor": {
+      "x": 5,
+      "y": 5
+    },
+    "alt_screen": false,
+    "history": 0,
+    "rows": [
+      {
+        "text": "中文text",
+        "widths": "202011111111"
+      },
+      {
+        "text": "café ok",
+        "widths": "111111111111"
+      },
+      {
+        "text": "👩‍💻 dev",
+        "widths": "201111111111"
+      },
+      {
+        "text": "❤️ 🚀 ✅",
+        "widths": "201201201111"
+      },
+      {
+        "text": "abcdefghijk",
+        "widths": "111111111111"
+      },
+      {
+        "text": "中end",
+        "widths": "201111111111"
+      }
+    ]
+  }
+}

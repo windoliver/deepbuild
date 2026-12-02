@@ -8,9 +8,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
 import { append, write } from '../tests/acceptance/2365/probe/fixture.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const task = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')).tasks.find((t) => t.id === 'archive-growth');
+const task = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))).tasks.find((t) => t.id === 'archive-growth');
 if (!task?.targets) throw Error('archive-growth has no frozen targets');
 if (process.argv[2] === 'judge') {
   const input = JSON.parse(readFileSync(0, 'utf8'));

@@ -23,13 +23,15 @@
 narration.transcript, served on loopback as a job tool's host (#1924).
 
 GET /report answers the files it holds, each by its SHA-256 as read from disk, and its capabilities: `say` on macOS
-with /usr/bin/say, and `azure-speech-key` when this process's environment holds AZURE_SPEECH_KEY and
-AZURE_SPEECH_REGION. POST /<tool> takes {params, inputs: {name: base64}} and answers {outputs: {name: base64}}. A word
+with /usr/bin/say, `azure-speech-key` when this process's environment holds AZURE_SPEECH_KEY and
+AZURE_SPEECH_REGION, and `elevenlabs-key` when it holds ELEVENLABS_API_KEY. POST /<tool> takes {params, inputs: {name: base64}} and answers {outputs: {name: base64}}. A word
 an engine has no pronunciation for answers 409 {blocked: {code: "speech.unknown_word", word}}; an input the tool
 refuses, such as an unknown voice, answers 422 {refused}, and any other failure 422 {error}, each naming why.
 
 speech writes `audio`, a 16-bit mono WAV at the engine's own rate, and `record`, the JSON {kind, engine, voice, rate,
-say, sample_rate, samples, audio_sha256}; an empty `say` is an empty WAV, and no engine is called.
+say, sample_rate, samples, audio_sha256}; an empty `say` is an empty WAV, and no engine is called. A job given a
+`direction` gets it back in its record, with `direction_ignored`, the fields its engine dropped, and an engine that
+answers with its own timings has them kept as `marks`.
 narration.transcript reads `pcm`, interleaved f32 little-endian, as one channel at 16 kHz with 0.6 s of silence each
 side, through whisper.cpp (beam 5, temperature 0, no fallback, one prompt per locale), and writes `transcript`, the
 record of what it heard, each word's and each name's ARPAbet phonemes without stress by g2p_en.
@@ -83,9 +85,10 @@ FILES = {
     'nltk-cmudict.zip': (f'{NLTK}/corpora/cmudict.zip', 'd07cca47fd72ad32ea9d8ad1219f85301eeaf4568f8b6b73747506a71fb5afd6'),
 }
 WHISPER_FILES = ['whisper.cpp-1.9.5.tar.gz', 'ggml-base.en.bin', 'ggml-small.bin', 'nltk-averaged_perceptron_tagger_eng.zip', 'nltk-cmudict.zip']
-TOOLS = {'kokoro@0.9.4': 'speech', 'platform-say@1.0.0': 'speech', 'azure-speech@1.0.0': 'speech', 'whisper-cpp@1.9.5': 'narration.transcript'}
+TOOLS = {'kokoro@0.9.4': 'speech', 'platform-say@1.0.0': 'speech', 'azure-speech@1.0.0': 'speech', 'elevenlabs@1.0.0': 'speech',
+         'whisper-cpp@1.9.5': 'narration.transcript'}
 # Each engine's own rate, in Hz: an empty line's WAV is at it too.
-RATES = {'kokoro@0.9.4': 24_000, 'platform-say@1.0.0': 22_050, 'azure-speech@1.0.0': 24_000}
+RATES = {'kokoro@0.9.4': 24_000, 'platform-say@1.0.0': 22_050, 'azure-speech@1.0.0': 24_000, 'elevenlabs@1.0.0': 24_000}
 # Kokoro's voices and the lexicon each reads: American English, British English, Chinese.
 KOKORO_VOICES = {'af_heart': 'a', 'bf_emma': 'b', 'zf_xiaobei': 'z'}
 # Azure's neural voices this tool speaks, each named as Azure names it; any other is refused before a call.
@@ -95,6 +98,13 @@ AZURE_VOICES = {
     'ja-JP-NanamiNeural', 'ko-KR-SunHiNeural',
 }
 AZURE_MOST = 1000
+ELEVENLABS = 'https://api.elevenlabs.io'
+ELEVENLABS_MODEL = 'eleven_v4'
+ELEVENLABS_MOST = 1000
+DIRECTION = ('emotion', 'style', 'tags')
+EMOTIONS = {'calm', 'happy', 'sad', 'excited', 'serious'}
+STYLE_MOST = 200
+TAKES = {'elevenlabs@1.0.0': {'tags'}}
 # macOS say's rate at 1, in words per minute.
 SAY_WPM = 175
 SR = 16_000
@@ -166,6 +176,8 @@ def capabilities():
         caps.append('say')
     if os.environ.get('AZURE_SPEECH_KEY') and os.environ.get('AZURE_SPEECH_REGION'):
         caps.append('azure-speech-key')
+    if os.environ.get('ELEVENLABS_API_KEY'):
+        caps.append('elevenlabs-key')
     return caps
 
 
@@ -359,18 +371,88 @@ def azure(voice, rate, say):
         return read_wav(answer.read())
 
 
+def marks_of(alignment, lead, say):
+    if not isinstance(alignment, dict):
+        return None
+    characters, starts, ends = (alignment.get(k) for k in ('characters', 'character_start_times_seconds', 'character_end_times_seconds'))
+    lists = (characters, starts, ends)
+    if not all(isinstance(x, list) for x in lists) or not len(characters) == len(starts) == len(ends):
+        return None
+    timed = all(isinstance(c, str) and isinstance(a, (int, float)) and isinstance(b, (int, float)) and b >= a for c, a, b in zip(*lists))
+    if not timed or any(b < a for a, b in zip(starts, starts[1:])):
+        return None
+    first, spelled = 0, 0
+    while first < len(characters) and spelled < lead:
+        spelled += len(characters[first])
+        first += 1
+    if spelled != lead or ''.join(characters[first:]) != say:
+        return None
+    return {'unit': 's', 'characters': characters[first:], 'starts': starts[first:], 'ends': ends[first:]}
+
+
+def elevenlabs(voice, rate, say, tags):
+    if not re.fullmatch(r'[A-Za-z0-9]{20}', voice):
+        raise Refused(f'elevenlabs@1.0.0 takes the service\'s voice ID, 20 letters and digits, not {voice}')
+    lead = ''.join(f'[{tag}] ' for tag in tags)
+    text = lead + say
+    if len(text) > ELEVENLABS_MOST:
+        raise Refused(f'elevenlabs@1.0.0 speaks a line of up to {ELEVENLABS_MOST} characters, tags counted, its price per call, and this one has {len(text)}')
+    key = os.environ.get('ELEVENLABS_API_KEY')
+    if not key:
+        raise Refused('elevenlabs@1.0.0 needs the capability elevenlabs-key: ELEVENLABS_API_KEY in this host\'s environment')
+    address = os.environ.get('ELEVENLABS_API_URL', ELEVENLABS).rstrip('/')
+    body = {'text': text, 'model_id': ELEVENLABS_MODEL}
+    if rate != 1:
+        body['voice_settings'] = {'speed': rate}
+    request = urllib.request.Request(f'{address}/v1/text-to-speech/{voice}/with-timestamps?output_format=pcm_24000', data=json.dumps(body).encode('utf8'),
+                                     method='POST', headers={'xi-api-key': key, 'Content-Type': 'application/json', 'User-Agent': 'deepbuild-speech'})
+    with urllib.request.urlopen(request, timeout=120) as answer:
+        spoken = json.loads(answer.read())
+    pcm = base64.b64decode(spoken['audio_base64'])
+    return np.frombuffer(pcm[:len(pcm) - len(pcm) % 2], dtype='<i2'), RATES['elevenlabs@1.0.0'], marks_of(spoken.get('alignment'), len(lead), say)
+
+
 ENGINES = {'kokoro@0.9.4': kokoro, 'platform-say@1.0.0': platform_say, 'azure-speech@1.0.0': azure}
+
+
+def directed(params):
+    direction = params.get('direction')
+    if direction is None:
+        return None
+    tags = direction.get('tags') if isinstance(direction, dict) else None
+    held = (isinstance(direction, dict) and direction and set(direction) <= set(DIRECTION)
+            and direction.get('emotion', 'calm') in EMOTIONS
+            and isinstance(direction.get('style', ''), str) and len(direction.get('style', '')) <= STYLE_MOST
+            and (tags is None or (isinstance(tags, list) and tags and all(isinstance(t, str) and t.strip() and '[' not in t and ']' not in t for t in tags))))
+    if not held:
+        raise Refused(f'speech takes direction as {{emotion, style, tags}}: an emotion of {", ".join(sorted(EMOTIONS))}, a style of up to {STYLE_MOST} characters, tags with no square bracket')
+    return direction
 
 
 def speak(tool, params):
     say, voice, rate = params.get('say'), params.get('voice'), params.get('rate', 1)
     if not isinstance(say, str) or not isinstance(voice, str) or isinstance(rate, bool) or not isinstance(rate, (int, float)) or not 0.5 <= rate <= 2:
         raise Refused('speech takes {say, voice, rate}: say and voice as text, rate from 0.5 to 2')
+    direction = directed(params)
+    taken = TAKES.get(tool, set())
+    marks = None
     # The empty line is no call: its audio is an empty WAV at the engine's own rate.
-    samples, sr = (np.zeros(0, '<i2'), RATES[tool]) if say == '' else ENGINES[tool](voice, rate, say)
+    if say == '':
+        samples, sr = np.zeros(0, '<i2'), RATES[tool]
+    elif tool == 'elevenlabs@1.0.0':
+        samples, sr, marks = elevenlabs(voice, rate, say, direction.get('tags', []) if direction else [])
+    else:
+        samples, sr = ENGINES[tool](voice, rate, say)
     audio = wav(samples, sr)
     record = {'kind': 'speech', 'engine': tool, 'voice': voice, 'rate': rate, 'say': say, 'sample_rate': sr,
               'samples': int(len(samples)), 'audio_sha256': hashlib.sha256(audio).hexdigest()}
+    if direction is not None:
+        record['direction'] = direction
+        ignored = [field for field in DIRECTION if field in direction and field not in taken]
+        if ignored:
+            record['direction_ignored'] = ignored
+    if marks is not None:
+        record['marks'] = marks
     return {'audio': audio, 'record': json.dumps(record, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf8')}
 
 

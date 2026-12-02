@@ -10,6 +10,7 @@ import {
   CRITERIA, DRAW_P95_MS, REPO, SCENES, TARGET_NAME, TASK, arr, expectReported, framesCall, framesReply, isObject, judgeReport, loadScene, machineProblem, num, obj,
   partsProblems, run, scenario, slotHash, useBuild, useOut, type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bin = useBuild();
 const out = useOut();
@@ -36,7 +37,7 @@ describe(`${ID} the one-pass fixture at 1936 × 1584 on the zero-copy path costs
   }, 1_800_000);
 
   it(`${ID} benchmarks/budgets.json holds the task ${TASK} with the issue's 0.5 ms, it passes the lane's validator, and lanes-lists.mjs times this file`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const entry = current.tasks.find((t) => t['id'] === TASK);
     expect(entry, `benchmarks/budgets.json has the task ${TASK}`).toBeDefined();
     expect(entry!['command'], 'the task runs the draw-finish bench').toEqual(['node', 'benchmarks/canvas.mjs', 'draw-finish']);
@@ -46,7 +47,7 @@ describe(`${ID} the one-pass fixture at 1936 × 1584 on the zero-copy path costs
     expect(String(entry!['initialReason']), 'the task says why, naming #3617').toMatch(/#3617\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's budgets.json: ${base.stderr}`).toBe(0);
     const script = `import * as b from ${JSON.stringify(join(REPO, 'scripts', 'benchmark.mjs'))};const i = JSON.parse(process.argv[1]);b.validateBudgets(i.current, i.base);process.stdout.write('valid');`;
     const v = spawnSync(process.execPath, ['--input-type=module', '-e', script, JSON.stringify({ current, base: JSON.parse(base.stdout) })], { cwd: REPO, encoding: 'utf8', timeout: 120_000 });

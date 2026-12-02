@@ -1,0 +1,169 @@
+Base commit: 762da65bf ("Merge pull request #4126 from windoliver/feat/945-example-ladder"), this job's worktree at its
+base, with only tests/acceptance/2890/ added.
+Date: 2026-12-01  darwin-arm64, Node 24.22.2, cargo 1.99.1 from ~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin
+
+Commands (from the checkout root, after npm ci):
+  export PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+  node scripts/throttle.mjs build --wait 30 -- cargo build --locked --bin deep-show --no-default-features --features full
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/2890 census.test.ts --no-file-parallelism --testTimeout=600000
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/2890 word.test.ts --no-file-parallelism --testTimeout=3600000
+  node node_modules/typescript/bin/tsc -p tests/acceptance/2890/tsconfig.json
+
+Builds: deep-show was built once through the throttle before the run (44 m 48 s under a load near 18), so word.test.ts's
+own cargo step found it fresh. The engine's listing and familiar@1's reference files were already in the cache.
+
+Result: census.test.ts 4 failed (4), word.test.ts 2 failed (2), vitest exit 1 for each; tsc exit 0. Every test ran and
+failed at an assertion: the base's packs/godot-1.1.0/pack.json names no census (its keys are name, version, license,
+description, requires, recipes, aliases). None failed to load, build or run.
+
+Not part of the base run: before writing this, the job checked once that the suite can pass. It used a scratch census
+key and file for both godot folders, a lock row for the cached listing and a class lister in scripts/census.mjs, and
+all 6 tests passed. That scratch work was reverted and is in no file of this suite.
+
+==== census.test.ts ====
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-2890-acceptance/tests/acceptance/2890
+
+ ❯ census.test.ts (4 tests | 4 failed) 13ms
+   ❯ #2890.39b678b2 the engine's tool-word pack keeps a census of its class listing (1)
+     × #2890.39b678b2 every class name of the listing has exactly one row, the totals sum to the listing's length, mapped equals the three aliases, and --check passes with the pack's counts and scope 7ms
+   ❯ #2890.4e4a1586 the census is checked against the pack and the listing (1)
+     × #2890.4e4a1586 a planted alias with no row fails naming the word, and a planted reference with one added class fails naming the class 1ms
+   ❯ #2890.ca2c0adf a missing reference cache blocks this pack only (1)
+     × #2890.ca2c0adf with the listing's cache removed the check reads BLOCKED for godot@1, never PASS, and familiar@1 is still checked 2ms
+   ❯ #2890.3685e424 each mapped class's properties have parameter rows (1)
+     × #2890.3685e424 a parameter row exists for each property of the three mapped classes, mapped where the recipe has that input and open or refused otherwise; a planted recipe that drops a mapped input fails naming the property 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  census.test.ts > #2890.39b678b2 the engine's tool-word pack keeps a census of its class listing > #2890.39b678b2 every class name of the listing has exactly one row, the totals sum to the listing's length, mapped equals the three aliases, and --check passes with the pack's counts and scope
+AssertionError: godot-1.1.0/pack.json names its census file: its keys are ["name","version","license","description","requires","recipes","aliases"]: expected 'undefined' to be 'string' // Object.is equality
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ readCensusOf helpers.ts:120:127
+    118|   const dir = join(REPO, 'packs', folder);
+    119|   const manifest = obj(readJson(join(dir, 'pack.json')), `${folder}/pa…
+    120|   expect(typeof manifest['census'], `${folder}/pack.json names its cen…
+       |                                                                                                                               ^
+    121|   const file = join(dir, String(manifest['census']));
+    122|   expect(existsSync(file), `${folder}'s census ${String(manifest['cens…
+ ❯ godotReference helpers.ts:142:13
+ ❯ census.test.ts:17:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  census.test.ts > #2890.4e4a1586 the census is checked against the pack and the listing > #2890.4e4a1586 a planted alias with no row fails naming the word, and a planted reference with one added class fails naming the class
+AssertionError: godot-1.1.0/pack.json names its census file: its keys are ["name","version","license","description","requires","recipes","aliases"]: expected 'undefined' to be 'string' // Object.is equality
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ readCensusOf helpers.ts:120:127
+    118|   const dir = join(REPO, 'packs', folder);
+    119|   const manifest = obj(readJson(join(dir, 'pack.json')), `${folder}/pa…
+    120|   expect(typeof manifest['census'], `${folder}/pack.json names its cen…
+       |                                                                                                                               ^
+    121|   const file = join(dir, String(manifest['census']));
+    122|   expect(existsSync(file), `${folder}'s census ${String(manifest['cens…
+ ❯ godotReference helpers.ts:142:13
+ ❯ census.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  census.test.ts > #2890.ca2c0adf a missing reference cache blocks this pack only > #2890.ca2c0adf with the listing's cache removed the check reads BLOCKED for godot@1, never PASS, and familiar@1 is still checked
+AssertionError: godot-1.1.0/pack.json names its census file: its keys are ["name","version","license","description","requires","recipes","aliases"]: expected 'undefined' to be 'string' // Object.is equality
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ readCensusOf helpers.ts:120:127
+    118|   const dir = join(REPO, 'packs', folder);
+    119|   const manifest = obj(readJson(join(dir, 'pack.json')), `${folder}/pa…
+    120|   expect(typeof manifest['census'], `${folder}/pack.json names its cen…
+       |                                                                                                                               ^
+    121|   const file = join(dir, String(manifest['census']));
+    122|   expect(existsSync(file), `${folder}'s census ${String(manifest['cens…
+ ❯ godotReference helpers.ts:142:13
+ ❯ census.test.ts:77:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  census.test.ts > #2890.3685e424 each mapped class's properties have parameter rows > #2890.3685e424 a parameter row exists for each property of the three mapped classes, mapped where the recipe has that input and open or refused otherwise; a planted recipe that drops a mapped input fails naming the property
+AssertionError: godot-1.1.0/pack.json names its census file: its keys are ["name","version","license","description","requires","recipes","aliases"]: expected 'undefined' to be 'string' // Object.is equality
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ readCensusOf helpers.ts:120:127
+    118|   const dir = join(REPO, 'packs', folder);
+    119|   const manifest = obj(readJson(join(dir, 'pack.json')), `${folder}/pa…
+    120|   expect(typeof manifest['census'], `${folder}/pack.json names its cen…
+       |                                                                                                                               ^
+    121|   const file = join(dir, String(manifest['census']));
+    122|   expect(existsSync(file), `${folder}'s census ${String(manifest['cens…
+ ❯ godotReference helpers.ts:142:13
+ ❯ census.test.ts:101:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  17:12:38
+   Duration  169ms (import 43%, tests 34%, transform 14%, worker 8%)
+
+
+==== word.test.ts ====
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-2890-acceptance/tests/acceptance/2890
+
+ ❯ word.test.ts (2 tests | 2 failed) 1931ms
+   ❯ #2890.fcaf8064 deep_kinds answers an open class name of the engine from the pack's census (2)
+     × #2890.fcaf8064 deep_kinds on a class name whose row is open returns open with the pack's name 8ms
+     × #2890.fcaf8064 a planted census whose totals are one off its rows fails, naming the pack 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  word.test.ts > #2890.fcaf8064 deep_kinds answers an open class name of the engine from the pack's census > #2890.fcaf8064 deep_kinds on a class name whose row is open returns open with the pack's name
+AssertionError: godot-1.1.0/pack.json names its census file: its keys are ["name","version","license","description","requires","recipes","aliases"]: expected 'undefined' to be 'string' // Object.is equality
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ readCensusOf helpers.ts:120:127
+    118|   const dir = join(REPO, 'packs', folder);
+    119|   const manifest = obj(readJson(join(dir, 'pack.json')), `${folder}/pa…
+    120|   expect(typeof manifest['census'], `${folder}/pack.json names its cen…
+       |                                                                                                                               ^
+    121|   const file = join(dir, String(manifest['census']));
+    122|   expect(existsSync(file), `${folder}'s census ${String(manifest['cens…
+ ❯ word.test.ts:16:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  word.test.ts > #2890.fcaf8064 deep_kinds answers an open class name of the engine from the pack's census > #2890.fcaf8064 a planted census whose totals are one off its rows fails, naming the pack
+AssertionError: godot-1.1.0/pack.json names its census file: its keys are ["name","version","license","description","requires","recipes","aliases"]: expected 'undefined' to be 'string' // Object.is equality
+
+Expected: "string"
+Received: "undefined"
+
+ ❯ readCensusOf helpers.ts:120:127
+    118|   const dir = join(REPO, 'packs', folder);
+    119|   const manifest = obj(readJson(join(dir, 'pack.json')), `${folder}/pa…
+    120|   expect(typeof manifest['census'], `${folder}/pack.json names its cen…
+       |                                                                                                                               ^
+    121|   const file = join(dir, String(manifest['census']));
+    122|   expect(existsSync(file), `${folder}'s census ${String(manifest['cens…
+ ❯ godotReference helpers.ts:142:13
+ ❯ word.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  18:06:08
+   Duration  2.08s (tests 98%, transform 1%, import 1%)
+
