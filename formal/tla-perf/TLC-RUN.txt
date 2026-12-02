@@ -1,0 +1,26 @@
+# TLC on SchedulerFairnessAndHOL.tla, 2026-12-02 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> SchedulerFairnessAndHOL.tla
+
+## SchedulerFairnessAndHOL.cfg
+Model checking completed. No error has been found.
+8775 states generated, 1854 distinct states found, 0 states left on queue.
+
+## SchedulerFairnessAndHOL.no-aging.cfg
+Error: Invariant BoundedWorktreeWait is violated.
+3386 states generated, 1005 distinct states found, 418 states left on queue.
+
+## SchedulerFairnessAndHOL.no-backfill.cfg
+Error: Invariant NoMemoryQueueHOL is violated.
+81 states generated, 58 distinct states found, 41 states left on queue.
+
+## SchedulerFairnessAndHOL.no-reserve.cfg
+Error: Invariant HeadRunsOnceItFits is violated.
+261 states generated, 118 distinct states found, 72 states left on queue.
+
+## SchedulerFairnessAndHOL.arrival-turns.cfg
+Error: Invariant NoCanvasWriterFloodHOL is violated.
+1110 states generated, 314 distinct states found, 121 states left on queue.
+
+## SchedulerFairnessAndHOL.no-coalesce.cfg
+Error: Invariant OneWaitingPerWriter is violated.
+321 states generated, 147 distinct states found, 86 states left on queue.
