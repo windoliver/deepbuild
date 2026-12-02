@@ -13,7 +13,7 @@ const temp = useTemp();
 
 const D = DOC(9);
 const PLANTED = 'input_class_kit_skips_range';
-const gripDoc = (evidence: string, cls = GRIP, from: string | undefined = PLUGIN): JsonObject => piece(evidence, {
+const gripDoc = (evidence: string, cls = GRIP, from: string | null = PLUGIN): JsonObject => piece(evidence, {
   title: 'grip', controls: { grip: deviceControl(cls, from ? { from, fallback: 'squeeze' } : { fallback: 'squeeze' }), squeeze: fallbackSlider('Squeeze') },
   rules: { id: 'hand', program: counterProgram(), reads: ['grip'], writes: COUNTER_WRITES },
 });
@@ -21,7 +21,7 @@ function install(bytes: number): JsonObject {
   const s = new Script();
   const i = s.install(PLUGIN, manifestFor({ [GRIP]: gripDeclaration(bytes) }), 2);
   const listed = s.call({ call: 'registries' });
-  const r = runShow({ evidence: temp(), calls: s.calls }, `the install of ${GRIP} at ${bytes} B`);
+  const r = runShow(scenario(temp(), {}, s.calls), `the install of ${GRIP} at ${bytes} B`);
   return { ...r[i]!, listed: r[listed]! };
 }
 
@@ -78,7 +78,7 @@ describe(`${AC} an extension's own device class`, () => {
     if (first(logicOf(r[logic]!, 'the grip\'s logic'), 119, 'hand.taken') !== 0) failures.push('the grip\'s logic read entries with no extension installed');
     none(failures, 'the grip piece without its extension');
     const t = new Script();
-    const motion = t.present(DOC(91), gripDoc(evidence, 'motion@1', undefined));
+    const motion = t.present(DOC(91), gripDoc(evidence, 'motion@1', null));
     const r2 = runShowWith(binOf('no-motion'), scenario(evidence, { [DOC(91)]: 'p1' }, t.calls), 'a motion@1 control on the build without the motion backend');
     none(refusedNaming(r2[motion]!, 'module_missing', 'the document reading motion@1 on the build without its backend', 'motion@1'), 'the refusal');
   }, TIMEOUT);

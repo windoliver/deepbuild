@@ -10,8 +10,9 @@ What ran, once per file, from <checkout>, each file under its own test grant:
     --testTimeout=600000 --hookTimeout=600000 <file>
 
 Test files 12 failed (12); tests 38 failed (38). No test passes. Every test fails at an assertion or at a refusal
-the base gives because the behaviour is missing: a scenario holding a device event, a bridge, install's devices, an
-input part of seam_suite or this suite's input.replay check is answered {"ok":false,"code":"bad_input"}; a plant
+the base gives because the behaviour is missing: a scenario holding a device event, a bridge, an input part of
+seam_suite or this suite's input.replay check is answered {"ok":false,"code":"bad_input"}; an install whose manifest
+declares a device class is taken with no `devices` in its reply; a plant
 the base doesn't know answers bad_input (exit 2 at startup, or before the scenario); deep-input refuses the device
 kind (out_of_range at controls/<id>/kind); the build without the motion backend can't be made (no cargo feature);
 benchmarks/budgets.json has no task canvas-device-input; packages/contracts refuses `devices` as an unlisted
@@ -28,6 +29,16 @@ with test-leave-out-motion-backend was not made: the base declares no such featu
 Changed after its first run, and run again once: ac08 (the keyboard sentence moved from deep-show's keys, which at
 the base reach no slider, to deep-input's key op on the pen control) and ac05 (the read-refusal documents dropped
 the cursor's driver and gained a document-class read). The runs below are the last of each file.
+
+Changed by the owner's ruling, and run again once on 2026-12-01 at a one-minute load of 47 to 50, after the lanes'
+build of the four binaries was made again at the base under `throttle.mjs build --wait 120` (exit 0; target/ had
+gone): ac05's first test (its page gains an ink band over its top quarter, away from the row the tests read, so the
+export's frames aren't flat for film.blank; a probe of that page with its device control left out exported 8 frames
+at the base, where the page without the band was refused film.blank flat), ac06's first test with helpers.ts's
+checkpointsOf (checkpoints read as the base gives them, an object keyed by logic item ID, compared by step and
+deep_hash), and ac09's first test (its install scenarios carry the suite's clock, so the base installs and fails at
+the missing devices) and second (its motion@1 control reads from the input seam, with no `from`). ac05, ac06 and
+ac09 below are those runs.
 
 ac01-midi.test.ts: 3 failed (3), 15.25s
   × AC1 #207.6cabf8c8 a fixture piece whose logic counts MIDI note-on entries and sums their velocities, fed a recorded file of 200 notes whose velocities sum to 15,873 through a virtual port, reads 200 and 15,873 13159ms
@@ -59,21 +70,21 @@ ac04-motion.test.ts: 3 failed (3), 13.03s
   × AC4 #207.1b10cba6 a planted build that opens it there anyway, reading zeros, fails the fixture's recorded 30° tilt, naming the control 0ms
     AssertionError: deep-show (no-motion) builds on this host: cargo build --locked --bin deep-show --features test-leave-out-motion-backend: expected 'deep-show declares no cargo feature t…' to be '' // Object.is equality
 
-ac05-viewer.test.ts: 2 failed (2), 6.54s
-  × AC5 #207.28ec682a a viewer-class device control read by a driver moves a cursor live and leaves the golden and the export without it 2904ms
+ac05-viewer.test.ts: 2 failed (2), 6.58s
+  × AC5 #207.28ec682a a viewer-class device control read by a driver moves a cursor live and leaves the golden and the export without it 3019ms
     AssertionError: the cursor driven by a viewer finger: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
-  × AC5 #207.28ec682a a logic item that declares it as a read is refused at check, naming the read 1943ms
+  × AC5 #207.28ec682a a logic item that declares it as a read is refused at check, naming the read 1319ms
     AssertionError: the refusal at check:
       the cursor fixture whose logic item reads the viewer-class finger is presented, want refused: []: expected [ Array(1) ] to deeply equal []
 
-ac06-bridge.test.ts: 4 failed (4), 6.43s
-  × AC6 #207.c6e7ab3c a test bridge registered for ext.test.tilt@1 drives a marble fixture to its goal, and its track replays with the plug-in off to the same full-state hash, every one of its entries showing the writer plugin and the plug-in's ID 5ms
+ac06-bridge.test.ts: 4 failed (4), 6.77s
+  × AC6 #207.c6e7ab3c a test bridge registered for ext.test.tilt@1 drives a marble fixture to its goal, and its track replays with the plug-in off to the same full-state hash, every one of its entries showing the writer plugin and the plug-in's ID 6ms
     AssertionError: the extension API lists deep.registerDevice: expected false to be true // Object.is equality
-  × AC6 #207.c6e7ab3c a planted bridge that puts writer you in its payload is still recorded as plugin 4408ms
+  × AC6 #207.c6e7ab3c a planted bridge that puts writer you in its payload is still recorded as plugin 4034ms
     AssertionError: the marble fixture and its bridge: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
-  × AC6 #207.c6e7ab3c one that sends a 300 B entry is refused, naming the class 166ms
+  × AC6 #207.c6e7ab3c one that sends a 300 B entry is refused, naming the class 192ms
     AssertionError: the marble fixture and its bridge: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
-  × AC6 #207.c6e7ab3c one that sends while another piece has focus has its entries dropped and counted in device.dropped 163ms
+  × AC6 #207.c6e7ab3c one that sends while another piece has focus has its entries dropped and counted in device.dropped 193ms
     AssertionError: the marble fixture and its bridge: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
 
 ac07-no-serial.test.ts: 2 failed (2), 15.67s
@@ -101,12 +112,12 @@ ac08-kinds.test.ts: 6 failed (6), 6.32s
       the pen control with no fallback is presented, want refused: []
       the pen control whose fallback is the device control tablet is presented, want refused: []: expected [ …(2) ] to deeply equal []
 
-ac09-plugin-class.test.ts: 3 failed (3), 6.96s
-  × AC9 #207.d749023e a test plug-in's own class ext.test.grip@1 of 200 B passes the class kit at install with a fixture recorded from its bridge, and one of 257 B is refused, naming the cap 2637ms
-    AssertionError: the install of ext.test.grip@1 at 200 B: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
-  × AC9 #207.d749023e a document whose device control reads ext.test.grip@1 from that plug-in opens on a build without it, its control taking no entries, while one reading motion@1 on a build without that backend is refused with module_missing 2406ms
+ac09-plugin-class.test.ts: 3 failed (3), 6.29s
+  × AC9 #207.d749023e a test plug-in's own class ext.test.grip@1 of 200 B passes the class kit at install with a fixture recorded from its bridge, and one of 257 B is refused, naming the cap 3182ms
+    AssertionError: the install's devices ({"installed":true,"plugin":"test","conflicts":[],"core":"core@0.0.0","set_digest":"a4781e81…","listed":{"uri":"deep://registries/core@0.0.0","registries":[…]}}) is an array, got undefined: expected false to be true // Object.is equality
+  × AC9 #207.d749023e a document whose device control reads ext.test.grip@1 from that plug-in opens on a build without it, its control taking no entries, while one reading motion@1 on a build without that backend is refused with module_missing 1369ms
     AssertionError: the grip piece with no extension test installed: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
-  × AC9 #207.d749023e a planted class kit that skips a plug-in class's range check admits a bridge entry outside the grip range it declares and fails, naming the field 219ms
+  × AC9 #207.d749023e a planted class kit that skips a plug-in class's range check admits a bridge entry outside the grip range it declares and fails, naming the field 194ms
     AssertionError: a grip inside and outside its range: deep-show run takes the scenario (ok: true), which holds this suite's device events, calls and fields (README: The surface under test); it answered {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
 
 ac10-pointer-lock.test.ts: 5 failed (5), 9.75s

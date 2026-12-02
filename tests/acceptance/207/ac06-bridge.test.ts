@@ -79,7 +79,7 @@ describe(`${AC} a device bridge for ext.test.tilt@1`, () => {
     expect(classesListed(r2[listed]!).some((e) => e['name'] === TILT), `with the extension off nothing registers ${TILT}`).toBe(false);
     expect(first(logicOf(r2[replay]!, 'the replay'), STEPS - 1, 'marble.reached'), 'the replay reaches the goal').toBe(1);
     const want = checkpointsOf(a.r[a.logic]!, 'the live run');
-    expect(want.length, 'the live run holds full-state checkpoints').toBeGreaterThan(0);
+    expect(want['marble']?.length ?? 0, `the live run holds full-state checkpoints of the logic item marble: ${show(want, 600)}`).toBeGreaterThan(0);
     expect(checkpointsOf(r2[replay]!, 'the replay'), 'the replay\'s full-state hashes are the live run\'s').toEqual(want);
   }, TIMEOUT);
 

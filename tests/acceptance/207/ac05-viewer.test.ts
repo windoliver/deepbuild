@@ -18,10 +18,11 @@ const CLASS = 'touches@1';
 const CONTROL = 'finger';
 const AT: [number, number] = [120, 360];
 const MID = PAGE[1] / 2;
+const BAND: JsonObject = { id: 'band', kind: 'rect@1', name: 'Band', role: 'part', order: 'a1band', params: { box: [0, 0, PAGE[0], PAGE[1] / 4], paint: { fill: { role: 'ink' } } } };
 const cursorDoc = (evidence: string, reads?: string[], cls: 'document' | 'viewer' = 'viewer'): JsonObject => piece(evidence, {
   title: 'cursor', span: '2s',
   controls: { [CONTROL]: deviceControl(CLASS, { cls, fallback: 'aim', label: 'Finger' }), aim: fallbackSlider('Aim') },
-  items: [{ id: 'cursor', kind: 'rect@1', name: 'Cursor', role: 'part', order: 'a2', params: { box: [-4, 0, 8, PAGE[1]], paint: { fill: { role: 'accent' } } }, at: { pos: [-64, 0, 0] } }],
+  items: [...(reads ? [] : [BAND]), { id: 'cursor', kind: 'rect@1', name: 'Cursor', role: 'part', order: 'a2', params: { box: [-4, 0, 8, PAGE[1]], paint: { fill: { role: 'accent' } } }, at: { pos: [-64, 0, 0] } }],
   ...(reads ? { rules: { id: 'peek', program: counterProgram(), reads, writes: COUNTER_WRITES } } : { drivers: { cursor_x: { target: 'items/cursor/at/pos/0', expr: 'x / 64', vars: { x: `controls/${CONTROL}/value/contacts/0/x` }, fallback: -64 } } }),
 });
 const finger = (x: number): JsonObject => ({ count: 1, contacts: [{ id: 1, phase: 0, x: x * 64, y: MID * 64, pressure: 20_000 }] });

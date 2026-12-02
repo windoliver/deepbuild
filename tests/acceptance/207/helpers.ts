@@ -325,8 +325,12 @@ export function numbersAt(steps: LogicStep[], k: number, name: string): number[]
   return flat as number[];
 }
 export const first = (steps: LogicStep[], k: number, name: string): number => numbersAt(steps, k, name)[0]!;
-export function checkpointsOf(reply: JsonObject, what: string): JsonObject[] {
-  return arr(reply['checkpoints'], `${what}: checkpoints (the logic run's full-state hashes)`).map((c, i) => obj(c, `${what}: checkpoints[${i}]`));
+export function checkpointsOf(reply: JsonObject, what: string): Record<string, { step: JsonValue; deep_hash: JsonValue }[]> {
+  const byItem = obj(reply['checkpoints'], `${what}: checkpoints (the logic run's full-state hashes, by logic item ID)`);
+  return Object.fromEntries(Object.entries(byItem).map(([item, list]) => [item, arr(list, `${what}: checkpoints.${item}`).map((c, i) => {
+    const o = obj(c, `${what}: checkpoints.${item}[${i}]`);
+    return { step: o['step'] ?? null, deep_hash: o['deep_hash'] ?? null };
+  })]));
 }
 
 export interface Suite { status: string; tracks: Record<string, { hash: string; entries: number }>; failures: JsonObject[]; raw: JsonObject }
