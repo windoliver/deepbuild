@@ -91,8 +91,8 @@ struct Reading {
 enum Expect {
     One(Reading),
     Order {
-        a: Reading,
-        b: Reading,
+        a: Box<Reading>,
+        b: Box<Reading>,
         rel: Rel,
         stated: Value,
     },
@@ -197,8 +197,8 @@ fn expects(input: &Value) -> Result<Vec<Expect>, Value> {
             reading(v, of, &format!("{path}/order/{s}"))
         };
         out.push(Expect::Order {
-            a: side("a")?,
-            b: side("b")?,
+            a: Box::new(side("a")?),
+            b: Box::new(side("b")?),
             rel,
             stated: r.clone(),
         });
@@ -743,7 +743,7 @@ pub fn read(
     for e in &list {
         let readings = match e {
             Expect::One(r) => vec![r],
-            Expect::Order { a, b, .. } => vec![a, b],
+            Expect::Order { a, b, .. } => vec![a.as_ref(), b.as_ref()],
         };
         for r in readings {
             ids.push(r.of.clone());
