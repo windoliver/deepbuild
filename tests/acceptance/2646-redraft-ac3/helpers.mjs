@@ -208,7 +208,7 @@ class Conn {
 /** A connection that presented the control token as `role`: `{v:1, hello, token}`. */
 export async function control(hub, role = 'cli') {
   const conn = await Conn.open(hub.socket);
-  conn.send({ v: 1, hello: role, token: readFileSync(join(hub.root, 'control.token'), 'utf8').trim() });
+  conn.send({ v: 1, hello: role, token: readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim() });
   const reply = await conn.find((line) => 'role' in line || 'error' in line, 1, 60_000);
   if (reply?.role !== role) { conn.close(); throw new Error(`BLOCKED: the hub refused the ${role} hello: ${JSON.stringify(reply)}`); }
   return conn;

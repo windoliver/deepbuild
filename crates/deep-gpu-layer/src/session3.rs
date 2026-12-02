@@ -35,6 +35,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             Some(Planted::AoMainLoop) => deep_scene3d_render::ao::Planted::Main,
             Some(Planted::AoUniformHemisphere) => deep_scene3d_render::ao::Planted::Uniform,
             Some(Planted::AoFullRadius) => deep_scene3d_render::ao::Planted::FullRadius,
+            Some(Planted::AoMainPattern) => deep_scene3d_render::ao::Planted::MainPattern,
+            Some(Planted::AoNoSampleIndex) => deep_scene3d_render::ao::Planted::NoSampleIndex,
             _ => deep_scene3d_render::ao::Planted::None,
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),

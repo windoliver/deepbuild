@@ -163,7 +163,7 @@ function readAll(home: string, socket: string): Promise<RecordedEvent[]> {
       for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
         const line = JSON.parse(buffer.slice(0, i)) as { hello?: unknown; role?: unknown; error?: unknown; result?: { events: RecordedEvent[]; log_pos: number } };
         buffer = buffer.slice(i + 1);
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'control.token'), 'utf8').trim() })}\n`);
+        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
         else if (line.role) next();
         else if (line.error) { sock.destroy(); reject(Error(JSON.stringify(line.error))); }
         else if (line.result) {
