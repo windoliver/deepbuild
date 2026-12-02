@@ -141,15 +141,12 @@ pub fn show_title(title: &str) {
     for (at, unit) in title.encode_utf16().take(data.tip.len() - 1).enumerate() {
         data.tip[at] = unit;
     }
-    let message = match added {
-        Some(_) => NIM_MODIFY,
-        None => {
-            data.flags |= NIF_ICON;
-            data.icon = icon();
-            NIM_ADD
-        }
-    };
-    if unsafe { Shell_NotifyIconW(message, &mut data) } != 0 {
+    if added.is_some() && unsafe { Shell_NotifyIconW(NIM_MODIFY, &mut data) } != 0 {
+        return;
+    }
+    data.flags |= NIF_ICON;
+    data.icon = icon();
+    if unsafe { Shell_NotifyIconW(NIM_ADD, &mut data) } != 0 {
         ADDED.with(|cell| cell.set(Some(window)));
     }
 }
