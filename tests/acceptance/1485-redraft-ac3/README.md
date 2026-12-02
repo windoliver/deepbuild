@@ -31,14 +31,18 @@ from `PATH`), copies the binary out of `target/` and runs `deep-app --canvas` tw
   revision 2, the same layer showing the new picture, at 5,000 ms. `decode_ms` 500: every decode first keeps its thread
   busy for 500 ms. The run lasts 20,000 ms.
 
-The fixture reports each frame's start, the UI thread's CPU time from that start to the next frame's start, and the
-pictures the frame painted, and the frame each revision was handed over after. From the frame revision 2 was handed over
+The fixture reports each frame's start, the UI thread's CPU time over that frame (counted from just after the revisions
+due at its start were handed over, so a handover's own work lands in the frame before it), the pictures the frame
+painted, and the frame each revision was handed over after. From the frame revision 2 was handed over
 after (call it h) the judge reads:
 
 1. Frame h painted the old picture.
 2. A later frame painted the new picture, and it alone.
-3. Every frame between h and that one painted the old picture: it stays until the new one arrives.
-4. The new picture arrived at least 500 ms after frame h started, so the planted decode ran inside the window.
+3. At least one frame between h and that one, and every such frame, painted the old picture: it stays while the new
+   one decodes. Requiring one such frame also catches a UI thread that waits on the decode without using CPU, which the
+   CPU reading alone would miss.
+4. The frame after the arrival started at least 500 ms after frame h started, so the planted decode ran inside the
+   window.
 5. **Frame time**: the 99th percentile (nearest rank) of the UI thread's CPU per frame, over frames h through the
    arrival, is under 16.7 ms. When the new picture never arrives, the window is the frames starting within 500 ms of h.
 
@@ -64,8 +68,14 @@ under `decodes_in_place` the panel painted no picture in any frame. In `show.rs`
 `decoded(sha, image)` before `show(p)`. `decoded` keeps a picture only when a shown or waiting revision uses it, and the
 revision isn't either yet, so every picture is dropped and the revision is shown with none. Main's wrong program does
 block the UI thread for 500 ms. It also paints nothing. So the judge now records a missing old picture as a miss and keeps
-judging frame time, and the plant test needs the frame-time miss rather than that miss alone. This is the only change
-after the first run. It was made from the run's output and `show.rs`, not from the first draft.
+judging frame time, and the plant test needs the frame-time miss rather than that miss alone. It was made from the run's output and `show.rs`, not from the first draft.
+
+After the second run, a fresh review found that a UI thread that blocks on the decode without spending CPU (a wait, not
+a spin) would pass the CPU check. Check 3 now needs at least one frame painting the old picture between the handover
+and the arrival. That check was not rerun on the Mac. It reads fields the run already reported: in both runs of main
+as built and in the mutant run, 17 frames came between the handover and the arrival (`arrived_frame − handover_frame`
+in `RUN-MAC.txt`). The plant never paints the new picture, so the check doesn't apply to it. The same review moved the
+cargo build to a literal argument list, so the lanes prebuild it, and made the copy honor `CARGO_TARGET_DIR`.
 
 ### The old-picture half's wrong program
 

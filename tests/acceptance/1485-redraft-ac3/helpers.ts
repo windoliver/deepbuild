@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { afterAll, beforeAll, expect } from 'vitest';
@@ -68,8 +68,6 @@ export function putEvidence(store: string, bytes: Uint8Array): string {
   return sha;
 }
 
-export const APP_BUILD = ['build', '--locked', '--release', '-p', 'deep-app', '--features', 'canvas-fixture', '--bin', 'deep-app'];
-
 export function useApp(): () => string {
   let dir = '';
   let error = 'not built here';
@@ -80,21 +78,21 @@ export function useApp(): () => string {
       CARGO_INCREMENTAL: process.env['CARGO_INCREMENTAL'] ?? '0',
       CARGO_PROFILE_DEV_DEBUG: process.env['CARGO_PROFILE_DEV_DEBUG'] ?? '0',
     };
-    const r = spawnSync('cargo', APP_BUILD, { cwd: REPO, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const r = spawnSync('cargo', ['build', '--locked', '--release', '-p', 'deep-app', '--features', 'canvas-fixture', '--bin', 'deep-app'], { cwd: REPO, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     if (r.error) error = `cargo could not run: ${r.error.message}`;
     else if (r.status !== 0) {
       const said = (r.stderr ?? '').split('\n').filter((l) => !/Blocking waiting|Compiling|Downloaded|Downloading|Finished/.test(l));
-      error = `cargo ${APP_BUILD.join(' ')} failed:\n${said.join('\n').slice(0, 4000)}`;
+      error = `cargo build of deep-app with canvas-fixture failed:\n${said.join('\n').slice(0, 4000)}`;
     } else {
       error = '';
-      copyFileSync(join(REPO, 'target', 'release', 'deep-app'), join(dir, 'deep-app'));
+      copyFileSync(join(resolve(REPO, process.env['CARGO_TARGET_DIR'] ?? 'target'), 'release', 'deep-app'), join(dir, 'deep-app'));
     }
   }, 7_200_000);
   afterAll(() => {
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
   return () => {
-    expect(error, `it builds: cargo ${APP_BUILD.join(' ')}`).toBe('');
+    expect(error, 'it builds: cargo build --locked --release -p deep-app --features canvas-fixture --bin deep-app').toBe('');
     return join(dir, 'deep-app');
   };
 }

@@ -63,6 +63,7 @@ function judge(report: Report): Verdict {
     misses.push(`the new picture never arrived: no frame after ${handed.frame} painted it in ${RUN_MS} ms`);
     end = report.frames.findLastIndex((f) => f.at_ms < before.at_ms + DECODE_MS);
   } else {
+    if (arrivedAt - at < 2) misses.push(`no frame painted the old picture while the new one decoded: frame ${handed.frame} was handed revision 2 and frame ${report.frames[arrivedAt]!.frame} already painted the new picture`);
     const gap = report.frames.slice(at + 1, arrivedAt).find((f) => !same(f.pictures, [OLD]));
     if (gap) misses.push(`the old picture left before the new one arrived: frame ${gap.frame} painted ${label(gap.pictures)}`);
     const arrived = report.frames[arrivedAt]!;
