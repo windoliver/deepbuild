@@ -1,0 +1,614 @@
+{
+  "format": 1,
+  "id": "claims-film",
+  "profile": "film",
+  "title": "The export keeps every frame",
+  "description": "A claim's film: the task walks its stations from opening to proven, a chip for each requirement at the checks, captioned from the script.",
+  "size": [
+    1280,
+    720
+  ],
+  "locale": "en",
+  "camera": "cam",
+  "look": {
+    "asset": "clean@1",
+    "theme": "light"
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "transport": {
+    "span": "10s",
+    "frame_rate": [
+      30,
+      1
+    ],
+    "sample_rate": 48000
+  },
+  "requires": {
+    "modules": {
+      "marks2d": "^1",
+      "motion": "^1",
+      "media": "^1"
+    }
+  },
+  "assets": {
+    "clean": {
+      "sha256": "0871a696920e76b6aed4753972137c9805e4f503844d154c883457a928954002",
+      "license": {
+        "id": "Apache-2.0",
+        "terms": "Apache License 2.0.",
+        "shareable": true,
+        "credit": "A look bundled with DeepBuild."
+      }
+    },
+    "chime": {
+      "sha256": "826b9a81a3d4e94d73368ac19a2561c0be3dec2861d049a6b6f223ad26c08002",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Made for the #239 fixture films."
+      }
+    }
+  },
+  "record": {
+    "subject": "task:01JB77CF000000000000000001",
+    "read": [
+      "task.opened",
+      "dod.written",
+      "claim.made",
+      "check.ran",
+      "verdict.reached"
+    ],
+    "fit_to": "10s",
+    "lead_in": 0.4,
+    "hold_end": 1.2
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a00",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          640,
+          360,
+          0
+        ],
+        "view_width": 1280
+      }
+    },
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Back",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      }
+    },
+    "band": {
+      "id": "band",
+      "kind": "rect@1",
+      "name": "Band",
+      "order": "a02",
+      "params": {
+        "box": [
+          0,
+          0,
+          1280,
+          120
+        ],
+        "paint": {
+          "fill": {
+            "role": "raised"
+          }
+        }
+      }
+    },
+    "heading": {
+      "id": "heading",
+      "kind": "text@1",
+      "name": "Heading",
+      "order": "a03",
+      "params": {
+        "text": "Claim: the export keeps every frame",
+        "font": "body",
+        "size": 40,
+        "box": {
+          "w": 1100,
+          "h": 56
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          80,
+          36,
+          0
+        ]
+      }
+    },
+    "line": {
+      "id": "line",
+      "kind": "rect@1",
+      "name": "Line",
+      "order": "a04",
+      "params": {
+        "box": [
+          140,
+          356,
+          1000,
+          8
+        ],
+        "paint": {
+          "fill": {
+            "role": "divider"
+          }
+        }
+      }
+    },
+    "cursor": {
+      "id": "cursor",
+      "kind": "rect@1",
+      "name": "Cursor",
+      "order": "a05",
+      "params": {
+        "box": [
+          120,
+          330,
+          60,
+          60
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "stop_0": {
+      "id": "stop_0",
+      "kind": "rect@1",
+      "name": "Station Task",
+      "order": "a10",
+      "params": {
+        "box": [
+          126.0,
+          346,
+          28,
+          28
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "label_0": {
+      "id": "label_0",
+      "kind": "text@1",
+      "name": "Label Task",
+      "order": "a20",
+      "params": {
+        "text": "Task",
+        "font": "body",
+        "size": 22,
+        "box": {
+          "w": 160,
+          "h": 38
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          80.0,
+          420,
+          0
+        ]
+      }
+    },
+    "stop_1": {
+      "id": "stop_1",
+      "kind": "rect@1",
+      "name": "Station Defining",
+      "order": "a11",
+      "params": {
+        "box": [
+          326.0,
+          346,
+          28,
+          28
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "label_1": {
+      "id": "label_1",
+      "kind": "text@1",
+      "name": "Label Defining",
+      "order": "a21",
+      "params": {
+        "text": "Defining",
+        "font": "body",
+        "size": 22,
+        "box": {
+          "w": 160,
+          "h": 38
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          280.0,
+          420,
+          0
+        ]
+      }
+    },
+    "stop_2": {
+      "id": "stop_2",
+      "kind": "rect@1",
+      "name": "Station Working",
+      "order": "a12",
+      "params": {
+        "box": [
+          526.0,
+          346,
+          28,
+          28
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "label_2": {
+      "id": "label_2",
+      "kind": "text@1",
+      "name": "Label Working",
+      "order": "a22",
+      "params": {
+        "text": "Working",
+        "font": "body",
+        "size": 22,
+        "box": {
+          "w": 160,
+          "h": 38
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          480.0,
+          420,
+          0
+        ]
+      }
+    },
+    "stop_3": {
+      "id": "stop_3",
+      "kind": "rect@1",
+      "name": "Station Says done",
+      "order": "a13",
+      "params": {
+        "box": [
+          726.0,
+          346,
+          28,
+          28
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "label_3": {
+      "id": "label_3",
+      "kind": "text@1",
+      "name": "Label Says done",
+      "order": "a23",
+      "params": {
+        "text": "Says done",
+        "font": "body",
+        "size": 22,
+        "box": {
+          "w": 160,
+          "h": 38
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          680.0,
+          420,
+          0
+        ]
+      }
+    },
+    "stop_4": {
+      "id": "stop_4",
+      "kind": "rect@1",
+      "name": "Station Checks",
+      "order": "a14",
+      "params": {
+        "box": [
+          926.0,
+          346,
+          28,
+          28
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "label_4": {
+      "id": "label_4",
+      "kind": "text@1",
+      "name": "Label Checks",
+      "order": "a24",
+      "params": {
+        "text": "Checks",
+        "font": "body",
+        "size": 22,
+        "box": {
+          "w": 160,
+          "h": 38
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          880.0,
+          420,
+          0
+        ]
+      }
+    },
+    "stop_5": {
+      "id": "stop_5",
+      "kind": "rect@1",
+      "name": "Station Proven",
+      "order": "a15",
+      "params": {
+        "box": [
+          1126.0,
+          346,
+          28,
+          28
+        ],
+        "paint": {
+          "fill": {
+            "role": "focus"
+          }
+        }
+      }
+    },
+    "label_5": {
+      "id": "label_5",
+      "kind": "text@1",
+      "name": "Label Proven",
+      "order": "a25",
+      "params": {
+        "text": "Proven",
+        "font": "body",
+        "size": 22,
+        "box": {
+          "w": 160,
+          "h": 38
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          1080.0,
+          420,
+          0
+        ]
+      }
+    },
+    "chip_0": {
+      "id": "chip_0",
+      "kind": "rect@1",
+      "name": "Requirement 1",
+      "order": "a30",
+      "params": {
+        "box": [
+          880.0,
+          470,
+          32,
+          32
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      }
+    },
+    "chip_1": {
+      "id": "chip_1",
+      "kind": "rect@1",
+      "name": "Requirement 2",
+      "order": "a31",
+      "params": {
+        "box": [
+          924.0,
+          470,
+          32,
+          32
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      }
+    },
+    "chip_2": {
+      "id": "chip_2",
+      "kind": "rect@1",
+      "name": "Requirement 3",
+      "order": "a32",
+      "params": {
+        "box": [
+          968.0,
+          470,
+          32,
+          32
+        ],
+        "paint": {
+          "fill": {
+            "role": "muted"
+          }
+        }
+      }
+    }
+  },
+  "channels": {
+    "walk": {
+      "target": "items/cursor/params/box/0",
+      "type": "f32",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": 110.0,
+          "interp": "linear"
+        },
+        "k1": {
+          "t": "2.6s",
+          "value": 310.0,
+          "interp": "linear"
+        },
+        "k2": {
+          "t": "4.2s",
+          "value": 510.0,
+          "interp": "linear"
+        },
+        "k3": {
+          "t": "5.8s",
+          "value": 710.0,
+          "interp": "linear"
+        },
+        "k4": {
+          "t": "7.4s",
+          "value": 910.0,
+          "interp": "linear"
+        },
+        "k5": {
+          "t": "9.0s",
+          "value": 1110.0,
+          "interp": "linear"
+        }
+      }
+    }
+  },
+  "markers": {
+    "station_0": {
+      "kind": "cue",
+      "name": "Task",
+      "t": "0.4s",
+      "span": "0.6s"
+    },
+    "station_1": {
+      "kind": "cue",
+      "name": "Defining",
+      "t": "2.0s",
+      "span": "0.6s"
+    },
+    "station_2": {
+      "kind": "cue",
+      "name": "Working",
+      "t": "3.6s",
+      "span": "0.6s"
+    },
+    "station_3": {
+      "kind": "cue",
+      "name": "Says done",
+      "t": "5.2s",
+      "span": "0.6s"
+    },
+    "station_4": {
+      "kind": "cue",
+      "name": "Checks",
+      "t": "6.8s",
+      "span": "0.6s"
+    },
+    "station_5": {
+      "kind": "cue",
+      "name": "Proven",
+      "t": "8.4s",
+      "span": "0.6s"
+    }
+  },
+  "script": {
+    "narrator": {
+      "name": "Captions only",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Written for the #77 fixture films."
+      },
+      "synthetic": true
+    },
+    "lines": {
+      "opens": {
+        "t": "0.4s",
+        "text": "A task opens and its definition of done is written",
+        "kind": "caption"
+      },
+      "checks": {
+        "t": "6.4s",
+        "text": "Three checks run, one chip each",
+        "kind": "caption"
+      },
+      "proven": {
+        "t": "8.4s",
+        "text": "All three pass, so the claim is proven",
+        "kind": "caption"
+      }
+    },
+    "captions": {
+      "profile": "netflix-en-adult",
+      "font": "body",
+      "size": 28
+    }
+  },
+  "strips": {
+    "sound": {
+      "track": 1,
+      "src": "826b9a81a3d4e94d73368ac19a2561c0be3dec2861d049a6b6f223ad26c08002",
+      "start": 0,
+      "in": 0,
+      "out": "4s",
+      "rate": 1,
+      "loop": true
+    }
+  }
+}
