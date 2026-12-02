@@ -98,6 +98,7 @@ export function openCanvasSide(bin: string): CanvasSide {
       let timer: NodeJS.Timeout | undefined;
       const text = await new Promise<string | null | 'late'>((done) => {
         waiting.push(done);
+        // deadline: only turns a deep-show canvas that never answers one line into an INCONCLUSIVE that names it; the answer itself ends the wait
         timer = setTimeout(() => done('late'), ANSWER_MS);
         child.stdin.write(`${JSON.stringify(line)}\n`);
       }).finally(() => clearTimeout(timer));
