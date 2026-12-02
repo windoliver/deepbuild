@@ -92,7 +92,6 @@ impl Call {
         })
     }
 
-    /// The expansions of a shell pattern that `linked` keeps, listed once per call however many entries read them.
     fn linked_expansions(&self, pattern: &Path) -> Vec<PathBuf> {
         let mut read = self
             .linked
@@ -381,9 +380,6 @@ fn identity(path: &Path) -> Option<(u64, u64, u64)> {
     Some((u64::from(read.volume), index, u64::from(read.links)))
 }
 
-/// Whether an expansion of a shell pattern may be named otherwise than the pattern's own forms say: a hard link, or a
-/// link at or past the first name the pattern expands. Any other expansion is spelled, and resolves, as the pattern
-/// does with one of the names it stands for, which `may_meet` reads already, so it isn't read again (#2316).
 fn linked(pattern: &Path, expansion: &Path) -> bool {
     if identity(expansion).is_some_and(|(_, _, links)| links > 1) {
         return true;
@@ -460,4 +456,12 @@ pub(super) fn reached(run: &Run) -> Vec<String> {
             None => w.clone(),
         })
         .collect()
+}
+
+pub(super) fn outermost(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths.sort();
+    paths.dedup();
+    let all = paths.clone();
+    paths.retain(|f| !all.iter().any(|g| g != f && f.starts_with(g)));
+    paths
 }

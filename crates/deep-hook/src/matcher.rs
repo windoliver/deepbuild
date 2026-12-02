@@ -77,6 +77,7 @@ mod written;
 use checkout::{checkout, checkout_of_gitdir, Checkout};
 use effects::{has_effect, programs};
 use forge::merge_read;
+use paths::outermost;
 pub use peers::peer_of;
 use peers::{peer_pid, pgid};
 pub(crate) use written::written;
@@ -100,7 +101,6 @@ pub struct Call {
     /// What the tool counts as; None when no class is read for it.
     pub counts: Option<String>,
     pub content: Option<String>,
-    /// The expansions of each shell pattern this call writes or reads that are links, read once for every entry (#2316).
     linked: std::sync::Mutex<std::collections::HashMap<PathBuf, Vec<PathBuf>>>,
 }
 
@@ -1184,15 +1184,6 @@ fn deletes(run: &Run) -> bool {
         || (run.is("find") && words.contains(&"-delete"))
         || (run.is("git") && git_rest(run).first().map(String::as_str) == Some("clean"))
         || (run.is("rsync") && words.iter().any(|w| w.starts_with("--delete")))
-}
-
-/// The paths of `paths` no other one holds: a folder inside another one named goes with it.
-fn outermost(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    paths.sort();
-    paths.dedup();
-    let all = paths.clone();
-    paths.retain(|f| !all.iter().any(|g| g != f && f.starts_with(g)));
-    paths
 }
 
 /// Whether `word` is the long option `long`, or a start of it, which git reads as the option.
