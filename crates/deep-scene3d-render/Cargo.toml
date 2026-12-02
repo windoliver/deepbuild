@@ -121,3 +121,11 @@ path = "../../tests/acceptance/1997-redraft-ac4/zero_direction.rs"
 [[test]]
 name = "acceptance_1997_redraft_ac4_axis_fit"
 path = "../../tests/acceptance/1997-redraft-ac4/axis_fit.rs"
+
+[[test]]
+name = "acceptance_1997_zero_direction_check"
+path = "../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs"
+
+[[test]]
+name = "acceptance_1997_axis_shadow_fit"
+path = "../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs"
