@@ -768,6 +768,7 @@ fn register_arrange(r: &mut Registrar) {
         &[],
         "",
     )
+    .described("places items by relations such as on, inside, next to and facing, solved at check")
     // #1801: the items an arrangement places, and the two each relation ties.
     .refs(&[
         Decl::new("params/items", Holds::Item, names::CONSTRAINT),
