@@ -47,9 +47,9 @@ struct CanvasSide {
     /// The world's documents the hub's record holds (#1721), read from the evidence store when they
     /// change and then shared by every call's scenario.
     recorded: std::sync::Arc<BTreeMap<String, Vec<shared::Recorded>>>,
-    /// #2694: the calls kept to play again, each at the time it was first played; #3262: as its
-    /// JSON text, which is read again only by a hub that plays them again.
-    calls: Vec<String>,
+    /// #2694: the calls kept to play again, each at the time it was first played; #1416: the
+    /// newest whole and each older one as a reverse delta, rebuilt only by a hub that plays them.
+    calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     played: i64,
 }
@@ -67,7 +67,7 @@ pub(super) fn serve(
         world: Map::from_iter([("evidence".to_string(), json!(""))]),
         record: Default::default(),
         recorded: Default::default(),
-        calls: Vec::new(),
+        calls: Default::default(),
         played: 0,
     };
     // #3262: a world of nothing, which outlives every world the hub sends: the kept hub reads it
@@ -147,9 +147,11 @@ impl CanvasSide {
             json!({"refresh_hz": refresh_hz, "lead": lead, "check": check}),
         );
         let calls: Vec<Value> = match calls {
-            true => (self.calls.iter())
-                .map(|call| serde_json::from_str(call).ok())
-                .collect::<Option<_>>()?,
+            true => {
+                let mut calls: Vec<Value> = self.calls.newest_first().collect();
+                calls.reverse();
+                calls
+            }
             false => Vec::new(),
         };
         input.insert("calls".into(), Value::Array(calls));
@@ -275,7 +277,7 @@ impl CanvasSide {
         // As a call's text holds it: the JSON string, without its quotes.
         let text = Value::from(id).to_string();
         let text = &text[1..text.len() - 1];
-        text.is_empty() || self.calls.iter().any(|call| call.contains(text))
+        text.is_empty() || (self.calls.newest_first()).any(|call| call.to_string().contains(text))
     }
 
     /// Plays one call on `hub`, which has played every kept call before it, at its time, as
@@ -299,7 +301,7 @@ impl CanvasSide {
         let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
-            self.calls.push(Value::Object(call).to_string());
+            self.calls.push(Value::Object(call));
         }
         // The window as the calls leave it, drawn and written to `out` by a hub of its own, which
         // plays them all: drawing the window changes the hub that draws it.
@@ -340,7 +342,7 @@ impl CanvasSide {
         for k in ["width", "height", "items"] {
             reply[k] = drawn[k].take();
         }
-        json!({"ok": true, "reply": reply, "held": self.calls.len()})
+        json!({"ok": true, "reply": reply, "held": self.calls.count()})
     }
 
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
@@ -359,7 +361,7 @@ impl CanvasSide {
             }
             _ => None,
         };
-        json!({"ok": true, "reply": reply, "presented": presented, "held": self.calls.len()})
+        json!({"ok": true, "reply": reply, "presented": presented, "held": self.calls.count()})
     }
 }
 

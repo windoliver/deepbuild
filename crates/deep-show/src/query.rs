@@ -477,7 +477,7 @@ impl Hub<'_> {
             Some(r) => rows.iter().find(|x| x.rev == r && x.state != "refused")?,
             None => rows.iter().find(|x| x.state == "current")?,
         };
-        Some((row.rev, row.doc.clone()))
+        Some((row.rev, crate::hub::whole_of(rows, row)?.into_owned()))
     }
 
     /// What a document draws: its recipe instances expanded and kept, items of a kind this build
