@@ -13,6 +13,7 @@ import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyRead
 import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -1002,7 +1003,7 @@ function judgeEfficiency(current) {
       reason: profile === null ? 'the reading names no build profile; only a release build is timed' : `the reading comes from a ${profile} build, not release; only a release build is timed` }));
     return;
   }
-  const { targets } = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8')).tasks.find((t) => t.id === task);
+  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === task);
   const judged = {};
   const reasons = [];
   const loads = loadsOf(current.runs ?? []);
@@ -1462,6 +1463,7 @@ workloads['water-sea'] = async () => (await import('./water-sea.mjs')).waterSea(
 workloads['atlas-draw'] = async () => (await import('./atlas-draw.mjs')).atlasDraw({ release, once, runs });
 workloads['atlas-slice'] = async () => (await import('./atlas-slice.mjs')).atlasSlice({ release, once, runs });
 workloads['atlas-cells'] = async () => (await import('./atlas-cells.mjs')).atlasCells({ release, once, runs });
+workloads['row-hit'] = async () => (await import('./row-hit.mjs')).rowHit({ release, once, runs });
 // #161's budgets: the fx@1 pack's own check, each operator's compile and a still canvas's dispatches (benchmarks/fx-pack.mjs).
 workloads['fx-pack'] = async () => (await import('./fx-pack.mjs')).fxPack({ root, release, once, runs });
 for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChecks'], ['print', './print-pack.mjs', 'printPack'], ['reading-lens', './reading-lens.mjs', 'readingLens']]) workloads[task] = async () => (await import(file))[bench]({ root, release, once, runs });

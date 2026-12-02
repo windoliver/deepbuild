@@ -19,6 +19,7 @@ import {
   AC, REPO, TIMEOUT, arr, baseLogicBin, bakeCall, bakeOf, bench, cores, inconclusive, int, live, load, logic, logicBin, median, none, obj,
   openView, piece, prebuild, show, type Act, type Frame, type JsonObject, type Judged, type Live, type EmitsSpec,
 } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 prebuild(() => { logicBin(); });
 const FRAMES = 120;
@@ -71,7 +72,7 @@ describe(`${AC[3]} budgets on the reference Mac in the local preflight, compared
 
   it(`${AC[3]} benchmarks/budgets.json holds a task naming this criterion with its four limits, so the budget window measures it against the merge base`, async () => {
     const b = await bench();
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     expect(() => b.validateBudgets(budgets, undefined), 'the lane accepts benchmarks/budgets.json').not.toThrow();
     const tasks = arr(budgets['tasks'], 'budgets.tasks').map((t, i) => obj(t, `budgets.tasks[${i}]`));
     const task = tasks.find((t) => Array.isArray(t['criteria']) && t['criteria'].includes(AC[3]));

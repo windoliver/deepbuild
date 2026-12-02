@@ -605,8 +605,8 @@ pub fn read_back(
     buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);
     });
-    let _ = device.poll(wgpu::PollType::wait_indefinitely());
-    if !matches!(rx.recv(), Ok(Ok(()))) {
+    let _ = deep_gpu::wait::poll(device, "gpu::read_back");
+    if !matches!(rx.try_recv(), Ok(Ok(()))) {
         return Err(refused("no_read_back", "vello_gpu picture"));
     }
     let data = buffer

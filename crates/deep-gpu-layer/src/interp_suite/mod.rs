@@ -459,7 +459,7 @@ fn dispatch_all(device: &Device, jobs: &[&Ready]) -> Vec<BTreeMap<String, Vec<u3
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         }
     }
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "interp_suite::dispatch_all");
     backs
         .iter()
         .map(|outs| {
@@ -661,7 +661,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
     let seed = call["seed"].as_u64().unwrap_or(1);
     let (options, _) = operator_plants(app.planted);
     let karis = app.planted != Some(Planted::BloomWithoutKaris);
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let started = Instant::now();
         let shipped: Vec<Value> = shipped::library(karis)

@@ -13,15 +13,16 @@ import {
   alive, blocked, childEnv, cleanup, envDown, environmentProblem, firstFreeFrom, health, judge, makeRepo, median, NODE, own, ownPidDir, READY, REPO,
   serverUp, SERVER, startHub, stopHub, sub, tempDir, upReady, waitFor, type Line,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
 describe('AC8 #331.18b679cd deep env up adds under 1 s beyond the repo\'s own start; teardown under 5 s; on the reference Mac, against the merge base', () => {
   it('AC8 the perf lane has env-up and env-down tasks, a #331 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('/usr/bin/git', ['-C', REPO, 'merge-base', 'HEAD', 'origin/main'], { encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['-C', REPO, 'show', `${base}:benchmarks/budgets.json`], { encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(undefined, base)));
     for (const [id, arg] of [['env-up', 'up'], ['env-down', 'down']] as const) {
       const task = current.tasks.find((t) => t.id === id);
       expect(task, `budgets.json has a task ${id}`).toBeDefined();

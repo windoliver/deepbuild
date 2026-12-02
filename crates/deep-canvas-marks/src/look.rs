@@ -713,6 +713,17 @@ pub fn nearest_vision(a: Rgb, b: Rgb) -> (&'static str, f64) {
     nearest
 }
 
+pub fn deuteranopia_distance(a: Rgb, b: Rgb) -> f64 {
+    let lin = |c: Rgb| c.map(|v| deep_canvas::color::srgb_decode(f64::from(v) / 255.0));
+    let m = MACHADO_100[1].1;
+    let seen = |c: Rgb| {
+        let c = lin(c);
+        let [r, g, b] = m.map(|row| row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);
+        deep_canvas::color::linear_to_oklab(deep_canvas::color::LinearRgb { r, g, b })
+    };
+    delta(seen(a), seen(b))
+}
+
 /// WCAG 2.x relative luminance of an sRGB-encoded color.
 fn luminance(c: Rgb) -> f64 {
     let lin = |v: u8| deep_canvas::color::srgb_decode(f64::from(v) / 255.0);
