@@ -22,7 +22,6 @@
 // judged by what the hub recorded for it (./schedules.ts); a notice goes out only for a subscription you made and only
 // on fresh readings; and a send leaves only under your standing rule or your yes, its key claimed before it goes out
 // (./sends.ts).
-//
 // Live readings (#262): Read now re-reads what a view binds, each source through its quota; a while-shown cadence runs
 // once a period while a view that binds its source is shown, as the app reports it; and a series call lands as one
 // batch file named by one reading.batch event, its windows' rollups as files named by reading.rollup events
