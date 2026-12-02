@@ -1,0 +1,23 @@
+The base run of tests/acceptance/4156-redraft-pool at eda3e695e47343bffa209d39f0bc515b358f562e, on the reference
+Windows machine (Windows 11, ARM64), Node 24.22.3 (portable, first on PATH), rustc 1.99.1, with packages built by
+`npm run build --workspaces` and deep-hook by `cargo build --locked -p deep-hook`, the folder untracked beside the commit.
+
+  node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/4156-redraft-pool   (exit 1, 7 s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4156-redraft-pool/tsconfig.json          (exit 0)
+
+Result: 2 failed (2 tests, 1 file). Home folders are written as ~.
+
+| Test | Read | Why |
+|---|---|---|
+| one pool | FAIL | the hub starts, but the base's `deep lease` refuses to start the build: heavy.ts `unstartable` takes a path only when it holds `/` and splits PATH on `:`, so a Windows path reads ENOENT and no build gets a jobserver |
+| wrong program, jobserver-per-build | BLOCKED | the right program fails first, so the plant proves nothing |
+
+The run's lines, colours stripped:
+
+     × AC2 #4156.372873fb two builds run by deep lease at once join one jobserver, a named semaphore in MAKEFLAGS and CARGO_MAKEFLAGS, and together never hold more jobs than its tokens 2597ms
+     × AC2 #4156.372873fb (wrong program) a hub that gives each build a jobserver of its own (jobserver-per-build) fails, naming the two jobservers 2423ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+Error: AC2 #4156.372873fb the first build never started under deep lease before deep lease ended; deep lease said "BLOCKED deep lease: ~\\AppData\\Local\\Temp\\dh4156-yi6iaQ\\bin\\holder.exe could not start: spawn ~\\AppData\\Local\\Temp\\dh4156-yi6iaQ\\bin\\holder.exe ENOENT\n"
+Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC2 #4156.372873fb the first build never started under deep lease before deep lease ended; deep lease said "BLOCKED deep lease: ~\\AppData\\Local\\Temp\\dh4156-A3TeiQ\\bin\\holder.exe could not start: spawn ~\\AppData\\Local\\Temp\\dh4156-A3TeiQ\\bin\\holder.exe ENOENT\n"
+ Test Files  1 failed (1)
+      Tests  2 failed (2)

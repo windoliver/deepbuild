@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: pool.test.ts starts hubs, which run deep-hook from this checkout's target/, builds fixtures/holder.rs with rustc, and holds the named semaphore the hub's job pool makes, as tests/acceptance/4156/ does", "slow": ["pool.test.ts"] }
