@@ -32,6 +32,7 @@ it("the CLI may ask the hub for its OTLP receiver and gets the receiver's state;
     const cli = await askReceiver(root, 'cli', token);
     expect(cli.error).toBeUndefined();
     expect(['running', 'off']).toContain(cli.result?.receiver);
-    expect(await askReceiver(root, 'app', token)).toMatchObject({ error: { code: 'role' } });
+    const appToken = readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim();
+    expect(await askReceiver(root, 'app', appToken)).toMatchObject({ error: { code: 'role' } });
   });
 }, 60_000);
