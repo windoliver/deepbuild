@@ -32,6 +32,8 @@ import { replay } from './replay.js';
 import { Waits, type HookSeen, type OpenCall, type Restored } from './waits.js';
 import { waiterHello } from './waiter-hello.js';
 import { People } from './people.js';
+import { McpGateway } from './gateway.js';
+import type { GatewayScope } from './gateway-tokens.js';
 import { identityAt, idOf, type Identity } from './identity.js';
 import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
@@ -92,6 +94,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']],
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
+  ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
   // `deep lease` (#1015): a heavy command's place in the queue, its process group once it starts, and its first process's exit.
   ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']], ['test.run', ['cli']],
   ['hub.maintain', ['app', 'cli']], ['telemetry.start', ['cli']],
@@ -273,6 +276,7 @@ class Hub {
   private network: tls.Server | undefined;
   /** Each added host's link (#999): its listener here and the ssh that forwards the host's socket to it. */
   private links: HostLinks | undefined;
+  private gateway: McpGateway | undefined;
   constructor(private readonly root: Root, private readonly token: string, private readonly appToken: string, private readonly lock: Lock, private readonly plant: Plant | undefined, private readonly vfs: VfsSettings | undefined, private readonly safe: boolean) {
     this.people = new People(root.dir);
     this.waits = new Waits({ rewrites: (agent) => this.rewrites(agent), ...(plant ? { plant } : {}) });
@@ -344,6 +348,12 @@ class Hub {
     this.ino = await listenOnlyToYou(this.server, this.root.socket);
     this.listening = Date.now();
     await this.syncNetwork();
+    this.gateway = new McpGateway({
+      dir: this.root.dir, now: () => this.now(), skipsScope: this.plant === 'gateway-skips-scope',
+      forward: (method, params) => this.core.request({ op: 'call', method, params, context: { role: 'gateway', session: null } }).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, value: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) })),
+      audit: (entry) => this.core.request({ op: 'call', method: 'mcp.audit', params: { ...entry }, context: { role: 'gateway' } }).then(() => undefined),
+    });
+    await this.gateway.open();
     // Hooks are acknowledged from the moment the socket exists; the hub reports ready once its core has started.
     this.hooks = new Set((await this.core.started).hooks);
     this.coreUp = true;
@@ -1285,6 +1295,17 @@ class Hub {
           await this.syncNetwork();
           return result;
         }));
+      case 'mcp.pair':
+      case 'mcp.revoke': {
+        const gateway = this.gateway;
+        if (!gateway?.on) return conn.write({ id, error: refusal('unavailable', '/method', 'The MCP gateway is off: set mcp.gateway.listen in this hub\'s config.json and restart the hub.', method) });
+        if (method === 'mcp.revoke' && !gateway.tokens.holderOf(params.token_id)) return conn.write({ id, error: refusal('not_found', '/params/token_id', 'No gateway token this hub issued has that token_id.', params.token_id) });
+        return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).then(() => {
+          if (method === 'mcp.pair') return gateway.tokens.pair(params.scope as GatewayScope);
+          const revoked = gateway.tokens.revoke(params.token_id)!;
+          return { token_id: revoked.token_id, revoked_at: revoked.revoked_at };
+        }));
+      }
       case 'host.add':
         // Once its hooks are installed the host's link opens, and the reply says how its first try ended (#999).
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then(async (result) => ({ ...(result as Obj), link: await this.links!.open(String((result as Obj).host), String((result as Obj).socket)) })));
@@ -1309,7 +1330,8 @@ class Hub {
           }, (error: unknown) => reply(Promise.reject(error)));
         }
         if (READS.has(method)) {
-          return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then((result) => ({ start: this.start, ...(result as Obj) })));
+          const gateways = method === 'inbox.read' && conn.role === 'cli' && this.gateway?.on ? { gateways: this.gateway.tokens.live() } : {};
+          return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name } }).then((result) => ({ start: this.start, ...(result as Obj), ...gateways })));
         }
         {
           const call = method === 'mcp.call' ? `${conn.id}:${String(id)}` : undefined;
@@ -1339,6 +1361,7 @@ class Hub {
     clearTimeout(this.waitTimer);
     this.server.close();
     this.network?.close();
+    this.gateway?.close();
     this.links?.close();
     // The stop-answers-waiting plant (#823) keeps the connections until the core stops, so a waiting call is answered.
     const answers = this.plant === 'stop-answers-waiting';

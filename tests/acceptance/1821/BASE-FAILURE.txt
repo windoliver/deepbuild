@@ -1,0 +1,22 @@
+Base: e678f7a3c (origin/main, "Merge pull request #4193"). Not built or run there: the disk was too full for a
+deep-show build. This note reads the base's code.
+
+film.test.ts (#1821.92695bab), 2 tests, both expected to FAIL at the base:
+- crates/deep-show/Cargo.toml has no feature `test-core-motion-media`, so
+  `cargo build --locked --bin deep-show --no-default-features --features core,test-core-motion-media` fails
+  ("does not have the feature") and both tests fail at "the binary builds: deep-show with features
+  core,test-core-motion-media".
+- Behind that, at the base: crates/deep-canvas-media/src/module.rs declares `depends_on: scene3d ^1` with
+  `optional: false`, so a build of core, motion and media would be refused at its seal (`missing_dependency`, modules
+  [media, scene3d]) and the first test would fail at "deep-show run starts and exits 0". `planted_named` in
+  crates/deep-show/src/main.rs knows no `media_requires_scene3d`, so `--planted media_requires_scene3d` answers
+  `bad_input` with exit 2, not `seal_refused`.
+
+bell.test.ts (#1821.ced841a8), 1 test, expected to PASS at the base: the full set holds scene3d and media, and
+media's `register` adds the `bell` fixture (deep_canvas_scene3d::emitters::bell(), an emitter on a 3D box) in every
+build that holds media; #499's kit test asserts the kit over media passes in `full`. The criterion says "still
+passes": this test guards what the change must keep. Its wrong program is the twin `media-without-bell`
+(twins.json, twins/README.md), which the implementer lays as lines over the real registration.
+
+The suite type-checks at the base:
+`node node_modules/typescript/bin/tsc -p tests/acceptance/1821/tsconfig.json` exits 0.
