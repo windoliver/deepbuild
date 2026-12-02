@@ -547,6 +547,9 @@ impl Live {
     }
     /// The full state's hash: the step after the last that ran, memory, globals and arrays.
     pub(crate) fn deep_hash(&mut self) -> u64 {
+        u64::from_be_bytes(self.deep_digest()[..8].try_into().expect("8 bytes"))
+    }
+    pub(crate) fn deep_digest(&mut self) -> [u8; 32] {
         use sha2::Digest as _;
         let pending: usize = self.pending.values().map(VecDeque::len).sum();
         let mut h = sha2::Sha256::new();
@@ -559,7 +562,7 @@ impl Live {
         if let Some(p) = &self.paged {
             h.update(p.hashed());
         }
-        u64::from_be_bytes(h.finalize()[..8].try_into().expect("8 bytes"))
+        h.finalize().into()
     }
 }
 
@@ -860,7 +863,7 @@ fn report(
 }
 
 /// An item's arrays by `<item ID>.<name>`, each value as its type reads.
-pub(crate) fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
+pub fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
     item.writes
         .iter()
         .map(|w| {
