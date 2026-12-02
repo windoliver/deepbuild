@@ -62,6 +62,7 @@ pub(crate) fn shipped_modules() -> Vec<Module> {
         deep_canvas_media::module::module(),
         deep_canvas_scene3d::module::module(),
         deep_canvas_effects::module::module(),
+        deep_canvas_physics::module::module(&deep_physics_rapier::build()),
     ]
 }
 
