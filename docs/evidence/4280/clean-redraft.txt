@@ -1,0 +1,102 @@
+ 8:30  up 4 days,  9:26, 12 users, load averages: 49.45 69.45 52.89
+✔ #4280.4be45c94 for a run whose every log is under the bound, --results and the run's last line read as on the merge base (19911.722667ms)
+✖ #4280.4be45c94 #2627's and #3567's suites pass unchanged, as the lanes run them: each file redrafted in scripts/lanes.mjs by its redraft (112462.480625ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 133819.736958
+
+✖ failing tests:
+
+test at tests/acceptance/4280-redraft-3567/clean.test.mjs:35:1
+✖ #4280.4be45c94 #2627's and #3567's suites pass unchanged, as the lanes run them: each file redrafted in scripts/lanes.mjs by its redraft (112462.480625ms)
+  AssertionError [ERR_ASSERTION]: #2627's and #3567's suites, run as tests/acceptance/2627/node-job.test.mjs tests/acceptance/2627/vitest-job.test.mjs tests/acceptance/3567/bound.test.mjs tests/acceptance/3567/fail.test.mjs tests/acceptance/3567-redraft-3549/grant.test.mjs tests/acceptance/3567/slow.test.mjs tests/acceptance/3567/today.test.mjs tests/acceptance/3567/unstarted.test.mjs, did not pass (1)
+  nd ends INCONCLUSIVE naming the test class, and holds no request in the throttle's table afterwards (34783.749041ms)
+  ✔ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (36890.779209ms)
+  ✖ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (42070.797666ms)
+  ✔ #3567.3092e5a6 the bound counts from the run's start, its wait for a grant included: a run that waited 10 s for its test grant before its one file, which never ends, could start still ends within the bound and 15 s more of its start (37726.288375ms)
+  ✔ #3567.02b8eb33 a FAIL read before the bound is in the summary as FAIL, and the run exits as it does for a FAIL, with 1 (42653.0495ms)
+  ✔ #3567.58cd929d a file that ran over 10 minutes by the run's clocks is named on one line with its minutes, and the file beside it that ran under 10 is not (79723.674959ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a hub source file: the run ends inside the bound and prints the lines it prints today, but for times (44407.478833ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a canvas crate: the run ends inside the bound and prints the lines it prints today, but for times (11406.337584ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a design doc: the run ends inside the bound and prints the lines it prints today, but for times (12285.09575ms)
+  ✔ #3567.4cd7e4a4 the hub change again with DEEP_AFFECTED_MIN at 10 minutes: the run ends inside that bound and prints the same lines (11097.88375ms)
+  ✔ #3567.415647ec a file not yet started at the bound is named as not started, never starts, and no test of it reads PASS (43258.961125ms)
+  ℹ tests 13
+  ℹ suites 0
+  ℹ pass 12
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 112385.641584
+  
+  ✖ failing tests:
+  
+  test at tests/acceptance/3567/bound.test.mjs:30:1
+  ✖ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (42070.797666ms)
+    AssertionError [ERR_ASSERTION]: tests/fixture-3567-stuck.test.mjs never ran far enough within the bound to note its process and the child it starts, so this run proves nothing about stopping it
+    affected.mjs: exit 2 40.7 s after its start
+    stdout:
+    parallel node: tests/fixture-3567-stuck.test.mjs
+    SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+    INCONCLUSIVE tests/fixture-3567-stuck.test.mjs: not finished: the run reached its bound of 0.5 min and stopped its job
+    INCONCLUSIVE node job: the run reached its bound of 0.5 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-ddWjYw/node.log)
+    INCONCLUSIVE lint scripts/pass-fixtures.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/unread-exports.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/plant-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/budget-table.mjs check job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/cache-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/panel-catalog.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/known-failures-check.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/exit-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/app-copy-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/plain-states-check.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/alone-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/built-escapes.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/taste.mjs lane job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/row-sentence-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/command-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    TIMED the timed list, from scripts/lanes.mjs (353): …
+    INCONCLUSIVE affected: 0 new, 0 already failing on main, 17 inconclusive or blocked, 0 listed skips, 0 passed, in 38 s at load 91; logs in <sandbox>/tmp/deep-affected-ddWjYw
+    
+    stderr:
+    
+    noted processes:
+    
+    throttle table:
+    {"grants":[],"requests":[],"seq":35}
+    throttle log, turns apart:
+    {"at":"2026-12-02T16:31:02.005Z","event":"granted","class":"test","grant":"top-level","id":"fe868ab17bcc2daf","pid":25315,"index":1,"load":47.12890625,"cores":18,"wait":0.47291666666666665,"waited":4,"run":true,"readings":null}
+    {"at":"2026-12-02T16:31:40.240Z","event":"released","class":"test","id":"fe868ab17bcc2daf","pid":25500,"run":true}
+        at expectStopped (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/bound.test.mjs:18:10)
+        at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/bound.test.mjs:34:9)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: false,
+      expected: true,
+      operator: '==',
+      diff: 'simple'
+    }
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/4280-redraft-3567/clean.test.mjs:52:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT 1

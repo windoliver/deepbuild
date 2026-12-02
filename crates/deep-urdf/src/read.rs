@@ -243,6 +243,12 @@ fn joint(n: Node, out: &mut Robot) -> Result<(), String> {
         out.dropped.push(row(n, name));
     }
     let limit = child(n, "limit");
+    let (lower, upper) = (float(limit, "lower")?, float(limit, "upper")?);
+    if lower > upper {
+        return Err(format!(
+            "the joint {name}'s <limit> has its lower end {lower} above its upper end {upper}; {NOTHING}"
+        ));
+    }
     out.joints.push(Joint {
         name: name.to_string(),
         kind,
@@ -253,8 +259,8 @@ fn joint(n: Node, out: &mut Robot) -> Result<(), String> {
             Some(a) => floats(a, "xyz", [1.0, 0.0, 0.0])?,
             None => [1.0, 0.0, 0.0],
         },
-        lower: float(limit, "lower")?,
-        upper: float(limit, "upper")?,
+        lower,
+        upper,
         effort: float(limit, "effort")?,
         speed: float(limit, "velocity")?,
     });

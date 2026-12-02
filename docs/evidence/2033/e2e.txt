@@ -1,10 +1,24 @@
-#2033 e2e: head 326fedcd5, last code commit 326fedcd5
-machine Mac18,1, 2026-11-25 19:51 PST, load { 4.17 3.94 4.88 }
+#2033 e2e: head 0435da980, last code commit 0435da980
+machine Mac18,1, 2026-12-02 03:33 PST, load { 12.72 17.76 13.38 }
 
-base  spot  light at 16 m: 29837 plane px behind the wall,  896 reached by the light
-base  point light at 16 m: 29837 plane px behind the wall,  435 reached by the light
-fix   spot  light at 16 m: 29837 plane px behind the wall,  488 reached by the light
-fix   point light at 16 m: 29837 plane px behind the wall,  392 reached by the light
+wall    spot  at  1 m: 168333 px judged, leaks: base     0, fix     0
+wall    spot  at  4 m:  59760 px judged, leaks: base     0, fix     0
+wall    spot  at 16 m:  29837 px judged, leaks: base   488, fix     0
+wall    point at  1 m: 168333 px judged, leaks: base     0, fix     0
+wall    point at  4 m:  59760 px judged, leaks: base     0, fix     0
+wall    point at 16 m:  29837 px judged, leaks: base   392, fix     0
+sphere4 spot  at  1 m:  76830 px judged, stripes: base     0, fix     0
+sphere4 spot  at  4 m: 213499 px judged, stripes: base     0, fix     0
+sphere4 spot  at 16 m: 232782 px judged, stripes: base     0, fix     0
+sphere4 point at  1 m: 152312 px judged, stripes: base     0, fix     0
+sphere4 point at  4 m: 221021 px judged, stripes: base     0, fix     0
+sphere4 point at 16 m: 232782 px judged, stripes: base     0, fix     0
+box     spot  at  1 m: 115437 px judged, stripes: base     0, fix     0
+box     spot  at  4 m: 230505 px judged, stripes: base     0, fix     0
+box     spot  at 16 m: 247704 px judged, stripes: base     0, fix     0
+box     point at  1 m: 225908 px judged, stripes: base     0, fix     0
+box     point at  4 m: 241301 px judged, stripes: base     0, fix     0
+box     point at 16 m: 247704 px judged, stripes: base     0, fix     0
 
-frames written (leaked px in magenta): base-spot-16m.png base-point-16m.png fix-spot-16m.png fix-point-16m.png
+grids written (rows spot 1/4/16 m, point 1/4/16 m; columns base, fix; marks in magenta): wall.png sphere4.png box.png
 e2e run finished

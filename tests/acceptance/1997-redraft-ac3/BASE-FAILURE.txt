@@ -1,0 +1,41 @@
+#1997 AC3 redraft (#1997.8a4b28f2, part one: the table's results hash the same on arm64, x86_64 and wasm32), run
+once on the base and once with the planted twin laid. Home folders are written as ~.
+
+base: 762da65bf7690ca812552d3afe1219e0762e31c4
+machine: Apple silicon Mac (arm64), macOS; x86_64 under Rosetta 2; wasm32 in Node's WebAssembly engine
+node: v24.22.2; toolchain: 1.99.1 (rust-toolchain.toml), targets aarch64-apple-darwin, x86_64-apple-darwin, wasm32-unknown-unknown
+builds: each under `node scripts/throttle.mjs build --wait 60`, which granted every one
+
+## The base: PASS
+
+The base already decodes the sky's and the light's colors through the core's pinned power, so this part holds there.
+It is a pass on the base, not a failure; the criterion's proof that it can fail is the twin below.
+
+date: 2026-12-02T10:00Z; load averages: 9.35 12.25 13.40
+$ node --test tests/acceptance/1997-redraft-ac3/three-architectures.test.mjs
+#1997.8a4b28f2 1560 rows; sha256 arm64 530a149b08f8ce1b31edefa16827831f0685d42d96aed35a7b2d89875152affc, x86_64 530a149b08f8ce1b31edefa16827831f0685d42d96aed35a7b2d89875152affc, wasm32 530a149b08f8ce1b31edefa16827831f0685d42d96aed35a7b2d89875152affc
+✔ #1997.8a4b28f2 the edge-case table's results hash the same on arm64, x86_64 and wasm32 (192691.622292ms)
+ℹ tests 1
+ℹ pass 1
+ℹ fail 0
+ℹ duration_ms 192756.147458
+
+## The twin sky-platform-power: FAIL, naming the row
+
+twins/sky-platform-power/lines.json laid over crates/deep-canvas-scene3d/src/sky.rs in this worktree, then reverted
+(git status shows only this folder afterwards).
+
+date: 2026-12-02T10:06Z; load averages: 15.70 27.70 22.07
+$ node --test tests/acceptance/1997-redraft-ac3/three-architectures.test.mjs
+#1997.8a4b28f2 1560 rows; sha256 arm64 8e728400be3bd3c3bf3f125da0603b723d042ae19113dd10dfea65d9530602bc, x86_64 8e728400be3bd3c3bf3f125da0603b723d042ae19113dd10dfea65d9530602bc, wasm32 530a149b08f8ce1b31edefa16827831f0685d42d96aed35a7b2d89875152affc
+✖ #1997.8a4b28f2 the edge-case table's results hash the same on arm64, x86_64 and wasm32 (41468.980084ms)
+ℹ tests 1
+ℹ pass 0
+ℹ fail 1
+ℹ duration_ms 41518.893208
+
+test at tests/acceptance/1997-redraft-ac3/three-architectures.test.mjs:13:1
+  AssertionError [ERR_ASSERTION]: the table's results hash differently on arm64 and wasm32; first differing row: deep-canvas-scene3d.sky.top code 17: arm64 gives 3f76f5addb50c915,3f76f5addb50c915,3f76f5addb50c915, wasm32 gives 3f76f5addb50c914,3f76f5addb50c914,3f76f5addb50c914
+  + '530a149b08f8ce1b31edefa16827831f0685d42d96aed35a7b2d89875152affc'
+  - '8e728400be3bd3c3bf3f125da0603b723d042ae19113dd10dfea65d9530602bc'
+exit 1

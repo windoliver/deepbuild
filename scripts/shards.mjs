@@ -205,7 +205,7 @@ export async function claimShards(root, want, say) {
   return claimed;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [root, k] = process.argv.slice(2);
   try {
     console.log(prepare(root, Number(k)));

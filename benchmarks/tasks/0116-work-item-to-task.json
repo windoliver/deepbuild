@@ -1,0 +1,11 @@
+{
+  "id": "work-item-to-task",
+  "command": [
+    "node",
+    "benchmarks/plugin-blocks.mjs",
+    "work-item"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #66 first measurement: the merge base has no work sources. One process opens a record, the asks core, the supervisor and project trust and loads one package in the hub, switches its work source on over a tracker on 127.0.0.1 run every second on the real clock, and makes five items one at a time, each waited for until it is a task. The issue's 60 s from item to task stays in tests/acceptance/66/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

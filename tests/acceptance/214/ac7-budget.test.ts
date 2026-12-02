@@ -1,5 +1,4 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -8,6 +7,7 @@ import { AC, DRAWN, REPO, assembled, assetOf, benchmark, framesOf, inconclusive,
 import { budgetTaskFailures, chunkTimeOf, type BudgetTask, type JsonObject, type JsonValue } from './judges.ts';
 import { SHEET } from './models.ts';
 import { sheet } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[7];
 const FILE = 'tests/acceptance/214/ac7-budget.test.ts';
@@ -50,7 +50,7 @@ it(`${ID} rebuilding and uploading one 12,000-vertex chunk takes under 0.1 ms on
 
   const usage = spawnSync(process.execPath, ['benchmarks/canvas-world.mjs'], { cwd: REPO, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' });
   const lanes = (await import(join(REPO, 'scripts', 'lanes.mjs'))) as { timed: string[] };
-  const problems = budgetTaskFailures(JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonValue, TASK, lanes.timed, `${usage.stderr ?? ''}`);
+  const problems = budgetTaskFailures(JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonValue, TASK, lanes.timed, `${usage.stderr ?? ''}`);
 
   const machine = bench.fingerprint();
   const now = load();

@@ -18,7 +18,7 @@ export function watchBinaries(directory) {
   watcher.unref();
   watcher.channel.unref();
 }
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.send && process.argv[2]) {
+if (import.meta.main && process.send && process.argv[2]) {
   process.once('disconnect', () => { rmSync(process.argv[2], { recursive: true, force: true }); });
 }
 

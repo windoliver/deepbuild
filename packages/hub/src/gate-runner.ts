@@ -228,7 +228,7 @@ export class GateRunner {
       record = { ...record, mask: null, ...(base ? { outcome: record.failures.length ? 'failed' : 'passed' } : { outcome: 'passed', failures: [] }) };
     }
     // The verdict engine reads the output's digests, and a send-back the tail outputOf shows: the rest is the store's.
-    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 } });
+    this.records.set(run, { ...record, output: { stdout: shownOf(record.output, this.o.plant), stderr: '', sha256: record.output.sha256 }, ...(record.reading ? { reading: { sha256: record.reading.sha256, quote: record.reading.quote } } : {}) });
     this.recent.add(run);
     for (const oldest of this.recent) { if (this.recent.size <= RECORDS_KEPT) break; this.recent.delete(oldest); this.unkeep(oldest); }
     return record;
@@ -1276,7 +1276,7 @@ export class GateRunner {
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
-      this.queue.delete(key);
+      this.queue.started(key);
       this.leftQueue(e, { started_at: this.o.now(), started_by: 'slot' });
       e.running = true;
       void this.runPlace(key, e);

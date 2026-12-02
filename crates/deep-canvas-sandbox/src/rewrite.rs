@@ -1133,9 +1133,13 @@ impl Body<'_> {
                         _ => f64_tmp,
                     };
                     e.i(I::LocalSet(value));
-                    e.i(I::LocalSet(a));
-                    bounded(&mut e, offset, Some(size));
-                    e.i(I::LocalGet(a));
+                    if c.bounds.is_some() {
+                        e.i(I::LocalSet(a));
+                        bounded(&mut e, offset, Some(size));
+                        e.i(I::LocalGet(a));
+                    } else {
+                        e.i(I::LocalTee(a));
+                    }
                     e.i(I::LocalGet(value));
                     e.op(re.instruction(op.clone()).map_err(err)?);
                     if let Some(word) = c.only_bitmap_word {

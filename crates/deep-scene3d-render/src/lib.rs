@@ -1181,8 +1181,8 @@ pub(crate) fn read_back(
     staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);
     });
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
-    if !matches!(rx.recv(), Ok(Ok(()))) {
+    let _ = deep_gpu::wait::poll(d, "deep-scene3d-render::read_back");
+    if !matches!(rx.try_recv(), Ok(Ok(()))) {
         return None;
     }
     staging.slice(..).get_mapped_range().ok()
@@ -1464,12 +1464,7 @@ fn rgb4(v: [f64; 3]) -> [f32; 4] {
 }
 
 fn decode(c: u8) -> f64 {
-    let v = f64::from(c) / 255.0;
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
 }
 
 pub(crate) fn shape_code(s: Shape) -> u64 {

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times deep report on a change of 12 screenshots and a video against the merge base, judged at 3 s with each run's load; report.test.ts and shown.test.ts open headless Chromium", "timed": ["budgets.test.ts"] }

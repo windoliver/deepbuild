@@ -959,14 +959,14 @@ fn gpu(
         );
     }
     device.queue.submit([enc.finish()]);
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }
     let raw = match c.kind() {
         Kind::Compute => {
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-            let _ = d.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
             let bytes = back
                 .slice(..)
                 .get_mapped_range()
@@ -1054,7 +1054,7 @@ fn first_run(
 /// `steps_reference`: every public step on this GPU and in the f64 interpreter, both as `.f32`
 /// RGBA files named by their SHA-256 in `out`.
 pub fn steps_reference(app: &mut App, out: &str) -> Value {
-    let runs = app.worker.call(|state| {
+    let runs = app.worker.run(|state| {
         let device = state.gpu.device();
         TABLE
             .iter()
@@ -1088,7 +1088,7 @@ pub fn steps_reference(app: &mut App, out: &str) -> Value {
 /// Every exact public step's output bits on this GPU, by SHA-256: integer inputs, run as
 /// compute work where it may be (its words as written), else a pass or a material.
 pub fn exact_steps(app: &mut App) -> BTreeMap<String, String> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         let device = state.gpu.device();
         TABLE
             .iter()
