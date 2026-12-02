@@ -365,6 +365,7 @@ export function result(line: Line): Line {
   return line.result as Line;
 }
 export const tokenOf = (root: string): string => readFileSync(join(root, 'control.token'), 'utf8').trim();
+export const appTokenOf = (root: string): string => readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim();
 /** A connection that presented a role's credential: `{v:1, hello: 'app'|'cli', token}`. */
 export async function openAs(socket: string, role: 'app' | 'cli', token: string): Promise<Conn> {
   const conn = await Conn.open(socket);
@@ -373,7 +374,7 @@ export async function openAs(socket: string, role: 'app' | 'cli', token: string)
   if (!reply || reply.role !== role) throw Error(`BLOCKED: the hub refused the ${role} hello: ${JSON.stringify(reply)}`);
   return conn;
 }
-export const control = (hub: { socket: string; root: string }, role: 'app' | 'cli' = 'cli') => openAs(hub.socket, role, tokenOf(hub.root));
+export const control = (hub: { socket: string; root: string }, role: 'app' | 'cli' = 'cli') => openAs(hub.socket, role, role === 'app' ? appTokenOf(hub.root) : tokenOf(hub.root));
 
 export interface Ev {
   id: string; kind: string; log_pos: number; writer: string; actor: string; scope: string; ts: number;
@@ -724,7 +725,7 @@ export function peerOf(pid: number): { pid: number; start: string } {
 /** A control connection as a deep command run from your own terminal makes it: the role's token, and its own process as `peer`. */
 export async function controlAsYou(hub: { socket: string; root: string }, role: 'app' | 'cli' = 'cli'): Promise<Conn> {
   const conn = await Conn.open(hub.socket);
-  conn.send({ v: 1, hello: role, token: tokenOf(hub.root), peer: peerOf(process.pid) });
+  conn.send({ v: 1, hello: role, token: role === 'app' ? appTokenOf(hub.root) : tokenOf(hub.root), peer: peerOf(process.pid) });
   const reply = await conn.next();
   if (!reply || reply.role !== role) throw Error(`BLOCKED: the hub refused the ${role} hello naming its process: ${JSON.stringify(reply)}`);
   return conn;
