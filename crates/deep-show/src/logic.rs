@@ -212,7 +212,10 @@ impl Hub<'_> {
             &self.startup.sealed,
             form,
             track,
-            &|sha| crate::evidence::read(root, sha),
+            &|sha| {
+                crate::evidence::read(root, sha)
+                    .or_else(|| deep_logic::first_party::asset(sha).map(<[u8]>::to_vec))
+            },
             late,
             planted,
         )
@@ -399,7 +402,9 @@ impl Hub<'_> {
             // #1164: `hash`, the SHA-256 of the bytes the engine runs (sandbox@1's rewrite); #194:
             // `bake_key`, which covers its data assets' hashes too.
             let key = deep_logic::bake_key(&piece, i, &entries);
-            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key}));
+            let source = form["items"][id]["params"]["source"].clone();
+            let receipts = deep_logic::provenance::receipts_of(&piece.items[i].program);
+            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key, "source": source, "receipts": receipts}));
         }
         json!({"logic": out})
     }
