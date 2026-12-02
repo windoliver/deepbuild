@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use super::{Controller, Did, Phase, Row, SwitchWaiting};
 use crate::{arming::Source, confirm, copy};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub struct Offer {
     pub to: Vec<String>,
     pub says: Option<String>,
@@ -12,7 +12,7 @@ pub struct Offer {
 impl Offer {
     pub fn read(card: &Value, events: &[Value], ask: &str) -> Offer {
         let hand = &card["hand_on"];
-        let handed = events.iter().any(|event| crate::handed::is(event, ask));
+        let handed = crate::handed::reached(events, ask).is_some();
         Offer {
             to: hand["to"]
                 .as_array()
@@ -54,7 +54,7 @@ impl Controller {
             })
             .collect();
         rows.extend(offer.says.clone().map(Row::Text));
-        if self.hand.why_first && self.words.trim().is_empty() {
+        if self.hand.why_first && self.hand_did(0).is_none() {
             rows.push(Row::Text(copy::text("question.hand_on_why").to_owned()));
         }
         rows
@@ -87,7 +87,7 @@ impl Controller {
     pub(super) fn hand_did(&self, index: usize) -> Option<Did> {
         let to = self.hand.offer.to.get(index)?;
         let why = self.words.trim();
-        (!why.is_empty() && !why.contains(['\r', '\n']) && why.chars().count() <= 500)
+        (!why.is_empty() && !why.contains(['\r', '\n']) && why.encode_utf16().count() <= 500)
             .then(|| Did::HandOn(json!({"ask": self.model.ask, "to": to, "why": why})))
     }
 }

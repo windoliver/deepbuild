@@ -192,7 +192,9 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let Some((mut controller, open)) = presented else {
         return;
     };
-    hand_on::offer(ask, &mut controller);
+    if open {
+        hand_on::offer(ask, &mut controller);
+    }
     if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
         if let Some(files) = sync_diff(ask) {
             controller.diff_read(files, now);

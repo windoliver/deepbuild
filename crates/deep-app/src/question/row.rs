@@ -85,6 +85,10 @@ impl Row {
                 lines: lines.iter().map(|line| visible(line)).collect(),
                 armed,
             },
+            Row::HandOn { index, label } => Row::HandOn {
+                index,
+                label: visible(&label),
+            },
             row => row,
         }
     }

@@ -4,11 +4,11 @@ use crate::copy;
 
 const YOU: &str = "you";
 
-pub fn is(event: &Value, handle: &str) -> bool {
+fn is(event: &Value, handle: &str) -> bool {
     event["kind"] == "ask.handed" && event["writer"] == "core" && event["subject"] == handle
 }
 
-pub fn away(event: &Value, handle: &str) -> bool {
+pub(crate) fn away(event: &Value, handle: &str) -> bool {
     is(event, handle) && event["data"]["from"] == YOU
 }
 
@@ -17,32 +17,36 @@ fn to(events: &[Value], handle: &str) -> Option<String> {
     hand["data"]["to"].as_str().map(str::to_owned)
 }
 
-pub fn words(events: &[Value], handle: &str) -> Option<String> {
+pub(crate) fn words(events: &[Value], handle: &str) -> Option<String> {
     Some(copy::fill("question.handed_to", &[&to(events, handle)?]))
 }
 
-pub fn page(events: &[Value], handle: &str, question: &str) -> Option<String> {
+pub(crate) fn page(events: &[Value], handle: &str, question: &str) -> Option<String> {
     Some(copy::fill(
         "open.handed",
         &[&question, &to(events, handle)?],
     ))
 }
 
-pub fn field(events: &[Value], handle: &str) -> Option<(String, String)> {
-    let hand = events
+pub(crate) fn reached<'a>(events: &'a [Value], handle: &str) -> Option<&'a Value> {
+    events
         .iter()
         .rev()
-        .find(|event| is(event, handle) && !away(event, handle))?;
+        .find(|event| is(event, handle) && event["data"]["to"] == YOU)
+}
+
+pub(crate) fn field(events: &[Value], handle: &str) -> Option<(String, String)> {
+    let hand = reached(events, handle)?;
     let text = |name: &str| hand["data"][name].as_str().unwrap_or_default().to_owned();
     Some((
         copy::text("kinds.field_handed").to_owned(),
-        copy::fill("kinds.handed_by", &[&text("from"), &text("why")]),
+        copy::fill("question.field", &[&text("from"), &text("why")]),
     ))
 }
 
-pub fn close(inbox: &mut [Value], event: &Value) -> bool {
+pub(crate) fn close(inbox: &mut [Value], event: &Value) {
     let Some(handle) = event["subject"].as_str().filter(|ask| away(event, ask)) else {
-        return false;
+        return;
     };
     for row in inbox
         .iter_mut()
@@ -51,7 +55,6 @@ pub fn close(inbox: &mut [Value], event: &Value) -> bool {
         row["status"] = json!("closed");
         row["outcome"] = json!("handed");
     }
-    true
 }
 
 #[cfg(test)]
@@ -155,7 +158,13 @@ mod tests {
 
     #[test]
     fn an_ask_handed_between_two_other_people_stays_on_your_list() {
-        let after = view(&[created(), listed(), handed("maya", "bob", "Bob wrote it")]);
+        let events = [created(), listed(), handed("maya", "bob", "Bob wrote it")];
+        let after = view(&events);
+        let lines = card(&events).lines();
+        assert!(
+            !lines.iter().any(|line| line.starts_with("handed on by")),
+            "{lines:?}"
+        );
         assert_eq!(ids(after.needs_you()), ["ask:H"]);
         assert_eq!(ids(after.table().list()), ["ask:H"]);
         assert!(after.table().is_open("ask:H"));
@@ -187,6 +196,8 @@ mod tests {
             !lines.iter().any(|line| line == "Yes" || line == "Undo"),
             "{lines:?}"
         );
+        events.push(json!({"kind": "ask.defaulted", "id": "D", "writer": "core", "subject": "ask:H", "session": "S", "log_pos": 4, "data": {"answer": "yes"}}));
+        assert!(!crate::question::by_default(&events, "ask:H"));
         assert_eq!(
             super::page(&events, "ask:H", "Keep the draft state?").as_deref(),
             Some("Keep the draft state? Handed to maya. Nothing is left to answer.")
@@ -250,6 +261,14 @@ mod tests {
             Did::HandOn(json!({"ask": "ask:H", "to": "bob", "why": "Bob wrote the orders page"}))
         );
         assert!(card.take_answers().is_empty());
+        card.type_words("two\nlines");
+        assert_eq!(
+            card.press(up(Source::Hardware, Target::HandOn(1)), &events, NOW + 10),
+            Did::Nothing
+        );
+        assert!(card
+            .lines()
+            .contains(&"Say why in one line first, in the box below.".to_owned()));
     }
 
     #[test]

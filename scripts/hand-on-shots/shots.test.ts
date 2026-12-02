@@ -1,9 +1,8 @@
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { afterAll, expect, it } from 'vitest';
 import { App, appBinary, REFERENCE, sleep as wait } from '../../tests/acceptance/1172/helpers.ts';
 import { callOwner, cleanup, DRAFT_QUESTION, handOnAccepted, mayaAsksOnHerPath, SURFACE, world } from '../../tests/acceptance/3407/helpers.ts';
-import { afterAll } from 'vitest';
 
 afterAll(() => cleanup(), 60_000);
 const OUT = process.env.DEEP3407_SHOTS ?? 'docs/evidence/3407';

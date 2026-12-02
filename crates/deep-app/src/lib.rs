@@ -52,7 +52,7 @@ pub mod find;
 pub mod footprint;
 pub mod frame;
 pub mod gpu_view;
-pub mod handed;
+mod handed;
 #[cfg(all(feature = "hdr-fixture", target_os = "macos"))]
 pub mod hdr_fixture;
 #[cfg(target_os = "macos")]

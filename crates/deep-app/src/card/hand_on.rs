@@ -1,7 +1,8 @@
-use gpui_kit::Context;
+use gpui_kit::{AppContext as _, Context};
 use serde_json::{json, Value};
 
 use super::{why, Card};
+use crate::hub::HubError;
 use crate::question::{Controller, Offer};
 
 pub(super) fn offer(ask: &str, controller: &mut Controller) {
@@ -21,7 +22,11 @@ impl Card {
                 .await;
             if let Err(error) = sent {
                 let _ = card.update(cx, |card, cx| {
-                    card.failed = Some(why(&error).into());
+                    let refused = match &error {
+                        HubError::Refused(refusal) => refusal["message"].as_str(),
+                        _ => None,
+                    };
+                    card.failed = Some(refused.map_or_else(|| why(&error), str::to_owned).into());
                     cx.notify();
                 });
             }

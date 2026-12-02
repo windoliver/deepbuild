@@ -953,6 +953,10 @@
     "text": "先收到的人",
     "source": "4ae9b3436fa1c0a6284574bde5652b249d9ed0d74dafc60c7a6c0fb513cf4ea4"
   },
+  "kinds.field_handed": {
+    "text": "转交人",
+    "source": "e873eb0ee438372a85b07105a6adae530f264de34d2d573e24ece8806a8bf252"
+  },
   "kinds.field_live": {
     "text": "实时",
     "source": "247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed"
@@ -1207,6 +1211,10 @@
     "text": "，来自 deep inbox，未看图片即作答",
     "source": "5322487fe80741f7477abe6d8c656679f9d3e05d333a2e52743ceae007c76a46"
   },
+  "open.handed": {
+    "text": "{0} 已转交给 {1}。没有需要回答的了。",
+    "source": "803fce32b2ef0694476e18a089b216daf1eb687acc7510aa14f8c98f49ea7e47"
+  },
   "open.in_the_app": {
     "text": "，在应用中",
     "source": "0b81c04d81386d08b681ad5a264d3859abea2ea62810d89acfa9ce9221a94938"
@@ -1320,6 +1328,18 @@
   "question.fix_failed": {
     "text": "修复没有成功：{0} 仍然失败。",
     "source": "79574cf82d4b7965824979b8f00d8480332fa2b8f61293057b8ccc4d899b11d5"
+  },
+  "question.hand_on": {
+    "text": "转交给 {0}",
+    "source": "f63ba36a0cd62a1f809626716099a448d5b492f8e0d6e6f87453ecc471479e4d"
+  },
+  "question.hand_on_why": {
+    "text": "请先在下面的框里用一行说明原因。",
+    "source": "08b457684cc15b4f3fc0e502261febab5d80ee779525fe7897a339d70dcc12aa"
+  },
+  "question.handed_to": {
+    "text": "已转交给 {0}。",
+    "source": "cbcc9c4c4f1d8c827d725567e3521cd8f7b59eec6533f1c0ba0dca646263557b"
   },
   "question.holds_escapes": {
     "text": "这里含有看不见的字符，每个都显示为它的转义序列",
