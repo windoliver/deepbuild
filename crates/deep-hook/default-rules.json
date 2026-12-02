@@ -304,6 +304,22 @@
       "reason": "Merge authority covers one head commit: a merge goes through only naming the commit the claim's PASS is pinned to, and while a merge armed with --auto is pending, a push to its branch waits.",
       "next_step": "Name the PASS's commit, --match-head-commit <sha> for gh pr merge, --sha for glab mr merge, expectedHeadOid for GraphQL, sha for the API and the MCP tool; gt merge and git town ship can't name one, so merge with gh pr merge --match-head-commit; for a pending merge run gh pr merge --disable-auto first.",
       "fail_closed": false
+    },
+    "send-needs-ask": {
+      "match": "effect:send",
+      "scope": "all_repos",
+      "mode": "block",
+      "reason": "A send in the person's name is an authority ask: no request in a thread names it.",
+      "next_step": "Wait for the person's answer to the authority ask that names this call; on a yes, the same call runs.",
+      "fail_closed": false
+    },
+    "delete-needs-ask": {
+      "match": "effect:delete",
+      "scope": "all_repos",
+      "mode": "block",
+      "reason": "A delete through an API or a forge CLI is one authority ask per call, in every turn; no word in a prompt covers it.",
+      "next_step": "Wait for the person's answer to the authority ask that names this call; on a yes, the same call runs.",
+      "fail_closed": true
     }
   },
   "proofs": {
@@ -1039,6 +1055,94 @@
           "tool_name": "Bash",
           "tool_input": {
             "command": "gh api repos/acme/shop/pulls/3/merge"
+          }
+        }
+      }
+    ],
+    "send-needs-ask": [
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh issue comment 7 --body hi"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh issue view 7"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh api repos/acme/shop/issues/7/comments -f body=hi"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh api repos/acme/shop/issues/7/comments"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl --json '{}' https://api.github.com/repos/acme/shop/issues/7/comments"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl --json '{}' http://127.0.0.1:3000/api/orders"
+          }
+        }
+      }
+    ],
+    "delete-needs-ask": [
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl -X DELETE https://api.github.com/repos/acme/shop"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl https://api.github.com/repos/acme/shop"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh repo delete acme/shop --yes"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "gh repo view acme/shop"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "wget --method=DELETE https://api.example.com/v1/orders/1"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "curl -X DELETE http://localhost:3000/api/orders/1"
           }
         }
       }

@@ -1,0 +1,77 @@
+{
+  "id": "flow.sankey",
+  "version": "1.0",
+  "title": "Flow diagram",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A flow diagram: one graph@1 laid out by sankey, each edge a band as wide as its value times the scale, each node as tall as its larger flow. Its rules hold every node to its outflow plus its store, refuse a negative value and a band width typed in place of a value.",
+  "inputs": {
+    "graph": {
+      "type": "record",
+      "default": null,
+      "about": "graph@1's nodes and edges; an edge holds its value, and a source node its own inflow, in the graph's unit"
+    },
+    "flow": {
+      "type": "record",
+      "default": null,
+      "about": "{unit, scale: u per unit, tolerance: relative, store: {node → rate}}"
+    },
+    "layout": {
+      "type": "record",
+      "default": {
+        "algo": "sankey",
+        "seed": 1
+      },
+      "about": "graph@1's layout, the sankey entry of graph.layout@1 with its fields"
+    }
+  },
+  "let": {
+    "n": "len(graph.nodes)",
+    "m": "len(graph.edges)",
+    "tolerance": "has(flow, tolerance) ? flow.tolerance : 0.000000001",
+    "rows": {
+      "repeat": {
+        "over": "graph.nodes",
+        "as": "node",
+        "let": {
+          "ins": "sum(j, 0, m - 1, (graph.edges[j].b == node.id) ? 1 : 0)",
+          "outs": "sum(j, 0, m - 1, (graph.edges[j].a == node.id) ? 1 : 0)",
+          "inflow": "has(node, value) ? node.value : sum(j, 0, m - 1, (graph.edges[j].b == node.id) ? graph.edges[j].value : 0)",
+          "outflow": "sum(j, 0, m - 1, (graph.edges[j].a == node.id) ? graph.edges[j].value : 0)",
+          "stores": "has(flow, store) ? has(flow.store, node.id) : 0",
+          "kept": "stores ? flow.store[node.id] : 0",
+          "fed": "has(node, value) || (ins > 0)",
+          "gap": "(fed && (outs > 0)) ? (inflow - outflow - kept) : ((fed && stores) ? (inflow - kept) : 0)",
+          "off": "(abs(gap) > tolerance * max(inflow, outflow + kept)) ? 1 : 0"
+        },
+        "of": {
+          "id": "node.id",
+          "gap": "gap",
+          "off": "off"
+        }
+      }
+    }
+  },
+  "steps": {
+    "graph": {
+      "op": "item",
+      "kind": "graph@1",
+      "parent": "instance",
+      "params": {
+        "graph": "graph",
+        "flow": "flow",
+        "layout": "layout"
+      }
+    }
+  },
+  "outputs": {
+    "values": {
+      "unbalanced": "sum(k, 0, n - 1, rows[k].off)",
+      "first_off": "(n > 0) ? least(k, 0, n - 1, (rows[k].off == 1) ? k : n) : 0",
+      "backward": "sum(j, 0, m - 1, (graph.edges[j].value < 0) ? 1 : 0) + sum(k, 0, n - 1, has(graph.nodes[k], value) ? ((graph.nodes[k].value < 0) ? 1 : 0) : 0)",
+      "first_back": "(m > 0) ? least(j, 0, m - 1, (graph.edges[j].value < 0) ? j : m) : 0",
+      "typed": "sum(j, 0, m - 1, has(graph.edges[j], width) ? 1 : 0)",
+      "first_typed": "(m > 0) ? least(j, 0, m - 1, has(graph.edges[j], width) ? j : m) : 0"
+    }
+  }
+}

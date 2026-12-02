@@ -1,0 +1,194 @@
+{
+  "name": "flow",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "flow@1 (#915): flow diagrams. The graph.layout@1 entry sankey, a gen@1 provider that puts nodes in ranks from sources to sinks and stacks each rank; the kind flow.sankey@1, a graph whose bands are as wide as their values times the scale, with its rules flow.balance, flow.forward and flow.band_width and a planted twin per rule. Written by scripts/flow-pack.mjs from src/flow.rs.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "graph": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "providers": {
+    "sankey": {
+      "program": "0bc9ee7688234ae520b965269e5b0db31077181fe89da047d4ea9eaea1b073a2",
+      "params": {
+        "align": {
+          "type": "u32",
+          "unit": "",
+          "default": 0,
+          "range": [
+            0,
+            2
+          ],
+          "options": [
+            "justify",
+            "left",
+            "right"
+          ]
+        },
+        "direction": {
+          "type": "u32",
+          "unit": "",
+          "default": 0,
+          "range": [
+            0,
+            1
+          ],
+          "options": [
+            "right",
+            "down"
+          ]
+        },
+        "gap": {
+          "type": "f64",
+          "unit": "u",
+          "default": 16,
+          "range": [
+            0,
+            10000
+          ]
+        },
+        "node_width": {
+          "type": "f64",
+          "unit": "u",
+          "default": 12,
+          "range": [
+            0,
+            10000
+          ]
+        }
+      },
+      "out": {
+        "rows": {
+          "columns": {
+            "node": "i64",
+            "x": "f64",
+            "y": "f64"
+          },
+          "max_rows": 16384
+        }
+      },
+      "budget": {
+        "fuel": 10000000000
+      }
+    }
+  },
+  "entries": {
+    "graph.layout@1": [
+      {
+        "name": "sankey",
+        "provider": "sankey",
+        "description": "Ranks from sources to sinks, each node as tall as its larger flow, stacked in its rank by the order of its neighbours."
+      }
+    ]
+  },
+  "recipes": {
+    "flow.sankey@1": "sankey@1.json"
+  },
+  "kinds": {
+    "flow.sankey@1": {
+      "minor": 0,
+      "recipe": "flow.sankey@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [
+        {
+          "code": "flow.balance",
+          "expr": "unbalanced == 0",
+          "at": [
+            "0s"
+          ],
+          "fix": "Make what flows into each node equal what flows out plus the rate it stores, or declare the rate in flow.store.",
+          "refuses": true,
+          "names": {
+            "node": "rows[first_off].id",
+            "gap": "rows[first_off].gap"
+          }
+        },
+        {
+          "code": "flow.forward",
+          "expr": "backward == 0",
+          "at": "rest",
+          "fix": "A flow that reverses is two edges: give each a value of at least 0.",
+          "refuses": true,
+          "names": {
+            "edge": "graph.edges[first_back].id"
+          }
+        },
+        {
+          "code": "flow.band_width",
+          "expr": "typed == 0",
+          "at": "rest",
+          "fix": "Leave the width out: a band is as wide as its value times the scale.",
+          "refuses": true,
+          "names": {
+            "edge": "graph.edges[first_typed].id"
+          }
+        }
+      ],
+      "examples": [
+        "24dfbf8bc84d655815550e50af94b4c397dd8bd0c38ef035b494c9ed54a4e1ce"
+      ],
+      "twins": [
+        {
+          "example": "c407ab4efa98a4c82053398f2bbe009b492f18135a35474b251f52d7b73d25fe",
+          "expect": "flow.balance"
+        },
+        {
+          "example": "3bbe1fdf015bbca88633d85b648d9e3a66ca430500a50b7847af4da3c21a5a6e",
+          "expect": "flow.forward"
+        },
+        {
+          "example": "aee3bcd3dd15d0f0606c9baf363c71b03e3f5751a0d83e8cd3fe5444a39afb56",
+          "expect": "flow.band_width"
+        }
+      ],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.2,
+          "gpu_ms": 0.5,
+          "items": 1
+        }
+      }
+    }
+  },
+  "assets": [
+    {
+      "path": "examples/lamp.json",
+      "sha256": "24dfbf8bc84d655815550e50af94b4c397dd8bd0c38ef035b494c9ed54a4e1ce",
+      "size": 1798,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/short.json",
+      "sha256": "c407ab4efa98a4c82053398f2bbe009b492f18135a35474b251f52d7b73d25fe",
+      "size": 1800,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/backward.json",
+      "sha256": "3bbe1fdf015bbca88633d85b648d9e3a66ca430500a50b7847af4da3c21a5a6e",
+      "size": 1774,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/typed.json",
+      "sha256": "aee3bcd3dd15d0f0606c9baf363c71b03e3f5751a0d83e8cd3fe5444a39afb56",
+      "size": 1824,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "objects/sankey.wasm",
+      "sha256": "0bc9ee7688234ae520b965269e5b0db31077181fe89da047d4ea9eaea1b073a2",
+      "size": 11014,
+      "license": "Apache-2.0"
+    }
+  ]
+}
