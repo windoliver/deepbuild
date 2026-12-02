@@ -823,7 +823,7 @@ mod tests {
         }
         for n in counts {
             let got = check(&branch_table(n), &Limits::default());
-            if u64::from(n) <= MAX_BR_TABLE {
+            if n <= 65_520 {
                 assert_eq!(got, Ok(()), "{n} targets");
                 continue;
             }
@@ -836,7 +836,7 @@ mod tests {
             let after = 1 + leb + n as usize + 1 + 1 + 2 + 1;
             assert_eq!(r.offset, Some((branch_table(n).len() - after) as u64));
             let l = r.limit.as_ref().unwrap();
-            assert_eq!((l.max, l.actual), (Some(MAX_BR_TABLE), Some(u64::from(n))));
+            assert_eq!((l.max, l.actual), (Some(65_520), Some(u64::from(n))));
         }
     }
 }
