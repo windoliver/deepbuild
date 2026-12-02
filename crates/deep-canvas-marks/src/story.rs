@@ -70,12 +70,27 @@ impl Rows {
         &mut self,
         names: impl Iterator<Item = &'a String>,
         encode: Option<&Value>,
+        items: &Map<String, Value>,
         path: &str,
     ) -> Result<(), Refused> {
-        let read: BTreeSet<&str> = object_or_empty(encode)
-            .values()
-            .filter_map(|e| e.get("column").and_then(Value::as_str))
-            .collect();
+        let mut read: BTreeSet<&str> = BTreeSet::new();
+        let mut hides: BTreeSet<&str> = BTreeSet::new();
+        for e in object_or_empty(encode).values() {
+            let classed = e
+                .get("scale")
+                .and_then(Value::as_str)
+                .and_then(|s| items.get(s))
+                .is_some_and(crate::data::classes::classed);
+            for name in ["column", "x", "y"]
+                .iter()
+                .filter_map(|k| e.get(*k)?.as_str())
+            {
+                read.insert(name);
+                if !classed {
+                    hides.insert(name);
+                }
+            }
+        }
         for name in names {
             let Some(Column::Numbers(v)) = self.columns.get(name) else {
                 continue;
@@ -87,7 +102,9 @@ impl Rows {
             if !read.contains(name.as_str()) {
                 return refuse("out_of_range", format!("{path}/columns/{name}/data"));
             }
-            self.hidden.extend(missing);
+            if hides.contains(name.as_str()) {
+                self.hidden.extend(missing);
+            }
         }
         Ok(())
     }

@@ -1421,7 +1421,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.code(
         "scale_type",
         "A scale of a type the marks module doesn't map.",
-        "Use a linear, log, symlog, time, ordinal or quantize scale.",
+        "Use a linear, log, symlog, time, ordinal, quantize, classes, matrix, quantile or natural scale.",
         false,
     );
     r.code(
