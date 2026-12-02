@@ -516,6 +516,8 @@ impl Hub<'_> {
     }
 }
 
+pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
+
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
     pub doc: String,

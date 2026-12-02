@@ -59,6 +59,9 @@ pub struct Plants {
     pub sweep: crate::sweep::Plants,
     /// #440's plants in the hull builder.
     pub hull: crate::hull::Plants,
+    pub hull_part_reads_whole_item: bool,
+    pub hull_no_cap: bool,
+    pub uv0_normalized_per_part: bool,
     /// #443's planted outline reader: every contour filled on its own, so no counter is a hole.
     pub outline_ignores_rule: bool,
     /// #1636's planted tree builders.
@@ -81,6 +84,9 @@ impl Plants {
             "seam_twist_left" => p.sweep.seam_twist = true,
             "hull_keeps_face_points" => p.hull.keeps_face_points = true,
             "hull_fan_input_order" => p.hull.fan_input_order = true,
+            "hull_part_reads_whole_item" => p.hull_part_reads_whole_item = true,
+            "hull_no_cap" => p.hull_no_cap = true,
+            "uv0_normalized_per_part" => p.uv0_normalized_per_part = true,
             "outline_ignores_fill_rule" => p.outline_ignores_rule = true,
             name => p.tree = crate::tree::Plants::named(name)?,
         }
@@ -319,7 +325,7 @@ fn hull_points(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<V3>, Fault> {
             let built = crate::build::built(ctx.doc, id, item, &Default::default(), 0.0)
                 .map_err(|_| bad("of"))?;
             let m = built.mesh.ok_or_else(|| bad("of"))?;
-            let tris: Vec<u32> = match part {
+            let tris: Vec<u32> = match part.filter(|_| !ctx.plants.hull_part_reads_whole_item) {
                 None => (0..m.triangles() as u32).collect(),
                 Some(q) => m
                     .parts
@@ -340,13 +346,7 @@ fn hull_points(p: &Value, ctx: &Ctx<'_>) -> Result<Vec<V3>, Fault> {
         }
         _ => return Err(bad("points")),
     };
-    if pts.len() > crate::hull::MAX_POINTS {
-        return Err(bad(if p.get("of").is_some() {
-            "of"
-        } else {
-            "points"
-        }));
-    }
+    over_cap(p, pts.len() as u64, ctx)?;
     Ok(pts)
 }
 
@@ -373,14 +373,21 @@ fn hull_count(p: &Value, ctx: &Ctx<'_>) -> Result<u64, Fault> {
         }
         _ => return Err(bad("points")),
     };
-    if n > crate::hull::MAX_POINTS as u64 {
-        return Err(bad(if p.get("of").is_some() {
-            "of"
-        } else {
-            "points"
-        }));
-    }
+    over_cap(p, n, ctx)?;
     Ok(n)
+}
+
+fn over_cap(p: &Value, n: u64, ctx: &Ctx<'_>) -> Result<(), Fault> {
+    if n <= crate::hull::MAX_POINTS as u64 || ctx.plants.hull_no_cap {
+        return Ok(());
+    }
+    let at = if p.get("of").is_some() {
+        "params/of"
+    } else {
+        "params/points"
+    };
+    let found = json!({"item": ctx.id, "count": n, "cap": crate::hull::MAX_POINTS});
+    Err(coded("out_of_range", &format!("{at}{CODED}{found}")))
 }
 
 /// A slab's parts: `top` its faces facing up, `bottom` those facing down, `side` the rest, so
@@ -409,7 +416,8 @@ fn slab_parts(m: &mut Mesh) {
 /// across the edges at it no sharper than `angle` (Modifier: normals, by_angle).
 fn by_angle(m: &Mesh, angle: f64) -> Mesh {
     let mut out = m.flat();
-    let p = crate::poly::Poly::triangles_of(m);
+    let w = m.welded();
+    let p = crate::poly::Poly::of_welded(m, &w);
     let opts = crate::bevel::Normals {
         by_angle: true,
         angle,
@@ -418,9 +426,19 @@ fn by_angle(m: &Mesh, angle: f64) -> Mesh {
         keep_sharp: false,
     };
     let n = crate::bevel::normals(&p, &opts, &[], &std::collections::BTreeMap::new(), 1);
-    for (t, row) in n.iter().enumerate() {
+    let mut at: std::collections::HashMap<(u32, u32), V3> = std::collections::HashMap::new();
+    for (f, row) in n.iter().enumerate() {
+        let face = m.faces[p.origin[f] as usize];
         for (k, q) in row.iter().enumerate() {
-            out.normals[3 * t + k] = *q;
+            at.insert((face, p.faces[f][k]), *q);
+        }
+    }
+    for t in 0..m.triangles() {
+        for j in 0..3 {
+            let key = (m.faces[t], w[m.indices[3 * t + j] as usize]);
+            if let Some(q) = at.get(&key) {
+                out.normals[3 * t + j] = *q;
+            }
         }
     }
     out
@@ -916,6 +934,17 @@ fn shaped(
 pub fn sourced(p: &Value) -> bool {
     p.get("outline")
         .is_some_and(|o| o.is_object() && deep_canvas::outline::form_of(o).is_some())
+}
+
+fn normalized(uv: &mut [V2]) {
+    for k in 0..2 {
+        let lo = uv.iter().map(|q| q[k]).fold(f64::INFINITY, f64::min);
+        let hi = uv.iter().map(|q| q[k]).fold(f64::NEG_INFINITY, f64::max);
+        let span = (hi - lo).max(1e-12);
+        for q in uv.iter_mut() {
+            q[k] = (q[k] - lo) / span;
+        }
+    }
 }
 
 /// A refusal a builder raises with its own code, beside the path it names (#443).
@@ -2173,7 +2202,7 @@ fn annotate(m: &mut Mesh, kind: &str, p: &Value, ctx: &Ctx<'_>) -> Result<(), Fa
         m.values.insert("volume".into(), v);
     }
     // A tree keeps its capsule chain per branch (#1636).
-    if kind != "tree@1" {
+    if kind != "tree@1" && kind != "hull@1" {
         m.true_shape = true_shape(kind, p, lo, hi)?;
     }
     // uv0 in metres (Builder: uv); uv1 from the builder's own charts where it has known ones.
@@ -2187,6 +2216,9 @@ fn annotate(m: &mut Mesh, kind: &str, p: &Value, ctx: &Ctx<'_>) -> Result<(), Fa
         _ => crate::uv::Projection::Box(1.0),
     };
     m.uv0 = crate::uv::uv0(m, proj, uv_scale, natural.as_deref(), fallback);
+    if ctx.plants.uv0_normalized_per_part {
+        normalized(&mut m.uv0);
+    }
     if CHARTED.contains(&kind) {
         // A terrain plate's chart is its own grid, which its horizon table is read on (#1381).
         m.uv1 = match crate::terrain::places(kind, p, m) {

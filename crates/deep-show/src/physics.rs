@@ -344,7 +344,8 @@ impl Hub<'_> {
             fields.remove("worlds");
         }
         let piece = self.logic_piece(&alone, track)?;
-        deep_play::logic::inline_logic(&mut alone, piece, track, false, Default::default())?;
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        deep_play::logic::inline_logic(&mut alone, piece, track, false, planted)?;
         let shapes = deep_canvas_scene3d::logic_mesh::colliders(&alone);
         let worlds = form["worlds"].as_object_mut().into_iter().flatten();
         for (_, world) in worlds {

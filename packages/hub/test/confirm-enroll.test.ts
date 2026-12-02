@@ -13,7 +13,7 @@ import { cleanup, deep, expectCountedOnce, expectOpen, MINUTE, ready, rootOf, ty
 afterEach(cleanup);
 
 async function as(hub: Hub, hello: 'app' | 'cli'): Promise<Conn> {
-  const token = readFileSync(join(rootOf(hub.rig), 'control.token'), 'utf8').trim();
+  const token = readFileSync(hello === 'app' ? join(rootOf(hub.rig), 'app', 'hub.token') : join(rootOf(hub.rig), 'control.token'), 'utf8').trim();
   return (await Conn.open(hub.socket, { hello, token })).conn;
 }
 
