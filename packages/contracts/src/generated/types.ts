@@ -8051,6 +8051,186 @@ export interface AskCreatedV6 {
   evidence?: Array<string>;
 }
 
+export type AskCreatedV7MayAnswer = "trusted_path" | "verified_channel";
+
+export type AskCreatedV7PinnedTo = {
+  kind: "commit";
+  ref: string;
+} | {
+  kind: "doc_revision";
+  ref: string;
+} | {
+  kind: "evidence";
+  ref: string;
+};
+
+export type AskCreatedV7Options = Array<{
+  id: string;
+  label: string;
+  decision: "allow" | "deny" | "none";
+}>;
+
+export type AskCreatedV7SubjectEffect = {
+  effect: string;
+  target: {
+    kind: string;
+    ref: string;
+    owner: string;
+  };
+  change: {
+    kind: string;
+    lines: number;
+    paths: Array<string>;
+  } | null;
+};
+
+export type AskCreatedV7SubjectTaste = {
+  screen: string;
+  element: string;
+};
+
+export type AskCreatedV7SubjectPoint = {
+  point: string;
+};
+
+/** ask.created@7 */
+export interface AskCreatedV7 {
+  v: 7;
+  id: string;
+  kind: "ask.created";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    kind: "authority";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    subject?: AskCreatedV7SubjectEffect;
+    action?: {
+      kind: "budget.issue";
+      scope: {
+        kind: "issue";
+        ref: string;
+      };
+      runs: number;
+      cap_usd: number;
+      ends: number;
+    };
+  } | {
+    kind: "unblock";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    steps: Array<string>;
+    where: string;
+    why: string;
+    unblocks: Array<string>;
+    proves: string;
+    cost_usd?: number;
+    thread?: {
+      link: string;
+      expect: string;
+    };
+    fix?: {
+      recipe: string;
+      changes: string;
+    };
+    bundle?: string;
+  } | {
+    kind: "taste";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    dropped?: Array<{
+      option: string;
+      same_as: string;
+    }>;
+    subject?: AskCreatedV7SubjectTaste;
+  } | {
+    kind: "exception";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    action?: {
+      kind: "claim.stalled";
+      task: string;
+    } | {
+      kind: "switch.off";
+      repo: string;
+      name: string;
+      deployed: string;
+      task: string;
+      issue: number;
+    };
+  } | {
+    kind: "choice";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    subject?: AskCreatedV7SubjectPoint;
+  } | {
+    kind: "definition";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    subject?: AskCreatedV7SubjectPoint;
+  };
+  evidence?: Array<string>;
+}
+
 /** ask.defaulted@1 */
 export interface AskDefaulted {
   v: 1;
@@ -8162,6 +8342,44 @@ export interface AskMootV2 {
     because: "signed_in";
     agent: string;
     account: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.moot@3 */
+export interface AskMootV3 {
+  v: 3;
+  id: string;
+  kind: "ask.moot";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    because: "check_passed";
+    verdict: string;
+  } | {
+    because: "attempt_replaced";
+    session: string;
+  } | {
+    because: "window_reset";
+    at: number;
+  } | {
+    because: "thread_replied";
+    link: string;
+  } | {
+    because: "network_reached";
+    host: string;
+  } | {
+    because: "signed_in";
+    agent: string;
+    account: string | null;
+  } | {
+    because: "item_cleared";
+    item: string;
   };
   evidence?: Array<string>;
 }
@@ -8808,6 +9026,27 @@ export interface CardTakenOver {
   data: {
     device: string;
     revision: number;
+  };
+  evidence?: Array<string>;
+}
+
+/** card.used@1 */
+export interface CardUsed {
+  v: 1;
+  id: string;
+  kind: "card.used";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    row: "presented" | "armed" | "answered" | "undone" | "changed" | "refused";
+    seq: number;
+    kind: string;
+    at: number;
   };
   evidence?: Array<string>;
 }
@@ -10211,6 +10450,77 @@ export interface DefinitionRevised {
   evidence?: Array<string>;
 }
 
+/** definition.revised@2 */
+export interface DefinitionRevisedV2 {
+  v: 2;
+  id: string;
+  kind: "definition.revised";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    definition: string;
+    task_ref: string;
+    requirements: Array<{
+      id: string;
+      text: string;
+      source_line: string;
+      refuted_by: string;
+      check: string | null;
+      check_sha256: string | null;
+      on_base: "fails" | "fails_sometimes" | "passes";
+      asserts: Array<string>;
+      depth: string;
+      oracle: "code" | "model" | "person";
+      near_misses: Array<string>;
+      author: {
+        handle: string;
+        role: "you" | "owner" | "collaborator" | "outside";
+        automated?: boolean;
+      };
+      expected_ms?: number;
+      deadline_ms?: number;
+      surface: {
+        kind: string;
+        routes?: Array<string>;
+        format?: string;
+        name?: string;
+        path?: string;
+        exports?: Array<string>;
+      } | null;
+      references?: Array<{
+        path: string;
+        sha256: string;
+      }>;
+      command?: string;
+      criterion?: string;
+      targets?: Array<string>;
+      paid?: "live call" | "hosted browser run" | "model job";
+      runs?: number;
+      held_out?: Array<{
+        files: { [key: string]: string };
+      }>;
+      timing?: boolean;
+      settled_by?: "budget-window";
+    }>;
+    deliverables: Array<string>;
+    hash: string;
+    issue_rev: string;
+    base_commit: string;
+    budget: {
+      runs: number;
+      cap_usd: number;
+    } | null;
+    dispute_ask?: string;
+    added?: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** definition.stood_in@1 */
 export interface DefinitionStoodIn {
   v: 1;
@@ -10341,9 +10651,31 @@ export interface DocPatchedV2 {
   evidence?: Array<string>;
 }
 
+/** doctor.fixed@1 */
+export interface DoctorFixed {
+  v: 1;
+  id: string;
+  kind: "doctor.fixed";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    item: string;
+    recipe: string;
+    result: "cleared" | "still_failing";
+    changed: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
 /** doctor.item@1 */
 export interface DoctorItem {
-  code: "healthy" | "binary_missing" | "version_uncovered" | "hooks_missing" | "hooks_disabled" | "hooks_untrusted" | "mcp_unregistered" | "statusline_missing" | "signed_out" | "nested_session" | "timing_relation_broken" | "telemetry_unreadable" | "not_checked" | "hub_unreachable" | "disk_low" | "ports_taken" | "billing_api_key" | "binary_differs" | "token_expiring" | "prompt_failed" | "deprecated_used" | "gpu_unsupported" | "render_failed" | "job_failing" | "hook_program_missing" | "notifications_off" | "service_unpromoted" | "statusline_shadowed" | "pack_refused" | "polkit_action_missing" | "hooks_modified" | "mod_overrides_guard" | "not_loaded" | "handler_set_aside" | "footprint_unknown" | "proofs_unreadable" | "hook_outside_contract" | "source_unresolved" | "not_set_up" | "page_restates_sources" | "unknown";
+  code: "healthy" | "binary_missing" | "version_uncovered" | "hooks_missing" | "hooks_disabled" | "hooks_untrusted" | "mcp_unregistered" | "statusline_missing" | "signed_out" | "nested_session" | "timing_relation_broken" | "telemetry_unreadable" | "not_checked" | "hub_unreachable" | "disk_low" | "ports_taken" | "billing_api_key" | "binary_differs" | "token_expiring" | "prompt_failed" | "deprecated_used" | "gpu_unsupported" | "render_failed" | "job_failing" | "hook_program_missing" | "notifications_off" | "service_unpromoted" | "statusline_shadowed" | "pack_refused" | "polkit_action_missing" | "hooks_modified" | "mod_overrides_guard" | "not_loaded" | "handler_set_aside" | "footprint_unknown" | "proofs_unreadable" | "hook_outside_contract" | "source_unresolved" | "not_set_up" | "page_restates_sources" | "linger_off" | "unknown";
   level: "ok" | "warn" | "fail" | "skip";
   evidence: string;
   fix: string;
@@ -11263,6 +11595,52 @@ export interface LearnApplied {
   evidence?: Array<string>;
 }
 
+export type LearnAppliedV2Evidence = Array<{
+  at: string;
+  quote: string;
+}>;
+
+export type LearnAppliedV2Replay = {
+  tasks: number;
+  regressions: number;
+} | null;
+
+export type LearnAppliedV2Supersedes = string | null;
+
+/** learn.applied@2 */
+export interface LearnAppliedV2 {
+  v: 2;
+  id: string;
+  kind: "learn.applied";
+  subject?: string;
+  writer: "app" | "cli" | "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    layer: "learned";
+    target: string;
+    diff: string;
+    evidence: LearnAppliedV2Evidence;
+    scope: string;
+    replay: LearnAppliedV2Replay;
+    applied_by: string;
+    supersedes: LearnAppliedV2Supersedes;
+  } | {
+    layer: "base";
+    target: string;
+    diff: string;
+    evidence: LearnAppliedV2Evidence;
+    scope: string;
+    replay: LearnAppliedV2Replay;
+    applied_by: string;
+    supersedes: LearnAppliedV2Supersedes;
+  };
+  evidence?: Array<string>;
+}
+
 export type LearnProposedEvidence = Array<{
   at: string;
   quote: string;
@@ -11351,6 +11729,52 @@ export interface LearnRolledBack {
     replay: LearnRolledBackReplay;
     applied_by: string;
     supersedes: LearnRolledBackSupersedes;
+  };
+  evidence?: Array<string>;
+}
+
+export type LearnRolledBackV2Evidence = Array<{
+  at: string;
+  quote: string;
+}>;
+
+export type LearnRolledBackV2Replay = {
+  tasks: number;
+  regressions: number;
+} | null;
+
+export type LearnRolledBackV2Supersedes = string | null;
+
+/** learn.rolled_back@2 */
+export interface LearnRolledBackV2 {
+  v: 2;
+  id: string;
+  kind: "learn.rolled_back";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    layer: "learned";
+    target: string;
+    diff: string;
+    evidence: LearnRolledBackV2Evidence;
+    scope: string;
+    replay: LearnRolledBackV2Replay;
+    applied_by: string | null;
+    supersedes: LearnRolledBackV2Supersedes;
+  } | {
+    layer: "base";
+    target: string;
+    diff: string;
+    evidence: LearnRolledBackV2Evidence;
+    scope: string;
+    replay: LearnRolledBackV2Replay;
+    applied_by: string;
+    supersedes: LearnRolledBackV2Supersedes;
   };
   evidence?: Array<string>;
 }
@@ -11656,6 +12080,28 @@ export interface McpHandshake {
 /** mcp.meta@1 */
 export interface McpMeta {
   protocolVersion: "2026-07-28";
+}
+
+/** mcp.remote_called@1 */
+export interface McpRemoteCalled {
+  v: 1;
+  id: string;
+  kind: "mcp.remote_called";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    token_id: string;
+    scope: "read_only" | "propose" | "work_run";
+    method: string;
+    tool: string | null;
+    outcome: "accepted" | "refused";
+    code: string | null;
+  };
+  evidence?: Array<string>;
 }
 
 /** mcp.tools_listed@1 */
@@ -12619,6 +13065,26 @@ export interface QuestionProceeded {
   data: {
     question: string;
     rule: string;
+  };
+  evidence?: Array<string>;
+}
+
+/** quote.checked@1 */
+export interface QuoteChecked {
+  v: 1;
+  id: string;
+  kind: "quote.checked";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    change: string;
+    handle: string;
+    result: "asked" | "found" | "missing";
+    machine: string;
   };
   evidence?: Array<string>;
 }

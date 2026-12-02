@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 import { environmentProblem } from '../40/helpers.ts';
 import { NODE, REPO } from '../16/helpers.ts';
 import { AC, CHANNELS, MINUTE, cleanup, loadReading, loaded, needChannels, paseoAgent, permission, turnStarts, waitFor, world, type Line } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 120_000);
 const SCRIPT = 'benchmarks/channels.mjs';
@@ -30,9 +31,9 @@ function judged(ctx: TestContext, shown: string, within: boolean): void {
 describe(`${AC[9]} Budgets, on the reference Mac in the local preflight, compared with the merge base: an item reaches a channel within 10 s, and a channel plug-in stays under 50 MB`, () => {
   it(`${AC[9]} the perf lane has the channels' task, a #65 first measurement, valid against the merge base's budgets`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const tasks = current.tasks.filter((t) => (t.command as string[]).includes(SCRIPT));
     expect(tasks.length, `budgets.json has a task running ${SCRIPT}`).toBeGreaterThan(0);
     for (const t of tasks) expect(String(t.initialReason), `${String(t.id)} says why, naming issue #65`).toMatch(/#65\b/);

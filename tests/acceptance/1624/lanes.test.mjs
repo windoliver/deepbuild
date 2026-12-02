@@ -87,7 +87,7 @@ test('#1624 AC1 tests/preflight.test.mjs › the unit lane runs each reference-M
 
 // AC1 (known failures): the entry leaves scripts/known-failures.json.
 test('#1624 AC1 scripts/known-failures.json no longer lists the preflight reference-Mac budget test', () => {
-  const { failures } = JSON.parse(readFileSync(join(CHECKOUT, 'scripts/known-failures.json'), 'utf8'));
+  const { failures } = JSON.parse(knownText(join(CHECKOUT, 'scripts/known-failures.json')));
   const ids = Object.keys(failures ?? {}).filter((id) => id.startsWith('tests/preflight.test.mjs') && id.includes(TITLE));
   assert.deepEqual(ids, [], `still a known failure: ${ids.join('\n')}`);
 });
@@ -117,6 +117,7 @@ test('#1624 AC2 lanes.mjs timed list covers each of the 14 files the issue names
 // with only the folder-only read, run in a scratch tree beside this checkout's real scripts/ and tests/acceptance/.
 import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 test('#1624 AC1 the proposed folders-only preflight test (maintainer approval needed to adopt) passes its named test on the lanes lists', (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-1624-')));

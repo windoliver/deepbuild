@@ -103,6 +103,7 @@ mod spatial;
 mod spawn;
 mod states;
 mod stepped;
+mod steps;
 mod terminal;
 mod terrain;
 #[cfg(feature = "test-machines")]
@@ -240,7 +241,7 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         Some(Some("why")) => query::What::Why,
         Some(Some("logic")) => query::What::Logic,
         Some(Some("refs_to")) => query::What::RefsTo,
-        Some(Some("cost")) => query::What::Cost,
+        Some(Some(w)) if query::What::named(w).is_some() => query::What::named(w)?,
         _ => return None,
     };
     // #1801: what `refs_to` names: an asset by its SHA-256, a keyed copy's table row as
@@ -519,8 +520,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
         "terrain_rays" => return terrain::parse(c).map(|r| Call::TerrainRays(Box::new(r))),
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
+        "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
-        "match" | "play_match" | "lobby" | "sockets" | "replay" => return net::parse(name, c),
+        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
+            return net::parse(name, c)
+        }
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {
@@ -1426,10 +1430,14 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "keeps_priming" => Planted::KeepsPriming,
                 "encodes_in_decode_worker" => Planted::EncodesInDecodeWorker,
                 "probe_rounds_to_flicks" => Planted::ProbeRoundsToFlicks,
+                "webm_times_from_frame_rate" => Planted::WebmTimesFromFrameRate,
+                "platform_lacks_vp9" => Planted::PlatformLacksVp9,
                 "probe_stores_normalized" => Planted::ProbeStoresNormalized,
                 "assumes_bt601" => Planted::AssumesBt601,
                 "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
                 "seek_reads_proxy" => Planted::SeekReadsProxy,
+                "checks_matrix_and_range_only" => Planted::ChecksMatrixAndRangeOnly,
+                "reads_16bit_planes_as_8bit" => Planted::Reads16BitPlanesAs8Bit,
                 // #210: a port's wrong programs.
                 "port_sends_on_seek" => Planted::PortSendsOnSeek,
                 "mute_leaves_port_sending" => Planted::MuteLeavesPortSending,
@@ -1463,7 +1471,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
-                _ => return None,
+                other => terminal::planted(other)?,
             }),
         },
     };
@@ -1623,7 +1631,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     };
     Some(Scenario {
         quiet_hours,
-        evidence: PathBuf::from(input.get("evidence")?.as_str()?),
+        evidence: query::evidence(input.get("evidence")?.as_str()?),
         packs,
         pack_checks: packs::checked::given(input)?,
         job_tools: export::tools::parse(input)?,
@@ -2054,6 +2062,8 @@ fn modules(set: BuildSet) -> Vec<Module> {
     // the decode worker (or, planted, through media).
     #[cfg(feature = "test-leave-out-media")]
     out.retain(|m| m.manifest.name != "media");
+    #[cfg(feature = "test-core-motion-media")]
+    out.extend([physics::motion(), deep_canvas_media::module::module()]);
     #[cfg(feature = "test-probe")]
     out.push(deep_canvas_test_modules::probe::module(false));
     #[cfg(feature = "test-probe-via-media")]
@@ -2352,6 +2362,13 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
             }
         }
     }
+    if planted == Some(StartPlanted::MediaRequiresScene3d) {
+        for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
+            if let Some(d) = m.manifest.depends_on.get_mut("scene3d") {
+                d.optional = false;
+            }
+        }
+    }
     if planted == Some(StartPlanted::Run(Planted::TargetReaderIsWriter)) {
         for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
             *m = deep_canvas_media::module::png_reads_itself();
@@ -2509,6 +2526,7 @@ enum StartPlanted {
     ControlKind(&'static str),
     /// #501: a run's wrong program given at startup, as the scenario's `planted` would give it.
     Run(Planted),
+    MediaRequiresScene3d,
 }
 
 #[cfg(test)]
@@ -2555,6 +2573,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "runtime_digest_hashes_only_shapes" => Ok(StartPlanted::Seal(Fault::RuntimeOnlyShapes)),
         "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
         "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
+        "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
         "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
         "run_per_document" => Ok(StartPlanted::RunPerDocument),
         "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),
@@ -2612,6 +2631,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         }
         _ if joins::planted(twin).is_some() => {
             joins::planted(twin).map(StartPlanted::Run).ok_or(())
+        }
+        _ if steps::planted(twin).is_some() => {
+            steps::planted(twin).map(StartPlanted::Run).ok_or(())
         }
         _ if export_planted(twin).is_some() => {
             export_planted(twin).map(StartPlanted::Run).ok_or(())

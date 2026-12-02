@@ -100,6 +100,8 @@ impl<'a> Calling<'a> {
                 host: self.host,
                 plants: self.plants,
                 #[cfg(not(target_arch = "wasm32"))]
+                stepped: &pages,
+                #[cfg(not(target_arch = "wasm32"))]
                 program: self.program,
             };
             run(&step, state, runner)
@@ -146,7 +148,8 @@ impl Called {
             pages.dedup();
             l.stepping.row = Some(
                 json!({"blocks": ran.blocks, "order": ran.order, "wall_ns": self.wall_ns,
-                "merge_ns": ran.merge_ns, "merge_bytes": ran.merge_bytes, "map_ns": ran.map_ns}),
+                "merge_ns": ran.merge_ns, "merge_bytes": ran.merge_bytes, "map_ns": 0,
+                "sync_ns": ran.sync_ns, "synced_pages": ran.synced_pages}),
             );
             if !rec.none {
                 rec.blocks.entry(i).or_default().insert(k, ran.blocks);

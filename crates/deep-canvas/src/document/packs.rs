@@ -1154,6 +1154,19 @@ fn check_recipe(
                             (Some(c), Some(a)) if well_named(a) => {
                                 Some((Template::of(&c), a.to_string()))
                             }
+                            (Some(_), _) => {
+                                let what = if member(r, "as").is_some() {
+                                    "is no name"
+                                } else {
+                                    "is missing"
+                                };
+                                issues.push(bad(
+                                    &format!("{at}/repeat"),
+                                    r.clone(),
+                                    &format!("step `{step_id}`'s repeat is `{{count, as}}`: `as` names its index, and {what}"),
+                                ));
+                                continue;
+                            }
                             _ => {
                                 issues.push(bad(
                                     &format!("{at}/repeat"),
@@ -1851,6 +1864,7 @@ pub struct Expansion {
     pub placed: Vec<String>,
     /// What a module kind's expansion reports beside what it wrote (#1518).
     pub report: Map<String, Value>,
+    pub passed: Vec<(String, String, String)>,
 }
 
 impl Expansion {
@@ -1943,11 +1957,25 @@ pub fn driven_counts(
         let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
             continue;
         };
-        let counted: BTreeSet<String> = recipe
+        // The names each count and each spacing along a curve read, then what the lets they read
+        // read in turn, back to the inputs.
+        let mut read: BTreeSet<String> = recipe
             .steps
             .iter()
-            .filter_map(|s| s.repeat.as_ref())
-            .flat_map(|(count, _)| count.names())
+            .flat_map(|s| {
+                let count = s.repeat.as_ref().map(|(count, _)| count);
+                let spacing = s.along.as_ref().and_then(|(_, spacing)| spacing.as_ref());
+                count.into_iter().chain(spacing)
+            })
+            .flat_map(Template::names)
+            .collect();
+        for (name, expr) in recipe.lets.iter().rev() {
+            if read.contains(name) {
+                read.extend(expr.names());
+            }
+        }
+        let counted: BTreeSet<String> = read
+            .into_iter()
             .filter(|n| recipe.inputs.contains_key(n))
             .collect();
         for section in ["channels", "drivers"] {
@@ -1987,20 +2015,10 @@ pub fn derived_of(
     let item = items.get(instance)?;
     let kind = super::kind_text(item)?;
     let (pack, recipe) = resolved.recipe(kind)?;
-    let mut scratch = Map::new();
-    scratch.insert(instance.to_string(), item.clone());
-    // The items it broke out before, which its `broken_out` must find.
-    for broken in member(item, "broken_out")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        if let Some(held) = items.get(broken) {
-            scratch.insert(broken.to_string(), held.clone());
-        }
-    }
-    expand_counted(
+    // Against a copy of the document's items, which its curves, builders and `ID` inputs name
+    // and its `broken_out` must find.
+    let mut scratch = items.clone();
+    let expansion = expand_counted(
         &mut scratch,
         instance,
         (pack, recipe),
@@ -2010,8 +2028,37 @@ pub fn derived_of(
         &mut Spent::default(),
         &mut Vec::new(),
     )?;
-    scratch.shift_remove(instance);
-    Some(scratch)
+    // Only `<instance>.<step>[.<index>]` of its own recipe: a nested recipe's item is its
+    // nested instance's to break out.
+    let mut out: Map<String, Value> = expansion
+        .derived
+        .into_iter()
+        .filter(|(id, _)| own(recipe, instance, id))
+        .collect();
+    // The items it broke out before.
+    for broken in &expansion.broken_out {
+        if let Some(held) = items.get(broken) {
+            out.insert(broken.clone(), held.clone());
+        }
+    }
+    Some(out)
+}
+
+/// True when `id` is exactly `<instance>.<step>[.<index>]` for a step of `recipe`, indexed
+/// exactly when the step repeats: not an item a nested recipe derives under it.
+fn own(recipe: &Recipe, instance: &str, id: &str) -> bool {
+    let Some(rest) = id.strip_prefix(instance).and_then(|r| r.strip_prefix('.')) else {
+        return false;
+    };
+    let (step, repeated) = match rest.split_once('.') {
+        Some((s, i)) if i.parse::<u64>().is_ok() => (s, true),
+        Some(_) => return false,
+        None => (rest, false),
+    };
+    recipe
+        .steps
+        .iter()
+        .any(|s| s.id == step && s.repeat.is_some() == repeated)
 }
 
 /// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
@@ -2359,7 +2406,7 @@ enum Expr {
 }
 
 /// The most terms a bounded sum adds (The closed function list: bounded sums).
-const MAX_SUM: f64 = 256.0;
+const MAX_SUM: f64 = 1024.0;
 
 impl Expr {
     fn parse(text: &str) -> Result<Expr, String> {
@@ -2419,6 +2466,9 @@ impl Expr {
             // `has(record, name)`: its name is a field's, never a read (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
                 args[0].free(bound, out, words);
+                if !matches!(&args[1], Expr::Name(_)) {
+                    args[1].free(bound, out, words);
+                }
             }
             // `find(list, name, value)`: its name is a field's, and its value may be a word.
             Expr::Call(name, args) if name == "find" && args.len() == 3 => {
@@ -2491,6 +2541,15 @@ impl Expr {
                         &owned
                     }
                 };
+                if let Value::Object(record) = list {
+                    return match i.value(scope)? {
+                        Value::String(key) => record
+                            .get(&key)
+                            .cloned()
+                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(list))),
+                        other => Err(format!("`{}` names no field", shown(&other))),
+                    };
+                }
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
@@ -2680,12 +2739,16 @@ impl Expr {
             }
             // Whether a record holds a field, such as a cue's `sub` (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
-                let Expr::Name(field) = &args[1] else {
-                    return Err("has(record, name) names a field".into());
+                let field = match &args[1] {
+                    Expr::Name(field) => field.clone(),
+                    e => match e.value(scope)? {
+                        Value::String(key) => key,
+                        other => return Err(format!("`{}` names no field", shown(&other))),
+                    },
                 };
                 let record = args[0].value(scope)?;
                 n(f64::from(u8::from(
-                    record.get(field).is_some_and(|v| !v.is_null()),
+                    record.get(&field).is_some_and(|v| !v.is_null()),
                 )))
             }
             Expr::Call(name, args) if name == "len" && args.len() == 1 => {

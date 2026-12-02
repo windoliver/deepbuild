@@ -106,6 +106,7 @@ pub struct Planted {
     pub items_share_instance: bool,
     pub step_blocks: crate::world::step_blocks::Plants,
     pub jumper: crate::jumper::Plants,
+    pub provenance_passes_sourceless: bool,
 }
 
 impl Planted {
@@ -132,6 +133,8 @@ impl Planted {
             "tracker_skips_memory_copy" => p.rewrite.skip_copy_pages = true,
             "tracker_skips_memory_fill" => p.rewrite.skip_fill_pages = true,
             "store_skips_page_marked_last" => p.rewrite.store_skips_page_marked_last = true,
+            "rewrite_skips_block_bounds" => p.rewrite.skip_block_bounds = true,
+            "block_bounds_skip_memory_copy" => p.rewrite.skip_copy_bounds = true,
             "ranges_drop_second_at_step_5000" => p.ranges_drop_second_at_step_5000 = true,
             "ring_drops_oldest" => p.ring_drops_oldest = true,
             "keyframes_held_in_ring" => p.keyframes_held_in_ring = true,
@@ -187,13 +190,16 @@ impl Planted {
             "items_share_instance" => p.items_share_instance = true,
             "form_disagrees_with_verdict" => p.step_blocks.form_disagrees_with_verdict = true,
             "blocks_run_without_restore" => p.step_blocks.run_without_restore = true,
-            "cow_blocks_share_scratch" => p.step_blocks.cow_share_scratch = true,
+            "worker_buffers_share_scratch" => p.step_blocks.workers_share_scratch = true,
+            "sync_skips_dirty_page" => p.step_blocks.sync_skips_dirty_page = true,
+            "sync_copies_whole_memory" => p.step_blocks.sync_copies_whole_memory = true,
             "block_count_from_threads" => p.step_blocks.count_from_threads = true,
             "second_item_reads_same_step" => p.step_blocks.second_item_reads_same_step = true,
             "check_caps_each_block_alone" => p.step_blocks.check_caps_each_block_alone = true,
             "blocks_share_fuel_counter" => p.step_blocks.share_fuel_counter = true,
             "jumper_counts_rise" => p.jumper.counts_rise = true,
             "jumper_assumes_run_speed" => p.jumper.assumes_run_speed = true,
+            "provenance_passes_sourceless" => p.provenance_passes_sourceless = true,
             _ => return None,
         }
         Some(self)

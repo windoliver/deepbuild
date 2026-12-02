@@ -40,7 +40,7 @@ import { Staging } from './staging.js';
 import { creditOf, reachOf as ruleReach, reachSince } from './rules.js';
 
 import { type Root } from './paths.js';
-import { People, personOf } from './people.js';
+import { OWNER, People, personOf } from './people.js';
 
 import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
@@ -70,6 +70,7 @@ import { Libraries } from './libraries.js';
 
 import { type Durable } from './vfs.js';
 import { refuse, Refused, refusal, type CoreOptions } from './wire.js';
+import type { ReceiverState } from './core-providers.js';
 import { reported } from './setup-steps.js';
 import { openSignIn, probeOnPath } from './sign-in.js';
 import type { CallContext } from './session-types.js';
@@ -80,6 +81,7 @@ import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
 import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
+import { DoctorTasks } from './doctor-tasks.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -127,9 +129,10 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "startOf" | "states" | "statesSettled" | "statusSeen">;
-  memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "syncStanding">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
+  telemetry: () => Promise<ReceiverState>;
   events: Pick<HubEvents, "append" | "appendCore" | "appendReading" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs" | "ready">;
 schedule: Pick<HookSchedule, "queue" | "replayLate" | "replaying" | "testClock">;
@@ -173,6 +176,7 @@ export class HubControl {
       case 'session.note': return this.options.delivery().note(params, personOf(context.role));
       case 'test.send_back': return this.options.delivery().sendBack(params);
       case 'test.verdict': return this.options.judging().testVerdict(params);
+      case 'telemetry.start': return this.options.telemetry();
       case 'test.clock': return this.options.schedule.testClock(params);
       case 'events.read': return this.options.services.log.read(params, this.options.state().seenBy(context.role));
       // A session's page reads a window of it, older ones by page (#1576).
@@ -185,8 +189,15 @@ export class HubControl {
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
       case 'job.rule': return this.authority.jobRule(params, context);
+      case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
+      case 'mcp.pair': case 'mcp.revoke': return this.authority.gatewayGrant(method, params, context);
+      case 'mcp.audit': {
+        if (context.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Only the hub\'s MCP gateway records its calls.', method));
+        await this.options.events.appendCore('mcp.remote_called', params);
+        return {};
+      }
       // An invite spent over the network (#1338): only the server's network hello calls it, with the key the joining machine proved.
       case 'person.join': {
         if (context.role !== 'network' || typeof params.key !== 'string') throw new Refused(refusal('role', '/method', 'An invite is spent only over the network, by the machine that proves its key.', method));
@@ -220,6 +231,12 @@ export class HubControl {
         return { handle: `ev:${ev.sha256}` };
       }
       case 'ask.answer': return this.answer(params, context);
+      case 'definition.add': {
+        const task = String(params.task_ref ?? ''), source = String(params.source_id ?? '');
+        if (!task || !source) throw refuse('required', '/params', 'Name the task and the source whose text goes in: task_ref and source_id.');
+        await this.authority.trusted(method, params, context, `put what ${source} added into the definition of ${task} as yours`, `definition:${task}#${source}`, source);
+        return this.options.services.tasks.add(task, source).catch((e: Error) => { throw refuse('not_found', '/params/source_id', e.message); });
+      }
       case 'ask.card': return this.human.askCard(params);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);
@@ -246,6 +263,7 @@ export class HubControl {
       case 'terminal.input': return this.authority.terminal().rawInput(this.options.events.connection('app'), String(params.terminal), String(params.text)).then(() => ({ sent: true }));
       case 'secret.enter': return this.authority.enterSecret(params, context);
       case 'secret.list': return { held: await this.options.services.extensions?.heldSecrets() ?? [] };
+      case 'device.code': return this.authority.pairCode(params, context);
       case 'device.pair': return this.authority.pair(params, context);
       case 'device.unpair': return this.authority.unpair(params, context);
       case 'channel.link': return this.authority.link(params, context);
@@ -282,6 +300,13 @@ export class HubControl {
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app says a row was seen.', method);
         if (typeof params.id !== 'string') throw refuse('type', '/params/id', 'Name the row by its id.', method);
         return this.options.state().statesSettled().then(() => this.options.schedule.queue(() => this.options.state().seeRow(String(params.id))));
+      case 'card.used': {
+        if (context.role !== 'app') throw refuse('role', '/method', 'Only the app records how its card was used.', method);
+        if (typeof params.ask !== 'string') throw refuse('type', '/params/ask', 'Name the ask whose card it was.', method);
+        const { row, seq, kind, at } = params;
+        await this.options.events.appendCore('card.used', { row, seq, kind, at } as Obj, { subject: params.ask });
+        return {};
+      }
       case 'find.read':
         if (typeof params.query !== 'string') throw refuse('type', '/params/query', 'Give the words or the reference to look up.', method);
         return lookup(this.options.services.record, params.query);
@@ -305,6 +330,7 @@ export class HubControl {
       case 'start.approve': return this.options.services.sessionStarts.approve(params, context);
       case 'start.session':
         { const held = this.drain.read(); if (held) throw refuse('unavailable', '/method', `${drainWords(drainFor(held, context.role))} Start it again then.`, method, true); }
+        { const low = this.options.settings.plant === 'starts-on-full-disk' ? undefined : this.doctor().diskLow(); if (low) throw refuse('unavailable', '/method', low, method, true); }
         return this.options.services.sessionStarts.startSession(params, context);
       // A promotion (#1334): the run pauses and its running turns are counted until none is left; the fixture claim
       // judged by this build's own verdict engine; and, on the build that came back, the rollback's one notice.
@@ -333,13 +359,20 @@ export class HubControl {
         await syncRejected(this.options.services.raw, this.options.services.root.dir);
         return built;
       }
-      case 'memory.list': return { lessons: await this.options.memory().lessons(), rejected: await rejectedDirections(this.options.services.raw) };
+      case 'memory.list': {
+        const person = personOf(context.role) ?? OWNER;
+        const reads = (scope: string): boolean => (person === OWNER ? !scope.startsWith('person:') : scope === `person:${person}` || (scope.startsWith('repo:') && this.options.services.people.projects(person).has(scope.slice(5))));
+        return { lessons: (await this.options.memory().lessons()).filter((l) => reads(l.scope)), rejected: (await rejectedDirections(this.options.services.raw)).filter((r) => reads(r.scope)) };
+      }
       case 'memory.act': return this.options.memory().memoryAct(params, context);
       // The rules page (#344): written, a scope's reach over the last 30 days, the sessions a rule was given to, a session's set.
       // Behind every hook already received or spooled, so a session that just started is a repo the page reads.
       case 'rules.sync':
         this.options.schedule.replayLate();
         return (this.options.schedule.replaying ?? Promise.resolve()).then(() => this.options.schedule.queue(() => this.options.memory().syncRules()));
+      case 'rules.draft':
+        this.options.schedule.replayLate();
+        return (this.options.schedule.replaying ?? Promise.resolve()).then(() => this.options.schedule.queue(() => this.options.memory().draftRules()));
       case 'rules.reach': return ruleReach(this.options.services.raw, realpathSync(String(params.repo)), String(params.scope), reachSince(this.options.services.now(), 30));
       case 'rules.credit': return { sessions: await creditOf(this.options.services.raw, String(params.rule)) };
       case 'session.rules': return this.options.memory().sessionRules(params);
@@ -395,6 +428,17 @@ export class HubControl {
         this.readings.notifications = setting;
         await this.options.services.asks.notifications(setting !== 'allowed');
         return { reported: true };
+      }
+      case 'doctor.fix': {
+        const handle = params.ask;
+        if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw refuse('handle_syntax', '/params/ask', 'Name the task by its handle, ask:<id>.', handle);
+        if (context.role.startsWith('mcp')) {
+          const parent = context.parent;
+          const by = context.session ?? [...this.options.state().sessions.values()].find((s) => parent && s.pid === parent.pid && s.start === parent.start)?.id ?? await this.options.state().agentAbove(parent);
+          throw refuse('role', '/method', `${handle} stays open: a fix asked for over MCP${by ? ` by agent session ${by}` : ''} runs nothing; only the Fix button in the app runs one.`, method);
+        }
+        await this.authority.trusted(method, params, context, `run DeepBuild's fix for ${handle}`, handle, 'fix');
+        return this.doctor().fix(handle);
       }
       // The sign-in task's one button (#1349): the agent's own sign-in command, started on the trusted path; it closes nothing.
       case 'signin.open': {
@@ -452,10 +496,23 @@ export class HubControl {
   async notifierGone(): Promise<void> { return this.readings.notifierGone(); }
 
   async health(role: string): Promise<Obj> {
-    const health = await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined);
+    const health = { ...(await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined)), doctor: this.doctor().items };
     const held = this.drain.read();
     return held ? { ...health, drain: drainHealth(drainFor(held, role)) } : health;
   }
+
+  private doctorTasks: DoctorTasks | undefined;
+  private doctor(): DoctorTasks {
+    const s = this.options.services;
+    return this.doctorTasks ??= new DoctorTasks({
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(),
+      raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
+      cleared: (proves, item) => s.asks.stillFails(proves, [], item),
+      stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
+      fixed: (data) => this.options.events.appendCore('doctor.fixed', data, { v: 1, subject: String(data.ask) }),
+    });
+  }
+  doctorTick(): Promise<void> { return this.doctor().tick(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
 

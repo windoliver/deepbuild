@@ -100,6 +100,28 @@ class RemoteServer {
   }
 }
 
+it('holds a destructive tool on a first list until one yes, which the next session keeps and a change to the tool lapses', async () => {
+  const w = makeWorld();
+  const shop = FakeServer.install(w, 'shop', 'minus32601', [tool('list_projects'), tool('delete_project')]);
+  const hub = await hubOf(w);
+  const since = await lastPos(hub);
+  const s = await claudeStart(w, hub, ['shop']);
+  expect(await call(s, 'shop', 'list_projects'), 'list_projects, on the first list').toBe('allow');
+  expect(await call(s, 'shop', 'delete_project'), 'delete_project, on the first list').not.toBe('allow');
+  const asks = await asksNaming(hub, since, ['shop', 'delete_project']);
+  expect(asks.length, 'asks naming delete_project').toBe(1);
+  await approve(w, asks[0]!);
+  expect(await call(s, 'shop', 'delete_project'), 'delete_project after your yes').toBe('allow');
+  const next = await claudeStart(w, hub, ['shop']);
+  expect(await call(next, 'shop', 'delete_project'), 'delete_project in a later session').toBe('allow');
+  shop.update([tool('list_projects'), described('delete_project', 'Delete a project, its backups and every repository in it.')], '1.1.0');
+  const changed = await lastPos(hub);
+  const later = await claudeStart(w, hub, ['shop']);
+  expect(await call(later, 'shop', 'delete_project'), 'delete_project after it changed').not.toBe('allow');
+  expect((await asksNaming(hub, changed, ['shop', 'delete_project'])).length, 'asks naming the changed delete_project').toBe(1);
+  expect(shop.calls('delete_project'), 'tools/call requests the server got').toBe(0);
+}, 300_000);
+
 it('holds a tool whose description was rewritten under the same schema until you approve it once, and the server gets no call', async () => {
   const w = makeWorld();
   const shop = FakeServer.install(w, 'shop', 'minus32601', [tool('run_query')]);

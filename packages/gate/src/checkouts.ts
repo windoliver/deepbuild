@@ -146,7 +146,10 @@ const listening = async (port: number): Promise<boolean> => new Promise((resolve
 
 interface Live { dir: string; runs: Set<string>; standIns: StandIn[] }
 
+const WINDOWS = process.platform === 'win32';
+const ROBOCOPY_FAILED = 8;
 const chmodAll = (dir: string): Promise<number | null> => new Promise((resolve) => {
+  if (WINDOWS) { resolve(0); return; }
   const child = spawn('/bin/chmod', ['-R', 'u+rwX', dir], { stdio: 'ignore' });
   child.on('error', () => resolve(null));
   child.on('close', resolve);
@@ -309,10 +312,12 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
       const copy = (args: string[]): Promise<number | null> => new Promise((resolve) => {
         const w = under.getStore();
         if (w?.over) { resolve(null); return; }
-        const child = spawn('/bin/cp', [...args, source, join(dir, folder)], { stdio: 'ignore' });
+        const child = WINDOWS
+          ? spawn(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'robocopy.exe'), [source, join(dir, folder), '/E', '/SL', '/SJ', '/MT:16', '/R:0', '/W:0', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'], { stdio: 'ignore', windowsHide: true })
+          : spawn('/bin/cp', [...args, source, join(dir, folder)], { stdio: 'ignore' });
         w?.children.add(child);
         child.on('error', () => resolve(null));
-        child.on('close', (code) => { w?.children.delete(child); resolve(w?.over ? null : code); });
+        child.on('close', (code) => { w?.children.delete(child); resolve(w?.over ? null : WINDOWS && code !== null && code < ROBOCOPY_FAILED ? 0 : code); });
       });
       const cow = process.platform === 'darwin' ? ['-cR'] : ['-R', '--reflink=auto'];
       if (await copy(cow) !== 0) {

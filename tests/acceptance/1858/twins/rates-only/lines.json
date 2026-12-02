@@ -1,0 +1,19 @@
+{
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "    check_transport(doc, &mut issues);"
+      ],
+      "wrong": [
+        "    let rates_only = {",
+        "        let mut d = doc.clone();",
+        "        if let Some(t) = d.get_mut(\"transport\").and_then(Value::as_object_mut) {",
+        "            t.retain(|k, _| k == \"frame_rate\" || k == \"sample_rate\");",
+        "        }",
+        "        d",
+        "    };",
+        "    check_transport(&rates_only, &mut issues);"
+      ]
+    }
+  ]
+}

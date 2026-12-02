@@ -25,6 +25,7 @@ import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { AC1, REPO, cargoEnv, inconclusive, none, worldLine } from './helpers.ts';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 /** The issue's command, as the lint lane must run it. */
 const ISSUE = ['cargo', 'clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings'];
@@ -112,7 +113,7 @@ describe(`${AC1} workspace clippy on main exits 0 or leaves only listed findings
     expect(members.length, 'the workspace has members').toBeGreaterThan(0);
     none(switchedOff(members), 'nothing in the checkout switches a lint off for the workspace');
 
-    const baseline = JSON.parse(readFileSync(join(REPO, 'scripts/known-failures.json'), 'utf8')) as Baseline;
+    const baseline = JSON.parse(knownText(join(REPO, 'scripts/known-failures.json'))) as Baseline;
     const { lintFindings, classify } = (await import(pathToFileURL(join(REPO, 'scripts/affected.mjs')).href)) as Affected;
 
     // Every finding left: the issue's command, going on past a crate that fails.

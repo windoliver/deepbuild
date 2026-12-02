@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { READER_MODULE, readerFile } from './surface.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -168,7 +169,7 @@ export function needsBuild() {
 }
 
 export function taskCommand(id) {
-  const task = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8')).tasks.find((entry) => entry.id === id);
+  const task = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json'))).tasks.find((entry) => entry.id === id);
   assert.ok(task, `benchmarks/budgets.json has no task ${id}`);
   return task.command;
 }

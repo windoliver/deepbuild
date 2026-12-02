@@ -7,6 +7,7 @@ import {
   REPO, arr, dieline, docId, fmt, foldCheck, inconclusive, isObject, judgeLimit, load, none, num, obj, passes, popupDocument, presented, receiptOf, rowOf, run, scenario, show, timingOf,
   timingProblem, useShow, validateBudgets, verdict, type JsonObject,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const AC11 = 'AC11 #829.bc21281b';
 const ID = '#829.bc21281b';
@@ -40,7 +41,7 @@ describe(`${AC11} the fold check's and the dieline export's budgets`, () => {
     expect([rowOfTents('ten', 10).cards.length, fortyCards().length, fortyCards().reduce((count, s) => count + s.cards.length, 0)], 'the fixtures: ten cards on one spread; six spreads holding 40 cards').toEqual([10, 6, 40]);
     const once = reading(bins.debug());
 
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const task = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK);
     expect(task, `benchmarks/budgets.json has the task ${TASK}`).toBeDefined();
     expect(task!['margin'], `${TASK} compares with the merge base at the lane's margin`).toBe(0.5);
@@ -48,7 +49,7 @@ describe(`${AC11} the fold check's and the dieline export's budgets`, () => {
     expect(String(task!['initialReason']), `${TASK} says why, naming #829`).toMatch(/#829\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
 
