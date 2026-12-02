@@ -230,7 +230,7 @@ async function stopHub(hub: Hub): Promise<void> {
  * call.
  */
 function callAsApp(hub: Hub, method: string, params: JsonObject): Promise<JsonObject> {
-  const token = readFileSync(join(rootOf(hub.home), 'control.token'), 'utf8').trim();
+  const token = readFileSync(join(rootOf(hub.home), 'app', 'hub.token'), 'utf8').trim();
   return new Promise((resolve, reject) => {
     const sock = connect(hub.socket);
     const id = 't2494#1';
