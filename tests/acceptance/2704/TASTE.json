@@ -1,0 +1,24 @@
+{
+  "issue": 2704,
+  "criterion": "#2704.0cb8c5e5",
+  "verdict": "looks_right",
+  "who": "The implementing agent session, on the owner's standing delegation of taste calls (AGENTS.md, Delivery); the owner can overrule it on the PR",
+  "when": "2026-12-01T10:26:58.323Z",
+  "screenshots": {
+    "room-main.png": "ff92aa5206e60f0d9cbb8ae2cdcd1367e82fc4785b1f6afd5aeeecfd5c728293",
+    "room-after.png": "f8a313873ad0db2927e9bc10dedc0b5080ec127fb2b9a204559e3bad669ae6d5",
+    "castle-main.png": "706f8df0eaa0761fdfacc42847cb64ab2e6115319353fee2652306ebe81c32fb",
+    "castle-after.png": "3c9c1775617223792b2ae8b95e5f0c52674bbf5a0d775a27e06e158e010e0a38",
+    "room-main-corner.png": "d73ae068e74300ca1779ef6aae32cac080d8b53d59625a587666a0d247b13893",
+    "room-after-corner.png": "d1e3d38d921c77e1f357fa141355532afa78091218dda19ce7994ce63527589e",
+    "castle-main-corner.png": "f549bee83cbf8767cefbb9e2e6bf173d85cfd45e4a7629eb45ca836350674a50",
+    "castle-after-corner.png": "34af03b77479e09baffb2f67de52e37034613b0394ffe5888abe52f6d248f292"
+  },
+  "note": "Room: main's enlarged corner shows a blotchy grain a few pixels across on the wall and the floor along their seam; after the change the same corner reads as a smooth gradient with the seam's darkening kept, and the card's edge is unchanged. Castle: main's and the after corner read the same at a glance, the wall's face and its foot even in both, with no new banding, streaks or tiling. Both read clean at the defaults.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

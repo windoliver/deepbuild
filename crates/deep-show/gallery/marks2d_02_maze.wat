@@ -1,0 +1,22 @@
+(module
+  (memory (export "memory") 1 1)
+  (global (export "reads_at") i32 (i32.const 0))
+  (global (export "writes_at") i32 (i32.const 2048))
+  (func (export "init") (param $seed i64))
+  (func (export "step") (param $k i64)
+    (local $d i32) (local $col i32) (local $row i32)
+    (local.set $col (i32.load (i32.const 2048)))
+    (local.set $row (i32.load (i32.const 2056)))
+    (block $done (loop $each
+      (br_if $done (i32.ge_u (local.get $d) (i32.const 4)))
+      (if (i32.and (i32.ne (i32.load (i32.mul (local.get $d) (i32.const 264))) (i32.const 0))
+            (i32.shr_u (i32.load8_u (i32.add (i32.const 4096) (i32.add (i32.mul (local.get $row) (i32.const 6)) (local.get $col)))) (local.get $d)))
+        (then
+          (local.set $row (i32.add (local.get $row) (i32.sub (i32.eq (local.get $d) (i32.const 1)) (i32.eq (local.get $d) (i32.const 0)))))
+          (local.set $col (i32.add (local.get $col) (i32.sub (i32.eq (local.get $d) (i32.const 3)) (i32.eq (local.get $d) (i32.const 2)))))))
+      (local.set $d (i32.add (local.get $d) (i32.const 1)))
+      (br $each)))
+    (i32.store (i32.const 2048) (local.get $col))
+    (i32.store (i32.const 2056) (local.get $row))
+    (i32.store (i32.const 2064) (i32.and (i32.eq (local.get $col) (i32.const 5)) (i32.eq (local.get $row) (i32.const 2)))))
+  (data (i32.const 4096) "\08\06\00\0a\0c\06\00\03\00\03\00\03\00\09\0c\05\00\01"))

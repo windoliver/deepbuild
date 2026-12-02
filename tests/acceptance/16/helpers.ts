@@ -362,6 +362,7 @@ export function result(line: Line): Line {
   return line.result as Line;
 }
 export const tokenOf = (root: string): string => readFileSync(join(root, 'control.token'), 'utf8').trim();
+export const appTokenOf = (root: string): string => readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim();
 /** A connection that presented a role's credential: `{v:1, hello: 'app'|'cli', token}`. */
 export async function openAs(socket: string, role: 'app' | 'cli', token: string): Promise<Conn> {
   const conn = await Conn.open(socket);
@@ -370,7 +371,7 @@ export async function openAs(socket: string, role: 'app' | 'cli', token: string)
   if (!reply || reply.role !== role) throw Error(`BLOCKED: the hub refused the ${role} hello: ${JSON.stringify(reply)}`);
   return conn;
 }
-export const control = (hub: { socket: string; root: string }, role: 'app' | 'cli' = 'cli') => openAs(hub.socket, role, tokenOf(hub.root));
+export const control = (hub: { socket: string; root: string }, role: 'app' | 'cli' = 'cli') => openAs(hub.socket, role, role === 'app' ? appTokenOf(hub.root) : tokenOf(hub.root));
 
 export interface Ev {
   id: string; kind: string; log_pos: number; writer: string; actor: string; scope: string; ts: number;

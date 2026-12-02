@@ -16,7 +16,7 @@ import type { TestContext } from 'vitest';
 import { askSources, openAsks, type PlanInput } from '../../../packages/asks/src/index.ts';
 import { packageDigest } from '../../../packages/extension-host/src/index.ts';
 import { openRecord } from '../../../packages/record/src/index.ts';
-import { childEnv, cleanup as cleanup16, CLI, deep, makeHome, NODE, own, REPO, sleep, startHub, tempDir, tokenOf, ulid, type Hub, type Line } from '../16/helpers.ts';
+import { childEnv, cleanup as cleanup16, CLI, deep, makeHome, NODE, own, REPO, sleep, startHub, tempDir, appTokenOf, tokenOf, ulid, type Hub, type Line } from '../16/helpers.ts';
 import { Confirmer, newDevice, signed, type Device } from '../34/helpers.ts';
 import { Phone, Provider, type Item, type Kind } from './fixtures/providers.ts';
 
@@ -67,7 +67,7 @@ export async function inTime<T>(ctx: TestContext, what: string, since: number, l
 
 // ---- The hub's socket: one call per connection, as `deep` makes it.
 export function rpc(w: { hub: Hub }, method: string, params: Line = {}, role: 'cli' | 'app' = 'cli', timeoutMs = 60_000): Promise<Line> {
-  const token = tokenOf(w.hub.root);
+  const token = role === 'app' ? appTokenOf(w.hub.root) : tokenOf(w.hub.root);
   return new Promise((resolve, reject) => {
     const sock = net.connect(w.hub.socket);
     let buffer = '';

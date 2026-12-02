@@ -261,8 +261,6 @@ impl World2 {
         self.last.extend(faults);
     }
 
-    /// #3443: a `fault {kind: nan}` for each body the engine disabled in the last step for a state
-    /// no longer finite, as the 3D world writes them (`Rapier::nan_faults`).
     fn nan_faults(&self) -> Vec<Raw> {
         let q = self.world.quarantine();
         if q.bodies().is_empty() && q.colliders().is_empty() {
@@ -291,8 +289,6 @@ impl World2 {
         out
     }
 
-    /// #3443's test build: as step 11 starts, body `nan_velocity`'s linear velocity goes
-    /// non-finite and body `nan_shape`'s shape use 1 becomes a disc of non-finite radius.
     #[cfg(feature = "test-nan-plant")]
     fn plant_nan(&mut self) {
         if self.step != 10 {

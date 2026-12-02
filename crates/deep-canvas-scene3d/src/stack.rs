@@ -1076,12 +1076,18 @@ fn subdivision_view(m: &Mesh, scheme: Scheme) -> Poly {
 /// faces' edges, 0..1, 1 sharp at every level) or `crease_angle` finds an edge sharper, with the
 /// boundary and uv rules; the mesh's quads before it are kept as its cage.
 fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String> {
-    let scheme = scheme_of(p)?;
-    let boundary = match word(p, "boundary", "sharp_corners", &["smooth", "sharp_corners"])? {
+    let mut scheme = scheme_of(p)?;
+    if run.planted("subdivide_always_catmull_clark") {
+        scheme = Scheme::CatmullClark;
+    }
+    let mut boundary = match word(p, "boundary", "sharp_corners", &["smooth", "sharp_corners"])? {
         "smooth" => Boundary::Smooth,
         _ => Boundary::SharpCorners,
     };
-    let uv = match word(
+    if run.planted("subdivide_ignores_boundary") {
+        boundary = Boundary::SharpCorners;
+    }
+    let mut uv = match word(
         p,
         "uv",
         "keep_corners",
@@ -1091,15 +1097,21 @@ fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String>
         "smooth" => UvRule::Smooth,
         _ => UvRule::KeepCorners,
     };
+    if run.planted("subdivide_ignores_uv") {
+        uv = UvRule::KeepCorners;
+    }
     let mut poly = subdivision_view(&m, scheme);
     let mut crease: BTreeMap<(u32, u32), f64> = BTreeMap::new();
     if let Some(c) = p.get("creases") {
         let c = c.as_object().ok_or("params/creases")?;
         for (name, w) in c {
-            let w = w
+            let mut w = w
                 .as_f64()
                 .filter(|w| (0.0..=1.0).contains(w))
                 .ok_or("params/creases")?;
+            if run.planted("subdivide_crease_fraction_sharp") && w > 0.0 {
+                w = 1.0;
+            }
             let tris: std::collections::BTreeSet<u32> = m
                 .parts
                 .get(name)
@@ -1119,7 +1131,10 @@ fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String>
             }
         }
     }
-    if let Some(a) = p.get("crease_angle") {
+    if let Some(a) = p
+        .get("crease_angle")
+        .filter(|_| !run.planted("subdivide_ignores_crease_angle"))
+    {
         let a = a
             .as_f64()
             .filter(|a| (0.0..=180.0).contains(a))
@@ -1146,6 +1161,9 @@ fn subdivide(m: Mesh, p: &Value, levels: u32, run: &Run) -> Result<Mesh, String>
     let out = poly.subdivided(levels, scheme, boundary, uv, plants, run.blocks());
     let mut mesh = out.mesh(&m, None);
     mesh.cage = Some(cage);
+    if run.planted("subdivide_drops_point_attribute") {
+        mesh.attributes.clear();
+    }
     Ok(mesh)
 }
 
@@ -1206,7 +1224,17 @@ fn beveled(m: &Mesh, p: &Value) -> Result<(Poly, crate::bevel::Beveled), String>
 
 /// Modifier: bevel, on the polygon view; its own faces are weak.
 fn bevel(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
-    let (_, b) = beveled(&m, p)?;
+    let mut p = p.clone();
+    if run.planted("bevel_always_round") {
+        p["shape"] = json!(0.5);
+    }
+    if run.planted("bevel_ignores_parts") && p.get("limit") == Some(&json!("parts")) {
+        p["limit"] = json!("all");
+    }
+    if run.planted("bevel_ignores_clamp") {
+        p["clamp"] = json!(false);
+    }
+    let (_, b) = beveled(&m, &p)?;
     let mut poly = b.poly;
     poly.weak = b.weak;
     let mut out = poly.mesh(&m, b.normals.as_deref());
@@ -1234,13 +1262,20 @@ fn bevel(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
 /// Modifier: normals: corner normals only; nothing moves.
 fn normals(m: Mesh, p: &Value, run: &Run) -> Result<Mesh, String> {
     let by_angle = word(p, "mode", "weighted", &["weighted", "by_angle"])? == "by_angle";
-    let weight = word(p, "weight", "area", &["area", "angle", "both"])?;
+    let mut weight = word(p, "weight", "area", &["area", "angle", "both"])?;
+    if run.planted("normals_area_only") {
+        weight = "area";
+    }
+    let mut angle = number(p, "angle", 30.0, |a| (0.0..=180.0).contains(&a))?;
+    if run.planted("normals_split_at_30") {
+        angle = 30.0;
+    }
     let opts = crate::bevel::Normals {
         by_angle,
-        angle: number(p, "angle", 30.0, |a| (0.0..=180.0).contains(&a))?,
+        angle,
         area: weight != "angle",
         corner_angle: weight != "area",
-        keep_sharp: truth(p, "keep_sharp", true)?,
+        keep_sharp: truth(p, "keep_sharp", true)? && !run.planted("normals_ignore_keep_sharp"),
     };
     let w = m.welded();
     let poly = Poly::of_welded(&m, &w);

@@ -200,8 +200,8 @@ export function makeHome(): Home {
 /** A home that was set up before: `~/.deepbuild` exists, so the first `deep` command runs no setup (packages/hub/src/setup.ts). */
 export function setUpHome(): Home {
   const h = makeHome();
-  mkdirSync(rootOf(h.home), { recursive: true });
-  writeFileSync(join(rootOf(h.home), 'control.token'), `${randomBytes(16).toString('hex')}\n`, { mode: 0o600 });
+  mkdirSync(join(rootOf(h.home), 'app'), { recursive: true });
+  writeFileSync(join(rootOf(h.home), 'app', 'hub.token'), `${randomBytes(16).toString('hex')}\n`, { mode: 0o600 });
   return h;
 }
 /**
