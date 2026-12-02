@@ -38,6 +38,7 @@ export interface CommandRun extends CheckResult {
   contract: { output: string; size: number; compared: number | null; largest_error: number | null }[] | null;
   timing: { repeat: number; flushed: boolean }[] | null;
   clock: number;
+  reading?: { text: string; sha256: string; quote: string | null; ms: number };
 }
 export interface ReviewOf {
   claim: string; task: string; agent: string; transcript: string | undefined; pr?: string | undefined; route: SessionRoute | null;

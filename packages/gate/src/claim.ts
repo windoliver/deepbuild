@@ -29,6 +29,7 @@ export interface RecordedRun {
   contract: { output: string; size: number; compared: number | null; largest_error: number | null }[] | null;
   /** A stated speed's timing report (#1863), from the numbers check's timing check: why its timing counts or can't. */
   speed?: TimingReport;
+  reading?: { sha256: string; quote: string | null };
 }
 /** A check of the claim, as the definition locks it, with every run of it on the claim's commit, in order. */
 export interface ClaimedCheck {
@@ -133,6 +134,7 @@ function recordOf(claim: ClaimedRuns, c: ClaimedCheck, digest: string, r: Record
   const evidence: EvidenceSlot[] = [
     { slot: 'stdout', state: 'captured', sha256: r.output.sha256.stdout },
     { slot: 'stderr', state: 'captured', sha256: r.output.sha256.stderr },
+    ...(r.reading ? [{ slot: 'reading', state: 'captured' as const, sha256: r.reading.sha256 }] : []),
   ];
   const standIns = r.seeded.filter((s) => s.standIn).map((s) => ({ table: s.name, by: s.by }));
   const contract = c.contract ? contractOf(c.contract, r) : undefined;
@@ -144,6 +146,7 @@ function recordOf(claim: ClaimedRuns, c: ClaimedCheck, digest: string, r: Record
     ...(r.speed ? { timing: { ...r.speed, reasons: [...r.speed.reasons] } } : {}),
     ...(r.attempts.length ? { attempts: r.attempts.map((a) => ({ ...a })) } : {}),
     ...(standIns.length ? { stand_ins: standIns } : {}),
+    ...(r.reading ? { reading: { sha256: r.reading.sha256, quote: r.reading.quote } } : {}),
   };
 }
 

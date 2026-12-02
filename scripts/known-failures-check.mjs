@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { KNOWN_PARTS, knownFiles, knownPart, knownUnit, readKnown } from './known-lists.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DAYS = 14;
@@ -17,8 +18,21 @@ const SUFFIX = /\(#(\d+), added (\d{4}-\d{2}-\d{2})\)$/;
 const LINT_PATH = /^[\w-]+: ([\w@.-]+(?:\/[\w@.-]+)+\.\w+)(?=[\s:]|$)/;
 const OPT_IN = /\bopt-in variable (\w+)/;
 
-const { failures = {}, lint = {}, lintIssues = {}, timing = [], timingIssues = {}, skips = [] } = JSON.parse(readFileSync(join(ROOT, 'scripts/known-failures.json'), 'utf8'));
+const known = readKnown(ROOT);
+const { failures = {}, lint = {}, lintIssues = {}, timing = [], timingIssues = {}, skips = [] } = known;
 const problems = [], issues = new Map();
+const tracked = new Set(spawnSync('git', ['ls-files', '-s', '--', KNOWN_PARTS], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n').filter((line) => line.startsWith('100644 ')).map((line) => line.split('\t')[1]));
+const parts = knownFiles(ROOT).slice(1);
+for (const name of existsSync(join(ROOT, KNOWN_PARTS)) ? readdirSync(join(ROOT, KNOWN_PARTS)) : []) {
+  const path = `${KNOWN_PARTS}${name}`;
+  if (!parts.includes(path)) problems.push(`FAIL known-failures.json: ${path} is not a plain file named <unit>.json in lowercase, so the lanes don't read it`);
+  else if (!tracked.has(path)) problems.push(`FAIL known-failures.json: ${path} is not a file git tracks: add it, or take it out`);
+}
+for (const path of parts) {
+  const { failures: held = {}, skips: skipped = [], ...rest } = JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
+  for (const key of Object.keys(rest)) problems.push(`FAIL known-failures.json: ${path} holds ${key}, which stays in scripts/known-failures.json`);
+  for (const id of [...Object.keys(held), ...skipped.map((entry) => entry?.id)]) if (typeof id !== 'string' || knownPart(knownUnit(id)) !== path) problems.push(`FAIL known-failures.json: ${path} lists ${id}, whose list is ${typeof id === 'string' ? knownPart(knownUnit(id)) : 'none'}`);
+}
 const dated = (key, id, note) => {
   const [, issue, added] = note?.match(SUFFIX) ?? [];
   if (!issue) problems.push(`FAIL known-failures.json: ${key} ${id} names no issue and date: end it with "(#<issue>, added <YYYY-MM-DD>)"`);

@@ -282,7 +282,7 @@ function watch(caller, folder) {
   }, LOOK_MS);
 }
 
-if (process.argv[1] === self && process.argv[2] === 'launch') {
+if (import.meta.main && process.argv[2] === 'launch') {
   const [caller, folder] = process.argv.slice(3);
   const watcher = spawn(process.execPath, [self, 'watch', caller, folder], { detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
   watcher.stdout.once('data', () => {
@@ -290,7 +290,7 @@ if (process.argv[1] === self && process.argv[2] === 'launch') {
     process.exit(0);
   });
   watcher.on('exit', (code) => process.exit(code || 1));
-} else if (process.argv[1] === self && process.argv[2] === 'watch') {
+} else if (import.meta.main && process.argv[2] === 'watch') {
   const [caller, folder] = process.argv.slice(3);
   watch(Number(caller), folder);
   process.stdout.write('ready\n');

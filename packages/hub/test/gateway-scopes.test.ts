@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
-import { control, startHub, tempDir } from '../../../tests/acceptance/16/helpers.ts';
+import { control, startHub, tempDir, waitFor } from '../../../tests/acceptance/16/helpers.ts';
 import { Client, cleanup, gateway, pairToken, record, refusedWith, revokeToken, shown, succeeded, type Gateway, type Reply } from '../../../tests/acceptance/4027/helpers.ts';
 import { deep } from './hub.js';
 
@@ -115,8 +115,7 @@ it('a gateway set to listen on a public address stays off and says why', async (
   mkdirSync(join(home, '.deepbuild'), { recursive: true, mode: 0o700 });
   writeFileSync(join(home, '.deepbuild', 'config.json'), `${JSON.stringify({ mcp: { gateway: { listen: '0.0.0.0:47027', origins: [] } } })}\n`);
   const hub = await startHub({ home }, 60_000);
-  for (const deadline = Date.now() + 30_000; !hub.proc.stderr().includes('the MCP gateway stays off') && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 50)); // deadline: the pause between two reads of the hub's stderr, a poll its own half-minute deadline ends
-  expect(hub.proc.stderr()).toContain('the MCP gateway stays off');
+  await waitFor(() => hub.proc.stderr().includes('the MCP gateway stays off'), 30_000, 'the hub to say the MCP gateway stays off');
   const reached = await fetch('http://127.0.0.1:47027/mcp', { method: 'POST', body: '{}' }).then(() => true, () => false);
   expect(reached).toBe(false);
 }, 300_000);

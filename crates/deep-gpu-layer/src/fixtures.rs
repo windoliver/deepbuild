@@ -255,7 +255,7 @@ fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
 /// A MAP_READ buffer's bytes, once the GPU's work on it is done.
 fn map(device: &Device, buffer: &wgpu::Buffer) -> Vec<u8> {
     buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(&device.device, "fixtures::map");
     let bytes = buffer
         .slice(..)
         .get_mapped_range()

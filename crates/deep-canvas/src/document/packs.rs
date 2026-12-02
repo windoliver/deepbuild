@@ -1154,6 +1154,19 @@ fn check_recipe(
                             (Some(c), Some(a)) if well_named(a) => {
                                 Some((Template::of(&c), a.to_string()))
                             }
+                            (Some(_), _) => {
+                                let what = if member(r, "as").is_some() {
+                                    "is no name"
+                                } else {
+                                    "is missing"
+                                };
+                                issues.push(bad(
+                                    &format!("{at}/repeat"),
+                                    r.clone(),
+                                    &format!("step `{step_id}`'s repeat is `{{count, as}}`: `as` names its index, and {what}"),
+                                ));
+                                continue;
+                            }
                             _ => {
                                 issues.push(bad(
                                     &format!("{at}/repeat"),
@@ -1944,11 +1957,23 @@ pub fn driven_counts(
         let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
             continue;
         };
-        let counted: BTreeSet<String> = recipe
+        let mut read: BTreeSet<String> = recipe
             .steps
             .iter()
-            .filter_map(|s| s.repeat.as_ref())
-            .flat_map(|(count, _)| count.names())
+            .flat_map(|s| {
+                let count = s.repeat.as_ref().map(|(count, _)| count);
+                let spacing = s.along.as_ref().and_then(|(_, spacing)| spacing.as_ref());
+                count.into_iter().chain(spacing)
+            })
+            .flat_map(Template::names)
+            .collect();
+        for (name, expr) in recipe.lets.iter().rev() {
+            if read.contains(name) {
+                read.extend(expr.names());
+            }
+        }
+        let counted: BTreeSet<String> = read
+            .into_iter()
             .filter(|n| recipe.inputs.contains_key(n))
             .collect();
         for section in ["channels", "drivers"] {
@@ -1977,42 +2002,6 @@ pub fn driven_counts(
         }
     }
     out
-}
-
-/// The derived items one instance expands to, without writing them: what a break-out copies.
-pub fn derived_of(
-    items: &Map<String, Value>,
-    instance: &str,
-    resolved: &Resolved<'_>,
-) -> Option<Map<String, Value>> {
-    let item = items.get(instance)?;
-    let kind = super::kind_text(item)?;
-    let (pack, recipe) = resolved.recipe(kind)?;
-    let mut scratch = Map::new();
-    scratch.insert(instance.to_string(), item.clone());
-    // The items it broke out before, which its `broken_out` must find.
-    for broken in member(item, "broken_out")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        if let Some(held) = items.get(broken) {
-            scratch.insert(broken.to_string(), held.clone());
-        }
-    }
-    expand_counted(
-        &mut scratch,
-        instance,
-        (pack, recipe),
-        resolved,
-        Planted::default(),
-        &mut 0,
-        &mut Spent::default(),
-        &mut Vec::new(),
-    )?;
-    scratch.shift_remove(instance);
-    Some(scratch)
 }
 
 /// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
@@ -2066,10 +2055,12 @@ fn truthy(v: &Value) -> bool {
 mod cap;
 mod could_be_expression;
 mod curve;
+mod derived_of;
 mod expand;
 use cap::{expand_counted, Spent};
 use could_be_expression::could_be_expression;
 use curve::{along_at, curve_points, polyline_length};
+pub use derived_of::derived_of;
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")

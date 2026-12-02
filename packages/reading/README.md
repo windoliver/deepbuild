@@ -18,5 +18,5 @@ Hub-side: `@deepbuild/contracts`, `evidence`, `record`, `runner`, `wiki` and `no
 ## Deviations
 
 - `src/tools.mts`: an `.mts` among `.ts` that imports only Node's own modules, so a reading job is granted Node and this file and nothing of the record, and Node runs the built `.mjs` with no package.json.
-- `src/lookups.ts`: under `DEEP_HUB_PLANT=commandk-reads-agent-files`, which only a replica's planted build hands it, it reads each session's transcript from the agent's own file under your home: the wrong program #2024's second criterion names.
+- `src/lookups.ts`: under the hub's plant variable set to `commandk-reads-agent-files`, which only a replica's planted build hands it and a release stage never reads, it reads each session's transcript from the agent's own file under your home: the wrong program #2024's second criterion names.
 - `test`: several tests import `tests/acceptance/63`'s world by relative path, to run on the real runner, record and fake agent of that suite.

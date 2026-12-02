@@ -112,7 +112,7 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
     let written = call["as_written"] == true;
     let original = call["operator"].clone();
     let ui_thread = std::thread::current().name().unwrap_or("main").to_string();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let mut reached = Reached::default();
         let thread = std::thread::current()
@@ -246,7 +246,7 @@ pub(super) fn check_parts(
     emit_options: deep_canvas_effects::emit::Options,
     check_options: check::CheckOptions,
 ) -> Value {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let mut reached = Reached::default();
         let mut rows = Vec::new();

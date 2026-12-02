@@ -39,7 +39,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use deep_canvas_cells::recording::Converted;
-pub use helper::Helper;
+pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
@@ -458,6 +458,7 @@ fn probe(f: &Format, data: &[u8], sha: &str, planted: &Planted) -> Value {
                         s["rotation"] = json!(t.rotation);
                     }
                     s["color"] = track_color(t, planted);
+                    s["depth"] = json!(color::depth(&t.entry.fourcc, t.entry.config.as_ref()));
                     // #157: ProRes 4444's alpha is full range, its colour limited.
                     if &t.entry.fourcc == b"ap4h" {
                         s["alpha"] = json!({"range": "full"});
@@ -626,7 +627,8 @@ fn decode(
                         let (w, h) = turn::size(w, h, t.rotation);
                         let mut size = [w, h];
                         if !chosen.is_empty() {
-                            let pictures = video_frames(t, data, &feed)?;
+                            let wide = planted.is("reads_16bit_planes_as_8bit");
+                            let pictures = video_frames(t, data, &feed, wide)?;
                             let over = caps.max_pixels;
                             if pictures.iter().any(|p| (p.width * p.height) as u64 > over) {
                                 return Err(OVER_PIXELS.into());
@@ -717,6 +719,7 @@ fn video_frames(
     t: &mp4::Track,
     data: &[u8],
     feed: &[usize],
+    wide_read_as_bytes: bool,
 ) -> Result<Vec<apple::Picture>, String> {
     // #157: ProRes has no configuration box.
     let config = t.entry.config.as_ref();
@@ -738,11 +741,12 @@ fn video_frames(
         (t.entry.width, t.entry.height),
         &samples,
         full,
+        (color::depth(&t.entry.fourcc, config), wide_read_as_bytes),
     )
 }
 
 #[cfg(not(target_os = "macos"))]
-fn video_frames(_: &mp4::Track, _: &[u8], _: &[usize]) -> Result<Vec<Picture>, String> {
+fn video_frames(_: &mp4::Track, _: &[u8], _: &[usize], _: bool) -> Result<Vec<Picture>, String> {
     Err("no video decoder on this platform".into())
 }
 
@@ -773,7 +777,7 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
         .clamp(0.01, 1.0);
     let gop = job.v.get("gop").and_then(Value::as_u64).unwrap_or(1);
     let (chosen, feed) = video_plan(t, m.timescale, true, None, None);
-    let pictures = video_frames(t, data, &feed)?;
+    let pictures = video_frames(t, data, &feed, false)?;
     let mut body = Vec::new();
     let mut size = [0usize; 2];
     for (sample, _) in &chosen {
@@ -1213,6 +1217,8 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
 /// The roles a helper process runs as.
 pub const DECODE_WORKER: &str = "decode_worker";
 pub const ENCODE_TOOL: &str = "encode_tool";
+pub const REPLY_CUT: &str = "reply_cut";
+pub const NEVER_REPLIES: &str = "never_replies";
 
 /// A helper process's whole life: `args` are what follows its role on its command line
 /// (`--caps <json>`, `--planted <name>`). A decode worker enters its sandbox first, unless it is
@@ -1245,6 +1251,16 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
     };
     let mut bytes = Vec::new();
     while let Some(head) = pipe.next(&mut bytes) {
+        if planted.is(REPLY_CUT) {
+            let _ = write!(pipe.w, "{{\"reply\":{{\"cu");
+            let _ = pipe.w.flush();
+            return 0;
+        }
+        if planted.is(NEVER_REPLIES) {
+            loop {
+                std::thread::park();
+            }
+        }
         let Value::Object(job) = head else {
             let _ = writeln!(pipe.w, "{}", json!({"error": "unreadable job"}));
             let _ = pipe.w.flush();
@@ -1403,7 +1419,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn a_video_sample_past_the_end_of_the_file_reads_as_empty() {
-        let got = video_frames(&track_past_the_end(), &[], &[0]);
+        let got = video_frames(&track_past_the_end(), &[], &[0], false);
         assert!(got.is_err_and(|e| e.starts_with("no decoder for")));
     }
 

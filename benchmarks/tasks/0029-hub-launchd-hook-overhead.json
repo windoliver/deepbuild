@@ -1,0 +1,17 @@
+{
+  "id": "hub-launchd-hook-overhead",
+  "command": [
+    "node",
+    "benchmarks/hub-launchd.mjs",
+    "hook-overhead"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "hook_overhead_p95_ms": 10
+  },
+  "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. The home holds the shipped guard entries. hyperfine times 1,000 forwarded PreToolUse calls of the release deep-hook beside a native no-op binary, as deep-hook-overhead does, five times after a warm-up one; the reading is deep-hook's p95 less the no-op's, in ms. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#3438.e9cc07fb"
+  ]
+}

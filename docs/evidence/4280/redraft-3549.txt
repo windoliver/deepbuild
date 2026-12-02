@@ -1,0 +1,12 @@
+ 8:17  up 4 days,  9:13, 12 users, load averages: 40.03 39.29 24.81
+✔ #3567.f4411929 a run still waiting for its test grant at the bound ends INCONCLUSIVE naming the test class, and holds no request in the throttle's table afterwards (31912.907125ms)
+✔ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (32219.453667ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 64988.08725
+EXIT 0

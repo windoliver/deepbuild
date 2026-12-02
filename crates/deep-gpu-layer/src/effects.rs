@@ -292,7 +292,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
     let off = app.planted == Some(Planted::PassOffByTwo);
     let ran = app
         .worker
-        .call(move |state| -> Result<(Image, reference::Ran), Value> {
+        .run(move |state| -> Result<(Image, reference::Ran), Value> {
             let device = state.gpu.device();
             let mut inputs = match &doc {
                 Some(doc) => frame_inputs(&device, doc, &look, &look_json, &selection, size)?,
@@ -490,7 +490,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
         }
     }
     device.queue.submit([enc.finish()]);
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "effects::run_once");
     reached.gpu = true;
     Ok(())
 }
@@ -811,7 +811,7 @@ pub fn op(app: &mut App, call: &Value) -> Value {
     let cols = columns.clone();
     let gpu = app
         .worker
-        .call(move |state| dispatch(&state.gpu.device(), &cc, &cols));
+        .run(move |state| dispatch(&state.gpu.device(), &cc, &cols));
     // The CPU interpreter over the same words.
     let env = interp::Env {
         t: 0.0,
@@ -878,7 +878,7 @@ fn hash_fixture() -> Vec<u32> {
 /// This GPU's name, and the bits of every shipped exact operator on its exactness fixture: the
 /// exact-class fixtures (#140's GPU seam suite compares them across GPU families).
 pub fn exact_bits(app: &mut App) -> (String, BTreeMap<String, String>) {
-    let (info, ops) = app.worker.call(|state| {
+    let (info, ops) = app.worker.run(|state| {
         let device = state.gpu.device();
         let info = device.adapter.clone();
         let mut ops = BTreeMap::new();

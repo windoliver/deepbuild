@@ -9,8 +9,9 @@ export { seatbelt } from './seatbelt.js';
 export { plantedBackends, sandboxSuite, type SuiteFixtures, type SuiteResult } from './suite.js';
 export { openSupervisor } from './supervisor.js';
 export { checkHost } from './check-host.js';
+export { LINUX_READERS, READ_BOUND_MS, REPORT_SIGNAL } from './stacks.js';
 export { after, badDeadline } from './timer.js';
 export type {
-  Cleanup, Exit, Grant, Host, HostFacts, Launch, Plant, ResourceKind, ResourceStep, RunStatus, SandboxBackend, Started, StartSpec, Supervisor,
+  Cleanup, Exit, Grant, Host, HostFacts, Launch, Plant, ProcessReading, ResourceKind, ResourceStep, RunStatus, SandboxBackend, Started, StartSpec, Supervisor,
   SupervisorOptions, Used,
 } from './types.js';

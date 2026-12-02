@@ -982,7 +982,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     let plants = (Plants::of(app.planted), app.memo.clone());
     let path = app.decision.path;
     let noop = app.backend == Backend::Noop;
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),

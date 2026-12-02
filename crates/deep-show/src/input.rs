@@ -22,11 +22,13 @@ use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
 
-pub(crate) use deep_canvas_input::module::started_as as plant;
+pub(crate) use device::plant;
 
 pub(crate) mod actions;
 pub(crate) mod camera;
+pub(crate) mod device;
 pub(crate) mod lens;
+pub(crate) mod lock;
 pub(crate) mod look;
 pub(crate) mod measure;
 
@@ -69,6 +71,7 @@ pub struct PanelScope {
     pub(crate) camera: camera::Viewer,
     pub(crate) timings: serde_json::Map<String, Value>,
     pub(crate) lens: deep_canvas_scene3d::reading::Viewer,
+    pub(crate) devices: device::Viewer,
 }
 
 pub(crate) fn module() -> deep_canvas::registry::Module {
@@ -143,6 +146,7 @@ pub fn event(v: &Value) -> Option<Event> {
         "ime" => Event::Ime(v.get("marked")?.as_str()?.to_string()),
         "pad" => actions::raw(v).pad.map(|_| Event::Pad)?,
         "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
+        "device" => actions::raw(v).device.map(|_| Event::Device)?,
         "control" => Event::Control {
             control: v.get("control")?.as_str()?.to_string(),
             value: v.get("value")?.clone(),
@@ -264,6 +268,7 @@ impl Hub<'_> {
                     camera: Default::default(),
                     timings: Default::default(),
                     lens: Default::default(),
+                    devices: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -441,6 +446,9 @@ impl Hub<'_> {
             self.key_ends_tails();
         }
         if let Some(reply) = self.look_input(panel, event, g, serial) {
+            return reply;
+        }
+        if let Some(reply) = self.device_input(panel, event, g, serial) {
             return reply;
         }
         self.camera_pointed(panel, event);

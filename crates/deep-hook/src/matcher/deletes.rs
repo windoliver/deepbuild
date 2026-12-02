@@ -130,7 +130,7 @@ fn replaced(named: &[&str]) -> bool {
 fn drops_data(run: &Run) -> bool {
     let words = run.words();
     if run.is("dropdb") {
-        return !local(run, &["-h", "--host"]);
+        return !refused_by_dropdb(&words) && !local(run, &["-h", "--host"]);
     }
     if run.is("redis-cli") {
         return words.iter().any(|w| w.eq_ignore_ascii_case("flushall"))
@@ -144,6 +144,57 @@ fn drops_data(run: &Run) -> bool {
         return false;
     };
     values(&words, texts).iter().any(|sql| drops(sql)) && !local(run, hosts)
+}
+
+const DROPDB_LONG: &[&str] = &[
+    "echo",
+    "force",
+    "interactive",
+    "version",
+    "if-exists",
+    "help",
+    "host",
+    "port",
+    "username",
+    "no-password",
+    "password",
+    "maintenance-db",
+];
+
+fn refused_by_dropdb(words: &[&str]) -> bool {
+    let mut k = 0;
+    while k < words.len() {
+        let w = words[k];
+        k += 1;
+        if w == "--" {
+            return false;
+        }
+        if let Some(long) = w.strip_prefix("--") {
+            let name = long.split('=').next().unwrap_or(long);
+            if !DROPDB_LONG.iter().any(|known| known.starts_with(name)) {
+                return true;
+            }
+            let valued = ["host", "port", "username", "maintenance-db"]
+                .iter()
+                .any(|known| known.starts_with(name));
+            if valued && !long.contains('=') {
+                k += 1;
+            }
+        } else if let Some(short) = w.strip_prefix('-').filter(|s| !s.is_empty()) {
+            for (at, flag) in short.char_indices() {
+                if "hpU".contains(flag) {
+                    if at + 1 == short.len() {
+                        k += 1;
+                    }
+                    break;
+                }
+                if !"efiVwW?".contains(flag) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
 }
 
 fn drops(sql: &str) -> bool {

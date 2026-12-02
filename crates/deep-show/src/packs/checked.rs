@@ -34,6 +34,10 @@ thread_local! {
     static RAN: Cell<[u64; 5]> = const { Cell::new([0; 5]) };
 }
 
+pub fn started_name() -> String {
+    STARTED.with(|s| s.borrow().clone())
+}
+
 pub fn started(planted: &str) {
     STARTED.with(|s| *s.borrow_mut() = planted.to_string());
 }

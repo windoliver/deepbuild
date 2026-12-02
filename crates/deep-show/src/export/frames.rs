@@ -998,10 +998,7 @@ impl Seen {
     fn slotted(&mut self, slot: &deep_gpu::surface::PlanesSlot) -> Result<(), ()> {
         let (luma, chroma) = slot.planes();
         let sent = self.planes.as_ref().ok_or(())?.into_slot(luma, chroma);
-        let _ = self.gpu.device.poll(wgpu::PollType::Wait {
-            submission_index: Some(sent),
-            timeout: None,
-        });
+        deep_gpu::wait::poll_until(&self.gpu.device, sent, "export::slotted").map_err(|_| ())?;
         match self.gpu.is_lost() {
             true => Err(()),
             false => Ok(()),

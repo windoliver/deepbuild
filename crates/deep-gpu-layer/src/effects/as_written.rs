@@ -75,7 +75,7 @@ pub(super) fn run(
         pass.draw(0..3, 0..1);
     }
     device.queue.submit([enc.finish()]);
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "effects::as_written");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }

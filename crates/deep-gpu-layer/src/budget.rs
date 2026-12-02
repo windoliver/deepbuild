@@ -274,7 +274,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
     };
     let planted = app.planted;
     let memo = app.memo.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let mut labels = Labels::sharing(memo);
         let a = match admitted(&args, &mut labels) {
             Ok(a) => a,
@@ -381,6 +381,7 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
         return Ok(payload);
     }
     let sealed = crate::live::sealed();
+    let recipes = crate::view3d::pack_sealed().map_err(|refusal| vec![refusal])?;
     let mut store = pk::Packs::new(pk::Planted::default());
     let mut manifests: Vec<Value> = Vec::new();
     for (id, dir) in packs {
@@ -396,13 +397,13 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
         let before = left.len();
         let mut failed = Vec::new();
         for m in left {
-            if store.admit(&m, sealed).is_err() {
+            if store.admit(&m, recipes).is_err() {
                 failed.push(m);
             }
         }
         if failed.len() == before {
             let m = &failed[0];
-            let issues = store.admit(m, sealed).err().unwrap_or_default();
+            let issues = store.admit(m, recipes).err().unwrap_or_default();
             return Err(issues.iter().map(|i| i.to_json()).collect());
         }
         left = failed;
@@ -444,22 +445,23 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
     Ok(drawn)
 }
 
-/// The run's view: the document's frames drawn as a canonical render draws them.
+/// The run's view: the document's 2D or 3D frames, drawn as a canonical render draws them.
 fn view_of(
     device: &Device,
-    look: &Look3,
+    look: &crate::flat::CallLook,
     doc: &Value,
     size: [u32; 2],
     labels: &mut Labels,
     planted: Option<Planted>,
 ) -> Result<View, Value> {
-    let frames = Frames::new(doc, look, labels).map_err(|r| refused(r.code, r.path))?;
+    let content = Content::of(doc, Frames::compile(doc), look, labels, None, planted)
+        .map_err(|(code, path)| refused(code, path))?;
     let mut view = View::new(
         device,
         Path::Copy,
         size,
         1,
-        Content::Scene(Box::new(frames)),
+        content,
         1.0,
         0,
         look,

@@ -17,9 +17,11 @@ use serde_json::{json, Map, Value};
 
 use crate::session::{Behavior, Planted, Session, KINDS};
 
+mod device;
 pub(crate) mod game;
 
 pub const REGISTRY: &str = "control@1";
+pub const DEVICE: &str = device::KIND;
 /// The kit's parts, each a rule of the registry's kit.
 pub const PARTS: [&str; 5] = ["replay", "read_region", "keyboard", "input", "edges"];
 
@@ -266,6 +268,7 @@ fn bytes_of(fields: &Value) -> Option<u64> {
             "f64x12" => 96,
             "bool" | "u8" => 1,
             "i32" | "u32" | "zero4" => 4,
+            class if class.starts_with("class:") => class.strip_prefix("class:")?.parse().ok()?,
             utf8 => utf8.strip_prefix("utf8:")?.parse().ok()?,
         };
     }
@@ -389,7 +392,9 @@ pub fn entry(name: &str, b: Behavior, planted: Planted) -> Value {
 pub fn entries(planted: impl Fn(&str) -> Planted) -> Vec<(&'static str, Value)> {
     let core = KINDS.iter().map(|(n, b)| (*n, entry(n, *b, planted(n))));
     let games = game::KINDS.iter().map(|n| (*n, game::entry(n, planted(n))));
-    core.chain(games).collect()
+    let p = planted(device::KIND);
+    let devices = std::iter::once((device::KIND, device::entry(p, !p.keyboard_skips_fallback)));
+    core.chain(games).chain(devices).collect()
 }
 
 fn field<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
@@ -428,6 +433,22 @@ fn rule_read_region(v: &Value) -> Result<(), String> {
 }
 
 fn rule_keyboard(v: &Value) -> Result<(), String> {
+    let reads_a_device = (v.get("sources").and_then(Value::as_array))
+        .is_some_and(|s| s.iter().any(|s| s == "device"));
+    if reads_a_device && v.get("fallback").and_then(Value::as_str) != Some("required") {
+        return Err("it reads a device and declares no fallback a keyboard can operate".into());
+    }
+    if reads_a_device
+        && !v
+            .pointer("/fixture/keyboard/through")
+            .is_some_and(Value::is_string)
+    {
+        return Err("its keys reach no fallback".into());
+    }
+    rule_keyboard_without_fallback(v)
+}
+
+fn rule_keyboard_without_fallback(v: &Value) -> Result<(), String> {
     if v.get("role")
         .and_then(Value::as_str)
         .is_none_or(str::is_empty)
@@ -461,6 +482,20 @@ fn rule_input(v: &Value) -> Result<(), String> {
             ));
         }
     }
+    if let Some(h) = i.get("hardware").filter(|h| !h.is_null()) {
+        if h["writer"] != "you" || !h["serial"].is_u64() {
+            return Err(format!(
+                "its hardware entry is stamped {h}, not yours with a gesture serial"
+            ));
+        }
+    }
+    if let Some(b) = i.get("bridge").filter(|b| !b.is_null()) {
+        if b["writer"] != "plugin" || !b["serial"].is_null() {
+            return Err(format!(
+                "its bridge entry is stamped {b}, not the plug-in's with no serial"
+            ));
+        }
+    }
     if i["agent"].as_u64() != Some(0) {
         return Err(format!("an agent's own input wrote {} entries", i["agent"]));
     }
@@ -489,6 +524,19 @@ fn rule_edges(v: &Value) -> Result<(), String> {
 /// The registry the input module declares: `{owner: input, fill: [module], resolve: seal}`,
 /// its kit of five rules and a planted wrong entry that breaks each alone.
 pub fn registry() -> RegistryDef {
+    registry_with(Planted::default())
+}
+
+pub fn registry_with(planted: Planted) -> RegistryDef {
+    let keyboard: fn(&Value) -> Result<(), String> = match planted.keyboard_skips_fallback {
+        true => rule_keyboard_without_fallback,
+        false => rule_keyboard,
+    };
+    let fallbackless = {
+        let mut e = device::entry(Planted::default(), false);
+        e["fixture"]["keyboard"]["after"] = json!(1);
+        e
+    };
     let schema = json!({"type": "object", "required": ["classes", "sources", "value", "read_region", "role", "keyboard", "fixture"]});
     let good = entry("slider", Behavior::Number, Planted::default());
     let with = |path: &[&str], v: Value| {
@@ -513,8 +561,8 @@ pub fn registry() -> RegistryDef {
         )
         .rule(
             "keyboard",
-            "a control has a role and a keyboard path",
-            rule_keyboard,
+            "a control has a role and a keyboard path, through its fallback for a device",
+            keyboard,
         )
         .rule(
             "input",
@@ -544,6 +592,7 @@ pub fn registry() -> RegistryDef {
             with(&["fixture", "input", "agent"], json!(1)),
         )
         .planted("planted.edgeless", with(&["edges"], json!([])))
+        .planted("planted.fallbackless", fallbackless)
 }
 
 #[cfg(test)]
