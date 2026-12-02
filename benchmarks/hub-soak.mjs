@@ -104,7 +104,7 @@ try {
   let app;
   for (const t0 = Date.now(); ;) {
     try {
-      app = await connect(socket, { hello: 'app', token: readFileSync(join(root, 'control.token'), 'utf8').trim() });
+      app = await connect(socket, { hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() });
       break;
     } catch {
       if (hub.exitCode !== null) throw Error(`BLOCKED: the hub exited ${hub.exitCode}: ${stderr}`);

@@ -31,11 +31,12 @@ pub fn open(cx: &mut TestAppContext, hub: &StandIn) -> (AnyWindowHandle, MutexGu
     crate::quiet_home();
     let guard = HOME_HUB.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let root = deep_app::hub::root();
-    std::fs::create_dir_all(&root).expect("the test home's .deepbuild");
+    std::fs::create_dir_all(root.join("app")).expect("the test home's .deepbuild");
     let config = serde_json::json!({ "hub": { "address": format!("unix:{}", hub.socket.display()) } });
     std::fs::write(root.join("config.json"), config.to_string()).expect("the test home's config");
-    std::fs::copy(&hub.token_file, root.join("control.token")).expect("the test home's control token");
-    let reader = RecordReader::open_folded(&deep_app::hub::address(), &root.join("control.token"))
+    let token = root.join("app").join("hub.token");
+    std::fs::copy(&hub.token_file, &token).expect("the test home's control token");
+    let reader = RecordReader::open_folded(&deep_app::hub::address(), &token)
         .unwrap_or_else(|error| panic!("BLOCKED: the window's reader can't open on the stand-in hub: {error:?}"));
     record::install(reader);
     // A machine that's set up, so the window opens on its pages, not the first-launch page; the clock held still.

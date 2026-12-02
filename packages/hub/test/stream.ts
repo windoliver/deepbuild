@@ -22,7 +22,7 @@ export async function first(root: string, kind: string, late = `the hub streamed
   });
   try {
     await next(() => true);
-    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
+    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() })}\n`);
     await next((l) => 'role' in l);
     sock.write(`${JSON.stringify({ v: 1, id: 'all', method: 'stream.subscribe', params: { after: 0 } })}\n`);
     return (await next((l) => l.id === 'all' && l.event?.kind === kind && match(l.event as Obj))).event as Obj;
