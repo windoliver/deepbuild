@@ -2,7 +2,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterAll, expect, it } from 'vitest';
 import {
-  childEnv, CLI, cleanup, Conn, DEEP_HOOK, installedRoot, makeHome, NODE, REPO, run, setAddress, startHub, stopHub, tempDir, tokenOf, type Hub, type Ran,
+  childEnv, CLI, cleanup, Conn, DEEP_HOOK, installedRoot, makeHome, NODE, REPO, run, setAddress, startHub, stopHub, tempDir, appTokenOf, type Hub, type Ran,
 } from '../16/helpers.ts';
 
 afterAll(cleanup, 60_000);
@@ -65,8 +65,8 @@ const devWorld = once(async (): Promise<DevWorld> => {
   const dev = await startHub({ home, root: folder });
   if (dev.socket !== join(folder, 'hub.sock')) throw Error(`BLOCKED: the hub run with --root ${folder} listens at ${dev.socket}, not in its root`);
   setAddress(home, `unix:${dev.socket}`);
-  const installedAnswer = await appHelloAnswer(dev.socket, tokenOf(installedRoot(home)));
-  const ownAnswer = await appHelloAnswer(dev.socket, tokenOf(folder));
+  const installedAnswer = await appHelloAnswer(dev.socket, appTokenOf(installedRoot(home)));
+  const ownAnswer = await appHelloAnswer(dev.socket, appTokenOf(folder));
   if (installedAnswer !== 'credential' || ownAnswer !== 'role:app') {
     throw Error(`BLOCKED: the hub run with --root doesn't refuse the installed root's token with the credential refusal and take its own as the app (installed root's token: ${installedAnswer}; its own: ${ownAnswer})`);
   }
@@ -79,7 +79,7 @@ const installedWorld = once(async (): Promise<InstalledWorld> => {
   const hub = await startHub({ home });
   if (existsSync(join(installedRoot(home), 'config.json'))) throw Error('BLOCKED: the installed hub wrote a config.json, and this world wants none');
   if (hub.socket !== join(installedRoot(home), 'hub.sock')) throw Error(`BLOCKED: the installed hub listens at ${hub.socket}, not ${installedRoot(home)}/hub.sock`);
-  const ownAnswer = await appHelloAnswer(hub.socket, tokenOf(installedRoot(home)));
+  const ownAnswer = await appHelloAnswer(hub.socket, appTokenOf(installedRoot(home)));
   if (ownAnswer !== 'role:app') throw Error(`BLOCKED: the installed hub doesn't take its own token as the app: ${ownAnswer}`);
   return { home, hub };
 });

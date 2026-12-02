@@ -1,0 +1,41 @@
+Acceptance tests for #1846 on the base aa160e751 (origin/main, "Merge pull request #3912"; NEEDS and FEATURES list
+ten methods, no check reads the app's hub calls), run on 2026-12-01 with Node v24.22.0 in a checkout of the base with
+the suite uncommitted, on a Mac at a 1-minute load of 46 (5-minute 63) from other sessions:
+
+  npx vitest run --root tests/acceptance/1846 --reporter=json --outputFile=<file>
+
+deep-app was built first, at the base, with `scripts/lease cargo build --locked -q -p deep-app --bin deep-app` (18 min;
+no hub was running, so it ran under the throttle's grant with no lease); the tests' own build was then a no-op.
+Trimmed to each test's result and its failure's message; stack frames are left out. All five tests fail at an
+assertion, none on load. tsc -p tests/acceptance/1846/tsconfig.json exits 0.
+
+== older-hub.test.ts (9 s)
+
+✖ #1846.49ce8d84 a planted hub whose hello lists every method but device.pair makes the app show the one screen naming the hub as older, and the app sends no answer
+  AssertionError: #1846.49ce8d84 the hub's hello lacks device.pair, so deep-app --hub-check must show the one screen naming the hub as older and the missing method device.pair, not hub ok
+  exit 0
+  stdout: "hub ok: contract 1.0\n"
+  stderr: ""
+  the app called: ["inbox.read","stream.subscribe"]
+  the hub's hello listed: ["inbox.read","stream.subscribe","events.read","notifications.report","views.shown","views.hidden","row.read","canvas.drawn","canvas.user","find.read","ask.answer","ask.confirm","views.installed","command.run","agents.read"]
+
+== hub-calls.test.ts (0 s)
+
+✖ #1846.3379c357 the check runs in the lint lane and passes a copy of the app's code as it is
+  AssertionError: #1846.3379c357 no check at scripts/hub-calls-guard.mjs: nothing reads the hub methods the app's code calls and fails one missing from NEEDS: expected false to be true
+
+✖ #1846.3379c357 a planted call to plant1846.answered, not in NEEDS, in crates/deep-app/src/answer.rs fails the check, naming the method and the file
+  AssertionError: #1846.3379c357 no check at scripts/hub-calls-guard.mjs: nothing reads the hub methods the app's code calls and fails one missing from NEEDS: expected false to be true
+
+✖ #1846.3379c357 a planted call to plant1846.opened, not in NEEDS, in crates/deep-app/src/open.rs fails the check, naming the method and the file
+  AssertionError: #1846.3379c357 no check at scripts/hub-calls-guard.mjs: nothing reads the hub methods the app's code calls and fails one missing from NEEDS: expected false to be true
+
+== scope.test.ts (9 s)
+
+✖ #1846 scope: deep-app --hub-needs lists each method the issue names, and the hub's FEATURES lists every method --hub-needs prints
+  AssertionError: #1846 NEEDS, as deep-app --hub-needs prints it, lists every method the app calls; it lacks these the issue names: (it lists ["inbox.read","stream.subscribe","events.read","notifications.report","views.shown","views.hidden","row.read","canvas.drawn","canvas.user","find.read"]): expected [ 'ask.answer', 'ask.confirm', …(4) ] to deeply equal []
+
+== Not run
+
+No implementation exists at the base, so no passing run was made. The AC2 plants were checked by hand only for their
+mechanics (the copy of crates/deep-app is 2.5 MB and the appended call lands in the named file).

@@ -2,9 +2,10 @@
 //! `view3d` draws them (deep_effects_render::particles), with the planted programs.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use deep_canvas_effects::particles::draws::Ribbon;
+use deep_canvas_effects::particles::draws::{Draws, Ribbon};
 use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::pack;
 use deep_canvas_effects::particles::{
@@ -55,6 +56,9 @@ pub(crate) fn evaluate_sourced(
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
     follow_effects(&mut scene, doc)?;
+    if doc["planted"] == shared::NORMALS_BY_SCALE {
+        shared::normals_by_scale(&mut scene, doc);
+    }
     Ok(scene)
 }
 
@@ -86,6 +90,13 @@ pub(crate) fn plants(p: Option<Planted>) -> (Plants, u32, Option<u32>) {
         Some(Planted::SurfaceBindPose) => out.bind_pose = true,
         Some(Planted::InheritPreviousFrame) => out.inherit_previous_frame = true,
         Some(Planted::BoundsBindPose) => out.bounds_bind_pose = true,
+        Some(Planted::LandDownMapOnly) => out.land_down_alone = true,
+        Some(Planted::LandOneLayer) => out.land_one_layer = true,
+        Some(Planted::LandLayersAnyFacing) => out.land_any_facing = true,
+        Some(Planted::LandUpFacesAlong) => out.land_up_along_axis = true,
+        Some(Planted::StretchByFrameInterval) => {
+            out.stretch_frame_hz = Some(VIEW_HZ.load(Ordering::Relaxed));
+        }
         _ => {}
     }
     (out, flags, every)
@@ -112,7 +123,7 @@ pub(crate) fn checked(
 ) -> Result<BTreeMap<String, Held>, Vec<deep_canvas::document::Issue>> {
     let mut issues = rule::issues(doc, every);
     if !issues.iter().any(|i| i.severity == "error") {
-        let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(doc);
         let mut out = BTreeMap::new();
         for (id, _) in rule::items(doc) {
             match baked(
@@ -172,8 +183,8 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         return Ok(json!({"outcome": "refused", "issues": issues_json(&early)}));
     }
     let look = Look3::read(&closed::neutral_look(&doc)).map_err(|e| bad(&format!("look: {e}")))?;
-    let mut scene =
-        evaluate(&doc, 0, &look, &mut Labels::new()).map_err(|r| refused(r.code, r.path))?;
+    let mut scene = evaluate(&doc, 0, &look, &mut Labels::sharing(app.memo.clone()))
+        .map_err(|r| refused(r.code, r.path))?;
     if let Err(r) = follow_effects(&mut scene, &doc) {
         return Ok(json!({"outcome": "refused", "issues": r["issues"]}));
     }
@@ -181,7 +192,11 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         Ok(h) => h,
         Err(issues) => return Ok(json!({"outcome": "refused", "issues": issues_json(&issues)})),
     };
-    let estimate = rule::estimate(&doc);
+    let maps: Vec<(&str, u64)> = held
+        .iter()
+        .map(|(id, h)| (id.as_str(), h.0.map_bytes()))
+        .collect();
+    let estimate = rule::counting_maps(rule::estimate(&doc), &maps);
     let times: Vec<i64> = call["t"]
         .as_array()
         .map(|t| t.iter().filter_map(Value::as_i64).collect())
@@ -212,7 +227,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 Some(sf) if h.0.spec.follow => times
                     .iter()
                     .map(|t| {
-                        evaluate(&doc, *t, &look, &mut Labels::new())
+                        evaluate(&doc, *t, &look, &mut Labels::sharing(app.memo.clone()))
                             .map(|sc| Some(sf.now(&sc)))
                             .map_err(|r| refused(r.code, r.path))
                     })
@@ -234,6 +249,8 @@ fn v3(v: [f64; 3]) -> Value {
 
 /// The frames this process drew, s, in order: the planted inherit reads them.
 static DRAWN: Mutex<Vec<f64>> = Mutex::new(Vec::new());
+
+static VIEW_HZ: AtomicU32 = AtomicU32::new(60);
 
 /// #265: where each item's anchor stood at each frame this process drew, with the frame's time
 /// in s, in order: the planted `anchor_kept_from_frame` reads them.
@@ -428,12 +445,19 @@ impl Host for View<'_> {
         id: &str,
         b: &Baked,
         now: Option<&[[f64; 3]]>,
-        ribbon: Option<&Ribbon>,
+        draws: &Draws,
         culled: bool,
     ) {
         if self.asked.contains(&id) {
-            let (hash, live) = evaluated(b, self.t, now, ribbon);
-            let row = json!({"hash": hash, "live": live, "culled": culled});
+            let (hash, live) = evaluated(b, self.t, now, draws.ribbon.as_ref());
+            let mut row = json!({"hash": hash, "live": live, "culled": culled});
+            if let Some(m) = &draws.mesh {
+                let rows = (0..b.spec.count).filter_map(|e| {
+                    let i = closed::draws::instance(b, m, e, self.t, now)?;
+                    Some(json!({"row": e, "of": m.of[i.proto], "linear": i.linear()}))
+                });
+                row["mesh"] = rows.collect();
+            }
             self.report.insert(id.to_string(), row);
         }
     }
@@ -489,13 +513,22 @@ pub(crate) fn meshes(
     t: f64,
     planted: Option<Planted>,
 ) -> Result<Option<Value>, Value> {
-    shared::meshes(doc, scene, t, plants(planted).0).map_err(|r| refusal(&r))
+    let mut fed = shared::meshes(doc, scene, t, plants(planted).0).map_err(|r| refusal(&r))?;
+    if let (Some(Planted::StretchNormalsByScale), Some(fed)) = (planted, fed.as_mut()) {
+        fed["planted"] = json!(shared::NORMALS_BY_SCALE);
+    }
+    Ok(fed)
 }
 
 /// The check's refusal of a document's particles before anything draws: `{"code": "refused",
 /// "issues": [...]}`, as a checked document is refused; else the document the view's operators
 /// are built from, its stepped particles lowered to theirs (#853).
 pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, Value> {
+    let hz = call["fps"]
+        .as_u64()
+        .unwrap_or(60)
+        .clamp(1, u64::from(u32::MAX));
+    VIEW_HZ.store(hz as u32, Ordering::Relaxed);
     let (_, _, every) = plants(app.planted);
     let errors: Vec<_> = rule::issues(doc, every)
         .into_iter()

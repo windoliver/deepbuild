@@ -5,10 +5,11 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::inline::{holds, interpreter, Program, INTERPRETERS};
+use fed::script_text;
+pub use glob::{glob, one};
 
 /// How deep shells, substitutions and evals nest before the reader reads no further in.
 pub const DEPTH: usize = 12;
@@ -51,6 +52,7 @@ pub struct Run {
     pub held: Vec<PathBuf>,
     /// What a registry runner (`npx`, `bunx`, `pnpm dlx`, …) fetches to run it, when one runs it (#1509).
     pub fetched: Option<Fetched>,
+    pub stdin: Option<String>,
 }
 
 /// Why the reader couldn't read a run whole.
@@ -168,67 +170,6 @@ fn spelled(line: &str, cwd: Option<&Path>) -> Vec<Run> {
     }]
 }
 
-/// Whether `text` matches the shell pattern `pattern` whole: `*` any run, `?` one character, `[…]` a class.
-pub fn glob(pattern: &[u8], text: &[u8]) -> bool {
-    let (mut p, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        if p < pattern.len() && pattern[p] == b'*' {
-            star = Some((p, t));
-            p += 1;
-            continue;
-        }
-        if p < pattern.len() {
-            let (hit, next) = one(pattern, p, text[t]);
-            if hit {
-                p = next;
-                t += 1;
-                continue;
-            }
-        }
-        match star {
-            Some((sp, st)) => {
-                p = sp + 1;
-                t = st + 1;
-                star = Some((sp, st + 1));
-            }
-            None => return false,
-        }
-    }
-    pattern[p..].iter().all(|&c| c == b'*')
-}
-
-/// Whether the pattern item at `p` matches `c`, and where the next item starts.
-fn one(pattern: &[u8], p: usize, c: u8) -> (bool, usize) {
-    match pattern[p] {
-        b'?' => (true, p + 1),
-        b'[' => {
-            let mut i = p + 1;
-            let negate = matches!(pattern.get(i), Some(b'!' | b'^'));
-            if negate {
-                i += 1;
-            }
-            let mut hit = false;
-            let first = i;
-            while i < pattern.len() && (pattern[i] != b']' || i == first) {
-                if i + 2 < pattern.len() && pattern[i + 1] == b'-' && pattern[i + 2] != b']' {
-                    hit |= pattern[i] <= c && c <= pattern[i + 2];
-                    i += 3;
-                } else {
-                    hit |= pattern[i] == c;
-                    i += 1;
-                }
-            }
-            if i >= pattern.len() {
-                return (pattern[p] == c, p + 1);
-            }
-            (hit != negate, i + 1)
-        }
-        b'\\' if p + 1 < pattern.len() => (pattern[p + 1] == c, p + 2),
-        other => (other == c, p + 1),
-    }
-}
-
 /// A path or program name as a Mac's volume compares it, so `.PI/settings.json` in a repo with no `.pi` yet reads as the file later
 /// opens as. The folds are ASCII and the few letters that fold to ASCII, all a guarded name can be spelled with. A
 /// case-sensitive volume on a Mac is held a little too often; other systems take names as they are.
@@ -279,7 +220,7 @@ const ELOOP: i32 = if cfg!(target_os = "macos") { 62 } else { 40 };
 /// that names one again, however it's spelled, stays as written without reading the link again (#2566). `true` marks a
 /// link [`LINKS`] ran out on: one the system never follows, as one back to itself through a folder that isn't there.
 #[derive(Default)]
-struct Looped(HashMap<(PathBuf, u64, u64), bool>);
+struct Looped(HashMap<(PathBuf, (u64, u64)), bool>);
 
 impl Looped {
     /// Whether the link at `at`, whose own file is `meta`, was found to loop, and whether the count ran out on it.
@@ -287,7 +228,7 @@ impl Looped {
         if self.0.is_empty() || !meta.file_type().is_symlink() {
             return None;
         }
-        let key = (at.parent()?.to_path_buf(), meta.dev(), meta.ino());
+        let key = (at.parent()?.to_path_buf(), link_file::id(at, meta));
         self.0.get(&key).copied()
     }
 
@@ -299,7 +240,7 @@ impl Looped {
 
     fn insert(&mut self, at: &Path, meta: &fs::Metadata, counted: bool) {
         let folder = at.parent().map(Path::to_path_buf).unwrap_or_default();
-        self.0.insert((folder, meta.dev(), meta.ino()), counted);
+        self.0.insert((folder, link_file::id(at, meta)), counted);
     }
 }
 
@@ -678,7 +619,7 @@ impl Lexer {
                     let sub = self.backtick();
                     parts.push(Part::Sub(sub));
                 }
-                '~' if self.i == start
+                '~' if (self.i == start || self.assigns(start))
                     && self.peek(1).is_none_or(|n| n == '/' || Self::ends_word(n)) =>
                 {
                     self.i += 1;
@@ -691,6 +632,17 @@ impl Lexer {
             }
         }
         parts
+    }
+
+    fn assigns(&self, start: usize) -> bool {
+        match self.s[start..self.i].split_last() {
+            Some(('=', name)) => {
+                name.first()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == '_')
+                    && name.iter().all(|c| c.is_ascii_alphanumeric() || *c == '_')
+            }
+            _ => false,
+        }
     }
 
     fn until(&mut self, end: char) -> String {
@@ -1013,35 +965,6 @@ enum Feed {
     Files(Vec<PathBuf>),
     /// A pipe or a file whose text the reader can't know, such as what `curl` or `base64 -d` prints.
     Unknown,
-}
-
-impl Stdin {
-    /// The text it carries, its files read from disk; None when the line doesn't say it or the reader can't know it.
-    fn text(&self) -> Option<String> {
-        match &self.feed {
-            Feed::Text(text) => Some(text.clone()),
-            Feed::Files(paths) => {
-                let mut text = String::new();
-                for path in paths {
-                    text.push_str(&script_text(
-                        path,
-                        SCRIPT.saturating_sub(text.len() as u64),
-                    )?);
-                }
-                Some(text)
-            }
-            Feed::Inherited | Feed::Unknown => None,
-        }
-    }
-}
-
-/// The text of the plain file at `path` when it holds at most `most` bytes of text.
-fn script_text(path: &Path, most: u64) -> Option<String> {
-    let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > most {
-        return None;
-    }
-    fs::read_to_string(path).ok()
 }
 
 #[derive(Clone)]
@@ -2184,6 +2107,9 @@ impl Reader {
                     .then_some(Unread::Written)),
             held,
             fetched,
+            stdin: matches!(program.as_str(), "git" | "gh")
+                .then(|| stdin.text())
+                .flatten(),
             program,
             glob,
             args,
@@ -2510,7 +2436,10 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
     text.map_or(Feed::Unknown, Feed::Text)
 }
 
+mod fed;
 mod fetched;
+mod glob;
+mod link_file;
 pub mod reach;
 pub use fetched::Fetched;
 

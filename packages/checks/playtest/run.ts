@@ -64,6 +64,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   // The interface, its goals and its bots, each refused before any run.
   const locked = iface && lockRefusal(iface);
   if (locked) return { ...ended([failure('play', `refused before any run: ${locked}`, false)]), runs: [] };
+  if (iface?.side && input.build !== undefined) return { ...ended([failure('play', `refused before any run: the side form is the canvas's, and this playtest's subject is the game project's build ${input.build}`, false)]), runs: [] };
   let goals: Judged[];
   let reads: string[];
   try {

@@ -4,11 +4,11 @@
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::registry::{Cost, Dependency, Manifest, Module, Range, Registrar, Semver};
-use deep_canvas::schedule::core_ops::Fields;
+use deep_canvas::schedule::core_ops::{Datum, Edit, Edits, Fields};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
-use crate::{lay, read_graph, read_layout, read_memory, Refused};
+use crate::{layouts, read_graph, Refused};
 
 /// The graph module: its manifest and its one register call.
 pub fn module() -> Module {
@@ -66,13 +66,22 @@ fn manifest(implementation: &str) -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        depends_on: [(
-            "marks2d".to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("a range"),
-                optional: false,
-            },
-        )]
+        depends_on: [
+            (
+                "marks2d".to_string(),
+                Dependency {
+                    range: Range::parse("^1").expect("a range"),
+                    optional: false,
+                },
+            ),
+            (
+                "motion".to_string(),
+                Dependency {
+                    range: Range::parse("^1").expect("a range"),
+                    optional: true,
+                },
+            ),
+        ]
         .into_iter()
         .collect(),
         feature: "graph".into(),
@@ -120,10 +129,19 @@ fn register(
                     ),
                     (
                         "layout",
-                        "{algo: name (layered or pinned), direction?: down | right, seed: u64, spacing?} (spacing: {node, rank, edge} in u)",
+                        "{algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; a layout that mixes takes no algo or seed)",
                     ),
                     ("memory", "{node ID → [rank: u32, order: u32, x: u, y: u]}"),
                     ("groups", "box | none"),
+                    (
+                        "layouts",
+                        "{layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own)",
+                    ),
+                    ("route", "{mode?: name, clearance?: u}"),
+                    (
+                        "flow",
+                        "{unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit; with it, each node is as tall as its larger flow and each edge a band value × scale wide)",
+                    ),
                 ]
                 .into_iter()
                 .map(field)
@@ -135,14 +153,40 @@ fn register(
         "path@1",
     )
     .drawn(drawn);
+    r.registry(layouts::registry());
+    for (name, since, description) in layouts::OWN {
+        r.entry(
+            layouts::REGISTRY,
+            name,
+            layouts::own(name, description),
+            since,
+        );
+    }
     r.array("graph.layout", "memory", "item", "geometry", "items");
     let op = r
         .operator("layout", "items", &["core.fields"], &["graph.layout"])
         .applies(is_graph)
-        .run(layout);
+        .run(layout)
+        .fixed_blocks(16);
     if let Some(cost) = cost {
         op.cost(cost);
     }
+    r.contribution(
+        "graph.bands",
+        "fields",
+        "item",
+        "geometry",
+        "items",
+        "core.fields",
+    );
+    r.operator(
+        "bands",
+        "items",
+        &["self", "motion.fields"],
+        &["graph.bands"],
+    )
+    .applies(is_flow)
+    .run(bands);
     r.code(
         "layout.relayout_needed",
         "A graph its layout memory no longer holds: a node it lacks, or an edge its ranks break.",
@@ -162,6 +206,12 @@ fn register(
         "oracles": ["analytic"],
         "codes": [],
     }));
+    r.fixture("fixed-blocks", tiles_board(), None)
+        .sidecar(json!({
+            "checks": [{"kind": "document.validate"}],
+            "oracles": ["analytic"],
+            "codes": [],
+        }));
     // #1417: a graph whose layout alone passes the frame's CPU, warned at check and still shown.
     r.fixture("over_budget", over_budget_board(), None)
         .sidecar(json!({
@@ -175,7 +225,10 @@ fn register(
 /// space, in ink outlines.
 fn drawn(params: &Value) -> Value {
     let mut d = String::new();
-    if let Ok((_, view)) = crate::view::place(params, [0.0, 0.0]) {
+    let flow = crate::flow::path(params);
+    if let Some(bands) = &flow {
+        d = bands.clone().unwrap_or_default();
+    } else if let Ok((_, view)) = crate::view::place(params, [0.0, 0.0]) {
         for [x, y, w, h] in view.nodes.values() {
             d.push_str(&format!(
                 "M{x} {y} L{} {y} L{} {} L{x} {} Z ",
@@ -195,15 +248,43 @@ fn drawn(params: &Value) -> Value {
             d.trim_end().to_string()
         }),
     );
-    out.insert(
-        "paint".into(),
-        json!({"stroke": {"role": "ink", "width": 2}}),
-    );
+    let paint = match flow {
+        Some(_) => {
+            out.insert("ends".into(), json!({"start": "none", "end": "none"}));
+            json!({"fill": {"role": "accent"}, "stroke": {"role": "ink", "width": 1}})
+        }
+        None => json!({"stroke": {"role": "ink", "width": 2}}),
+    };
+    out.insert("paint".into(), paint);
     Value::Object(out)
 }
 
 fn is_graph(_: &Value, _: &str, item: &Value) -> bool {
     item.get("kind").and_then(Value::as_str) == Some("graph@1")
+}
+
+fn is_flow(doc: &Value, id: &str, item: &Value) -> bool {
+    is_graph(doc, id, item) && item.pointer("/params/flow").is_some_and(Value::is_object)
+}
+
+fn bands(v: &mut View<'_>) -> Result<(), OpError> {
+    let item = v.item()?.clone();
+    let item = match v.typed::<Edits>("motion.fields")? {
+        Some(edits) => edits.applied(&item),
+        None => item,
+    };
+    let d = match crate::flow::path(&item["params"]) {
+        Some(Ok(d)) => d,
+        _ => "M0 0".to_string(),
+    };
+    v.write(
+        "graph.bands",
+        Val::typed(Edits(vec![Edit {
+            add: false,
+            path: vec!["params".into(), "d".into()],
+            value: Datum::Text(d),
+        }])),
+    )
 }
 
 fn refused(id: &str, r: Refused) -> OpError {
@@ -212,7 +293,10 @@ fn refused(id: &str, r: Refused) -> OpError {
     } else {
         r.code
     };
-    OpError::new(code, format!("items/{id}/params"))
+    match r.code {
+        "layout.relayout_needed" => OpError::new(code, format!("items/{id}/params/memory")),
+        _ => OpError::new(code, format!("items/{id}/params")),
+    }
 }
 
 fn layout(v: &mut View<'_>) -> Result<(), OpError> {
@@ -244,20 +328,23 @@ fn layout_with(v: &mut View<'_>, as_listed: bool) -> Result<(), OpError> {
             .nodes
             .sort_by_key(|n| listed.iter().position(|l| *l == n.id));
     }
-    let laid = read_layout(&params["layout"]).map_err(|r| refused(&id, r))?;
-    let memory = match params.get("memory") {
-        None | Some(Value::Null) => None,
-        Some(m) => Some(read_memory(m).map_err(|r| refused(&id, r))?),
-    };
-    let memory = lay(&graph, &laid, memory.as_ref())
-        .map_err(|r| refused(&id, r))?
-        .map_err(|_| {
-            OpError::new(
-                "layout.relayout_needed",
-                format!("items/{id}/params/memory"),
-            )
-        })?
-        .memory;
+    let unsplit = std::cell::RefCell::new(None);
+    let tiled = crate::view::placed_tiled(&graph, params, (false, true), &|tiles, weight| match v
+        .fixed_blocks(tiles, |range| range.map(weight).collect())
+    {
+        Ok(blocks) => {
+            let total = blocks.sum(|weight| *weight);
+            (blocks.rows, total)
+        }
+        Err(e) => {
+            unsplit.replace(Some(e));
+            (vec![0.0; tiles], 0.0)
+        }
+    });
+    if let Some(e) = unsplit.into_inner() {
+        return Err(e);
+    }
+    let memory = tiled.map_err(|r| refused(&id, r))?.memory;
     v.write("graph.layout", Val::typed(memory))
 }
 
@@ -322,6 +409,23 @@ fn tie_board() -> Value {
                                    "edges": [{"id": "e1", "a": "root", "b": "right"},
                                              {"id": "e2", "a": "root", "b": "left"}]},
                          "layout": {"algo": "layered", "seed": 399, "spacing": {"rank": 48}}}}
+        }
+    })
+}
+
+fn tiles_board() -> Value {
+    let leaves: Vec<Value> = (1..=32)
+        .map(|k| json!({"id": format!("leaf{k:02}"), "w": 8, "h": 8, "size": f64::from(k) / 10.0}))
+        .collect();
+    json!({
+        "format": 1, "profile": "board", "seed": 212, "title": "Tiles", "requires": {"modules": {"graph": "^1"}},
+        "description": "Thirty-two leaves of sizes 0.1 to 3.2 tiling one box: the graph module's fixed-blocks fixture.",
+        "size": [320, 240],
+        "items": {
+            "tiles": {"id": "tiles", "kind": "graph@1", "name": "Tiles", "order": "a0",
+                      "params": {
+                          "graph": {"nodes": leaves, "edges": []},
+                          "layout": {"algo": "treemap", "seed": 212, "box": [16, 16, 288, 208]}}}
         }
     })
 }

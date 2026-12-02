@@ -5,11 +5,11 @@
 // unreachable, never with a success, and reconnects at the next call. Every error is a tool result holding error@2.
 // The pages of the codes those errors carry read at deep://codes/<code>, with no tool call and no hub.
 // `deep mcp actions` serves the second server entry, deep-actions (#363): the plug-in actions' two tools in place of
-// the deep_* tools. `deep setup` writes deep-hook's `mcp actions` for it, which answers the same (#824).
+// the deep_* tools. `deep setup` writes deep-hook's `mcp` and `mcp actions`, which answer the same (#824, #3504).
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
-import { hubAddress } from './paths.js';
+import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
 import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
@@ -113,7 +113,7 @@ class Hub {
       } catch {
         return resolve(false);
       }
-      const sock = net.connect(address);
+      const sock = net.connect(endpoint(address));
       const reader = new Lines();
       let greeted = false;
       const fail = () => {

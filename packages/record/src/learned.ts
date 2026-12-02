@@ -494,12 +494,59 @@ async function streamTranscript(store: EvidenceStore, readers: readonly Transcri
 export interface Message extends Entry { id: string }
 /** Each message of a transcript copy that holds text, in order. */
 const messagesOf = (bytes: Uint8Array, readers: readonly TranscriptReader[]): Message[] => [...readTranscript(bytes, started(readers))].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e }));
-/** A copy's messages, read now and kept nowhere: the archive's index reads each copy once (#1515). */
-export async function copyMessages(store: EvidenceStore | undefined, readers: readonly TranscriptReader[], sha: string): Promise<Message[] | undefined> {
+export interface CopyPart { sha: string; size: number }
+export interface CopyLine { turn?: Turn; end: number; lines: number }
+export async function copyParts(store: EvidenceStore | undefined, sha: string): Promise<CopyPart[] | undefined> {
   const meta = await store?.get(sha);
   if (!store || !meta) return undefined;
-  if (meta.size > TRANSCRIPT_BYTES_KEPT) return [...await streamTranscript(store, readers, sha)].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e }));
-  return messagesOf(await store.read(sha), readers);
+  if (!meta.parts) return [{ sha, size: meta.size }];
+  const parts: CopyPart[] = [];
+  for (const part of meta.parts) {
+    const size = (await store.get(part))?.size;
+    if (size === undefined) return undefined;
+    parts.push({ sha: part, size });
+  }
+  return parts;
+}
+export async function* copyLines(store: EvidenceStore, readers: readonly TranscriptReader[], parts: readonly CopyPart[], from: number, lines: number): AsyncGenerator<CopyLine> {
+  const read = started(readers);
+  const turnOf = (line: Buffer): Turn | undefined => {
+    let entry: unknown;
+    try { entry = JSON.parse(line.toString('utf8')); } catch { return undefined; }
+    for (const reader of read) {
+      const turn = reader(entry, lines, 0);
+      if (turn) return turn;
+    }
+    return undefined;
+  };
+  let at = 0, end = from, held: Buffer[] = [];
+  for (const part of parts) {
+    const partStart = at;
+    at += part.size;
+    if (at <= from) continue;
+    let chunkStart = partStart;
+    for await (const chunk of store.chunks(part.sha)) {
+      const skipped = Math.max(0, from - chunkStart);
+      chunkStart += chunk.length;
+      if (skipped >= chunk.length) continue;
+      const fresh = Buffer.from(chunk.buffer, chunk.byteOffset + skipped, chunk.length - skipped);
+      let lineStart = 0;
+      for (let newline = fresh.indexOf(10); newline >= 0; newline = fresh.indexOf(10, lineStart)) {
+        const tail = fresh.subarray(lineStart, newline);
+        const line = held.length ? Buffer.concat([...held, tail]) : tail;
+        held = [];
+        const turn = turnOf(line);
+        end += line.length + 1;
+        lineStart = newline + 1;
+        lines++;
+        yield { ...(turn ? { turn } : {}), end, lines };
+      }
+      if (lineStart < fresh.length) held.push(fresh.subarray(lineStart));
+    }
+  }
+  const last = Buffer.concat(held);
+  const turn = last.length ? turnOf(last) : undefined;
+  if (turn) yield { turn, end, lines };
 }
 /**
  * A session's archived transcript (design: Reading by reference): the evidence its newest transcript.archived event

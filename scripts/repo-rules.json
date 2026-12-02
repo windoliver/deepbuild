@@ -245,6 +245,10 @@
         "unicode-segmentation": {
           "spec": "^1",
           "why": "Issue #1808: a title cut short ends at a whole character; the version already in the tree."
+        },
+        "deep-local-socket": {
+          "spec": "* path=../deep-local-socket",
+          "why": "Issue #1355: the hub's local socket as each platform has it, a Unix socket or on Windows a named pipe only you can open, and where the installed hub's files are; deep-hook and the app both reach the hub through it."
         }
       },
       "dev-dependencies": {
@@ -1022,6 +1026,10 @@
           "spec": "* path=../deep-contracts",
           "why": "Issue #16: the hook's JSON read and written by the contracts' own parser and RFC 8785 printer, the Rust side of the wire it shares with the hub."
         },
+        "deep-local-socket": {
+          "spec": "* path=../deep-local-socket",
+          "why": "Issue #1355: the hub's local socket as each platform has it, a Unix socket or on Windows a named pipe only you can open, and where the installed hub's files are; deep-hook and the app both reach the hub through it."
+        },
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1338: SHA-256 of a joined hub's certificate, the ID deep-hook pins it by; rustls's one provider, already in the lockfile."
@@ -1114,6 +1122,10 @@
     },
     "crates/deep-canvas-marks/Cargo.toml": {
       "dependencies": {
+        "unicase": {
+          "spec": "^2.10",
+          "why": "Issue #900: fold@1's Unicode default case folding, after NFKC; already in the workspace tree through mime_guess."
+        },
         "unicode-normalization": {
           "spec": "^0.1",
           "why": "Issue #406: a code item's display form puts each grapheme in NFC; already in deep-canvas's tree."
@@ -1359,6 +1371,10 @@
         "ignore": {
           "spec": "^0.4",
           "why": "Issue #3299: the build script's source digest skips what the workspace's .gitignore names, by git's own rules; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4076: the build script reads the player's sets.json, which names each set's bytes by SHA-256 and the commit that holds them; already in the lockfile."
         }
       },
       "dependencies": {
@@ -2810,9 +2826,17 @@
         }
       },
       "dev-dependencies": {
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #557: its blind keyboard_crawler test records a person's D press through the input module, to compare with a bot's entry byte for byte."
+        },
         "wasm-encoder": {
           "spec": "=0.258.3",
           "why": "Issue #2662: its blind check_allocations test, hosted here outside the canvas lint's scope (#2382), builds its programs with the encoder deep-canvas-sandbox writes with; the version already in the tree."
+        },
+        "deep-canvas-test-modules": {
+          "spec": "* path=../deep-canvas-test-modules",
+          "why": "Issue #3023: its blind seal test, hosted here outside the canvas lint's scope (#2381), seals test.gpu, which that crate holds."
         }
       }
     },
@@ -2933,6 +2957,18 @@
         "wasmparser": {
           "spec": "=0.263.0",
           "why": "Issue #544's blind suite: validates each fixture module before it is written."
+        }
+      }
+    },
+    "tests/acceptance/293/wat/Cargo.toml": {
+      "dependencies": {
+        "wat": {
+          "spec": "=1.263.0",
+          "why": "Issue #293's blind suite: its own assembler for the fixtures, a copy of #544's, apart from the code under test."
+        },
+        "wasmparser": {
+          "spec": "=0.263.0",
+          "why": "Issue #293's blind suite: validates each fixture module before it is written."
         }
       }
     },
@@ -3546,6 +3582,34 @@
         }
       }
     },
+    "tests/acceptance/1858/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1858: the acceptance probe calls the canvas core's document check and seed through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../../../../crates/deep-canvas-graph",
+          "why": "Issue #1858: the acceptance probe calls graph@1's module and layout through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1858: the acceptance probe calls the drawn marks and the core canvas modules through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1858: the acceptance probe calls the motion module through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1858: the acceptance probe calls scene3d's module and scene evaluation through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1858: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -3579,6 +3643,14 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2130: the suite's files build documents and manifests with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "crates/deep-local-socket/Cargo.toml": {
+      "target.'cfg(windows)'.dependencies": {
+        "ring": {
+          "spec": "^0.17",
+          "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
         }
       }
     }

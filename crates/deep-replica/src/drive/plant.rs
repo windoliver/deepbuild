@@ -60,6 +60,8 @@ pub enum Plant {
     /// A play under `piece_seed: run` keeps the document's seed, so every run generates the same floors (#556
     /// criterion 3).
     KeepsDocumentSeed,
+    WritesFirstAction,
+    OrdersOnPrimary,
     /// #851: a game shell's pause lets the level's clock run.
     ShellPauseRunsClock,
     /// #851: a game shell leaves focus on a control that turns disabled.
@@ -83,6 +85,11 @@ pub enum Plant {
     AloneBitsFromSecure,
     /// A draw hashes its drawn step in place of its number (#552 criterion 5).
     DrawHashesStep,
+    SidePosTakesVec3,
+    JumperCountsRise,
+    JumperAssumesRunSpeed,
+    JumperInPiece,
+    JumperJitterByStep,
 }
 
 impl Plant {
@@ -111,6 +118,8 @@ impl Plant {
             "wheel-notifies-every-event" => Some(Plant::WheelNotifiesEveryEvent),
             "reuse-drops-accessibility" => Some(Plant::ReuseDropsAccessibility),
             "keeps-document-seed" => Some(Plant::KeepsDocumentSeed),
+            "bot-writes-first-action" => Some(Plant::WritesFirstAction),
+            "orders-on-primary" => Some(Plant::OrdersOnPrimary),
             "pause-runs-level-clock" => Some(Plant::ShellPauseRunsClock),
             "focus-stays-on-disabled" => Some(Plant::ShellFocusStaysDisabled),
             "prompts-keep-key-glyphs" => Some(Plant::ShellPromptsKeepKeys),
@@ -123,6 +132,11 @@ impl Plant {
             "picture-frame-each-vsync" => Some(Plant::PictureFrameEachVsync),
             "alone-bits-from-secure" => Some(Plant::AloneBitsFromSecure),
             "draw-hashes-step" => Some(Plant::DrawHashesStep),
+            "side-pos-takes-vec3" => Some(Plant::SidePosTakesVec3),
+            "jumper-counts-rise" => Some(Plant::JumperCountsRise),
+            "jumper-assumes-run-speed" => Some(Plant::JumperAssumesRunSpeed),
+            "jumper-in-piece" => Some(Plant::JumperInPiece),
+            "jumper-jitter-by-step" => Some(Plant::JumperJitterByStep),
             _ => None,
         }
     }

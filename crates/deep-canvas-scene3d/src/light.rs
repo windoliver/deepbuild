@@ -190,6 +190,7 @@ pub struct MapSlot {
     pub transform: [[f64; 3]; 2],
     pub wrap: [Wrap; 2],
     pub taps: Option<u8>,
+    pub nearest: bool,
     pub chain: Option<Chain>,
 }
 
@@ -368,6 +369,7 @@ fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
             transform: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
             wrap: [Wrap::Repeat; 2],
             taps: None,
+            nearest: false,
             chain: None,
         });
     }
@@ -419,6 +421,11 @@ fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
         Some(Some(n @ (1 | 2 | 4 | 8 | 16))) => Some(n as u8),
         Some(_) => return Err(bad("filter_taps")),
     };
+    let nearest = match o.get("filter").map(Value::as_str) {
+        None | Some(Some("linear")) => false,
+        Some(Some("nearest")) => true,
+        Some(_) => return Err(bad("filter")),
+    };
     Ok(MapSlot {
         sha: sha.to_string(),
         uv,
@@ -429,6 +436,7 @@ fn map_slot(v: &Value, field: &str) -> Result<MapSlot, Refused> {
         ],
         wrap,
         taps,
+        nearest,
         chain: None,
     })
 }

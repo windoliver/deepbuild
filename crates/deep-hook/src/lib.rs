@@ -4,4 +4,5 @@
 
 mod inline;
 pub mod matcher;
+pub mod reach;
 pub mod shell;

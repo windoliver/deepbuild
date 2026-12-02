@@ -6,7 +6,7 @@ Status: accepted (#3454). One question is open, under Open below.
 
 Hand-written code says what it does through its names, and a decision about it is recorded here, in `docs/adr/`, where it is reviewed. A comment is neither: nothing checks it against the code beside it, and nobody reviews a decision kept in one.
 
-The lint lane holds the rule with a ratchet, `scripts/comment-ratchet.mjs`. `scripts/comment-ceilings.json` lists each hand-written `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.rs` and `.wgsl` file that still holds comments, with its count of comment lines. A line counts when any part of a comment is on it.
+The lint lane holds the rule with a ratchet, `scripts/comment-ratchet.mjs`. `scripts/comment-ceilings.json` lists each hand-written `.ts`, `.mts`, `.cts`, `.tsx`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.rs` and `.wgsl` file that still holds comments, with its count of comment lines. A line counts when any part of a comment is on it. A file of a package, crate, extension, app or spike has its entry in that folder's own `comment-ceilings.json` instead (#3937); the ratchet reads them all as one list.
 
 - A count may drop, and its ceiling drops with it in the same change: `node scripts/comment-ratchet.mjs --write` lowers the ceilings and drops the entry of a file with none left.
 - A count never rises above its ceiling, and a ceiling never rises above the merge base's with `origin/main`, by hand or by `--write`. Until the merge base holds a ceilings file, as on the change that lands the ratchet, there is nothing to compare with and `--write` writes the counts as they are.
@@ -75,6 +75,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0033](0033-moved-for-size-app-hook-packages.md): what the code moved for size said in comments: deep-app, deep-hook's tests, the extension host's routes and an ask's thread check
 - [0034](0034-annotations-on-a-path.md): how `around`, `angle` and `at.fit` are built: a brace's depth, where two paths cross, which way an arc turns, and what a fit scales about
 - [0036](0036-sound-in-the-web-player.md): sound in the web player: the Opus decoder, the one decode at export, the sound module and the worklet's clock
+- [0036](0036-spawn-grid-lines-ends-and-air.md): a logic row's offset, a Spawn's grid lines and its ends, and a voice's air: what the design leaves open
 - [0037](0037-the-actions-control.md): the actions control: its one machine, repeats and steps, a stick with no `outer`, the code table, rebinding, prompts and what the hosts keep
 - [0038](0038-cycles-on-instancers.md): how an instancer plays a mesh sequence per element: where its frames live, how a frame is picked on the GPU, what a cycle column raises, and what a proxy band draws
 - [0039](0039-slices-link-onward.md): what a slice links and its line, how links share the cap, what an ask and a run read as, and what a link delivers
@@ -83,6 +84,16 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0042](0042-a-reading-lens-on-text-in-an-inset.md): a reading lens on text in an inset: its blocks, the block under the pointer, the live form's `lens` member, the lens pass and the card
 - [0043](0043-measured-physics-labs.md): what a measured physics lab's change decides: a press re-bakes the session's worlds, a launch from an anchor is a cut, a spring's half kicks, a logic item's rows of a world's list, balances, and a hit's sound by its contact material's tag.
 - [0044](0044-mech-1-pack.md): the mech@1 pack: its provider's meshes, what a pack kind hands to drivers and rules, the cam's rules, and how the audit reads a built mesh and a pair that moves uniformly
+- [0045](0045-step-blocks.md): step blocks: what `budget.fuel` bounds, the verdict the build reads, how S is kept, the two forms, runners on other threads and an operator's fixed blocks
+- [0046](0046-a-packs-graph-layouts.md): where a pack's graph layout runs, how its kit is judged, the form every view reads it in, and the list a bare name is matched against
+- [0047](0047-leases-on-paths.md): leases on paths: a star inside a name, what a call writes and when that is known, when the leased files are read and compared, and the one ask and the holder's notice
+- [0048](0048-held-actions-and-lock-end.md): a release's value and the chord's last key, the lock end on Esc alone, a key let go in another panel held until your next input in the piece, and the kit's release and lock end
+- [0049](0049-canvas-check-boundary.md): what a canvas check takes from its host: the pool, a module's planted program, read-only tables and scene3d's memo
+- [0050](0050-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
+- [0051](0051-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
+- [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; HEVC and ProRes 4444 are left to the platform
+- [0053](0053-the-example-ladder.md): where a ladder example lives, how its lines, uses and grade are read, what a corpus run plays and records, and how the listing and the coverage report read it.
+- [0054](0054-flow-diagrams.md): flow diagrams: what the sankey provider decides, where a band is drawn at each frame, what reaches a derived graph, and how flow@1's rules read a graph
 
 ## Open
 

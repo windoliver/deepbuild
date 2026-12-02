@@ -37,7 +37,8 @@ function patchPaths(text, cwd) {
 function patchDenied(text) {
   const environment = text.match(/^[ \t]*\*\*\*[ \t]*Environment ID[ \t]*:[ \t]*(.*?)[ \t]*$/m);
   if (environment) return `This patch names another environment (${environment[1] || 'unnamed'}), so DeepBuild can't tell which files it changes. Apply it in this environment.`;
-  if (/^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*$/m.test(text)) return "This patch has a path line with no path, so DeepBuild can't tell which files it changes.";
+  const bare = text.split('\n').findIndex((line) => /^[ \t]*\*\*\*[ \t]*(?:Add File|Update File|Delete File|Move to)[ \t]*:[ \t]*$/.test(line));
+  if (bare >= 0) return `This patch's line ${bare + 1}, "${text.split('\n')[bare].trim()}", is a path line with no path, so DeepBuild can't tell which files it changes.`;
   return undefined;
 }
 // An absolute path with . and .. folded; a relative one is taken from `base`, or kept as written when the
@@ -62,8 +63,16 @@ function fill(template, payload) {
   return data;
 }
 
+function mcpServer(facts, payload, version) {
+  const schema = facts.events?.versions?.[version]?.[payload.hook_event_name];
+  const listed = { ...schema?.required, ...schema?.optional };
+  const named = payload.mcp_server;
+  if (!Object.hasOwn(listed, 'mcp_server.name') || !Object.hasOwn(listed, 'mcp_server.source') || !named || typeof named !== 'object') return {};
+  return typeof named.name === 'string' && named.name && typeof named.source === 'string' ? { server: named.name, source: named.source } : {};
+}
+
 // What a tool call is: its kind from the facts' table, and the command or paths that kind carries.
-function call(facts, payload) {
+function call(facts, payload, version) {
   const kinds = facts.toolKinds;
   const tool = payload.tool_name;
   const patch = facts.patch;
@@ -78,12 +87,12 @@ function call(facts, payload) {
   // A tool the table names exactly is that kind, before any prefix: deep_query is a read though every MCP tool is mcp (#1801).
   if (prefix && Object.hasOwn(kinds.tools, tool)) {
     const [server, ...name] = tool.slice(prefix.length).split('__');
-    return { kind: kinds.tools[tool], detail: { server, [facts.toolDetail?.mcp?.tool ?? 'name']: name.join('__') }, rule: pointer('toolKinds', 'tools', tool) };
+    return { kind: kinds.tools[tool], detail: { server, [facts.toolDetail?.mcp?.tool ?? 'name']: name.join('__'), ...mcpServer(facts, payload, version) }, rule: pointer('toolKinds', 'tools', tool) };
   }
   if (prefix) {
     const [server, ...name] = tool.slice(prefix.length).split('__');
     // The MCP tool's own name goes under the field the facts' toolDetail.mcp names; `name` by default.
-    return { kind: kinds.prefixes[prefix], detail: { server, [facts.toolDetail?.mcp?.tool ?? 'name']: name.join('__') }, rule: pointer('toolKinds', 'prefixes', prefix) };
+    return { kind: kinds.prefixes[prefix], detail: { server, [facts.toolDetail?.mcp?.tool ?? 'name']: name.join('__'), ...mcpServer(facts, payload, version) }, rule: pointer('toolKinds', 'prefixes', prefix) };
   }
   const listed = Object.hasOwn(kinds.tools, tool);
   const kind = listed ? kinds.tools[tool] : kinds.otherwise;
@@ -144,7 +153,7 @@ const holds = (entry, match) => Object.entries(match ?? {}).every(([path, value]
 // fallback, unknown.
 function cause(rule, payload, entries) {
   const at = (...keys) => pointer('stop', 'cause', ...keys);
-  const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value);
+  const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value) && values[value] !== rule.otherwise;
   const error = rule.payload && payload[rule.payload.field];
   if (rule.payload && named(rule.payload.values, error)) return { cause: rule.payload.values[error], rule: at('payload', 'values', error) };
   for (const entry of rule.errors ? entries.filter((one) => holds(one, rule.errors.match)) : []) {
@@ -200,7 +209,7 @@ function entryOf(rule, payload) {
   return typeof value === 'string' && Object.hasOwn(rule.by.values, value) ? { rule: rule.by.values[value], at: ['by', 'values', value] } : undefined;
 }
 
-function map(facts, payload, transcript) {
+function map(facts, payload, transcript, version) {
   const hook = payload.hook_event_name;
   const entry = entryOf(facts.mapping[hook], payload);
   if (!entry) return [];
@@ -214,7 +223,7 @@ function map(facts, payload, transcript) {
     Object.assign(event, { data: { ...common, from: found.from, ...found.data, ...fill(rule.data, payload) }, rule: found.rule });
   }
   if (rule.call) {
-    const found = call(facts, payload);
+    const found = call(facts, payload, version);
     // `kind` takes the call's kind and all its detail; `detail` takes only the command or paths the call carries.
     const detail = rule.call === 'kind' ? { kind: found.kind, ...found.detail } : Object.fromEntries(Object.entries(found.detail).filter(([key]) => key === 'command' || key === 'paths'));
     Object.assign(event, { data: { ...event.data, ...detail }, rule: found.rule });
@@ -260,7 +269,7 @@ export function mapHook({ facts, version, payload, transcript = [], turns = new 
   const { readings } = checked;
   // A hook the version lists that no mapping entry names, such as Claude Code's FileChanged (#120), maps to no event.
   const rule = Object.hasOwn(facts.mapping, hook) ? facts.mapping[hook] : undefined;
-  const events = rule ? map(facts, payload, transcript) : [];
+  const events = rule ? map(facts, payload, transcript, version) : [];
   // A value its `by` doesn't list (#3430) maps to no event, and the payload is unverified, as a retyped field is.
   const unlisted = Boolean(rule?.by) && !entryOf(rule, payload);
   if (unlisted) readings.push({ code: 'unlisted_value', field: rule.by.field, version });

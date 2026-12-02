@@ -6,6 +6,7 @@ use deep_canvas_drawn::medium::{words, Kind, Lamp, Medium};
 use deep_canvas_drawn::spec::{Anchor, Look, ReliefFrom, Zoom, TEETH};
 use deep_canvas_drawn::tooth;
 use deep_canvas_marks::drawn::View;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_scene3d_render::{Post, PostFrame};
@@ -101,7 +102,7 @@ impl Page {
             (Some(2), Some(w), Some(h)) => [f64::from(w), f64::from(h)],
             _ => [1.0, 1.0],
         };
-        let doc_seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(doc);
         let paper = look.paper.as_ref();
         let (scale, offset) = match paper.map(|p| p.anchor) {
             Some(Anchor::Frame) => (1.0, [0.0, 0.0]),
@@ -602,7 +603,7 @@ impl Drawn {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(pipeline);
+            pass.uses(pipeline);
             pass.set_bind_group(0, &group, &[]);
             pass.set_scissor_rect(rect[0], rect[1], rect[2], rect[3]);
             pass.draw(0..3, 0..1);
@@ -1163,7 +1164,7 @@ impl Drawn {
                     })],
                     ..Default::default()
                 });
-                pass.set_pipeline(&p.pipeline);
+                pass.uses(&p.pipeline);
                 pass.set_bind_group(0, &p.groups[0], &[]);
                 pass.set_bind_group(1, &p.groups[1], &[]);
                 pass.draw(0..3, 0..1);

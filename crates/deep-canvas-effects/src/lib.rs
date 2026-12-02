@@ -17,6 +17,7 @@ pub mod fusion;
 pub mod fx;
 pub mod graph;
 pub mod interp;
+pub mod lit;
 pub mod look_finish;
 pub mod module;
 pub mod particles;

@@ -66,6 +66,7 @@ export const API = Object.freeze([
   { method: 'deep.send', needs: 'hosts' },
   // #366: a model job on your own agent through the runner, its inputs by handle, its answer a reading.
   { method: 'deep.runner.run', needs: 'agent' },
+  { method: 'deep.registerModel', needs: null },
   // #262: re-read every source a view of the package binds, each through its quota.
   { method: 'deep.readNow', needs: null },
   // #104: terminals the hub hosts for a piece you approved run-as-you for. None writes a terminal's input: that comes
@@ -168,7 +169,7 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
       if (method === 'run') {
         const runner = checks.get(params?.type);
         if (!runner) throw Error(`no check kind ${params?.type} is registered here`);
-        return await runner(params.spec, params.ctx);
+        return await scope.run(params.scope, () => runner(params.spec, params.ctx));
       }
       if (method === 'env.up' || method === 'env.down') {
         const env = environments.get(params?.name);

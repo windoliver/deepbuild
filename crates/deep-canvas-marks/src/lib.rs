@@ -29,6 +29,7 @@ pub mod drawn;
 pub mod ends;
 pub mod entries;
 pub mod fields;
+pub mod find;
 pub mod finish;
 pub mod follow;
 pub mod function;

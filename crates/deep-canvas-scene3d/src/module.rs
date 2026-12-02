@@ -277,6 +277,15 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .filter(|k| k.2)
         .map(|k| k.0)
         .collect();
+    r.budget_caps(&[
+        "puffs",
+        "lod_px",
+        "distributions",
+        "receiver_sets",
+        "caster_sets",
+        "probes/reflection",
+        "probes/irradiance",
+    ]);
     r.word_list(
         "emitter.distance.model",
         "emitter",
@@ -472,6 +481,9 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                 ]);
             }
         }
+    }
+    if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
+        r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
     }
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
     // (#405: a document's checks reach it as a kind this module knows).

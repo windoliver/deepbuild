@@ -18,6 +18,7 @@ pub(super) struct Declared {
     links: Vec<(String, String)>,
     saves: Option<Value>,
     pages: Option<Value>,
+    parallel: Option<Value>,
     carry: Option<Value>,
     carry_in: Option<crate::carry::CarryIn>,
     profile: Option<Value>,
@@ -46,9 +47,6 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         logic_refused(id, vec![refusal("field", what, json!({"field": field}))])
     };
     for k in params.keys() {
-        if LATER.contains(&k.as_str()) {
-            return Err(bad(k, format!("{k} isn't built yet in logic@1 (#531 builds the fixed step, its regions, seeds and traps)")));
-        }
         if ![
             "program",
             "debug",
@@ -74,6 +72,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "mirrors",
             "preview",
             "pages",
+            "parallel",
             "lanes",
             // #552: a fog grid, which gates its occurrences' readers on each copy.
             "fog",
@@ -351,6 +350,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         assets,
         saves: params.get("saves").cloned(),
         pages: params.get("pages").cloned(),
+        parallel: params.get("parallel").cloned(),
         carry: params.get("carry").cloned(),
         carry_in: match params.get("carry_in") {
             None => None,
@@ -727,6 +727,9 @@ pub(super) fn declarations(piece: &Value) -> Result<Declarations, Refused> {
         if item.get("kind").and_then(Value::as_str) == Some("path@1") {
             continue;
         }
+        if item.get("kind").and_then(Value::as_str) == Some(crate::pages::cells::KIND) {
+            continue;
+        }
         if item.get("kind").and_then(Value::as_str) != Some("logic@1") {
             return Err(logic_refused(
                 id,
@@ -949,7 +952,7 @@ pub fn check_in(
                     json!({"ok": false, "code": "link_refused", "item": id, "refusals": refusals}),
                 )
             };
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             libraries = links::resolve(&d.links, &packs, stored, planted).map_err(link_refused)?;
             let (bytes, f, data) =
                 links::merge(&given, &libraries, planted).map_err(link_refused)?;
@@ -1224,6 +1227,17 @@ pub fn check_in(
                 }
             },
         };
+        let parallel =
+            match d.parallel.as_ref().map(|v| {
+                crate::world::step_blocks::of(v, &given, memory, d.fuel, planted.step_blocks)
+            }) {
+                None => None,
+                Some(Ok(p)) => Some(p),
+                Some(Err(r)) => {
+                    refused.push(r);
+                    None
+                }
+            };
         let carry = match d
             .carry
             .as_ref()
@@ -1317,12 +1331,15 @@ pub fn check_in(
             mirrors,
             preview,
             pages,
+            parallel,
             lanes,
             process: d.process.clone(),
             separation,
             circuit,
+            cells: Vec::new(),
         });
     }
+    crate::pages::cells::attach(piece, &mut items, &asset)?;
     // A save holds every item at one instant, so a piece with saves steps at one rate.
     if items.iter().any(|i| i.saves.is_some()) && !items.windows(2).all(|w| w[0].step == w[1].step)
     {

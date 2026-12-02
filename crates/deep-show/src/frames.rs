@@ -129,11 +129,13 @@ impl<'a> Hub<'a> {
             .ops
             .iter()
             .map(|o| {
-                (
-                    o.key.clone(),
-                    json!({"module": o.module, "phase": o.op.phase, "reads": o.op.reads, "writes": o.op.writes,
-                           "thread_safe": !o.op.serial}),
-                )
+                let mut listed = json!({"module": o.module, "phase": o.op.phase, "reads": o.op.reads, "writes": o.op.writes,
+                           "thread_safe": !o.op.serial, "parallel": "none"});
+                if let Some(blocks) = o.op.blocks {
+                    listed["parallel"] = json!("fixed_blocks");
+                    listed["blocks"] = json!(blocks);
+                }
+                (o.key.clone(), listed)
             })
             .collect();
         // #379: every render pass the build registers, and every operator's and pass's cost
@@ -405,6 +407,9 @@ impl<'a> Hub<'a> {
                 if e.debug_text {
                     node["debug"] = debug_digest(&n.values);
                 }
+                if let Some(blocks) = &n.blocks {
+                    node["blocks"] = json!(blocks);
+                }
                 node
             })
             .collect();
@@ -551,6 +556,13 @@ impl<'a> Hub<'a> {
             let doc = document.as_ref().unwrap_or(&Value::Null);
             let shown = crate::entries::shown_of(doc, d.map(|d| &d.frame), d.map(|d| &*d.runs));
             reply["shown"] = Value::Object(shown);
+        }
+        if let (false, Some(doc)) = (
+            e.rows.is_empty(),
+            document.as_ref().and_then(Value::as_object),
+        ) {
+            let planted = self.scenario.module_planted.as_deref();
+            reply["rows"] = deep_canvas_marks::find::drawn_rows(doc, t, &e.rows, planted);
         }
         let drawing = drawing.filter(|_| e.pixels);
         reply["hashes"] = json!(self

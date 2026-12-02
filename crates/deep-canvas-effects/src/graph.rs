@@ -1053,6 +1053,9 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
 
 mod read;
 pub use read::*;
+mod uses;
+pub use uses::called_from;
+use uses::{function_kind_misses, kind_word};
 
 /// A pack's step functions by name (`<pack>.<fn>@major`), each `{about, ports: {in: {name →
 /// type}, out: {name → type}}, steps}` (Shipped operators and composed graphs: pack graphs and
@@ -1180,103 +1183,42 @@ fn read_responses(
 
 /// The step functions canvas modules ship (#486: scene3d's `core.bump@1`), which any operator
 /// calls by name as it calls a pack's.
-fn shipped() -> &'static Functions {
-    static SHIPPED: std::sync::OnceLock<Functions> = std::sync::OnceLock::new();
-    SHIPPED.get_or_init(|| deep_canvas_scene3d::gpu::functions().into_iter().collect())
+#[derive(Default)]
+struct Shipped(std::cell::OnceCell<Functions>);
+
+impl Shipped {
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.0
+            .get_or_init(|| deep_canvas_scene3d::gpu::functions().into_iter().collect())
+            .get(name)
+    }
 }
 
 /// The step function `name`: a pack's, else a shipped one.
-fn function<'a>(functions: &'a Functions, name: &str) -> Option<&'a Value> {
-    functions.get(name).or_else(|| shipped().get(name))
-}
-
-pub fn called_from(op: &Value, step: &str, functions: &Functions) -> Option<(String, String)> {
-    fn find<'a>(steps: &'a Map<String, Value>, id: &str) -> Option<&'a Value> {
-        steps.get(id).or_else(|| {
-            steps
-                .values()
-                .find_map(|s| s["args"]["body"].as_object().and_then(|b| find(b, id)))
-        })
-    }
-    let mut parts = step.split("__");
-    let mut call = find(op["steps"].as_object()?, parts.next()?)?;
-    let mut found = None;
-    for inner in parts {
-        let name = call["args"]["name"].as_str()?;
-        let f = function(functions, name)?;
-        found = Some((name.to_string(), inner.to_string()));
-        match find(f["steps"].as_object()?, inner) {
-            Some(next) if next["op"] == "use@1" => call = next,
-            _ => break,
-        }
-    }
-    found
-}
-
-fn kind_word(kind: u8) -> &'static str {
-    match kind {
-        1 => "material",
-        2 => "pass",
-        _ => "compute",
-    }
-}
-
-fn function_kind_misses(
-    f: &Value,
-    functions: &Functions,
-    kind: u8,
-    depth: usize,
-) -> Option<(String, String)> {
-    fn walk(
-        steps: &Map<String, Value>,
-        functions: &Functions,
-        kind: u8,
-        depth: usize,
-    ) -> Option<(String, String)> {
-        for (id, s) in steps {
-            let op = s["op"].as_str().unwrap_or("");
-            if op == "use@1" {
-                if depth < USE_DEPTH {
-                    let inner = s["args"]["name"]
-                        .as_str()
-                        .and_then(|n| function(functions, n));
-                    if let Some(found) =
-                        inner.and_then(|g| function_kind_misses(g, functions, kind, depth + 1))
-                    {
-                        return Some(found);
-                    }
-                }
-                continue;
-            }
-            if crate::table::def(op).is_some_and(|d| d.kinds & kind == 0) {
-                return Some((id.clone(), op.to_string()));
-            }
-            if let Some(b) = s["args"]["body"].as_object() {
-                if let Some(found) = walk(b, functions, kind, depth) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
-    walk(f["steps"].as_object()?, functions, kind, depth)
+fn function<'a>(functions: &'a Functions, shipped: &'a Shipped, name: &str) -> Option<&'a Value> {
+    functions.get(name).or_else(|| shipped.get(name))
 }
 
 /// Whether `steps`, or a repeat's body among them, calls a shipped step function.
-fn calls_shipped(steps: &Value) -> bool {
+fn calls_shipped(steps: &Value, shipped: &Shipped) -> bool {
     steps.as_object().into_iter().flatten().any(|(_, s)| {
         (s["op"] == "use@1"
             && s["args"]["name"]
                 .as_str()
-                .is_some_and(|n| shipped().contains_key(n)))
-            || calls_shipped(&s["args"]["body"])
+                .is_some_and(|n| shipped.get(n).is_some()))
+            || calls_shipped(&s["args"]["body"], shipped)
     })
 }
 
 /// Whether a step function's body takes implicit derivatives, its own or through a function it
 /// calls: `ddx`, `ddy`, `fwidth`, `triplanar` or a `sample` with no `lod`.
-fn holds_derivative(f: &Value, functions: &Functions, depth: usize) -> bool {
-    fn any(steps: &Map<String, Value>, functions: &Functions, depth: usize) -> bool {
+fn holds_derivative(f: &Value, functions: &Functions, shipped: &Shipped, depth: usize) -> bool {
+    fn any(
+        steps: &Map<String, Value>,
+        functions: &Functions,
+        shipped: &Shipped,
+        depth: usize,
+    ) -> bool {
         steps.values().any(|s| {
             let op = s["op"].as_str().unwrap_or("");
             matches!(op, "ddx@1" | "ddy@1" | "fwidth@1" | "triplanar@1")
@@ -1285,16 +1227,16 @@ fn holds_derivative(f: &Value, functions: &Functions, depth: usize) -> bool {
                     && depth < USE_DEPTH
                     && s["args"]["name"]
                         .as_str()
-                        .and_then(|n| function(functions, n))
-                        .is_some_and(|g| holds_derivative(g, functions, depth + 1)))
+                        .and_then(|n| function(functions, shipped, n))
+                        .is_some_and(|g| holds_derivative(g, functions, shipped, depth + 1)))
                 || s["args"]["body"]
                     .as_object()
-                    .is_some_and(|b| any(b, functions, depth))
+                    .is_some_and(|b| any(b, functions, shipped, depth))
         })
     }
     f["steps"]
         .as_object()
-        .is_some_and(|s| any(s, functions, depth))
+        .is_some_and(|s| any(s, functions, shipped, depth))
 }
 
 /// Each `use@1` step inlined (#431): a call `{op: "use@1", args: {name, <in port>: arg}}` becomes
@@ -1308,6 +1250,15 @@ pub fn inline_functions(
     functions: &Functions,
     rule: bool,
 ) -> Result<Value, Vec<Issue>> {
+    inline_with(op, functions, &Shipped::default(), rule)
+}
+
+fn inline_with(
+    op: &Value,
+    functions: &Functions,
+    shipped: &Shipped,
+    rule: bool,
+) -> Result<Value, Vec<Issue>> {
     let kind = match op["kind"].as_str() {
         Some("material") => 1,
         Some("pass") => 2,
@@ -1318,6 +1269,7 @@ pub fn inline_functions(
     fn expand(
         steps: &mut Map<String, Value>,
         functions: &Functions,
+        shipped: &Shipped,
         rule: bool,
         divergent: bool,
         chain: &[String],
@@ -1339,6 +1291,7 @@ pub fn inline_functions(
                         expand(
                             body,
                             functions,
+                            shipped,
                             rule,
                             divergent || stop,
                             chain,
@@ -1367,7 +1320,7 @@ pub fn inline_functions(
                 ));
                 continue;
             }
-            let Some(f) = function(functions, name) else {
+            let Some(f) = function(functions, shipped, name) else {
                 issues.push(Issue::at_step(
                     "operator_unknown_op",
                     &id,
@@ -1387,7 +1340,7 @@ pub fn inline_functions(
                 ));
                 continue;
             }
-            if let Some((bad, op)) = function_kind_misses(f, functions, kind, 0) {
+            if let Some((bad, op)) = function_kind_misses(f, functions, shipped, kind, 0) {
                 issues.push(Issue {
                     op: Some(op.clone()),
                     ..Issue::at_step(
@@ -1403,7 +1356,7 @@ pub fn inline_functions(
             }
             if rule
                 && (divergent || step.get("when").is_some())
-                && holds_derivative(f, functions, 0)
+                && holds_derivative(f, functions, shipped, 0)
             {
                 issues.push(Issue {
                     reason: Some("derivative_in_divergent_flow"),
@@ -1449,6 +1402,7 @@ pub fn inline_functions(
             expand(
                 &mut inlined,
                 functions,
+                shipped,
                 rule,
                 divergent,
                 &deeper,
@@ -1478,6 +1432,7 @@ pub fn inline_functions(
         expand(
             steps,
             functions,
+            shipped,
             rule,
             false,
             &[],
