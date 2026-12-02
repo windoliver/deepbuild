@@ -23,6 +23,7 @@ const TESTS = {
   'tests/acceptance/291/ac07-budgets.test.ts': '#291.f8f02fbf',
   'tests/acceptance/212/ac9-merge.test.ts': '#212.bc3751ef',
   'tests/acceptance/212/ac9-copy-on-write.test.ts': '#212.bc3751ef',
+  'tests/acceptance/1467/budget.test.ts': '#1467.41fa94ba',
 };
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url));
 
