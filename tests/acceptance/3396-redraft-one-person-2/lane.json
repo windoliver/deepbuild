@@ -1,1 +1,1 @@
-{ "alone": true, "why": "one-person.test.ts runs #62's evidence.test.ts in a nested vitest, which opens its own records and evidence stores", "slow": ["one-person.test.ts"] }
+{ "alone": true, "why": "shared: vitest workers; one-person.test.ts runs #62's evidence.test.ts in a nested vitest, which opens its own records and evidence stores", "slow": ["one-person.test.ts"] }
