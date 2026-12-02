@@ -29,11 +29,17 @@ const MAX_MS = 9_007_199_254_740_991n;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 /** The hub's moment for an agent's own event name: its facts' mapping entry's `moment` where the names differ, else the name. */
-const momentOf = (name: string, event: string): string => {
+const mappingOf = (name: string): Record<string, unknown> => {
   const mapping = (registry().get(name).facts as Record<string, unknown>).mapping;
-  const entry = isObj(mapping) && Object.hasOwn(mapping, event) ? mapping[event] : undefined;
+  return isObj(mapping) ? mapping : {};
+};
+const momentOf = (name: string, event: string): string => {
+  const entry = Object.hasOwn(mappingOf(name), event) ? mappingOf(name)[event] : undefined;
   return isObj(entry) && typeof entry.moment === 'string' ? entry.moment : event;
 };
+/** The agent's own event name for a hub moment: the mapping entry whose `moment` it is, else the moment's own name. */
+const ownEvent = (name: string, moment: string): string =>
+  Object.entries(mappingOf(name)).find(([, entry]) => isObj(entry) && entry.moment === moment)?.[0] ?? moment;
 
 /** Whether a kind's event must name the session it is about. */
 const aboutSession = new Map<string, boolean>();
@@ -358,7 +364,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
     case 'tool.before':
     case 'tool.after': {
       // A tool's kind, command and paths are read from its call, which the facts map on PreToolUse.
-      const before = Object.entries(moments ?? {}).find(([, moment]) => moment === 'PreToolUse')?.[0] ?? 'PreToolUse';
+      const before = ownEvent(name, 'PreToolUse');
       const call = kind === 'tool.before' ? mapped : registry().mapHook({ ...request, agent: name, event: before, payload: { ...payload, hook_event_name: before } }, newest(name)).events.find((e) => e.kind === 'tool.before')?.data ?? {};
       const callKind = TOOL_KINDS.includes(str(call.kind)) ? str(call.kind) : 'unknown';
       data = {

@@ -1234,7 +1234,12 @@
             "SessionEnd",
             "PermissionRequest"
           ],
-          "description": "The hub's moment this event stands for, where the agent's own event name differs from it: what holds the hook, as for that moment (#1689)."
+          "description": "The hub's moment this event stands for, where the agent's own event name differs from it: what holds the hook, as for that moment (#1689).",
+          "x-closure": {
+            "closed": "each value is a moment the hub's hook map reads, so a value outside the list has no meaning",
+            "reopens": "a new major of this schema",
+            "mark": "exhaustive"
+          }
         },
         "kind": {
           "type": "string",
