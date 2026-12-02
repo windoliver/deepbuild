@@ -18,8 +18,10 @@ export type {
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
-export const capsSchema = (caps: unknown): 'adapter.caps@1' | 'adapter.caps@2' =>
-  isObject(caps) && ('versionFromProcess' in caps || 'replyUnseen' in caps) ? 'adapter.caps@2' : 'adapter.caps@1';
+export const capsSchema = (caps: unknown): 'adapter.caps@1' | 'adapter.caps@2' | 'adapter.caps@3' =>
+  !isObject(caps) ? 'adapter.caps@1'
+    : 'promptUnheld' in caps || 'stopNotifies' in caps ? 'adapter.caps@3'
+      : 'versionFromProcess' in caps || 'replyUnseen' in caps ? 'adapter.caps@2' : 'adapter.caps@1';
 
 /** A refusal in error@1's shape, at the pointer into the adapter that names the field. */
 function refuse(code: string, path: string, actual: unknown, remediation: string): ContractError {

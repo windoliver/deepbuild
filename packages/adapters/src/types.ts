@@ -17,11 +17,14 @@ export interface AdapterEvent { agent: string; kind: string; data: JsonObject; r
 export interface Reading { code: string; field: string; version: string }
 export interface Mapped { events: AdapterEvent[]; verified: boolean; readings: Reading[] }
 
-/** adapter.caps@1 or @2: every flag its version lists present, each a boolean; @2 adds versionFromProcess and replyUnseen. */
+/**
+ * adapter.caps@1, @2 or @3: every flag its version lists present, each a boolean; @2 adds versionFromProcess and
+ * replyUnseen, @3 promptUnheld and stopNotifies (#1689). A flag its version lacks reads as false.
+ */
 export interface AdapterCaps {
   holdStop: boolean; wakeIdle: boolean; steer: boolean; followUp: boolean; answerPermission: boolean; nativeTools: boolean;
   mcp: boolean; rewrite: boolean; editInput: boolean; errorTurnHook: boolean; startTurn: boolean;
-  versionFromProcess?: boolean; replyUnseen?: boolean;
+  versionFromProcess?: boolean; replyUnseen?: boolean; promptUnheld?: boolean; stopNotifies?: boolean;
 }
 /** adapter.unsupported@1: per surface, the driven operations the adapter can't do there. */
 type Unsupported = { [surface: string]: string[] };

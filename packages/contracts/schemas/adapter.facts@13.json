@@ -1223,6 +1223,19 @@
     "hookRule": {
       "type": "object",
       "properties": {
+        "moment": {
+          "type": "string",
+          "enum": [
+            "SessionStart",
+            "UserPromptSubmit",
+            "PreToolUse",
+            "PostToolUse",
+            "Stop",
+            "SessionEnd",
+            "PermissionRequest"
+          ],
+          "description": "The hub's moment this event stands for, where the agent's own event name differs from it: what holds the hook, as for that moment (#1689)."
+        },
         "kind": {
           "type": "string",
           "pattern": "^[a-z][a-z_]*\\.[a-z][a-z_]*$",

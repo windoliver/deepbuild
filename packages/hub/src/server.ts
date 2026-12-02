@@ -868,16 +868,18 @@ class Hub {
    */
   private holdFor(meta: HookMeta): number | null {
     const now = Date.now();
-    // pi takes no context from a hook: what waits for it comes through the package's own wait (#40).
-    if (meta.agent === 'pi' && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
+    // The caps of the adapter the hook maps through decide the hold, never the agent's name (#1689).
+    const caps = adapterOf(meta.agent)?.caps;
+    // An agent no hook holds at its start or prompt takes its words another way, as pi's package's own wait (#40).
+    if (caps?.promptUnheld && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
     if (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit') return now + CONTEXT_HOLD_MS;
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
     if (meta.event !== 'Stop') return null;
-    // A stop of a session paseo's plugin gates is held for its line and a send-back; paseo doesn't wait on it (#55).
-    if (meta.agent === 'paseo') return !meta.watchOnly && !this.off ? now + STOP_HOLD_MS : null;
-    // A pi stop that did work is held for its line and a send-back; an open ask never holds it, since pi takes the answer as a turn of its own (#40).
-    if (meta.agent === 'pi') return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
+    // A turn end the agent doesn't wait on, as paseo's plugin sends it (#55), is held for its line and a send-back.
+    if (caps?.stopNotifies) return !meta.watchOnly && !this.off ? now + STOP_HOLD_MS : null;
+    // A stop no ask can hold is held for its line and a send-back only when it did work: pi takes an answer as a turn of its own (#40).
+    if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
     // A Codex stop that did work is held for its line (#83): the core reads it from the record at once.
     // Its hold can run up to 5 s before the Stop entry's timeout, for a slow check that ends by then (#39); the core ends it early otherwise.
     if (meta.agent === 'codex') {
