@@ -1,0 +1,12 @@
+{
+  "packages/checks-journey/runtime/driver.mjs": [
+    {
+      "find": [
+        "        if (type !== 'password' && report.redaction.state === 'complete') report.redaction = { state: 'incomplete', since: step.id, sinceMs: now(), field: describe(target), secret: a.secret };"
+      ],
+      "wrong": [
+        "        void type;"
+      ]
+    }
+  ]
+}
