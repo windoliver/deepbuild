@@ -209,6 +209,15 @@ mod tests {
     }
 
     #[test]
+    fn decode_at_the_knee_is_the_linear_segment_on_and_below_it() {
+        let knee = 0.04045_f64;
+        for c in [knee, knee.next_down()] {
+            assert!(close(srgb_decode(c), c / 12.92, 1e-12), "c = {c}");
+            assert!(close(srgb_decode(c), knee / 12.92, 1e-12), "c = {c}");
+        }
+    }
+
+    #[test]
     fn white_maps_to_lightness_one_with_no_chroma() {
         let lab = srgb_to_oklab(Srgb {
             r: 1.0,

@@ -2519,6 +2519,7 @@ name = "deep-codecs"
 version = "0.0.0"
 dependencies = [
  "basisu_c_sys",
+ "deep-canvas",
  "deep-canvas-cells",
  "deep-catalog",
  "image",

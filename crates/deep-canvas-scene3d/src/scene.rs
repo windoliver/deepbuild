@@ -2870,6 +2870,36 @@ pub(crate) fn origin_at(map: &Map<String, Value>, program: &Program, id: &str, t
     origin(&world_at(map, program, id, t))
 }
 
+pub(crate) fn unaimed(doc: &Value, id: &str, item: &Value) -> Vec<deep_canvas::registry::Raised> {
+    let casts = item.pointer("/params/shadow") == Some(&Value::Bool(true));
+    let Some(map) = doc.as_object().filter(|_| casts) else {
+        return Vec::new();
+    };
+    let Ok(program) = Program::compile(map) else {
+        return Vec::new();
+    };
+    let mut times: Vec<i64> = (program.motion.channels.iter())
+        .flat_map(|c| c.curve.keys.iter().map(|k| k.t))
+        .chain([0])
+        .collect();
+    times.sort_unstable();
+    times.dedup();
+    let Some(t) = times.into_iter().find(|&t| {
+        let way = turn(&world_at(map, &program, id, t), [0.0, 0.0, -1.0]);
+        dot(way, way) == 0.0
+    }) else {
+        return Vec::new();
+    };
+    let seconds = t as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
+    vec![deep_canvas::registry::Raised {
+        code: "out_of_range",
+        severity: "error",
+        path: format!("items/{id}/at"),
+        what: format!("{id} casts a shadow, but its direction has zero length at {seconds}s"),
+        fix_ops: None,
+    }]
+}
+
 /// Item `id`'s world transform at `t`, evaluated afresh (#450: a local trail's parent then).
 pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t: i64) -> Affine3 {
     let mut state = program.state();

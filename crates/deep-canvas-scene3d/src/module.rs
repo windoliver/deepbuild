@@ -285,6 +285,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     )
     .word_list("light.kind", "light", "kind", &crate::light::KINDS)
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
+    r.rule("light.sun", crate::scene::unaimed);
+    r.rule("light.spot", crate::scene::unaimed);
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
