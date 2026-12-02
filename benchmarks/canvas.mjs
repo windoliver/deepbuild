@@ -75,6 +75,20 @@ const workloads = {
     const derived = Object.keys(answer.replies?.[0]?.expansions?.find((e) => e.instance === 'g1')?.derived ?? {}).length;
     if (derived !== 2_048) throw Error(`g1 expanded to ${derived} derived items, not 2,048: ${JSON.stringify(answer).slice(0, 600)}`);
   },
+  'no-import-show'() {
+    const items = {};
+    for (let i = 0; i < 5_000; i++) items[`r${i}`] = { id: `r${i}`, kind: 'rect@1', name: `r${i}`, order: `b${String(i).padStart(5, '0')}`, params: { box: [0, 0, 8, 8], paint: { fill: { role: 'muted' } } }, at: { pos: [i % 600, 100, 0] } };
+    const document = { format: 1, profile: 'board', title: 'Board', description: 'A board of 5,000 rects and no import.', size: [640, 360], items };
+    const sessions = { 'sess-alpha': { thread: 'thread-alpha', name: 'Alpha', process: { pid: 4100, start: 1000 } } };
+    const evidence = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
+    let answer;
+    try {
+      [answer] = run('deep-show', 'run', [JSON.stringify({ evidence, sessions, panels: { main: { rect: [0, 0, 640, 360] } }, docs: { [DOC]: { panel: 'main' } }, calls: [{ call: 'deep_show', session: 'sess-alpha', doc: DOC, document }] })]);
+    } finally {
+      rmSync(evidence, { recursive: true, force: true });
+    }
+    if (answer.replies?.[0]?.outcome !== 'presented') throw Error(`the board wasn't presented: ${JSON.stringify(answer).slice(0, 600)}`);
+  },
   // A merge by ID of two writers' 10,000-item revisions of one base.
   'merge-10k'() {
     const base = { ...structuredClone(envelope), id: DOC.toLowerCase() };

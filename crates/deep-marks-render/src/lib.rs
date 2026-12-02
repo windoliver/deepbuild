@@ -943,6 +943,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             let mut checked = checked;
             through.inspect(|through| accepts(&mut checked, *through));
             deep_canvas_marks::sources::judge(&mut checked, &doc, input);
+            asset::unstored_atlases(&mut checked, &doc, input.get("evidence"));
             if timing {
                 match raster::rank_ms(&doc) {
                     Ok(rank_ms) => checked["timing"] = json!({"rank_ms": rank_ms}),
