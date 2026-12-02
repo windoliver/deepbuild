@@ -227,15 +227,20 @@ export async function serve(lookup: Lookup, model: string, listed: Record<string
       return send(200, result === undefined ? { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `no method ${String(m.method)}` } } : { jsonrpc: '2.0', id: m.id, result });
     });
   });
-  // The one way out: a tunnel to the model endpoint.
+  // The one way out: a tunnel to the model endpoint. Its sockets leave the server's own count, so closing it ends them.
+  const tunnels = new Set<Socket>();
   server.on('connect', (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
+    tunnels.add(socket);
+    socket.on('close', () => tunnels.delete(socket));
     if ((req.url ?? '').toLowerCase() !== model.toLowerCase()) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     const colon = model.lastIndexOf(':');
-    const up = connect({ host: model.slice(0, colon).replace(/^\[|\]$/g, ''), port: Number(model.slice(colon + 1)) }, () => {
+    const up: Socket = connect({ host: model.slice(0, colon).replace(/^\[|\]$/g, ''), port: Number(model.slice(colon + 1)) }, () => {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       up.write(head);
       up.pipe(socket).pipe(up);
     });
+    tunnels.add(up);
+    up.on('close', () => tunnels.delete(up));
     up.on('error', () => socket.destroy());
     socket.on('error', () => up.destroy());
   });
@@ -257,6 +262,6 @@ process.stdin.on('end', async () => {
   }
 });
 `,
-    close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }),
+    close: () => new Promise<void>((done) => { for (const t of tunnels) t.destroy(); server.closeAllConnections(); server.close(() => done()); }),
   };
 }

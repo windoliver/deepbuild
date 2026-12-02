@@ -172,7 +172,7 @@ async function replayRun(run: AgentRun, open: (model: string) => ReturnType<type
     writeFileSync(mcp, JSON.stringify(answering.mcpConfig));
     const proxy = `http://127.0.0.1:${answering.port}`;
     const env: Record<string, string> = {
-      PATH: given.PATH ?? '/usr/bin:/bin', HOME: home, CLAUDE_CONFIG_DIR: config, TMPDIR: tmp,
+      PATH: given.PATH ?? '/usr/bin:/bin', HOME: home, CLAUDE_CONFIG_DIR: config, TMPDIR: tmp, CLAUDE_CODE_TMPDIR: tmp,
       ...Object.fromEntries([...PLAIN, ...SIGN_IN, 'ANTHROPIC_BASE_URL'].flatMap((k) => (given[k] ? [[k, given[k]]] : []))),
       // A model endpoint off this machine is reached through the answering server's tunnel, its one way out.
       ...(model.local ? {} : { HTTPS_PROXY: proxy, https_proxy: proxy, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }),
