@@ -117,6 +117,7 @@ export interface Entry {
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
   loaded?: { run: string; load: number; cores: number };
+  personOpened?: boolean;
 }
 /** Every run an entry's result rests on. */
 const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : [])];
@@ -1088,6 +1089,8 @@ export class GateRunner {
     const looping = AUTOMATIC.has(loop.origin ?? '') && plant !== 'starts-on-every-green-stop';
     const starter = loop.starter === 'claim' && plant === 'holds-claim-stop-for-loop' ? null : loop.starter;
     const writes: Promise<void>[] = [];
+    const person = loop.origin === 'person' || loop.origin === 'app' || reading?.starter === 'answer';
+    for (const e of slow) e.personOpened = person;
     if ((!looping && !loop.background.length) || starter) {
       const by: StartedBy = starter ?? (loop.origin === 'person' || loop.origin === 'app' ? 'words' : 'loop_paused');
       for (const e of slow) this.place(session, e, by, writes);
@@ -1157,7 +1160,7 @@ export class GateRunner {
   private async slotTimes(now: number): Promise<number[]> {
     const going = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((e) => e.running && e.ends !== undefined).map((e) => Math.max(now, e.ends!));
     const free = [...Array.from({ length: Math.max(0, this.o.slots().free) }, () => now), ...going];
-    for (const e of this.queue.values()) {
+    for (const [, e] of this.queue.inStartOrder()) {
       free.sort((a, b) => a - b);
       if (free.length) free[0]! += e.check.expected_ms ?? (await this.expectedMs(e.check.check)) ?? 0;
     }
@@ -1262,14 +1265,14 @@ export class GateRunner {
     this.pump();
   }
   /**
-   * Starts queued slow checks, in the queue's order, while a slot is free for a slow run (#3562): fewer slow checks are
-   * at work than slow runs may hold slots, and a free slot is left once each of them still to start has its own. A place
-   * leaves the queue only then, each before anything is awaited, so a newer snapshot takes it until it does; one left
-   * there is recorded once as held for a slot, the write added to `writes`. A run going is never stopped for a newer
-   * snapshot.
+   * Starts queued slow checks while a slot is free for a slow run (#3562): fewer slow checks are at work than slow runs
+   * may hold slots, and a free slot is left once each of them still to start has its own. They start yours first, then
+   * `on_base: fails` first, then in the order they queued, as the gate package's scheduler does (#3563). A place leaves
+   * the queue only then, each before anything is awaited, so a newer snapshot takes it until it does; one left there is
+   * recorded once as held for a slot, the write added to `writes`. A run going is never stopped for a newer snapshot.
    */
   private pump(writes: Promise<void>[] = []): void {
-    for (const [key, e] of [...this.queue]) {
+    for (const [key, e] of this.queue.inStartOrder()) {
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
