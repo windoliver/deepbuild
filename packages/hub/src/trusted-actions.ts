@@ -54,7 +54,7 @@ readonly jobKinds: Jobs | undefined;
  };
  events: Pick<HubEvents, "connection" | "append">;
 
-state: () => Pick<SessionStatePort, "agentAbove" | "sessions">;
+state: () => Pick<SessionStatePort, "agentAbove" | "sessions" | "sessionHosts">;
  control: () => Pick<HumanControlPort, "revisionOf">;
 }
 
@@ -139,7 +139,7 @@ export class TrustedActions {
     const agent = await this.options.state().agentAbove(context.peer);
     if (agent) throw new Refused(refusal('role', '/method', `${what}: this deep command runs inside agent session ${agent}'s process tree, and no agent pairs a device. Run deep pair at the host's console.`, 'device.code'));
     if (this.options.settings.plant === 'pairs-off-console') return;
-    if (context.role === 'cli' && (await atConsole(context.peer, [...this.options.state().sessions.values()].map((s) => s.pid).filter((pid) => pid > 1)))) return;
+    if (context.role === 'cli' && (await atConsole(context.peer, [...this.options.state().sessions.values()].filter((s) => !s.ended && s.pid > 1 && !this.options.state().sessionHosts.has(s.id))))) return;
     throw new Refused(refusal('role', '/method', `${what}: a device pairs only at this host's own console, a local login on its seat, never from an SSH session, a background service, a terminal an agent session runs on, or over the network. Run deep pair at the console, and pair the device there.`, context.role));
   }
 

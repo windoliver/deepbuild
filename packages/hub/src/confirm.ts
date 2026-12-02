@@ -59,7 +59,7 @@ async function polkitSubject(peer: Subject['process']): Promise<string | undefin
   return owner?.uid === uid && ticks ? `${peer.pid},${ticks},${uid}` : undefined;
 }
 
-export async function atConsole(peer: Subject['process'], agents: number[]): Promise<boolean> {
+export async function atConsole(peer: Subject['process'], agents: { pid: number; start: string }[]): Promise<boolean> {
   if (!peer) return false;
   const stat = await readFile(`/proc/${peer.pid}/stat`, 'utf8').catch(() => '');
   if (await agentOnTerminal(ttyNr(stat), agents)) return false;
@@ -77,10 +77,10 @@ export async function atConsole(peer: Subject['process'], agents: number[]): Pro
 
 const ttyNr = (stat: string): number => Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[4]) || 0;
 
-async function agentOnTerminal(tty: number, agents: number[]): Promise<boolean> {
+async function agentOnTerminal(tty: number, agents: { pid: number; start: string }[]): Promise<boolean> {
   if (!tty) return false;
-  const stats = await Promise.all([...new Set(agents)].map((pid) => readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')));
-  return stats.some((stat) => ttyNr(stat) === tty);
+  const on = await Promise.all(agents.map(async ({ pid, start }) => ttyNr(await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')) === tty && (await startOf(pid)) === start));
+  return on.includes(true);
 }
 
 function ttyOf(stat: string): string | undefined {
