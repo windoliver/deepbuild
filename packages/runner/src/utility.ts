@@ -20,8 +20,8 @@ export interface UtilityCaller {
   ledger: Ledger;
   now: () => number;
   env: Readonly<Record<string, string | undefined>>;
-  model?: UtilityModel;
-  plant?: Plant;
+  model?: UtilityModel | undefined;
+  plant?: Plant | undefined;
 }
 
 const firstLine = (text: string): string => (text.split('\n').map((line) => line.trim()).find(Boolean) ?? '').slice(0, TITLE_CHARS);
