@@ -3871,6 +3871,30 @@
       "kind": "home path",
       "sha256": "54928de8dcb392620f777b43901838fb8dba6bb09a02e51cd8c2940e22a2d6f0",
       "why": "Issue #1591: an older build's replay of its fixture record, whose Linux service undo names the placeholder user you; the record holds the same path, so the replay must too; no real home."
+    },
+    {
+      "path": "packages/record/test/fixtures/older/14-d3f53f4fa/projection.json",
+      "kind": "home path",
+      "sha256": "94b850a916b16d9656221eea2440ee3e5235a9a06a6a43a020117210893e5864",
+      "why": "Issue #1591: an older build's replay of its fixture record, whose sessions ran under the placeholder user you; the record holds the same path, so the replay must too; no real home."
+    },
+    {
+      "path": "packages/record/test/fixtures/older/14-d3f53f4fa/projection.json",
+      "kind": "home path",
+      "sha256": "54928de8dcb392620f777b43901838fb8dba6bb09a02e51cd8c2940e22a2d6f0",
+      "why": "Issue #1591: an older build's replay of its fixture record, whose Linux service undo names the placeholder user you; the record holds the same path, so the replay must too; no real home."
+    },
+    {
+      "path": "packages/record/test/fixtures/older/15-e6d581869/projection.json",
+      "kind": "home path",
+      "sha256": "94b850a916b16d9656221eea2440ee3e5235a9a06a6a43a020117210893e5864",
+      "why": "Issue #1591: an older build's replay of its fixture record, whose sessions ran under the placeholder user you; the record holds the same path, so the replay must too; no real home."
+    },
+    {
+      "path": "packages/record/test/fixtures/older/15-e6d581869/projection.json",
+      "kind": "home path",
+      "sha256": "54928de8dcb392620f777b43901838fb8dba6bb09a02e51cd8c2940e22a2d6f0",
+      "why": "Issue #1591: an older build's replay of its fixture record, whose Linux service undo names the placeholder user you; the record holds the same path, so the replay must too; no real home."
     }
   ]
 }
