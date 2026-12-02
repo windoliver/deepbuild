@@ -58,7 +58,7 @@
   "crates/deep-canvas/src/film_layout.rs": 82,
   "crates/deep-canvas/src/form.rs": 73,
   "crates/deep-canvas/src/gauge.rs": 31,
-  "crates/deep-canvas/src/geometry_audit.rs": 107,
+  "crates/deep-canvas/src/geometry_audit.rs": 105,
   "crates/deep-canvas/src/geometry_shape.rs": 68,
   "crates/deep-canvas/src/grammar/handle.rs": 26,
   "crates/deep-canvas/src/grammar/id.rs": 24,
