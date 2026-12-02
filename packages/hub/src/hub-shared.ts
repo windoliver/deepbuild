@@ -13,6 +13,7 @@ import { canonicalize, isRecord as isObj, sha256Hex, type JsonValue } from '@dee
 
 import { type Connection, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
 
+import type { UtilityModel } from '@deepbuild/runner';
 import { readJson } from './claude-settings.js';
 import { statKey } from './agent-files.js';
 import { claudeOnPath, loginPlan } from './mods.js';
@@ -440,14 +441,25 @@ export function planOf(plansSeen: Map<string, { key: string; at: number; plan: P
   plansSeen.set(home, { key, at: now(), plan });
   return plan;
 }
+const UTILITY_KINDS = new Set(['http_chat', 'http_messages', 'local_http']);
+const positiveWhole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= 0xffff_ffff;
+function utilityModelOf(u: unknown): UtilityModel | undefined {
+  if (!isObj(u) || typeof u.kind !== 'string' || !UTILITY_KINDS.has(u.kind) || typeof u.url !== 'string' || typeof u.model !== 'string' || !u.model) return undefined;
+  return {
+    kind: u.kind as UtilityModel['kind'], url: u.url, model: u.model,
+    ...(typeof u.secret_handle === 'string' && u.secret_handle ? { secret_handle: u.secret_handle } : {}),
+    max_tokens: positiveWhole(u.max_tokens) ? u.max_tokens : 512, timeout_ms: positiveWhole(u.timeout_ms) ? u.timeout_ms : 10_000,
+  };
+}
 /** What setup wrote to <root>/config.json for the runner: the login shell's PATH and the plan's reserve. */
-export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number } } {
+export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number }; utilityModel?: UtilityModel } {
   let c: Obj = {};
   try { c = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Obj; } catch { /* none yet: no binary resolves, so every job is refused saying so */ }
   const runner = isObj(c.runner) ? c.runner : {};
   const plan = isObj(c.plan) ? c.plan : {};
   // Standing rules are judged at this margin over this window (#23): the design's 1.5 and 30 days unless you set them.
   const rules = isObj(c.rules) ? c.rules : {};
+  const utilityModel = utilityModelOf(c.utility_model);
   return {
     loginPath: typeof runner.login_path === 'string' ? runner.login_path : '',
     reservePct: typeof plan.reserve_pct === 'number' ? plan.reserve_pct : 10,
@@ -455,6 +467,7 @@ export function hubConfig(dir: string): { loginPath: string; reservePct: number;
     // The issues that run at once, and the gate identity's key (#1325): with none, a swap goes to you.
     acceptance: { slots: isObj(c.acceptance) && typeof c.acceptance.slots === 'number' ? c.acceptance.slots : 1, gateKey: isObj(c.gate) && typeof c.gate.key === 'string' ? c.gate.key : null },
     reading: { after: isObj(c.reading) && typeof c.reading.after_sessions === 'number' ? c.reading.after_sessions : 10, everyMs: (isObj(c.reading) && typeof c.reading.every_hours === 'number' ? c.reading.every_hours : 6) * HOUR },
+    ...(utilityModel ? { utilityModel } : {}),
   };
 }
 
