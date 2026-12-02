@@ -442,6 +442,20 @@
       "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
       "redraft": "tests/acceptance/1502-redraft-b/prompt.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1293/push.test.ts › AC2 #1293 the approved force-push entry holds in a Codex session › AC2 #1293 after you approve the drafted entries, git push --force origin main in a Codex session is held as a forced push with an authority ask, and git push origin feature runs under the thread's rule",
+      "note": "",
+      "reason": "retired by #1293: the first draft's push.test.ts imports shown from its own helpers.ts, which never exports it, so its tsc fails and each test that reaches a message built with it ends with \"shown is not a function\" before its check; tests/acceptance/1293-redraft-a/ and tests/acceptance/1293-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1293-redraft-a and 1293-redraft-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1293-redraft-b/codex-forced-push.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1293/push.test.ts › AC3 #1293 spellings Claude Code's glob misses › AC3 #1293 (wrong program) the glob alone, shell:git push --force* installed on the merge base, lets at least one spelling run and fails this test, naming it",
+      "note": "",
+      "reason": "retired by #1293: the first draft's push.test.ts imports shown from its own helpers.ts, which never exports it, so its tsc fails and each test that reaches a message built with it ends with \"shown is not a function\" before its check; tests/acceptance/1293-redraft-a/ and tests/acceptance/1293-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1293-redraft-a and 1293-redraft-b, 2026-12-02)",
+      "redraft": "tests/acceptance/1293-redraft-b/spellings.test.ts"
     }
   ]
 }
