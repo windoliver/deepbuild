@@ -94,18 +94,19 @@ export const commands = (record: Installed): Set<string> => new Set(Object.value
  * dash runs a lone command in a child of the shell, a new process for every hook.
  */
 export const claudeCommand = (deepHook: string, arg: string): string => `exec ${shellQuote(deepHook)} claude-code ${arg}`;
+const claudeEntry = (deepHook: string, arg: string): Obj => (deepHook.toLowerCase().endsWith('.exe') ? { type: 'command', command: deepHook, args: ['claude-code', arg] } : { type: 'command', command: claudeCommand(deepHook, arg) });
 
 /** Our groups: one entry per hook, plus the waiter under Stop and under StopFailure. Each runs deep-hook, or the deep CLI's waiter. */
 export function ourGroups(deepHook: string, waiter: string, waiterTimeoutS: number): Record<string, Obj[]> {
   const groups: Record<string, Obj[]> = {};
   for (const hook of HOOKS) {
-    const entry = { type: 'command', command: claudeCommand(deepHook, hook) };
+    const entry = claudeEntry(deepHook, hook);
     groups[hook] = [TOOL_HOOKS.has(hook) ? { matcher: '*', hooks: [entry] } : { hooks: [entry] }];
   }
   // A background waiter wakes an idle session with an answer; its timeout covers your longest ask deadline. A turn
   // that ends on an API error fires StopFailure instead of Stop, so it starts one too (#85): the hub keeps the newest.
   // The planted wrong program writes it under Stop only, as before #85.
-  for (const event of activePlant() === 'waiter-under-stop-only' ? ['Stop'] : ['Stop', 'StopFailure']) groups[event]!.push({ hooks: [{ type: 'command', command: waiter, asyncRewake: true, timeout: waiterTimeoutS }] });
+  for (const event of activePlant() === 'waiter-under-stop-only' ? ['Stop'] : ['Stop', 'StopFailure']) groups[event]!.push({ hooks: [{ ...(waiter === claudeCommand(deepHook, 'waiter') ? claudeEntry(deepHook, 'waiter') : { type: 'command', command: waiter }), asyncRewake: true, timeout: waiterTimeoutS }] });
   return groups;
 }
 

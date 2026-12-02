@@ -113,7 +113,8 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
         "path@1",
     )
     .drawn(drawn)
-    .draws(&["glyphs"]);
+    .draws(&["glyphs"])
+    .described("an SVG drawing by asset hash, its colors mapped to roles, or a typeset formula");
     // #408: each part's box in the item's own units, the formula's glyph boxes, contributed to
     // the core's glyph-box array, which film.layout reads its text from.
     r.contribution(

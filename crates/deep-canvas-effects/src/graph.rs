@@ -1053,6 +1053,9 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
 
 mod read;
 pub use read::*;
+mod uses;
+pub use uses::called_from;
+use uses::{function_kind_misses, kind_word};
 
 /// A pack's step functions by name (`<pack>.<fn>@major`), each `{about, ports: {in: {name →
 /// type}, out: {name → type}}, steps}` (Shipped operators and composed graphs: pack graphs and
@@ -1256,6 +1259,12 @@ fn inline_with(
     shipped: &Shipped,
     rule: bool,
 ) -> Result<Value, Vec<Issue>> {
+    let kind = match op["kind"].as_str() {
+        Some("material") => 1,
+        Some("pass") => 2,
+        Some("compute") => 4,
+        _ => 7,
+    };
     #[allow(clippy::too_many_arguments)]
     fn expand(
         steps: &mut Map<String, Value>,
@@ -1263,10 +1272,12 @@ fn inline_with(
         shipped: &Shipped,
         rule: bool,
         divergent: bool,
-        depth: usize,
+        chain: &[String],
+        kind: u8,
         renames: &mut Vec<(String, String)>,
         issues: &mut Vec<Issue>,
     ) {
+        let depth = chain.len();
         let ids: Vec<String> = steps.keys().cloned().collect();
         for id in ids {
             let step = steps[&id].clone();
@@ -1283,7 +1294,8 @@ fn inline_with(
                             shipped,
                             rule,
                             divergent || stop,
-                            depth,
+                            chain,
+                            kind,
                             renames,
                             issues,
                         );
@@ -1294,14 +1306,54 @@ fn inline_with(
                 _ => continue,
             }
             let name = step["args"]["name"].as_str().unwrap_or("");
-            let Some(f) = function(functions, shipped, name).filter(|_| depth < USE_DEPTH) else {
+            if let Some(at) = chain.iter().position(|c| c == name) {
+                let mut cycle: Vec<String> = chain[at..].to_vec();
+                cycle.push(name.to_string());
+                issues.push(Issue::at_step(
+                    "operator_cycle",
+                    &id,
+                    format!(
+                        "{} call each other: {}",
+                        chain[at..].join(" and "),
+                        cycle.join(" calls ")
+                    ),
+                ));
+                continue;
+            }
+            let Some(f) = function(functions, shipped, name) else {
                 issues.push(Issue::at_step(
                     "operator_unknown_op",
                     &id,
-                    format!("use names {name}, which no installed pack's step function is (or calls past {USE_DEPTH} deep)"),
+                    format!("use names {name}, which no installed pack's step function is"),
                 ));
                 continue;
             };
+            if depth >= USE_DEPTH {
+                issues.push(Issue::at_step(
+                    "operator_limit",
+                    &id,
+                    format!(
+                        "{} nest {} deep, past {USE_DEPTH}",
+                        [chain, &[name.to_string()]].concat().join(" calls "),
+                        depth + 1
+                    ),
+                ));
+                continue;
+            }
+            if let Some((bad, op)) = function_kind_misses(f, functions, shipped, kind, 0) {
+                issues.push(Issue {
+                    op: Some(op.clone()),
+                    ..Issue::at_step(
+                        "operator_kind_rule",
+                        &id,
+                        format!(
+                            "{name} runs {op} (step {bad}), which a {} graph can't run",
+                            kind_word(kind)
+                        ),
+                    )
+                });
+                continue;
+            }
             if rule
                 && (divergent || step.get("when").is_some())
                 && holds_derivative(f, functions, shipped, 0)
@@ -1346,14 +1398,15 @@ fn inline_with(
             {
                 renames.push((format!("{id}.{port}"), format!("{id}__{port}")));
             }
-            // A function that calls another is expanded in turn, one level deeper.
+            let deeper: Vec<String> = [chain, &[name.to_string()]].concat();
             expand(
                 &mut inlined,
                 functions,
                 shipped,
                 rule,
                 divergent,
-                depth + 1,
+                &deeper,
+                kind,
                 renames,
                 issues,
             );
@@ -1382,7 +1435,8 @@ fn inline_with(
             shipped,
             rule,
             false,
-            0,
+            &[],
+            kind,
             &mut renames,
             &mut issues,
         );

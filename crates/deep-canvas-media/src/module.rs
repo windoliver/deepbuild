@@ -100,6 +100,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     r.pack_field("presets", |m, pool| {
         crate::synth::presets_field_with(m, Default::default(), pool)
     });
+    crate::profiles::register(r);
     // The targets the encode job writes (Export: Targets): each held to the document by
     // export.fidelity on what a fresh decode worker reads back, hidden items left out.
     for (target, reader) in [("video", READER), ("png", png_reader)] {
@@ -137,7 +138,8 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     });
     // A strip as an item (Strip and track), for a document that keeps its strips beside its
     // items; it draws nothing.
-    r.kind(strip_kind(), &[], "");
+    r.kind(strip_kind(), &[], "")
+        .described("a media clip placed on a track: its source span, start, rate, gain and fades");
     r.planted_rule("image", av_link);
     r.planted_rule("media.strip", av_link_strip);
     // #1518: a recording cut by its words, expanded at check into strips.
@@ -396,6 +398,8 @@ mod tests {
     use super::*;
     use deep_canvas::registry::lists::schema_fault;
 
+    use crate::profiles::{CAPTION, LOUDNESS};
+
     /// #501: media fills `video` and `png` into `export.target@1`, each passing the core's kit;
     /// only the planted layout declares the registry here.
     #[test]
@@ -405,7 +409,7 @@ mod tests {
         (module().register)(&mut r);
         // #204: media declares synth.preset@1, and never export.target@1.
         let declared: Vec<&str> = r.registries.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(declared, [crate::synth::REGISTRY]);
+        assert_eq!(declared, [crate::synth::REGISTRY, LOUDNESS, CAPTION]);
         let targets: Vec<_> = r
             .entries
             .iter()
@@ -421,6 +425,9 @@ mod tests {
         let mut planted = Registrar::default();
         (declaring_export_targets().register)(&mut planted);
         let declared: Vec<&str> = planted.registries.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(declared, ["export.target@1", crate::synth::REGISTRY]);
+        assert_eq!(
+            declared,
+            ["export.target@1", crate::synth::REGISTRY, LOUDNESS, CAPTION]
+        );
     }
 }

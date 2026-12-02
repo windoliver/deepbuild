@@ -7,7 +7,7 @@ use std::io::Write;
 
 #[cfg(target_os = "macos")]
 use crate::apple;
-use crate::{backed, mp4, track_color, turn, Planted};
+use crate::{backed, mkv, mp4, track_color, turn, Planted};
 
 /// The live decode worker's header magic (#499).
 pub const LIVE_MAGIC: &[u8; 4] = b"DVL1";
@@ -53,7 +53,11 @@ pub fn serve_live(args: &[String]) -> i32 {
     let Ok(data) = std::fs::read(&path) else {
         return 1;
     };
-    let m = match mp4::parse(&data).map(backed) {
+    let read = match data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]) {
+        true => mkv::movie(&data),
+        false => mp4::parse(&data).map(backed),
+    };
+    let m = match read {
         Some(Ok(m)) => m,
         Some(Err(refusal)) => {
             eprintln!("decode worker: {refusal}");
@@ -135,6 +139,7 @@ pub fn serve_live(args: &[String]) -> i32 {
         let every_key = plant == "starts_every_request_at_key_frame";
         let any_kept = plant == "answers_picture_kept_for_another";
         let hoards = plant == "keeps_every_picture";
+        let from_start = plant == "seek_decodes_from_start";
         let mut hoard: Vec<Vec<u8>> = Vec::new();
         let mut stdin = std::io::stdin().lock();
         let mut req = [0u8; 4];
@@ -152,6 +157,7 @@ pub fn serve_live(args: &[String]) -> i32 {
                 }
                 let key = (0..=s).rev().find(|i| t.samples[*i].key).unwrap_or(0);
                 let from = match last {
+                    _ if from_start => 0,
                     Some(l) if l < s && base_rule => l + 1,
                     Some(l) if l < s && !every_key => (l + 1).max(key),
                     _ => key,

@@ -103,6 +103,7 @@ mod spatial;
 mod spawn;
 mod states;
 mod stepped;
+mod steps;
 mod terminal;
 mod terrain;
 #[cfg(feature = "test-machines")]
@@ -240,7 +241,7 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         Some(Some("why")) => query::What::Why,
         Some(Some("logic")) => query::What::Logic,
         Some(Some("refs_to")) => query::What::RefsTo,
-        Some(Some("cost")) => query::What::Cost,
+        Some(Some(w)) if query::What::named(w).is_some() => query::What::named(w)?,
         _ => return None,
     };
     // #1801: what `refs_to` names: an asset by its SHA-256, a keyed copy's table row as
@@ -519,6 +520,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
         "terrain_rays" => return terrain::parse(c).map(|r| Call::TerrainRays(Box::new(r))),
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
+        "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
         "match" | "play_match" | "lobby" | "sockets" | "replay" => return net::parse(name, c),
         "packs" => return Some(Call::Packs),
@@ -1426,6 +1428,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "keeps_priming" => Planted::KeepsPriming,
                 "encodes_in_decode_worker" => Planted::EncodesInDecodeWorker,
                 "probe_rounds_to_flicks" => Planted::ProbeRoundsToFlicks,
+                "webm_times_from_frame_rate" => Planted::WebmTimesFromFrameRate,
+                "platform_lacks_vp9" => Planted::PlatformLacksVp9,
                 "probe_stores_normalized" => Planted::ProbeStoresNormalized,
                 "assumes_bt601" => Planted::AssumesBt601,
                 "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
@@ -1463,7 +1467,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
-                _ => return None,
+                other => terminal::planted(other)?,
             }),
         },
     };
@@ -1623,7 +1627,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     };
     Some(Scenario {
         quiet_hours,
-        evidence: PathBuf::from(input.get("evidence")?.as_str()?),
+        evidence: query::evidence(input.get("evidence")?.as_str()?),
         packs,
         pack_checks: packs::checked::given(input)?,
         job_tools: export::tools::parse(input)?,
@@ -2612,6 +2616,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         }
         _ if joins::planted(twin).is_some() => {
             joins::planted(twin).map(StartPlanted::Run).ok_or(())
+        }
+        _ if steps::planted(twin).is_some() => {
+            steps::planted(twin).map(StartPlanted::Run).ok_or(())
         }
         _ if export_planted(twin).is_some() => {
             export_planted(twin).map(StartPlanted::Run).ok_or(())

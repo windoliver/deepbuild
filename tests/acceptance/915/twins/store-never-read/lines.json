@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/document/packs.rs": [
+    {
+      "find": [
+        "                        Value::String(key) => key,"
+      ],
+      "wrong": [
+        "                        Value::String(_) => String::new(),"
+      ]
+    }
+  ]
+}
