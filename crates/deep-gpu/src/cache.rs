@@ -3,7 +3,7 @@
 //! reads it, and its memory counts in full against every writer whose revisions read it. A
 //! refused, superseded or failed revision leaves nothing behind.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The wrong caches, each reachable only through a binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,6 +38,8 @@ pub struct Retired<R> {
 
 pub struct Cache<R> {
     entries: BTreeMap<String, Entry<R>>,
+    by_revision: HashMap<u64, Vec<String>>,
+    visited: usize,
     planted: Planted,
 }
 
@@ -45,8 +47,14 @@ impl<R> Cache<R> {
     pub fn new(planted: Planted) -> Self {
         Cache {
             entries: BTreeMap::new(),
+            by_revision: HashMap::new(),
+            visited: 0,
             planted,
         }
+    }
+
+    pub fn visited(&self) -> usize {
+        self.visited
     }
 
     /// `reader` reads the result at `key`, made by `make` (with its device size) when no revision
@@ -60,10 +68,18 @@ impl<R> Cache<R> {
         if let Some(e) = self.entries.get_mut(key) {
             if !e.readers.contains(reader) {
                 e.readers.push(reader.clone());
+                self.by_revision
+                    .entry(reader.revision)
+                    .or_default()
+                    .push(key.to_string());
             }
             return Ok(());
         }
         let (result, bytes) = make()?;
+        self.by_revision
+            .entry(reader.revision)
+            .or_default()
+            .push(key.to_string());
         self.entries.insert(
             key.to_string(),
             Entry {
@@ -85,19 +101,18 @@ impl<R> Cache<R> {
     /// for its memory to go back once no submitted frame binds it (#420).
     pub fn retire(&mut self, revision: u64) -> Vec<Retired<R>> {
         let mut out = Vec::new();
-        for e in self.entries.values_mut() {
+        let mut keys = self.by_revision.remove(&revision).unwrap_or_default();
+        keys.sort_unstable();
+        keys.dedup();
+        self.visited += keys.len();
+        for key in keys {
+            let Some(e) = self.entries.get_mut(&key) else {
+                continue;
+            };
             e.readers.retain(|r| r.revision != revision);
-        }
-        if self.planted.keeps_unread {
-            return out;
-        }
-        let gone: Vec<String> = self
-            .entries
-            .iter()
-            .filter(|(_, e)| e.readers.is_empty())
-            .map(|(k, _)| k.clone())
-            .collect();
-        for key in gone {
+            if !e.readers.is_empty() || self.planted.keeps_unread {
+                continue;
+            }
             if let Some(e) = self.entries.remove(&key) {
                 out.push(Retired {
                     key,
