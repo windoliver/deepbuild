@@ -41,7 +41,7 @@ export async function pollUntil<T>(probe: () => Promise<T | undefined>, ms: numb
   for (;;) {
     const got = await probe();
     if (got !== undefined || Date.now() > end) return got;
-    await sleep(200);
+    await new Promise((resolve) => setTimeout(resolve, 200)); // deadline: polls between probes until pollUntil's own bound ends
   }
 }
 
