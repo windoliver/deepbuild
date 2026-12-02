@@ -370,7 +370,7 @@ pub(crate) fn turn(
     layers: &mut [Layer3],
     fills: Fills<'_>,
 ) -> Result<(), Refused> {
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut seconds_at = None;
     for layer in layers.iter_mut() {
         let Layer3 {

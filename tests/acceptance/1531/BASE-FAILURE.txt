@@ -1,0 +1,41 @@
+#1531 acceptance suite on the base, 86b30fc9c (main), 2026-12-01, macOS, Node 24.22.0, cargo 1.99.1.
+
+Command:
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1531 --no-file-parallelism --testTimeout=600000
+
+Result: INCONCLUSIVE for every test. No test ran to a judgment.
+
+  2026-12-01T04:44:23Z  RUN  v5.0.5 <checkout>/tests/acceptance/1531
+  2026-12-01T05:44:14Z  exit 143 (stopped by PID at the hour, AGENTS.md: Delivery)
+
+The first file's first test called the deep-hook build every world needs (Set up's hook entries name it):
+  node scripts/throttle.mjs build --wait 240 -- /bin/sh -c 'cargo build --locked -q -p deep-hook --bin deep-hook'
+It waited 59 min 43 s for a build grant and never started cargo; the 1-minute load was 36 to 54 on 18 cores the whole
+time, with other sessions' builds queued for the same grant. The throttle process, the Vitest worker and Vitest were
+stopped by their PIDs; no world under /tmp/dh1531-* had been made, and none is left.
+
+Per test, by name (each INCONCLUSIVE: build grant not given within the hour):
+  fix.test.ts       #1531.1169cd23 AC1; #1531.b6fbddad AC2 (clean, and fix-exit-code-trusted); #1531.0beb3465 AC5
+  items.test.ts     #1531.53324b7a AC3; #1531.8ea53cb0 AC4; #1531.a7260852 AC6 (clean, and second-item-list)
+  notify.test.ts    #1531.34a45c63 AC7 (clean, and not-asked-reads-allowed); #1531.d303c090 AC11 (clean, and count-carries-instruction)
+  hub-down.test.ts  #1531.ea04725d AC8 (clean, and hub-down-restart-only)
+  disk.test.ts      #1531.df8a3827 AC9 (clean, and starts-on-full-disk); #1531.df3a7110 AC13 (clean, and clear-takes-record-file)
+  sign-in.test.ts   #1531.9a07e5e6 AC10 (clean, and sign-in-line-no-button)
+  offline.test.ts   #1531.d143aa65 AC12 (clean, and offline-spends-attempts)
+
+What the base lacks, read from its source (not a test run), and where each test would stop once built:
+  - No hub method doctor.fix and no doctor.fixed event (packages/hub/src/server.ts's ALLOWED, hub-control.ts), no
+    card-fix button: AC4's refusals would be "The hub serves no method doctor.fix", which names no caller.
+  - No doctor item raises a task (no ask.created with data.proves "doctor <item>"): AC1, AC5, AC9 would fail waiting
+    for the row; AC2, AC3, AC4, AC7's denied half and AC13 would stop BLOCKED there.
+  - hub.health carries no doctor list: AC6 would fail naming claude.hooks.
+  - None of the six hub plants is in packages/hub/src/plant.ts: each planted world's hub refuses to start, BLOCKED.
+  - No DEEP_HUB_TEST_DISK, DEEP_APP_TEST_LOGIN_SERVICE, hub-down-fix, card-fix or see's "opened" anywhere in
+    crates/ or packages/: AC8 would fail at the page naming no login item.
+  - With notifications denied, the base's menu bar reads "Notifications off" in place of the count
+    (crates/deep-app/src/lib.rs menu_bar_line, notify.rs Reach::short): AC11 would fail, the count holding no number.
+  - A Claude Code StopFailure server_error with the API host unreachable raises the base's "Reconnect the network"
+    task (packages/asks/src/stops.ts): AC12 would fail at "an ask was raised while the Mac was offline".
+  - The sign-in task, its card-sign-in button, signin.open and the 5 s probe exist (#1349): AC10 may pass on the base.
+
+typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1531/tsconfig.json exits 0.

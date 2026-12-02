@@ -375,3 +375,15 @@ pub(crate) fn name_list(
     issue.fix = format!("{} {said}", issue.fix);
     issue.list = Some(named);
 }
+
+impl super::Registrar {
+    pub fn word_list(&mut self, list: &str, entry: &str, field: &str, words: &[&str]) -> &mut Self {
+        self.word_lists.push(Declared {
+            list: list.into(),
+            entry: entry.into(),
+            field: field.into(),
+            words: words.iter().map(|w| w.to_string()).collect(),
+        });
+        self
+    }
+}

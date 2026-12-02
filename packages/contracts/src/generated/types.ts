@@ -8051,6 +8051,186 @@ export interface AskCreatedV6 {
   evidence?: Array<string>;
 }
 
+export type AskCreatedV7MayAnswer = "trusted_path" | "verified_channel";
+
+export type AskCreatedV7PinnedTo = {
+  kind: "commit";
+  ref: string;
+} | {
+  kind: "doc_revision";
+  ref: string;
+} | {
+  kind: "evidence";
+  ref: string;
+};
+
+export type AskCreatedV7Options = Array<{
+  id: string;
+  label: string;
+  decision: "allow" | "deny" | "none";
+}>;
+
+export type AskCreatedV7SubjectEffect = {
+  effect: string;
+  target: {
+    kind: string;
+    ref: string;
+    owner: string;
+  };
+  change: {
+    kind: string;
+    lines: number;
+    paths: Array<string>;
+  } | null;
+};
+
+export type AskCreatedV7SubjectTaste = {
+  screen: string;
+  element: string;
+};
+
+export type AskCreatedV7SubjectPoint = {
+  point: string;
+};
+
+/** ask.created@7 */
+export interface AskCreatedV7 {
+  v: 7;
+  id: string;
+  kind: "ask.created";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    kind: "authority";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    subject?: AskCreatedV7SubjectEffect;
+    action?: {
+      kind: "budget.issue";
+      scope: {
+        kind: "issue";
+        ref: string;
+      };
+      runs: number;
+      cap_usd: number;
+      ends: number;
+    };
+  } | {
+    kind: "unblock";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    steps: Array<string>;
+    where: string;
+    why: string;
+    unblocks: Array<string>;
+    proves: string;
+    cost_usd?: number;
+    thread?: {
+      link: string;
+      expect: string;
+    };
+    fix?: {
+      recipe: string;
+      changes: string;
+    };
+    bundle?: string;
+  } | {
+    kind: "taste";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    dropped?: Array<{
+      option: string;
+      same_as: string;
+    }>;
+    subject?: AskCreatedV7SubjectTaste;
+  } | {
+    kind: "exception";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    action?: {
+      kind: "claim.stalled";
+      task: string;
+    } | {
+      kind: "switch.off";
+      repo: string;
+      name: string;
+      deployed: string;
+      task: string;
+      issue: number;
+    };
+  } | {
+    kind: "choice";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    subject?: AskCreatedV7SubjectPoint;
+  } | {
+    kind: "definition";
+    may_answer: AskCreatedV7MayAnswer;
+    question: string;
+    options: AskCreatedV7Options;
+    recommended: string | null;
+    deadline: number;
+    fallback: string;
+    default: string;
+    provisional: boolean;
+    owner: string;
+    key: string;
+    pinned_to: AskCreatedV7PinnedTo;
+    subject?: AskCreatedV7SubjectPoint;
+  };
+  evidence?: Array<string>;
+}
+
 /** ask.defaulted@1 */
 export interface AskDefaulted {
   v: 1;
@@ -8162,6 +8342,44 @@ export interface AskMootV2 {
     because: "signed_in";
     agent: string;
     account: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** ask.moot@3 */
+export interface AskMootV3 {
+  v: 3;
+  id: string;
+  kind: "ask.moot";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    because: "check_passed";
+    verdict: string;
+  } | {
+    because: "attempt_replaced";
+    session: string;
+  } | {
+    because: "window_reset";
+    at: number;
+  } | {
+    because: "thread_replied";
+    link: string;
+  } | {
+    because: "network_reached";
+    host: string;
+  } | {
+    because: "signed_in";
+    agent: string;
+    account: string | null;
+  } | {
+    because: "item_cleared";
+    item: string;
   };
   evidence?: Array<string>;
 }
@@ -10358,6 +10576,28 @@ export interface DocPatchedV2 {
     hash: string;
     layer: string;
     thread: string | null;
+  };
+  evidence?: Array<string>;
+}
+
+/** doctor.fixed@1 */
+export interface DoctorFixed {
+  v: 1;
+  id: string;
+  kind: "doctor.fixed";
+  subject?: string;
+  writer: string;
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    ask: string;
+    item: string;
+    recipe: string;
+    result: "cleared" | "still_failing";
+    changed: Array<string>;
   };
   evidence?: Array<string>;
 }
@@ -12640,6 +12880,26 @@ export interface QuestionProceeded {
   data: {
     question: string;
     rule: string;
+  };
+  evidence?: Array<string>;
+}
+
+/** quote.checked@1 */
+export interface QuoteChecked {
+  v: 1;
+  id: string;
+  kind: "quote.checked";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    change: string;
+    handle: string;
+    result: "asked" | "found" | "missing";
+    machine: string;
   };
   evidence?: Array<string>;
 }

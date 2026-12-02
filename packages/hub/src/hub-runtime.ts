@@ -84,9 +84,9 @@ export function createCore(
     },
     forge: { open: openGitHub, gateTokens, repoOf, revoke, sessionToken },
     workspaces: { create: (o) => new Workspaces(o), renamedSince, intake: (o) => new Intake(o) },
-    telemetry: async (o) => {
+    telemetry: async (o, asked) => {
       const otlp = await import('@deepbuild/otlp');
-      if (!otlp.exportsToReceiver(process.env)) return undefined;
+      if (!asked && !otlp.exportsToReceiver(process.env)) return undefined;
       const receiver = await otlp.startReceiver(o);
       return { close: () => Promise.race([receiver.close(), new Promise<void>((done) => { setTimeout(done, RECEIVER_CLOSE_MS).unref(); })]) };
     },

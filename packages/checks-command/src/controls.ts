@@ -10,7 +10,7 @@
 // and doesn't count; Vitest counts its own as passed once the runner's reporter has its failure (vitest-reporter.mjs).
 import { randomBytes } from 'node:crypto';
 import { chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
 import { focusesTests, type Listed } from './listing.js';
 import { CONTROL, isControl, type Ran } from './report.js';
@@ -45,7 +45,7 @@ function testFiles(root: string, dir = root, out: string[] = []): string[] {
     if (SKIP.has(e.name) || e.name.startsWith('deep-check-run')) continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) testFiles(root, p, out);
-    else if (e.isFile() && TEST_FILE.test(e.name)) out.push(relative(root, p));
+    else if (e.isFile() && TEST_FILE.test(e.name)) out.push(relative(root, p).split(sep).join('/'));
   }
   return out;
 }

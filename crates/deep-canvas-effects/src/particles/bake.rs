@@ -383,7 +383,7 @@ mod tests {
     #[test]
     fn a_land_alone_inside_the_class_storage_bakes_its_maps() {
         let doc = hall_with_two_droplet_items(Value::Null);
-        assert!(SIX_MAPS_TWO_LAYERS_BYTES < FIGURE_STORAGE_BYTES);
+        const { assert!(SIX_MAPS_TWO_LAYERS_BYTES < FIGURE_STORAGE_BYTES) };
         assert_eq!(first_baked(&doc), Ok(SIX_MAPS_TWO_LAYERS_BYTES));
     }
 
@@ -392,7 +392,7 @@ mod tests {
         let six_maps = json!({"on": "halls", "cell": 0.05, "layers": 2, "then": "rest",
                               "maps": ["down", "up", "+x", "-x", "+z", "-z"]});
         let doc = hall_with_two_droplet_items(six_maps);
-        assert!(2 * SIX_MAPS_TWO_LAYERS_BYTES > FIGURE_STORAGE_BYTES);
+        const { assert!(2 * SIX_MAPS_TWO_LAYERS_BYTES > FIGURE_STORAGE_BYTES) };
         let refused = first_baked(&doc).expect_err("two lands past a figure's storage");
         assert_eq!(refused.code, "over_budget");
         assert_eq!(refused.path, "items/first/params/land");
