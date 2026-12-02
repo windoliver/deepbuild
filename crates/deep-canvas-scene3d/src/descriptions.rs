@@ -25,6 +25,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "coil@1" => "a helical spring of wire: its radius, pitch, wire thickness and turns",
         "plate@1" => "a flat or height-mapped surface from an outline or grid, such as terrain and its covers",
         "display@1" => "a screen in a bezel that shows an inset view, sized in meters",
+        "inset@1" => "2D content set into a part's face or cast onto the surfaces it names, or a view of the same document from another camera",
         "hull@1" => "the convex hull of a set of points or of another item's parts",
         "surface@1" => "a surface from formulas in u and v, or an implicit one, with grid lines and colors",
         "tree@1" => "a branching tree grown from a seed: levels, length, radius, split angle and gravity",
