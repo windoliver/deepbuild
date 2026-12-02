@@ -96,7 +96,7 @@ export function makeHome(): Home {
 export interface Hub { pid: number; socket: string; root: string; child: ChildProcess; exit: Promise<void>; inspector: string | undefined; plant: string | undefined; stderr(): string }
 export async function startHub(h: Home, o: { plant?: string; inspect?: boolean } = {}): Promise<Hub> {
   const flags = o.inspect ? ['--inspect=127.0.0.1:0', '--no-opt', '--no-maglev', '--no-sparkplug', '--no-flush-bytecode'] : [];
-  const env = childEnv(h.home, { DEEP_HUB_TEST_CONFIRM: h.confirm, DEEP_HUB_PLANT: o.plant });
+  const env = childEnv(h.home, { DEEP_HUB_TEST_CONFIRM: h.confirm, DEEP_HUB_TEST_RUN: '1', DEEP_HUB_PLANT: o.plant });
   const child = spawn(NODE, [...flags, CLI, 'hub', 'run'], { cwd: h.tmp, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   if (child.pid) owned.add(child.pid);
   let out = '';
@@ -173,7 +173,7 @@ export async function eventsAfter(hub: Hub, after = 0): Promise<Ev[]> {
 export async function commandCheck(hub: Hub, cwd: string, command: string, timeoutMs = 300_000): Promise<{ run: string; finished: Ev }> {
   const before = (await eventsAfter(hub)).at(-1)?.log_pos ?? 0;
   const claim = `claim:${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
-  const started = await control(hub, 'run.start', { check: 'print', claim, commit: '0'.repeat(40), argv: ['node'], cwd, command });
+  const started = await control(hub, 'test.run', { check: 'print', claim, commit: '0'.repeat(40), argv: ['node'], cwd, command });
   const run = String(started.run);
   const deadline = Date.now() + timeoutMs;
   for (;;) {

@@ -241,7 +241,12 @@ impl Hub<'_> {
                 continue;
             }
             let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
-            let (reply, _) = self.media_job(DECODE_WORKER, json!({"op": "probe", "path": file}));
+            let handle = format!("terminal:{sha}");
+            let kept_conversion = self.media.recordings.get(&handle);
+            let (reply, _) = match kept_conversion.map(|c| c["probe"].clone()) {
+                Some(probe) => (json!({"asset": {"kind": "terminal", "probe": probe}}), 0),
+                None => self.media_job(DECODE_WORKER, json!({"op": "probe", "path": file})),
+            };
             match reply.pointer("/asset/probe") {
                 Some(probe) => {
                     if let Some(a) = doc
@@ -258,7 +263,6 @@ impl Hub<'_> {
             }
             // #1967: a terminal recording is converted once, in the worker, and kept by its hash.
             let terminal = reply.pointer("/asset/kind").and_then(Value::as_str) == Some("terminal");
-            let handle = format!("terminal:{sha}");
             if terminal && !self.media.recordings.contains_key(&handle) {
                 let (mut reply, _) =
                     self.media_job(DECODE_WORKER, json!({"op": "decode", "path": file}));

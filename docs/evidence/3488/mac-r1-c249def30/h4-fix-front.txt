@@ -1,0 +1,3 @@
+deep-live: captured at settle frame 8
+deep-live: frame 8 at 1512.0x982.0, 190 nodes
+live $TMPDIR/h-fix-front.json: 190 nodes, 0 canvas items

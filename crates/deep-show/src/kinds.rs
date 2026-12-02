@@ -73,6 +73,9 @@ pub enum Planted {
     DefaultsComparedWithDumpOnly,
     /// #1974: the defaults run skips every field typed json.
     DefaultsSkipJson,
+    LadderGradeAsWritten,
+    CorpusPlaysNothing,
+    LadderSmallestByNumber,
     /// #548: the bindings generator orders each region's fields by name before laying them out.
     BindingsByName,
     VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
@@ -93,6 +96,9 @@ impl Planted {
             "dump_fields_by_name" => Planted::DumpFieldsByName,
             "diff_by_spelling" => Planted::DiffBySpelling,
             "verified_by_exit" => Planted::VerifiedByExit,
+            "ladder_grade_as_written" => Planted::LadderGradeAsWritten,
+            "corpus_plays_nothing" => Planted::CorpusPlaysNothing,
+            "ladder_smallest_by_number" => Planted::LadderSmallestByNumber,
             "step_ceilings_publish_fuel_cap" => Planted::StepCeilingsCap,
             "guide_dice_rolls_from_step_seed" => Planted::DiceFromStepSeed,
             "field_listing_without_corner" => Planted::FieldWithoutCorner,
@@ -309,22 +315,33 @@ fn patch_field(path: &str) -> Value {
 
 /// One example of the gallery, as its index records it.
 #[derive(Clone, Debug)]
-struct Example {
-    file: String,
-    hash: String,
-    title: String,
-    steps: u64,
+pub(crate) struct Example {
+    pub(crate) file: String,
+    pub(crate) hash: String,
+    pub(crate) title: String,
+    pub(crate) steps: u64,
     words: Vec<String>,
     /// #548: the file holding the source of the program it runs, served beside it.
     source: Option<String>,
+    pub(crate) ladder: Option<Ladder>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Ladder {
+    pub(crate) name: String,
+    pub(crate) golden: Value,
+    pub(crate) goal: Value,
+    pub(crate) bot: Value,
+    pub(crate) written_grade: Value,
 }
 
 /// The guides and gallery a call reads: the installed corpus, or a scenario's folder.
-struct Corpus {
+pub(crate) struct Corpus {
     dir: Option<PathBuf>,
-    examples: Vec<Example>,
+    pub(crate) examples: Vec<Example>,
     /// `(name, title, file)`.
     guides: Vec<(String, String, String)>,
+    pub(crate) batches: Value,
 }
 
 impl Corpus {
@@ -357,6 +374,13 @@ impl Corpus {
                     })
                     .unwrap_or_default(),
                 source: e.get("source").and_then(Value::as_str).map(str::to_string),
+                ladder: e.get("name").and_then(Value::as_str).map(|name| Ladder {
+                    name: name.to_string(),
+                    golden: e["golden"].clone(),
+                    goal: e["goal"].clone(),
+                    bot: e["bot"].clone(),
+                    written_grade: e["grade"].clone(),
+                }),
             })
             .collect();
         let guides = index["guides"]
@@ -368,18 +392,20 @@ impl Corpus {
             dir: dir.map(Path::to_path_buf),
             examples,
             guides,
+            batches: index["batches"].clone(),
         })
     }
 
     /// A file's stored bytes; the installed patches guide is printed from the patch schema.
-    fn bytes(&self, file: &str) -> Option<Vec<u8>> {
+    pub(crate) fn bytes(&self, file: &str) -> Option<Vec<u8>> {
         match &self.dir {
             Some(d) => std::fs::read(d.join(file)).ok(),
             None if file == PATCHES_GUIDE => Some(patches_guide(None).into_bytes()),
             None => INSTALLED
                 .iter()
                 .find(|(f, _)| *f == file)
-                .map(|(_, t)| t.as_bytes().to_vec()),
+                .map(|(_, t)| t.as_bytes().to_vec())
+                .or_else(|| ladder_files::bytes(file)),
         }
     }
 }
@@ -833,6 +859,11 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
             row.example = text;
         }
     }
+    #[cfg(feature = "test-ladder-kind")]
+    if drawn_by("logic") {
+        named.push("logic.unused@1".into());
+        push("logic.unused@1".into(), "logic".into(), None, &mut out);
+    }
     // #550: net@1 with its check kinds and its gallery example, a two-player piece; listed
     // unavailable, naming why, in a build without the net module.
     let net_text = INSTALLED.iter().find(|(f, _)| *f == "net-rally.json");
@@ -940,6 +971,10 @@ pub struct Listing {
     examples: BTreeMap<String, String>,
 }
 
+mod corpus_run;
+pub(crate) mod ladder;
+mod ladder_files;
+pub(crate) mod ladder_listing;
 mod replies;
 
 /// The listing of `sealed` with `registries`, the `deep://registries` reply, and the plug-ins'
