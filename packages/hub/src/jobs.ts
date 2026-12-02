@@ -45,6 +45,7 @@ type CheckSpec = Parameters<Host['runCheck']>[1];
 const hashes = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> =>
   Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map(sha256Hex) : sha256Hex(b)]));
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const paidIssue = (kind: string, key: string): string => `deep_job ${kind} ${key}`;
 /** A tool pinned by name@version: no range, tag or bare name. */
 const PINNED = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -124,7 +125,7 @@ export class Jobs {
    */
   private readonly spending = new Map<string, { run: string; ask?: string; budget?: string }>();
   /** Each paid ask's tool and price, and the budget your yes to it is approving, by key, until the run reserves. */
-  private readonly paidAsks = new Map<string, { tool: string; usd: number }>();
+  private readonly paidAsks = new Map<string, { kind: string; tool: string; usd: number }>();
   private readonly approving = new Map<string, Promise<unknown>>();
   private anonymous = 0;
 
@@ -251,11 +252,11 @@ export class Jobs {
     this.held.delete(ask);
     this.asked.delete(key);
     if (decision === 'allow') this.allowed.add(key);
-    // #509: your yes to a paid run approves a budget of its price for its tool, one run, which its reserve then holds.
+    // #509: your yes to a paid run approves a budget of its price for that run's key alone, which its reserve then holds.
     const paid = this.paidAsks.get(ask);
     this.paidAsks.delete(ask);
     if (paid && decision === 'allow') {
-      this.approving.set(key, this.d.approve(ask, { scope: { kind: 'resource', ref: paid.tool }, runs: 1, cap_usd: paid.usd, ends: this.d.now() + DAY }).catch(() => undefined));
+      this.approving.set(key, this.d.approve(ask, { scope: { kind: 'issue', ref: paidIssue(paid.kind, key) }, runs: 1, cap_usd: paid.usd, ends: this.d.now() + DAY }).catch(() => undefined));
     }
     return true;
   }
@@ -473,7 +474,7 @@ export class Jobs {
     if (spend.ask) return { reply: short(spend.budget, spend.ask) };
     let out: Outcome;
     try {
-      out = await this.d.reserve({ run: spend.run, check: `${kind} on ${tool}`, inputs: key, issue: `deep_job ${kind}`, resource: tool }, usd, { does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd });
+      out = await this.d.reserve({ run: spend.run, check: `${kind} on ${tool}`, inputs: key, issue: paidIssue(kind, key), resource: tool }, usd, { does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd });
     } catch (e) {
       return { reply: { status: 'refused', reason: `${tool}'s price couldn't be reserved: ${message(e)}; nothing ran` } };
     }
@@ -628,7 +629,7 @@ export class Jobs {
     }, { steps: [{ does: `Run the paid tool ${tool} once for ${kind}, at $${usd}`, changes: [], undo: null, public: false, cost: usd }], diff: key });
     this.asked.set(key, ask);
     this.held.set(ask, key);
-    this.paidAsks.set(ask, { tool, usd });
+    this.paidAsks.set(ask, { kind, tool, usd });
     return ask;
   }
   /** The folder a job's output checks run in: the hub's jobs folder, which holds none of the outputs' bytes. */
