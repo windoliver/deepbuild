@@ -343,7 +343,7 @@ function write() {
 /** Each "n of m" a line quotes for a pack, against that pack's census. */
 function counts() {
   const all = packs();
-  const byLabel = new Map(all.map((p) => [label(p), p]));
+  const byLabel = new Map(all.filter((p) => p.path || p.pack.aliases).map((p) => [label(p), p]));
   const files = [];
   const gallery = join(root, 'crates/deep-show/gallery');
   if (existsSync(gallery)) files.push(...readdirSync(gallery).filter((f) => f.endsWith('.md')).map((f) => `crates/deep-show/gallery/${f}`));
