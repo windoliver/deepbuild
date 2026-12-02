@@ -21,7 +21,7 @@ import { AskTasks } from './ask-tasks.js';
 
 import { Holds } from './holds.js';
 
-import { registry } from './hookmap.js';
+import { adapterOf, registry } from './hookmap.js';
 
 import { forgeOf, type Root } from './paths.js';
 
@@ -73,11 +73,11 @@ schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
 
 }
 
-const paseoSteers = (provider: unknown): boolean => {
-  const providers = (registry().get('paseo').facts as Obj).providers;
+const providerSteers = (provider: unknown): boolean => registry().names().some((name) => {
+  const providers = (registry().get(name).facts as Obj).providers;
   const entry = isObj(providers) && typeof provider === 'string' ? providers[provider] : undefined;
   return isObj(entry) && entry.steer === true;
-};
+});
 
 /** AnswerDelivery: owns its domain state; services are resolved only when used. */
 export class AnswerDelivery {
@@ -978,7 +978,7 @@ export class AnswerDelivery {
     this.handed.delete(ask);
     const wake = handed.via === 'wake';
     const via = wake ? 'next_prompt' : handed.via;
-    const blind = handed.hook !== undefined && this.options.state().sessions.get(session)?.agent === 'codex';
+    const blind = handed.hook !== undefined && adapterOf(this.options.state().sessions.get(session)?.agent)?.caps.replyUnseen === true;
     const woken = (wake && (prompt ?? '').includes(`ask:${ask}`)) || (!blind && await this.woken(session, said(ask)));
     if (woken) {
       const r = this.routes.get(session);
@@ -1065,7 +1065,7 @@ export class AnswerDelivery {
       if (unbound?.ended) return { exit: unbound.why };
       if (unbound) throw refuse('role', '/params/session', `This waiter's binding to session ${session} has ended: ${unbound.why}`, session);
     }
-    if (paseoSteers(params.provider)) {
+    if (providerSteers(params.provider)) {
       const answer = await this.waitAnswer({ ...params, provider: undefined }, context);
       return typeof answer.text === 'string' ? { ...answer, steer: true } : answer;
     }

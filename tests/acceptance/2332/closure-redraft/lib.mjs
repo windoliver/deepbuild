@@ -148,7 +148,7 @@ export function recordedIds(home, socket) {
         const line = JSON.parse(buffer.slice(0, i));
         buffer = buffer.slice(i + 1);
         try {
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'control.token'), 'utf8').trim() })}\n`);
+        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
         else if (line.role) ask();
         else if (line.id === 'r') {
           if (!line.result) { clearTimeout(timer); sock.destroy(); reject(Error(`INVALID: events.read answered ${JSON.stringify(line)}`)); return; }

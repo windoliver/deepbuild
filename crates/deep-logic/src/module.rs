@@ -48,7 +48,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 29] = [
+const PARAMS: [(&str, &str); 31] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -63,7 +63,10 @@ const PARAMS: [(&str, &str); 29] = [
         "writes",
         "{name → {type, count?: u32, interpolate?, unit?}}",
     ),
-    ("emits", "{kind → {fields, max_per_step?: u16, always_visible?: bool}}"),
+    (
+        "emits",
+        "{kind → {fields, max_per_step?: u16, always_visible?: bool, offset?: bool}}",
+    ),
     ("fires", "{world → [input ID]}"),
     (
         "budget",
@@ -113,6 +116,14 @@ const PARAMS: [(&str, &str); 29] = [
     ("process", "{kinds: [name]}"),
     // circuit@1's nodes and parts, which the check builds into its table and its kind rules read (#1181).
     ("circuit", "{nodes: [name], parts: [{id, kind, …}]}"),
+    (
+        "lanes",
+        "{graph: {paths: [path ID], two_way?: [path ID], speed: {path ID → m/s}, bays: {name → [x, y]}, join?: m}, vehicle: {length, width, gap, speed, accel, decel, lift?: {max, speed}}}",
+    ),
+    (
+        "separation",
+        "{movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}",
+    ),
     ("wasm", "text (the program's bytes, which the hub inlines)"),
 ];
 
@@ -328,6 +339,7 @@ fn register(r: &mut Registrar) {
                            "seeks": [{"from": 2, "to": 1, "rows": [0, 5, 0]}]}}),
         "R6",
     );
+    crate::pages::cells::register(r);
 }
 
 fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
@@ -501,6 +513,7 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
         assets.insert(program, wasm.unwrap_or_default());
         items.insert(id.clone(), json!({"kind": INTERFACE, "params": params}));
     }
+    crate::play::floor_paths(doc, &mut items);
     // #192: its data assets and linked libraries, inlined by the hub, and the pinned packs'
     // libraries.
     if let Some(more) = doc.get("inlined").and_then(Value::as_object) {

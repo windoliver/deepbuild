@@ -10,6 +10,7 @@ use deep_scene3d_render::{timed, Profiler};
 use crate::runner::LINEAR;
 
 pub use deep_canvas_effects::module::STROKES;
+use deep_gpu::degradations::Pipelined as _;
 
 /// One stroke as the draw reads it.
 #[derive(Clone, Debug, PartialEq)]
@@ -166,7 +167,7 @@ impl Draw {
                     timestamp_writes: ts,
                     ..Default::default()
                 });
-                pass.set_pipeline(&pipeline);
+                pass.uses(&pipeline);
                 pass.set_bind_group(0, &bind, &[]);
                 pass.draw(0..6, 0..count);
             });

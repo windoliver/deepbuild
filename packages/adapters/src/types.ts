@@ -8,6 +8,8 @@ export type JsonObject = { [key: string]: JsonValue };
 export interface HookRequestLine {
   v: 1; agent: string; event: string; seq: string; id: string; pid: number; ppid: number; matched: string[]; payload: JsonValue;
   late?: boolean; billing?: Record<string, boolean>; route?: Record<string, boolean>; inbox?: string; notes?: Record<string, string>; stage?: Record<string, string[]>; heavy?: { name: string; kinds: string[]; form: string };
+  head?: { sha: string; branch: string | null };
+  reach?: { writes: string[]; known: boolean };
 }
 
 /** One event an adapter mapped (adapter.event@1): rule is the JSON Pointer of the facts entry that decided it. */
@@ -15,10 +17,11 @@ export interface AdapterEvent { agent: string; kind: string; data: JsonObject; r
 export interface Reading { code: string; field: string; version: string }
 export interface Mapped { events: AdapterEvent[]; verified: boolean; readings: Reading[] }
 
-/** adapter.caps@1: every flag present, each a boolean. */
+/** adapter.caps@1 or @2: every flag its version lists present, each a boolean; @2 adds versionFromProcess and replyUnseen. */
 export interface AdapterCaps {
   holdStop: boolean; wakeIdle: boolean; steer: boolean; followUp: boolean; answerPermission: boolean; nativeTools: boolean;
   mcp: boolean; rewrite: boolean; editInput: boolean; errorTurnHook: boolean; startTurn: boolean;
+  versionFromProcess?: boolean; replyUnseen?: boolean;
 }
 /** adapter.unsupported@1: per surface, the driven operations the adapter can't do there. */
 type Unsupported = { [surface: string]: string[] };

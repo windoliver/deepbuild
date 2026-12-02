@@ -214,6 +214,25 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("sense-1.0.0", "fixtures/sight_own.json"),
         ],
     ),
+    (
+        include_str!("../../../packs/references-1.0.0/pack.json"),
+        &[
+            pack_file!("references-1.0.0", "objects/physics2d_ref.wasm"),
+            pack_file!("references-1.0.0", "objects/rest_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/rest_own.json"),
+            pack_file!("references-1.0.0", "objects/physics2d2_ref.wasm"),
+            pack_file!("references-1.0.0", "objects/rest2_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/rest2_own.json"),
+            pack_file!("references-1.0.0", "objects/fsm_ref.wasm"),
+            pack_file!("references-1.0.0", "objects/lamp_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/lamp_own.json"),
+            pack_file!("references-1.0.0", "objects/mlp_ref.wasm"),
+            pack_file!("references-1.0.0", "data/net-4-8-2.bin"),
+            pack_file!("references-1.0.0", "data/input-4.bin"),
+            pack_file!("references-1.0.0", "objects/forward_own.wasm"),
+            pack_file!("references-1.0.0", "fixtures/forward_own.json"),
+        ],
+    ),
 ];
 
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
@@ -257,6 +276,13 @@ pub fn assets() -> &'static Map<String, Value> {
             .map(|(_, b)| (deep_canvas_sandbox::rewrite::hash(b), json!(B64.encode(b))))
             .collect()
     })
+}
+
+pub fn asset(sha: &str) -> Option<&'static [u8]> {
+    let files = PACKS.iter().flat_map(|(_, files)| files.iter());
+    files
+        .map(|(_, bytes)| *bytes)
+        .find(|bytes| deep_canvas_sandbox::rewrite::hash(bytes) == sha)
 }
 
 /// `{"call": "first_party"}`: the build's first-party packs and their assets.

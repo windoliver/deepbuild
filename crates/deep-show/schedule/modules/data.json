@@ -45,6 +45,20 @@
         "per": "item"
       },
       {
+        "operator": "data.match",
+        "module": "data",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "data.match"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "data.vector_field",
         "module": "data",
         "version": "1.0.0",
@@ -87,6 +101,7 @@
     "core.fields": [
       "data.columns",
       "data.grid",
+      "data.match",
       "data.vector_field"
     ],
     "core.transform": [

@@ -1,7 +1,7 @@
 use super::{long, paths};
 use crate::shell::Run;
 
-pub(super) fn written(run: &Run) -> Vec<String> {
+pub(crate) fn written(run: &Run) -> Vec<String> {
     let words = run.words();
     let plain = |skip_values: &[&str]| -> Vec<String> {
         let mut out = Vec::new();

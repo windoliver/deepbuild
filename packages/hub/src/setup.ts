@@ -8,6 +8,7 @@
 // #1100: it runs the rows of the one list of steps (setup-steps.ts) the app's first-launch screen names before the click,
 // and records each step it took as a `setup.step` event.
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import net from 'node:net';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -23,8 +24,7 @@ import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDead
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, recordedHome, recordedServer, recordEntries, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call } from './client.js';
 import { installShipped } from './installer.js';
-import { deepHook, hubControl, installedPrograms, installedRoot, lastingNode, rootOf } from './paths.js';
-import { COLLECTOR } from './settle.js';
+import { deepHook, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { removeService, startHub } from './service.js';
@@ -40,11 +40,18 @@ const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const skillDir = (): string => join(dirname(claudeSettings()), 'skills', 'deepbuild');
 // #1002: setup's first step writes the second, and keeps in it why it stopped and the fix; its last step writes the
 // first, with its version, and takes the second away. The app and the first `deep` command offer Set up while setup
-// hasn't finished: no folder yet, or one a setup started in and didn't finish. A folder with neither file is a home set
-// up before these records, or a hub run on its own, and is left as it is.
+// hasn't finished: one a setup started in and didn't finish, or one with neither file nor claude-hooks.json and no hub
+// answering (#3596), as a lease makes. A folder with neither file but claude-hooks.json was set up before these, kept.
 const finishedFile = (root: string) => join(root, 'setup-finished.json');
 const stoppedFile = (root: string) => join(root, 'setup-stopped.json');
-const unfinished = (root: string) => !existsSync(finishedFile(root)) && (!existsSync(root) || existsSync(stoppedFile(root)));
+const unfinished = (root: string) => !existsSync(finishedFile(root)) && (existsSync(stoppedFile(root)) || plant() === 'first-command-sets-up-over-hooks' || !existsSync(installedRecord(root)));
+const hubListens = (socket: string): Promise<boolean> => new Promise((done) => {
+  const sock = net.connect(socket);
+  const timer = setTimeout(() => { sock.destroy(); done(true); }, 1000);
+  sock.once('connect', () => { clearTimeout(timer); sock.destroy(); done(true); });
+  sock.once('error', () => { clearTimeout(timer); done(false); });
+});
+const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && existsSync(rootOf(root).socket) && (await hubListens(rootOf(root).socket));
 
 
 /** `deep setup [--undo]`. `cli` is the deep command's script. */
@@ -64,7 +71,7 @@ export async function setupCommand(cli: string, args: readonly string[] = []): P
  * needed or an agent's settings changed, so the command you typed still runs; else setup's exit code.
  */
 export async function setUpFirst(cli: string): Promise<number> {
-  if (!unfinished(installedRoot())) return 0;
+  if (!unfinished(installedRoot()) || (await ranOnlyAHub(installedRoot()))) return 0;
   const said = await install(cli, true);
   // The planted wrong program writes the line to stdout, where the command's own output goes.
   if (said.line) (plant() === 'set-up-line-to-stdout' ? process.stdout : process.stderr).write(`${said.line}\n`);
@@ -131,8 +138,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
     const steps: Record<string, () => Promise<void> | void> = {
       'hooks:claude-code': () => {
         // deep-actions is the second server entry (#363): the plug-ins' actions, apart from the deep_* tools. deep-hook
-        // serves it, so a session runs one Node server, not two (#824's memory per session).
-        const servers = { deepbuild: { type: 'stdio', ...mcpServer(root, cli) }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };
+        // serves both, so a session runs no Node server (#824's memory per session, #3504).
+        const servers = { deepbuild: { type: 'stdio', command: hook, args: ['mcp'] }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };
         // Each file is read again just before its write, so what a running session wrote since the read above stays.
         const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${q(hook)} statusline`);
         writeJson(settingsFile, settings);
@@ -148,7 +155,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
           if (!record.created.includes(skill)) record.created.push(skill);
         }
       },
-      'hooks:codex': () => installCodex(root, record, cli, hook),
+      'hooks:codex': () => installCodex(root, record, hook),
       'plugin:paseo': () => installPaseo(root, record, onPath('paseo')!, cli, quiet),
       // pi loads DeepBuild's package in-process (#40), so its sessions reach the hub (#2019).
       'package:pi': () => installPi(root, onPath('pi')!, quiet),
@@ -241,17 +248,16 @@ async function readHistory(quiet: boolean, tell: (text: string) => void): Promis
   }
 }
 /**
- * deep-hook as this checkout built it; from a checkout with none, or one built before it served deep-actions (#824),
- * setup builds it once (a release ships it built, #41).
+ * deep-hook as this checkout built it; from a checkout with none, or one built before it served the deep_* tools
+ * (#3504), setup builds it once (a release ships it built, #41).
  */
-/** DeepBuild's MCP server's program: the installed version's fixed deep, or Node with this checkout's CLI. */
-function mcpServer(root: string, cli: string): { command: string; args: string[] } {
-  const installed = installedPrograms(root);
-  return installed ? { command: installed.deep, args: ['mcp'] } : { command: lastingNode(), args: [COLLECTOR, cli, 'mcp'] };
-}
 async function builtHook(): Promise<string> {
-  // Whether a build lists deep-actions; undefined when its --help can't be read, which is no reason to rebuild.
-  const serves = (hook: string) => { try { return execFileSync(hook, ['--help'], { encoding: 'utf8', timeout: 10_000 }).includes('mcp actions'); } catch { return undefined; } };
+  // Whether a build serves the deep_* tools, by its usage or else by `mcp` ending at once on an empty stdin; undefined
+  // when its --help can't be read, which is no reason to rebuild.
+  const serves = (hook: string) => {
+    try { if (execFileSync(hook, ['--help'], { encoding: 'utf8', timeout: 10_000 }).includes('the deep MCP server')) return true; } catch { return undefined; }
+    try { execFileSync(hook, ['mcp'], { input: '', stdio: ['pipe', 'ignore', 'ignore'], timeout: 10_000 }); return true; } catch { return false; }
+  };
   try {
     const hook = deepHook();
     if (serves(hook) !== false) return hook;
@@ -264,7 +270,7 @@ async function builtHook(): Promise<string> {
   try { await saying('Building deep-hook, the program DeepBuild\'s hooks run, once', build); } catch (error) { throw Error(buildFailure(error)); }
   // The build just made, even where an older release build is newer on disk.
   const built = join(REPO, 'target', 'debug', 'deep-hook');
-  if (serves(built) === false) throw Error(`${built} doesn't serve deep-actions after cargo build -p deep-hook`);
+  if (serves(built) === false) throw Error(`${built} doesn't serve the deep_* tools after cargo build -p deep-hook`);
   return built;
 }
 /** An agent file as setup reads it: strictly, refusing a duplicate key; {} while there is none. */
@@ -293,14 +299,14 @@ function lenient(text: string): { value: Obj } | { refused: string } {
  * Codex's entries after yours in its hooks.json, and DeepBuild's MCP server in its config.toml (#39): each written only
  * when it isn't there yet, through a link if the file is one, so a second setup leaves the bytes and Codex's trust alone.
  */
-function installCodex(root: string, record: ReturnType<typeof setupRecord>, cli: string, built: string): void {
+function installCodex(root: string, record: ReturnType<typeof setupRecord>, built: string): void {
   const hook = fixedHook(root, built);
   const read = (file: string) => { const real = target(file); return existsSync(real) ? readFileSync(real, 'utf8') : ''; };
   // Both are read before either is written: one that won't parse refuses the pair.
   const [hooksFile, configFile] = [codexHooks(), codexConfig()];
   const [hooksText, configText] = [read(hooksFile), read(configFile)];
-  const server = mcpServer(root, cli);
-  const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server)];
+  const server = { command: hook, args: ['mcp'] };
+  const [hooks, config] = [withEntries(hooksText, hook), withServer(configText, server, undefined, recordedServer(root))];
   recordEntries(root, hook, config === configText ? recordedServer(root) ?? server : server);
   for (const [file, before, after] of [[hooksFile, hooksText, hooks], [configFile, configText, config]] as const) {
     if (after === before) continue;

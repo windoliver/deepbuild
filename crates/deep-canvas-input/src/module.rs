@@ -52,12 +52,36 @@ pub fn planted(name: &str) -> Option<Module> {
                 ..Planted::default()
             })
         },
+        "point_no_keyboard" => |r| {
+            register_with(r, |kind| Planted {
+                no_keyboard: kind == "point",
+                ..Planted::default()
+            })
+        },
+        "lock_end_without_serial" => |r| {
+            register_with(r, |kind| Planted {
+                lock_end_without_serial: kind == "actions",
+                ..Planted::default()
+            })
+        },
         _ => return None,
     };
     Some(Module {
         manifest: manifest(),
         register,
     })
+}
+
+pub const PLANTED: [&str; 4] = [
+    "drag_along_recompute",
+    "tool_stamps_you",
+    "point_no_keyboard",
+    "lock_end_without_serial",
+];
+
+pub fn started_as(twin: &str) -> Option<&'static str> {
+    let name = twin.strip_prefix("input_")?;
+    PLANTED.into_iter().find(|planted| *planted == name)
 }
 
 fn register(r: &mut Registrar) {

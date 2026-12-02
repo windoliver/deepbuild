@@ -1538,7 +1538,7 @@ pub struct Frame {
 
 /// The object at `v`, or an empty one when `v` is missing or isn't an object.
 pub fn object_or_empty(v: Option<&Value>) -> &Map<String, Value> {
-    static EMPTY: OnceLock<Map<String, Value>> = OnceLock::new();
+    static EMPTY: OnceLock<Map<String, Value>> = OnceLock::new(); // cache: entries 0, bytes 0
     v.and_then(Value::as_object)
         .unwrap_or_else(|| EMPTY.get_or_init(Map::new))
 }
@@ -3392,8 +3392,25 @@ fn anchor_of(items: &Map<String, Value>, path: &str) -> Result<Option<Evaluated>
     let Some(item) = items.get(set) else {
         return refuse("ref_unresolved", path);
     };
+    if let Some(graph) = item
+        .pointer("/params/graph")
+        .filter(|g| g.get("edges").is_some())
+    {
+        return graph_row(graph, anchor, field)
+            .map_or_else(|| refuse("ref_unresolved", path), |v| Ok(Some(v)));
+    }
     let rows = data::rows(set, item, items, &data::BoundRows::new())?;
     Ok(Some(rows.anchor(anchor, field)))
+}
+
+fn graph_row(graph: &Value, id: &str, field: &str) -> Option<Evaluated> {
+    let rows = ["nodes", "edges"]
+        .into_iter()
+        .filter_map(|k| graph.get(k)?.as_array());
+    let row = rows
+        .flatten()
+        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))?;
+    Some(row.get(field).and_then(Value::as_f64).map(|v| (v, None)))
 }
 
 /// Every item a bound value's text targets or that is a counter, in ID order.

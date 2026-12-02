@@ -14,7 +14,7 @@ async function connectedAs(hello: 'app' | 'cli', root: string): Promise<(method:
   const lines = createInterface({ input: socket })[Symbol.asyncIterator]();
   const next = async (): Promise<Said> => JSON.parse(String((await lines.next()).value)) as Said;
   await next();
-  socket.write(`${JSON.stringify({ v: 1, hello, token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
+  socket.write(`${JSON.stringify({ v: 1, hello, token: readFileSync(hello === 'app' ? join(root, 'app', 'hub.token') : join(root, 'control.token'), 'utf8').trim() })}\n`);
   for (let said = await next(); !said.role; said = await next());
   let calls = 0;
   return async (method, params) => {

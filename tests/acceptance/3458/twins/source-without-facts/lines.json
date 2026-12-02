@@ -1,0 +1,15 @@
+{
+  "adapters/index.mjs": [
+    {
+      "find": [
+        "  if (rule.call) {",
+        "    const found = call(facts, payload, version);"
+      ],
+      "wrong": [
+        "  if (payload.mcp_server && typeof payload.mcp_server.source === 'string') event.data.source = payload.mcp_server.source;",
+        "  if (rule.call) {",
+        "    const found = call(facts, payload, version);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+#900 AC8 redraft (tests/acceptance/900-redraft-ac8-2) at the base f96670c4b, before any implementation. One run,
+2026-12-01 12:55 local, on an arm64 Mac (one-minute load about 16), Node with npm ci done, deep-show already built in
+the checkout's target (cargo build --locked --bin deep-show, toolchain 1.99.1 from rustup, CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0):
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    npx vitest run --root tests/acceptance/900-redraft-ac8-2 --no-file-parallelism --testTimeout=3600000
+
+Result: 1 failed, exit 1, for the expected reason: the base refuses the piece at check with bad_transform at
+items/card_rows/params/transforms/0, the `match` transform marks@1 doesn't list yet, so the first run (scopeView's
+present) fails in `presented`. No scenario was played, no picture taken, nothing written to
+docs/evidence/900-redraft-ac8-2/ and no taste call read. `npx tsc --noEmit -p tests/acceptance/900-redraft-ac8-2`
+exits 0. The run was not repeated.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/900-redraft-ac8-2
+
+ ❯ ac8-taste.test.ts (1 test | 1 failed) 3624ms
+   ❯ AC8 #900.76102d4f the check run's pictures of the find box, its ranked results and the picked place's card, and the one taste call on them (1)
+     × AC8 #900.76102d4f the check run types "chang" into the find box, picks the second result and lets the camera goto fly to it, takes the screenshots and the recording from the app at the reference window, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS 2816ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac8-taste.test.ts > AC8 #900.76102d4f the check run's pictures of the find box, its ranked results and the picked place's card, and the one taste call on them > AC8 #900.76102d4f the check run types "chang" into the find box, picks the second result and lets the camera goto fly to it, takes the screenshots and the recording from the app at the reference window, and the recorded call on exactly those pictures says they look right; with none the run is INCONCLUSIVE, never PASS
+AssertionError: AC8 #900.76102d4f the find piece in the reference window is presented: [{"check":"document.validate","code":"bad_transform","severity":"error","ids":[],"path":"items/card_rows/params/transforms/0","actual":null,"what":"marks2d.frame can't evaluate this","fix":"See the issue."}]: expected 'refused' to be 'presented' // Object.is equality
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ presented ../542/helpers.ts:262:93
+    260| export function presented(reply: JsonObject, what: string): void {
+    261|   const issues = Array.isArray(reply['issues']) ? reply['issues'].filt…
+    262|   expect(reply['outcome'], `${what} is presented: ${show(reply['issues…
+       |                                                                                             ^
+    263|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    264| }
+ ❯ scopeView ../542/helpers.ts:341:3
+ ❯ ac8-taste.test.ts:50:18
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  12:55:53
+   Duration  3.77s (tests 98%, transform 1%)
+

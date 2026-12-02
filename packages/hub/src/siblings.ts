@@ -13,11 +13,12 @@
 // prompt from you, raise one ask (let them go on?) and hold the next such prompt at its submit until you answer. The
 // count is of the prompts' origins as the adapter read them from the payload and transcript, never of any message's
 // text, and is read back from the record after a restart.
-import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { ulid, type EventInput } from '@deepbuild/record';
 import { run } from './children.js';
+import type { LeaseView } from '@deepbuild/leases';
+import { PathLeases, realSync } from './path-leases.js';
 import { gitDirs, headOf } from './session-facts.js';
 import type { Plant } from './plant.js';
 import type { Draft, HookMeta, Hunk } from './wire.js';
@@ -99,6 +100,9 @@ export interface SiblingOptions {
   over(session: string): boolean;
   plant?: Plant;
   gone?(hook: string): boolean;
+  leases(): Promise<LeaseView[]>;
+  background(session: string, call: string): boolean;
+  leased(): Promise<void>;
 }
 /** A merged pull request's first line, as GitHub writes it: the number and the branch, nothing of its title. */
 const MERGED = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)$/;
@@ -139,7 +143,15 @@ export class Siblings {
   private readonly turns = new Map<string, { id: string; at: number; peer: boolean; channel?: string }[]>();
   /** The loop asks that hold sessions, by each session they hold, until you answer one to go on or prompt the session. */
   private readonly loops = new Map<string, { ask: string; pair: string[]; at: number; channel?: string }>();
-  constructor(private readonly o: SiblingOptions) {}
+  readonly paths: PathLeases;
+  constructor(private readonly o: SiblingOptions) {
+    this.paths = new PathLeases({
+      raw: o.raw, leases: o.leases, ask: o.ask, background: o.background, leased: o.leased, now: o.now,
+      mapped: (id, agent, cwd) => this.mapped(id, agent, cwd),
+      holder: (named) => [...this.map.values()].find((m) => handle(m.id) === named),
+      tell: (id, n) => { const m = this.map.get(id); if (m) this.queue(m, { ...n, type: kindOf(n.files[0] ?? ''), pr: null }); },
+    });
+  }
 
   /** The session's process went with no SessionEnd (#992): it works beside no other until a hook of its own says so. */
   died(session: string): void {
@@ -150,6 +162,7 @@ export class Siblings {
   /** The core forgot the session (#1866): its place on the map, what it was handed and what waits for it go. */
   forget(session: string): void {
     for (const of of [this.map, this.pending, this.turns, this.loops]) of.delete(session);
+    this.paths.forget(session);
     for (const key of this.loops.keys()) if (key.startsWith(`${session}\0`)) this.loops.delete(key);
     for (const of of [this.delivered, this.exempt]) for (const key of of) if (key.split('\0').includes(session)) of.delete(key);
     for (const [hook, r] of this.inReply) if (r.session === session) this.inReply.delete(hook);
@@ -158,6 +171,7 @@ export class Siblings {
   /** The map and what was delivered, read back from the record at the hub's start; nothing is queued from them. */
   async restore(): Promise<void> {
     await this.restoreLoops();
+    await this.paths.refresh();
     for (const r of (await this.o.raw(`SELECT session_id, json_extract(data, '$.key') AS key, json_extract(data, '$.version') AS version FROM events WHERE kind = 'notice.delivered'`)) as { session_id: string; key: string; version: string }[]) {
       this.delivered.add(`${r.session_id}\0${r.key}\0${r.version}`).add(`${r.session_id}\0${r.key}`);
     }
@@ -296,6 +310,7 @@ export class Siblings {
   }
   /** A session's place in the map: its repo, branch, issue and the files it changed, each with its lines where known. */
   row(id: string): { repo: string; branch: string | null; issue: number | null; files: { path: string; lines: string }[] } | undefined {
+    void this.paths.refresh();
     const m = this.map.get(id);
     return m && { repo: dirname(m.common), branch: m.branch, issue: m.issue, files: [...m.files].map(([path, f]) => ({ path, lines: ranges(f.lines) })) };
   }
@@ -305,6 +320,7 @@ export class Siblings {
     const m = await this.mapped(meta.session, meta.agent, meta.cwd);
     if (!m) return;
     m.seen = this.o.now();
+    await this.paths.hook(m, drafts, meta);
     if (meta.event === 'SessionEnd') {
       m.ended = true;
       this.pending.delete(m.id);
@@ -530,7 +546,7 @@ export class Siblings {
 
   // ---- Merges into each repo's default branch.
   private poll(): void {
-    this.timer ??= setInterval(() => this.o.queue(() => this.merges()), MERGE_POLL_MS);
+    this.timer ??= setInterval(() => { this.paths.settle(); void this.paths.refresh(); this.o.queue(() => this.merges()); }, MERGE_POLL_MS);
     this.timer.unref();
   }
   /** Each repo's default branch, read from its files: a head that moved brings the pull requests merged since. */
@@ -614,15 +630,3 @@ async function defaultHead(common: string): Promise<{ sha: string; branch: strin
   return /^[0-9a-f]{40}$/.test(sha) ? { sha, branch: ref.slice('refs/heads/'.length) } : undefined;
 }
 const gitEnv = (): NodeJS.ProcessEnv => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))), LC_ALL: 'C' });
-/** A path through its symlinks: its deepest existing folder's real path, and the rest as written. */
-function realSync(path: string): string {
-  const rest: string[] = [];
-  for (let at = path; ; at = dirname(at)) {
-    try {
-      return join(realpathSync(at), ...rest.reverse());
-    } catch {
-      if (dirname(at) === at) return path;
-      rest.push(basename(at));
-    }
-  }
-}

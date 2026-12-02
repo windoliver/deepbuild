@@ -33,6 +33,7 @@ import { deepHook, hubControl } from './paths.js';
 import { activePlant, contractOf, refusal, Refused, ulid, type Plant } from './wire.js';
 import { shellQuote as q } from './shell.js';
 import { HostSessions } from './host-sessions.js';
+import { HostServices } from './host-services.js';
 
 type Obj = Record<string, unknown>;
 /** How long a follower may go without a byte, output or heartbeat, before its connection counts as stalled; a new one may take longer for its first. */
@@ -203,7 +204,7 @@ interface Undid { undone: Pending[]; left: Pending[]; stopped: { change: string;
 interface HostsOptions {
   root: string; now: () => number; plant: Plant | undefined;
   /** Raises an authority ask from `source` (a host's changes as you, or a root plan): its handle. */
-  raise(source: 'host.change' | 'host.root_plan', ask: Obj, plan: PlanInput): Promise<string>;
+  raise(source: 'host.change' | 'host.root_plan' | 'host.open', ask: Obj, plan: PlanInput): Promise<string>;
   /** Appends a core event. */
   append(kind: string, data: Obj, extra: { subject?: string; v?: number }): Promise<void>;
   /** Puts bytes in the evidence store as they are: their SHA-256. */
@@ -229,7 +230,13 @@ export class Hosts {
   private readonly waiting = new Map<string, (ran: boolean) => void>();
   /** Sessions on a host (#999): `deep host add`, the host's link coming and going, and its spool. */
   readonly sessions: HostSessions;
+  readonly services: HostServices;
   constructor(private readonly o: HostsOptions) {
+    const fact = async (host: string, name: string, refresh: boolean): Promise<unknown> => ((await this.facts(host, refresh)).facts as Record<string, Reading>)[name]!.value;
+    this.services = new HostServices({
+      root: o.root, now: o.now, named: (host) => this.named(host), ssh: sshOptions, raise: (source, ask, plan) => o.raise(source, ask, plan),
+      listening: async (host) => (await fact(host, 'listening', true)) as { address: string; port: number }[], gpus: async (host) => ((await fact(host, 'gpus', false)) as unknown[]).length,
+    });
     this.sessions = new HostSessions({ root: o.root, contract: contractOf(o.plant), hook: deepHook, hosts: this, append: (kind, data) => o.append(kind, data, {}), raw: o.raw, replay: o.replay, on: o.on, unknown: o.unknown });
   }
 
@@ -330,6 +337,7 @@ export class Hosts {
   }
   /** Your answer to a host's ask, or to a root plan: true when it was one. */
   answered(ask: string, decision: string): boolean {
+    if (this.services.answered(ask, decision)) return true;
     for (const open of this.asking.values()) if (open.ask === ask) { open.done(decision === 'allow'); return true; }
     const plans = this.plans();
     const plan = plans[ask];
@@ -572,6 +580,7 @@ export class Hosts {
   /** Stops this hub's followers, by their PIDs; the runs they follow go on, on their hosts. */
   close(): void {
     this.closed = true;
+    this.services.close();
     for (const own of this.followers.values()) for (const child of own) child.kill('SIGTERM');
   }
   /** A remote run: started once (or adopted after a hub restart), followed to its end, its output streamed as it comes. */

@@ -18,6 +18,9 @@ export type {
 
 const NAME = /^[a-z][a-z0-9-]*$/;
 
+export const capsSchema = (caps: unknown): 'adapter.caps@1' | 'adapter.caps@2' =>
+  isObject(caps) && ('versionFromProcess' in caps || 'replyUnseen' in caps) ? 'adapter.caps@2' : 'adapter.caps@1';
+
 /** A refusal in error@1's shape, at the pointer into the adapter that names the field. */
 function refuse(code: string, path: string, actual: unknown, remediation: string): ContractError {
   const text = typeof actual === 'string' ? actual : actual === undefined ? '' : JSON.stringify(actual) ?? String(actual);
@@ -40,7 +43,7 @@ export function registry(): AdapterRegistry {
       if (name === 'deep') throw refuse('enum', '/name', name, "deep is the hub's own writer; register the adapter under its agent's name.");
       if (adapters.has(name)) throw refuse('enum', '/name', name, 'One adapter fills a name once; register the second under another name.');
       if (!isObject(adapter) || !('facts' in adapter)) throw refuse('required', '/facts', undefined, 'Give the adapter its adapter.facts@1 data.');
-      const failed = held(isObject(adapter.facts) && (adapter.facts.schema === 'adapter.facts@2' || adapter.facts.schema === 'adapter.facts@3' || adapter.facts.schema === 'adapter.facts@4' || adapter.facts.schema === 'adapter.facts@5' || adapter.facts.schema === 'adapter.facts@6' || adapter.facts.schema === 'adapter.facts@7' || adapter.facts.schema === 'adapter.facts@8' || adapter.facts.schema === 'adapter.facts@9' || adapter.facts.schema === 'adapter.facts@10' || adapter.facts.schema === 'adapter.facts@11' || adapter.facts.schema === 'adapter.facts@12' || adapter.facts.schema === 'adapter.facts@13') ? adapter.facts.schema : 'adapter.facts@1', adapter.facts, '/facts') ?? held('adapter.caps@1', adapter.caps, '/caps') ?? held('adapter.unsupported@1', adapter.unsupported, '/unsupported');
+      const failed = held(isObject(adapter.facts) && (adapter.facts.schema === 'adapter.facts@2' || adapter.facts.schema === 'adapter.facts@3' || adapter.facts.schema === 'adapter.facts@4' || adapter.facts.schema === 'adapter.facts@5' || adapter.facts.schema === 'adapter.facts@6' || adapter.facts.schema === 'adapter.facts@7' || adapter.facts.schema === 'adapter.facts@8' || adapter.facts.schema === 'adapter.facts@9' || adapter.facts.schema === 'adapter.facts@10' || adapter.facts.schema === 'adapter.facts@11' || adapter.facts.schema === 'adapter.facts@12' || adapter.facts.schema === 'adapter.facts@13' || adapter.facts.schema === 'adapter.facts@14') ? adapter.facts.schema : 'adapter.facts@1', adapter.facts, '/facts') ?? held(capsSchema(adapter.caps), adapter.caps, '/caps') ?? held('adapter.unsupported@1', adapter.unsupported, '/unsupported');
       if (failed) throw failed;
       if (typeof adapter.doctor !== 'function') throw refuse('required', '/doctor', undefined, 'Give the adapter a doctor() that lists its checks, each ok, warn, fail or skip.');
       if (typeof adapter.mapHook !== 'function') throw refuse('required', '/mapHook', undefined, 'Give the adapter a mapHook(); factsAdapter() builds one from its facts.');

@@ -44,7 +44,7 @@ pub fn played(
     #[cfg(feature = "logic")]
     {
         let piece = crate::logic::logic_piece(sealed, &form, track, read, false)?;
-        crate::logic::inline_logic(&mut form, piece, track, false)?;
+        crate::logic::inline_logic(&mut form, piece, track, false, Default::default())?;
         crate::logic::inline_programs(&mut form, read);
     }
     #[cfg(not(feature = "logic"))]

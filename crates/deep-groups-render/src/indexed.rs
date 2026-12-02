@@ -14,6 +14,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::print::Indexed;
 use deep_canvas_marks::scene::{Drawn, Fill, Mark, Rgb, Scope};
+use deep_gpu::degradations::Pipelined as _;
 use serde_json::{Map, Value};
 
 /// The operator's name, as the reply names it.
@@ -678,7 +679,7 @@ impl Indexer {
                 label: Some(OPERATOR),
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.index);
+            pass.uses(&self.index);
             pass.set_bind_group(0, &bind, &[]);
             pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
         }
@@ -716,7 +717,7 @@ impl Indexer {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(&up);
+        pass.uses(&up);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
     }

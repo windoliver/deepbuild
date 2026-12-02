@@ -120,8 +120,8 @@ async function doctorItems(prompt: boolean) {
   return [...(await items(process.env, { prompt, cwd: process.cwd() })), ...(await telemetryItems())];
 }
 async function telemetryItems() {
-  const { doctor: telemetryDoctor } = await import('@deepbuild/otlp');
-  return telemetryDoctor(process.env);
+  const [{ doctor: telemetryDoctor }, { askReceiver }] = await Promise.all([import('@deepbuild/otlp'), import('@deepbuild/hub')]);
+  return telemetryDoctor(process.env, () => askReceiver(process.cwd()));
 }
 
 /** What the bundle reads of a log at most, in bytes, from its end (#3548). */
@@ -251,7 +251,7 @@ const usage = [
   'deep guard add <file>   guard entries you wrote, each checked on its planted call and twin, then added *',
   'deep memory [--json]   what every agent\'s memory taught, ranked, for you to keep or remove',
   'deep memory keep | remove <lesson>   your decision on one *',
-  'deep rules sync [--json] | reach --repo <folder> --scope <glob> [--json] | credit <rule> [--json]   the rules page: every rule you wrote and what enforces it',
+  'deep rules sync [--json] | draft [--json] | reach --repo <folder> --scope <glob> [--json] | credit <rule> [--json]   the rules page: every rule you wrote and what enforces it',
   'deep rules session <session> [--json]   the set of rules a session runs under',
   'deep undo staged:<id> | sync:<id>   a destructive command\'s run put back from the copy staged before it, or an Agents page sync put back where you haven\'t edited a file since',
   'deep undo ask:<id> | decision:<id>   a defaulted ask opened again or your held yes withdrawn, or a rejection or kept lesson overruled *',
@@ -387,13 +387,14 @@ function unsupported(word: string): void {
   console.error(`Unsupported command ${JSON.stringify(word)}.${near ? ` Did you mean deep ${near}?` : ''} Run deep --help for available commands.`);
 }
 
-// The first `deep` command sets everything up, as the app's Set up click does (#326): in a home with nothing of
-// DeepBuild, or one where a setup started and didn't finish (#1002, setup.ts), the commands you run yourself first run
+// The first `deep` command sets everything up, as the app's Set up click does (#326): in a home with no hooks of
+// DeepBuild's recorded, or one where a setup started and didn't finish (#1002, #3596, setup.ts), the commands you run yourself first run
 // setup's steps without asking. The hub's modules load only then, so a set-up home starts as fast as before (#24's
 // budget). Setup runs only for a command whose arguments read (#2200): each of these runs it after its own usage check,
 // so a command that can't run sets nothing up. Its exit code, 0 to go on, else the command's.
 const installed = join(homedir(), '.deepbuild');
-const unfinished = !existsSync(join(installed, 'setup-finished.json')) && (!existsSync(installed) || existsSync(join(installed, 'setup-stopped.json')));
+const overHooks = process.env.DEEP_HUB_PLANT === 'first-command-sets-up-over-hooks';
+const unfinished = !existsSync(join(installed, 'setup-finished.json')) && (existsSync(join(installed, 'setup-stopped.json')) || overHooks || !existsSync(join(installed, 'claude-hooks.json')));
 const setUp = async (): Promise<number> => (unfinished ? (await import('@deepbuild/hub')).setUpFirst(fileURLToPath(import.meta.url)) : 0);
 const yours = { status: 'statusCommand', inbox: 'inboxCommand', secret: 'secretCommand', env: 'envCommand', install: 'installCommand', guard: 'guardCommand', memory: 'memoryCommand' } as const;
 

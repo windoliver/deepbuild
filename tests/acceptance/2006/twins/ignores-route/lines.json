@@ -1,0 +1,12 @@
+{
+  "packages/readings/src/tasks.ts": [
+    {
+      "find": [
+        "  const on_plan = !Object.values(route).some(Boolean);"
+      ],
+      "wrong": [
+        "  const on_plan = route !== null;"
+      ]
+    }
+  ]
+}

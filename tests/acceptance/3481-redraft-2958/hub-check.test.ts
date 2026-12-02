@@ -95,7 +95,7 @@ describe('#3481 AC1: deep-app --hub-check against a real hub that refuses the ap
     const app = appBinary();
     await withHub(async (root, home) => {
       const socket = join(root, 'hub.sock');
-      const tokenFile = join(root, 'control.token');
+      const tokenFile = join(root, 'app', 'hub.token');
       if (!existsSync(socket) || !existsSync(tokenFile)) throw blocked(`the hub started by deep hub run left no hub.sock and control.token in the hub's root`);
       const hubToken = readFileSync(tokenFile, 'utf8').trim();
       if (!(await hubAcceptsAppToken(socket, hubToken))) throw blocked('the hub refused the token it wrote at its launch, so the mismatch below could not be the only difference');

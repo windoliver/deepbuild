@@ -147,6 +147,7 @@ pub struct Media {
     /// #231: whether this process has begun an export: its first one's `wall` counts from the
     /// process's start.
     pub(crate) exported: bool,
+    pub(crate) receipts: std::collections::BTreeMap<String, Value>,
 }
 
 /// #231: the asset a decode worker's job reads: its SHA-256 when its path is the evidence
@@ -180,6 +181,8 @@ pub(crate) fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
         Planted::KeepsPriming => "keeps_priming",
         Planted::EncodesInDecodeWorker => "encodes_in_decode_worker",
         Planted::ProbeRoundsToFlicks => "probe_rounds_to_flicks",
+        Planted::WebmTimesFromFrameRate => "webm_times_from_frame_rate",
+        Planted::PlatformLacksVp9 => "platform_lacks_vp9",
         Planted::AssumesBt601 => "assumes_bt601",
         Planted::TimecodeTrackZero => "timecode_track_zero",
         Planted::PngPremultipliesStraight => "png_premultiplies_straight",
@@ -240,7 +243,12 @@ impl Hub<'_> {
                 continue;
             }
             let file = self.scenario.evidence.join(&sha[..2]).join(&sha[2..]);
-            let (reply, _) = self.media_job(DECODE_WORKER, json!({"op": "probe", "path": file}));
+            let handle = format!("terminal:{sha}");
+            let kept_conversion = self.media.recordings.get(&handle);
+            let (reply, _) = match kept_conversion.map(|c| c["probe"].clone()) {
+                Some(probe) => (json!({"asset": {"kind": "terminal", "probe": probe}}), 0),
+                None => self.media_job(DECODE_WORKER, json!({"op": "probe", "path": file})),
+            };
             match reply.pointer("/asset/probe") {
                 Some(probe) => {
                     if let Some(a) = doc
@@ -257,7 +265,6 @@ impl Hub<'_> {
             }
             // #1967: a terminal recording is converted once, in the worker, and kept by its hash.
             let terminal = reply.pointer("/asset/kind").and_then(Value::as_str) == Some("terminal");
-            let handle = format!("terminal:{sha}");
             if terminal && !self.media.recordings.contains_key(&handle) {
                 let (mut reply, _) =
                     self.media_job(DECODE_WORKER, json!({"op": "decode", "path": file}));

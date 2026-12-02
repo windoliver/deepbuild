@@ -236,6 +236,7 @@ pub(super) fn expand_one(
     }
     let mut derived = Vec::new();
     let mut placed = Vec::new();
+    let mut passed = Vec::new();
     let mut derived_items = Map::new();
     // Each step's derived IDs, which the recipe's channels target, and the channels.
     let mut ids_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -615,6 +616,17 @@ pub(super) fn expand_one(
                 }
             }
             fields.insert("params".into(), Value::Object(params));
+            if count.is_none() {
+                for (k, v) in &step.params {
+                    if let Some(input) = v
+                        .source()
+                        .as_str()
+                        .filter(|n| recipe.inputs.contains_key(*n))
+                    {
+                        passed.push((input.to_string(), derived_id.clone(), k.clone()));
+                    }
+                }
+            }
             // Its own parent and adjustments over the instance's (#142).
             for (key, t) in [("parent", &step.parent), ("adjust", &step.adjust)] {
                 let Some(t) = t else { continue };
@@ -920,5 +932,6 @@ pub(super) fn expand_one(
         sections,
         placed,
         report: Map::new(),
+        passed,
     })
 }

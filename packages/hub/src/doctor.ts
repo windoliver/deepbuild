@@ -13,12 +13,13 @@ import { ADAPTERS, readFacts } from '@deepbuild/adapters';
 import { coverage, coveredBy } from './adapter-facts.js';
 import { canvasItems } from './canvas-doctor.js';
 import { appFootprintItem } from './footprint-doctor.js';
+import { wikiItems } from './wiki-doctor.js';
 import { claudeSettings, commands, FORWARDER, installed, readJson, shadowedBy, topLevel } from './claude-settings.js';
 import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
 import { keychain } from './keychain.js';
 import { addedHosts } from './host-sessions.js';
-import { controlToken, hubAddress, installedRoot, onPath, rootOf, underTemp } from './paths.js';
+import { controlToken, hubAddress, installedPrograms, installedRoot, onPath, rootOf, underTemp } from './paths.js';
 import { sizeOf } from './disk.js';
 import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
@@ -86,6 +87,16 @@ async function firstFree(from: number, to: number): Promise<number | undefined> 
 }
 
 /** Every item, in the order a person reads them; `prompt` sends each signed-in agent its test prompt; `said` takes a sentence that can't wait for the items. */
+export async function askReceiver(cwd: string): Promise<{ receiver: 'running' | 'off'; why?: string } | undefined> {
+  try {
+    const socket = hubAddress(cwd).path;
+    const reply = await call(socket, controlToken(socket), 'telemetry.start', {});
+    return 'result' in reply ? reply.result as { receiver: 'running' | 'off'; why?: string } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boolean; cwd: string; said?: (sentence: string) => void }): Promise<Item[]> {
   const root = installedRoot();
   const items: Item[] = [];
@@ -208,9 +219,10 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   const [claude, codex, paseo] = await Promise.all(['claude-code', 'codex', 'paseo'].map((agent) => which(facts(agent).process.binary, path)));
   await Promise.all([claudeItems(claude, loginPath, env, options.prompt, add), codexItems(codex, env, add), paseo ? paseoItems(paseo, add) : undefined]);
   // The canvas: its GPU adapter and tier, a fixture rendered headless against its golden, and its verdict (#140).
-  items.push(...(await canvasItems(env)));
+  items.push(...(await canvasItems(env, root)));
   // The app's footprint beside the gauges for what it owns (#1431).
   items.push(await appFootprintItem(env));
+  items.push(...(await wikiItems(root)));
   return items;
 }
 
@@ -252,12 +264,19 @@ function serviceItem(root: string): Item {
     }
     return underTemp(program) ? 'a temp folder' : undefined;
   };
+  const promoted = installedPrograms(root) !== undefined;
   for (const program of programs) {
     const found = where(program);
-    if (found) return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${program}, in ${found}, which can move or vanish under the run`, 'Promote a build main watch passed with `deep hub promote <build folder>`, so the service runs ~/.deepbuild/versions/current.');
+    if (found && promoted && plant() !== 'service-never-fails') return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${program}, in ${found}, though a promoted build is at ${join(root, 'versions', 'current')}; a move or a delete there stops the hub`, 'Run `deep setup`, which points the login service at the promoted build, ~/.deepbuild/versions/current.');
+    if (found) {
+      const folder = found === 'a temp folder' ? 'the hub runs from a temp folder; a reboot or a cleanup that deletes it stops it' : 'the hub runs from this checkout; moving or deleting the folder stops it';
+      return item('service_unpromoted', 'warn', `${folder}: its login service (${file}) runs ${program}, in ${found}`, 'Keep the folder where it is; if it moves, run `deep setup` from its new place, which points the login service there.');
+    }
   }
   if (programs.some((p) => p.startsWith(versions))) return item('healthy', 'ok', `the hub's login service runs a promoted build: ${programs.join(' ')}`, 'Nothing to do.');
-  return item('service_unpromoted', 'warn', `the hub's login service runs ${programs.join(' ') || 'no program'}, not a promoted build under ${versions}`, 'Promote a build main watch passed with `deep hub promote <build folder>`.');
+  const runs = programs.join(' ') || 'no program';
+  if (promoted && plant() !== 'service-never-fails') return item('service_unpromoted', 'fail', `the hub's login service (${file}) runs ${runs}, not the promoted build at ${join(root, 'versions', 'current')}`, 'Run `deep setup`, which points the login service at the promoted build, ~/.deepbuild/versions/current.');
+  return item('service_unpromoted', 'warn', `the hub's login service (${file}) runs ${runs}, not a build of DeepBuild's own`, 'Run `deep setup` from the checkout the hub should run from, which points the login service there.');
 }
 
 /**

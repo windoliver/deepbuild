@@ -25,6 +25,8 @@ use sha2::Digest as _;
 
 use crate::piece::{clash, global_at, refusal};
 
+pub mod cells;
+
 /// A world page: the size of a memory page.
 pub const SIZE: usize = 65_536;
 /// A request's page that asks for nothing, and a slot holding no page.
@@ -1002,8 +1004,9 @@ thread_local! {
 }
 
 /// Sets the store each item with pages starts with, for the calls that follow.
-pub fn configure(v: Option<&Value>) {
+pub fn configure(v: Option<&Value>, cell_disk: Option<&Value>) {
     CONFIG.with(|c| *c.borrow_mut() = v.cloned());
+    cells::configure(cell_disk);
 }
 
 /// A new store as the current call configures it, holding `p`'s init pages.
