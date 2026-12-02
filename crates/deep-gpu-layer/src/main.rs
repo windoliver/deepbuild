@@ -201,10 +201,12 @@ pub enum Planted {
     EncodesEveryFrame,
     ReplaysAfterAdd,
     PairsNewestSlot,
-    /// #2516: wrong ambient-occlusion estimators (tests/acceptance/2516).
+    /// #2516's wrong occlusion estimators and #2704's wrong patterns (tests/acceptance/2516, 2704).
     AoMainLoop,
     AoUniformHemisphere,
     AoFullRadius,
+    AoMainPattern,
+    AoNoSampleIndex,
     /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
     HostUnclipped,
     SlowGlow,
@@ -761,6 +763,8 @@ impl Planted {
             "ao_main_loop" => Planted::AoMainLoop,
             "ao_uniform_hemisphere" => Planted::AoUniformHemisphere,
             "ao_full_radius" | "ao_points_at_radius" => Planted::AoFullRadius,
+            "ao_main_pattern" => Planted::AoMainPattern,
+            "ao_no_sample_index" => Planted::AoNoSampleIndex,
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -1072,6 +1076,7 @@ impl Planted {
                         .chain(particles::PLANTED)
                         .chain(frames::PLANTED)
                         .chain(passes::planted_names())
+                        .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)

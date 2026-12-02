@@ -21,7 +21,7 @@ import { AskTasks } from './ask-tasks.js';
 
 import { Holds } from './holds.js';
 
-import { registry } from './hookmap.js';
+import { adapterOf, registry } from './hookmap.js';
 
 import { forgeOf, type Root } from './paths.js';
 
@@ -979,7 +979,7 @@ export class AnswerDelivery {
     this.handed.delete(ask);
     const wake = handed.via === 'wake';
     const via = wake ? 'next_prompt' : handed.via;
-    const blind = handed.hook !== undefined && this.options.state().sessions.get(session)?.agent === 'codex';
+    const blind = handed.hook !== undefined && adapterOf(this.options.state().sessions.get(session)?.agent)?.caps.replyUnseen === true;
     const woken = (wake && (prompt ?? '').includes(`ask:${ask}`)) || (!blind && await this.woken(session, said(ask)));
     if (woken) {
       const r = this.routes.get(session);

@@ -106,6 +106,7 @@ pub struct Planted {
     pub items_share_instance: bool,
     pub step_blocks: crate::world::step_blocks::Plants,
     pub jumper: crate::jumper::Plants,
+    pub provenance_passes_sourceless: bool,
 }
 
 impl Planted {
@@ -194,6 +195,7 @@ impl Planted {
             "blocks_share_fuel_counter" => p.step_blocks.share_fuel_counter = true,
             "jumper_counts_rise" => p.jumper.counts_rise = true,
             "jumper_assumes_run_speed" => p.jumper.assumes_run_speed = true,
+            "provenance_passes_sourceless" => p.provenance_passes_sourceless = true,
             _ => return None,
         }
         Some(self)

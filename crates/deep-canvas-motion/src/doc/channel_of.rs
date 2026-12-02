@@ -732,13 +732,10 @@ pub fn read_with(
     };
     let cameras = cameras_of(doc)?;
     let (controls, shots, mut follows) = controls_of(doc, &cameras, &ctx)?;
-    let seed = match doc.get("seed") {
-        None => fnv1a(doc.get("id").and_then(Value::as_str).unwrap_or("")),
-        Some(v) => match v.as_u64() {
-            Some(seed) => seed,
-            None => return refuse("out_of_range", "seed"),
-        },
-    };
+    if doc.get("seed").is_some_and(|v| v.as_u64().is_none()) {
+        return refuse("out_of_range", "seed");
+    }
+    let seed = deep_canvas::document::seed(doc);
     let mut labels = Vec::new();
     let mut channels = Vec::new();
     let mut staggers = Vec::new();

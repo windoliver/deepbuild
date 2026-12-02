@@ -18,7 +18,7 @@ import { askSources, openAsks } from '../../../packages/asks/src/index.ts';
 import { openRecord } from '../../../packages/record/src/index.ts';
 import { shownPlanHash, withPlans } from '../plans.ts';
 import {
-  buildDeepHook, cleanup as cleanup16, childEnv, deep, makeHome, NODE, openAs, own, REPO, run, sleep, startHub, stopHub, tokenOf, ulid,
+  buildDeepHook, cleanup as cleanup16, childEnv, deep, makeHome, NODE, openAs, own, REPO, run, sleep, startHub, stopHub, appTokenOf, tokenOf, ulid,
   type Conn, type Hub, type Line, type Ran,
 } from '../16/helpers.ts';
 import { Confirmer } from '../34/helpers.ts';
@@ -131,7 +131,7 @@ const sha256 = (text: string | Uint8Array): string => createHash('sha256').updat
 
 /** A connection with the control token, as `deep` (cli) or the app (app) holds one. */
 export async function connect(w: World, role: 'cli' | 'app' = 'cli'): Promise<Conn> {
-  const conn = await openAs(w.hub.socket, role, tokenOf(w.root));
+  const conn = await openAs(w.hub.socket, role, role === 'app' ? appTokenOf(w.root) : tokenOf(w.root));
   conns.push(conn);
   return conn;
 }

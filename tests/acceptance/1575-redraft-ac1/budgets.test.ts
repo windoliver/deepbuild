@@ -22,7 +22,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openRecord } from '../../../packages/record/src/index.ts';
 import {
   asApp, cleanup, Confirmer, confirmEnv, Conn, fromHere, hookRequest, installedRoot, logEnd, makeHome, newSession, p95, REPO, result,
-  sleep, startHub, tokenOf, ulid, waitFor, type Hub, type Line, type Session,
+  sleep, startHub, appTokenOf, ulid, waitFor, type Hub, type Line, type Session,
 } from '../34/helpers.ts';
 
 afterEach(cleanup, 60_000);
@@ -143,7 +143,7 @@ class Cold {
   static async open(hub: Hub): Promise<Cold> {
     const cold = new Cold(net.connect(hub.socket));
     await waitFor(() => cold.early.length >= 1 || cold.ended, 10_000, 'the hub\'s hello to the cold reader');
-    cold.sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: tokenOf(hub.root) })}\n`);
+    cold.sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: appTokenOf(hub.root) })}\n`);
     await waitFor(() => cold.early.length >= 2 || cold.ended, 10_000, 'the hub\'s answer to the cold reader\'s hello');
     if (cold.early[1]?.role !== 'app') throw Error(`BLOCKED: the hub refused the cold reader's app hello: ${JSON.stringify(cold.early[1])}`);
     return cold;

@@ -2,6 +2,7 @@
 // port. The event loop only reads lines, acknowledges, routes and writes replies: parser workers parse and scrub
 // each line, and the core, in a worker of its own, owns the record. Every connection takes one role from the
 // credential it presents in its first line, and every event takes its writer from that role.
+import { RECORD_FLOOR, recordRoom } from './disk.js';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -22,7 +23,8 @@ import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavy
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
-import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
+import { listenOnlyToYou } from './local-socket.js';
+import { dropTestSettings, endpoint, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
 import { ProcessVersions } from './process-versions.js';
@@ -39,6 +41,7 @@ import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refu
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { writeSynced } from './vfs.js';
 import { restoreShippedEntries, writeHookTables } from './guards.js';
+import { ASKED, CLOSE_AFTER_PASS, mayBreakForm, ONE_PR } from './rule-drafts.js';
 import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
@@ -62,12 +65,12 @@ const STALL_MS = 100;
 const ALLOWED = new Map<string, readonly Role[]>([
   // A promotion (#1334): the drain, the health check's fixture claim and the rollback's one notice.
   ['hub.drain', ['cli']], ['hub.check', ['cli']], ['build.rolled_back', ['cli']],
-  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
+  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['definition.add', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
   // The App API (#34): its reads, each with the log_pos it reflects and the hub's start ID, an overrule and pairing a device.
   ['inbox.read', ['app', 'cli', 'person']], ['ask.card', ['app', 'cli', 'person']], ['sessions.read', ['app', 'cli', 'person']], ['session.page', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
   // One slice of what a handle names, or one find, for a session whose sandbox closes the evidence store (#3229).
   ['handle.read', ['cli']],
-  ['numbers.read', ['app', 'cli']], ['numbers.baseline', ['cli']], ['race.start', ['cli']], ['numbers.refresh', ['cli']], ['numbers.sample', ['cli']], ['decision.overrule', ['app', 'cli']], ['ask.undo', ['app', 'cli']], ['ask.take_over', ['app', 'cli']], ['device.pair', ['app', 'cli']], ['device.unpair', ['app', 'cli']], ['channel.link', ['app', 'cli']], ['confirm.enroll', ['app']],
+  ['numbers.read', ['app', 'cli']], ['numbers.baseline', ['cli']], ['race.start', ['cli']], ['numbers.refresh', ['cli']], ['numbers.sample', ['cli']], ['decision.overrule', ['app', 'cli']], ['ask.undo', ['app', 'cli']], ['ask.take_over', ['app', 'cli']], ['device.code', ['cli']], ['device.pair', ['app', 'cli']], ['device.unpair', ['app', 'cli']], ['channel.link', ['app', 'cli']], ['confirm.enroll', ['app']],
   // A permission you said yes to in the terminal, offered back, saved as a decision with one click (#23).
   ['offer.save', ['app', 'cli']],
   // A run of a destructive command undone from the copy staged before it ran (#347).
@@ -75,7 +78,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
   ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['mcp.exec', ['cli']],
-  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
+  ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['card.used', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
   // A hosted terminal the hub reattaches after a restart (#70).
@@ -90,15 +93,15 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   // `deep lease` (#1015): a heavy command's place in the queue, its process group once it starts, and its first process's exit.
-  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']],
-  ['hub.maintain', ['app', 'cli']],
+  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']], ['test.run', ['cli']],
+  ['hub.maintain', ['app', 'cli']], ['telemetry.start', ['cli']],
   ['mcp.call', ['mcp']], ['mcp.cancel', ['mcp']], ['mcp.tools', ['mcp']], ['evidence.paste', ['app']], ['eval.report', ['cli']],
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
   ['wiki.build', ['cli']], ['setup.report', ['cli']],
   // Every agent's memory: the ranked list, and your keep or remove of a lesson (#111).
-  ['memory.list', ['cli']], ['memory.act', ['cli']],
+  ['memory.list', ['cli', 'person']], ['memory.act', ['cli']], ['learn.history', ['cli', 'person']], ['quote.pending', ['person']], ['quote.result', ['person']],
   // The rules page (#344): written from your rule files, a scope's reach before you save it, who a rule reached, a session's set.
-  ['rules.sync', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
+  ['rules.sync', ['app', 'cli']], ['rules.draft', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
   // The blind acceptance job (#1328).
   ['acceptance.start', ['cli']], ['acceptance.status', ['app', 'cli']], ['acceptance.dispute', ['cli']], ['acceptance.ended', ['cli']],
   // Landing in turn (#1331): from your own terminal only.
@@ -122,7 +125,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A session's name from the Session menu's Rename, and why a session reads as it does, for `deep status <session> --why` (#2018).
   ['session.rename', ['app']], ['row.why', ['app', 'cli', 'person']],
   // A sign-in task's one button (#1349): the agent's own sign-in command, started from the app alone.
-  ['signin.open', ['app']],
+  ['signin.open', ['app']], ['doctor.fix', ['app', 'mcp']],
   // A send-back planted for a session's next stop, served only to a hub a test started with DEEP_HUB_TEST_SEND_BACK=1 (#25).
   ['test.send_back', ['cli']],
   // The hub's clock stepped forward, served only to a hub a test started with DEEP_HUB_TEST_CLOCK_STEPS=1 (#965).
@@ -188,7 +191,8 @@ function scopeOf(given: unknown): Scope | undefined | Refused {
 interface Sub { conn: Conn; id: unknown; queued: number; bytes: number; held: string[]; next: number; since: number; watch?: NodeJS.Timeout | undefined }
 /** What the hub reads of a guard@1 entry in rules.json. */
 /** The defaults the core decides from the thread's prompts (#84), each with what it does. */
-const NAMED_RULES: Record<string, 'push' | 'pr' | 'merge'> = { 'push-needs-ask': 'push', 'pr-needs-ask': 'pr', 'merge-needs-ask': 'merge', 'merge-names-head': 'merge' };
+const NAMED_RULES: Record<string, 'push' | 'pr' | 'merge' | 'commit' | 'send' | 'delete'> = { 'push-needs-ask': 'push', 'pr-needs-ask': 'pr', 'merge-needs-ask': 'merge', 'merge-names-head': 'merge', 'send-needs-ask': 'send', 'delete-needs-ask': 'delete', ...ASKED };
+const namedEffect = (n: string): NonNullable<Gated['named']>[number]['effect'] | undefined => NAMED_RULES[n] ?? (n === ONE_PR ? 'pr' : n === CLOSE_AFTER_PASS ? 'close' : undefined);
 /** What a merge names (#84): deep-hook's read of a shell call, or the MCP tool's own `sha` and pull request number. */
 function mergeNamed(meta: HookMeta, data: Obj): NonNullable<Gated['merge']> {
   const read = Object.values(meta.notes ?? {}).find((n) => n.startsWith('merge'));
@@ -269,14 +273,14 @@ class Hub {
   private network: tls.Server | undefined;
   /** Each added host's link (#999): its listener here and the ssh that forwards the host's socket to it. */
   private links: HostLinks | undefined;
-  constructor(private readonly root: Root, private readonly token: string, private readonly lock: Lock, private readonly plant: Plant | undefined, private readonly vfs: VfsSettings | undefined, private readonly safe: boolean) {
+  constructor(private readonly root: Root, private readonly token: string, private readonly appToken: string, private readonly lock: Lock, private readonly plant: Plant | undefined, private readonly vfs: VfsSettings | undefined, private readonly safe: boolean) {
     this.people = new People(root.dir);
     this.waits = new Waits({ rewrites: (agent) => this.rewrites(agent), ...(plant ? { plant } : {}) });
   }
 
   async open(clock: CoreOptions['clock']): Promise<void> {
     this.now = () => clock.start + (Date.now() - clock.real);
-    const held = [this.token, ...testHeld()];
+    const held = [this.token, this.appToken, ...testHeld()];
     this.off = gatesOff(this.root.dir);
     const options: CoreOptions = { root: this.root.dir, clock, held, ...(this.plant ? { plant: this.plant } : {}), ...(this.vfs ? { vfs: this.vfs } : {}), ...(this.safe ? { safe: true } : {}),
       ...(process.env.DEEP_HUB_TEST_HOST ? { host: process.env.DEEP_HUB_TEST_HOST } : {}),
@@ -284,6 +288,7 @@ class Hub {
       ...(process.env.DEEP_HUB_TEST_CRASH === 'start-recorded' || process.env.DEEP_HUB_TEST_CRASH === 'spawned' ? { crash: process.env.DEEP_HUB_TEST_CRASH } : {}),
       ...(process.env.DEEP_HUB_TEST_CONFIRM ? { confirm: process.env.DEEP_HUB_TEST_CONFIRM } : {}),
       ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}),
+      ...(process.env.DEEP_HUB_TEST_HELLO ? { hello: process.env.DEEP_HUB_TEST_HELLO } : {}),
       ...(process.env.DEEP_HUB_TEST_INDEX ? { index: process.env.DEEP_HUB_TEST_INDEX } : {}),
       ...(process.env.DEEP_HUB_TEST_FORGE ? { forge: process.env.DEEP_HUB_TEST_FORGE } : {}),
       ...(process.env.DEEP_HUB_TEST_REGISTRY ? { registry: process.env.DEEP_HUB_TEST_REGISTRY } : {}),
@@ -334,15 +339,9 @@ class Hub {
     });
     // The lock is held and nothing listens there, so whatever is at the socket's path is a dead hub's: removed, then
     // made again only you can open.
-    rmSync(this.root.socket, { force: true });
     // The private root denies other users from creation, including before chmod. Changing the process's umask
     // here would also strip the search bits from directories the core's worker is creating (#2594).
-    await new Promise<void>((resolve, reject) => {
-      this.server.once('error', reject);
-      this.server.listen(this.root.socket, () => { this.server.off('error', reject); resolve(); });
-    });
-    chmodSync(this.root.socket, 0o600);
-    this.ino = statSync(this.root.socket).ino;
+    this.ino = await listenOnlyToYou(this.server, this.root.socket);
     this.listening = Date.now();
     await this.syncNetwork();
     // Hooks are acknowledged from the moment the socket exists; the hub reports ready once its core has started.
@@ -541,6 +540,7 @@ class Hub {
     if (parsed.kind === 'hook' && conn.spool) {
       // Stamped with the connection's person, as a live hook is, and recorded once whichever copy arrives first.
       if (conn.person) parsed.meta.person = conn.person;
+      if (conn.remote?.key) parsed.meta.machine = conn.remote.key;
       this.core.post({ op: 'replayed', drafts: parsed.drafts, meta: parsed.meta });
       conn.first = true;
       return conn.write({ ack: parsed.meta.id });
@@ -622,7 +622,8 @@ class Hub {
     if (person) meta.person = person;
     else delete meta.person;
     if (conn.host) meta.host = conn.host; else delete meta.host;
-    if (meta.agent === 'codex' && meta.session && !meta.host) this.versionHeard(meta);
+    if (conn.remote?.key) meta.machine = conn.remote.key; else delete meta.machine;
+    if (adapterOf(meta.agent)?.caps.versionFromProcess === true && meta.session && !meta.host) this.versionHeard(meta);
     if (this.cantRun.has(meta.agent)) Object.assign(meta, { watchOnly: true, cantRun: true });
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
@@ -673,7 +674,7 @@ class Hub {
     // The writer is the connection's, whatever the payload says. Posted in the same step as the reply, before any
     // other line is read, so a deep_* call that follows this hook finds its stamp.
     const writer = this.plant === 'writer-from-payload' && meta.payloadWriter ? meta.payloadWriter : 'hook';
-    this.core.post({ op: 'hook', drafts: parsed.drafts, meta, writer });
+    if (this.plant !== 'starts-on-full-disk' || recordRoom(this.root.dir) >= RECORD_FLOOR) this.core.post({ op: 'hook', drafts: parsed.drafts, meta, writer });
     if (this.rulesRewritten && meta.session) {
       this.core.post({ op: 'line', session: meta.session, agent: meta.agent, text: this.rulesRewritten });
       this.rulesRewritten = undefined;
@@ -757,8 +758,8 @@ class Hub {
     }
     // The planted wrong program for #1523 holds every call to the programs the new forms run, as a push.
     if (this.plant === 'holds-every-program' && /^\s*(?:jj|gt|sl|glab|git[\s-]town|gh\s+api)\b/.test(String(data.command ?? ''))) matched = [...matched, 'push-needs-ask'];
-    const shell = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (matched.includes(rule) ? [{ rule, effect }] : []));
-    const tool = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (effect === data.effect ? [{ rule, effect }] : []));
+    const shell = matched.flatMap((rule) => { const effect = namedEffect(rule); return effect ? [{ rule, effect }] : []; });
+    const tool = Object.entries(NAMED_RULES).flatMap(([rule, effect]) => (effect === data.effect && ['push', 'pr', 'merge'].includes(effect) && !(rule in ASKED) ? [{ rule, effect }] : []));
     return [...shell, ...tool.filter((t) => !shell.some((s) => s.rule === t.rule))].filter((n) => blocks(n.rule));
   }
   /** Whether a hook is a permission prompt the hub holds for its ask: its own adapter's can be answered, in a session its facts cover, gates on. */
@@ -883,7 +884,7 @@ class Hub {
     // installs), and a stop whose turn did work is held for the one line the chat shows of it (#83), which the core
     // reads from the record at once. The planted wrong program holds every stop, as gates on unapproved checks would.
     // A test's planted sorter (#321) may answer any stop "proceed".
-    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !this.worked.has(meta.session) && !this.sawWork.has(meta.session) && !process.env.DEEP_HUB_TEST_SORTER) return null;
+    if (this.plant !== 'gates-before-approval' && !this.asking.has(meta.session) && !this.worked.has(meta.session) && !this.sawWork.has(meta.session) && !process.env.DEEP_HUB_TEST_SORTER && !mayBreakForm(meta.fields?.last_assistant_message ?? '')) return null;
     return now + Math.min(STOP_HOLD, relation.timeoutS * 1000 - HOLD_MARGIN_MS);
   }
   /** The sessions whose next stop the stop rule would read as a claim, as the core tells it beside `asking`: it is held for its line (#83). */
@@ -927,7 +928,7 @@ class Hub {
     // With DeepBuild off every gate is watch-only: a status answer shows beside the prompt, never in its place.
     const shown = reply && this.off && meta.event === 'UserPromptSubmit' && reply.block ? { ...(reply.context ? { context: reply.context } : {}), message: reply.block } : reply;
     const watch = meta.event === 'SessionStart' && !meta.watchOnly && meta.session && this.watches(meta.agent) ? [this.ticker(meta.session)] : undefined;
-    const sent = (error?: Error | null) => { if (reply && meta.agent === 'codex') this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
+    const sent = (error?: Error | null) => { if (reply && adapterOf(meta.agent)?.caps.replyUnseen === true) this.core.post({ op: 'hook-gone', id: meta.id, session: meta.session, ...(error ? {} : { sent: true as const }) }); };
     conn.sock.end(shown || watch ? coreReplyLine(meta.agent, meta.event, shown ?? {}, ruled, watch) : ruled, sent);
   }
 
@@ -980,7 +981,7 @@ class Hub {
     // With the hub up, a dependency or a cloud resource the plan doesn't name is a decision: answered by your
     // standing rule or asked at the gate (#23), after every other guard.
     // A destructive command is staged or asked about at the gate (#347, #1294, #1507), never blocked outright.
-    const decided = (n: string) => !watching && (n in NAMED_RULES || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || entries[n]?.match === FORCED_MATCH || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
+    const decided = (n: string) => !watching && (namedEffect(n) !== undefined || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || entries[n]?.match === FORCED_MATCH || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;
@@ -1082,7 +1083,7 @@ class Hub {
       conn.write({ joined: { ...joined, hub: this.identity.id } });
       return conn.end();
     }
-    if (value.hello !== 'hook' && value.hello !== 'cli' && value.hello !== 'spool') return refuse('/hello', 'Over the network a hub takes a person\'s hooks, the ones spooled while the link was down, and reads only: say hello as hook, spool or cli.');
+    if (value.hello !== 'hook' && value.hello !== 'cli' && value.hello !== 'spool' && value.hello !== 'mcp') return refuse('/hello', 'Over the network a hub takes a person\'s hooks, the ones spooled while the link was down, their agents\' deep mcp, and reads only: say hello as hook, spool, mcp or cli.');
     const holder = this.people.holder(value.token);
     if (!holder) return refuse('/token', "Present a person's credential this hub issued; a revoked one no longer counts, and the control token stays on the hub's own machine.");
     if (!holder.key || holder.key !== key) {
@@ -1098,15 +1099,25 @@ class Hub {
       conn.first = true;
       return conn.write({ role: `spool:${holder.person}` });
     }
+    if (value.hello === 'mcp') {
+      const parent = value.parent;
+      const claimed = isObj(parent) && Number.isSafeInteger(parent.pid) && typeof parent.start === 'string' ? { pid: parent.pid as number, start: parent.start } : undefined;
+      const bound = (await this.core.request({ op: 'mcp-hello', fd: undefined, parent: claimed, person: holder.person }).catch(() => undefined)) as { session: string | null } | undefined;
+      conn.role = 'mcp';
+      conn.session = bound?.session ?? null;
+      conn.name = conn.session ? `mcp:${conn.session}` : 'mcp';
+      if (typeof value.cwd === 'string') conn.cwd = value.cwd;
+      return conn.write({ role: conn.name });
+    }
     conn.role = 'person';
     conn.name = `person:${holder.person}`;
     conn.write({ role: conn.name });
   }
 
-  private tokenMatches(token: unknown): boolean {
+  private tokenMatches(token: unknown, against = this.token): boolean {
     if (typeof token !== 'string') return false;
     const given = Buffer.from(token);
-    const held = Buffer.from(this.token);
+    const held = Buffer.from(against);
     return given.length === held.length && timingSafeEqual(given, held);
   }
 
@@ -1134,8 +1145,8 @@ class Hub {
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'app' || value.hello === 'cli') {
-      if (!this.tokenMatches(value.token)) {
-        conn.write({ id: null, error: refusal('credential', '/token', "Present the control token this hub wrote to control.token at its launch; an earlier launch's token no longer counts.") });
+      if (value.hello === 'app' ? !this.tokenMatches(value.token, this.appToken) : !this.tokenMatches(value.token)) {
+        conn.write({ id: null, error: refusal('credential', '/token', value.hello === 'app' ? "Present the app token this hub wrote to app/hub.token at its launch; the control token is the CLI's, and an earlier launch's token no longer counts." : "Present the control token this hub wrote to control.token at its launch; an earlier launch's token no longer counts.") });
         return conn.end();
       }
       conn.role = value.hello;
@@ -1178,7 +1189,7 @@ class Hub {
     const notice: DeprecatedNotice | undefined = replaced && this.plant !== 'silent-deprecated' ? this.adapter.serve(called, null, () => null).deprecated : undefined;
     if (notice) conn = noticed(conn, id, notice);
     const allowed = ALLOWED.get(method);
-    if (!allowed || (method === 'test.load' && !this.vfs) || (method === 'test.send_back' && process.env.DEEP_HUB_TEST_SEND_BACK !== '1') || (method === 'test.verdict' && process.env.DEEP_HUB_TEST_VERDICT !== '1') || (method === 'test.clock' && process.env.DEEP_HUB_TEST_CLOCK_STEPS !== '1')) return conn.write({ id, error: refusal('unknown_method', '/method', `The hub serves no method ${method}.`, method) });
+    if (!allowed || (method === 'test.load' && !this.vfs) || (method === 'test.send_back' && process.env.DEEP_HUB_TEST_SEND_BACK !== '1') || (method === 'test.verdict' && process.env.DEEP_HUB_TEST_VERDICT !== '1') || (method === 'test.run' && process.env.DEEP_HUB_TEST_RUN !== '1') || (method === 'test.clock' && process.env.DEEP_HUB_TEST_CLOCK_STEPS !== '1')) return conn.write({ id, error: refusal('unknown_method', '/method', `The hub serves no method ${method}.`, method) });
     if (!allowed.includes(conn.role!)) {
       return conn.write({ id, error: refusal('role', '/method', `A ${conn.name} connection can't call ${method}: its credential allows ${allowed.join(' or ')} connections only.`, method) });
     }
@@ -1303,7 +1314,7 @@ class Hub {
         {
           const call = method === 'mcp.call' ? `${conn.id}:${String(id)}` : undefined;
           if (call) conn.calls.add(call);
-          const work = this.core.request({ op: 'call', method, params, context: { role: conn.name, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}), ...(conn.cwd ? { cwd: conn.cwd } : {}), ...(conn.peer ? { peer: conn.peer } : {}), ...(call ? { call } : {}), ...(method === 'canvas.drawn' ? { conn: conn.id } : {}) } });
+          const work = this.core.request({ op: 'call', method, params, context: { role: conn.name, session: conn.session, ...(conn.parent ? { parent: conn.parent } : {}), ...(conn.cwd ? { cwd: conn.cwd } : {}), ...(conn.peer ? { peer: conn.peer } : {}), ...(call ? { call } : {}), ...(method === 'canvas.drawn' ? { conn: conn.id } : {}), ...(conn.person && conn.remote?.key ? { machine: conn.remote.key } : {}) } });
           return void reply(call ? work.finally(() => conn.calls.delete(call)) : work);
         }
     }
@@ -1379,13 +1390,14 @@ function setGatesOff(root: Root, off: boolean): void {
   renameSync(`${file}.tmp`, file);
 }
 
-/** Writes the control token: random, new each launch, readable only by you, never on a command line. */
-function writeToken(root: Root): string {
+/** Writes a token (the control token, or the app's): random, new each launch, readable only by you, never on a command line. */
+function writeToken(file: string): string {
   const token = randomBytes(32).toString('base64url');
-  const tmp = `${root.token}.${process.pid}`;
+  const tmp = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(tmp, `${token}\n`, { mode: 0o600 });
   chmodSync(tmp, 0o600);
-  renameSync(tmp, root.token);
+  renameSync(tmp, file);
   return token;
 }
 
@@ -1419,7 +1431,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
     return 1;
   }
   // A hub whose lock file was removed under it still listens (#909): its socket is never removed, and this start stops.
-  if (await listening(root.socket)) {
+  if (await listening(endpoint(root.socket))) {
     lock.release();
     process.stderr.write(`deep hub: a hub is already running on ${root.dir}: it answers on ${root.socket}, though it no longer holds the lock\n`);
     return 1;
@@ -1435,13 +1447,13 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   process.stdout.on('error', () => undefined);
   process.stderr.on('error', () => undefined);
   (await import('./hub-log.js')).keepLog(join(root.logs, 'hub.log'), plant); // the hub that holds the lock holds its log to its size (#3548)
-  const hub = new Hub(root, writeToken(root), lock, plant, vfs, options.safe === true);
+  const hub = new Hub(root, writeToken(root.token), writeToken(root.appToken), lock, plant, vfs, options.safe === true);
   // On the installed hub a signal is a restart, not a stop (#2975): a command's child can send one with no confirmation,
   // and an exit 0 would keep the hub down till your next login. Logout and shutdown send it too, so it doesn't wait.
   const onSignal = hub.installed() ? RESTART_EXIT : 0;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void hub.stop(`signal:${signal}`, undefined, onSignal));
   await hub.open(clock);
-  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: root.socket, start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
+  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
   shedStartup();
   const headroom = process.env.DEEP_HUB_TEST_HEADROOM;
   if (headroom) {

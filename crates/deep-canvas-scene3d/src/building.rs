@@ -81,6 +81,7 @@ fn register(r: &mut Registrar) {
                 Decl::new("params/holes", Holds::Item, names::TARGET),
                 Decl::new("params/frame", Holds::Item, names::TARGET),
             ]);
+        crate::descriptions::describe(r, spec.kind);
     }
     // #2776: every arch kind draws in 3D, and says what each path does with it.
     r.in_3d(include_str!("building_paths.json"));

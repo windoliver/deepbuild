@@ -1225,6 +1225,72 @@ fn a_profiles_account_is_read_only_from_a_config_every_reader_splits_alike() {
 }
 
 #[test]
+fn a_delete_that_cant_be_undone_is_read_by_what_it_deletes_and_where() {
+    let held = |line: &str| bash(line).matches("effect:delete").is_some();
+    for line in [
+        "terraform destroy -auto-approve",
+        "tofu apply -destroy",
+        "pulumi -C infra destroy --yes",
+        "aws --region us-east-1 rds delete-db-instance --db-instance-identifier prod",
+        "aws s3 rb s3://b --force",
+        "aws s3 rm s3://b --recursive",
+        "gcloud sql instances delete prod",
+        "az group delete -n prod",
+        "kubectl delete namespace prod",
+        "kubectl -n prod delete pods --all",
+        "kubectl delete pod -l app=web",
+        "kubectl delete -f app.yaml",
+        "kubectl delete pod/web-1 svc/web",
+        "helm uninstall web",
+        "psql \"$DATABASE_URL\" -c \"DROP DATABASE prod\"",
+        "psql -h db.example.com -c \"DROP TABLE t\"",
+        "psql -c \"DELETE FROM t\"",
+        "mysql -h db.example.com -e 'TRUNCATE t'",
+        "dropdb prod",
+        "redis-cli FLUSHALL",
+        "gh api -X DELETE repos/me/prod",
+        "gh api graphql -f query='mutation { deleteProject(id: 1) }'",
+        "curl -X DELETE https://api.example.com/v1/volumes/1",
+        "curl --request=DELETE http://db.example.com:3000/items/1",
+        "curl -X DELETE \"$API/items/1\"",
+        "curl https://api.example.com/graphql -d '{\"query\":\"mutation { deleteVolume(id: 1) }\"}'",
+        "wget --method=DELETE https://api.example.com/x",
+        "\"$(printf terraform)\" destroy",
+    ] {
+        assert!(held(line), "{line} must read as a delete");
+    }
+    for line in [
+        "terraform plan",
+        "terraform apply",
+        "aws s3 rm s3://b/key",
+        "aws s3 ls",
+        "kubectl get pods",
+        "kubectl delete pod web-1",
+        "kubectl delete job/migrate",
+        "kubectl delete pods web-1 web-2",
+        "psql -c \"select 1\"",
+        "psql -c \"DELETE FROM t WHERE id = 1\"",
+        "psql -h 127.0.0.1 -c \"DROP TABLE t\"",
+        "psql 'host=localhost dbname=t' -c 'DROP TABLE t'",
+        "mysql -h ::1 -e 'DROP TABLE t'",
+        "dropdb -h localhost test",
+        "redis-cli -h 127.0.0.1 FLUSHALL",
+        "curl https://api.example.com/v1/volumes",
+        "curl -X DELETE http://127.0.0.1:3000/items/1",
+        "curl -X DELETE http://[::1]:3000/items/1",
+        "curl https://api.example.com/graphql -d '{\"query\":\"query { volumes { deletedAt } }\"}'",
+        "gh api repos/me/prod",
+        "prisma migrate reset --force",
+        "rails db:drop",
+        "docker volume rm data",
+        "docker system prune -af",
+        "echo terraform destroy",
+    ] {
+        assert!(!held(line), "{line} must not read as a delete");
+    }
+}
+
+#[test]
 fn force_push_is_read_in_every_spelling_and_a_plain_push_is_not() {
     for line in [
         "git push --force origin main",

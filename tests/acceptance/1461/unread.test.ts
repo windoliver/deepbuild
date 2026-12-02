@@ -5,7 +5,7 @@
 // title's drawn weight (Pinned 2); `deep status --json` is the real CLI against the real hub.
 import { spawn } from 'node:child_process';
 import { afterAll, describe, expect, it } from 'vitest';
-import { hookRequest, openAs, own, result, sendHook, tokenOf } from '../16/helpers.ts';
+import { hookRequest, openAs, own, result, sendHook, appTokenOf } from '../16/helpers.ts';
 import { quiet } from '../1463/helpers.ts';
 import { ulid } from '../26/helpers.ts';
 import {
@@ -157,7 +157,7 @@ describe(`AC17 ${ID.presence} read only while you're present`, () => {
     const [t, u] = [sid(w, 't'), sid(w, 'u')];
     const before = (await jsonRows(w, 'status')).rows;
     for (const id of [t, u]) if (before.find((x) => x.id === id)?.unread !== true) out.push(`deep status --json reads ${id} read after its turn stopped, a change in its state`);
-    const app = await openAs(w.hub.socket, 'app', tokenOf(w.root));
+    const app = await openAs(w.hub.socket, 'app', appTokenOf(w.root));
     try {
       result(await app.call('row.read', { id: t }));
     } catch (error) {

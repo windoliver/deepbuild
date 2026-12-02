@@ -516,6 +516,8 @@ impl Hub<'_> {
     }
 }
 
+pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
+
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
     pub doc: String,
@@ -1074,7 +1076,7 @@ fn ride_gain(pcm: &mut [u8], hz: u32) {
 }
 
 /// A loudness bake's readings as a receipt carries them.
-fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
+pub(crate) fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
     let n = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
     let plr = l.true_peak - l.integrated;
     [

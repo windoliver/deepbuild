@@ -51,6 +51,45 @@ pub struct Plants {
 /// A document's logic items as one piece, as the logic module checks one: its seed, its budget
 /// class (`/budget/class`, when it names one), controls and items, each program by asset ID with
 /// any inlined `wasm` left out; none when it has no logic item.
+pub(crate) fn floor_paths(form: &Value, items: &mut Map<String, Value>) {
+    let lane_paths: Vec<String> = items
+        .values()
+        .flat_map(|i| {
+            i.pointer("/params/lanes/graph/paths")
+                .and_then(Value::as_array)
+        })
+        .flatten()
+        .filter_map(|id| id.as_str().map(str::to_string))
+        .collect();
+    for id in lane_paths {
+        let path = form.pointer(&format!("/items/{id}"));
+        if let Some(path) = path.filter(|p| p["kind"] == "path@1") {
+            let params = floor_line(&path["params"]);
+            items.insert(id, json!({"kind": "path@1", "params": params}));
+        }
+    }
+}
+
+fn floor_line(params: &Value) -> Value {
+    let Some(d) = params["d"]
+        .as_str()
+        .filter(|_| params.get("verbs").is_none())
+    else {
+        return json!({"verbs": params["verbs"], "pts": params["pts"]});
+    };
+    let (mut verbs, mut pts) = (Vec::new(), Vec::new());
+    for token in d
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|t| !t.is_empty())
+    {
+        match token.parse::<f64>() {
+            Ok(x) => pts.push(json!(x)),
+            Err(_) => verbs.push(json!(token)),
+        }
+    }
+    json!({"verbs": verbs, "pts": pts})
+}
+
 pub fn piece_of(form: &Value) -> Option<Value> {
     let items: Map<String, Value> = form
         .get("items")
@@ -69,8 +108,10 @@ pub fn piece_of(form: &Value) -> Option<Value> {
     if items.is_empty() {
         return None;
     }
+    let mut items = items;
+    floor_paths(form, &mut items);
     let mut piece = json!({
-        "seed": form.get("seed").and_then(Value::as_i64).unwrap_or(0),
+        "seed": deep_canvas::document::seed(form) as i64,
         "controls": form.get("controls").cloned().unwrap_or(json!({})),
         "items": items,
     });

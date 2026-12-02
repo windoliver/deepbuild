@@ -49,6 +49,7 @@ test-glyph-label = ["dep:deep-canvas-test-modules"]
 # stricter rule; nothing else changes.
 test-hold-min-2s = []
 test-leave-out-logic = []
+test-ladder-kind = []
 # #538: the planted data module whose operator reads a logic array itself, not through the core's
 # column view; built with test-leave-out-logic, the seal refuses it.
 test-data-reads-logic-array = []

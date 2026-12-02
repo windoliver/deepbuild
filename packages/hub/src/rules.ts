@@ -462,7 +462,7 @@ export async function setOf(raw: Raw, session: string): Promise<{ pos: number; r
   return row ? { pos: Number(row.pos), rules: JSON.parse(row.rules) as string[] } : undefined;
 }
 
-const USAGE = 'Usage: deep rules sync\n       deep rules reach --repo <folder> --scope <glob> [--json]\n       deep rules credit <rule handle> [--json]\n       deep rules session <session> [--json]';
+const USAGE = 'Usage: deep rules sync\n       deep rules draft [--json]\n       deep rules reach --repo <folder> --scope <glob> [--json]\n       deep rules credit <rule handle> [--json]\n       deep rules session <session> [--json]';
 /** `deep rules ...`, `deep session rules ...` its old name (#1814): exit 0 done, 1 refused, 2 a usage error, 3 not decided. */
 export async function rulesCommand(args: readonly string[]): Promise<number> {
   const json = args.includes('--json');
@@ -471,6 +471,7 @@ export async function rulesCommand(args: readonly string[]): Promise<number> {
   let method: string;
   let params: Record<string, unknown>;
   if (rest[0] === 'sync' && rest.length === 1) [method, params] = ['rules.sync', {}];
+  else if (rest[0] === 'draft' && rest.length === 1) [method, params] = ['rules.draft', {}];
   else if (rest[0] === 'reach' && rest.length === 5 && flag('--repo') && flag('--scope')) [method, params] = ['rules.reach', { repo: resolve(flag('--repo')!), scope: flag('--scope') }];
   else if (rest[0] === 'credit' && rest.length === 2 && !rest[1]!.startsWith('-')) [method, params] = ['rules.credit', { rule: rest[1] }];
   else if (rest[0] === 'session' && rest.length === 2 && !rest[1]!.startsWith('-')) [method, params] = ['session.rules', { session: rest[1] }];
@@ -484,6 +485,10 @@ export async function rulesCommand(args: readonly string[]): Promise<number> {
 /** What a rules call found, in words (#1812); `--json` prints the result itself. */
 function said(method: string, params: Record<string, unknown>, r: Record<string, unknown>): string {
   if (method === 'rules.sync') return `The rules page lists ${String(r.rules)} rules from ${String(r.files)} files.`;
+  if (method === 'rules.draft') {
+    const entries = Object.entries(r.entries as Record<string, { match: string }>);
+    return `${entries.length} guard entr${entries.length === 1 ? 'y' : 'ies'} drafted from your rules${entries.length ? `: ${entries.map(([n, e]) => `${n} (${e.match})`).join(', ')}` : ''}; ${(r.text_only as unknown[]).length} rules stay text only. Approve them with deep guard add on the --json output.`;
+  }
   if (method === 'rules.reach') {
     const sessions = r.sessions as { handle: string; tool_calls: number }[];
     return `${sessions.length} session${sessions.length === 1 ? '' : 's'} made ${String(r.tool_calls)} tool calls under ${String(params.scope)} in the last 30 days${sessions.length ? `: ${sessions.map((s) => `${s.handle} ${s.tool_calls}`).join(', ')}` : ''}.`;
