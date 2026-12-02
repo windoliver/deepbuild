@@ -27,7 +27,7 @@ pub(crate) use device::plant;
 pub(crate) mod actions;
 pub(crate) mod camera;
 pub(crate) mod device;
-mod follow;
+pub(crate) mod follow;
 pub(crate) mod lens;
 pub(crate) mod lock;
 pub(crate) mod look;

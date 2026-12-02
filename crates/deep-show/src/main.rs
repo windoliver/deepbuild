@@ -420,8 +420,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
-        "presented" => return Some(Call::Presented(c.get("panel")?.as_str()?.to_string())),
-        "camera_paths" => return Some(Call::CameraPaths(c.get("panel")?.as_str()?.to_string())),
+        "presented" | "camera_paths" => return input::follow::presented_call(name, c),
         "pop_out" => {
             return Some(Call::PopOut {
                 panel: c.get("panel")?.as_str()?.to_string(),

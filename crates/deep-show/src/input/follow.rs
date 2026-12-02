@@ -4,9 +4,9 @@ use deep_canvas_motion::eval::{written_with, Validity};
 use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::follow::{meshes, nearest, sighted, step, Bounds};
 use deep_canvas_scene3d::scene::has_3d;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
-use crate::hub::Hub;
+use crate::hub::{Call, Hub};
 use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
@@ -16,7 +16,23 @@ fn point(v: &Value) -> Option<[f64; 3]> {
     Some([list[0].as_f64()?, list[1].as_f64()?, list[2].as_f64()?])
 }
 
+pub(crate) fn presented_call(name: &str, c: &Map<String, Value>) -> Option<Call> {
+    let panel = c.get("panel")?.as_str()?.to_string();
+    Some(match name {
+        "camera_paths" => Call::CameraPaths(panel),
+        _ => Call::Presented(panel),
+    })
+}
+
 impl Hub<'_> {
+    pub(crate) fn presented_reply(&mut self, call: &Call) -> Value {
+        match call {
+            Call::CameraPaths(panel) => self.camera_paths(panel),
+            Call::Presented(panel) => self.presented(panel),
+            _ => Value::Null,
+        }
+    }
+
     fn mesh_bounds(&mut self, panel: &str, t: i64) -> Vec<Bounds> {
         let Some(doc) = self.panel_doc(panel) else {
             return Vec::new();
@@ -157,7 +173,7 @@ impl Hub<'_> {
         )
     }
 
-    pub fn camera_paths(&mut self, panel: &str) -> Value {
+    fn camera_paths(&mut self, panel: &str) -> Value {
         let presented = self.presented(panel);
         let Some(frames) = presented.get("frames").and_then(Value::as_array).cloned() else {
             return presented;
