@@ -209,7 +209,7 @@ export class Starts {
 
   /** `deep start approve`: one authority ask bound to the run's bounds, and its record; nothing counts until you answer it. */
   async approve(params: Obj, caller: Caller): Promise<{ ask: string }> {
-    if (caller.role !== 'cli') throw new Refused(refusal('role', '/method', 'Ask for a run from your own terminal, with deep start approve.', 'start.approve'));
+    if (caller.role !== 'cli' && caller.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Ask for a run from your own terminal, with deep start approve.', 'start.approve'));
     const agent = await this.o.agentAbove(caller.peer);
     if (agent) throw new Refused(refusal('role', '/method', `Nothing was asked: this deep command runs inside agent session ${agent}'s process tree, and no session asks for a run of its own. Ask from your own terminal.`, 'start.approve'));
     const { bounds, sandbox, versions } = await this.drafted(params);
@@ -230,7 +230,7 @@ export class Starts {
       return (started.skipping as string[]).includes(m) ? `${a} may run in ${m}, which skips permission prompts` : `${a} may run in ${m}, or ${String(started.asks)}`;
     };
     const question = [
-      `Let DeepBuild start sessions without your Send on ${repo}, ${which}?`,
+      `${caller.role === 'gateway' ? 'An outside agent asks through the MCP gateway: ' : ''}Let DeepBuild start sessions without your Send on ${repo}, ${which}?`,
       // A standing run (#1335): what joins, and what stops it.
       ...(rule ? [`An issue joins only once it has acceptance criteria, a design link that resolves and dependencies that read; one that doesn't is named on the run's page. It runs until you pause it, or until ${IN_A_ROW_WORDS} pause it with one ask, and says each week what it landed, left and spent.`] : []),
       `${agents.map((a) => `${modeWords(a)}, in ${homes[a] ?? String(this.launchOf(a)!.defaultHome)}`).join('; ')}.`,

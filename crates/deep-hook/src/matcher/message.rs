@@ -7,10 +7,8 @@ use crate::shell::Run;
 pub(super) fn carries_line(run: &Run, prefix: &str, line: Option<&str>) -> bool {
     let prefix = prefix.to_lowercase();
     let mut said = messages(run);
-    if !said.is_empty() || commits(run).is_some() {
-        if run.args.iter().any(|a| a.text.is_none()) {
-            said.extend(line.map(heredocs).unwrap_or_default());
-        }
+    if (!said.is_empty() || commits(run).is_some()) && run.args.iter().any(|a| a.text.is_none()) {
+        said.extend(line.map(heredocs).unwrap_or_default());
     }
     said.iter().any(|text| {
         text.lines()
