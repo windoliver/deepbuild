@@ -2330,6 +2330,7 @@ name = "deep-canvas-cells"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+ "serde",
  "serde_json",
  "unicode-width",
 ]
@@ -2409,7 +2410,6 @@ name = "deep-canvas-media"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
- "deep-canvas-scene3d",
  "serde_json",
  "sha2 0.10.9",
  "unicode-normalization",
@@ -2466,6 +2466,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-marks",
+ "deep-canvas-media",
  "deep-canvas-motion",
  "deep-text",
  "serde_json",
@@ -2531,6 +2532,7 @@ dependencies = [
  "opuscule",
  "png 0.18.1",
  "rusty_aac",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "symphonia",
@@ -3056,6 +3058,7 @@ dependencies = [
  "read-fonts 0.47.0",
  "rustls",
  "rustls-native-certs",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "skera",

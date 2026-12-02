@@ -17,5 +17,6 @@ canvas_text = true
 
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
+serde = "1"
 unicode-width = "0.2.2"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
