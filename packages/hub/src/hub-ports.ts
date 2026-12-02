@@ -80,7 +80,7 @@ export interface AnswerDeliveryPort {
   note(params: Obj, person?: string): Promise<Obj>;
   routesOf(session: string, cwd?: string): Routes;
   track(meta: HookMeta): void;
-  cap(): number;
+  cap(agent: string): number;
   deliver(rows: Answer[], via: 'next_prompt' | 'stop_hold', hook?: { session: string; id: string }): Promise<string | undefined>;
   heardBy(ask: string): Promise<void>;
   answered(delivery: Delivery): void;
