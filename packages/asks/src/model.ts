@@ -16,6 +16,8 @@ export interface PlanStep {
 export const CANT_UNDO = "can't undo";
 /** How long an approved step that can't be undone waits before it starts, in the hub, with Undo on its receipt (#1101). */
 export const HOLD_MS = 10_000;
+export const HOLD_MAX_MS = 120_000;
+export const HOLD_CHANGE = /\bhold\b[^\n]*\b(?:can['’]?t be undone|cannot be undone|undo)\b|\basks\.hold\b/i;
 /**
  * A step that can't be undone, by its plan's own words, as its card reads them: no undo, or one that says there is none
  * ("can't…", "cannot…", "not…", "none", "no", "irreversible…").
@@ -71,7 +73,7 @@ export type AsksPlant = 'decision-exists-only'
  * that lets the step run anyway or closes the ask as declined, a hub that runs held steps when it starts again, a batch
  * that holds every step, and an Undo that withdraws a step that already ran.
  */
-export const HOLD_PLANTS = ['hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran'] as const;
+export const HOLD_PLANTS = ['hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran', 'hold-reads-repo-file', 'hold-takes-five'] as const;
 type HoldPlant = typeof HOLD_PLANTS[number];
 
 /** What the question card shows for one ask. */

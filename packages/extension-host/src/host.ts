@@ -33,7 +33,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
-import type { Asks, Delivery, ResolverAnswer } from '@deepbuild/asks';
+import { HOLD_CHANGE, type Asks, type Delivery, type ResolverAnswer } from '@deepbuild/asks';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import type { StateSource, StateSourceFill } from '@deepbuild/conformance';
 import type { ChannelCtx, ChannelDelivered, ChannelFill, ChannelItem, ChannelReceived, CheckResult, CheckRunnerFill, CheckSpec, EnvironmentFill, EnvironmentHandle, EnvironmentLease, EnvironmentSpec, SlotFill, SlotKit } from '@deepbuild/conformance';
@@ -1918,6 +1918,10 @@ class Host implements ExtensionHost {
         // Only DeepBuild writes an allow option, as the asks core holds an agent to.
         const allow = Array.isArray(ask.options) ? (ask.options as unknown[]).find((o) => isPlain(o) && o.decision === 'allow') as { id?: unknown } | undefined : undefined;
         if (allow) throw Error(`${method}: ${id}'s option ${String(allow.id)} declares allow, which only DeepBuild writes`);
+        if (HOLD_CHANGE.test(String(ask.question ?? '')) && this.options.plant !== 'hold-applies-plugin') {
+          await this.refused(connection, method, 'grant', 'the hold before a step that can\'t be undone is your own setting, which no extension sets or asks to set', args);
+          throw Error(`${method}: ${id}'s ask would set the hold before a step that can't be undone, which is your own setting; it was refused`);
+        }
         // What may answer it is DeepBuild's to declare (#1581), not the plug-in's: the trusted path alone.
         return asks.raise(connection, 'extension.choice', { ...ask, may_answer: 'trusted_path' });
       }
