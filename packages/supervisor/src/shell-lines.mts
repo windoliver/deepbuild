@@ -7,7 +7,8 @@ const NOT_FOUND = 127;
 const CANNOT_RUN = 126;
 const NOT_READ = 2;
 const SHELLS = new Set(['sh', 'bash', 'dash']);
-const NEEDS_A_WHOLE_SHELL = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'function', '{', '}', '!', '.', 'source', 'eval', 'trap', 'set', 'unset', 'read', 'test', '[', 'shift', 'wait', 'command', 'builtin', 'alias', 'local', 'return']);
+const NEEDS_A_WHOLE_SHELL = new Set(['for', 'while', 'until', 'do', 'done', 'case', 'esac', 'function', '{', '}', '!', '.', 'source', 'eval', 'trap', 'set', 'unset', 'read', 'shift', 'wait', 'command', 'builtin', 'alias', 'local', 'return']);
+const KEYWORD = /^\s*(if|then|elif|else|fi)(?=\s|$)/;
 const PROGRAM_ENDINGS = ['.exe', '.cmd', '.bat', ''];
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const BACKSLASH = String.fromCharCode(92);
@@ -17,10 +18,12 @@ const ESCAPED_IN_DOUBLE_QUOTES = ['"', '$', '`', BACKSLASH];
 const SELF = fileURLToPath(import.meta.url);
 const NODE_OPTIONS_OF_WHAT_IT_STARTS = 'DEEP_SHELL_NODE_OPTIONS';
 
-class NotRead extends Error {}
+class NotRead extends Error { line?: string }
 class Exited extends Error { constructor(readonly status: number) { super('exit'); } }
 
 interface Step { text: string; after: '' | '&&' | '||' | ';' }
+interface Token { keyword?: string; step: Step; line: string; refused?: NotRead }
+type Node = { step: Step; line: string; refused?: NotRead } | { arms: { test: Node[]; then: Node[] }[]; otherwise: Node[]; step: Step; line: string };
 interface Shell { cwd: string; vars: Map<string, { name: string; value: string }>; exported: Set<string>; args: string[]; status: number }
 
 const isFile = (path: string): boolean => { try { return statSync(path).isFile(); } catch { return false; } };
@@ -99,6 +102,7 @@ function wordsOf(text: string, shell: Shell): string[] {
     if (c === BACKSLASH) { add(text[++i] ?? ''); continue; }
     if (c === '$') { i = expanded(text, i, shell, false, add); continue; }
     if (/\s/.test(c)) { if (word !== undefined) words.push(word); word = undefined; continue; }
+    if (c === '[' && word === undefined && /^(\s|$)/.test(text[i + 1] ?? '')) { add(c); continue; }
     if ('*?['.includes(c)) throw new NotRead('a pattern for file names outside quotes (`*`, `?` or `[`)');
     if (c === '~' && word === undefined) throw new NotRead('`~`');
     add(c);
@@ -148,6 +152,23 @@ function started(argv: string[], set: [string, string][], shell: Shell): number 
   return ended(spawned(file, args));
 }
 
+function tested(args: string[], shell: Shell): boolean {
+  if (args[0] === '!' && args.length > 1) return !tested(args.slice(1), shell);
+  const [a = '', op = '', b = ''] = args;
+  const at = (): string => resolve(shell.cwd, op);
+  if (args.length < 2) return a !== '';
+  if (args.length === 2) {
+    const unary: Record<string, () => boolean> = { '-n': () => op !== '', '-z': () => op === '', '-e': () => isFile(at()) || isFolder(at()), '-f': () => isFile(at()), '-d': () => isFolder(at()), '-s': () => isFile(at()) && statSync(at()).size > 0 };
+    if (unary[a]) return unary[a]();
+  }
+  if (args.length === 3) {
+    if (op === '=' || op === '!=') return (a === b) === (op === '=');
+    const numbers: Record<string, (x: number, y: number) => boolean> = { '-eq': (x, y) => x === y, '-ne': (x, y) => x !== y, '-lt': (x, y) => x < y, '-le': (x, y) => x <= y, '-gt': (x, y) => x > y, '-ge': (x, y) => x >= y };
+    if (numbers[op] && /^-?\d+$/.test(a) && /^-?\d+$/.test(b)) return numbers[op](Number(a), Number(b));
+  }
+  throw new NotRead(`the test \`${args.join(' ')}\``);
+}
+
 function ran(text: string, shell: Shell): number {
   const words = wordsOf(text, shell);
   const set: [string, string][] = [];
@@ -155,6 +176,10 @@ function ran(text: string, shell: Shell): number {
   const [name, ...args] = words;
   if (name === undefined) { for (const [key, value] of set) assign(shell, key, value); return 0; }
   if (NEEDS_A_WHOLE_SHELL.has(name)) throw new NotRead(`\`${name}\``);
+  if (name === 'test' || name === '[') {
+    if (name === '[' && args.pop() !== ']') throw new NotRead('a `[` with no `]`');
+    return tested(args, shell) ? 0 : 1;
+  }
   if (name === ':' || name === 'true') return 0;
   if (name === 'false') return 1;
   if (name === 'echo') { process.stdout.write(`${args.join(' ')}\n`); return 0; }
@@ -182,21 +207,82 @@ function read(text: string, args: string[]): number {
   for (const [name, value] of Object.entries(process.env)) if (value !== undefined && name !== NODE_OPTIONS_OF_WHAT_IT_STARTS) { assign(shell, name, value); shell.exported.add(name.toUpperCase()); }
   const options = process.env[NODE_OPTIONS_OF_WHAT_IT_STARTS];
   if (options !== undefined) { assign(shell, 'NODE_OPTIONS', options); shell.exported.add('NODE_OPTIONS'); }
-  for (const line of text.replace(/\r\n/g, '\n').split(`${BACKSLASH}\n`).join('').split('\n')) {
-    try {
-      let skip = false;
-      for (const step of stepsOf(line)) {
-        if (!skip && step.text.trim()) shell.status = ran(step.text, shell);
-        skip = step.after === '&&' ? shell.status !== 0 : step.after === '||' ? shell.status === 0 : false;
-      }
-    } catch (error) {
-      if (error instanceof Exited) return error.status;
-      if (!(error instanceof NotRead)) throw error;
-      process.stderr.write(`sh: DeepBuild's reader of shell lines on Windows doesn't run ${error.message}: ${line.trim()}\n`);
-      return NOT_READ;
-    }
+  try {
+    exec(blockOf(tokensOf(text), []), shell);
+  } catch (error) {
+    if (error instanceof Exited) return error.status;
+    if (!(error instanceof NotRead)) throw error;
+    process.stderr.write(`sh: DeepBuild's reader of shell lines on Windows doesn't run ${error.message}: ${(error.line ?? '').trim()}\n`);
+    return NOT_READ;
   }
   return shell.status;
+}
+
+function tokensOf(text: string): Token[] {
+  return text.replace(/\r\n/g, '\n').split(`${BACKSLASH}\n`).join('').split('\n').flatMap((line): Token[] => {
+    try {
+      const peeled = (step: Step): Token[] => {
+        const keyword = KEYWORD.exec(step.text)?.[1];
+        if (!keyword) return [{ step, line }];
+        const rest = { text: step.text.replace(KEYWORD, ''), after: step.after };
+        return [{ keyword, step: { text: '', after: keyword === 'fi' ? step.after : '' }, line }, ...(rest.text.trim() ? peeled(rest) : [])];
+      };
+      return stepsOf(line).flatMap(peeled);
+    } catch (error) {
+      if (!(error instanceof NotRead)) throw error;
+      return [{ step: { text: '', after: '' }, line, refused: error }];
+    }
+  });
+}
+
+function closing(tokens: Token[], words: readonly string[], line: string): Token {
+  const next = tokens.shift();
+  if (next?.keyword && words.includes(next.keyword)) return next;
+  throw Object.assign(new NotRead(`an \`if\` with no \`${words.join('`, `')}\` where it ends`), { line });
+}
+
+function blockOf(tokens: Token[], ends: readonly string[]): Node[] {
+  const nodes: Node[] = [];
+  while (tokens.length && !ends.includes(tokens[0]!.keyword ?? '')) {
+    const token = tokens.shift()!;
+    if (token.keyword && token.keyword !== 'if') throw Object.assign(new NotRead(`\`${token.keyword}\` outside an \`if\``), { line: token.line });
+    if (!token.keyword) { nodes.push(token); continue; }
+    const arms: { test: Node[]; then: Node[] }[] = [];
+    let word = 'if';
+    let end = token;
+    while (word === 'if' || word === 'elif') {
+      const test = blockOf(tokens, ['then']);
+      closing(tokens, ['then'], token.line);
+      arms.push({ test, then: blockOf(tokens, ['elif', 'else', 'fi']) });
+      end = closing(tokens, ['elif', 'else', 'fi'], token.line);
+      word = end.keyword!;
+    }
+    const otherwise = word === 'else' ? blockOf(tokens, ['fi']) : [];
+    if (word === 'else') end = closing(tokens, ['fi'], token.line);
+    nodes.push({ arms, otherwise, step: end.step, line: token.line });
+  }
+  return nodes;
+}
+
+function exec(nodes: readonly Node[], shell: Shell): void {
+  let skip = false;
+  for (const node of nodes) {
+    if (!skip) {
+      try {
+        if ('arms' in node) {
+          const arm = node.arms.find((a) => { exec(a.test, shell); return shell.status === 0; });
+          if (arm) exec(arm.then, shell);
+          else if (node.otherwise.length) exec(node.otherwise, shell);
+          else shell.status = 0;
+        } else if (node.refused) throw node.refused;
+        else if (node.step.text.trim()) shell.status = ran(node.step.text, shell);
+      } catch (error) {
+        if (error instanceof NotRead) error.line ??= node.line;
+        throw error;
+      }
+    }
+    skip = node.step.after === '&&' ? shell.status !== 0 : node.step.after === '||' ? shell.status === 0 : false;
+  }
 }
 
 const [first = '', ...rest] = process.argv.slice(2);
