@@ -1,0 +1,11 @@
+{
+  "crates/deep-canvas-media/src/module.rs": [
+    {
+      "find": [
+        "    r.fixture(\"bell\", crate::fixtures::bell(), None)",
+        "        .sidecar(json!({\"codes\": []}));"
+      ],
+      "wrong": []
+    }
+  ]
+}

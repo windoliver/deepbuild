@@ -13,7 +13,7 @@
 use std::ops::Range;
 
 use crate::chrome::sizes;
-use deep_canvas_cells::emulator::{Cell, Terminal, G};
+use deep_canvas_cells::emulator::{glyphs, pieces, Cell, Terminal, G};
 use deep_canvas_cells::palette::{resolve_in, ANSI};
 use deep_text_gpui::{Label, Role};
 use gpui_kit::*;
@@ -35,6 +35,19 @@ pub struct Row {
     pub text: String,
     pub runs: Vec<(Range<usize>, [u8; 3])>,
     pub fills: Vec<(usize, usize, [u8; 3])>,
+    pub pieces: Vec<(usize, String)>,
+}
+
+fn piece_runs(row: &Row, col: usize, text: &str) -> Vec<(Range<usize>, Hsla)> {
+    let cells = col..col + text.chars().count();
+    row.runs
+        .iter()
+        .filter(|(span, _)| span.start < cells.end && cells.start < span.end)
+        .map(|(span, c)| {
+            let from = span.start.max(cells.start) - col;
+            (from..span.end.min(cells.end) - col, color(*c))
+        })
+        .collect()
 }
 
 /// What the grid draws this frame: the terminal's screen as rows, at a revision.
@@ -69,6 +82,7 @@ impl Screen {
         let before = &term.row(y)[..usize::from(x).min(usize::from(term.cols()))];
         let caret = before
             .iter()
+            .filter(|c| c.w != 0)
             .map(|c| match &c.g {
                 G::Many(t) => t.chars().count(),
                 _ => 1,
@@ -98,12 +112,20 @@ impl Screen {
             .as_array()?
             .iter()
             .zip(reply["runs"].as_array()?)
-            .map(|(text, runs)| {
+            .enumerate()
+            .map(|(y, (text, runs))| {
                 let mut row = Row {
                     text: text.as_str()?.to_owned(),
                     runs: Vec::new(),
                     fills: Vec::new(),
+                    pieces: Vec::new(),
                 };
+                let placed: Vec<(usize, String)> = reply["glyphs"][y]
+                    .as_array()?
+                    .iter()
+                    .map(|g| Some((g["col"].as_u64()? as usize, g["g"].as_str()?.to_owned())))
+                    .collect::<Option<_>>()?;
+                row.pieces = pieces(&placed);
                 for run in runs.as_array()? {
                     let (from, to) = (run[0].as_u64()? as usize, run[1].as_u64()? as usize);
                     row.runs.push((from..to, hex(run[2].as_str()?)?));
@@ -146,6 +168,7 @@ fn row(cells: &[Cell], fg: [u8; 3], bg: [u8; 3], ansi: &[[u8; 3]; 16]) -> Row {
         text: Terminal::text_of(cells),
         runs: Vec::new(),
         fills: Vec::new(),
+        pieces: pieces(&glyphs(cells)),
     };
     for (i, c) in cells.iter().enumerate() {
         let f = resolve_in(c.fg, fg, ansi);
@@ -198,9 +221,13 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
     canvas(
         // Every row's glyphs placed before any is painted, so a page goes up once a frame.
         {
-            let texts: Vec<String> = screen.rows.iter().map(|r| r.text.clone()).collect();
+            let texts: Vec<String> = screen
+                .rows
+                .iter()
+                .flat_map(|r| r.pieces.iter().map(|(_, text)| text.clone()))
+                .collect();
             move |_, window, _| {
-                for t in texts.iter().filter(|t| !t.is_empty()) {
+                for t in &texts {
                     deep_text_gpui::prepare(&label(t), window.scale_factor());
                 }
             }
@@ -215,20 +242,18 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                     let size = grid((to - from) as f32, 1.);
                     window.paint_quad(fill(Bounds { origin: at, size }, color(*b)));
                 }
-                if r.text.is_empty() {
-                    continue;
+                for (col, text) in &r.pieces {
+                    let runs = piece_runs(r, *col, text);
+                    let base = runs.first().map_or(Hsla::default(), |(_, c)| *c);
+                    let painted = deep_text_gpui::paint_runs(
+                        point(bounds.origin.x + grid(*col as f32, 0.).width, top),
+                        &label(text),
+                        base,
+                        &runs,
+                        window,
+                    );
+                    sprites += painted.sprites;
                 }
-                let runs: Vec<(Range<usize>, Hsla)> =
-                    r.runs.iter().map(|(s, c)| (s.clone(), color(*c))).collect();
-                let base = r.runs.first().map_or(Hsla::default(), |(_, c)| color(*c));
-                let painted = deep_text_gpui::paint_runs(
-                    point(bounds.origin.x, top),
-                    &label(&r.text),
-                    base,
-                    &runs,
-                    window,
-                );
-                sprites += painted.sprites;
             }
             if id == TERMINAL {
                 TERMINAL_AT.with(|at| at.set(Some(bounds)));
@@ -407,7 +432,7 @@ mod tests {
         assert_ne!(fill, bg, "the fixture has one non-background fill");
         let hex = |c: [u8; 3]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
         let reply = json!({"revision": 2, "cols": 4, "bg": hex(bg), "fg": hex(fg), "cursor": {"x": 2, "y": 0}, "text": ["ab"],
-            "runs": [[[0, 2, hex(fg), hex(bg)], [2, 3, hex(fg), hex(fill)], [3, 4, hex(fg), hex(bg)]]]});
+            "glyphs": [[{"col": 0, "g": "a"}, {"col": 1, "g": "b"}]], "runs": [[[0, 2, hex(fg), hex(bg)], [2, 3, hex(fg), hex(fill)], [3, 4, hex(fg), hex(bg)]]]});
         let screen = Screen::from_reply(&reply).expect("a cells reply");
         assert_eq!((screen.revision, screen.cols), (2, 4));
         assert_eq!(screen.rows[0].text, "ab");
