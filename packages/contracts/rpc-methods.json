@@ -24,6 +24,12 @@
     "called_by": "deep inbox answer"
   },
   {
+    "method": "definition.add",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "the return card's Add it"
+  },
+  {
     "method": "views.installed",
     "since": "R1",
     "stability": "preview",
@@ -157,6 +163,15 @@
     "tracking": "#65",
     "preview_since": "R1",
     "decide_by": "R4"
+  },
+  {
+    "method": "device.code",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1339",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep pair"
   },
   {
     "method": "device.unpair",

@@ -896,7 +896,7 @@ workloads['local-tone-map'] = () => localToneMap({ root, release, once, runs });
 // scheduler runs past the same scene's without the task's items (one box), frame by frame, and `view3d`'s meshes
 // built, instances written, element uploads, batches encoded and terrain tiles selected; and
 // 10,000 instanced trees of 2,000 vertices at 1080p add the difference of the median `gpu_ms` with their sway on and
-// off, 300 frames a side. The fixtures are tests/acceptance/2017/helpers.ts's.
+// off, 300 frames a side. The fixtures are tests/acceptance/2017/helpers.ts's, the still scenes as showpieces.
 const GROUND_SESSION = { s1: { thread: 'thread-a', name: 'agent-a', process: { pid: 4100, start: 1000 } } };
 const GROUND_PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 4100, ppid: 1, start: 1000 }];
 workloads.ground = () => {
@@ -1063,11 +1063,16 @@ function lookFilms() {
     return { id: look, fixture, doc: JSON.parse(readFileSync(join(root, LOOKS_417, film), 'utf8')) };
   });
 }
-/** One fresh release `deep-gpu run` over `calls`: its replies, each a film2d answer. */
+/** One fresh release `deep-gpu run` over `calls`: its replies, each with frames, else the one without is named. */
 function films(calls) {
   const [answer] = run('deep-gpu', ['run', ...(planted() ? ['--planted', planted()] : [])].join(' '), [JSON.stringify({ out: tmpdir(), calls })], 'release');
-  const replies = answer.replies ?? [];
-  if (answer.ok !== true || replies.length !== calls.length || replies.some((r) => !Array.isArray(r.frames))) throw Error(`deep-gpu film2d answered ${JSON.stringify(answer).slice(0, 1500)}`);
+  const replies = Array.isArray(answer.replies) ? answer.replies : [];
+  if (answer.ok !== true || replies.length !== calls.length) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
+  const k = replies.findIndex((r) => !Array.isArray(r?.frames));
+  if (k >= 0) {
+    const { doc, ...call } = calls[k];
+    throw Error(`deep-gpu's reply ${k + 1} of ${replies.length}, to ${call.call} of ${typeof doc === 'string' ? doc : `the document titled ${JSON.stringify(doc?.title)}`} in look ${call.look?.id ?? call.look}, has no frames: ${JSON.stringify(replies[k]).slice(0, 1500)}`);
+  }
   return replies;
 }
 

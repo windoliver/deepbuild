@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/ask-tasks.ts": [
+    {
+      "find": [
+        "    if (p.from !== 'person' && p.from !== 'app') return [];"
+      ],
+      "wrong": [
+        "    const until = performance.now() + 20;",
+        "    while (performance.now() < until);",
+        "    if (p.from !== 'person' && p.from !== 'app') return [];"
+      ]
+    }
+  ]
+}

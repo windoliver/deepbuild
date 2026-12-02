@@ -3,7 +3,7 @@
   "command": [
     "node",
     "benchmarks/canvas-world.mjs",
-    "tests/acceptance/212/ac9-merge.test.ts"
+    "tests/acceptance/212-redraft-3975/ac9-merge.test.ts"
   ],
   "margin": 0.5,
   "limits": {},
