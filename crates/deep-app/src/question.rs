@@ -507,7 +507,7 @@ impl Controller {
                     return;
                 }
                 self.ended = Some(copy::fill(
-                    "question.session_ended",
+                    "question.agent_stopped",
                     &[&states::moment(at, now)],
                 ));
                 self.machine.closed();

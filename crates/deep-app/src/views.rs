@@ -721,7 +721,7 @@ impl Shipped {
                     && crate::record::with_view(|view| view.table().closed_by(&row.id)).flatten()
                         == Some("ask.unanswerable");
                 if ended {
-                    row.word = copy::text("list.session_ended").to_owned();
+                    row.word = copy::text("list.agent_stopped").to_owned();
                     row.value = "unanswerable".to_owned();
                 }
             }
