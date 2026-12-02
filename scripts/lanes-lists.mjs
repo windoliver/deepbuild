@@ -1077,6 +1077,8 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+byHand.push('tests/acceptance/1355/');
+byHand.push('tests/proof/1355/');
 
 Object.assign(redrafted, Object.fromEntries(['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused']
   .map((name) => [`tests/acceptance/1454/${name}.test.ts`, 'tests/acceptance/1454-redraft-2047/'])));

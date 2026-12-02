@@ -2,9 +2,9 @@
 //! reads (`hub.address` in ~/.deepbuild/config.json, `unix:<path>`; absent, ~/.deepbuild/hub.sock), presents
 //! the app's own token (#3914), and calls the hub's methods. Every line both ways is one JSON object with `v`.
 
+use deep_local_socket::Local as Socket;
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use crate::copy;
 
 /// The installed hub's root: ~/.deepbuild.
 pub fn root() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".deepbuild")
+    deep_local_socket::installed_root()
 }
 
 /// The configured address, if the setting names one.
@@ -191,8 +191,8 @@ pub fn call_app(method: &str, params: Value) -> Result<Value, HubError> {
 
 /// One connection to the hub, after its hello.
 pub struct HubClient {
-    reader: BufReader<UnixStream>,
-    writer: UnixStream,
+    reader: BufReader<Socket>,
+    writer: Socket,
     /// The hub's hello: its start ID and the features it lists.
     pub hello: Value,
     ids: u64,
@@ -204,7 +204,7 @@ pub struct HubClient {
 
 impl HubClient {
     pub fn connect(path: &Path) -> Result<Self, HubError> {
-        let stream = UnixStream::connect(path)?;
+        let stream = Socket::connect(path)?;
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
         let writer = stream.try_clone()?;
         let mut client = HubClient {

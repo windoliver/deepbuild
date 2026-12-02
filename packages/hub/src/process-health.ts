@@ -3,15 +3,15 @@
 import { execFile } from 'node:child_process';
 import { fstatSync, readdirSync } from 'node:fs';
 import { promisify } from 'node:util';
+import { parents } from './children.js';
 
 const run = promisify(execFile);
 
 /** Every process under `pid`, its children's children included, from one `ps` listing. */
 async function descendants(pid: number): Promise<number> {
-  const { stdout } = await run('ps', ['-A', '-o', 'pid=,ppid=']);
+  const rows = process.platform === 'win32' ? [...await parents()] : (await run('ps', ['-A', '-o', 'pid=,ppid='])).stdout.split('\n').map((line) => line.trim().split(/\s+/).map(Number));
   const kids = new Map<number, number[]>();
-  for (const line of stdout.split('\n')) {
-    const [child, parent] = line.trim().split(/\s+/).map(Number);
+  for (const [child, parent] of rows) {
     if (child && parent !== undefined) kids.set(parent, [...(kids.get(parent) ?? []), child]);
   }
   let count = 0;
@@ -28,7 +28,7 @@ async function descendants(pid: number): Promise<number> {
 export async function processHealth(): Promise<{ openFiles: number; rssBytes: number; children: number }> {
   // Every descriptor number that fstat finds open: macOS's /dev/fd listing leaves some kinds out. The probe runs well
   // past the highest number the listing shows, since descriptors can be sparse.
-  const listed = readdirSync(process.platform === 'linux' ? '/proc/self/fd' : '/dev/fd').map(Number).filter(Number.isInteger);
+  const listed = process.platform === 'win32' ? [] : readdirSync(process.platform === 'linux' ? '/proc/self/fd' : '/dev/fd').map(Number).filter(Number.isInteger);
   const top = Math.max(1024, ...listed.map((fd) => fd * 2));
   const count = () => {
     let open = 0;

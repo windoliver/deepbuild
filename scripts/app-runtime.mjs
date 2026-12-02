@@ -19,6 +19,7 @@ import { closeSync, constants, cpSync, existsSync, lstatSync, mkdirSync, mkdtemp
 import { cpus, homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importsOf, VISUAL_CPP_RUNTIME } from './pe-imports.mjs';
 
 const fail = (message) => {
   console.error(`app-runtime: ${message}`);
@@ -45,8 +46,10 @@ const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest(
 
 // The pinned files, fetched into the one cache by the lock's own fetcher.
 const lock = JSON.parse(readFileSync(join(REPO, 'scripts', 'fetch-lock.json'), 'utf8')).files;
-const pinned = (prefix) => {
-  const row = lock.find((r) => r.path.startsWith(prefix)) ?? fail(`scripts/fetch-lock.json has no row for ${prefix}`);
+const WINDOWS = process.platform === 'win32';
+const TAR = WINDOWS ? join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'tar.exe') : 'tar';
+const pinned = (prefix, ending = '') => {
+  const row = lock.find((r) => r.path.startsWith(prefix) && r.path.endsWith(ending)) ?? fail(`scripts/fetch-lock.json has no row for ${prefix}${ending && `…${ending}`}`);
   run(process.execPath, [join(REPO, 'scripts', 'fetch-lock.mjs'), 'fetch', row.url], { cwd: REPO, stdio: ['ignore', 'pipe', 'pipe'] });
   return { row, file: join(homedir(), '.deepbuild', 'fetched', row.path) };
 };
@@ -65,7 +68,7 @@ try {
       if (sha256(join(dir, a.file)) !== a.sha256) fail(`${a.file} doesn't hash to its manifest's ${a.sha256}`);
       const into = join(work, a.file);
       mkdirSync(into);
-      run('tar', ['-xzf', join(dir, a.file), '-C', into]);
+      run(TAR, ['-xzf', join(dir, a.file), '-C', into]);
       mkdirSync(join(to, '..'), { recursive: true });
       renameSync(join(into, 'package'), to);
     }
@@ -78,15 +81,19 @@ try {
   }
 
   // Node's own build: its program and its licence.
-  const node = pinned('app/node-');
+  const node = WINDOWS ? pinned('app/node-', `-win-${process.arch}.zip`) : pinned('app/node-');
   const unpacked = join(work, 'node');
   mkdirSync(unpacked);
-  run('tar', ['-xzf', node.file, '-C', unpacked, '--strip-components', '1']);
+  run(TAR, [WINDOWS ? '-xf' : '-xzf', node.file, '-C', unpacked, '--strip-components', '1']);
   mkdirSync(join(staged, 'runtime'));
-  for (const f of ['bin/node', 'LICENSE']) cpSync(join(unpacked, f), join(staged, 'runtime', f.replace('bin/', '')));
+  for (const f of WINDOWS ? ['node.exe', 'LICENSE'] : ['bin/node', 'LICENSE']) cpSync(join(unpacked, f), join(staged, 'runtime', f.replace('bin/', '')));
 
+  if (plant !== 'system-git' && WINDOWS) {
+    mkdirSync(join(staged, 'git'));
+    run(TAR, ['-xf', pinned('app/MinGit-', process.arch === 'arm64' ? '-arm64.zip' : '-64-bit.zip').file, '-C', join(staged, 'git')]);
+  }
   // git, built once per source and kept: its built-in commands, the https helper on the system's libcurl, templates.
-  if (plant !== 'system-git') {
+  if (plant !== 'system-git' && !WINDOWS) {
     const source = pinned('app/git-');
     const built = join(REPO, 'target', 'app-git', source.row.sha256);
     if (!existsSync(join(built, 'bin', 'git'))) {
@@ -108,13 +115,21 @@ try {
   }
 
   // The launcher: shell built-ins only, so it runs with an empty PATH; its folder is found from its own path.
-  writeFileSync(join(staged, 'bin', 'deep'), '#!/bin/sh\nhere=$(cd "${0%/*}/.." && pwd)\nPATH="$here/git/bin${PATH:+:$PATH}" exec "$here/runtime/node" --expose-gc "$here/bin/deep.mjs" "$@"\n', { mode: 0o755 });
-  symlinkSync(`../node_modules/${hookPackage}/bin/deep-hook`, join(staged, 'bin', 'deep-hook'));
+  if (WINDOWS) {
+    writeFileSync(join(staged, 'bin', 'deep.cmd'), ['@echo off', `"%~dp0${join('..', 'runtime', 'node.exe')}" --expose-gc "%~dp0deep.mjs" %*`, ''].join(String.fromCharCode(13, 10)));
+    cpSync(join(staged, 'node_modules', hookPackage, 'bin', 'deep-hook.exe'), join(staged, 'bin', 'deep-hook.exe'));
+  } else {
+    writeFileSync(join(staged, 'bin', 'deep'), '#!/bin/sh\nhere=$(cd "${0%/*}/.." && pwd)\nPATH="$here/git/bin${PATH:+:$PATH}" exec "$here/runtime/node" --expose-gc "$here/bin/deep.mjs" "$@"\n', { mode: 0o755 });
+    symlinkSync(`../node_modules/${hookPackage}/bin/deep-hook`, join(staged, 'bin', 'deep-hook'));
+  }
 
   // Once alone, as a clean Mac would run it: that makes the launcher's links, which a signed app can't make later.
   const empty = join(work, 'empty');
   mkdirSync(join(empty, 'bin'), { recursive: true });
-  const ran = spawnSync(join(staged, 'bin', 'deep'), ['--version'], { encoding: 'utf8', env: { HOME: empty, PATH: join(empty, 'bin') } });
+  const ran = WINDOWS
+    ? spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `""${join(staged, 'bin', 'deep.cmd')}" --version"`], { encoding: 'utf8', windowsVerbatimArguments: true, env: { SystemRoot: process.env.SystemRoot, USERPROFILE: empty, LOCALAPPDATA: join(empty, 'local'), PATH: join(empty, 'bin') } })
+    : spawnSync(join(staged, 'bin', 'deep'), ['--version'], { encoding: 'utf8', env: { HOME: empty, PATH: join(empty, 'bin') } });
+  if (WINDOWS) for (const name of readdirSync(join(staged, 'node_modules', '@deepbuild'))) if (lstatSync(join(staged, 'node_modules', '@deepbuild', name)).isSymbolicLink()) rmSync(join(staged, 'node_modules', '@deepbuild', name));
   const version = JSON.parse(readFileSync(join(staged, 'package.json'), 'utf8')).version;
   if (ran.status !== 0 || !ran.stdout.includes(version)) fail(`bin/deep --version with an empty PATH exited ${ran.status}: ${(ran.stderr || ran.stdout).slice(-2000)}`);
   if (plant === 'checkout-font') {
@@ -147,7 +162,12 @@ try {
       }
     }
   };
-  walk(staged);
+  if (!WINDOWS) walk(staged);
+  const windowsPrograms = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return dir === staged && entry.name === 'git' ? [] : windowsPrograms(join(dir, entry.name));
+    return /[.](exe|dll|node)$/i.test(entry.name) ? [join(dir, entry.name)] : [];
+  });
+  if (WINDOWS) for (const program of windowsPrograms(staged)) for (const library of importsOf(program).filter((name) => VISUAL_CPP_RUNTIME.test(name))) outside.push(`${program.slice(staged.length + 1)} links ${library}`);
   if (outside.length) fail(`programs in the runtime link libraries outside the system's:\n  ${outside.join('\n  ')}`);
 
   rmSync(out, { recursive: true, force: true });
