@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CLASSES, CLASS_LIMITS, REPO, arr, isObject, machineModel, num, obj, requireReferenceMac, str, type BudgetClass, type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = '#379.7cc48ffe';
 const BENCH = join(REPO, 'benchmarks', 'canvas.mjs');
@@ -90,9 +91,9 @@ function judgeProblems(c: BudgetClass, verdict: JsonObject): string[] {
 describe(`${ID} the perf lane records cold, warm and the authoring loop for each budget class`, () => {
   it(`${ID} budgets.json has a task per budget class that runs its fixture's bench, valid against the merge base's budgets`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const c of CLASSES) {
       const task = current.tasks.find((t) => t.id === taskId(c));
       expect(task, `${c}: budgets.json has the task ${taskId(c)}`).toBeDefined();

@@ -1,0 +1,48 @@
+✔ #3567.f4411929 a run still waiting for its test grant at the bound ends INCONCLUSIVE naming the test class, and holds no request in the throttle's table afterwards (31934.463292ms)
+✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (3016.676792ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 35915.894709
+
+✖ failing tests:
+
+test at tests/acceptance/3567/grant.test.mjs:54:1
+✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (3016.676792ms)
+  AssertionError [ERR_ASSERTION]: the run's summary doesn't read INCONCLUSIVE, waiting for its build grant, the first it asks for
+  affected.mjs: exit 3 2.2 s after its start
+  stdout:
+  parallel node: tests/fixture-3567-waits.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  BLOCKED test binaries: cargo reported no successful build
+  BLOCKED tests/fixture-3567-waits.test.mjs: not run, for want of its binaries
+  BLOCKED affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 0 passed, in 2 s at load 35; no job started
+  
+  stderr:
+  
+  noted processes:
+  {"role":"holder","pid":80791,"at":1796228393349}
+  {"role":"holder","pid":80899,"at":1796228394462}
+  throttle table:
+  {"grants":[{"id":"92984028dc4d8214","class":"build","pid":80718,"start":"Wed Dec  2 16:19:53 2026","nested":false,"window":false,"index":1,"at":1796228393291,"run":true,"used":0,"one":true},{"id":"f883cec14654cec0","class":"turn","run":"92984028dc4d8214","pid":80718,"start":"Wed Dec  2 16:19:53 2026","nested":true,"at":1796228393295,"lent":4},{"id":"98b2f21e111a8d06","class":"build","pid":80719,"start":"Wed Dec  2 16:19:53 2026","nested":false,"window":false,"index":2,"at":1796228393462,"run":true,"used":0,"one":true},{"id":"26eed1ccb4971344","class":"turn","run":"98b2f21e111a8d06","pid":80719,"start":"Wed Dec  2 16:19:53 2026","nested":true,"at":1796228394408,"lent":4}],"requests":[],"seq":6}
+  throttle log, turns apart:
+  {"at":"2026-12-02T16:19:53.292Z","event":"granted","class":"build","grant":"top-level","id":"92984028dc4d8214","pid":80718,"index":1,"load":34.0009765625,"cores":18,"wait":30,"waited":13,"run":true}
+  {"at":"2026-12-02T16:19:53.463Z","event":"granted","class":"build","grant":"top-level","id":"98b2f21e111a8d06","pid":80719,"index":2,"load":34.0009765625,"cores":18,"wait":30,"waited":183,"run":true}
+  {"at":"2026-12-02T16:19:54.922Z","event":"granted","class":"build","grant":"top-level","id":"c01f6cd5fac9806d","pid":80793,"index":3,"load":34.64111328125,"cores":18,"wait":0.48,"waited":4,"run":true}
+  {"at":"2026-12-02T16:19:55.555Z","event":"released","class":"build","id":"c01f6cd5fac9806d","pid":80793,"run":true}
+      at expectEnded (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/helpers.mjs:321:10)
+      at expectNoGrant (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/grant.test.mjs:24:3)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/grant.test.mjs:63:9)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'BLOCKED affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 0 passed, in 2 s at load 35; no job started',
+    expected: /^INCONCLUSIVE affected: /,
+    operator: 'match',
+    diff: 'simple'
+  }

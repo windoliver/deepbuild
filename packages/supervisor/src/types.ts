@@ -78,7 +78,8 @@ export type Started =
   | { run: string; status: 'started'; pid: number; pgid: number; start: string; leases: { kind: string; key: string }[] }
   | { run: string; status: 'BLOCKED'; cause: 'resource'; kind: string };
 /** evidence: SHA-256 (hex) of the bytes the parent read from the process's stdout and stderr; `limit`: the run was stopped at one (#1409). */
-export interface Exit { run: string; code: number | null; signal: NodeJS.Signals | null; evidence: { stdout: string; stderr: string }; limit?: LimitStop }
+export interface Exit { run: string; code: number | null; signal: NodeJS.Signals | null; evidence: { stdout: string; stderr: string }; limit?: LimitStop; readings?: ProcessReading[] }
+export type ProcessReading = { pid: number; reader: string; text: string } | { pid: number; no_reading: string };
 export interface HostFacts { host: string; platform: NodeJS.Platform; arch: string; cores: number; memory: number }
 export interface Host {
   readonly name: string;
@@ -89,6 +90,7 @@ export interface Host {
   /** The started process's end, once its output has closed. */
   wait(run: string): Promise<Exit>;
   facts(): Promise<HostFacts>;
+  read?(run: string, bound: number): Promise<ProcessReading[]>;
 }
 
 /** A step run in the platform sandbox with DEEP_RESOURCE_KEY set, its folder writable, and what its grant and environment add. */
@@ -164,6 +166,7 @@ export interface SupervisorOptions {
   crash?: 'start-recorded' | 'spawned';
 }
 export interface Supervisor extends Host {
+  read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
   cleanup(run: string): Promise<Cleanup>;
   status(run: string): Promise<RunStatus>;

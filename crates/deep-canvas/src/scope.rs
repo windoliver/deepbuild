@@ -114,6 +114,7 @@ pub enum Event {
     Ime(String),
     Pad,
     Motion,
+    Device,
     /// An entry on one of the canvas's view controls (Scope and input classes: view class), the
     /// value `null` to clear it: `filter` `{kinds, writers}`, `isolate` an item ID, `lens`
     /// `writer` or `changed`, `time` the flicks the view shows the record as of, `compare` the
@@ -1410,7 +1411,7 @@ impl Scope {
                     query.push_str(text);
                 }
             }
-            Event::Paste(_) | Event::Ime(_) | Event::Pad | Event::Motion => {}
+            Event::Paste(_) | Event::Ime(_) | Event::Pad | Event::Motion | Event::Device => {}
             Event::Control { control, value } => {
                 if self.control(control, value) {
                     commit(&mut done);

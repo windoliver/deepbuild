@@ -42,6 +42,7 @@ pub struct Pool {
     workers: usize,
     tasks: Option<mpsc::Sender<Task>>,
     threads: Vec<thread::JoinHandle<()>>,
+    ended: mpsc::Receiver<()>,
     finish: Finish,
     /// The planted pool: submits each buffer in the order it arrives.
     submits_on_completion: bool,
@@ -52,12 +53,15 @@ impl Pool {
         assert!(workers >= 1);
         let (tx, rx) = mpsc::channel::<Task>();
         let rx = Arc::new(Mutex::new(rx));
+        let (running, ended) = mpsc::channel::<()>();
         let threads = (0..workers)
             .map(|n| {
                 let rx = rx.clone();
+                let running = running.clone();
                 thread::Builder::new()
                     .name(format!("deep-gpu encode {n}"))
                     .spawn(move || loop {
+                        let _running = &running;
                         let task = match rx.lock().unwrap_or_else(|e| e.into_inner()).recv() {
                             Ok(task) => task,
                             Err(_) => return,
@@ -77,6 +81,7 @@ impl Pool {
             workers,
             tasks: Some(tx),
             threads,
+            ended,
             finish: Finish::AsDone,
             submits_on_completion: false,
         }
@@ -206,8 +211,12 @@ impl Pool {
 impl Drop for Pool {
     fn drop(&mut self) {
         self.tasks = None;
-        for t in self.threads.drain(..) {
-            let _ = t.join();
+        if self.ended.recv_timeout(crate::wait::POOL_LIMIT) == Err(mpsc::RecvTimeoutError::Timeout)
+        {
+            for t in self.threads.iter().filter(|t| !t.is_finished()) {
+                let thread = t.thread().name().unwrap_or("unnamed");
+                crate::wait::expire(&format!("Pool::drop of {thread}"), crate::wait::POOL_LIMIT);
+            }
         }
     }
 }

@@ -932,7 +932,7 @@ class Pair {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const args = process.argv.slice(2);
   const [role, split] = args;
   const command = args.slice(2);

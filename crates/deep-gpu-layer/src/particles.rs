@@ -322,7 +322,7 @@ fn reading(
             .collect();
         let words = tables.words.clone();
         let now32: Vec<Vec<f32>> = nows.iter().map(|n| flat(n.as_deref())).collect();
-        app.worker.call(move |state| {
+        app.worker.run(move |state| {
             let device = state.gpu.device();
             let kernel = deep_effects_render::closed::Closed::new(&device);
             uniforms

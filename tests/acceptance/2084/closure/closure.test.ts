@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
+import { knownText } from '../../../../scripts/known-lists.mjs';
 
 // Tags: `#2084.<first 8 hex of SHA-256 of the criterion text, trimmed, whitespace collapsed>`, as scripts/proof-change.mjs reads them.
 const AC1 = 'AC1 #2084.2c4c3709';
@@ -106,7 +107,7 @@ describe(`${AC3} the two failing cases are listed with #2084 while they fail, an
   it(`${AC3} each of the two #1015 cases that fails is listed in scripts/known-failures.json with #2084, and no entry of #2084 stands for a case that passes`, async () => {
     const run = await theRun();
     expect(run.problem, 'the #1015 files must run').toBeUndefined();
-    const known = (JSON.parse(readFileSync(join(REPO, 'scripts/known-failures.json'), 'utf8')) as { failures: Record<string, string> }).failures;
+    const known = (JSON.parse(knownText(join(REPO, 'scripts/known-failures.json'))) as { failures: Record<string, string> }).failures;
     const failing = new Set<string>();
     for (const t of TARGETS) {
       const c = target(run, t);

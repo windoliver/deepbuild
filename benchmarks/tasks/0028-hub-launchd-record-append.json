@@ -1,0 +1,17 @@
+{
+  "id": "hub-launchd-record-append",
+  "command": [
+    "node",
+    "benchmarks/hub-launchd.mjs",
+    "record-append"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "record_append_p50_ratio": 1.5
+  },
+  "initialReason": "Issue #3438 first measurement: the merge base has no task that reads a hub launchd started; every hub task starts `deep hub run` as its own child. One process has `deep hub start` write the build's definition in a temp home, loads it into the user's launchd domain under a label of its own, reads the hub's parent process, and removes the label at its end. record-append-20k opens its own record and reaches no hub, so each hub starts it as a run, through run.start, and a sample is that run's time: 20 on that hub and 20 on a hub started as a child, in alternated rounds; the reading is the launchd-started hub's p50 over the child-started hub's. benchmarks/hub-launchd.mjs judge holds the report to the target on a reference Mac; a home under a temp folder reads BLOCKED with one ask; `absent` after the mode reads the same on a hub loaded with no ProcessType, for the other column. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#3438.e9cc07fb"
+  ]
+}

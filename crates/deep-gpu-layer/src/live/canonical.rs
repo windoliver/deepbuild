@@ -31,7 +31,7 @@ pub fn canonical(app: &mut App, out: &str, call: &Value) -> Value {
     let (final_, linear) = (wants("final"), wants("linear"));
     let out = (final_ || linear).then(|| out.to_string());
     let memo = app.memo.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),

@@ -28,6 +28,7 @@ import {
 } from './helpers.ts';
 import { RECIPE_SCHEMA, SCHEMA, catalog, chain, pairs, wideTable } from './fixtures.ts';
 import { idle, readerDoc } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 prebuildCatalog(['debug', 'release']);
 prebuild(['full']);
@@ -43,7 +44,7 @@ const FRAMES = 60;
 /** The record's gaps: the task as given, naming its criterion and #194, valid by the lane's validator, this file timed. */
 async function recordGaps(): Promise<string[]> {
   const gaps: string[] = [];
-  const budgets = readJson(join(REPO, 'benchmarks', 'budgets.json'));
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   const found = (budgets['tasks'] as Obj[] | undefined)?.find((t) => t['id'] === TASK.id);
   if (!found) gaps.push(`benchmarks/budgets.json has no task ${TASK.id} for the perf lane and the budget window to compare with the merge base`);
   else {

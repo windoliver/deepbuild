@@ -9,6 +9,7 @@ import { afterAll, describe, expect, test } from 'vitest';
 import { makeHome, startHub } from '../16/helpers.ts';
 import { seed } from '../26/helpers.ts';
 import { cleanup, countsIn, deep, ID, inconclusive, jsonRows, needBuilds, REPO, shown, timingProblem } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 60_000);
 
@@ -19,12 +20,12 @@ const LIMIT_MS = 100;
 describe(ID.budget, () => {
   test(`${ID.budget}: the perf lane has the task ${TASK}, a first measurement naming #1463, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const task = current.tasks.find((t) => t.id === TASK);
     expect(task, `benchmarks/budgets.json has a task ${TASK} (README, Pinned 12)`).toBeDefined();
     expect(String(task!.initialReason), `${TASK} says why, naming issue #1463`).toMatch(/#1463\b/);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const [command, ...args] = task!.command;
     const ran = execFileSync(command === 'node' ? process.execPath : command!, args, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 900_000 });
     console.log(ran.slice(-1500));

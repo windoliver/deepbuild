@@ -15,6 +15,7 @@ import {
   ALPHA, DOC, KIT_BUDGET_MS, REPO, arr, environmentProblem, judge, num, obj, report, run, scenario, useBuilds, useEvidence,
   type Build, type JsonObject,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const FULL: Build = { set: 'full' };
 const builds = useBuilds([FULL]);
@@ -34,9 +35,9 @@ describe('#138.4c95cab8 the kit in the quick lane, compared with the merge base'
 
   it('#138.4c95cab8 the perf lane has a canvas-kit task, a #138 first measurement, valid against the merge base\'s budgets, and its command exits 0', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => t.id === 'canvas-kit');
     expect(task, 'budgets.json has a task canvas-kit').toBeDefined();
     expect(task!.command, 'it runs the canvas bench in kit mode').toEqual(['node', 'benchmarks/canvas.mjs', 'kit']);

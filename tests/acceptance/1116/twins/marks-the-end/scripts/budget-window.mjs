@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compare, fingerprint, judgeInstructions, judgeLimit, measure, measureOnce, validateBudgets } from './benchmark.mjs';
 import { holds } from './throttle.mjs';
+import { budgetsText } from '../../../../../../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 28 }).trim();
@@ -34,7 +35,7 @@ const extract = (sha) => {
   execFileSync('tar', ['-xf', '-', '-C', directory], { input: archive });
   return directory;
 };
-const manifest = (directory) => JSON.parse(readFileSync(join(directory, 'benchmarks/budgets.json'), 'utf8'));
+const manifest = (directory) => JSON.parse(budgetsText(join(directory, 'benchmarks/budgets.json')));
 
 function judge(task, established, side, against) {
   const [now, then] = measure(task.command, side, { command: established.command, cwd: against });

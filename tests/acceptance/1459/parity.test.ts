@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CARGO_ENV, firstDifference, flat, ID, liveSnapshot, openAsks, RECORD_338, REPO, replicaSnapshot, requireMacos, rowStarting, run, SHIPPED, withoutIdKey, type Snapshot } from './helpers.ts';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const MIN = 60_000;
 const TEST = 'replica_equals_live_tree';
@@ -21,7 +22,7 @@ describe(`AC6 ${ID.parity} \`replica_equals_live_tree\` passes for the shipped p
   }, 40 * MIN);
 
   it('AC6 scripts/known-failures.json names replica_equals_live_tree nowhere', () => {
-    const known = readFileSync(join(REPO, 'scripts/known-failures.json'), 'utf8');
+    const known = knownText(join(REPO, 'scripts/known-failures.json'));
     const lines = known.split('\n').filter((l) => l.includes(TEST)).map((l) => l.trim().slice(0, 200));
     expect(lines, 'no known failure, timing, skip or lint entry names it').toEqual([]);
   });

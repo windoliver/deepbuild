@@ -15,6 +15,7 @@ import {
   REPO, TEXT_BIN, arr, count, isObject, named, num, obj, prose, runLines, shapeReply, str,
   type JsonObject, type JsonValue, type ShapeReply,
 } from '../856/helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export { judgeTask, load, standing, type Task };
 export { isObject, useRelease, type JsonObject, type JsonValue, type ShapeReply } from '../856/helpers.ts';
@@ -402,10 +403,11 @@ function git(args: string[]): { ok: boolean; out: string; err: string } {
 
 /** The checkout's benchmarks/budgets.json, and its merge base's (`git merge-base HEAD origin/main`); BLOCKED without one. */
 export function budgetFiles(): { current: JsonObject; base: JsonObject } {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
   const mergeBase = git(['merge-base', 'HEAD', 'origin/main']);
   if (!mergeBase.ok) blocked(`the merge base can't be found (git merge-base HEAD origin/main: ${mergeBase.err}), so the record can't be held to it`);
-  const base = git(['show', `${mergeBase.out.trim()}:benchmarks/budgets.json`]);
+  const shown = budgetsShownAt(REPO, mergeBase.out.trim());
+  const base = { ok: shown.status === 0, out: shown.stdout, err: shown.stderr.trim() };
   if (!base.ok) blocked(`the merge base's benchmarks/budgets.json can't be read: ${base.err}`);
   return { current, base: JSON.parse(base.out) as JsonObject };
 }

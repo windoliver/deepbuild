@@ -492,6 +492,8 @@ const CLAUDE_SCENARIOS = [
   // A file the session watches changes on disk (#3136): FileChanged's matcher names a file in the session's folder, as
   // #120's ticker is named, and a shell call appends to it.
   { name: 'file-changed', watch: 'ticker.txt', steps: [{ type: 'Use the Bash tool to run: echo tick >> ticker.txt' }, { wait: 5000 }] },
+  { name: 'plugin-server', plugin: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }, args: ['--plugin-dir', join(root, 'scripts/corpus-plugin'), '--allowedTools', 'mcp__plugin_corpus_probe__ping'], steps: [
+    { type: 'Call the ping tool of the probe MCP server once, then reply with only the word it returns.' }] },
   { name: 'peer-message-terminal', peer: true },
   { name: 'channel-event', mcp: (dir) => ({ 'corpus-channel': { type: 'stdio', command: process.execPath, args: [join(root, 'scripts/corpus-channel.mjs'), dir] } }),
     args: ['--dangerously-load-development-channels', 'server:corpus-channel'],
@@ -542,9 +544,9 @@ async function recordClaude(out, bin, facts, only, version) {
     const entry = (hook) => ({ ...(hook === 'FileChanged' && scenario.watch ? { matcher: scenario.watch } : {}), hooks: [{ type: 'command', command }] });
     writeFileSync(join(dir, 'settings.json'), JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1' }, hooks: Object.fromEntries(hooks.map((hook) => [hook, [entry(hook)]])) }));
     if (scenario.mcp) writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: scenario.mcp === true ? { corpus: { type: 'stdio', command: process.execPath, args: [join(root, 'scripts/corpus-elicit.mjs')] } } : scenario.mcp(dir) }));
-    const args = ['--model', scenario.model ?? 'haiku', '--setting-sources', 'project', '--strict-mcp-config', ...(scenario.mcp ? ['--mcp-config', join(dir, 'mcp.json')] : []), '--settings', join(dir, 'settings.json'), ...(scenario.args ?? [])];
+    const args = ['--model', scenario.model ?? 'haiku', '--setting-sources', 'project', ...(scenario.plugin ? [] : ['--strict-mcp-config']), ...(scenario.mcp ? ['--mcp-config', join(dir, 'mcp.json')] : []), '--settings', join(dir, 'settings.json'), ...(scenario.args ?? [])];
     const steps = (typeof scenario.steps === 'function' ? scenario.steps(dir) : scenario.steps).map((step) => ({ ...step, binary: bin }));
-    results.push({ scenario: scenario.name, dir, ...(await session({ argv: [bin, ...args], cwd: realpathSync(work), dir, terminal: true, steps, startAfter: (_, payloads) => payloads.some(({ hook_event_name: hook }) => hook === 'SessionStart') })) });
+    results.push({ scenario: scenario.name, dir, ...(await session({ argv: [bin, ...args], cwd: realpathSync(work), dir, terminal: true, steps, env: scenario.env, startAfter: (_, payloads) => payloads.some(({ hook_event_name: hook }) => hook === 'SessionStart') })) });
     // A resume of the first session: the same session ID, a new process, SessionStart from "resume".
     if (scenario.name === 'tools') {
       const id = results.at(-1).payloads.find(({ session_id: sid }) => sid)?.session_id;
