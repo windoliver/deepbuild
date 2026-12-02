@@ -171,6 +171,14 @@
     "text": "这次判断依据的图片",
     "source": "ff39ee05d246d1de4f22355a1e501033c1c197f264f9a5d9ffd17cb16197df25"
   },
+  "card.not_sent": {
+    "text": "你的回答没有发送：无法连接 DeepBuild。再回答一次即可发送。",
+    "source": "01cd022fc36ea173fd1fead0a257021d955baf986811d1f9c6fb3644379e4451"
+  },
+  "card.not_sent_because": {
+    "text": "你的回答没有发送：{0} 再回答一次即可发送。",
+    "source": "14e2aff4332cd29ed86318c430a3588caf065bc06827957d9f48505744dc2795"
+  },
   "card.picture": {
     "text": "第 {0} 张图片，共 {1} 张",
     "source": "37b423ca2e02a194d66ce8508293e68cdae95303a0207689092237ae7537f67c"
@@ -819,7 +827,7 @@
     "text": {
       "other": "批准：运行 {0} 个步骤中的 {1} 个 · {2} 个不可撤销"
     },
-    "source": "cda41efb44371b4fdddd39c367f64e1ea6b1d6cbfaf8dd7487a439754005b309"
+    "source": "6f960f654bbfe975a32b92ff017d12020f8198585d1e3ad31b10767eec6caa7b"
   },
   "kinds.attempts": {
     "text": "再尝试一次",
@@ -1236,6 +1244,14 @@
   "question.back_sends": {
     "text": "{0} · {1}",
     "source": "cd55a9d95751fb9bb9e4a0988dd7ae3b08c7b49d0a28ba51cd94d9bafe6a27d0"
+  },
+  "question.closed": {
+    "text": "{0}{1}{2}{3}。{4}",
+    "source": "9f1b74dd0f6cfde98a400ce4b61a44673617b8d8a7e5c9ea12124df0e4a59d1f"
+  },
+  "question.closed_elsewhere": {
+    "text": "已没有需要回答的内容。",
+    "source": "5268599593bf79567bbf9c20c8c354f1408631223d5e3ffaa7da49123e7e5c8e"
   },
   "question.default_at": {
     "text": "默认：{0} · {1} 生效",
