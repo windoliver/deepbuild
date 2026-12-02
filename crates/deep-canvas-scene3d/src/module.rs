@@ -277,6 +277,15 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .filter(|k| k.2)
         .map(|k| k.0)
         .collect();
+    r.budget_caps(&[
+        "puffs",
+        "lod_px",
+        "distributions",
+        "receiver_sets",
+        "caster_sets",
+        "probes/reflection",
+        "probes/irradiance",
+    ]);
     r.word_list(
         "emitter.distance.model",
         "emitter",

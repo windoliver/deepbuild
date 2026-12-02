@@ -3570,6 +3570,34 @@
         }
       }
     },
+    "tests/acceptance/1858/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1858: the acceptance probe calls the canvas core's document check and seed through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../../../../crates/deep-canvas-graph",
+          "why": "Issue #1858: the acceptance probe calls graph@1's module and layout through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1858: the acceptance probe calls the drawn marks and the core canvas modules through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1858: the acceptance probe calls the motion module through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1858: the acceptance probe calls scene3d's module and scene evaluation through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1858: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
