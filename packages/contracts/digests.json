@@ -202,6 +202,7 @@
   "lease.stale@1": "d1:97a8a4332b4039c3d2b5dcf84e25be1a88c7b86de14a8a0f595cb953ca2e4c79",
   "mcp.handshake@1": "d1:add3e26e6968d1e51487ffd0bbf0c552951b9d8444faf1d9c1248e7c1202fce5",
   "mcp.meta@1": "d1:2fb5afb629ad03cd73ef1de6e0f3a1343d66562c543791c2149921a2e9b44ccd",
+  "mcp.remote_called@1": "d1:cd9672c1455361b7cc41269b170687f8874b0ce03bfa8abf28b37ccca4d0362e",
   "mcp.tools_listed@1": "d1:ab7854d33622f25e8905377d880e6d7c0a6be208ec82c4fd1d8cabe092f4d4f8",
   "mcp.tools_listed@2": "d1:88b21929f0c6785825af04c73891ab05405a5016cf8e3dc73e441852e6b9c512",
   "mcp.tools_listed@3": "d1:2fef07d95446f5de234adec16f3d1441b65a453c4fe27fc30e723522c0ad809f",

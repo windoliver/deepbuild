@@ -104,6 +104,7 @@ mod spatial;
 mod spawn;
 mod states;
 mod stepped;
+mod steps;
 mod terminal;
 mod terrain;
 #[cfg(feature = "test-machines")]
@@ -523,6 +524,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
         "terrain_rays" => return terrain::parse(c).map(|r| Call::TerrainRays(Box::new(r))),
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
+        "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
         "match" | "play_match" | "lobby" | "sockets" | "replay" => return net::parse(name, c),
         "packs" => return Some(Call::Packs),
@@ -2571,6 +2573,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         }
         _ if joins::planted(twin).is_some() => {
             joins::planted(twin).map(StartPlanted::Run).ok_or(())
+        }
+        _ if steps::planted(twin).is_some() => {
+            steps::planted(twin).map(StartPlanted::Run).ok_or(())
         }
         _ if export_planted(twin).is_some() => {
             export_planted(twin).map(StartPlanted::Run).ok_or(())
