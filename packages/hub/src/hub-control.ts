@@ -246,6 +246,7 @@ export class HubControl {
       case 'terminal.input': return this.authority.terminal().rawInput(this.options.events.connection('app'), String(params.terminal), String(params.text)).then(() => ({ sent: true }));
       case 'secret.enter': return this.authority.enterSecret(params, context);
       case 'secret.list': return { held: await this.options.services.extensions?.heldSecrets() ?? [] };
+      case 'device.code': return this.authority.pairCode(params, context);
       case 'device.pair': return this.authority.pair(params, context);
       case 'device.unpair': return this.authority.unpair(params, context);
       case 'channel.link': return this.authority.link(params, context);

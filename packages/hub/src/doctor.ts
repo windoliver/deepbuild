@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statfsSync, statSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import net from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADAPTERS, readFacts } from '@deepbuild/adapters';
@@ -25,7 +25,7 @@ import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
 import { counted, rebuilding, replayingOf } from './replay.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
-import { serviceFile } from './service.js';
+import { lingers, serviceFile } from './service.js';
 import { relationItems } from './setup.js';
 import { describe, unrunnable } from './hook-programs.js';
 import { PROOFS, proofsProblem } from './guards.js';
@@ -173,6 +173,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   }
 
   items.push(serviceItem(root));
+  if (process.platform === 'linux' && existsSync(serviceFile()) && plant() !== 'linger-never-checked') items.push(lingerItem());
   // The ports a worktree's stack leases (env-local, from 3000 up): one must be free for the next stack.
   const free = await firstFree(3000, 3100);
   if (free !== undefined) add('hub.ports', 'deepbuild', 'healthy', 'ok', `port ${free} is free on 127.0.0.1 for the next worktree's stack, leased from 3000 up`, 'Nothing to do.');
@@ -232,6 +233,16 @@ function rulesItems(repo: string): Item[] {
  * The hub's login service (#1334): it runs a promoted build, ~/.deepbuild/versions/current, never a program in a git
  * worktree, a checkout or a temporary folder, which a merge, a prune or a reboot moves or deletes under the run.
  */
+function lingerItem(): Item {
+  const unit = basename(serviceFile());
+  const user = userInfo().username;
+  const item = (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item: 'hub.linger', agent: 'deepbuild', code, level, evidence, fix });
+  const on = lingers();
+  if (on) return item('healthy', 'ok', `lingering is on for ${user}, so ${unit} keeps running after your last logout`, 'Nothing to do.');
+  if (on === false) return item('linger_off', 'fail', `lingering is off for ${user}, so systemd stops ${unit}, and the hub with it, at your last logout`, `Run \`loginctl enable-linger ${user}\`, or \`deep setup\`, which turns it on.`);
+  return item('not_checked', 'skip', `loginctl couldn't say whether lingering is on for ${user}, so whether ${unit} outlives your logout isn't known`, `Run \`loginctl show-user ${user} --property=Linger\` by hand.`);
+}
+
 function serviceItem(root: string): Item {
   const file = serviceFile();
   const item = (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item: 'hub.service', agent: 'deepbuild', code, level, evidence, fix });

@@ -4,13 +4,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import net from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { controlToken, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
 import { COLLECTOR } from './settle.js';
 import { line } from './wire.js';
+import { activePlant } from './plant.js';
 
 const LABEL = 'com.deepbuild.hub';
 const UNIT = 'deepbuild-hub.service';
@@ -351,7 +352,28 @@ export function startService(program: string[], logs: string): string | undefine
   const { file, text } = definition(program, logs);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
-  return launch(file);
+  const failed = launch(file);
+  if (failed || process.platform !== 'linux') return failed;
+  const unlingered = linger();
+  if (unlingered) process.stderr.write(`deep hub start: ${unlingered}; ${UNIT} stops at your last logout until it is on, and deep doctor says so\n`);
+  return undefined;
+}
+
+const loginctl = (): string => process.env.DEEP_HUB_TEST_LOGINCTL || 'loginctl';
+
+export function lingers(): boolean | undefined {
+  const read = spawnSync(loginctl(), ['show-user', userInfo().username, '--property=Linger', '--value'], { encoding: 'utf8' });
+  const value = read.status === 0 ? read.stdout.trim() : '';
+  return value === 'yes' ? true : value === 'no' ? false : undefined;
+}
+
+function linger(): string | undefined {
+  if (activePlant() === 'setup-skips-linger') return undefined;
+  if (underTemp(homedir()) && !process.env.DEEP_HUB_TEST_LOGINCTL) return undefined;
+  if (lingers()) return undefined;
+  const user = userInfo().username;
+  const turned = spawnSync(loginctl(), ['enable-linger', user], { encoding: 'utf8' });
+  return turned.status === 0 ? undefined : `loginctl enable-linger ${user} failed: ${(turned.stderr ?? String(turned.error ?? '')).trim()}`;
 }
 /** Where the login service's definition is: the launchd plist on macOS, the systemd user unit elsewhere. */
 export const serviceFile = (): string => definition([], '').file;

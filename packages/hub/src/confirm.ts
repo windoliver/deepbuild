@@ -56,6 +56,20 @@ async function polkitSubject(peer: Subject['process']): Promise<string | undefin
   return owner?.uid === uid && ticks ? `${peer.pid},${ticks},${uid}` : undefined;
 }
 
+export async function atConsole(peer: Subject['process']): Promise<boolean> {
+  const seat = process.env.DEEP_HUB_TEST_SEAT;
+  if (seat) return (await readFile(seat, 'utf8').catch(() => '')).trim() === 'console';
+  if (!peer || (await startOf(peer.pid)) !== peer.start) return false;
+  for (let pid = peer.pid, steps = 0; pid > 1 && steps < 64; steps += 1) {
+    const [environ, line] = await Promise.all([readFile(`/proc/${pid}/environ`, 'latin1').catch(() => undefined), readFile(`/proc/${pid}/stat`, 'utf8').catch(() => undefined)]);
+    if (environ === undefined || line === undefined) return false;
+    if (/(?:^|\0)SSH_(?:CONNECTION|CLIENT|TTY)=/.test(environ)) return false;
+    if (/^sshd/.test(line.slice(line.indexOf('(') + 1, line.lastIndexOf(')')))) return false;
+    pid = Number(line.slice(line.lastIndexOf(')') + 2).split(' ')[1]);
+  }
+  return true;
+}
+
 /** One JSON object from the helper's first line of output, or undefined. */
 function replyOf(stdout: string): Record<string, unknown> | undefined {
   try {

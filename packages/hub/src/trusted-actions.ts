@@ -9,7 +9,8 @@ import { isAbsolute, join } from 'node:path';
 import { packageDigest, type ExtensionHost } from '@deepbuild/extension-host';
 import { type RecordStore } from '@deepbuild/record';
 
-import { Confirmer } from './confirm.js';
+import { createHash, randomInt } from 'node:crypto';
+import { atConsole, Confirmer } from './confirm.js';
 
 import { addGuards } from './guards.js';
 
@@ -57,6 +58,9 @@ state: () => Pick<SessionStatePort, "agentAbove">;
  control: () => Pick<HumanControlPort, "revisionOf">;
 }
 
+const PAIR_CODE_MS = 5 * 60_000;
+const codeHash = (code: string): string => createHash('sha256').update(code.replace(/-/g, '').toUpperCase()).digest('hex');
+
 export class TrustedActions {
  constructor(private readonly options: TrustedActionsOptions) {}
 
@@ -94,7 +98,8 @@ export class TrustedActions {
     if (plant === 'answer-on-token' || plant === 'answer-on-peer-check') return;
     const why = await this.options.services.confirmer.you(what, { handle, revision, process: context.peer });
     if (why) {
-      throw new Refused(refusal('unconfirmed', '/params/ask', `${handle} stays open: the OS didn't confirm you (${why}). An answer from the CLI counts only once it does; answer again and confirm, or answer on the question card.`, handle, true));
+      const signed = process.platform === 'linux' ? 'An answer counts once the OS confirms you or a device you paired signs it; on a host nobody sits at, sign it with a device you paired at its console.' : 'An answer from the CLI counts only once it does; answer again and confirm, or answer on the question card.';
+      throw new Refused(refusal('unconfirmed', '/params/ask', `${handle} stays open: the OS didn't confirm you (${why}). ${signed}`, handle, true));
     }
   }
 
@@ -127,10 +132,49 @@ export class TrustedActions {
     return { open: (c, spec) => host.openTerminal(c, spec), tab: (c, t) => host.tab(c, t), rawInput: (c, t, text) => host.rawInput(c, t, text) };
   }
 
+  private readonly codes = new Map<string, number>();
+
+  private async atTheConsole(context: CallContext, what: string): Promise<void> {
+    if (this.options.settings.plant === 'pairs-off-console' || process.platform !== 'linux') return;
+    if (context.role === 'cli' && (await atConsole(context.peer))) return;
+    throw new Refused(refusal('role', '/method', `${what}: a device pairs only at this host's own console, never from an SSH session or over the network. Run deep pair at the console, and pair the device there.`, context.role));
+  }
+
+  async pairCode(_params: Obj, context: CallContext): Promise<Obj> {
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `No code was made: this deep command runs inside agent session ${agent}'s process tree, and no agent pairs a device. Run deep pair at the host's console.`, 'device.code'));
+    await this.atTheConsole(context, 'No code was made');
+    if (process.platform !== 'linux') {
+      const why = await this.options.services.confirmer.you('make a one-time code that pairs a device with DeepBuild', { handle: 'device:code', revision: 'code', process: context.peer });
+      if (why) throw new Refused(refusal('unconfirmed', '', `No code was made: the OS didn't confirm you (${why}).`, 'device.code', true));
+    }
+    const letters = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const code = Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('');
+    const now = this.options.services.now();
+    for (const [hash, until] of this.codes) if (until <= now) this.codes.delete(hash);
+    const expires = now + PAIR_CODE_MS;
+    this.codes.set(codeHash(code), expires);
+    return { code: code.match(/.{4}/g)!.join('-'), expires };
+  }
+
+  private spendCode(code: unknown): void {
+    const hash = typeof code === 'string' ? codeHash(code) : '';
+    const until = this.codes.get(hash);
+    this.codes.delete(hash);
+    if (until === undefined || until <= this.options.services.now()) throw new Refused(refusal('credential', '/params/code', 'Nothing was paired: that code is not one deep pair made, was used already, or is more than 5 minutes old. Run deep pair at the console for a new one.', null));
+  }
+
   /** Pairs a device's key, once the OS confirms you, so the control token alone can't pair one. */
   async pair(params: Obj, context: CallContext): Promise<Obj> {
     if (typeof params.name !== 'string' || !params.name) throw new Refused(refusal('required', '/params/name', 'Name the device you pair.', params.name));
     const key = checkKey(params.public_key);
+    if (params.code !== undefined) {
+      await this.atTheConsole(context, 'Nothing was paired');
+      this.spendCode(params.code);
+      const device = `device:${ulid(this.options.services.now())}`;
+      this.options.services.devices.pair(device, params.name, key, this.options.services.now());
+      return { device };
+    }
     const why = await this.options.services.confirmer.you(`pair “${params.name.slice(0, 80)}” with DeepBuild, so what it signs answers for you`, { handle: `device:${params.name.slice(0, 80)}`, revision: key, process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was paired: the OS didn't confirm you (${why}).`, params.name, true));
     const device = `device:${ulid(this.options.services.now())}`;
