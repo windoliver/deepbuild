@@ -94,7 +94,10 @@ impl Call {
 
     /// The expansions of a shell pattern that `linked` keeps, listed once per call however many entries read them.
     fn linked_expansions(&self, pattern: &Path) -> Vec<PathBuf> {
-        let mut read = self.linked.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut read = self
+            .linked
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         read.entry(pattern.to_path_buf())
             .or_insert_with(|| {
                 spread(pattern)
