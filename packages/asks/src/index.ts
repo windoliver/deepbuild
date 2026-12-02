@@ -665,7 +665,7 @@ class AsksCore implements Asks {
     return this.exclusive(async () => {
       await this.sync();
       if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`A hand-on counts only as a person's own action, not from ${connection.writer}`, { field: 'writer' });
-      const ask = this.asks.get(bare(handle))!;
+      const ask = this.asks.get(bare(handle)); if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
       const line = why.trim();
       if (!line || line.length > 500 || /[\r\n]/.test(line)) throw new AskRefused('Say why in one line of 1 to 500 characters', { field: 'why', ask: ask.handle });
       const refused = handRefusal(ask, connection.actor, to, people, approvers);
