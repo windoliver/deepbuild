@@ -275,6 +275,16 @@ pub fn focused(window: &Window) -> bool {
 
 const RECEIPT_KEEPS_PAGE_MS: u64 = 10_000;
 
+fn another_ask_opens() -> bool {
+    matches!(
+        crate::open::opening(),
+        Some(crate::address::Address {
+            place: crate::address::Place::Ask,
+            ..
+        })
+    )
+}
+
 fn receipt_shown_out(since: u64, now: u64) -> bool {
     now.saturating_sub(since) >= RECEIPT_KEEPS_PAGE_MS
 }
@@ -316,20 +326,18 @@ pub fn tick(now: u64, cx: &mut App) {
         .controller
         .as_ref()
         .is_some_and(Controller::answered_here);
-    let kept = KEPT
+    let mut kept = KEPT
         .with(|k| k.borrow().clone())
         .filter(|(kept, _)| *kept == ask);
-    if open && kept.is_some() {
+    if kept
+        .as_ref()
+        .is_some_and(|(_, since)| open || (!receipt && since.is_some()))
+    {
         KEPT.with(|k| k.borrow_mut().take());
+        kept = None;
     }
     if !open && showing && receipt && kept.is_none() {
-        let last = !matches!(
-            crate::open::opening(),
-            Some(crate::address::Address {
-                place: crate::address::Place::Ask,
-                ..
-            })
-        );
+        let last = !another_ask_opens();
         KEPT.with(|k| *k.borrow_mut() = Some((ask.clone(), (!last).then_some(now))));
         if last {
             crate::open::focus_list(cx);
@@ -337,14 +345,19 @@ pub fn tick(now: u64, cx: &mut App) {
     }
     if !open
         && showing
+        && receipt
         && !counting
         && kept
             .and_then(|(_, since)| since)
             .is_some_and(|since| receipt_shown_out(since, now))
     {
-        leave(cx);
-        crate::open::next(cx);
-        return;
+        if another_ask_opens() {
+            leave(cx);
+            crate::open::next(cx);
+            return;
+        }
+        KEPT.with(|k| *k.borrow_mut() = Some((ask.clone(), None)));
+        crate::open::focus_list(cx);
     }
     shown.update(cx, |card, cx| {
         // The card draws again when its state differs from the one it drew: arming, or a move that presented it again
