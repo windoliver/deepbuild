@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas_cells::emulator::{Cell, Terminal, ATTRS};
+use deep_canvas_cells::emulator::{glyphs, Buffer, Cell, Changes, Color, Terminal, ATTRS};
 use deep_canvas_cells::palette::{off_status, resolve, resolve_in};
 use deep_canvas_marks::look::{self, Look};
 use serde_json::{json, Map, Value};
@@ -33,6 +33,7 @@ const HISTORY: usize = 10_000;
 /// The palette's default foreground and background, for a look that gives a terminal no colors.
 const FG: [u8; 3] = [0xe8, 0xe8, 0xe8];
 const BG: [u8; 3] = [0x10, 0x10, 0x10];
+const CELL: [f64; 2] = [8.0, 16.0];
 
 /// What a terminal draws with (#1003): the look's 16 colors, its background and default text, in
 /// the theme the hub draws (light); xterm's 16 on the palette's defaults for a look with none.
@@ -85,6 +86,7 @@ struct Update {
     revision: u64,
     at: i64,
     rows: usize,
+    patch: Value,
 }
 
 /// Where a terminal draws: a plug-in's panel, or a session's page.
@@ -100,6 +102,72 @@ pub struct Term {
     /// The chunks fed so far.
     fed: usize,
     updates: Vec<Update>,
+    update_opened: Option<(u64, i64)>,
+}
+
+impl Term {
+    fn updated(&mut self, at: i64) {
+        let changes = self.term.take_changes();
+        let revision = self.updates.len() as u64 + 1;
+        self.updates.push(Update {
+            revision,
+            at,
+            rows: changes.rows.len(),
+            patch: patch_json(&self.term, &changes),
+        });
+    }
+
+    fn close_update_held_past(&mut self, now: i64) {
+        if let Some((_, opened)) = self
+            .update_opened
+            .filter(|(_, opened)| now - opened > FLICKS)
+        {
+            self.term.close_update();
+            self.update_opened = None;
+            self.updated(opened + FLICKS);
+        }
+    }
+}
+
+pub fn planted(name: &str) -> Option<Planted> {
+    match name {
+        "cells_one_cell_wide" => Some(Planted::CellsOneCellWide),
+        "cells_draws_mid_update" => Some(Planted::CellsDrawsMidUpdate),
+        _ => None,
+    }
+}
+
+fn color_json(c: Color) -> Value {
+    match c {
+        Color::Default => Value::Null,
+        Color::Indexed(i) => json!(i),
+        Color::Rgb(rgb) => json!(hex(rgb)),
+    }
+}
+
+fn patch_json(t: &Terminal, changes: &Changes) -> Value {
+    let scroll: Vec<Value> = changes
+        .scrolls
+        .iter()
+        .map(|s| json!({"top": s.top, "bottom": s.bottom, "n": s.n}))
+        .collect();
+    let rows: Vec<Value> = changes
+        .rows
+        .iter()
+        .map(|y| {
+            let row = t.row(*y);
+            let mut runs: Vec<(usize, Value)> = Vec::new();
+            for c in row {
+                let pen = json!([color_json(c.fg), color_json(c.bg), c.attrs, c.link]);
+                match runs.last_mut() {
+                    Some((cells, last)) if *last == pen => *cells += 1,
+                    _ => runs.push((1, pen)),
+                }
+            }
+            json!({"y": y, "text": Terminal::text_of(row), "runs": runs})
+        })
+        .collect();
+    json!({"scroll": scroll, "rows": rows})
 }
 
 /// A sound or video stream to one panel, drop-and-count.
@@ -134,7 +202,9 @@ pub enum TermCall {
     },
     Cells(Target),
     Cell(Target, u16, u16),
-    Updates(Target),
+    Updates(Target, bool),
+    Select(Target, (u16, u16), (u16, u16)),
+    Find(Target, String),
     StreamOpen(String, Media),
     Stream(String),
     StreamRead(String, String),
@@ -196,7 +266,19 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<TermCall> {
             u16::try_from(c.get("x")?.as_u64()?).ok()?,
             u16::try_from(c.get("y")?.as_u64()?).ok()?,
         ),
-        "updates" => TermCall::Updates(target(c)?),
+        "updates" => TermCall::Updates(
+            target(c)?,
+            c.get("patches").and_then(Value::as_bool).unwrap_or(false),
+        ),
+        "select" => {
+            let cell = |k: &str| {
+                let at = c.get(k)?.as_array()?;
+                let n = |i: usize| u16::try_from(at.get(i)?.as_u64()?).ok();
+                Some((n(0)?, n(1)?))
+            };
+            TermCall::Select(target(c)?, cell("from")?, cell("to")?)
+        }
+        "find" => TermCall::Find(target(c)?, s("text")?),
         "stream_open" => {
             let src = c.get("source")?;
             let rate = src
@@ -246,7 +328,19 @@ pub fn grid_json(t: &Terminal, revision: u64) -> Value {
         .iter()
         .map(|(id, url)| (id.to_string(), json!(url)))
         .collect();
+    let placed: Vec<Vec<Value>> = (0..t.rows())
+        .map(|r| {
+            glyphs(t.row(r))
+                .into_iter()
+                .map(|(col, g)| json!({"col": col, "x": col as f64 * CELL[0], "g": g}))
+                .collect()
+        })
+        .collect();
+    let held = |b: Buffer| json!({"cap": b.cap, "peak": b.peak, "dropped": b.dropped});
     json!({
+        "cell": CELL,
+        "glyphs": placed,
+        "parser": {"params": held(t.parser.params), "control": held(t.parser.control), "osc": held(t.parser.osc)},
         "revision": revision,
         "cols": t.cols(),
         "rows": t.rows(),
@@ -327,6 +421,8 @@ pub fn cell_json(cell: &Cell, colors: &Colors, status: Option<(&[[u8; 3]], f64)>
         .collect();
     json!({
         "g": cell.g.text(),
+        "w": cell.w,
+        "continuation": cell.w == 0,
         "fg": hex(fg),
         "bg": hex(bg),
         "attrs": attrs,
@@ -345,21 +441,25 @@ impl<'a> Hub<'a> {
 
     /// Feeds every chunk that arrived by `to`, each one update.
     pub fn advance_terms(&mut self, to: i64) {
+        let draws_mid_update = self.planted(Planted::CellsDrawsMidUpdate);
         for t in self.terms.terms.values_mut() {
-            while let Some(chunk) = t.feed.get(t.fed).filter(|c| c.at <= to) {
-                t.term.feed(&chunk.bytes);
+            while let Some(at) = t.feed.get(t.fed).map(|c| c.at).filter(|at| *at <= to) {
+                t.close_update_held_past(at);
+                t.term.feed(&t.feed[t.fed].bytes);
                 // A recorded chunk has no program to answer, nor a session to read its status.
                 t.term.replies.clear();
                 t.term.statuses.clear();
-                let rows = t.term.take_dirty();
-                let revision = t.updates.len() as u64 + 1;
-                t.updates.push(Update {
-                    revision,
-                    at: chunk.at,
-                    rows,
+                if draws_mid_update {
+                    t.term.close_update();
+                }
+                t.update_opened = t.term.update_open().map(|n| match t.update_opened {
+                    Some(same) if same.0 == n => same,
+                    _ => (n, at),
                 });
+                t.updated(at);
                 t.fed += 1;
             }
+            t.close_update_held_past(to);
         }
     }
 
@@ -445,21 +545,25 @@ impl<'a> Hub<'a> {
         out
     }
 
-    fn updates_reply(&self, t: &Term) -> Value {
+    fn updates_reply(&self, t: &Term, patches: bool) -> Value {
         let shown = self.presentations(t);
         let list: Vec<Value> = t
             .updates
             .iter()
             .zip(shown)
             .map(|(u, (presented, dropped))| {
-                json!({
+                let mut update = json!({
                     "revision": u.revision,
                     "base": u.revision.checked_sub(1).filter(|r| *r > 0),
                     "at": u.at,
                     "presented": presented,
                     "dropped": dropped,
                     "rows": u.rows,
-                })
+                });
+                if patches {
+                    update["patch"] = u.patch.clone();
+                }
+                update
             })
             .collect();
         json!({"updates": list})
@@ -558,14 +662,17 @@ impl<'a> Hub<'a> {
             .collect();
         chunks.sort_by_key(|c| c.at);
         let (cols, rows, history) = size;
+        let mut term = Terminal::new(cols, rows, history);
+        term.one_cell_wide = self.planted(Planted::CellsOneCellWide);
         self.terms.terms.insert(
             terminal.to_string(),
             Term {
                 home,
-                term: Terminal::new(cols, rows, history),
+                term,
                 feed: chunks,
                 fed: 0,
                 updates: Vec::new(),
+                update_opened: None,
             },
         );
         json!({"opened": true, "terminal": terminal, "host": null, "program": null, "stream": format!("stream:{terminal}")})
@@ -697,8 +804,24 @@ impl<'a> Hub<'a> {
                 Err(e) => e,
             },
             TermCall::Cell(target, x, y) => self.cell_reply(target, *x, *y),
-            TermCall::Updates(target) => match self.term_of(target) {
-                Ok(t) => self.updates_reply(t),
+            TermCall::Updates(target, patches) => match self.term_of(target) {
+                Ok(t) => self.updates_reply(t, *patches),
+                Err(e) => e,
+            },
+            TermCall::Select(target, from, to) => match self.term_of(target) {
+                Ok(t) => json!({"copy": t.term.copy(*from, *to)}),
+                Err(e) => e,
+            },
+            TermCall::Find(target, text) => match self.term_of(target) {
+                Ok(t) => {
+                    let found: Vec<Value> = t
+                        .term
+                        .find(text)
+                        .into_iter()
+                        .map(|(x, y, cols)| json!({"x": x, "y": y, "cols": cols}))
+                        .collect();
+                    json!({"found": found})
+                }
                 Err(e) => e,
             },
             TermCall::StreamOpen(stream, media) => {
