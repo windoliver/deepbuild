@@ -1,0 +1,15 @@
+{
+  "id": "canvas-look-frames",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "look-frames"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "frame_gpu_p95_ms": 2,
+    "frame_cpu_p95_ms": 4
+  },
+  "initialReason": "Issue #417 first measurement: the merge base has no shipped looks. A release deep-gpu plays each shipped look's fixture film (tests/acceptance/417/fixtures/looks/<id>.json) in the app's headless window, 300 timed frames after 30 warm ones, each frame's GPU time (Vello GPU's passes by device timestamps plus GPUI's frame past the window's own) and CPU time (its marks, their encode and GPUI's latch and paint), five runs after a warm-up one. tests/acceptance/417/budgets.test.ts holds the worst look's p95s to the figure class's limits by the design's rule on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task."
+}

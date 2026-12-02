@@ -263,7 +263,7 @@
   "scripts/agent-harness.mjs": 74,
   "scripts/agents-page-shots/shots.test.ts": 11,
   "scripts/alone-lint.mjs": 14,
-  "scripts/api-surface.mjs": 21,
+  "scripts/api-surface.mjs": 20,
   "scripts/app-copy-lint.mjs": 43,
   "scripts/app-inventory.mjs": 12,
   "scripts/app-runtime.mjs": 25,

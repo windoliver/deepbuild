@@ -534,8 +534,9 @@ impl Hub<'_> {
         // carried.
         let now = shared.doc.clone();
         let audited = self.admission_issues(&call.doc, &now);
+        let transfers = self.videos_drawn_by_their_transfer(&now);
         let shared = self.shared.get_mut(&call.doc).expect("open");
-        let issues = match audited {
+        let mut issues = match audited {
             Some(found) => {
                 let mut kept: Vec<Issue> = issues
                     .into_iter()
@@ -546,6 +547,7 @@ impl Hub<'_> {
             }
             None => issues,
         };
+        issues.extend(transfers);
         // An undo may put back an issue the revision it undoes was made on already held.
         let mut allowed = (*last).clone();
         if let Some(t) = undoing.filter(|t| *t > 0) {

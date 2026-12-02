@@ -23,6 +23,7 @@ import {
   DIRTY, ID, ITEMS, NOT_PASSED, REPO, SMALL, dirtyReading, dirtyRuns, growth, judgeOver, judgeWithin, judged, maxBytes, mentions, record,
   referenceMacProblem, requireMac, sampleProblems, str, targetOf, targetVerdict, type Board, type JsonObject,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 const records: Record<string, JsonObject> = {};
 const recorded = (planted?: string): JsonObject => (records[planted ?? ''] ??= record(DIRTY.mode, DIRTY.id, planted));
@@ -41,10 +42,10 @@ const notPassed = (verdict: JsonObject, target: string, why: string): void => {
 
 describe(`${ID.growth} the same task's CPU per patch at 1,000 and at 10,000 items differs by under 25%; a planted marks2d.frame that rebuilds the whole list fails, naming the operator and its marks`, () => {
   it(`${ID.growth} ${ID.upload} budgets.json has the task canvas-patch-dirty: it runs node benchmarks/canvas.mjs patch-dirty, holds cpu_growth 0.25 and upload_bytes_per_item 64, compares with the merge base at the lane's 50% margin, and passes the lane's validator against the merge base's budgets`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; [k: string]: unknown }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; [k: string]: unknown }[] };
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const entry = current.tasks.find((t) => t.id === DIRTY.id);
     expect(entry, `budgets.json has the task ${DIRTY.id}`).toBeDefined();
     expect(entry!['command'], 'it runs the patch-dirty mode of the canvas bench').toEqual(['node', 'benchmarks/canvas.mjs', DIRTY.mode]);

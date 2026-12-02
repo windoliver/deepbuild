@@ -2936,7 +2936,21 @@ impl Registry {
                     );
                 }
             }
-            fixtures.extend(r.fixtures.iter().map(|f| (name.clone(), f.clone())));
+            let missing = missing_optional.get(name.as_str());
+            let needs_missing = |f: &&Fixture| {
+                (f.document
+                    .pointer("/requires/modules")
+                    .and_then(Value::as_object))
+                .is_some_and(|m| {
+                    m.keys()
+                        .any(|k| missing.is_some_and(|s| s.contains(k.as_str())))
+                })
+            };
+            fixtures.extend(
+                (r.fixtures.iter())
+                    .filter(|f| !needs_missing(f))
+                    .map(|f| (name.clone(), f.clone())),
+            );
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact

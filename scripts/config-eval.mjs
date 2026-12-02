@@ -17,7 +17,6 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 /**
@@ -154,7 +153,7 @@ function usage(message) {
   return 2;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   process.exitCode = command === 'plan' ? await plan(rest) : command === 'run' ? await run(rest) : command === 'gate' ? gate() : usage(`unknown command ${command ?? '(none)'}`);
 }

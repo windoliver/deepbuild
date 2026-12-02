@@ -12,9 +12,6 @@ use wasmparser::{ExternalKind, Parser, Payload, ValType};
 use super::Names;
 use crate::piece::{global_at, refusal, Item, PAGE};
 
-#[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(windows, path = "step_blocks/unmapped.rs")]
-mod mapped;
 mod run;
 mod stepping;
 #[cfg(test)]
@@ -33,34 +30,34 @@ const SIZE: usize = PAGE as usize;
 pub enum Form {
     #[default]
     OneInstance,
-    CopyOnWrite,
+    WorkerBuffers,
 }
 
 impl Form {
     pub fn name(self) -> &'static str {
         match self {
             Form::OneInstance => "one_instance",
-            Form::CopyOnWrite => "copy_on_write",
+            Form::WorkerBuffers => "worker_buffers",
         }
     }
 
     pub fn named(name: &str) -> Option<Form> {
-        [Form::OneInstance, Form::CopyOnWrite]
+        [Form::OneInstance, Form::WorkerBuffers]
             .into_iter()
             .find(|f| f.name() == name)
     }
 
     pub fn other(self) -> Form {
         match self {
-            Form::OneInstance => Form::CopyOnWrite,
-            Form::CopyOnWrite => Form::OneInstance,
+            Form::OneInstance => Form::WorkerBuffers,
+            Form::WorkerBuffers => Form::OneInstance,
         }
     }
 
     pub fn logic_threads(self, class: Class) -> usize {
         match (self, class) {
-            (Form::CopyOnWrite, Class::WorkProduct) => 2,
-            (Form::CopyOnWrite, Class::Showpiece | Class::Export) => 4,
+            (Form::WorkerBuffers, Class::WorkProduct) => 2,
+            (Form::WorkerBuffers, Class::Showpiece | Class::Export) => 4,
             _ => 1,
         }
     }
@@ -80,7 +77,7 @@ pub fn answer_as(verdict: Form) {
 pub fn verdict() -> Form {
     match ANSWERED_AS.load(Ordering::Relaxed) {
         1 => Form::OneInstance,
-        2 => Form::CopyOnWrite,
+        2 => Form::WorkerBuffers,
         _ => recorded(),
     }
 }
@@ -245,7 +242,9 @@ impl Host {
 pub struct Plants {
     pub form_disagrees_with_verdict: bool,
     pub run_without_restore: bool,
-    pub cow_share_scratch: bool,
+    pub workers_share_scratch: bool,
+    pub sync_skips_dirty_page: bool,
+    pub sync_copies_whole_memory: bool,
     pub count_from_threads: bool,
     pub second_item_reads_same_step: bool,
     pub check_caps_each_block_alone: bool,

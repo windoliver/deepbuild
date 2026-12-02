@@ -1,0 +1,12 @@
+{
+  "id": "hook-startup",
+  "command": [
+    "target/debug/deep-hook",
+    "--version"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "peakBytes": 10000000
+  },
+  "initialReason": "Issue #12 first measurement: the merge base has no executable benchmark. Measure skeleton process startup, not issue #17 hook overhead, in 20 rounds interleaved with the merge base. p50 and peak memory get a 50% relative margin and the design's 10 MB peak-memory ceiling; p95 is reported, since its tail moves past that margin between identical binaries. Established definitions are frozen."
+}

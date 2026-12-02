@@ -224,6 +224,7 @@ pub enum Planted {
     Join(crate::joins::Planted),
     /// #525's live worlds' wrong programs.
     Ahead(crate::stepped::Planted),
+    Steps(crate::steps::Planted),
     /// #1250's planted clips.
     Clip(crate::clip::write::Plant),
     /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
@@ -430,6 +431,8 @@ pub enum Planted {
     DropFrameEveryTenthMinute,
     /// #499: a canonical seek decodes its frame from the asset's short-GOP proxy.
     SeekReadsProxy,
+    ChecksMatrixAndRangeOnly,
+    Reads16BitPlanesAs8Bit,
     /// #210: a port sends the steps a seek plays again.
     PortSendsOnSeek,
     /// #210: a mute silences the plug-in's output and leaves a sound port's out side sending.
@@ -1441,6 +1444,7 @@ impl<'a> Hub<'a> {
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
+            Call::Steps(s) => self.steps_call(s),
             Call::SceneQuery(q) => self.scene_query(q),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
@@ -1765,6 +1769,7 @@ impl<'a> Hub<'a> {
         // on the document's asset, as the check and the frame read it.
         let stamped = stamped.map(|mut doc| {
             probe_issues.extend(self.probe_assets(&mut doc));
+            probe_issues.extend(self.videos_drawn_by_their_transfer(&doc));
             // #935: a strip or spawn naming a generated sound's asset before its audio.gen passes.
             probe_issues.extend(self.unpassed_sounds(&doc));
             probe_issues.extend(self.stages_in_narration(&doc));

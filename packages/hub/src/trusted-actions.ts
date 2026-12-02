@@ -18,6 +18,7 @@ import { toolClasses } from './hookmap.js';
 
 import { deepHook, forgeOf, projectIdOf, type Root } from './paths.js';
 import { inviteText, People } from './people.js';
+import { isGatewayScope } from './gateway-tokens.js';
 import { identityAt } from './identity.js';
 
 import { Channels } from './channels.js';
@@ -255,6 +256,17 @@ export class TrustedActions {
     return { person, revoked: this.options.services.people.revoke(person) };
   }
 
+  async gatewayGrant(method: string, params: Obj, context: CallContext): Promise<Obj> {
+    if (method === 'mcp.pair') {
+      if (!isGatewayScope(params.scope)) throw new Refused(refusal('enum', '/params/scope', 'Name the token\'s scope: read_only, propose or work_run.', params.scope));
+      await this.asYou(context, method, `pair an outside agent with this hub's MCP gateway, scope ${params.scope}`, `gateway:${params.scope}`, params.scope);
+      return { scope: params.scope };
+    }
+    if (typeof params.token_id !== 'string' || !params.token_id) throw new Refused(refusal('type', '/params/token_id', 'Name the gateway token by its token_id.', params.token_id));
+    await this.asYou(context, method, `revoke MCP gateway token ${params.token_id}`, `gateway-revoke:${params.token_id}`, params.token_id);
+    return { token_id: params.token_id };
+  }
+
   /** A change to who is on a project counts only from your own terminal, never an agent's, once the OS confirms you. */
   private async asYou(context: CallContext, method: string, what: string, handle: string, revision: string): Promise<void> {
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Who is on a project changes from your own terminal, once the OS confirms you.', method));
@@ -479,6 +491,22 @@ export class TrustedActions {
     if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, 'job.rule', true));
     if (!this.options.services.jobKinds) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', 'job.rule', true));
     return this.options.services.jobKinds.rule(tool, usd);
+  }
+
+  async jobMove(method: 'job.export' | 'job.import', params: Obj, context: CallContext): Promise<Obj> {
+    const { folder } = params;
+    if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Refused(refusal('type', '/params/folder', 'Name the folder by its absolute path.', folder));
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Job outputs are exported and imported from your own terminal.', method));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent moves job outputs between machines. Run it from your own terminal.`, method));
+    if (method === 'job.import') {
+      const what = `take the job outputs and qualification runs exported in ${folder}`;
+      const why = await this.options.services.confirmer.you(what, { handle: `job-import:${folder}`, revision: what });
+      if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, method, true));
+    }
+    const jobs = this.options.services.jobKinds;
+    if (!jobs) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', method, true));
+    return method === 'job.export' ? jobs.exportTo(folder) : jobs.importFrom(folder);
   }
 
   /** `library.on`, `library.off` and `library.rule` (#1731): yours alone, from your own terminal, once the OS confirms you. */
