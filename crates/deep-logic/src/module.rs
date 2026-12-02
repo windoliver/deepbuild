@@ -196,7 +196,9 @@ fn kind() -> KindEntry {
 
 fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
-    r.kind(kind(), &[], "");
+    r.kind(kind(), &[], "").described(
+        "a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate",
+    );
     // #3379: the controls an item reads, so refs_to lists each read and a removed control's
     // reads are refused at check.
     r.refs(&[

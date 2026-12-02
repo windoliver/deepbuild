@@ -1004,6 +1004,7 @@ pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
         &[],
         "",
     )
+    .described("a script of plays and waits in order, each cue moving its targets, timed without key times")
     // #1801: the items each cue moves.
     .refs(&[Decl::new("params/cues/*/targets", Holds::Item, names::TARGET)]);
     let mut def = registry();
