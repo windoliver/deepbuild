@@ -1,0 +1,5 @@
+{"url":"http://127.0.0.1:47364/","profile":{"width":1280,"height":720,"locale":"en-US","timezone":"UTC","colorScheme":"light","reducedMotion":"reduce"},"video":true,"trace":false,"settle":false,"settleMs":0,"hold":false,"masks":[],"endState":[],"out":"/tmp/rec3464/out",
+"steps":[{"id":"open","line":null,"deadlineMs":10000,"timeoutMs":5000,"actions":[{"goto":"/cart"}],"expects":[]},
+{"id":"look","line":null,"deadlineMs":10000,"timeoutMs":5000,"actions":[{"wait":3000}],"expects":[]},
+{"id":"pay","line":null,"deadlineMs":5000,"timeoutMs":3000,"actions":[{"click":{"role":"button","name":"Pay"}}],"expects":[]},
+{"id":"after","line":null,"deadlineMs":10000,"timeoutMs":5000,"actions":[{"wait":3000}],"expects":[]}]}

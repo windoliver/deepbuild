@@ -18,7 +18,7 @@ it("a reader scoped to the list gets the list's rows and no other event", async 
     sock.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); } });
     const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 600; i++) { const v = f(); if (v) return v; await sleep(50); } throw Error('no answer from the hub'); };
     await until(() => lines[0]);
-    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
+    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() })}\n`);
     await until(() => lines.find((l) => l.role));
     sock.write(`${JSON.stringify({ v: 1, id: 'list', method: 'stream.subscribe', params: { after: 0, scope: { kind: 'list' } } })}\n`);
     const reply = await until(() => lines.find((l) => l.id === 'list' && 'result' in l));
