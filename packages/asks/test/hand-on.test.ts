@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -119,9 +119,10 @@ it('a hand-on of an ask that leaves memory while its approvers are read is refus
   const gate = join(dir, 'gate');
   const restore = gitHoldingMergeBase(gate);
   try {
+    const held = new Promise<void>((resolve) => { const watcher = watch(gate, () => { if (existsSync(join(gate, 'held'))) { watcher.close(); resolve(); } }); });
     const handing = asks.handOn({ writer: 'cli', actor: 'bob', ...where }, handle, 'maya', 'Maya signs these', ['you', 'bob', 'maya']);
     handing.catch(() => undefined);
-    while (!existsSync(join(gate, 'held'))) await new Promise((resolve) => setTimeout(resolve, 10));
+    await held;
     for (let i = 0; i < 65; i++) {
       await record.append(hook(`E${i}`), { v: 1, id: ulid(T0), kind: 'session.start', ts: T0, data: { agent: 'claude-code', worktree: join(dir, 'none'), branch: 'main', thread: `E${i}` } });
       await record.append(hook(`E${i}`), { v: 1, id: ulid(T0), kind: 'session.end', ts: T0, data: { reason: 'other' } });
