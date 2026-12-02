@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; five of the six files draw on the Metal device, and each file builds deep-gpu and deep-show with cargo in one call" }

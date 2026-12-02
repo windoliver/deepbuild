@@ -632,7 +632,8 @@ fn check_inner(
     {
         return Err(issues.clone());
     }
-    let estimate = ctx.weight * NS_PER_UNIT + f64::from(ctx.fetches) * NS_PER_FETCH + extra;
+    let estimate =
+        ctx.weight * crate::table::ns_per_unit() + f64::from(ctx.fetches) * NS_PER_FETCH + extra;
     match op.cost {
         None if op.origin != Origin::Shipped => {
             return Err(vec![Issue::at_path(
@@ -675,4 +676,20 @@ fn check_inner(
         responses: BTreeMap::new(),
         values,
     })
+}
+
+pub const MAX_INLINED: usize = 2048;
+
+pub fn step_limit<'a>(ids: impl Iterator<Item = &'a String>) -> Option<String> {
+    let (mut own, mut all) = (0, 0);
+    for id in ids {
+        all += 1;
+        own += usize::from(!id.contains("__"));
+    }
+    if own > MAX_STEPS {
+        Some(format!("{own} steps, past {MAX_STEPS}"))
+    } else {
+        (all > MAX_INLINED)
+            .then(|| format!("{all} steps once every use and call is inlined, past {MAX_INLINED}"))
+    }
 }
