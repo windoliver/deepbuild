@@ -10,17 +10,20 @@ use std::sync::Arc;
 use deep_canvas::document::frame_rate_of;
 use deep_canvas::schedule::{default_view, Scheduler, Session as DocSession};
 use deep_canvas::time as clock;
-use deep_canvas_media::captions::{self, Block, Caption, Limits, Profile, Timing};
+use deep_canvas_media::captions::{self, Block, Caption, Limits, Timing};
 use deep_canvas_media::mix::{Gain, Strip};
-use deep_canvas_media::{doc as media_doc, heard, script, FLICKS};
+use deep_canvas_media::{direction, doc as media_doc, heard, marks, script, FLICKS};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::evidence;
 use crate::hub::Hub;
+use crate::mixdown::sample_at;
 
 #[path = "heard.rs"]
 pub(crate) mod heard_back;
+#[path = "profiles.rs"]
+mod profiles;
 
 /// The job kind whose record holds a recording's words.
 const WORDS: &str = "bake.words";
@@ -48,6 +51,22 @@ pub(crate) struct Line {
     pub names: Vec<String>,
     pub locale: String,
     pub attached: Vec<String>,
+    pub tags: Vec<String>,
+    pub timed: Option<Value>,
+}
+
+struct Take {
+    take: (String, i64, i64),
+    words: Vec<(i64, i64)>,
+    attached: Vec<String>,
+    ignored: Option<Value>,
+    marked: Option<Marked>,
+}
+
+struct Marked {
+    words: Vec<(i64, i64)>,
+    records: Vec<Value>,
+    own_pcm: String,
 }
 
 impl Line {
@@ -74,6 +93,7 @@ pub(crate) struct Script {
     pub problem: Option<Value>,
     /// The narrator or the recording whose license doesn't allow sharing, if any.
     pub unshareable: Option<Value>,
+    pub notices: Vec<Value>,
 }
 
 impl Script {
@@ -101,7 +121,7 @@ pub(crate) struct View {
 
 /// A document's captions as laid out: the profile that holds them, its limits and the captions.
 pub(crate) struct Laid {
-    pub profile: &'static Profile,
+    pub profile: String,
     pub limits: Limits,
     pub captions: Vec<Caption>,
 }
@@ -148,6 +168,7 @@ impl Hub<'_> {
             spoken: Vec::new(),
             problem: None,
             unshareable: None,
+            notices: Vec::new(),
         };
         if !shareable(s.pointer("/narrator/license")) {
             out.unshareable = Some(
@@ -199,8 +220,21 @@ impl Hub<'_> {
                 names,
                 locale: str_of("locale").unwrap_or_else(|| doc_locale.clone()),
                 attached: Vec::new(),
+                tags: Vec::new(),
+                timed: None,
             };
             let refuse = |code: &str, why: String| json!({"outcome": "refused", "code": code, "line": id, "why": why});
+            let asked = match direction::asked(l.get("direction")) {
+                Ok(asked) => asked,
+                Err(refused) => {
+                    note(
+                        json!({"outcome": "refused", "code": "narration.direction", "line": id, "field": refused.field,
+                        "why": format!("line `{id}`'s direction: {}", refused.why)}),
+                    );
+                    None
+                }
+            };
+            line.tags = direction::tags(asked.as_ref());
             match (l.get("after"), l.get("t")) {
                 (Some(_), Some(_)) => note(refuse(
                     "narration.after",
@@ -239,9 +273,7 @@ impl Hub<'_> {
                 },
             }
             if !line.caption && !line.vocal {
-                if let Err(p) =
-                    heard::Expected::of(&line.text, line.say.as_deref(), &line.names, &line.locale)
-                {
+                if let Err(p) = heard_back::expected_of(&line) {
                     note(match p {
                         heard::SayProblem::NotText { text, say } => {
                             json!({"outcome": "refused", "code": "say_not_text", "line": id, "text": text, "say": say,
@@ -255,12 +287,24 @@ impl Hub<'_> {
                 }
             }
             if !line.caption {
-                match self.take_of(doc, id, l, line.vocal, late) {
-                    Ok((take, words, attached)) => {
+                match self.take_of(doc, id, l, (line.vocal, late), asked.as_ref()) {
+                    Ok(Take {
+                        take,
+                        words,
+                        attached,
+                        ignored,
+                        marked,
+                    }) => {
                         line.attached = attached;
+                        out.notices.extend(ignored);
                         if !line.vocal {
                             match word_times(&line, &words) {
-                                Some(w) => line.words = w,
+                                Some(w) => {
+                                    line.words = w;
+                                    if let Some(marked) = &marked {
+                                        time_by_marks(&mut line, marked);
+                                    }
+                                }
                                 None => note(
                                     json!({"outcome": "refused", "code": "narration.words_differ", "line": id,
                                     "words": line.text.split_whitespace().count(), "record_words": words.len(),
@@ -367,15 +411,14 @@ impl Hub<'_> {
 
     /// A speaking line's take, its words relative to its start, and its asset's attached records,
     /// or why it has none.
-    #[allow(clippy::type_complexity)]
     fn take_of(
         &mut self,
         doc: &Value,
         id: &str,
         l: &Value,
-        vocal: bool,
-        late: bool,
-    ) -> Result<((String, i64, i64), Vec<(i64, i64)>, Vec<String>), Value> {
+        (vocal, late): (bool, bool),
+        asked: Option<&Value>,
+    ) -> Result<Take, Value> {
         let speech = l.get("speech");
         let Some(rec) = l.get("recording").or(speech) else {
             return Err(
@@ -425,6 +468,7 @@ impl Hub<'_> {
                 ))
             })
             .collect();
+        let (mut ignored, mut marked) = (None, None);
         if speech.is_some() {
             // The speech job's record must be of what the line says now.
             let said = l
@@ -433,22 +477,54 @@ impl Hub<'_> {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             let rate_of = |v: Option<&Value>| v.and_then(Value::as_f64).unwrap_or(1.0);
-            let current = records.iter().any(|(_, r)| {
+            let current = records.iter().map(|(_, r)| r).find(|r| {
                 r["kind"] == "speech"
                     && r["say"] == said
                     && rate_of(r.get("rate")) == rate_of(l.get("rate"))
                     && l.get("voice").is_none_or(|v| r.get("voice") == Some(v))
+                    && r.get("direction") == asked
             });
-            if !current {
+            let Some(spoken) = current else {
                 return Err(
                     json!({"outcome": "blocked", "state": "BLOCKED", "code": "narration.speech_job", "line": id,
-                    "reason": format!("line `{id}`'s speech audio has no speech record of what it says now: run its speech job")}),
+                    "reason": format!("line `{id}`'s speech audio has no speech record of what it says {}now: run its speech job", if asked.is_some() { "and asks " } else { "" })}),
                 );
+            };
+            if spoken["direction_ignored"]
+                .as_array()
+                .is_some_and(|fields| !fields.is_empty())
+            {
+                ignored = Some(
+                    json!({"code": "direction_ignored", "ids": [id], "path": format!("script/lines/{id}/direction"),
+                    "actual": {"line": id, "engine": spoken["engine"], "ignored": spoken["direction_ignored"]},
+                    "what": format!("line `{id}`'s engine {} dropped {} of its direction", spoken["engine"], spoken["direction_ignored"])}),
+                );
+            }
+            if let Some(words) = spoken.get("marks").and_then(|m| marks::words(m, said)) {
+                let ch = channels.max(1);
+                let frames = (pcm.len() / ch) as i64;
+                let first = sample_at(r#in, rate).clamp(0, frames) as usize;
+                let last = (sample_at(out, rate).clamp(0, frames) as usize).max(first);
+                let own: Vec<u8> = pcm[first * ch..last * ch]
+                    .iter()
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect();
+                marked = Some(Marked {
+                    words: script::counted(&words, 0, r#in, out),
+                    records: records.iter().map(|(_, r)| r.clone()).collect(),
+                    own_pcm: hex(Sha256::digest(&own)),
+                });
             }
         }
         let take = (sha, r#in, out);
         if vocal {
-            return Ok((take, Vec::new(), attached));
+            return Ok(Take {
+                take,
+                words: Vec::new(),
+                attached,
+                ignored,
+                marked: None,
+            });
         }
         let Some((record, r)) = records.iter().find(|(_, r)| r["kind"] == WORDS) else {
             if let Some((record, r)) = records
@@ -496,7 +572,24 @@ impl Hub<'_> {
             .into_iter()
             .map(|(s, e)| (s + shift, e + shift))
             .collect();
-        Ok((take, counted, attached))
+        Ok(Take {
+            take,
+            words: counted,
+            attached,
+            ignored,
+            marked,
+        })
+    }
+
+    pub(crate) fn with_script(&mut self, doc: &Value, mut notices: Vec<Value>) -> Vec<Value> {
+        let directed = doc
+            .pointer("/script/lines")
+            .and_then(Value::as_object)
+            .is_some_and(|lines| lines.values().any(|l| l.get("direction").is_some()));
+        if directed {
+            notices.extend(self.script_of(doc).iter().flat_map(|s| s.notices.clone()));
+        }
+        notices
     }
 
     /// The script's lines with recordings as strips on bus `bus`.
@@ -549,9 +642,9 @@ impl Hub<'_> {
             .unwrap_or(Value::Null);
         let locale = doc.get("locale").and_then(Value::as_str).unwrap_or("en");
         let named = profile.or_else(|| block.get("profile").and_then(Value::as_str));
-        let profile = match named {
-            Some(name) => captions::profile(name).ok_or_else(|| json!({"outcome": "refused", "code": "unknown_caption_profile", "profile": name}))?,
-            None => captions::profile_for(locale).ok_or_else(|| {
+        let (profile, held) = match named {
+            Some(name) => self.caption_row(doc, name).ok_or_else(|| json!({"outcome": "refused", "code": "unknown_caption_profile", "profile": name}))?,
+            None => captions::profile_for(locale).map(|p| (p.name.to_string(), p.limits)).ok_or_else(|| {
                 json!({"outcome": "blocked", "state": "BLOCKED", "code": "caption_profile_missing", "locale": locale,
                     "reason": format!("no shipped caption profile names the locale `{locale}`")})
             })?,
@@ -563,7 +656,7 @@ impl Hub<'_> {
                 .map(|s| (s * FLICKS as f64).round() as i64)
         };
         let whole = |k: &str| block.get(k).and_then(Value::as_u64);
-        let limits = profile.limits.stricter(&Block {
+        let limits = held.stricter(&Block {
             max_chars: whole("max_chars").map(|n| n as usize),
             max_lines: whole("max_lines").map(|n| n as usize),
             max_cps_milli: block
@@ -775,6 +868,32 @@ impl Hub<'_> {
 pub(crate) fn asset_of<'d>(doc: &'d Value, line: &Value) -> Option<&'d Value> {
     let audio = line.get("recording").or(line.get("speech"))?;
     doc.get("assets")?.get(audio.get("asset")?.as_str()?)
+}
+
+fn time_by_marks(line: &mut Line, marked: &Marked) {
+    let id = line.id.clone();
+    let aligner = |reason: &str| json!({"line": id, "source": "aligner", "reason": reason});
+    if !heard_back::passes_alone(line, &marked.records, &marked.own_pcm) {
+        line.timed = Some(aligner("transcript"));
+        return;
+    }
+    let Some(words) = word_times(line, &marked.words) else {
+        line.timed = Some(aligner("differs"));
+        return;
+    };
+    line.timed = Some(match marks::first_apart(&words, &line.words) {
+        None => {
+            line.words = words;
+            json!({"line": id, "source": "tts_marks"})
+        }
+        Some((k, apart)) => {
+            let texts: Vec<&str> = line.text.split_whitespace().collect();
+            let mut row = aligner("differs");
+            row["word"] = json!(script::marker_names(&id, &texts).get(k));
+            row["ms"] = json!((apart as f64 / FLICKS as f64 * 1e6).round() / 1e3);
+            row
+        }
+    });
 }
 
 /// The records an audio asset may list beside its words record (#509).

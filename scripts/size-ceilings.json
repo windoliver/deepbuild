@@ -31,7 +31,7 @@
   "crates/deep-replica/src/drive/mod.rs": 2235,
   "crates/deep-scene3d-render/src/lib.rs": 8843,
   "crates/deep-scene3d-render/src/scene3d.wgsl": 3051,
-  "crates/deep-show/src/hub.rs": 2374,
+  "crates/deep-show/src/hub.rs": 2372,
   "crates/deep-show/src/main.rs": 2806,
   "packages/asks/src/index.ts": 2034,
   "packages/extension-host/src/host.ts": 3058,
