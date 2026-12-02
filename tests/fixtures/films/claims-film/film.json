@@ -29,7 +29,8 @@
     "modules": {
       "marks2d": "^1",
       "motion": "^1",
-      "media": "^1"
+      "media": "^1",
+      "record": "^1"
     }
   },
   "assets": {
@@ -61,9 +62,54 @@
       "check.ran",
       "verdict.reached"
     ],
+    "as_of": "ev:01JB77CF000000000000000006",
     "fit_to": "10s",
     "lead_in": 0.4,
-    "hold_end": 1.2
+    "hold_end": 1.6,
+    "events": [
+      {
+        "id": "ev:01JB77CF000000000000000001",
+        "kind": "task.opened",
+        "subject": "task:01JB77CF000000000000000001",
+        "ts": 1767225600000
+      },
+      {
+        "id": "ev:01JB77CF000000000000000002",
+        "kind": "dod.written",
+        "subject": "task:01JB77CF000000000000000001",
+        "ts": 1767225608000
+      },
+      {
+        "id": "ev:01JB77CF000000000000000003",
+        "kind": "claim.made",
+        "subject": "task:01JB77CF000000000000000001",
+        "ts": 1767225616000
+      },
+      {
+        "id": "ev:01JB77CF000000000000000099",
+        "kind": "claim.made",
+        "subject": "task:01JB77CF000000000000000002",
+        "ts": 1767225620000
+      },
+      {
+        "id": "ev:01JB77CF000000000000000004",
+        "kind": "check.ran",
+        "subject": "task:01JB77CF000000000000000001",
+        "ts": 1767225624000
+      },
+      {
+        "id": "ev:01JB77CF000000000000000005",
+        "kind": "check.ran",
+        "subject": "task:01JB77CF000000000000000001",
+        "ts": 1767225632000
+      },
+      {
+        "id": "ev:01JB77CF000000000000000006",
+        "kind": "verdict.reached",
+        "subject": "task:01JB77CF000000000000000001",
+        "ts": 1767225640000
+      }
+    ]
   },
   "items": {
     "cam": {
@@ -488,43 +534,16 @@
           }
         }
       }
-    }
-  },
-  "channels": {
+    },
     "walk": {
-      "target": "items/cursor/params/box/0",
-      "type": "f32",
-      "keys": {
-        "k0": {
-          "t": "0s",
-          "value": 110.0,
-          "interp": "linear"
-        },
-        "k1": {
-          "t": "2.6s",
-          "value": 310.0,
-          "interp": "linear"
-        },
-        "k2": {
-          "t": "4.2s",
-          "value": 510.0,
-          "interp": "linear"
-        },
-        "k3": {
-          "t": "5.8s",
-          "value": 710.0,
-          "interp": "linear"
-        },
-        "k4": {
-          "t": "7.4s",
-          "value": 910.0,
-          "interp": "linear"
-        },
-        "k5": {
-          "t": "9.0s",
-          "value": 1110.0,
-          "interp": "linear"
-        }
+      "id": "walk",
+      "kind": "record.timeline@1",
+      "name": "Walk",
+      "order": "a40",
+      "params": {
+        "target": "items/cursor/params/box/0",
+        "from": 110,
+        "to": 1110
       }
     }
   },

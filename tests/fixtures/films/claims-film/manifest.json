@@ -15,13 +15,13 @@
     "record/read",
     "record/fit_to",
     "script/lines/*/text",
-    "markers/*/t",
-    "channels/walk/keys"
+    "markers/*/t"
   ],
   "modules": [
     "marks2d",
     "motion",
-    "media"
+    "media",
+    "record"
   ],
   "shot": "7s"
 }
