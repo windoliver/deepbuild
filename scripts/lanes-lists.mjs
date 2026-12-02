@@ -1140,3 +1140,5 @@ const redrafted3976 = ['ac1-form', 'ac3-stray-writes'].map((name) => `tests/acce
 Object.assign(redrafted, Object.fromEntries(redrafted3976.map((path) => [path, 'tests/acceptance/212-redraft-3976/'])));
 byHand.push(...redrafted3976);
 alone.push('packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/4280/clean.test.mjs': 'tests/acceptance/4280-redraft-3567/' });
+byHand.push('tests/acceptance/4280/clean.test.mjs');
