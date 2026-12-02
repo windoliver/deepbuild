@@ -22,10 +22,10 @@ mod fixtures;
 pub mod fog;
 mod golden;
 pub mod grid_bot;
-pub mod jumper;
 pub mod interfaces;
 pub mod judder;
 mod judge;
+pub mod jumper;
 pub mod keyframes;
 pub mod lane;
 pub mod lanes;
@@ -384,7 +384,7 @@ fn seek(
         .collect();
     Ok(
         json!({"to": to, "from": from, "hashes": hashes(&w.piece, &rec), "checkpoint": {"step": next, "deep_hash": deep}, "probe": p,
-            "occurrences": baked.occurrences_after(&[&ran, &rec], &w.piece)}),
+            "occurrences": baked.occurrences_after(&[&ran, &rec], &w.piece), "resident": pages::cells::resident(&w.piece, &rec, to)}),
     )
 }
 

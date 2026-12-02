@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 
 use super::{hex, sha};
 use crate::piece::{logic_refused, refusal, Item, Refused};
+use crate::planted::Planted;
+use crate::track::{Entry as Move, Given, Track, PROP};
 use crate::world::{Live, Record};
 
 pub const KIND: &str = "world.cells@1";
@@ -215,7 +217,7 @@ impl Grid {
         }
     }
 
-    fn stands(&self, anchor: &[u8], stood: &Standing) -> Standing {
+    fn stands(&self, anchor: &[u8], stood: &BTreeSet<usize>) -> BTreeSet<usize> {
         let along = |at: usize| {
             let meters = f64::from_le_bytes(anchor[at..at + 8].try_into().expect("8 bytes"));
             (meters / self.cell_size).floor()
@@ -237,7 +239,133 @@ impl Grid {
     }
 }
 
-pub type Standing = BTreeSet<usize>;
+const LISTS: [&str; 4] = ["colliders", "probes", "emitters", "props"];
+const COLLIDERS: usize = 0;
+const PROBES: usize = 1;
+const PROPS: usize = 3;
+type Lists = [Vec<Value>; 4];
+
+fn lists(at: [i32; 2], bytes: &[u8]) -> Lists {
+    let doc: Value = serde_json::from_slice(bytes).unwrap_or(Value::Null);
+    LISTS.map(|name| {
+        let entries = doc
+            .get(name)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten();
+        let mut list: Vec<Value> = (entries.filter_map(Value::as_object))
+            .map(|fields| {
+                let mut entry = Map::from_iter([("cell".to_string(), json!(at))]);
+                entry.extend(fields.clone().into_iter().filter(|(k, _)| k != "cell"));
+                Value::Object(entry)
+            })
+            .collect();
+        list.sort_by(|a, b| id_of(a).cmp(id_of(b)));
+        list
+    })
+}
+
+fn id_of(entry: &Value) -> &str {
+    entry.get("id").and_then(Value::as_str).unwrap_or("")
+}
+
+#[derive(Clone, Debug)]
+struct Held {
+    lists: Rc<Lists>,
+    props: Vec<Value>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Standing {
+    cells: BTreeSet<usize>,
+    held: BTreeMap<usize, Held>,
+    pages: BTreeMap<usize, Vec<Value>>,
+    leaked: BTreeMap<usize, Vec<Value>>,
+    counts: [usize; 3],
+}
+
+impl Standing {
+    fn settle(&mut self, resident: &[(usize, Option<Document>)], planted: &Planted) {
+        let here: BTreeSet<usize> = resident.iter().map(|(cell, _)| *cell).collect();
+        let gone: Vec<usize> = (self.held.keys())
+            .filter(|c| !here.contains(c))
+            .copied()
+            .collect();
+        for cell in gone {
+            let held = self.held.remove(&cell).expect("a held cell");
+            match planted.cells_unload_discards_props || held.props == held.lists[PROPS] {
+                true => self.pages.remove(&cell),
+                false => self.pages.insert(cell, held.props),
+            };
+            if planted.cells_unload_keeps_colliders {
+                self.leaked.insert(cell, held.lists[COLLIDERS].clone());
+            }
+        }
+        for (cell, doc) in resident {
+            self.leaked.remove(cell);
+            self.held.entry(*cell).or_insert_with(|| {
+                let lists = doc.as_ref().map_or_else(Rc::default, |d| d.lists.clone());
+                let props = self.pages.get(cell).unwrap_or(&lists[PROPS]).clone();
+                Held { lists, props }
+            });
+        }
+        let colliders = self.listed(COLLIDERS).len();
+        self.counts = [self.held.len(), colliders, self.listed(PROBES).len()];
+    }
+
+    fn moved(&mut self, grid: &Grid, entry: &Move) {
+        let Given::Prop(to) = &entry.value else {
+            return;
+        };
+        let at = to
+            .get("cell")
+            .cloned()
+            .map(serde_json::from_value::<[i32; 2]>);
+        let cell = at
+            .and_then(Result::ok)
+            .and_then(|at| (grid.cells.binary_search_by_key(&at, |c| c.at)).ok());
+        let (Some(held), Some(id)) = (cell.and_then(|c| self.held.get_mut(&c)), to.get("id"))
+        else {
+            return;
+        };
+        let fields = to.as_object().into_iter().flatten();
+        let fields: Vec<_> = fields.filter(|(k, _)| *k != "cell" && *k != "id").collect();
+        for prop in held.props.iter_mut().filter(|p| p.get("id") == Some(id)) {
+            for (k, v) in &fields {
+                if let Some(slot) = prop.get_mut(k.as_str()) {
+                    *slot = (*v).clone();
+                }
+            }
+        }
+    }
+
+    fn listed(&self, list: usize) -> Vec<&Value> {
+        let mut by_cell: BTreeMap<usize, &[Value]> = BTreeMap::new();
+        if list == COLLIDERS {
+            by_cell.extend(self.leaked.iter().map(|(cell, v)| (*cell, &v[..])));
+        }
+        for (cell, held) in &self.held {
+            let entries = if list == PROPS {
+                &held.props
+            } else {
+                &held.lists[list]
+            };
+            by_cell.insert(*cell, entries);
+        }
+        by_cell.into_values().flatten().collect()
+    }
+
+    fn row(&self, active: Value) -> Value {
+        let mut row = Map::from_iter([("active".to_string(), active)]);
+        for (list, name) in LISTS.iter().enumerate() {
+            row.insert(name.to_string(), json!(self.listed(list)));
+        }
+        let deep_hash =
+            hex(&sha(Value::Object(row.clone()).to_string().as_bytes()))[..16].to_string();
+        row.insert("deep_hash".into(), json!(deep_hash));
+        Value::Object(row)
+    }
+}
 
 #[derive(Clone, Debug)]
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -266,11 +394,13 @@ pub fn configure(disk: Option<&Value>) {
 struct Document {
     doc: String,
     bytes: Rc<[u8]>,
+    lists: Rc<Lists>,
 }
 
-fn document(bytes: Option<Vec<u8>>) -> Option<Document> {
+fn document(at: [i32; 2], bytes: Option<Vec<u8>>) -> Option<Document> {
     bytes.map(|b| Document {
         doc: hex(&sha(&b)),
+        lists: Rc::new(lists(at, &b)),
         bytes: Rc::from(b),
     })
 }
@@ -312,9 +442,10 @@ impl Streamed {
         };
         let path = disk.dir.join(&self.grid.cells[cell].doc);
         if disk.jitter_ms == 0 {
-            loads
-                .resident
-                .insert(cell, document(std::fs::read(path).ok()));
+            loads.resident.insert(
+                cell,
+                document(self.grid.cells[cell].at, std::fs::read(path).ok()),
+            );
             return;
         }
         let mut drawn = disk.seed.to_le_bytes().to_vec();
@@ -349,13 +480,15 @@ impl Streamed {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
         };
         loads.reading.remove(&cell);
-        loads.resident.insert(cell, document(read));
+        loads
+            .resident
+            .insert(cell, document(self.grid.cells[cell].at, read));
     }
 
     #[cfg(target_arch = "wasm32")]
     fn finish(&self, _: &mut Loads, _: usize, _: bool) {}
 
-    fn enter(&self, standing: &Standing, commits_on_read_completion: bool) -> Value {
+    fn enter(&self, standing: &BTreeSet<usize>, commits_on_read_completion: bool) -> Resident {
         let loads = &mut *self.loads.borrow_mut();
         loads.resident.retain(|cell, _| standing.contains(cell));
         loads.reading.retain(|cell, _| standing.contains(cell));
@@ -374,7 +507,15 @@ impl Streamed {
                 self.finish(loads, cell, true);
             }
         }
-        let active = loads.resident.iter().map(|(cell, held)| {
+        loads
+            .resident
+            .iter()
+            .map(|(c, d)| (*c, d.clone()))
+            .collect()
+    }
+
+    fn active(&self, resident: &Resident) -> Value {
+        let active = resident.iter().map(|(cell, held)| {
             let (doc, bytes) = (held.as_ref())
                 .map(|d| (d.doc.as_str(), d.bytes.len()))
                 .unzip();
@@ -384,30 +525,51 @@ impl Streamed {
     }
 }
 
+type Resident = Vec<(usize, Option<Document>)>;
+
 pub(crate) fn before_step(
     item: &Item,
     l: &mut Live,
     anchor: &[u8],
     rec: &mut Record,
-    commits_on_read_completion: bool,
+    (track, planted): (&Track, &Planted),
 ) {
-    l.standing.resize(item.cells.len(), Standing::new());
+    if item.cells.is_empty() {
+        return;
+    }
+    l.standing.resize(item.cells.len(), Standing::default());
+    let moves = track.get(PROP).map_or(&[][..], Vec::as_slice);
+    let cursor = l.cursor.entry(PROP.into()).or_insert(0);
+    let start = *cursor;
+    while *cursor < moves.len() && moves[*cursor].t <= l.next * item.step {
+        *cursor += 1;
+    }
     for (cells, standing) in item.cells.iter().zip(&mut l.standing) {
-        *standing = cells.grid.stands(&anchor[cells.anchor_at..], standing);
-        let active = cells.enter(standing, commits_on_read_completion);
+        standing.cells = cells
+            .grid
+            .stands(&anchor[cells.anchor_at..], &standing.cells);
+        let resident = cells.enter(&standing.cells, planted.cells_commit_on_read_completion);
+        standing.settle(&resident, planted);
+        for entry in &moves[start..*cursor] {
+            standing.moved(&cells.grid, entry);
+        }
         if rec.none {
             continue;
         }
         if rec.frozen.remove(&l.next) {
             rec.steps.remove(&l.next);
         }
-        let deep_hash = hex(&sha(active.to_string().as_bytes()))[..16].to_string();
+        let row = standing.row(cells.active(&resident));
         let (items, _) = rec.steps.entry(l.next).or_default();
-        items.insert(
-            cells.id.clone(),
-            json!({"active": active, "deep_hash": deep_hash}),
-        );
+        items.insert(cells.id.clone(), row);
     }
+}
+
+pub fn resident(piece: &crate::piece::Piece, rec: &Record, at: i64) -> Value {
+    let row = rec.rows().get(&at).map(|(items, _)| items);
+    let ids = piece.items.iter().flat_map(|i| &i.cells).map(|c| &c.id);
+    let rows = ids.map(|id| (id.clone(), json!(row.and_then(|r| r.get(id)))));
+    Value::Object(rows.collect())
 }
 
 pub fn attach(
@@ -453,7 +615,7 @@ pub fn attach(
         let carried = match disk {
             Some(_) => vec![None; grid.cells.len()],
             None => (grid.cells.iter())
-                .map(|c| document(stored(&c.doc)))
+                .map(|c| document(c.at, stored(&c.doc)))
                 .collect(),
         };
         anchor.cells.push(Rc::new(Streamed {
@@ -475,8 +637,13 @@ impl crate::world::World {
             if let Some(st) = &l.paged {
                 out.insert(item.id.clone(), json!({"pages.late": st.late}));
             }
-            for cells in &item.cells {
-                out.insert(cells.id.clone(), json!({"cells.late": cells.late()}));
+            for (cells, standing) in item.cells.iter().zip(&l.standing) {
+                let [resident, colliders, probes] = standing.counts;
+                out.insert(
+                    cells.id.clone(),
+                    json!({"cells.late": cells.late(), "cells.resident": resident,
+                    "cells.colliders_resident": colliders, "cells.probes_resident": probes}),
+                );
             }
         }
         out

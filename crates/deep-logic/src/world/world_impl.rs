@@ -568,8 +568,8 @@ impl World {
         let k = self.lives[i].next;
         let t = k * item.step;
         let before = self.lives[i].last * item.step; // #277: `net.seats` since the step before
-        let commits = self.planted.cells_commit_on_read_completion;
-        crate::pages::cells::before_step(item, &mut self.lives[i], &snapshot[i], rec, commits);
+        let cells = (&self.track, &self.planted);
+        crate::pages::cells::before_step(item, &mut self.lives[i], &snapshot[i], rec, cells);
         let read_started = web_time::Instant::now();
         // Each read control's entries stamped by now, at most PER_STEP a step, the step's own by
         // time, player and seq, never by arrival (Input track); each reading's values as recorded.

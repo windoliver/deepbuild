@@ -16,7 +16,7 @@ Status: accepted (#3969). The design states `world.cells@1` under Logic: world p
 - **A read's delay is 1 + h64(seed, the read's number) mod `jitter_ms` milliseconds.** `cells.rs`, `start`. The reads of an item are numbered from 0 in the order they start.
 - **A document is held while its cell stands and dropped when it leaves.** `cells.rs`, `Loads.resident`. An entry's `doc` is the SHA-256 of the bytes read. A file that can't be read leaves the cell active with `doc` and `bytes` null.
 - **With no `cell_disk` on the call a document comes from the piece's `assets`, by its hash**, and is null when the piece carries none. `cells.rs`, `attach`.
-- **The cells row's full-state hash is the first 16 hex digits of the SHA-256 of its `active` list as JSON.** `cells.rs`, `before_step`.
+- **The cells row's full-state hash is the first 16 hex digits of the SHA-256 of its `active` list as JSON.** `cells.rs`, `before_step`. [0051](0051-cell-lifecycle.md) extends it over the resident lists.
 - **`World::meters` moved beside the cells meter.** `cells.rs`. `world_impl.rs` stands at the 1,500-line limit.
 
 ## The check
