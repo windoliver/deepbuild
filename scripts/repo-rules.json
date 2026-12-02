@@ -3708,6 +3708,30 @@
         }
       }
     },
+    "tests/acceptance/1997-redraft-ac3/table/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: AC3's blind redraft's table calls the core's sRGB curve and ops, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1997: AC3's blind redraft's table calls the 2D normalize, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1997: AC3's blind redraft's table calls the quaternion normalize and slerps, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1997: AC3's blind redraft's table calls the scene3d decode sites and normalize, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1997: AC3's blind redraft's table reads its fixture values as JSON; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/1997/table/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
