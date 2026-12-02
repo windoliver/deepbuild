@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/inset/schema.rs": [
+    {
+      "find": [
+        "            \"[m, m]\","
+      ],
+      "wrong": [
+        "            \"[m]\","
+      ]
+    }
+  ]
+}

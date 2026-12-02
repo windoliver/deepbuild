@@ -73,7 +73,8 @@ fn register(r: &mut Registrar) {
                 minor: 0, module: "", operator: "",
             }).collect(),
         }],
-    }, &[], "").drawn(Value::clone);
+    }, &[], "").drawn(Value::clone)
+    .described("a contact sheet: cells side by side, each a render at exact device pixels, with highlights");
     r.array("sheet.placed", "placed", "item", "geometry", "items");
     r.operator("place", "items", &["core.fields"], &["sheet.placed"])
         .applies(is_sheet)
