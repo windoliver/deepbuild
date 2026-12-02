@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:90cd71d2d9a2b6bd6e39f1b1a2ec7ebb995a91805641f97595b1ef85290d4436",
+  "digest": "d1:f30a862639f111d55a8c6dd56651ec21dc06a99df779c6dee698dde28922c595",
   "checks": [
     "import.document",
     "import.colors_mapped",
