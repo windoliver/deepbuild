@@ -189,18 +189,18 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     .sort(([a, x], [b, y]) => order[x.kind] - order[y.kind] || a.localeCompare(b));
   // An edit to a tool no case names is unchecked, never passed.
   const uncovered = [...touched].filter((t) => t !== '*' && ![...cases.values()].some((c) => c.tools.includes(t)));
-  if (!touched.size && !run.length) return { outcome: 'PASS', reason: 'the change edits no tool\'s text or the skill, and adds or changes no case' };
-  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: the change edits ${uncovered.join(', ') || 'the skill or tools.ts'}, and no case checks it` };
+  const unsure: string[] = [
+    ...(uncovered.length ? [`no case names ${uncovered.join(', ')}, whose text the change edits`] : []),
+    ...(rewritten.length ? [`the change deletes or rewrites the merged case${rewritten.length > 1 ? 's' : ''} ${rewritten.join(', ')}, and a merged case changes only by a change you approve`] : []),
+  ];
+  if (!run.length && !touched.size && !unsure.length) return { outcome: 'PASS', reason: 'the change edits no tool\'s text or the skill, and adds or changes no case' };
+  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: ${unsure.join('; ') || 'the change edits the skill or tools.ts, and no case checks it'}` };
 
   const deadline = Date.now() + BUDGET_MS;
   let agent: CaseAgent;
   try { agent = options.agent ?? caseAgent(Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined)), deadline); } catch (error) { return { outcome: 'refused', reason: error instanceof Error ? error.message : String(error) }; }
   const worlds = { base: listed(sides.base), change: listed(sides.change) };
   const refused: string[] = [];
-  const unsure: string[] = [
-    ...(uncovered.length ? [`no case names ${uncovered.join(', ')}, whose text the change edits`] : []),
-    ...(rewritten.length ? [`the change deletes or rewrites the merged case${rewritten.length > 1 ? 's' : ''} ${rewritten.join(', ')}, and a merged case changes only by a change you approve`] : []),
-  ];
   for (const [name, c] of run) {
     const plan: ReplayPlan = {
       id: `case-${name}`, cutoff: 0, tasks: Array.from({ length: REPEATS }, (_, i) => `${name}#${i + 1}`), fitted: [],

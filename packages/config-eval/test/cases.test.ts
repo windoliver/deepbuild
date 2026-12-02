@@ -111,3 +111,12 @@ it('a skill line naming one tool runs the cases of every tool', async () => {
   await runToolCases({ root: r.dir, base, env: {}, agent: { run: async (world, call) => { runs++; return agent.run(world, call); } } });
   expect(runs).toBeGreaterThan(0);
 });
+
+it('deleting a merged case that no longer reads as one never passes', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/broken.json': '{ not json' });
+  const base = r.commit();
+  r.write({ 'packages/hub/evals/broken.json': null });
+  const report = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(report.outcome).toBe('INCONCLUSIVE');
+  expect(report.reason).toContain('broken');
+});
