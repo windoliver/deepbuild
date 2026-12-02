@@ -85,6 +85,12 @@
       }
     ]
   },
+  "singleVersion": [
+    "vello_cpu",
+    "vello_common",
+    "wasmparser",
+    "wasm-encoder"
+  ],
   "deps": {
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
@@ -2559,8 +2565,8 @@
           "why": "Issue #238: deep-sandbox's JSON lines and the kit's file. Already in the workspace tree."
         },
         "wat": {
-          "spec": "=1.263.0",
-          "why": "Issue #238: assembles sandbox@1's kit programs from their text; the version wasmtime 49.0.5 already pulls in."
+          "spec": "=1.258.3",
+          "why": "Issue #238: assembles sandbox@1's kit programs from their text; #4370: the release on wasmparser 0.258.3, the one wasmtime 49.0.5 parses with, so the lock holds one wasmparser and one wasm-encoder."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -2827,8 +2833,8 @@
           "why": "Issue #531: an item's bake key and its step and state hashes; issue #534 takes 0.11, already in the tree (deep-gpu-layer), whose SHA-256 uses the CPU's SHA instructions, for a 4 MiB checkpoint's and save's hashes."
         },
         "wat": {
-          "spec": "=1.263.0",
-          "why": "Issue #532: assembles logic.budget's calibration programs."
+          "spec": "=1.258.3",
+          "why": "Issue #532: assembles logic.budget's calibration programs; #4370: the release on wasmparser 0.258.3, the one wasmtime 49.0.5 parses with, so the lock holds one wasmparser and one wasm-encoder."
         },
         "web-time": {
           "spec": "=1.1.0",

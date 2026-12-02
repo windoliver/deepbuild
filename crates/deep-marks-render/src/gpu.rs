@@ -639,7 +639,7 @@ fn straight(p: [u8; 4]) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     /// The version of `name` this crate resolves in Cargo.lock (#2497). The lock may hold several
-    /// versions of one name: it holds vello_cpu 0.0.8 for deep-typeset beside the 0.3.0 drawn here.
+    /// versions of one name.
     /// Then this crate's own entry lists the dependency with its version; with a single version it
     /// lists the bare name, and the entry of that name holds the version.
     fn resolved(name: &str) -> Option<String> {

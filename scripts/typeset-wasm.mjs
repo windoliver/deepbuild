@@ -1,8 +1,8 @@
 // The typeset job's tool built to WebAssembly (issue #220; canvas primitives: "Asset job: typeset"): deep-typeset's
-// library for wasm32-unknown-unknown in release, with the checkout's lockfile and flags (the caller's *RUSTFLAGS
-// cleared), copied into the typeset plug-in's tool folder, where its Node entry loads it. One module is one build,
-// so it gives the same bytes on every target triple; it is rebuilt only when the crate changes, and the plug-in's
-// digest changes with it.
+// library for wasm32-unknown-unknown in release from its own workspace and lockfile (#4370), with the checkout's
+// flags (the caller's *RUSTFLAGS cleared), copied into the typeset plug-in's tool folder, where its Node entry loads
+// it. One module is one build, so it gives the same bytes on every target triple; it is rebuilt only when the crate
+// changes, and the plug-in's digest changes with it.
 //
 // Usage: node scripts/typeset-wasm.mjs
 import { spawnSync } from 'node:child_process';
@@ -16,7 +16,7 @@ const target = process.env.CARGO_TARGET_DIR ? resolve(root, process.env.CARGO_TA
 const env = { ...process.env, CARGO_INCREMENTAL: '0' };
 for (const k of Object.keys(env)) if (/^(RUSTFLAGS|CARGO_ENCODED_RUSTFLAGS|CARGO_BUILD_RUSTFLAGS|CARGO_TARGET_\w+_RUSTFLAGS)$/.test(k)) delete env[k];
 
-const build = spawnSync('cargo', ['rustc', '--locked', '--release', '-p', 'deep-typeset', '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
+const build = spawnSync('cargo', ['rustc', '--locked', '--release', '--manifest-path', join(root, 'crates/deep-typeset/Cargo.toml'), '--target-dir', target, '--lib', '--crate-type', 'cdylib', '--target', TARGET, '--', '-C', 'strip=symbols'], {
   cwd: root, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024,
 });
 if (build.status !== 0) {

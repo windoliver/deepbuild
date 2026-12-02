@@ -13,7 +13,7 @@ publish = false
 deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
 base64 = "0.22"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-wat = "=1.263.0"
+wat = "=1.258.3"
 # #172: a call's time on the page's clock in the web player, the system's elsewhere.
 web-time = "=1.1.0"
 
