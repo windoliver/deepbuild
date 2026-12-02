@@ -29,6 +29,7 @@ mod cow;
 mod head;
 mod heavy;
 mod heavy_entry;
+mod holds;
 mod local;
 mod matching;
 mod remote;
@@ -40,6 +41,7 @@ mod waiter;
 
 use cow::clone;
 use heavy_entry::heavy_entry;
+use holds::{denials, late_denials};
 use local::{alive, home, user_home, Local};
 use matching::matching;
 
@@ -208,6 +210,7 @@ struct Guard {
     name: String,
     pattern: String,
     fail_closed: bool,
+    blocks: bool,
     reason: String,
     next_step: String,
     /// Set when this deep-hook can't read the entry whole (#2219), saying it is older than it: it meets every call.
@@ -348,6 +351,7 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
         name: name.to_string(),
         pattern: pattern.unwrap_or_default(),
         fail_closed: *fail_closed,
+        blocks: text("mode").as_deref() == Some("block"),
         reason: text("reason").unwrap_or_default(),
         next_step: text("next_step").unwrap_or_default(),
         unread: (!whole).then(|| format!("This deep-hook is older than the entry {name} in ~/.deepbuild/rules.json and can't read it whole, so it counts every call as one the entry may hold.")),
@@ -435,7 +439,7 @@ fn call(
         &home,
         &hub_address(),
     );
-    (call.counts, call.content) = (counts, tool_paths::content(tool, input));
+    (call.counts, (call.content, call.edit)) = (counts, tool_paths::content(tool, input));
     Some(call)
 }
 
@@ -516,25 +520,6 @@ fn covered(called: Option<&matcher::Call>, rules: &Rules) -> bool {
     called
         .and_then(matcher::Call::aws_profile)
         .is_some_and(|profile| rules.standing.contains(&cloud_owner(&profile)))
-}
-
-/// What each fail_closed entry a call matched says, denying it with the hub away.
-fn denials(matched: &[(&Guard, matcher::Hit)], covered: bool) -> Vec<String> {
-    matched
-        .iter()
-        .filter(|(g, _)| g.fail_closed && !(covered && g.pattern == "effect:cloud-resource"))
-        .map(|(guard, hit)| {
-            let detail = hit
-                .detail
-                .as_deref()
-                .map(|d| format!(" {d}"))
-                .unwrap_or_default();
-            format!(
-                "DeepBuild blocked this: {} {}{detail} (guard {}, which holds while the hub doesn't answer)",
-                guard.reason, guard.next_step, guard.name
-            )
-        })
-        .collect()
 }
 
 /// The request's fields for what the matcher read of a call: `,"notes":{...}` for an entry's words, so the hub's
@@ -780,7 +765,7 @@ fn exchange(
     let reply_text = match read_line(&mut reader, due) {
         Got::Line(text) => text,
         Got::Timeout => return (Some(request), late, ack_text),
-        Got::Closed => return (Some(request), down, ack_text),
+        Got::Closed => return (Some(request), late, ack_text),
     };
     // Only a reply the contract's type decodes is printed; never bytes deep-hook couldn't parse. An exit the schema
     // allows and a process can't return is the hub away too.
@@ -1129,6 +1114,10 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     if !denied.is_empty() {
         let _ = DENIAL.set(denied.join("\n"));
     }
+    let held_late = late_denials(&matched);
+    if !held_late.is_empty() {
+        let _ = LATE_DENIAL.set(held_late.join("\n"));
+    }
     // The planted wrong program for #304's AC1: a rule compiled in, with words of its own.
     if cfg!(feature = "plant-compiled-rule")
         && called
@@ -1235,7 +1224,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         start
     };
     spool_by(request, &id, from);
-    match DENIAL.get() {
+    match DENIAL.get().or(LATE_DENIAL.get().filter(|_| late)) {
         Some(denial) => {
             eprintln!("{denial}");
             ExitCode::from(2)
@@ -1317,6 +1306,7 @@ static ACKED: AtomicBool = AtomicBool::new(false);
 static DECIDED: AtomicBool = AtomicBool::new(false);
 /// What a matched fail_closed entry prints when it denies the call with the hub away.
 static DENIAL: OnceLock<String> = OnceLock::new();
+static LATE_DENIAL: OnceLock<String> = OnceLock::new();
 /// Set at a PreToolUse until its call is read and matched (RULED), unless rules.json holds no fail_closed entry.
 static RULING: AtomicBool = AtomicBool::new(false);
 static RULED: AtomicBool = AtomicBool::new(false);
@@ -1401,7 +1391,10 @@ fn unanswered() -> ! {
         // The hook has had its 50 ms already: the spool's time runs from now.
         spool_by(request, id, Instant::now());
     }
-    match DENIAL.get() {
+    match DENIAL
+        .get()
+        .or(LATE_DENIAL.get().filter(|_| holds::hub_was_reached()))
+    {
         Some(denial) => {
             eprintln!("{denial}");
             std::process::exit(2)

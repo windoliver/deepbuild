@@ -45,7 +45,7 @@ export type Plant =
   | 'installs-other-agent'
   // #1342's: a flow that asks whether the work is a workspace or a repo before its card, one that makes the project
   // before its card is answered, a repo made public on an unchanged card, and a list with no row while the research runs.
-  | 'asks-which-home' | 'creates-before-approval' | 'repo-public-by-default' | 'empty-list-while-researching'
+  | 'asks-which-home' | 'creates-before-approval' | 'repo-public-by-default' | 'empty-list-while-researching' | 'job-exits-read-as-zero'
   // #1349's: a hub that closes an agent's sign-in task when the sign-in command `signin.open` started ends, with no probe.
   | 'closes-on-return'
   | 'fix-leaves-item-failing' | 'fix-exit-code-trusted' | 'second-item-list' | 'starts-on-full-disk' | 'offline-spends-attempts' | 'clear-takes-record-file'
@@ -87,6 +87,7 @@ export type Plant =
   | 'hooks-disable-user-only' | 'stop-hold-no-margin' | 'stop-hold-entry-only' | 'not-checked-exits-0' | 'status-exit-unmapped'
   | 'hooks-order-ours-first' | 'log-raw-command'
   | 'matches-text' | 'fail-closed-only-rules' | 'installs-unchecked' | 'trusts-hints' | 'warn-as-block' | 'drafts-by-text' | 'drafts-unscoped'
+  | 'frees-every-dispatch' | 'production-asks-hub-up-only'
   // #1097's: a warn entry a call meets only through what couldn't be read of it decides as block.
   | 'unknown-as-block'
   // #84's defaults: an ask naming any effect covers all, every prompt counts whatever its `from`, the hub reads the
@@ -120,6 +121,7 @@ export type Plant =
   | 'ended-answer-to-worktree' | 'ended-answer-at-next-prompt'
   // #321's: a proceed that covers its turn's calls, holds for synced servers only, and holds filed as approving choices.
   | 'proceed-covers-turn' | 'holds-synced-only' | 'hold-as-choice'
+  | 'named-reads-delete' | 'trusts-first-list'
   // #1836's and #2764's: a proceed's turn that a subagent's stop, or a Codex subagent's prompt, ends.
   | 'proceed-ends-at-child-stop' | 'proceed-ends-at-child-prompt'
   // #23's: the agent's "always allow" picked, typed words saved as a decision, a
@@ -129,6 +131,7 @@ export type Plant =
   // #668's: a status that leaves out a session's commits, a doctor that trusts setup's record, and a `deep on` that keeps the gates off.
   | 'status-omits-commit' | 'doctor-misses-hooks' | 'on-stays-off'
   | 'canvas-missing-never-fails' | 'service-never-fails' | 'first-command-sets-up-over-hooks'
+  | 'pairs-off-console' | 'setup-skips-linger' | 'linger-never-checked'
   // #1463's: deep status listing the rows in reverse, naming needs you "need you", flipping every row's unread; deep
   // counting the open asks a second time itself; deep inbox leaving out each ask's default; and the hub leaking every
   // session's asks into an agent's deep_status.
@@ -145,8 +148,8 @@ export type Plant =
   // #1455's: a doctor that prints a fix under a healthy item.
   | 'doctor-healthy-fix'
   // #303's: a task for every first prompt or mid-turn message, hashes blind to text or check bytes, a role read from
-  // the text, a stop rule that reads every stop with tool calls as a claim, and a claim whose checks run the file on disk.
-  | 'first-prompt-always-task' | 'midturn-always-task' | 'hash-ids-only' | 'hash-check-paths' | 'role-from-text' | 'claim-on-tool-calls'
+  // the text, a lock that takes outside text in, a stop rule that reads every stop with tool calls as a claim, and a claim whose checks run the file on disk.
+  | 'first-prompt-always-task' | 'midturn-always-task' | 'hash-ids-only' | 'hash-check-paths' | 'role-from-text' | 'outsider-taken-in' | 'claim-on-tool-calls'
   // #1106's: the stand-in's value in the stack's environment too, an environment that loads by value, a filter that
   // substitutes on every allowed host, and the run's CA added to the login keychain.
   | 'standin-value-in-env' | 'env-loads-by-value' | 'standin-every-host' | 'run-ca-in-login-keychain'
@@ -323,6 +326,7 @@ export type Plant =
   | 'job-host-asks-again' | 'job-host-sends-early' | 'job-weights-call-anyway' | 'job-weights-not-keyed'
   // #1923's: a runner that runs a job's tool again while a job with its key runs, and one that stops the job when a joiner cancels.
   | 'job-second-call' | 'job-joiner-cancels-job'
+  | 'job-key-keeps-triple' | 'job-key-no-triple' | 'job-same-bytes-one-triple' | 'job-same-bytes-unchecked' | 'job-rerun-swapped'
   // #1819's: a runner whose job is done, each output an empty record, when its tool's host doesn't answer.
   | 'job-host-down-done'
   // #509's: a hub that keeps the speech kind's tools as a list in code, the three first-party names, and so lists and runs no other.
@@ -382,7 +386,9 @@ export type Plant =
   | 'drops-job-failure'
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
-  | 'fix-record-without-proving-check';
+  | 'fix-record-without-proving-check'
+  | 'gateway-skips-scope'
+  | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -409,6 +415,7 @@ const PLANTS: readonly string[] = [
   'hooks-disable-user-only', 'stop-hold-no-margin', 'stop-hold-entry-only', 'not-checked-exits-0', 'status-exit-unmapped',
   'hooks-order-ours-first', 'log-raw-command',
   'matches-text', 'fail-closed-only-rules', 'installs-unchecked', 'trusts-hints', 'warn-as-block', 'unknown-as-block', 'drafts-by-text', 'drafts-unscoped',
+  'frees-every-dispatch', 'production-asks-hub-up-only',
   'bundle-raw-logs', 'doctor-hides-token', 'doctor-not-checked-first', 'doctor-takes-any-flag', 'stop-hold-wide-margin',
   'log-new-file-each-start',
   'answer-skips-held-stop', 'stop-hold-releases-without-answer', 'both-routes', 'stop-hold-polls', 'no-stop-count', 'stop-count-never-resets',
@@ -416,6 +423,7 @@ const PLANTS: readonly string[] = [
   'delivered-on-waiter-exit', 'wake-assumed', 'delivered-to-dead-waiter', 'routes-from-settings', 'routes-kept-across-sessions',
   'ended-answer-to-worktree', 'ended-answer-at-next-prompt',
   'proceed-covers-turn', 'holds-synced-only', 'hold-as-choice', 'proceed-ends-at-child-stop', 'proceed-ends-at-child-prompt',
+  'named-reads-delete', 'trusts-first-list',
   'permission-always-allow', 'typed-saves-decision', 'decision-over-mode', 'decision-before-guard',
   'rule-without-reason', 'copies-no-standing-rules',
   'status-omits-commit', 'doctor-misses-hooks', 'on-stays-off',
@@ -424,7 +432,7 @@ const PLANTS: readonly string[] = [
   'print-word-alone', 'working-has-sentence', 'word-holds-sentence',
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
-  'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'claim-on-tool-calls',
+  'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'outsider-taken-in', 'claim-on-tool-calls',
   'claims-nothing-on-work', 'counts-run-under-load',
   'runs-disk-bytes',
   'writes-before-parsing', 'replaces-from-first-plan', 'copies-original-each-write', 'no-folder-flush', 'skips-entry-check', 'restarts-without-answer',
@@ -498,7 +506,7 @@ const PLANTS: readonly string[] = [
   'starts-before-blockers-done', 'state-from-comment', 'breaker-counts-per-agent', 'waits-for-budget-window',
   'workspace-calls-forge',
   'lands-as-pass', 'lands-unreversible',
-  'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching',
+  'asks-which-home', 'creates-before-approval', 'repo-public-by-default', 'empty-list-while-researching', 'job-exits-read-as-zero',
   'installs-other-agent', 'closes-on-return',
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
@@ -506,7 +514,7 @@ const PLANTS: readonly string[] = [
   'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
-  'job-second-call', 'job-joiner-cancels-job', 'job-host-down-done', 'job-speech-tools-enum',
+  'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-host-down-done', 'job-speech-tools-enum',
   'host-link-drops-every-connection', 'host-link-resends-on-reconnect',
   'root-plan-runs-agent-path', 'host-skips-lingering', 'host-package-fully-undoable',
   'sudo-rule-names-path', 'remove-undoes-all-as-root', 'remove-overwrites-edit',
@@ -529,8 +537,11 @@ const PLANTS: readonly string[] = [
   'unseen-reads-as-card', 'folds-seen-unseen', 'one-median-per-run',
   'drops-job-failure',
   'canvas-missing-never-fails', 'service-never-fails', 'first-command-sets-up-over-hooks',
+  'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
+  'gateway-skips-scope',
+  'permissions-instruction-files-only', 'permissions-drop-unmapped', 'env-redact-only',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

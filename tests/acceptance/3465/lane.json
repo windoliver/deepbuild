@@ -1,0 +1,1 @@
+{ "alone": true, "why": "hardware: decode.test.ts and base.test.ts draw in deep-canvas-render sessions on the GPU and every file decodes on the platform's hardware video decoder; a file run without DEEP_BIN_DIR builds deep-show and deep-canvas-render with cargo, which a sibling's build would rewrite under it" }

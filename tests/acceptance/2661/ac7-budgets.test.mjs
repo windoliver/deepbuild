@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { judgeTask } from '../../../scripts/benchmark.mjs';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const OPTED = process.env.DEEP_TIMED_2661 === '1';
@@ -65,8 +66,8 @@ test('#2661 AC7 app-select-700 and replica-memory retire no more instructions an
   } catch {
     assert.fail('BLOCKED: no merge base with origin/main; fetch main');
   }
-  const current = JSON.parse(readFileSync(join(REPO, MANIFEST), 'utf8'));
-  const established = JSON.parse(git('show', `${base}:${MANIFEST}`));
+  const current = JSON.parse(budgetsText(join(REPO, MANIFEST)));
+  const established = JSON.parse(budgetsTextAt(REPO, base));
   buildDrive(REPO, null);
   const there = baseTree(base);
 

@@ -16,6 +16,7 @@ import { basename, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Stand, uuidOf } from '../806/helpers.ts';
 import { ID, PANEL, REPLICAS_PER_MACHINE, REPO, buildDrive, cleanup, family, requireMacos, sleep, t26, type Obj } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
@@ -83,7 +84,7 @@ async function threeLaunches(plant?: string): Promise<{ problems: string[]; most
 
 describe(`${ID.budgets} the local preflight compares the replica's budgets with the merge base`, () => {
   it(`${ID.budgets} the perf lane's budgets hold a task for each of launch, action round trip, 2,000-node snapshot and memory, each running deep-drive`, () => {
-    const tasks = (JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: Obj[] }).tasks;
+    const tasks = (JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: Obj[] }).tasks;
     for (const id of PERF_TASKS) {
       const task = tasks.find((t) => t.id === id);
       expect(task, `benchmarks/budgets.json has the task ${id}`).toBeDefined();

@@ -174,9 +174,9 @@ pub(super) fn layers_report(doc: &Value, hidden: &BTreeSet<String>) -> Value {
         .collect::<Vec<_>>())
 }
 
-/// The modules a view3d document and its packs' recipes may name: the shipped ones and the
-/// building module (#422).
-pub(super) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
+/// The modules a view3d document and its packs' recipes, or frame_budget's packs, may name: the
+/// shipped ones, the building module (#422) and vector (#443).
+pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
     static SEALED: std::sync::OnceLock<Option<deep_canvas::registry::Sealed>> =
         std::sync::OnceLock::new();
     SEALED
@@ -204,6 +204,7 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
+    crate::effects::authored::expand(call, planted, &mut doc)?;
     let theme = status::theme_of(call)?;
     // #463: a look by ID is one of the call's packs' looks.
     let look_def = match &call["look"] {
@@ -561,8 +562,11 @@ pub(super) fn install(packs: &[(Option<String>, std::path::PathBuf)]) -> Result<
                 }
             }
         }
-        out.admit(&manifest, pack_sealed()?)
-            .map_err(|issues| issues_refused(&issues))?;
+        crate::effects::authored::admitting(&id, dir, || {
+            out.admit(&manifest, pack_sealed()?)
+                .map(|_| ())
+                .map_err(|issues| issues_refused(&issues))
+        })?;
     }
     Ok(out)
 }

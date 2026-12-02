@@ -1,0 +1,12 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": ["if (import.meta.main && process.argv[2] === 'load') {"],
+      "wrong": ["if (process.argv[2] === 'load') {"]
+    },
+    {
+      "find": ["if (import.meta.main && process.argv[2] !== 'load') {"],
+      "wrong": ["if (process.argv[2] !== 'load') {"]
+    }
+  ]
+}

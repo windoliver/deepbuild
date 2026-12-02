@@ -15,6 +15,7 @@ import {
   AC3, GRACE_S, REPO, descendants, holds, inconclusive, laneProblem, leftAfter, processTable, requireMac, shown, sleep,
   stop, useDir, type JsonObject, type Proc,
 } from './helpers.ts';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 // #1477's three test files, as the issue's command names them. Their paths are joined here from their parts, and no
 // string in this file holds one whole: scripts/affected.mjs selects every test file whose strings name a changed path,
@@ -106,7 +107,7 @@ describe(`${AC3} on a reference Mac left alone, #1477's three test files pass on
     if (unsure.length) inconclusive(`the run left ${unsure.length} of #1477's results unjudged: ${unsure.map((row) => `${row.state} ${row.rest}`).join('\n')}`);
 
     const known = rows.filter((row) => row.state === 'KNOWN');
-    const failures = (JSON.parse(readFileSync(join(REPO, BASELINE), 'utf8')) as { failures: Record<string, string> }).failures;
+    const failures = (JSON.parse(knownText(join(REPO, BASELINE))) as { failures: Record<string, string> }).failures;
     for (const row of known) {
       const id = Object.keys(failures).filter((key) => row.rest === key || row.rest.startsWith(`${key}: `)).sort((a, b) => b.length - a.length)[0];
       expect(id, `the failing test \`${row.rest.slice(0, 300)}\` is in ${BASELINE}`).toBeDefined();

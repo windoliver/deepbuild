@@ -5,7 +5,7 @@ wrote them, not the blind job.
 
 | Twin | File | What it gets wrong | The test that fails on it |
 |---|---|---|---|
-| `budgets-widened` | `benchmarks/budgets.json` | `deep-mcp-30d`'s margin doubled to 1, so the perf lane would give the change more room than the merge base | `ac6-budgets.test.ts` |
+| `budgets-widened` | `benchmarks/tasks/0053-deep-mcp-30d.json` | `deep-mcp-30d`'s margin doubled to 1, so the perf lane would give the change more room than the merge base | `ac6-budgets.test.ts` |
 
 Every other test fails on the merge base itself at its assertion (`../BASE-FAILURE.txt`): the servers send back
 `1900-01-01` and `2026-07-28`, hold no list, there is no `mcp.handshake@1` and no `mcpHandshake` section. The budgets

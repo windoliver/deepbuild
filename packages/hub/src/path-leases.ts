@@ -7,12 +7,12 @@ import type { Changed, Root, StateJob } from './path-state-worker.js';
 import { gitDirs } from './session-facts.js';
 import type { Draft, HookMeta } from './wire.js';
 
-export interface Place { id: string; agent: string; cwd: string; top: string; common: string }
-export interface Writes { writes: string[]; known: boolean }
+interface Place { id: string; agent: string; cwd: string; top: string; common: string }
+interface Writes { writes: string[]; known: boolean }
 interface Lease { id: string; key: string; mode: string; holder: Place }
 interface Pending { id: number; call: string; command: string; leases: Lease[]; own: string[]; holders: Set<string>; background: boolean }
 type Reply = { id: number; files: Changed[] }[];
-export interface PathLeaseOptions {
+interface PathLeaseOptions {
   raw(query: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
   leases(): Promise<LeaseView[]>;
   mapped(session: string, agent: string, cwd: string): Promise<Place | undefined>;

@@ -210,6 +210,13 @@ impl World {
         out
     }
 
+    pub fn deep_digests(&mut self) -> Vec<(String, String)> {
+        let ids = self.piece.items.iter().map(|i| i.id.clone());
+        ids.zip(self.lives.iter_mut())
+            .map(|(id, l)| (id, hex(&l.deep_digest())))
+            .collect()
+    }
+
     /// A same-machine counter's full-state hash.
     pub(crate) fn seen_hash(&self) -> u64 {
         h64(&self.seen.to_le_bytes())
@@ -690,6 +697,22 @@ impl World {
                         region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
                         region[o + 8..o + 8 + v.len()].copy_from_slice(&v);
                         o += 8 + v.len();
+                    }
+                }
+                Read::Control if e.ty == "device" => {
+                    let list = &taken[e.name.as_str()];
+                    region[at..at + 4].copy_from_slice(&(list.len() as u32).to_le_bytes());
+                    let mut o = at + 8;
+                    for x in list {
+                        let Given::Record(v) = &x.value else {
+                            continue;
+                        };
+                        if o + 8 + v.len() > at + e.size as usize {
+                            break;
+                        }
+                        region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
+                        region[o + 8..o + 8 + v.len()].copy_from_slice(v);
+                        o += 8 + v.len().div_ceil(8) * 8;
                     }
                 }
                 // #542: a scroll's entries, each `i32 position, i32 delta`, the delta from the

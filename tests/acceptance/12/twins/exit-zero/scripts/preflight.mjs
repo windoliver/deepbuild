@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { measureOnce, warm } from './benchmark.mjs';
 import { releaseLanes, runLanes } from './lanes.mjs';
 import { acquire, release } from './throttle.mjs';
+import { budgetsText } from '../../../../../../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Parity and budgets run ./target/debug binaries; a shared Cargo target directory would misplace them.
@@ -40,7 +41,7 @@ if (checkStatus) console.log('RUN perf\nBLOCKED perf: the check lanes did not pa
 // The perf lane's builds and runs hold a cpu.slot of the calling session's through scripts/lease (#1015).
 else perfStatus = spawnSync(join(root, 'scripts/lease'), [process.execPath, 'scripts/perf.mjs', JSON.stringify(observation)], { cwd: root, stdio: 'inherit' }).status ?? 1;
 // The checks and their builds share one budget; perf's merge-base run is extra.
-const budgets = JSON.parse(readFileSync(new URL('../benchmarks/budgets.json', import.meta.url), 'utf8'));
+const budgets = JSON.parse(budgetsText(new URL('../benchmarks/budgets.json', import.meta.url)));
 const budgetMs = budgets.preflight.limits.elapsedMs;
 // The harness budgets lane runs real agents for minutes, so it stays out of the checks' budget and
 // perf. It runs wherever a harness budget is declared; perf freezes that budget once it is on main.

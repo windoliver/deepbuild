@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { AC7, bench, benchBinaries, BENCH_NODES, BUILD_MS, REPO } from './helpers.ts';
 import { nodeCount, rulesMs, rulesProblems } from './judges.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const TASK = 'panel-rules-500';
 /** The issue's target, in ms. */
@@ -39,9 +40,9 @@ const benchmark = () => import(join(REPO, 'scripts/benchmark.mjs')) as Promise<B
 
 test(`AC7 ${AC7} the perf lane has the task ${TASK}, a #3233 first measurement, valid against the merge base's budgets, and it runs`, async () => {
   const { validateBudgets } = await benchmark();
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const task = current.tasks.find((t) => t.id === TASK);
   expect(task, `benchmarks/budgets.json has a task ${TASK}`).toBeDefined();
   expect(String(task!.initialReason), `${TASK} says why, naming issue #3233`).toMatch(/#3233\b/);

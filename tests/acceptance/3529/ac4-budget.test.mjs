@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { AC, REPO, blocked, brief, isObject, must } from './common.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const TASK_THAT_NAMES_THE_CRITERION = 'canvas-core-first-reply';
 const WIDEST_MARGIN_AGAINST_THE_MERGE_BASE = 0.5;
@@ -9,7 +10,7 @@ const WIDEST_MARGIN_AGAINST_THE_MERGE_BASE = 0.5;
 test(`AC4 ${AC[4]} a task of benchmarks/budgets.json, ${TASK_THAT_NAMES_THE_CRITERION}, names the criterion, so the budget window measures the canvas core's first reply with the shipped packs and its memory after it against the merge base, within a margin no wider than 50%`, { timeout: 60_000 }, () => {
   let budgets;
   try {
-    budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8'));
+    budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   } catch (error) {
     throw blocked(`benchmarks/budgets.json can't be read: ${error.message}`);
   }
