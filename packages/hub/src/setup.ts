@@ -24,7 +24,7 @@ import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDead
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, recordedHome, recordedServer, recordEntries, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call } from './client.js';
 import { installShipped } from './installer.js';
-import { deepHook, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
+import { deepHook, endpoint, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { removeService, startHub } from './service.js';
@@ -51,7 +51,7 @@ const hubListens = (socket: string): Promise<boolean> => new Promise((done) => {
   sock.once('connect', () => { clearTimeout(timer); sock.destroy(); done(true); });
   sock.once('error', () => { clearTimeout(timer); done(false); });
 });
-const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && existsSync(rootOf(root).socket) && (await hubListens(rootOf(root).socket));
+const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && (process.platform === 'win32' || existsSync(rootOf(root).socket)) && (await hubListens(endpoint(rootOf(root).socket)));
 
 
 /** `deep setup [--undo]`. `cli` is the deep command's script. */
