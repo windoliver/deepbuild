@@ -297,6 +297,7 @@
     "one": "{0} quiet session",
     "other": "{0} quiet sessions"
   },
+  "list.session_ended": "session ended",
   "list.set_for_later": "set for later",
   "notify.alerts_none": "Alerts are set to None: pick an Alert style for DeepBuild in System Settings",
   "notify.ask": "{0}\n{1} {2} — {3} If you don't answer: {4}, at {5}.",

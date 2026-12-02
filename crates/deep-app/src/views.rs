@@ -715,6 +715,17 @@ impl Shipped {
             }
         }
         let mut items = self.kept.settle(fresh, attended, now).to_vec();
+        for item in &mut items {
+            if let crate::list::Item::Row(row) = item {
+                let ended = row.left
+                    && crate::record::with_view(|view| view.table().closed_by(&row.id)).flatten()
+                        == Some("ask.unanswerable");
+                if ended {
+                    row.word = copy::text("list.session_ended").to_owned();
+                    row.value = "unanswerable".to_owned();
+                }
+            }
+        }
         let next_change = self.kept.next_change(now);
         if let Some(at) = next_change {
             states::changes_after(at - now);

@@ -1081,6 +1081,10 @@
     },
     "source": "54f96c2d4e878221800c55a5b493febb0094c486e1aa8c1e1e4e363c55083aeb"
   },
+  "list.session_ended": {
+    "text": "会话已结束",
+    "source": "b807c1f6797be6b8322c72d40e77b5aaf9df4d4e96182b83e4f429a5105e8ee8"
+  },
   "list.set_for_later": {
     "text": "已设为稍后",
     "source": "71afaa8266d3e71327e00a35a43cf7b4a321cf2ba28e07a23bd6361dcaf513c2"
