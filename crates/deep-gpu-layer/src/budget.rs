@@ -377,7 +377,7 @@ pub(crate) fn admitted(args: &Args, labels: &mut Labels) -> Result<Admitted, Val
 /// run draws what the canvas draws; a refused one is refused with its errors.
 fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Value>> {
     use deep_canvas::document::{check_packed, expands, packs as pk};
-    if packs.is_empty() {
+    if packs.is_empty() && !module_expanded(&payload) {
         return Ok(payload);
     }
     let sealed = crate::live::sealed();
@@ -445,6 +445,21 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
 }
 
 /// The run's view: the document's frames drawn as a canonical render draws them.
+fn module_expanded(payload: &Value) -> bool {
+    let expanded: Vec<&str> = crate::live::sealed()
+        .modules
+        .iter()
+        .flat_map(|m| m.shapes.expands.iter().map(|(k, _)| k.as_str()))
+        .collect();
+    payload["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, i)| i["kind"].as_str())
+        .filter_map(deep_canvas::kinds::parse_kind)
+        .any(|(full, _)| expanded.contains(&full.as_str()))
+}
+
 fn view_of(
     device: &Device,
     look: &Look3,
