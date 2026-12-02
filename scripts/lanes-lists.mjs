@@ -791,6 +791,8 @@ redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/235
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
 redrafted['tests/acceptance/303/outside.test.ts'] = 'tests/acceptance/303/outside-redraft.test.ts';
 byHand.push('tests/acceptance/303/outside.test.ts');
+redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
+byHand.push('tests/acceptance/303/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
 byHand.push('tests/acceptance/322/github.test.ts');
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
