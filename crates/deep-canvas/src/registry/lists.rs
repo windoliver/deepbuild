@@ -194,7 +194,7 @@ pub struct RuleResult {
 }
 
 /// A kit's result on one entry: every rule's.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct KitResult {
     pub entry: String,
     pub rules: Vec<RuleResult>,
@@ -300,7 +300,7 @@ pub fn unisolated(def: &RegistryDef) -> Vec<&'static str> {
 }
 
 /// An entry after the seal or the pack check: where it came from and its kit's result.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SealedEntry {
     pub name: String,
     pub registry: String,
