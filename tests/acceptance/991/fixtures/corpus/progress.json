@@ -1,0 +1,59 @@
+{
+  "stream": "progress",
+  "synthetic": true,
+  "imitates": "a package manager's progress display: a scroll region over all but the last row, log lines with Chinese scrolling inside it, and the progress bar on the last row redrawn by saving and restoring the cursor",
+  "cols": 40,
+  "rows": 8,
+  "chunks": [
+    "user0@host00 ~ $ apt install rg\r\nReading package lists... Done\r\n",
+    "\u001b7\u001b[1;7r\u001b8\u001b7\u001b[8;1H\u001b[2KProgress: [  0%] [..........]\u001b8",
+    "Get:1 镜像站 ripgrep 14.1.0 [1.5 MB]\r\nFetched 1.5 MB in 1s\r\n",
+    "\u001b7\u001b[8;1H\u001b[2KProgress: [ 20%] [##........]\u001b8",
+    "Selecting ripgrep.\r\nUnpacking ripgrep (14.1.0) ...\r\n",
+    "\u001b7\u001b[8;1H\u001b[2KProgress: [ 60%] [######....] ⏳\u001b8",
+    "Setting up ripgrep (14.1.0) ...\r\n处理触发器 man-db ...\r\nSetting up 完成 ✅\r\n",
+    "\u001b7\u001b[8;1H\u001b[2KProgress: [ 80%] [########..] ⏳\u001b8"
+  ],
+  "expect": {
+    "cursor": {
+      "x": 0,
+      "y": 6
+    },
+    "alt_screen": false,
+    "history": null,
+    "rows": [
+      {
+        "text": "Fetched 1.5 MB in 1s",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "Selecting ripgrep.",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "Unpacking ripgrep (14.1.0) ...",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "Setting up ripgrep (14.1.0) ...",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "处理触发器 man-db ...",
+        "widths": "2020202020111111111111111111111111111111"
+      },
+      {
+        "text": "Setting up 完成 ✅",
+        "widths": "1111111111120201201111111111111111111111"
+      },
+      {
+        "text": "",
+        "widths": "1111111111111111111111111111111111111111"
+      },
+      {
+        "text": "Progress: [ 80%] [########..] ⏳",
+        "widths": "1111111111111111111111111111112011111111"
+      }
+    ]
+  }
+}

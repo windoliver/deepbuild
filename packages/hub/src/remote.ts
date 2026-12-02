@@ -16,7 +16,7 @@ import type { Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 /** A hub this machine joined: where it is reached, its ID, the person and project, and the credential bound to this machine's key. */
-interface Joined { v: 1; hub: string; address: string; person: string; project: string; token: string }
+export interface Joined { v: 1; hub: string; address: string; person: string; project: string; token: string }
 
 const hubsDir = (): string => join(installedRoot(), 'hubs');
 /** The key a machine's credential for one hub is bound to: `~/.deepbuild/keys/<hub ID>.key`, its certificate beside it. */
@@ -38,17 +38,31 @@ export function joinedFor(cwd: string): Joined | undefined {
   return undefined;
 }
 
-/**
- * A TLS connection to the hub at `address`, proving this machine's key for `hub`: it resolves only once the hub's
- * certificate carries the key `hub` names and its hello names a writer generation this machine may write to.
- */
-async function open(address: string, hub: string): Promise<{ sock: tls.TLSSocket; lines: () => Promise<Obj> }> {
+/** A TLS connection to the hub at `address`, resolved only once its certificate carries the key `hub` names, before anything is sent. */
+export async function dial(address: string, hub: string, timeoutMs: number): Promise<tls.TLSSocket> {
   const m = /^(.*):(\d{1,5})$/.exec(address);
-  if (!m) return Promise.reject(Error(`${address} isn't <host>:<port>`));
+  if (!m) throw Error(`${address} isn't <host>:<port>`);
   const key = identityAt(keyFile(hub), 'deep-client');
   const { connect } = await import('node:tls');
   return new Promise((resolve, reject) => {
-    const sock = connect({ host: m[1]!.replace(/^\[|\]$/g, ''), port: Number(m[2]), key: key.key, cert: key.cert, rejectUnauthorized: false, minVersion: 'TLSv1.3', checkServerIdentity: () => undefined, timeout: 15_000 });
+    const sock = connect({ host: m[1]!.replace(/^\[|\]$/g, ''), port: Number(m[2]), key: key.key, cert: key.cert, rejectUnauthorized: false, minVersion: 'TLSv1.3', checkServerIdentity: () => undefined, timeout: timeoutMs });
+    sock.once('error', (error) => reject(Error(`can't reach the hub at ${address}: ${error.message}`)));
+    sock.once('timeout', () => { sock.destroy(); reject(Error(`the hub at ${address} didn't answer in ${timeoutMs / 1000} s`)); });
+    sock.once('secureConnect', () => {
+      const cert = sock.getPeerX509Certificate();
+      const id = cert ? idOf(cert) : 'no key';
+      if (id !== hub) {
+        sock.destroy();
+        return reject(Error(`the machine at ${address} isn't the project's hub: it proved key ${id.slice(0, 16)}, and the hub is ${hub.slice(0, 16)}. Nothing was sent to it.`));
+      }
+      resolve(sock);
+    });
+  });
+}
+
+async function open(address: string, hub: string): Promise<{ sock: tls.TLSSocket; lines: () => Promise<Obj> }> {
+  const sock = await dial(address, hub, 15_000);
+  return new Promise((resolve, reject) => {
     let buffer = '';
     const waiting: ((o: Obj) => void)[] = [];
     const queued: Obj[] = [];
@@ -58,34 +72,25 @@ async function open(address: string, hub: string): Promise<{ sock: tls.TLSSocket
     sock.on('timeout', () => { sock.destroy(); fail(Error(`the hub at ${address} didn't answer in 15 s`)); });
     sock.on('close', () => fail(Error(`the hub at ${address} closed the connection`)));
     const lines = (): Promise<Obj> => (queued.length ? Promise.resolve(queued.shift()!) : ended ? Promise.resolve({ error: { remediation: ended.message } }) : new Promise((r) => waiting.push(r)));
-    sock.on('secureConnect', () => {
-      // The hub proves who it is before anything is sent: a machine answering at a saved address that isn't this hub gets nothing.
-      const cert = sock.getPeerX509Certificate();
-      const id = cert ? idOf(cert) : 'no key';
-      if (id !== hub) {
-        sock.destroy();
-        return fail(Error(`the machine at ${address} isn't the project's hub: it proved key ${id.slice(0, 16)}, and the hub is ${hub.slice(0, 16)}. Nothing was sent to it.`));
+    sock.setEncoding('utf8');
+    sock.on('data', (chunk: string) => {
+      buffer += chunk;
+      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
+        let value: Obj;
+        try { value = JSON.parse(buffer.slice(0, i)) as Obj; } catch { value = { error: { remediation: 'the hub answered a line that isn\'t JSON' } }; }
+        buffer = buffer.slice(i + 1);
+        const w = waiting.shift();
+        if (w) w(value); else queued.push(value);
       }
-      sock.setEncoding('utf8');
-      sock.on('data', (chunk: string) => {
-        buffer += chunk;
-        for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-          let value: Obj;
-          try { value = JSON.parse(buffer.slice(0, i)) as Obj; } catch { value = { error: { remediation: 'the hub answered a line that isn\'t JSON' } }; }
-          buffer = buffer.slice(i + 1);
-          const w = waiting.shift();
-          if (w) w(value); else queued.push(value);
-        }
-      });
-      void lines().then((hello) => {
-        if (hello.hello !== 'deep-hub') return fail(Error(`the hub at ${address} said no hello: ${JSON.stringify(hello).slice(0, 200)}`));
-        const stale = refusedGeneration(hub, hello.generation);
-        if (stale) {
-          sock.destroy();
-          return fail(Error(stale));
-        }
-        resolve({ sock, lines });
-      });
+    });
+    void lines().then((hello) => {
+      if (hello.hello !== 'deep-hub') return fail(Error(`the hub at ${address} said no hello: ${JSON.stringify(hello).slice(0, 200)}`));
+      const stale = refusedGeneration(hub, hello.generation);
+      if (stale) {
+        sock.destroy();
+        return fail(Error(stale));
+      }
+      resolve({ sock, lines });
     });
   });
 }

@@ -4,7 +4,7 @@
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::registry::{Cost, Dependency, Manifest, Module, Range, Registrar, Semver};
-use deep_canvas::schedule::core_ops::Fields;
+use deep_canvas::schedule::core_ops::{Datum, Edit, Edits, Fields};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
@@ -66,13 +66,22 @@ fn manifest(implementation: &str) -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        depends_on: [(
-            "marks2d".to_string(),
-            Dependency {
-                range: Range::parse("^1").expect("a range"),
-                optional: false,
-            },
-        )]
+        depends_on: [
+            (
+                "marks2d".to_string(),
+                Dependency {
+                    range: Range::parse("^1").expect("a range"),
+                    optional: false,
+                },
+            ),
+            (
+                "motion".to_string(),
+                Dependency {
+                    range: Range::parse("^1").expect("a range"),
+                    optional: true,
+                },
+            ),
+        ]
         .into_iter()
         .collect(),
         feature: "graph".into(),
@@ -129,6 +138,10 @@ fn register(
                         "{layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own)",
                     ),
                     ("route", "{mode?: name, clearance?: u}"),
+                    (
+                        "flow",
+                        "{unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit; with it, each node is as tall as its larger flow and each edge a band value × scale wide)",
+                    ),
                 ]
                 .into_iter()
                 .map(field)
@@ -139,7 +152,8 @@ fn register(
         &[],
         "path@1",
     )
-    .drawn(drawn);
+    .drawn(drawn)
+    .described("nodes and edges laid out in ranks, with positions kept in layout memory between edits");
     r.registry(layouts::registry());
     for (name, since, description) in layouts::OWN {
         r.entry(
@@ -158,6 +172,22 @@ fn register(
     if let Some(cost) = cost {
         op.cost(cost);
     }
+    r.contribution(
+        "graph.bands",
+        "fields",
+        "item",
+        "geometry",
+        "items",
+        "core.fields",
+    );
+    r.operator(
+        "bands",
+        "items",
+        &["self", "motion.fields"],
+        &["graph.bands"],
+    )
+    .applies(is_flow)
+    .run(bands);
     r.code(
         "layout.relayout_needed",
         "A graph its layout memory no longer holds: a node it lacks, or an edge its ranks break.",
@@ -196,7 +226,10 @@ fn register(
 /// space, in ink outlines.
 fn drawn(params: &Value) -> Value {
     let mut d = String::new();
-    if let Ok((_, view)) = crate::view::place(params, [0.0, 0.0]) {
+    let flow = crate::flow::path(params);
+    if let Some(bands) = &flow {
+        d = bands.clone().unwrap_or_default();
+    } else if let Ok((_, view)) = crate::view::place(params, [0.0, 0.0]) {
         for [x, y, w, h] in view.nodes.values() {
             d.push_str(&format!(
                 "M{x} {y} L{} {y} L{} {} L{x} {} Z ",
@@ -216,15 +249,43 @@ fn drawn(params: &Value) -> Value {
             d.trim_end().to_string()
         }),
     );
-    out.insert(
-        "paint".into(),
-        json!({"stroke": {"role": "ink", "width": 2}}),
-    );
+    let paint = match flow {
+        Some(_) => {
+            out.insert("ends".into(), json!({"start": "none", "end": "none"}));
+            json!({"fill": {"role": "accent"}, "stroke": {"role": "ink", "width": 1}})
+        }
+        None => json!({"stroke": {"role": "ink", "width": 2}}),
+    };
+    out.insert("paint".into(), paint);
     Value::Object(out)
 }
 
 fn is_graph(_: &Value, _: &str, item: &Value) -> bool {
     item.get("kind").and_then(Value::as_str) == Some("graph@1")
+}
+
+fn is_flow(doc: &Value, id: &str, item: &Value) -> bool {
+    is_graph(doc, id, item) && item.pointer("/params/flow").is_some_and(Value::is_object)
+}
+
+fn bands(v: &mut View<'_>) -> Result<(), OpError> {
+    let item = v.item()?.clone();
+    let item = match v.typed::<Edits>("motion.fields")? {
+        Some(edits) => edits.applied(&item),
+        None => item,
+    };
+    let d = match crate::flow::path(&item["params"]) {
+        Some(Ok(d)) => d,
+        _ => "M0 0".to_string(),
+    };
+    v.write(
+        "graph.bands",
+        Val::typed(Edits(vec![Edit {
+            add: false,
+            path: vec!["params".into(), "d".into()],
+            value: Datum::Text(d),
+        }])),
+    )
 }
 
 fn refused(id: &str, r: Refused) -> OpError {

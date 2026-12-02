@@ -127,6 +127,7 @@ pub struct Media {
         std::collections::BTreeMap<String, std::sync::Arc<crate::snapshot::Drawn>>,
     /// #509: whether the state folder's narration exception asks were read back.
     pub(crate) heard_restored: bool,
+    pub(crate) mix_read: std::collections::BTreeMap<String, Result<Value, Value>>,
     /// #1967: each terminal recording a cell grid plays, by `terminal:<sha256>`, as the decode
     /// worker converted it: its keyframes and row patches, one copy every session shares.
     pub recordings: std::collections::BTreeMap<String, std::sync::Arc<Value>>,
@@ -181,6 +182,8 @@ pub(crate) fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
         Planted::KeepsPriming => "keeps_priming",
         Planted::EncodesInDecodeWorker => "encodes_in_decode_worker",
         Planted::ProbeRoundsToFlicks => "probe_rounds_to_flicks",
+        Planted::WebmTimesFromFrameRate => "webm_times_from_frame_rate",
+        Planted::PlatformLacksVp9 => "platform_lacks_vp9",
         Planted::AssumesBt601 => "assumes_bt601",
         Planted::TimecodeTrackZero => "timecode_track_zero",
         Planted::PngPremultipliesStraight => "png_premultiplies_straight",

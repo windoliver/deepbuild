@@ -141,7 +141,7 @@ pub fn baked(
     item::cycle(chain, id)?;
     let p = item::prepare(doc, scene, id)?;
     chain.push(id.to_string());
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let parent = match p.parent {
         Some(pid) => Some(baked(
             doc,
@@ -376,7 +376,7 @@ pub fn effects(
 ) -> Result<Map<String, Value>, Refusal> {
     use deep_canvas_effects::effect;
     let cam = &scene.camera;
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let mut out = Map::new();
     for o in scene.others.iter().filter(|o| o.kind == "effect@1") {
         let Some(kind) = o.params["kind"]
@@ -479,7 +479,7 @@ pub fn meshes(
     t: f64,
     plants: Planted,
 ) -> Result<Option<Value>, Refusal> {
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let mut out: Option<Value> = None;
     for (id, item) in rule::items(doc) {
         let Some(m) = drawn(id, &item["params"], plants)?.mesh else {

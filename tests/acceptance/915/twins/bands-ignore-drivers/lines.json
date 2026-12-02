@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-graph/src/module.rs": [
+    {
+      "find": [
+        "        Some(edits) => edits.applied(&item),"
+      ],
+      "wrong": [
+        "        Some(_) => item,"
+      ]
+    }
+  ]
+}

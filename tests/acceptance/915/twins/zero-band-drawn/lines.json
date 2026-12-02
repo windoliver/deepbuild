@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-graph/src/flow.rs": [
+    {
+      "find": [
+        "        if w > 0.0 {"
+      ],
+      "wrong": [
+        "        if w >= 0.0 {"
+      ]
+    }
+  ]
+}

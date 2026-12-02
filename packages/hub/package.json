@@ -21,6 +21,11 @@
       "development": "./src/heavy.ts",
       "default": "./dist/heavy.js"
     },
+    "./paths": {
+      "types": "./src/paths.ts",
+      "development": "./src/paths.ts",
+      "default": "./dist/paths.js"
+    },
     "./mcp": {
       "types": "./src/mcp.ts",
       "development": "./src/mcp.ts",

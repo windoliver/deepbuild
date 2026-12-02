@@ -12,7 +12,7 @@ import { Refused, refusal, type CoreOptions, type Draft, type Gated, type HookMe
 
 export type CoreRequest =
   | { op: 'call'; method: string; params: unknown; context: CallContext }
-  | { op: 'mcp-hello'; fd?: number | undefined; parent: { pid: number; start: string } | undefined; paseo?: string }
+  | { op: 'mcp-hello'; fd?: number | undefined; parent: { pid: number; start: string } | undefined; paseo?: string; person?: string }
   | { op: 'waiter-hello'; fd?: number | undefined; session: string; at: number }
   | { op: 'cli-peer'; fd?: number | undefined; named: { pid: number; start: string } | undefined }
   | { op: 'health'; role: string }
@@ -55,7 +55,7 @@ export type CoreMessage =
 export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): Promise<unknown> {
   switch (request.op) {
     case 'call': return core.call(request.method, request.params, request.context);
-    case 'mcp-hello': return core.mcpHello(request.fd, request.parent, request.paseo);
+    case 'mcp-hello': return core.mcpHello(request.fd, request.parent, request.paseo, request.person);
     case 'waiter-hello': return core.waiterHello(request.fd, request.session, request.at);
     case 'cli-peer': return core.cliPeer(request.fd, request.named);
     case 'health': return core.health(request.role);

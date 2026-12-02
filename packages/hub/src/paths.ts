@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir, userInfo } from 'node:os';
-import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repos = new Map<string, string | undefined>();
@@ -85,17 +85,21 @@ export function repoOf(cwd: string): string | undefined {
 }
 
 /** A program on PATH, without loading setup's agent facts into a lifecycle command. */
-export const onPath = (name: string): string | undefined => (process.env.PATH ?? '').split(':').map((dir) => join(dir, name)).find((file) => file.startsWith('/') && existsSync(file));
+const PROGRAM_ENDINGS = process.platform === 'win32' ? ['.exe', '.cmd'] : [''];
+export const onPath = (name: string): string | undefined => (process.env.PATH ?? '').split(delimiter).flatMap((dir) => PROGRAM_ENDINGS.map((ending) => join(dir, `${name}${ending}`))).find((file) => isAbsolute(file) && existsSync(file));
 
-/** The installed hub's root: ~/.deepbuild. A dev hub's is the folder given to --root. */
-export const installedRoot = (): string => join(homedir(), '.deepbuild');
+const underLocalAppData = (home: string, local?: string): string => join(local || join(home, 'AppData', 'Local'), 'DeepBuild');
+/** The installed hub's root: ~/.deepbuild, or DeepBuild under %LOCALAPPDATA% on Windows. A dev hub's is the folder given to --root. */
+export const installedRoot = (): string => (process.platform === 'win32' ? underLocalAppData(homedir(), process.env.LOCALAPPDATA) : join(homedir(), '.deepbuild'));
+export const endpoint = (socket: string): string => (process.platform === 'win32' ? ['', '', '.', 'pipe', `deepbuild-${createHash('sha256').update(resolve(socket).toLowerCase()).digest('hex').slice(0, 32)}`].join(sep) : socket);
 /**
  * Drops every test's setting on a process that acts on your own record at `root`, by your account's home, which a
  * variable can't move: a service's environment is anyone's to set (`systemctl --user set-environment`), and a planted
  * program or a stand-in for polkit there would count an answer you never gave (#70). A test's hub runs elsewhere.
  */
 export function dropTestSettings(root: string): void {
-  if (resolve(root) !== join(userInfo().homedir, '.deepbuild')) return;
+  const own = process.platform === 'win32' ? underLocalAppData(userInfo().homedir).toLowerCase() : join(userInfo().homedir, '.deepbuild');
+  if ((process.platform === 'win32' ? resolve(root).toLowerCase() : resolve(root)) !== own) return;
   for (const name of Object.keys(process.env)) if (/^DEEP_HUB_(TEST_|PLANT$)/.test(name)) delete process.env[name];
 }
 /** The Node path to write into a file that outlives this run: a login service, an MCP server entry. Homebrew's
@@ -111,6 +115,10 @@ export function lastingNode(node: string = process.execPath): string {
 export const real = (p: string): string => { try { return realpathSync(p); } catch { return p; } };
 /** Whether a path is under a temp folder, as written or by its real path: a place a reboot or a cleanup empties. */
 export function underTemp(path: string): boolean {
+  if (process.platform === 'win32') {
+    const temps = [tmpdir(), join(userInfo().homedir, 'AppData', 'Local', 'Temp'), join(process.env.SystemRoot ?? 'C:/Windows', 'Temp')].flatMap((t) => [t, real(t)]).map((t) => `${t}${sep}`.toLowerCase());
+    return temps.some((t) => `${path}${sep}`.toLowerCase().startsWith(t) || `${real(path)}${sep}`.toLowerCase().startsWith(t));
+  }
   const temps = [tmpdir(), process.env.TMPDIR ?? '', '/tmp', '/private/tmp', '/var/folders', '/private/var/folders'].filter(Boolean).flatMap((t) => [t, real(t)]).map((t) => (t.endsWith(sep) ? t : t + sep));
   return temps.some((t) => path.startsWith(t) || real(path).startsWith(t));
 }
@@ -244,9 +252,13 @@ function worktreeHub(uses: Record<string, unknown>, cwd: string): string | undef
  * none removes (#41): the paths setup writes into every entry, so an update leaves each entry as it was. Undefined
  * for a checkout, which has no versions folder.
  */
-export function installedPrograms(root: string): { deep: string; hook: string } | undefined {
-  const bin = join(root, 'versions', 'current', 'bin');
-  return existsSync(bin) ? { deep: join(bin, 'deep'), hook: join(bin, 'deep-hook') } : undefined;
+export function installedPrograms(root: string): { deep: string[]; hook: string } | undefined {
+  const current = join(root, 'versions', 'current');
+  const bin = join(current, 'bin');
+  if (!existsSync(bin)) return undefined;
+  return process.platform === 'win32'
+    ? { deep: [join(current, 'runtime', 'node.exe'), '--expose-gc', join(bin, 'deep.mjs')], hook: join(bin, 'deep-hook.exe') }
+    : { deep: [join(bin, 'deep')], hook: join(bin, 'deep-hook') };
 }
 /** The target a Linux host's deep-hook is built for (scripts/release-stage.mjs), by Node's name for its architecture. */
 const LINUX_TARGETS: Record<string, string> = { arm64: 'aarch64-unknown-linux-musl', x64: 'x86_64-unknown-linux-musl' };
@@ -256,13 +268,14 @@ const LINUX_TARGETS: Record<string, string> = { arm64: 'aarch64-unknown-linux-mu
  */
 export function deepHook(linux?: string): string {
   const repo = fileURLToPath(new URL('../../../', import.meta.url));
+  const program = process.platform === 'win32' && !linux ? 'deep-hook.exe' : 'deep-hook';
   try {
     const pkg = createRequire(join(repo, 'package.json')).resolve(`@deepbuild/deep-hook-${linux ? `linux-${linux}` : `${process.platform}-${process.arch}`}/package.json`);
-    const hook = join(dirname(pkg), 'bin', 'deep-hook');
+    const hook = join(dirname(pkg), 'bin', program);
     if (existsSync(hook)) return hook;
   } catch { /* not installed from npm: a checkout */ }
   const target = linux ? join(repo, 'target', LINUX_TARGETS[linux] ?? linux) : join(repo, 'target');
-  const built = ['release', 'debug'].map((p) => join(target, p, 'deep-hook')).filter((p) => existsSync(p));
+  const built = ['release', 'debug'].map((p) => join(target, p, program)).filter((p) => existsSync(p));
   if (!built.length && linux) throw Error(`no deep-hook for a linux-${linux} host is built under ${target}; build it for that target first, as scripts/release-stage.mjs does`);
   if (!built.length) throw Error(`no deep-hook is built under ${join(repo, 'target')}; run cargo build -p deep-hook first`);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
