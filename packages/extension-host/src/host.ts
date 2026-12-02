@@ -100,6 +100,7 @@ export interface ExtensionHostOptions {
   /** Methods this host answers `unsupported` to, as a shim that dropped them would: the contract step's planted twin (#139). */
   unsupported?: readonly string[];
   plant?: Plant;
+  triple?: string;
   /** The hosted-terminal host protocol this hub speaks, and the hosts it starts state (#989). Default: TERMINAL_PROTOCOL. */
   terminalProtocol?: number;
   /** The OS secret store a source's secret is read from (#364). Default: the Keychain on macOS, and none elsewhere. */
@@ -321,7 +322,7 @@ class Host implements ExtensionHost {
     for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
-    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, ...(options.canvas ? { canvas: options.canvas } : {}) });
+    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, ...(options.canvas ? { canvas: options.canvas } : {}) });
     this.published = new Map((options.api ?? extensionApi()).map((e) => [e.method, e]));
     this.runAsYou = this.read('run-as-you.json');
     const plant = options.plant;

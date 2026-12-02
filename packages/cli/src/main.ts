@@ -273,6 +273,7 @@ const usage = [
   'deep library on <library> | off <library> | rule <library> <license>...   an installed model library in or out of your agents\' asset search, and the licenses it fetches under with no ask *',
   'deep pack rule <owner/name> <license>...   the licenses an installed pack fetches its assets under with no ask *',
   'deep job rule <tool@version> <usd>   the most a run of a paid tool may cost with no ask *',
+  'deep job export <folder> | import <folder>   verified job outputs and qualification runs carried to another machine; an import *',
   'deep backup <folder>   the record, its evidence and its wiki, copied through the running hub',
   'deep restore <folder>   a backup put back with the hub stopped *',
   'deep update --check   whether a newer DeepBuild is out',
