@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,7 +28,11 @@ export function tempDir(tag: string): string {
 }
 process.env.HOME = tempDir('home');
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const deadline = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms).unref(); }); // deadline: bounds the wait for stopped shops to exit, after which they are killed
+const exited = (pid: number): { done: Promise<void>; stop: () => void } => {
+  const watch = spawn('tail', ['-s', '0.05', `--pid=${pid}`, '-f', '/dev/null'], { stdio: 'ignore' });
+  return { done: new Promise<void>((resolve) => { watch.on('exit', () => resolve()); watch.on('error', () => resolve()); }), stop: () => { watch.kill(); } };
+};
 const checkouts: string[] = [];
 export function serverPids(dir: string): number[] {
   const pids = join(dir, '.pids');
@@ -41,8 +45,9 @@ const runsThisSuite = (pid: number): boolean => {
 async function stopShops(): Promise<void> {
   const pids = checkouts.flatMap(serverPids).filter(runsThisSuite);
   for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { continue; }
-  const until = Date.now() + 3000;
-  while (pids.some(runsThisSuite) && Date.now() < until) await sleep(50);
+  const watches = pids.map(exited);
+  await Promise.race([Promise.all(watches.map((w) => w.done)), deadline(3000)]);
+  for (const w of watches) w.stop();
   for (const pid of pids.filter(runsThisSuite)) try { process.kill(pid, 'SIGKILL'); } catch { continue; }
 }
 
