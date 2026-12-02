@@ -141,13 +141,13 @@ for (const dir of workspaces) {
 
 const PLANT_VARIABLE = /DEEP_[A-Z]+_PLANT/;
 if (hubPlant !== undefined) (await import(pathToFileURL(join(REPO, 'packages', 'hub', 'dist', 'plant.js')).href)).plantOf(hubPlant);
-const filesUnder = (dir) => spawnSync('find', [dir, '-type', 'f'], { encoding: 'utf8', maxBuffer: 1 << 28 }).stdout.split('\n').filter(Boolean);
+const filesIn = (root) => filesUnder(root, '.').map((path) => join(root, path));
 const plantStandIn = (path, built) => {
   const exports = built.split('\n').filter((line) => /^export\b/.test(line));
   const names = exports.map((line) => /^export (?:async )?(?:function|const) (\w+)/.exec(line)?.[1] ?? fail(`${relative(pkg, path)} exports what its stand-in can't answer with nothing: ${line}`));
   return names.map((name) => `export const ${name} = () => undefined;\n`).join('');
 };
-for (const path of filesUnder(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
+for (const path of filesIn(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
   const built = readFileSync(path, 'utf8');
   const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
   if (shipped !== built) writeFileSync(path, shipped);
@@ -203,7 +203,7 @@ for (const [platform, hook] of builds) {
   writeFileSync(join(hookPkg, 'package.json'), `${JSON.stringify({ name: hookName(platform), version, description: `DeepBuild's deep-hook for ${platform}`, license: root.license, os: [os], cpu: [cpu], files: ['bin'] }, null, 2)}\n`);
   staged.push({ dir: `deep-hook-${platform}`, built: `built-${platform}` });
 }
-const planted = staged.flatMap(({ dir }) => filesUnder(join(out, dir))).filter((path) => !(hubPlant !== undefined && path.endsWith(`${sep}dist${sep}plant.js`)) && PLANT_VARIABLE.test(readFileSync(path, 'latin1')));
+const planted = staged.flatMap(({ dir }) => filesIn(join(out, dir))).filter((path) => !(hubPlant !== undefined && path.endsWith(`${sep}dist${sep}plant.js`)) && PLANT_VARIABLE.test(readFileSync(path, 'latin1')));
 if (planted.length) fail(`a planted program's variable is named in what would ship, so a shipped program could read it: ${planted.slice(0, 8).map((p) => relative(out, p)).join(', ')}`);
 writeFileSync(join(out, 'stage.json'), `${JSON.stringify({ packages: staged, ...(hubPlant !== undefined && { planted: `hub:${hubPlant}` }) }, null, 2)}\n`);
 console.log(`release-stage: deepbuild ${version} and deep-hook for ${[...builds.keys()].join(', ')} laid out in ${out}${hubPlant !== undefined ? ` (planted: hub:${hubPlant})` : ''}`);
