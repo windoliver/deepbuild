@@ -380,7 +380,8 @@ export type Plant =
   | 'drops-job-failure'
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
-  | 'fix-record-without-proving-check';
+  | 'fix-record-without-proving-check'
+  | 'gateway-skips-scope';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -528,6 +529,7 @@ const PLANTS: readonly string[] = [
   'canvas-missing-never-fails', 'service-never-fails', 'first-command-sets-up-over-hooks',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
+  'gateway-skips-scope',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

@@ -86876,6 +86876,198 @@ impl Contract for McpMeta {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct McpRemoteCalledV;
+
+impl Contract for McpRemoteCalledV {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "1").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("1").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpRemoteCalledKind;
+
+impl Contract for McpRemoteCalledKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"mcp.remote_called\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"mcp.remote_called\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpRemoteCalledWriter;
+
+impl Contract for McpRemoteCalledWriter {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpRemoteCalledDataScope {
+    ReadOnly,
+    Propose,
+    WorkRun,
+}
+
+impl McpRemoteCalledDataScope {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::ReadOnly, Self::Propose, Self::WorkRun];
+}
+
+impl Contract for McpRemoteCalledDataScope {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "read_only" => Ok(Self::ReadOnly),
+            "propose" => Ok(Self::Propose),
+            "work_run" => Ok(Self::WorkRun),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::ReadOnly => "read_only",
+            Self::Propose => "propose",
+            Self::WorkRun => "work_run",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum McpRemoteCalledDataOutcome {
+    Accepted,
+    Refused,
+}
+
+impl McpRemoteCalledDataOutcome {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Accepted, Self::Refused];
+}
+
+impl Contract for McpRemoteCalledDataOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "accepted" => Ok(Self::Accepted),
+            "refused" => Ok(Self::Refused),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Accepted => "accepted",
+            Self::Refused => "refused",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpRemoteCalledData {
+    pub token_id: String,
+    pub scope: McpRemoteCalledDataScope,
+    pub method: String,
+    pub tool: Option<String>,
+    pub outcome: McpRemoteCalledDataOutcome,
+    pub code: Option<String>,
+}
+
+impl Contract for McpRemoteCalledData {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["token_id", "scope", "method", "tool", "outcome", "code"])?;
+        deep_contracts::check_member(members, at, "token_id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "method", &RULE_6)?;
+        deep_contracts::check_member(members, at, "tool", &RULE_14)?;
+        deep_contracts::check_member(members, at, "code", &RULE_14)?;
+        Ok(Self {
+            token_id: deep_contracts::required(members, at, "token_id")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            method: deep_contracts::required(members, at, "method")?,
+            tool: deep_contracts::required(members, at, "tool")?,
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            code: deep_contracts::required(members, at, "code")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("token_id".to_string(), self.token_id.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("method".to_string(), self.method.to_json()));
+        members.push(("tool".to_string(), self.tool.to_json()));
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("code".to_string(), self.code.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpRemoteCalled {
+    pub v: McpRemoteCalledV,
+    pub id: String,
+    pub kind: McpRemoteCalledKind,
+    pub writer: McpRemoteCalledWriter,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: McpRemoteCalledData,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for McpRemoteCalled {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct McpToolsListedV;
 
 impl Contract for McpToolsListedV {
@@ -132098,6 +132290,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "lease.stale@1" => <LeaseStale as Contract>::from_json(&value, "")?.to_json(),
         "mcp.handshake@1" => <McpHandshake as Contract>::from_json(&value, "")?.to_json(),
         "mcp.meta@1" => <McpMeta as Contract>::from_json(&value, "")?.to_json(),
+        "mcp.remote_called@1" => <McpRemoteCalled as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@1" => <McpToolsListed as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@2" => <McpToolsListedV2 as Contract>::from_json(&value, "")?.to_json(),
         "mcp.tools_listed@3" => <McpToolsListedV3 as Contract>::from_json(&value, "")?.to_json(),
