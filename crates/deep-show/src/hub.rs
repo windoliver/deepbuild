@@ -22,9 +22,7 @@ use deep_canvas::document::{
 };
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
-use deep_canvas::schedule::{
-    Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
-};
+use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
 use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
@@ -38,7 +36,6 @@ use crate::frames::{op_issue, overflows, unfit_issue};
 use crate::placement::{self, Placement};
 use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
-use crate::workers::{Priority, Workers};
 
 /// deep_show answers within 2 s: a snapshot whose frame hasn't settled by then is not presented
 /// (Admission and latch; Render-back).
@@ -703,12 +700,14 @@ mod planted;
 pub(crate) mod presented;
 mod reply;
 mod revise;
+mod schedule_options;
 pub use call::*;
 use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
+use schedule_options::schedule_options;
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -885,35 +884,6 @@ pub fn flicks(text: &str) -> Option<i64> {
         ..TimeContext::default()
     };
     Time::parse(text).ok()?.resolve(&ctx).ok()
-}
-
-/// The scheduler's options for a scenario: its planted twins and its shuffle.
-fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
-    let planted = SchedulePlanted {
-        key_without_locale: scenario.planted == Some(Planted::KeyWithoutLocale),
-        key_without_reduced_motion: scenario.planted == Some(Planted::KeyWithoutReducedMotion),
-        key_hashes: (scenario.planted == Some(Planted::KeyHashesPositions))
-            .then(|| "test.scatter.positions".to_string()),
-        steps_by_name: startup.steps_by_name,
-        key_without_params: scenario.planted == Some(Planted::KeyWithoutParams),
-        checkpoint_nearest: scenario.planted == Some(Planted::CheckpointNearestInDistance),
-        ring_drops_start: false,
-        ring_newest_only: false,
-        merge_by_finish: scenario.planted == Some(Planted::MergesInFinishOrder),
-        admits_frame_json: startup.admits_frame_json,
-        runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
-        forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
-        module: crate::logic::planted_module(scenario.module_planted.clone()),
-    };
-    Options {
-        access_log: startup.test_build,
-        shuffle: scenario.shuffle,
-        planted,
-        timing: None,
-        pool: Some(Arc::new(Workers::at(Priority::Frame))),
-        threads: scenario.threads,
-        hash: scenario.hash,
-    }
 }
 
 impl<'a> Hub<'a> {
