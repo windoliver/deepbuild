@@ -1,0 +1,5 @@
+{
+  "failures": {
+    "cargo -p deep-show --test render_back_pipeline › render_back_draws_the_sprite_as_the_base_commit_did": "fails on main b6317234f: 216 pixels off #674's base draw of its sprite, first (3, 2) drawn (255, 255, 255) against (248, 248, 253); the image path changed with #1486 and #1489 (#3151, added 2026-11-22)"
+  }
+}

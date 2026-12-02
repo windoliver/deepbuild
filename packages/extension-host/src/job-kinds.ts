@@ -36,7 +36,8 @@ export interface JobTool {
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
  * none for a tool off the machine, whose files aren't here, and the host it runs on.
  */
-export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string }[] }
+export interface HeldJobs { kinds: Record<string, JobKind>; tools: { kind: string; tool: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; qualified?: Qualified }[] }
+export interface Qualified { triple: string; fixtures: Record<string, Record<string, string>> }
 /**
  * A paid call's run (#1923): the provider's host the tool may reach, its submission key, and the call journal it
  * appends to, `{key, provider}` before its request leaves and `{key, provider, task}` when the provider answers.

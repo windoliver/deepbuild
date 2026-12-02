@@ -1,0 +1,6 @@
+{
+  "failures": {
+    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)",
+    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)"
+  }
+}

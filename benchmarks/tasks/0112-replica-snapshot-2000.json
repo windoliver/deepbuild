@@ -1,0 +1,11 @@
+{
+  "id": "replica-snapshot-2000",
+  "command": [
+    "node",
+    "benchmarks/replica.mjs",
+    "snapshot-2000"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #124 first measurement: the merge base has no replica binary. One process launches a replica on #124's 2,000-button panel and takes 101 text snapshots of its window. The issue's 20 ms snapshot stays in tests/acceptance/124/ac5-budgets.live.test.ts, since this lane times whole processes, launch included. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

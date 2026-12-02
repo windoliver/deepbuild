@@ -1,0 +1,53 @@
+The base run of tests/acceptance/4288 at 63c085dc6b394a2a731e95bd3d69827a6358b53f, on macOS, Node 24.22.2, after
+`npm ci --no-audit --no-fund` and `npm run build --workspaces --if-present` (vitest.config.ts loads only once the
+workspaces are built), with the suite's files untracked beside the commit. The machine was under load from other
+sessions (load average about 35 on 18 cores).
+
+  node node_modules/vitest/vitest.mjs run --reporter=verbose tests/acceptance/4288   (exit 1, 49 s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4288/tsconfig.json         (exit 0)
+
+Result: 7 failed and 3 passed (10 tests, 4 files). Home folders are written as ~.
+
+| Criterion | Test | Read | Why |
+|---|---|---|---|
+| AC1 #4288.4addc9ba | lease through the link | FAIL | `<link>/scripts/lease sh -c 'echo RAN; exit 7'` prints only lease's no-CLI line and exits 0: throttle.mjs:1075 compares argv[1] (the link's path) with import.meta.url (the real path), so the body is skipped |
+| AC1 #4288.4addc9ba | wrong program, base throttle.mjs | BLOCKED | the right program fails first, so the plant proves nothing |
+| AC2 #4288.98d2737e | bays.mjs with no arguments | FAIL | by the real path it prints its usage and exits 2; through the link it prints nothing and exits 0 |
+| AC2 #4288.98d2737e | the eighteen by both paths | FAIL | all eighteen differ: each prints its usage, BLOCKED or error line by the real path (proof-binaries.mjs removes its folder) and nothing with exit 0 through the link (proof-binaries.mjs leaves its folder) |
+| AC2 #4288.98d2737e | wrong program, base verdict-proofs.mjs | BLOCKED | the right program fails first |
+| AC3 #4288.cd239147 | three planted, seven real-path | FAIL | no command of the base's lint lane names any planted script by file and line |
+| AC3 #4288.cd239147 | wrong program, a lint that knows one form | BLOCKED | the right program fails first |
+| AC4 #4288.39612417 | import from the test | PASS | the base's guard already keeps an import from running the body: this criterion guards the fix against dropping it |
+| AC4 #4288.39612417 | import from a program with a throttle command line | PASS | as above |
+| AC4 #4288.39612417 | wrong program, guard dropped | PASS | with both guards taken out, the import runs the command and takes a grant, and the test fails as it should |
+
+Before this record, the AC1 and AC2 tests were run once against a scratch fix of the base that put each of the
+eighteen guards through realpathSync, in throwaway test files deleted afterwards: both passed. AC3 was run once
+against a scratch lint added to the lint lane for the run, then reverted with `git checkout scripts/lanes.mjs`: the
+right-program test and its wrong program both passed. So the base failures above come from the base, not the tests.
+
+The run's lines, colours stripped:
+
+ ✓ tests/acceptance/4288/import.test.ts > AC4 #4288.39612417 a script another script imports still runs no command body > AC4 #4288.39612417 import('./throttle.mjs') from this test returns its exports and neither waits for a grant nor exits 21ms
+ × tests/acceptance/4288/bodies.test.ts > AC2 #4288.98d2737e each of the eighteen scripts does the same through a link as by its real path > AC2 #4288.98d2737e through the link, node scripts/bays.mjs with no arguments prints its usage line and exits 2, as by its real path 252ms
+ ✓ tests/acceptance/4288/import.test.ts > AC4 #4288.39612417 a script another script imports still runs no command body > AC4 #4288.39612417 a program a test starts with a throttle command line, importing throttle.mjs, gets its exports back, runs no command and takes no grant 201ms
+ × tests/acceptance/4288/lease.test.ts > AC1 #4288.4addc9ba scripts/lease from a checkout reached through a link runs its command under its grant > AC1 #4288.4addc9ba from a copy of scripts/ reached through a link, scripts/lease sh -c 'echo RAN; exit 7' prints RAN and exits 7, under a grant of the test's own table 198ms
+ × tests/acceptance/4288/lease.test.ts > AC1 #4288.4addc9ba scripts/lease from a checkout reached through a link runs its command under its grant > AC1 #4288.4addc9ba (wrong program) a planted throttle.mjs that keeps the base's comparison prints no RAN, exits 0 and fails 454ms
+ ✓ tests/acceptance/4288/import.test.ts > AC4 #4288.39612417 a script another script imports still runs no command body > AC4 #4288.39612417 (wrong program) a planted fix that drops the guard runs the body on import and fails 1649ms
+ × tests/acceptance/4288/bodies.test.ts > AC2 #4288.98d2737e each of the eighteen scripts does the same through a link as by its real path > AC2 #4288.98d2737e through the link, affected.mjs --list and each of the other scripts for its named invocation print the same lines and exit with the same status as by the real path 2053ms
+ × tests/acceptance/4288/bodies.test.ts > AC2 #4288.98d2737e each of the eighteen scripts does the same through a link as by its real path > AC2 #4288.98d2737e (wrong program) a planted verdict-proofs.mjs that keeps the base's comparison skips its body through the link and fails, naming verdict-proofs.mjs alone 843ms
+ × tests/acceptance/4288/lint.test.ts > AC3 #4288.cd239147 a lint in the lint lane refuses a main-module guard that compares process.argv[1] unresolved > AC3 #4288.cd239147 the lint fails the three planted scripts, naming each file and the line of its guard, and passes the seven that compare the real path today 25486ms
+ × tests/acceptance/4288/lint.test.ts > AC3 #4288.cd239147 a lint in the lint lane refuses a main-module guard that compares process.argv[1] unresolved > AC3 #4288.cd239147 (wrong program) a lint that knows only the process.argv[1] === fileURLToPath(import.meta.url) form fails, naming the file:// and resolve() scripts it missed 22846ms
+ Test Files  3 failed | 1 passed (4)
+      Tests  7 failed | 3 passed (10)
+   Duration  48.85s (tests 100%)
+
+The failure messages, each cut at 700 characters:
+
+  AssertionError: AC2 #4288.98d2737e node /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/dh4288-YODjWu/dh4288-link/scripts/bays.mjs with no arguments prints its usage line: {"status":0,"signal":null,"stdout":"","stderr":""}: expected [ '' ] to include 'BLOCKED bays: usage: bays.mjs <base|c…'
+  AssertionError: AC2 #4288.98d2737e started through a link, these scripts didn't print the same lines and exit with the same status as by their real path, differ: ["affected.mjs","agent-eval.mjs","app-copy-lint.mjs","bays.mjs","budget-table.mjs","canvas-skill.mjs","config-eval.mjs","known-failures-record.mjs","lifecycle.mjs","player-sets.mjs","player-shaders.mjs","proof-binaries.mjs","shards.mjs","skill.mjs","throttle.mjs","tool-load.mjs","train.mjs","verdict-proofs.mjs"]: scripts/affected.mjs --list: by its real path {"status":3,"signal":null,"stdout":"BLOCKED affected: no merge base with origin/main; name the changed paths\n","stderr":""}, through the link {"status":0,"signal":null,"stdout"
+  Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC2 #4288.98d2737e started through a link, these scripts didn't print the same lines and exit with the same status as by their real path, differ: ["affected.mjs","agent-eval.mjs","app-copy-lint.mjs","bays.mjs","budget-table.mjs","canvas-skill.mjs","config-eval.mjs","known-failures-record.mjs","lifecycle.mjs","player-sets.mjs","player-shaders.mjs","proof-binaries.mjs","shards.mjs","skill.mjs","thro
+  AssertionError: AC1 #4288.4addc9ba /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/dh4288-VmTLDs/dh4288-link/scripts/lease sh -c 'echo RAN; exit 7' never ran its command: it printed no RAN line: {"status":0,"signal":null,"stdout":"","stderr":"scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `sh -c echo RAN; exit 7` runs under the throttle's grant with no lease\n"}: expected [ '' ] to include 'RAN'
+  Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC1 #4288.4addc9ba /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/dh4288-ZY7vqC/dh4288-link/scripts/lease sh -c 'echo RAN; exit 7' never ran its command: it printed no RAN line: {"status":0,"signal":null,"stdout":"","stderr":"scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `sh -c echo RAN; exit 7` runs under the throttle's grant with no lease\n"}: expected [ '' ]
+  Error: AC3 #4288.cd239147 no command of the lint lane in scripts/lanes.mjs, run with --root on a checkout of the three planted scripts, names any of them by file and line: the lane runs scripts/repo-rules.mjs, scripts/vendor-rebase.mjs check, scripts/canvas-lint.mjs, scripts/size-ratchet.mjs, scripts/wait-ratchet.mjs, scripts/comment-ratchet.mjs, scripts/doc-ceilings.mjs, scripts/reading-rule.mjs, scripts/glossary-lint.mjs, scripts/conformance-lint.mjs, scripts/slots-check.mjs, scripts/canvas-closures.mjs closures, scripts/canvas-closures.mjs drift, scripts/canvas-closures.mjs paths, scripts/record-reader-guard.mjs, scripts/hub-calls-guard.mjs, scripts/render-lint.mjs, scripts/pass-fixtures.
+  Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC3 #4288.cd239147 no command of the lint lane in scripts/lanes.mjs, run with --root on a checkout of the three planted scripts, names any of them by file and line: the lane runs scripts/repo-rules.mjs, scripts/vendor-rebase.mjs check, scripts/canvas-lint.mjs, scripts/size-ratchet.mjs, scripts/wait-ratchet.mjs, scripts/comment-ratchet.mjs, scripts/doc-ceilings.mjs, scripts/reading-rule.mjs, script
