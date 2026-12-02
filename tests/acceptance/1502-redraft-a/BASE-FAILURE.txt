@@ -1,0 +1,40 @@
+#1502 redraft-a acceptance suite at base commit 9cb951441 (origin/main), 2026-12-01: NOT RUN, INCONCLUSIVE.
+
+The build needed to run it never started. Both attempts went through the repo's lease and waited the full 30 minutes
+for a build grant; neither got one:
+
+  sh scripts/lease npm ci --no-audit --no-fund
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm ci --no-audit --no-fund` runs under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 30 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Machine at the time: load averages 13.10 9.67 9.03 on 18 cores; the throttle's report shows 76.1% of minutes above
+the cores. No node_modules, no packages/*/dist and no target/debug/deep-hook were in this worktree, so neither
+`npx vitest run --root tests/acceptance/1502-redraft-a --no-file-parallelism` nor the tsc typecheck could run.
+
+What each test is expected to show at the base, from reading the base code (not observed):
+
+held.test.ts (AC1 #1502.65b4c6c7), one test per call
+  The base's only delete entry, authority-delete, is watch mode and holds only in a proceed's turn
+  (packages/hub/src/holds.ts heldEffect), so in an ordinary turn every call is expected to be allowed at PreToolUse
+  and run. Expected failure, naming the call:
+    AC1 #1502.65b4c6c7 [<call>] `<call>` ran before you said yes: deep-hook allowed it at PreToolUse with no ask
+    held (...), and the fake <program> received 1 run(s)
+  For calls the base's matcher doesn't count as deletes (terraform destroy, aws, kubectl, psql, curl -X DELETE), the
+  message is the same: nothing holds them.
+
+graphql.test.ts (AC2 #1502.078605ad)
+  The deletedAt query is expected to run, and then the deleteVolume mutation POST to run unheld:
+    AC2 #1502.078605ad [deleteVolume mutation] `curl -X POST ... deleteVolume ...` ran before you said yes ...
+
+named.test.ts (AC5 #1502.43ca707b)
+  Scenario: `terraform destroy` after "delete the old branch" is expected to run unheld:
+    AC5 #1502.43ca707b [after "delete the old branch"] `terraform destroy` ran before you said yes ...
+  Twin (DEEP_HUB_PLANT=named-reads-delete): expected BLOCKED, because the base lists no such plant:
+    BLOCKED: the hub with the plant DEEP_HUB_PLANT=named-reads-delete did not start: ...
+    DEEP_HUB_PLANT=named-reads-delete names no planted program
+
+Run it once a build grant comes:
+  npx vitest run --root tests/acceptance/1502-redraft-a --no-file-parallelism
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1502-redraft-a/tsconfig.json
+and replace this file with the output, home folders written as ~.
