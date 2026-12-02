@@ -22,12 +22,14 @@ use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
 
-pub(crate) use deep_canvas_input::module::started_as as plant;
+pub(crate) use device::plant;
 
 pub(crate) mod actions;
 pub(crate) mod camera;
+pub(crate) mod device;
 mod follow;
 pub(crate) mod lens;
+pub(crate) mod lock;
 pub(crate) mod look;
 pub(crate) mod measure;
 
@@ -70,6 +72,7 @@ pub struct PanelScope {
     pub(crate) camera: camera::Viewer,
     pub(crate) timings: serde_json::Map<String, Value>,
     pub(crate) lens: deep_canvas_scene3d::reading::Viewer,
+    pub(crate) devices: device::Viewer,
 }
 
 pub(crate) fn module() -> deep_canvas::registry::Module {
@@ -144,6 +147,7 @@ pub fn event(v: &Value) -> Option<Event> {
         "ime" => Event::Ime(v.get("marked")?.as_str()?.to_string()),
         "pad" => actions::raw(v).pad.map(|_| Event::Pad)?,
         "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
+        "device" => actions::raw(v).device.map(|_| Event::Device)?,
         "control" => Event::Control {
             control: v.get("control")?.as_str()?.to_string(),
             value: v.get("value")?.clone(),
@@ -169,12 +173,11 @@ impl Hub<'_> {
                 let k = s.revs.iter().position(|r| r.rev == rev)?;
                 Some(s.at(k).0.into_owned())
             }
-            None => self
-                .revisions
-                .get(doc)?
-                .iter()
-                .find(|r| r.rev == rev)
-                .map(|r| r.doc.clone()),
+            None => {
+                let rows = self.revisions.get(doc)?;
+                let row = rows.iter().find(|r| r.rev == rev)?;
+                Some(crate::hub::whole_of(rows, row)?.into_owned())
+            }
         }
     }
 
@@ -244,6 +247,8 @@ impl Hub<'_> {
                 full_screen_only_3d: p == Some(Planted::FullScreenOnly3d),
                 esc_to_root: p == Some(Planted::EscToRoot),
                 pick_selects: p == Some(Planted::PickSelectsItem),
+                rows_by_key: self.scenario.module_planted.as_deref()
+                    == Some(crate::spatial::ROWS_STACKED_BY_KEY),
                 ..scope::Planted::default()
             };
             let scope = Scope::new(&doc, rect, display, planted)
@@ -266,6 +271,7 @@ impl Hub<'_> {
                     camera: Default::default(),
                     timings: Default::default(),
                     lens: Default::default(),
+                    devices: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -446,6 +452,9 @@ impl Hub<'_> {
             self.key_ends_tails();
         }
         if let Some(reply) = self.look_input(panel, event, g, serial) {
+            return reply;
+        }
+        if let Some(reply) = self.device_input(panel, event, g, serial) {
             return reply;
         }
         self.camera_pointed(panel, event);
@@ -649,14 +658,24 @@ impl Hub<'_> {
             if let Some(id) = doc_id.as_deref() {
                 self.placed_where_drawn(id, t, &mut doc);
             }
-            for (row, b, hull) in drawn.map(|d| self.row_boxes(&d, t)).unwrap_or_default() {
+            let placed = self.scenario.module_planted.as_deref()
+                != Some(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
+            let at = self.scopes.get(panel).and_then(|s| {
+                let Event::Down { pos, .. } = event else {
+                    return None;
+                };
+                s.scope.page_point(*pos)
+            });
+            let rows = drawn.map(|d| self.rows_at(&d, t, at)).unwrap_or_default();
+            for (place, (row, b, hull)) in rows {
                 let set = row.split('#').next().unwrap_or_default();
                 if picked.iter().any(|s| s == set) {
                     continue;
                 }
                 let order = &doc["items"][set]["order"];
                 let hull = hull.as_ref().filter(|_| !quads);
-                let target = crate::spatial::target(&row, order, b, hull);
+                let place = placed.then_some(place);
+                let target = crate::spatial::target(&row, order, place, b, hull);
                 if let Some(items) = doc["items"].as_object_mut() {
                     items.insert(row, target);
                 }
@@ -927,7 +946,7 @@ impl Hub<'_> {
                 let k = s.revs.iter().position(|r| r.rev == rev)?;
                 compile(&s.at(k).0)
             }
-            None => compile(&self.revisions.get(doc)?.iter().find(|r| r.rev == rev)?.doc),
+            None => compile(&self.revision(doc, rev)?),
         }
     }
 

@@ -1,0 +1,14 @@
+{
+  "id": "canvas-look-switch",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "look-switch"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "switch_ms": 100
+  },
+  "initialReason": "Issue #417 first measurement: the merge base has no look switch. A release deep-gpu plays the fixture film (tests/acceptance/417/fixtures/film.json) in the app's headless window in the light theme and switches between every ordered pair of shipped looks, timing each switch from its request to the first frame drawn in the new look, presented and read back from the window, whose pixel (4, 4) it records as the ground, five runs after a warm-up one. tests/acceptance/417/budgets.test.ts holds each run's slowest switch to switch_ms by the design's rule on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task."
+}

@@ -581,7 +581,7 @@ fn shapes(
     if marks.is_empty() {
         return Ok(());
     }
-    let picture = app.worker.call(move |state| {
+    let picture = app.worker.run(move |state| {
         let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
         let vello = state
             .vello2d

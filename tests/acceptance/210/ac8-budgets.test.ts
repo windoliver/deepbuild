@@ -26,6 +26,7 @@ import {
   layoutOf, logicPiece, none, note, obj, onLogic, onLogicAt, outsOf, perStep, pieceDoc, playPiece, playWorld, portCall, portOf, presented, releaseBin,
   secs, show, showPiece, transport, useTemp, type JsonObject, type JsonValue, type Source,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[8];
 const FILE = 'tests/acceptance/210/ac8-budgets.test.ts';
@@ -83,7 +84,7 @@ const readNsOf = (reply: JsonObject, what: string): number[] => {
 
 describe(`AC8 ${ID} budgets: a port's delivery, an each reading's cost, and no work for a piece without either`, () => {
   it(`AC8 ${ID} the perf lane's task names this criterion with the issue's numbers, valid against the merge base, and runs this file as timed`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const task = current.tasks.find((t) => Array.isArray(t['criteria']) && t['criteria'].includes(ID));
     expect(task, `benchmarks/budgets.json has a task whose criteria name ${ID}`).toBeDefined();
     expect(task!['targets'], 'the task holds the issue\'s numbers as its targets').toEqual(TARGETS);
@@ -91,7 +92,7 @@ describe(`AC8 ${ID} budgets: a port's delivery, an each reading's cost, and no w
     expect(String(task!['initialReason']), 'the task says why, naming #210').toMatch(/#210\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     const { validateBudgets } = await benchmark();
     expect(() => validateBudgets(current, JSON.parse(base.stdout)), 'the lane\'s validator accepts budgets.json against the merge base\'s').not.toThrow();

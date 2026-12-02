@@ -10,7 +10,7 @@ programs the criteria name. The implementing session wrote them, not the blind j
 | `name-at-initialize-only` | `packages/hub/src/mcp.ts` | the client's name is read at `initialize` only, so a Codex named in `_meta` waits 55 s | `ac4-codex-wait.test.ts`, naming the wait |
 | `probe-waits-whole-limit` | `packages/hub/src/mcp-servers.ts` | the probe waits the whole 10 s, so a server that never answers it is never listed | `ac6-lists-handshake.test.ts`, naming `mute` |
 | `minus32601-ends-listing` | `packages/hub/src/mcp-servers.ts` | a probe answered -32601 ends the listing | `ac6-lists-handshake.test.ts`, naming `refuser` |
-| `budgets-widened` | `benchmarks/budgets.json` | `deep-mcp-30d`'s margin doubled to 1, so the perf lane would give the change more room than the merge base | `ac7-budgets.test.ts` |
+| `budgets-widened` | `benchmarks/tasks/0053-deep-mcp-30d.json` | `deep-mcp-30d`'s margin doubled to 1, so the perf lane would give the change more room than the merge base | `ac7-budgets.test.ts` |
 
 Every other test fails on the merge base itself at its assertion (`../BASE-FAILURE.txt`): each server answers
 `server/discover` -32601, serves a request with no handshake as a handshake one and the `2099-01-01` request too,

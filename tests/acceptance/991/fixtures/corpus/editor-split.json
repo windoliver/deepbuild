@@ -1,0 +1,67 @@
+{
+  "stream": "editor-split",
+  "synthetic": true,
+  "imitates": "an editor on the alternate screen with a horizontal split: each window scrolled inside a scroll region by delete line, insert line, scroll down (SD) and scroll up (SU), and lines edited by insert and delete character, one of them wide",
+  "cols": 30,
+  "rows": 10,
+  "chunks": [
+    "\u001b[?1049h\u001b[H\u001b[2J\u001b[1;1H1 alpha\u001b[2;1H2 beta\u001b[3;1H3 gamma\u001b[4;1H4 delta\u001b[5;1H\u001b[7ma.txt                         \u001b[0m\u001b[6;1Hx = 数据\u001b[7;1Hy = 2\u001b[8;1Hz = 3\u001b[9;1H\u001b[7mb.txt [+] 数据                \u001b[0m\u001b[10;1H",
+    "\u001b[1;4r\u001b[1;1H\u001b[1M\u001b[4;1H5 epsilon\u001b[r",
+    "\u001b[6;8r\u001b[6;1H\u001b[1L\u001b[6;1Hw = 0\u001b[r",
+    "\u001b[1;4r\u001b[2T\u001b[1;1H0 zero\u001b[2;1H1 alpha\u001b[r",
+    "\u001b[1;4r\u001b[1S\u001b[4;1H4 delta\u001b[r",
+    "\u001b[7;1H\u001b[2@# ",
+    "\u001b[8;3H\u001b[2P",
+    "\u001b[10;1H:w\u001b[10;1H\u001b[K\"a.txt\" 4L written\u001b[7;5H"
+  ],
+  "expect": {
+    "cursor": {
+      "x": 4,
+      "y": 6
+    },
+    "alt_screen": true,
+    "history": 0,
+    "rows": [
+      {
+        "text": "1 alpha",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "2 beta",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "3 gamma",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "4 delta",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "a.txt",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "w = 0",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "# x = 数据",
+        "widths": "111111202011111111111111111111"
+      },
+      {
+        "text": "y 2",
+        "widths": "111111111111111111111111111111"
+      },
+      {
+        "text": "b.txt [+] 数据",
+        "widths": "111111111120201111111111111111"
+      },
+      {
+        "text": "\"a.txt\" 4L written",
+        "widths": "111111111111111111111111111111"
+      }
+    ]
+  }
+}

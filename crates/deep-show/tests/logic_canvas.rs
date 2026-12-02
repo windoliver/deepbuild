@@ -397,3 +397,82 @@ fn what_the_closed_branch_saw_is_drawn_after_back() {
     );
     assert_eq!(r[5]["arrays"]["counter.presses"], json!(3), "{}", r[5]);
 }
+
+fn run_home(root: &Path, home: &Path, calls: Vec<Value>) -> Vec<Value> {
+    let scenario = json!({
+        "evidence": root,
+        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "panels": {"main": {"rect": [0, 0, 800, 600]}},
+        "docs": {DOC: {"panel": "main"}},
+        "calls": calls,
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("run")
+        .env("HOME", home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-show runs");
+    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
+    let out = child.wait_with_output().expect("deep-show answers");
+    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
+    answer["replies"].as_array().expect("replies").clone()
+}
+
+fn logic_entry(root: &Path, home: &Path) -> Value {
+    let mut cursor = Value::Null;
+    loop {
+        let call =
+            json!({"call": "deep_kinds", "op": "list", "registry": "kind@1", "cursor": cursor});
+        let reply = run_home(root, home, vec![call]).remove(0);
+        let entries = reply["registries"].as_array().into_iter().flatten();
+        let mut found = entries.flat_map(|r| r["entries"].as_array().into_iter().flatten());
+        if let Some(e) = found.find(|e| e["name"] == "logic@1") {
+            return e.clone();
+        }
+        cursor = reply["next"].clone();
+        assert!(cursor.is_string(), "deep_kinds lists logic@1: {reply}");
+    }
+}
+
+#[test]
+fn deep_query_answers_a_programs_source_and_receipts_and_deep_kinds_lists_source_and_logic_provenance(
+) {
+    let (root, sha) = store("provenance", COUNTER);
+    let home = root.join("home");
+    let key = "e48643a4ffe6bd2ff913d2226d9c231085443cd2d8e5d35e4282038e692819c4";
+    let receipt = json!({"item": "counter", "role": "logic", "commit": "5c5d05e455a625f395d98fa6cb5a8953c9204d4e",
+        "paths": [{"path": "src/lib.rs", "hash": "83407aa94fcc905bb3e36e1645818edf5f9003757c016ea50938d7bb13c9d0fa"}],
+        "toolchain": "rust@1.99.1", "lockfile": {"path": "Cargo.lock", "hash": "5f6aa2418001e94cdd2cce974f2d2e0c40118592650fb10d37feb54f8d1298dd"},
+        "target": "wasm32-unknown-unknown", "build_key": key, "module": sha, "host": {"os": "macos", "arch": "aarch64"}});
+    let other = json!({"build_key": key, "module": "0".repeat(64), "item": "elsewhere"});
+    let dir = home.join(".deepbuild").join("rebuilds").join(key);
+    std::fs::create_dir_all(&dir).expect("the store");
+    std::fs::write(dir.join("macos-aarch64.json"), receipt.to_string()).expect("a receipt");
+    std::fs::write(dir.join("other.json"), other.to_string()).expect("another module's receipt");
+    let source = json!({"paths": ["Cargo.toml", "src/lib.rs", "src/rules.rs"], "build": {"toolchain": "rust@1.99.1",
+        "lockfile": "Cargo.lock", "target": "wasm32-unknown-unknown", "command": ["cargo", "build", "--release"]}});
+    let doc = board(
+        json!({"counter": {"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a1", "params": {
+            "program": sha, "step_rate": 60, "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}, "source": source}}}),
+        json!({}),
+    );
+    let replies = run_home(
+        &root,
+        &home,
+        vec![
+            json!({"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": doc, "include": ["issues"]}),
+            json!({"call": "deep_query", "session": "sess-alpha", "doc": DOC, "what": "logic", "items": ["counter"], "steps": [0]}),
+        ],
+    );
+    let entry = logic_entry(&root, &home);
+    std::fs::remove_dir_all(&root).ok();
+    assert_eq!(replies[0]["outcome"], "presented", "{}", replies[0]);
+    let read = &replies[1]["logic"]["counter"];
+    assert_eq!(read["source"], source, "{}", replies[1]);
+    assert_eq!(read["receipts"], json!([receipt]), "{}", replies[1]);
+    let fields = entry["fields"].as_array().expect("fields");
+    assert!(fields.iter().any(|f| f["name"] == "source"), "{fields:?}");
+    let kinds = entry["check_kinds"].as_array().expect("check_kinds");
+    assert!(kinds.contains(&json!("logic.provenance")), "{kinds:?}");
+}

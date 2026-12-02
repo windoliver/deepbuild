@@ -67,6 +67,7 @@ pub struct Player {
     #[cfg(feature = "full")]
     view: Option<deep_canvas::scope::Scope>,
     pads: crate::pads::Pads,
+    looks: u32,
 }
 
 #[wasm_bindgen]
@@ -92,6 +93,7 @@ impl Player {
             levels: HashMap::new(),
             maps: Default::default(),
             pads: Default::default(),
+            looks: 0,
             #[cfg(feature = "full")]
             net: None,
             #[cfg(feature = "full")]
@@ -325,6 +327,32 @@ impl Player {
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
             p.enter(self.sealed, control, value, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
+    pub fn look_control(&self) -> Option<String> {
+        let doc = self.played.as_ref()?.document();
+        let controls = doc.get("controls")?.as_object()?;
+        let look = |(_, c): &(&String, &Value)| {
+            c.get("kind") == Some(&json!("actions")) && c.get("look").is_some_and(Value::is_object)
+        };
+        controls.iter().find(look).map(|(id, _)| id.clone())
+    }
+
+    pub fn look(&mut self, dx: f64, dy: f64) -> Result<(), JsValue> {
+        let Some(control) = self.look_control() else {
+            return Ok(());
+        };
+        let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            self.looks += 1;
+            let t = p.step_at() * p.step;
+            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy)},
+                "writer": "you", "serial": self.looks, "player": 1});
+            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
         }
         Ok(())
     }

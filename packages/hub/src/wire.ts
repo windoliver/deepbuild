@@ -242,6 +242,8 @@ export interface Gated {
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
   writes?: { writes: string[]; known: boolean };
+  forced?: string[];
+  asks?: { rule: string; words: string; source: 'effect.dispatch' | 'production.write' | 'workflow.cost'; target: string; question: string; local?: { command: string; words: string } }[];
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,
@@ -302,6 +304,7 @@ export interface CoreOptions {
   host?: string;
   /** The term of every lease the hub grants, from DEEP_HUB_TEST_LEASE_MS; only tests set it. */
   leaseMs?: number;
+  triple?: string;
   /** Where the hub kills itself in a stack process's start, from DEEP_HUB_TEST_CRASH; only tests set it. */
   crash?: 'start-recorded' | 'spawned';
   /** The file that stands for the OS confirming you, from DEEP_HUB_TEST_CONFIRM; only tests set it. */

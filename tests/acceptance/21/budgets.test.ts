@@ -10,15 +10,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AC3, isReferenceMachine, jsonLines, NODE, REPO, run, shownRan, type Line } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const RECORD = join(REPO, 'docs/spikes/21/record.json');
 interface Task { id: string; command: string[]; initialReason: string; limits: Line; margin: number }
 
-const budgets = () => JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+const budgets = () => JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
 /** The merge base's budgets.json, as the perf lane reads it. */
 function baseBudgets(): { tasks: Task[] } {
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  return JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })) as { tasks: Task[] };
+  return JSON.parse(budgetsTextAt(REPO, base)) as { tasks: Task[] };
 }
 /** #21's perf tasks: the ones whose first measurement names issue #21. */
 const ours = (tasks: Task[]) => tasks.filter((t) => /#21\b/.test(String(t.initialReason)));

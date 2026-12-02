@@ -105,21 +105,56 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
             o.remove("grow");
         }
     }
-    let op = match graph::inline_functions(&operator, &functions, !check_options.no_divergence_rule)
-    {
-        Ok(op) => op,
-        Err(issues) => {
-            return json!({"outcome": "refused", "issues": issues.iter().map(graph::Issue::to_json).collect::<Vec<_>>(), "reached": {"naga": false, "pipeline": false, "gpu": false}})
-        }
-    };
     let reference_size = call["reference"]["size"]
         .as_array()
         .filter(|s| s.len() == 2)
         .and_then(|s| Some([s[0].as_u64()? as u32, s[1].as_u64()? as u32]));
+    let written = call["as_written"] == true;
+    let original = call["operator"].clone();
     let ui_thread = std::thread::current().name().unwrap_or("main").to_string();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let mut reached = Reached::default();
+        let thread = std::thread::current()
+            .name()
+            .unwrap_or("render")
+            .to_string();
+        let started = std::time::Instant::now();
+        let text = match deep_canvas_effects::source::asset(&operator) {
+            None => None,
+            Some((_, id)) => match assets.get(id).and_then(|p| std::fs::read_to_string(p).ok()) {
+                Some(t) => Some(t),
+                None => return refused("asset_missing", "source"),
+            },
+        };
+        let lowered = match &text {
+            None => None,
+            Some(t) => match deep_canvas_effects::source::lower(&operator, t, &check_options.source) {
+                Ok(l) => Some(l),
+                Err(issues) => {
+                    let lower_ms = started.elapsed().as_secs_f64() * 1e3;
+                    return json!({"outcome": "refused", "issues": issues.iter().map(graph::Issue::to_json).collect::<Vec<_>>(), "reached": {"naga": false, "pipeline": false, "gpu": false}, "timing": {"lower_ms": lower_ms, "lower_thread": thread, "ui_thread": ui_thread}});
+                }
+            },
+        };
+        let lower_ms = started.elapsed().as_secs_f64() * 1e3;
+        let lines = lowered.as_ref().map(|l| l.lines.clone()).unwrap_or_default();
+        if let Some(l) = lowered {
+            operator = l.op;
+        }
+        let op = match graph::inline_functions(&operator, &functions, !check_options.no_divergence_rule) {
+            Ok(op) => op,
+            Err(issues) => {
+                return json!({"outcome": "refused", "issues": named(&operator, &functions, deep_canvas_effects::source::lined(issues, &lines)), "reached": {"naga": false, "pipeline": false, "gpu": false}, "canonical": deep_canvas_effects::source::canonical_lined(&operator, &lines), "timing": {"lower_ms": lower_ms, "lower_thread": thread, "ui_thread": ui_thread}})
+            }
+        };
+        let mut check_options = check_options;
+        let declares = operator["steps"].as_object().into_iter().flatten().any(|(_, s)| {
+            s["op"] == "use@1" && s["args"]["name"].as_str().and_then(|n| functions.get(n)).is_some_and(|f| f["exact"] == true)
+        });
+        check_options.declared_class |= check_options.source.declared_exact && declares;
+        let canonical = deep_canvas_effects::source::canonical_lined(&op, &lines);
+        let key = pipeline_key(&canonical, &op);
         if skips && unchecked(&device, &op, &mut reached).is_some() {
             return json!({"outcome": "accepted", "issues": [], "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu}});
         }
@@ -130,27 +165,35 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
         let started = std::time::Instant::now();
         let result = compile_planted(&op, &assets, emit_options, check_options);
         let compile_ms = (started.elapsed().as_secs_f64() * 1e3 - check_ms).max(0.0);
-        let thread = std::thread::current()
-            .name()
-            .unwrap_or("render")
-            .to_string();
         let mut extra = serde_json::Map::new();
+        extra.insert("canonical".into(), canonical);
         if let Ok(c) = &alone {
             extra.insert("class".into(), json!(c.class.name()));
             extra.insert("estimate_ns".into(), json!(c.estimate));
         }
         extra.insert(
             "timing".into(),
-            json!({"check_ms": check_ms, "compile_ms": compile_ms, "thread": thread, "ui_thread": ui_thread}),
+            json!({"check_ms": check_ms, "compile_ms": compile_ms, "thread": thread, "ui_thread": ui_thread, "lower_ms": lower_ms, "lower_thread": thread}),
         );
         let (outcome, issues) = match result {
             Err(issues) => {
                 // A refusal from naga's validation means the module reached naga.
                 reached.naga = issues.iter().any(|i| i.code == "operator_compile");
-                ("refused", issues.iter().map(graph::Issue::to_json).collect::<Vec<_>>())
+                ("refused", named(&operator, &functions, deep_canvas_effects::source::lined(issues, &lines)))
             }
             Ok(c) => {
                 reached.naga = true;
+                let module = match (&text, check_options.source.to_naga) {
+                    (Some(t), true) => t.clone(),
+                    _ => c.wgsl.split_once('\n').map_or(c.wgsl.as_str(), |(_, b)| b).to_string(),
+                };
+                match write_named(&out, module.as_bytes(), "wgsl") {
+                    Ok(sha) => {
+                        extra.insert("key".into(), json!(key));
+                        extra.insert("wgsl".into(), json!(sha));
+                    }
+                    Err(e) => return e,
+                }
                 match run_once(&device, &c, &mut reached) {
                     Ok(()) => {
                         // Drawn once by the step harness at `size`, on this GPU and through the
@@ -161,6 +204,14 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
                                     extra.insert("reference".into(), r);
                                 }
                                 Err(e) => return e,
+                            }
+                            if let (true, Some(t)) = (written, &text) {
+                                match super::as_written::run(&device, &original, t, size, &out) {
+                                    Ok(r) => {
+                                        extra.insert("as_written".into(), r);
+                                    }
+                                    Err(e) => return refused("operator_compile", format!("as written: {e}")),
+                                }
                             }
                         }
                         ("accepted", Vec::new())
@@ -177,6 +228,14 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
     })
 }
 
+pub(crate) fn pipeline_key(canonical: &Value, op: &Value) -> String {
+    let basis = json!({
+        "steps": canonical["hash"], "op_table": deep_canvas_effects::table::version(),
+        "core": env!("CARGO_PKG_VERSION"), "kind": op["kind"], "format": "rgba16float", "msaa": 1,
+    });
+    hex(basis.to_string().as_bytes())[..32].to_string()
+}
+
 /// A composed pass split around the shipped blur (#432), each part checked, written, validated
 /// and run once as a pass of its own: its steps' parts costed by their estimate, the blur's at
 /// what the calibration run measured; the operator's estimate is the parts' sum.
@@ -187,7 +246,7 @@ pub(super) fn check_parts(
     emit_options: deep_canvas_effects::emit::Options,
     check_options: check::CheckOptions,
 ) -> Value {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let mut reached = Reached::default();
         let mut rows = Vec::new();
@@ -228,4 +287,27 @@ pub(super) fn check_parts(
             "reached": {"naga": reached.naga, "pipeline": reached.pipeline, "gpu": reached.gpu},
         })
     })
+}
+
+pub(crate) fn named(
+    op: &Value,
+    functions: &graph::Functions,
+    issues: Vec<graph::Issue>,
+) -> Vec<Value> {
+    issues
+        .iter()
+        .map(|i| {
+            let mut j = i.to_json();
+            let from = i
+                .step
+                .as_deref()
+                .and_then(|s| graph::called_from(op, s, functions));
+            if let Some((f, inner)) = from {
+                j["function"] = json!(f);
+                j["function_step"] = json!(inner);
+                j["message"] = json!(format!("{} (in {f}, step {inner})", i.message));
+            }
+            j
+        })
+        .collect()
 }

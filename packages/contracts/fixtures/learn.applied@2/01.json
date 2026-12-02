@@ -1,0 +1,24 @@
+{
+  "v": 2,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6W",
+  "kind": "learn.applied",
+  "writer": "core",
+  "actor": "deepbuild",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "layer": "learned",
+    "target": "slice:repos/01k74g0shop",
+    "diff": "+ runs the unit tests before each commit (inferred from your own sessions)",
+    "evidence": [
+      {
+        "at": "session:01K74G1Z3X5V7T9R1P3N5M7K9H#msg4",
+        "quote": "runs the unit tests before each commit"
+      }
+    ],
+    "scope": "person:bob",
+    "replay": null,
+    "applied_by": "rule:install",
+    "supersedes": null
+  }
+}

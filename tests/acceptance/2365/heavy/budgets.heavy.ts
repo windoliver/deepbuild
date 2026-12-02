@@ -16,14 +16,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NODE, REPO } from '../helpers.ts';
 import { criterionId } from '../criteria.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 const AC6 = `#2365 AC6 ${criterionId(6)}`;
 const ARCHIVE_TASKS = ['archive-live', 'archive-month', 'archive-backlog'];
 interface Task { id: string; command: string[]; initialReason?: string; criteria?: string[] }
-const current = (): { tasks: Task[] } => JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+const current = (): { tasks: Task[] } => JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
 function base(): { tasks: Task[] } {
   const sha = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  return JSON.parse(execFileSync('git', ['show', `${sha}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })) as { tasks: Task[] };
+  return JSON.parse(budgetsTextAt(REPO, sha)) as { tasks: Task[] };
 }
 function newTasks(): Task[] {
   const before = new Set(base().tasks.map((t) => t.id));

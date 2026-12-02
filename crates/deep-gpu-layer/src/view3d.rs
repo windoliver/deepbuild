@@ -1355,7 +1355,7 @@ fn run_view(
                         let m = mix.clone();
                         found = app
                             .worker
-                            .call(move |state| {
+                            .run(move |state| {
                                 let d = state.gpu.device();
                                 crate::regions::bounds_read_back(
                                     &d.device,
@@ -1538,7 +1538,7 @@ fn run_view(
                     let profiler = opened.profiler.clone();
                     let (mixed, ms) = app
                         .worker
-                        .call(move |state| {
+                        .run(move |state| {
                             let d = state.gpu.device();
                             let refs: Vec<&[u8]> = renders.iter().map(Vec::as_slice).collect();
                             crate::regions::mix_read_back(
@@ -1619,7 +1619,7 @@ fn run_view(
                 .collect();
             held.retain(|(f, _)| *f != n);
             if !due.is_empty() {
-                app.worker.call(move |state| {
+                app.worker.run(move |state| {
                     if let Some(s) = state.scene3d.as_mut() {
                         for slot in due {
                             s.view.release(slot);
@@ -1633,9 +1633,9 @@ fn run_view(
             frame.insert("settled".into(), json!(settled));
             // What each stepped operator's carried output holds as this frame drew (#252).
             let fx2 = fx.clone();
-            let carried = app.worker.call(move |_| {
+            let carried = app.worker.run(move |_| {
                 let fx = lock(&fx2);
-                fx.docops.as_ref().map(|o| (o.carried(), o.settling()))
+                fx.docops.as_ref().map(crate::effects::authored::seen)
             });
             let (carried, behind) = carried.unzip();
             if let Some(c) =
@@ -2064,7 +2064,7 @@ fn run_view(
         "render_targets": render_targets,
         "layers": layers_report(&args.doc, &args.hidden),
     });
-    crate::particles::stepped::report(&args.doc, &mut reply);
+    crate::effects::authored::report(&args.doc, &mut reply);
     if args.lose_at.is_some() {
         reply["device_losses"] = json!(device_losses);
     }

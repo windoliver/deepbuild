@@ -16,7 +16,7 @@ use deep_canvas::document::frame_rate_of;
 use deep_canvas::schedule::{default_view, CarriedState, Scheduler};
 use deep_canvas::time as clock;
 use deep_canvas_export::page::list::{self, Edge, Listing, State};
-use deep_canvas_export::page::write;
+use deep_canvas_export::page::{share, write};
 use deep_canvas_motion::program::Program;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -261,6 +261,17 @@ impl Hub<'_> {
         let out = PathBuf::from(&job.out);
         let temp = temp_of(&out);
         let _ = std::fs::remove_dir_all(&temp);
+        let card = self.share_card(job, doc)?;
+        let shared = match card {
+            None => None,
+            Some(card) => {
+                std::fs::create_dir_all(&temp).map_err(|_| json!({"code": "export_unwritable"}))?;
+                let built = self.share_built(job, doc, card, &temp);
+                Some(built.inspect_err(|_| {
+                    let _ = std::fs::remove_dir_all(&temp);
+                })?)
+            }
+        };
         let built = self.page_built(job, doc, None, &temp);
         let Built {
             listing,
@@ -274,8 +285,11 @@ impl Hub<'_> {
         files.insert("manifest.json".into(), manifest_bytes);
         files.insert(
             "index.html".into(),
-            write::index_html(doc, &manifest).into_bytes(),
+            write::index_html(doc, &manifest, shared.as_ref().map(|s| &s.written)).into_bytes(),
         );
+        if let Some(s) = &shared {
+            files.insert(share::STILL.into(), s.png.clone());
+        }
         files.insert("player/player.js".into(), write::PLAYER_JS.into());
         files.insert("player/player.css".into(), write::PLAYER_CSS.into());
         for (name, bytes) in files.iter().filter(|(n, _)| !n.starts_with("media/")) {
@@ -296,7 +310,7 @@ impl Hub<'_> {
         }
         let _ = std::fs::remove_dir_all(&out);
         std::fs::rename(&temp, &out).map_err(|_| json!({"code": "export_unwritable"}))?;
-        Ok(json!({
+        let mut receipt = json!({
             "target": "page",
             "states": listing.states.len(),
             "edges": listing.edges.len(),
@@ -306,7 +320,12 @@ impl Hub<'_> {
             "files": listed,
             "frame_rate": [p, q],
             "timing": {"wall": started.elapsed().as_secs_f64()},
-        }))
+        });
+        if let Some(mut s) = shared.map(|s| s.receipt) {
+            s["index_bytes"] = json!(files["index.html"].len());
+            receipt["share"] = s;
+        }
+        Ok(receipt)
     }
 
     /// The playable page of `doc` built in folder `temp`: every state its listing finds, or with
@@ -692,7 +711,7 @@ impl Hub<'_> {
     /// The still's pixels as item indices (into the names, from 1; 0 where nothing draws), each
     /// item's box in px, the still's size, and the 2D items whose opacity hides them at `t`.
     #[allow(clippy::type_complexity)]
-    fn page_ids(
+    pub(super) fn page_ids(
         &mut self,
         form: &Value,
         shown: &Value,

@@ -64,7 +64,7 @@ pub fn read_texture(device: &Device, tex: &wgpu::Texture, level: u32) -> ([u32; 
     );
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "read::read_texture");
     let bytes = back
         .slice(..)
         .get_mapped_range()
@@ -141,7 +141,7 @@ pub fn read_bytes(device: &Device, tex: &wgpu::Texture) -> Vec<u8> {
     );
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "read::read_bytes");
     let bytes = back
         .slice(..)
         .get_mapped_range()

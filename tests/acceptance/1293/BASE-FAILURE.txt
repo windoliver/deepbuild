@@ -1,0 +1,26 @@
+#1293 acceptance suite (blind first draft), on the base commit 9cb951441, 2026-12-02.
+
+Result: INCONCLUSIVE. NOT RUN at the base: the machine's throttle gave no build grant.
+
+What ran, in the blind worktree at 9cb951441:
+  sh scripts/lease npm ci --offline --ignore-scripts
+    added 554 packages, and audited 592 packages in 39s
+    exit 0
+  sh scripts/lease npm run build --workspaces
+    scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm run build --workspaces` runs
+    under the throttle's grant with no lease
+    INCONCLUSIVE no grant: no build grant came within 30 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+    exit 3
+  It was asked twice and ended the same way both times; it was not asked again.
+
+What didn't run, since each step needs the one before it:
+  cargo build --locked -q -p deep-hook
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1293 --no-file-parallelism
+
+Failing first, shown on the work instead: AC3's own wrong program, the glob alone (shell:git push --force*
+installed through deep guard add, no drafted entries), is the merge base's way of holding the rule. Run through
+the same hub and deep-hook on the work, all three spellings ran:
+  git -c color.ui=never push -f              => allow
+  sh -c 'git push --force'                   => allow
+  env X=1 git push --force-with-lease=main   => allow
