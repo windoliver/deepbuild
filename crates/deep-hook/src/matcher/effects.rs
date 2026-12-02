@@ -1,6 +1,6 @@
 use super::forge::{force_pushes, gh, merges, opens_pr, posts_comment, pushes};
 use super::{
-    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain,
+    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain, secrets,
     starts_service, unknown_reach,
 };
 use crate::shell::Run;
@@ -48,6 +48,7 @@ pub(super) fn has_effect(run: &Run, class: &str) -> bool {
             ) || http::class_of(run) == Some("delete")
                 || deletes::deletes(run)
         }
+        "prints-credential" => secrets::prints_credential(run),
         _ => false,
     }
 }
@@ -117,6 +118,8 @@ pub(super) fn programs(class: &str) -> &'static [&'static str] {
             "dropdb",
             "redis-cli",
         ],
+        "prints-credential" => secrets::PRINT_PROGRAMS,
+        "credential-send" => secrets::SEND_PROGRAMS,
         _ => &[],
     }
 }

@@ -11,7 +11,7 @@
   "crates/deep-canvas-marks/src/check.rs": 61,
   "crates/deep-canvas-marks/src/code.rs": 53,
   "crates/deep-canvas-marks/src/copy.rs": 99,
-  "crates/deep-canvas-marks/src/data.rs": 171,
+  "crates/deep-canvas-marks/src/data.rs": 165,
   "crates/deep-canvas-marks/src/data/holds.rs": 61,
   "crates/deep-canvas-marks/src/data/series_rows.rs": 5,
   "crates/deep-canvas-marks/src/data/tests.rs": 9,
