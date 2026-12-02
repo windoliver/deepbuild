@@ -63,6 +63,8 @@ test-physics-shapes-empty = ["test-leave-out-physics"]
 # Issue #490: the full set without the motion module; the planted layout that declares ease@1 in
 # the motion module; and the planted opening that renumbers ease@1's entries.
 test-leave-out-motion = []
+# Issue #207: the app with no input backend that reads motion@1.
+test-leave-out-motion-backend = []
 test-ease-in-motion = []
 test-ease-renumbered = []
 # Issue #225: the planted motion module that fills follow_stream in constraint@1 itself; built
@@ -443,3 +445,13 @@ raw-window-handle = "0.6"
 # and plants, and the pointer move a `wake` posts at a point (NSPoint); both already in the lockfile.
 gpui-pre-macos = "=0.3.14"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_render_back"
+path = "../../tests/acceptance/1414/render_back.rs"
+
+[[test]]
+name = "acceptance_1414_kit"
+path = "../../tests/acceptance/1414/kit.rs"
+required-features = ["test-kit-gpu-pass"]

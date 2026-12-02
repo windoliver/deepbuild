@@ -470,6 +470,14 @@ pub(super) fn region_map(
             ));
             continue;
         }
+        if controls.get(r).is_some_and(|(_, ty)| *ty == "viewer") {
+            refused.push(refusal(
+                "read",
+                format!("{r} is a viewer-class device control: session state drivers read and a logic step never does"),
+                json!({"read": r, "control": r}),
+            ));
+            continue;
+        }
         let (size, ty, read) = if r == crate::draws::READ {
             (crate::draws::SIZE, "draws".to_string(), Read::Draws)
         } else if r == crate::world::seats::READ {
@@ -1432,4 +1440,11 @@ fn rewind_of(r: &Value, items: &[Item]) -> Result<Rewind, Refused> {
         depth: depth as u16,
         seen,
     })
+}
+
+pub(super) fn device_form(control: &Value) -> (u32, &'static str) {
+    match control.get("class").and_then(Value::as_str) {
+        Some("viewer") => (0, "viewer"),
+        _ => (super::slot(256), "device"),
+    }
 }

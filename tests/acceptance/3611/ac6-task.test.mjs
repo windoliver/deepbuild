@@ -17,16 +17,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO, blocked, must, none } from './core.mjs';
 import { judgeTask } from './judge.mjs';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 test('AC6 #3611.3b726ffd benchmarks/budgets.json holds a task that names this criterion, with the issue\'s 500 ms as its target, compared with the merge base at the lane\'s margin, and passes the lane\'s validator', { timeout: 10 * 60_000 }, () => {
   let text;
-  try { text = readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8'); } catch (error) { throw blocked(`benchmarks/budgets.json can't be read: ${error.message}`); }
+  try { text = budgetsText(join(REPO, 'benchmarks', 'budgets.json')); } catch (error) { throw blocked(`benchmarks/budgets.json can't be read: ${error.message}`); }
   none(judgeTask(JSON.parse(text)), 'AC6 #3611.3b726ffd: the budget window\'s task for a first reply on a filled store');
 
   // The lane's own validator, in a child process, against the merge base's file, as #161's suite runs it.
   const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
   if (mergeBase.status !== 0) throw blocked(`git merge-base HEAD origin/main: ${mergeBase.stderr}`);
-  const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
   if (base.status !== 0) throw blocked(`the merge base's benchmarks/budgets.json: ${base.stderr}`);
   const script = `import { readFileSync } from 'node:fs';\nimport * as b from ${JSON.stringify(join(REPO, 'scripts', 'benchmark.mjs'))};\nconst [current, base] = JSON.parse(readFileSync(0, 'utf8'));\ntry { b.validateBudgets(current, base); process.stdout.write('valid'); } catch (error) { process.stdout.write(error.message); }`;
   const ran = spawnSync(process.execPath, ['--input-type=module', '-e', script], { cwd: REPO, encoding: 'utf8', input: JSON.stringify([JSON.parse(text), JSON.parse(base.stdout)]), timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });

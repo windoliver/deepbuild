@@ -6,6 +6,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CHECKOUT } from './scene.mjs';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 /** Where the windows' records and the table are committed, from the checkout's root. */
 export const FOLDER = 'benchmarks/windows';
@@ -52,7 +53,7 @@ function changeSide(commit) {
 }
 /** The tasks of benchmarks/budgets.json at a commit, or null when it can't be read. */
 export function tasksAt(commit) {
-  const text = commit && git('show', `${commit}:${MANIFEST}`);
+  const text = commit && (budgetsShownAt(CHECKOUT, commit).stdout || null);
   try {
     return text ? JSON.parse(text).tasks : null;
   } catch {
@@ -341,7 +342,7 @@ export function tableProblems(table, held) {
   for (const line of table.lines) if (!ROWS.includes(line.Budget)) problems.push(`${line.Budget}: a line for no row of Numbers version 0 has to hold`);
   const manifest = (() => {
     try {
-      return JSON.parse(readFileSync(join(CHECKOUT, MANIFEST), 'utf8')).tasks;
+      return JSON.parse(budgetsText(join(CHECKOUT, MANIFEST))).tasks;
     } catch {
       return [];
     }
@@ -400,7 +401,7 @@ const runs = (task, paths) => Array.isArray(task.command) && task.command.some((
 });
 const headTasks = () => {
   try {
-    return JSON.parse(readFileSync(join(CHECKOUT, MANIFEST), 'utf8')).tasks;
+    return JSON.parse(budgetsText(join(CHECKOUT, MANIFEST))).tasks;
   } catch {
     return [];
   }

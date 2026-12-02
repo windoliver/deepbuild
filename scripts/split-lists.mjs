@@ -46,3 +46,5 @@ export function placeCeilings(root, name, next, holder) {
 }
 
 export const readText = (root) => (path) => readFileSync(join(root, path), 'utf8');
+
+export const listIn = (root, name) => ceilingsOf(filesIn(root, name), readText(root), (text) => JSON.parse(text)).all;

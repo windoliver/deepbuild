@@ -12,7 +12,14 @@ use crate::program::CoreInput;
 
 /// The driver input a var names, when it is a control's hover.
 pub(crate) fn input(text: &str) -> Option<DriverInput> {
-    let (id, k) = text.strip_prefix("controls/")?.split_once("/hover/")?;
+    let rest = text.strip_prefix("controls/")?;
+    if let Some((id, path)) = rest
+        .split_once("/value/")
+        .filter(|(id, p)| !id.contains('/') && !p.is_empty())
+    {
+        return Some(DriverInput::Hover(format!("{id}/value/{path}")));
+    }
+    let (id, k) = rest.split_once("/hover/")?;
     let named = !id.is_empty() && !id.contains('/') && k.parse::<usize>().is_ok();
     named.then(|| DriverInput::Hover(format!("{id}/hover/{k}")))
 }
@@ -20,11 +27,29 @@ pub(crate) fn input(text: &str) -> Option<DriverInput> {
 /// Control `id`'s hover components, keyed `<id>/hover/<k>`, as a live view wrote them.
 pub(crate) fn defaults(id: &str, control: &Map<String, Value>) -> Vec<(String, f64)> {
     let cell = control.get("hover").and_then(Value::as_array);
-    cell.into_iter()
+    let mut out: Vec<(String, f64)> = cell
+        .into_iter()
         .flatten()
         .enumerate()
         .map(|(k, v)| (format!("{id}/hover/{k}"), v.as_f64().unwrap_or(f64::NAN)))
-        .collect()
+        .collect();
+    if let Some(live) = control.get("live") {
+        leaves(&format!("{id}/value"), live, &mut out);
+    }
+    out
+}
+
+fn leaves(at: &str, v: &Value, out: &mut Vec<(String, f64)>) {
+    match v {
+        Value::Number(n) => out.push((at.to_string(), n.as_f64().unwrap_or(f64::NAN))),
+        Value::Array(a) => {
+            (a.iter().enumerate()).for_each(|(k, x)| leaves(&format!("{at}/{k}"), x, out))
+        }
+        Value::Object(o) => o
+            .iter()
+            .for_each(|(k, x)| leaves(&format!("{at}/{k}"), x, out)),
+        _ => {}
+    }
 }
 
 /// What a driver reads of hover `key`: its component, or none.

@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { describe, expect, it, type TestContext } from 'vitest';
 import { environmentProblem, judge, p95 } from '../1097/helpers.ts';
 import { asWritten, CARGO_TEST, claudeCall, NODE, REPO, rpc, sampleRepo, Session, shownHook, sleep, until, World, AC8, type Line } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 /** The merge base this suite was written on, pinned, so the comparison stays with the pre-#1015 deep-hook after it merges. */
 const BASE = '2ea0fb7750755dd4bc8cfbb3433f394daf9418b3';
@@ -86,8 +87,8 @@ describe(`${AC8} matching stays within deep-hook's budget, and with the hub stop
 
   it(`${AC8} the perf lane has a task naming #1015, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string; changeReason?: string }[] };
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${BASE}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string; changeReason?: string }[] };
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, BASE)));
     const task = current.tasks.find((t) => /#1015\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(task, 'benchmarks/budgets.json must have a task whose reason names issue #1015, timing a matched PreToolUse against the merge base').toBeDefined();
     const [cmd, ...args] = task!.command;
