@@ -1145,3 +1145,5 @@ byHand.push(...redrafted3976);
 alone.push('packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/4280/clean.test.mjs': 'tests/acceptance/4280-redraft-3567/' });
 byHand.push('tests/acceptance/4280/clean.test.mjs');
+Object.assign(redrafted, Object.fromEntries(['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => [`tests/acceptance/515/${name}.test.ts`, 'tests/acceptance/515-redraft/'])));
+byHand.push(...['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => `tests/acceptance/515/${name}.test.ts`));

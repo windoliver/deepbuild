@@ -280,6 +280,27 @@ pub fn asset_hash(doc: &Value, s: &str) -> Option<String> {
     hex.then(|| s.to_ascii_lowercase())
 }
 
+pub fn unstored_atlases(doc: &Value, kept: impl Fn(&str) -> bool) -> Vec<crate::document::Issue> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| {
+            let named = item.pointer("/params/atlas/asset")?.as_str()?;
+            let stored = asset_hash(doc, named).is_some_and(|sha| kept(&sha));
+            (!stored).then(|| {
+                crate::document::Issue::error(
+                    "unknown_asset",
+                    id,
+                    format!("items/{id}/params/atlas/asset"),
+                    serde_json::json!(named),
+                    "the atlas isn't in the evidence store: an import's output is kept only once its checks pass",
+                )
+            })
+        })
+        .collect()
+}
+
 /// Each declared field of one row (`items/<id>` or `<section>/<id>`), in declaration order.
 fn row_refs(doc: &Value, row: &str, v: &Value, decls: &[Decl], out: &mut Vec<Ref>) {
     for d in decls {

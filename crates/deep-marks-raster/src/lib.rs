@@ -498,6 +498,7 @@ fn decode_all(
     let store = evidence.store();
     let mut keys = BTreeMap::new();
     let mut drawn = std::collections::HashSet::new();
+    let mut movies = std::collections::HashMap::new();
     let mut held = 0;
     for d in frame.layers.iter().flat_map(|l| &l.marks) {
         // #269: a grid image draws its grid, no stored picture.
@@ -518,7 +519,10 @@ fn decode_all(
             images.insert(asset.clone(), frame.clone());
             continue;
         }
-        if evidence.is_video(asset) {
+        if *movies
+            .entry(asset.as_str())
+            .or_insert_with(|| evidence.is_video(asset))
+        {
             // #499: a video's frame comes from the decode worker for the time drawn; a drawing
             // made without one leaves the item empty rather than misread.
             continue;

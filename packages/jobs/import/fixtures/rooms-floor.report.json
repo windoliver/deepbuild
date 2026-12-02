@@ -1,0 +1,1 @@
+{"issues":[{"code":"property_not_imported","at":"map/level/Rooms","name":"music","type":"String","what":"the property music (String) at map/level/Rooms isn't imported: a map's property may hold a script, which the import never runs or keeps"}],"orientation":"orthogonal","layers":{"Floor":{"size":[6,4],"flipped":{"first":"Floor (1, 0)","cells":18},"cells":21}},"tiles":21}
