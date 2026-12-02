@@ -28,18 +28,26 @@ impl Hub<'_> {
             issues.push(unfit_issue(r.code, r.path));
         }
         issues.extend(self.inline_vectors(&mut form));
+        self.sandbox.inline_layouts(doc_id, &mut form);
         issues.extend(crate::picks::check(&form));
+        issues.extend(deep_canvas_marks::find::check(
+            &form,
+            self.scenario.module_planted.as_deref(),
+        ));
         // #466: an operator transition's pass, checked before any frame draws it.
         issues.extend(crate::film_operator::check(&form));
         issues.extend(deep_canvas_input::point::check(&form));
         // #542: text and scroll controls' fields.
         issues.extend(deep_canvas_input::text::check(&form));
         issues.extend(deep_canvas_input::scroll::check(&form));
+        let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
+        let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());
+        issues.extend(deep_canvas_input::actions::check(&form, sources));
         // #903: the tour's keys.
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits
         // before any step runs; then the logic items baked into the lists their readers read.
-        if !deep_canvas_media::planted("undeclared_field_reads_zero") {
+        if self.scenario.module_planted.as_deref() != Some("undeclared_field_reads_zero") {
             issues.extend(crate::spawn::undeclared_issues(&form));
         }
         issues.extend(self.inline_baked(&mut form));
@@ -52,7 +60,8 @@ impl Hub<'_> {
             return form;
         }
         let visible = self.doc_visible(doc_id);
-        let (op_issues, drawing) = self.probe(&form, t, visible, None);
+        let shown = self.prompted(doc_id, &form, t);
+        let (op_issues, drawing) = self.probe(shown.as_ref().unwrap_or(&form), t, visible, None);
         for i in op_issues.iter().filter(|i| i.code != "undeclared_read") {
             issues.push(op_issue(i));
         }
@@ -96,6 +105,7 @@ impl Hub<'_> {
         // #504: the session loads the played form: the drawn form with the document's input track
         // and the session's picks, shown at `t`.
         let again = self.forms.insert(doc.to_string(), form).is_some();
+        self.warm_plates(doc);
         if again && self.planted(Planted::ReloadRebuildsEveryPart) {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.
             let startup = self.startup;
@@ -104,6 +114,7 @@ impl Hub<'_> {
             self.sessions.insert(doc.to_string(), fresh);
         }
         self.replay(doc, t);
+        self.bring_profile(doc, t);
         self.first_frames.remove(doc);
         self.asleep.remove(doc);
     }

@@ -141,13 +141,26 @@ pub fn join(entries: &mut Vec<Entry>, e: Entry) {
 /// `each: change` each whose value differs from the one before, adds the input to each of its
 /// targets, stamped at the first step at or after the entry's flick (`h` flicks a step), with the
 /// input's defaults. Each comes with the index in `core` of the entry it derives from (#522, #525).
-pub fn from_controls(w: &World, h: i64, core: &[Value]) -> Vec<(usize, Entry)> {
+pub fn from_controls(
+    w: &World,
+    h: i64,
+    core: &[Value],
+    document: &Document,
+) -> Vec<(usize, Entry)> {
+    let defaults = &document.control_defaults;
     let mut controls: Vec<(usize, &Value)> = core
         .iter()
         .enumerate()
         .filter(|(_, e)| e["control"].is_string())
         .collect();
     controls.sort_by_key(|(_, e)| (e["t"].as_i64(), e["seq"].as_i64()));
+    let held_at_the_end: Option<BTreeMap<&str, &Value>> =
+        crate::planted("derive_reads_controls_latest").then(|| {
+            let ended = controls
+                .iter()
+                .filter_map(|(_, e)| Some((e["control"].as_str()?, &e["value"])));
+            ended.collect()
+        });
     let mut last: BTreeMap<&str, &Value> = BTreeMap::new();
     let mut out = Vec::new();
     for (i, e) in controls {
@@ -159,20 +172,28 @@ pub fn from_controls(w: &World, h: i64, core: &[Value]) -> Vec<(usize, Entry)> {
             let Some(crate::doc::On::Control { id: c, change }) = &input.on else {
                 continue;
             };
-            if c != control || (*change && !changed) {
+            if c != control || (*change && !changed) || !takes_phase(&input.kind, e) {
                 continue;
             }
             // #540: its data expressions read at the entry's flick over its defaults; a field that
             // reads nothing there derives no input from the entry.
             let mut data = input.defaults.clone();
             if !input.exprs.is_empty() {
-                let Some(fields) = crate::doc::data::fields(&input.exprs, e, core) else {
+                let held = held_at_the_end.as_ref().unwrap_or(&last);
+                let Some(fields) = crate::doc::data::fields(&input.exprs, held, defaults) else {
                     continue;
                 };
                 data.extend(fields);
             }
             if data.get("from").is_some_and(|f| f == "pose") {
                 data.remove("from");
+            }
+            let ray = &e["value"]["ray"];
+            if input.kind == "move" && ray.is_object() && !input.exprs.contains_key("to") {
+                data.insert("ray".into(), ray.clone());
+            }
+            if input.kind == "grab" {
+                document.face_view(&mut data);
             }
             for target in &input.targets {
                 let entry = Entry {
@@ -188,6 +209,76 @@ pub fn from_controls(w: &World, h: i64, core: &[Value]) -> Vec<(usize, Entry)> {
         }
     }
     out
+}
+
+fn takes_phase(kind: &str, entry: &Value) -> bool {
+    let Some(phase) = entry["value"].get("phase").and_then(Value::as_str) else {
+        return true;
+    };
+    match kind {
+        "grab" => phase == "press",
+        "move" => phase == "move",
+        "release" => phase == "release",
+        _ => true,
+    }
+}
+
+#[derive(Default)]
+pub struct Document {
+    pub control_defaults: Map<String, Value>,
+    pub camera_axis: Option<[f64; 3]>,
+}
+
+impl Document {
+    pub fn of(scene: &Value) -> Document {
+        Document {
+            control_defaults: control_defaults(scene),
+            camera_axis: camera_axis(scene),
+        }
+    }
+
+    fn face_view(&self, grab: &mut Map<String, Value>) {
+        let on_view = grab.get("plane").is_some_and(|p| p == "view");
+        let Some(axis) = self.camera_axis else { return };
+        if on_view || crate::planted("grab_drags_on_view_plane") {
+            grab.insert("plane".into(), json!({"normal": axis}));
+        }
+    }
+}
+
+fn control_defaults(scene: &Value) -> Map<String, Value> {
+    let controls = scene.get("controls").and_then(Value::as_object);
+    let held_before_any_entry = |c: &Value| {
+        let default = c.get("default");
+        if c["kind"] != "choice" {
+            return default.cloned();
+        }
+        let options = deep_canvas::document::variants::option_names(scene, c);
+        let picked =
+            default.and_then(|d| options.iter().position(|o| Some(o.as_str()) == d.as_str()));
+        Some(json!(picked.map_or(-1, |i| i as i64)))
+    };
+    controls
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, c)| Some((id.clone(), held_before_any_entry(c)?)))
+        .collect()
+}
+
+fn camera_axis(scene: &Value) -> Option<[f64; 3]> {
+    use deep_canvas::camera::{length, scale, sub, Offsets, Spec};
+    let id = scene.get("camera")?.as_str()?;
+    let params = scene.pointer(&format!("/items/{id}/params"))?.as_object()?;
+    let path = format!("items/{id}/params");
+    let spec = Spec::read(
+        &deep_canvas::kinds::with_defaults("camera@1", params),
+        &path,
+    )
+    .ok()?;
+    let pose = spec.pose(&spec.rig(&path).ok()?, &Offsets::default());
+    let toward = sub(pose.target, pose.position);
+    let far = length(toward);
+    (far > 0.0).then(|| scale(toward, 1.0 / far))
 }
 
 #[cfg(test)]
@@ -253,7 +344,7 @@ mod tests {
         let gas =
             |t: i64, seq: i64, v: f64| json!({"t": t, "seq": seq, "control": "gas", "value": v});
         let core = [gas(1, 0, 9.0), gas(2, 1, 2.0), gas(h + 1, 2, 4.0)];
-        let derived: Vec<Entry> = from_controls(&w, h, &core)
+        let derived: Vec<Entry> = from_controls(&w, h, &core, &Document::default())
             .into_iter()
             .map(|d| d.1)
             .collect();

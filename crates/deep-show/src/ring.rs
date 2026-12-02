@@ -712,7 +712,7 @@ impl Hub<'_> {
                                "command": b.command})
                     })
                     .collect();
-                json!({"bindings": bindings, "conflicts": self.reported_conflicts()})
+                json!({"bindings": bindings, "conflicts": self.reported_conflicts(), "chords": self.action_chords()})
             }
         }
     }
@@ -1204,6 +1204,7 @@ impl Hub<'_> {
         self.placement.input(now, panel);
         match event {
             Event::Down { .. } => {
+                self.release_looks(Some(panel), "focus", now);
                 self.ring.kb_focus = Some(panel.to_string());
                 self.placement.gesture(now, panel, serial);
                 (serial, None)

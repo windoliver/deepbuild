@@ -111,12 +111,16 @@ fn load_columns(
     columns: i64,
 ) {
     let writes = deep_canvas_physics::written::writes(form);
-    if form.get("variants").is_none() && !writes {
+    let skins = !deep_canvas_scene3d::logic_mesh::skins(form).is_empty();
+    if form.get("variants").is_none() && !writes && !skins {
         return;
     }
     let mut shown = at(form, t);
     if writes {
         deep_canvas_physics::written::write(shown.to_mut(), columns);
+    }
+    if skins {
+        deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), t);
     }
     if session.document() != Some(shown.as_ref()) {
         session.load(sched, shown.as_ref());
@@ -197,17 +201,32 @@ impl Hub<'_> {
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
+        let shown = self.prompted(doc, &form, t);
         if let Some(session) = self.sessions.get_mut(doc) {
+            if let Some(shown) = shown.as_ref().filter(|s| session.document() != Some(*s)) {
+                session.load(&mut self.sched, shown);
+            }
             let columns = if previous { session.t() } else { t };
-            load_columns(&mut self.sched, session, &form, t, columns);
+            load_columns(
+                &mut self.sched,
+                session,
+                shown.as_ref().unwrap_or(&form),
+                t,
+                columns,
+            );
         }
     }
 
     /// Before a frame of `doc` at `t` on a given input track (an `eval`'s `track`), over the hub's.
     pub(crate) fn load_with(&mut self, doc: &str, track: &[Value], t: i64) {
-        let Some(form) = self.played_form(doc).map(|f| with_track(&f, track)) else {
+        let Some(stored) = self.forms.get(doc) else {
             return;
         };
+        let baked = crate::physics::derives_inputs(stored)
+            .then(|| self.baked_on(stored, track))
+            .flatten();
+        let form = with_track(&self.played(doc, baked.as_ref().unwrap_or(stored)), track);
+        let form = self.prompted(doc, &form, t).unwrap_or(form);
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
         ));
@@ -233,8 +252,21 @@ impl Hub<'_> {
         serial: u64,
     ) -> Result<Option<Value>, Value> {
         let appended = self.enter_quiet(doc, control, value, t, serial)?;
-        self.replay(doc, t);
+        let derives = self
+            .forms
+            .get(doc)
+            .is_some_and(crate::physics::derives_inputs);
+        if !(appended.is_some() && derives && self.rebake(doc, t)) {
+            self.replay(doc, t);
+        }
         Ok(appended)
+    }
+
+    pub(crate) fn baked_on(&self, form: &Value, track: &[Value]) -> Option<Value> {
+        let mut baked = form.clone();
+        self.inline_occurrences(&mut baked, track).ok()?;
+        let _ = self.column_view(&mut baked, 0);
+        Some(baked)
     }
 
     /// [`Hub::enter`] without the replay, for an input that writes several values (#542: a
@@ -327,9 +359,11 @@ impl Hub<'_> {
 
     /// The document's session reloaded from its played form, then shown at `t`.
     pub(crate) fn replay(&mut self, doc: &str, t: i64) {
+        self.bake_for_actions(doc);
         let Some(form) = self.played_form(doc) else {
             return;
         };
+        let form = self.prompted(doc, &form, t).unwrap_or(form);
         if let Some(session) = self.sessions.get_mut(doc) {
             session.load(&mut self.sched, &form);
             load_at(&mut self.sched, session, &form, t);

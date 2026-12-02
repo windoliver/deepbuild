@@ -215,6 +215,31 @@ fn rule_with(doc: &Value, id: &str, item: &Value, options: check::CheckOptions) 
     let Some(op) = operator_of(id, item) else {
         return Vec::new();
     };
+    let op = match crate::source::asset(&op).map(|(_, sha)| crate::source::read_asset(sha)) {
+        None => op,
+        Some(None) => {
+            return vec![raised(
+                "operator_source",
+                format!("items/{id}/params/source"),
+                "the source asset isn't in the store".into(),
+            )]
+        }
+        Some(Some(text)) => match crate::source::lower(&op, &text, &options.source) {
+            Ok(l) => l.op,
+            Err(issues) => {
+                return issues
+                    .into_iter()
+                    .map(|i| {
+                        raised(
+                            i.code,
+                            format!("items/{id}/params/source"),
+                            i.to_json().to_string(),
+                        )
+                    })
+                    .collect()
+            }
+        },
+    };
     let at = |p: &str| format!("items/{id}/params/{p}");
     let checked = match graph::read(&op).and_then(|o| check::check_with(&o, options)) {
         Ok(c) => c,
@@ -762,7 +787,11 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
             "operators names each operator's graph".into(),
         )];
     };
-    let functions = crate::chrome_fx::functions(manifest);
+    let functions = match lowered_functions(manifest) {
+        Ok(f) => f,
+        Err(refused) => return refused,
+    };
+    let pack = manifest["name"].as_str().unwrap_or_default();
     let text = |issues: Vec<graph::Issue>| {
         issues
             .iter()
@@ -780,10 +809,20 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
                 || shipped
                     .iter()
                     .any(|s| s.stages.iter().any(|g| g["id"] == name.as_str()));
+            let other = name
+                .split_once('.')
+                .map(|(p, _)| p)
+                .filter(|p| *p != pack && entry.get("graph").is_none());
             let refused = if taken {
                 Some(format!(
                     "{name} is a shipped operator's name, which no pack's operator takes"
                 ))
+            } else if let Some(p) = other {
+                Some(format!(
+                    "{name} would take the pack {p}'s name: {pack}'s graphs are named {pack}.<name>@<major>"
+                ))
+            } else if entry.get("graph").is_none() && !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
+                Some(format!("{name} is not named {pack}.<name>@<major>"))
             } else if entry.get("graph").is_some() {
                 crate::chrome_fx::read_entry(name, entry, &functions)
                     .err()
@@ -793,8 +832,19 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
                 if let Some(o) = op.as_object_mut() {
                     o.remove("grow");
                 }
-                graph::inline_functions(&op, &functions, true)
-                    .and_then(|op| check::read_and_check(&op).map(|_| ()))
+                let lowered = match crate::source::asset(&op) {
+                    None => Ok((op, std::collections::BTreeMap::new())),
+                    Some((_, id)) => match crate::source::pack_asset(manifest, id) {
+                        None => Err(vec![graph::Issue::at_path("operator_source", "source", format!("{id} is none of the pack's assets"))]),
+                        Some(src) => crate::source::lower(&op, &src, &Default::default()).map(|l| (l.op, l.lines)),
+                    },
+                };
+                lowered
+                    .and_then(|(op, lines)| {
+                        graph::inline_functions(&op, &functions, true)
+                            .and_then(|op| check::read_and_check(&op).map(|_| ()))
+                            .map_err(|e| crate::source::lined(e, &lines))
+                    })
                     .err()
                     .map(text)
             };
@@ -809,20 +859,73 @@ fn pack_functions(manifest: &Value) -> Vec<(String, String)> {
     let Some(functions) = manifest["functions"].as_object() else {
         return vec![(String::new(), "functions names each step function".into())];
     };
-    functions
+    let pack = manifest["name"].as_str().unwrap_or_default();
+    let mut out: Vec<(String, String)> = functions
         .iter()
-        .filter(|(_, f)| {
-            !(f["ports"]["in"].is_object()
+        .filter_map(|(name, f)| {
+            let shaped = f["ports"]["in"].is_object()
                 && f["ports"]["out"].is_object()
-                && f["steps"].is_object())
+                && (f["steps"].is_object() != f.get("source").is_some());
+            if !shaped {
+                return Some((name.clone(), format!("{name} is a step function: ports in, ports out and steps or a source")));
+            }
+            if !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
+                return Some((name.clone(), format!("{name} is not named {pack}.<name>@<major>: a function's name carries its pack")));
+            }
+            if f["steps"].as_object().is_some_and(|s| s.len() > check::MAX_STEPS) {
+                return Some((name.clone(), format!("{name} holds more than {} steps", check::MAX_STEPS)));
+            }
+            None
         })
-        .map(|(name, _)| {
-            (
+        .collect();
+    if out.is_empty() {
+        if let Err(refused) = lowered_functions(manifest) {
+            out.extend(refused);
+        }
+    }
+    out
+}
+
+fn lowered_functions(manifest: &Value) -> Result<graph::Functions, Vec<(String, String)>> {
+    let mut functions = crate::chrome_fx::functions(manifest);
+    let mut refused = Vec::new();
+    for (name, f) in functions.iter_mut() {
+        let Some((_, id)) = crate::source::asset(f) else {
+            continue;
+        };
+        let lowered = match crate::source::pack_asset(manifest, id) {
+            None => Err(vec![graph::Issue::at_path(
+                "operator_source",
+                "source",
+                format!("{id} is none of the pack's assets"),
+            )]),
+            Some(src) => crate::source::lower_function(name, f, &src, &Default::default()),
+        };
+        match lowered {
+            Ok(l) => *f = l.op,
+            Err(issues) => refused.push((
                 name.clone(),
-                format!("{name} is a step function: ports in, ports out and steps"),
-            )
-        })
-        .collect()
+                issues
+                    .iter()
+                    .map(|i| i.to_json().to_string())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )),
+        }
+    }
+    if refused.is_empty() {
+        Ok(functions)
+    } else {
+        Err(refused)
+    }
+}
+
+fn operator_description(name: &str) -> &'static str {
+    match name {
+        "material" => "A GPU operator as data whose outputs feed the core's own shading of the part it draws: steps from the closed list, checked, costed and classed before it runs.",
+        "pass" => "A GPU operator as data whose color blends into the frame at its place in the chain: steps from the closed list, checked, costed and classed before it runs.",
+        _ => "A GPU operator as data whose outputs feed later operators or an instancer in the same frame: steps from the closed list, checked, costed and classed before it runs.",
+    }
 }
 
 fn register(r: &mut Registrar) {
@@ -834,8 +937,8 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     for (name, place) in PASSES {
         r.pass(name, place);
     }
-    r.pack_field("operators", pack_operators)
-        .pack_field("functions", pack_functions);
+    r.pack_field("operators", |m, _| pack_operators(m))
+        .pack_field("functions", |m, _| pack_functions(m));
     // #483: the structural steps, entries of the core's gpu.step@1, each with its exactness
     // fixture and planted twin.
     for (name, value) in crate::table::structural_entries() {
@@ -843,7 +946,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     }
     for (name, kind) in OPERATOR_KINDS {
         r.kind(operator_entry(name), &[], "")
-            .described("A GPU operator as data: typed inputs, steps from the closed list, typed outputs, checked, costed and classed before it runs.");
+            .described(operator_description(name));
         r.rule(&kind[..kind.len() - 2], rule);
     }
     // #2776: a GPU operator draws into the 3D frame, and says what each path does with it.
@@ -896,17 +999,121 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     r.fixture("shadowed-box", shadowed_box(), None)
         .sidecar(json!({"codes": [], "covers": {"kinds": ["light.sun@1"], "fields": ["light.sun@1/params/shadow"]}}));
     // #1940: effects.audit is the effects module's, so the loop module depends only on scene3d
-    // and look; it reads nothing yet (#2485), so its fixture raises its unread error.
-    r.check(audit::KIND, "same", &[audit::UNREAD], audit::issues)
-        .check_report(audit::report);
+    let codes = [
+        audit::UNREAD,
+        audit::COUNT,
+        audit::BOUNDS,
+        audit::OVERDRAW,
+        audit::GPU_MS,
+    ];
+    r.check(audit::KIND, "same", &codes, audit::issues)
+        .check_report(audit::report)
+        .check_frames(1, audit::frames);
     r.code(
         audit::UNREAD,
-        "effects.audit couldn't read an effect's peak count, bounds, overdraw or GPU time.",
-        "Nothing in the document fixes it: the check's readings land with #2485.",
+        "effects.audit couldn't read a reading of an effect: the check input states no limit for it, its span is past the frames read, or no host drew and timed its own pass with particles live.",
+        "State count_peak, bounds and gpu_ms in the check input, give the document a span the check reads, and run it where a host draws the effect on a GPU and times its pass.",
         false,
     );
-    r.fixture("audit-unread", box_figure("An effects audit with nothing read", "figure", json!({})), None)
-        .sidecar(json!({"checks": [{"kind": audit::KIND}], "oracles": ["analytic"], "codes": [audit::UNREAD]}));
+    r.code(
+        audit::COUNT,
+        "An effect with more particles live at once than count_peak, read from its closed form at each frame of the span.",
+        "Scale its count, its bursts' counts and its rate by count_peak over the peak.",
+        true,
+    );
+    r.code(
+        audit::BOUNDS,
+        "An effect whose particles reach outside the box the check declares, read from its closed-form bounds at each frame of the span.",
+        "Give it a kill box of the declared box, keeping its particles inside.",
+        true,
+    );
+    r.code(
+        audit::OVERDRAW,
+        "An effect whose particles stack more fragments on one px than overdraw max (8) in the frame drawn.",
+        "Scale its count, its bursts' counts and its rate by max over the overdraw measured.",
+        true,
+    );
+    r.code(
+        audit::GPU_MS,
+        "An effect whose own pass takes longer on the GPU, by its timestamps, than the gpu_ms the check declares.",
+        "Scale its count, its bursts' counts and its rate by the declared time over the measured.",
+        false,
+    );
+    audit_fixtures(r);
+}
+
+fn audit_fixtures(r: &mut Registrar) {
+    let roomy = json!({"kind": audit::KIND, "count_peak": 4096, "bounds": [[-4, -4, -2], [4, 4, 7]],
+        "overdraw": {"max": 1000}, "gpu_ms": 1000});
+    let check = |over: Value| {
+        let mut c = roomy.clone();
+        for (k, v) in over.as_object().into_iter().flatten() {
+            c[k] = v.clone();
+        }
+        c
+    };
+    let effect = |id: &str, count: u32, radius: f64, draw: &str, size: u32, motion: Value| {
+        let shape = if radius > 0.0 {
+            json!({"shape": "sphere", "radius": radius})
+        } else {
+            json!({"shape": "point"})
+        };
+        let mut emit = shape;
+        emit["bursts"] = json!([{"t": 0, "count": count}]);
+        json!({id: {"id": id, "kind": "particles@1", "name": "Effect", "order": "a2", "at": {"pos": [0, 0, 2.5]}, "params": {
+            "count": count, "emit": emit, "life": [1, 1], "motion": {"ballistic": motion},
+            "draw": draw, "size": size, "opacity": 1, "color": [{"at": 0, "role": "accent"}], "seed": 7}}})
+    };
+    let still = json!({"velocity": [0, 0, 0], "gravity": [0, 0, 0], "drag": 0});
+    let mut planted = |name: &str, title: &str, items: Value, check: Value, code: &str| {
+        let mut doc = box_figure(title, "figure", items);
+        doc["transport"] = json!({"span": "1s"});
+        r.fixture(name, doc, None).sidecar(
+            json!({"checks": [check], "oracles": ["analytic"], "codes": [code, "unknown_kind"]}),
+        );
+    };
+    planted(
+        "audit-unread",
+        "An effects audit whose check input states no limit",
+        effect("smoke", 4, 0.0, "puff", 120, still.clone()),
+        json!({"kind": audit::KIND}),
+        audit::UNREAD,
+    );
+    planted(
+        "audit-count-peak",
+        "Sparks over the peak count the audit allows",
+        effect("sparks", 64, 1.5, "dot", 2, still.clone()),
+        check(json!({"count_peak": 16})),
+        audit::COUNT,
+    );
+    planted(
+        "audit-bounds",
+        "Embers thrown out of the box the audit declares",
+        effect(
+            "embers",
+            16,
+            0.3,
+            "dot",
+            2,
+            json!({"v0": [2, 3], "gravity": [0, 0, 0], "drag": 0}),
+        ),
+        check(json!({"bounds": [[-1, -1, 1.5], [1, 1, 3.5]]})),
+        audit::BOUNDS,
+    );
+    planted(
+        "audit-overdraw",
+        "Smoke puffs stacked past overdraw 8",
+        effect("smoke", 64, 0.0, "puff", 120, still.clone()),
+        check(json!({"overdraw": {"max": 8}})),
+        audit::OVERDRAW,
+    );
+    planted(
+        "audit-gpu-ms",
+        "Flares over the GPU time the audit declares",
+        effect("flare", 256, 1.0, "dot", 4, still),
+        check(json!({"gpu_ms": 0.0001})),
+        audit::GPU_MS,
+    );
 }
 
 /// A figure of one box, its camera and `extra` items, in budget class `class`.

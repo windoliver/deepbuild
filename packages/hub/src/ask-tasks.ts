@@ -31,7 +31,7 @@
 //   a stand-in on a base with nothing to start; the stand-in's hash is recorded in its `stand_in`, which the hash
 //   leaves out. A surface with no fixed form goes to the early question before the definition locks.
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, isAbsolute, join, normalize, sep } from 'node:path';
+import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
@@ -396,7 +396,7 @@ export class AskTasks {
     const head = await (this.o.far?.(t.session)?.head(t.cwd) ?? headOf(t.cwd)).catch(() => undefined);
     if (!head) return;
     // A drafted check is kept under .deepbuild/, behind its guard: a draft naming one elsewhere doesn't lock, and the record says why.
-    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
+    const outsideCheck = drafted ? handed.requirements.find((r) => typeof r.check === 'string' && r.check && !posix.normalize(String(r.check)).startsWith(DRAFTED)) : undefined;
     if (outsideCheck) {
       const reason = `its drafted check ${String(outsideCheck.check)} is not under ${DRAFTED}, where each definition's drafted checks are kept behind the ${DRAFTED} guard`;
       await this.reading(t.session, t.agent, `The definition of ${t.task_ref} was not locked: ${reason}.`);
@@ -499,6 +499,9 @@ export class AskTasks {
   private async record(session: string, agent: string, cwd: string, definition: Definition, handed: string, at: number): Promise<void> {
     // A definition with nothing to meet locks nothing: a claim on it would pass with no check run.
     if (!definition.requirements.length) throw Error('it has no requirements left to lock');
+    const handles = definition.requirements.map((r, i) => (/^R[1-9][0-9]*$/.test(r.id) ? r.id : `R${i + 1}`));
+    const repeated = handles.find((h, i) => handles.indexOf(h) !== i);
+    if (repeated) throw Error(`more than one of its requirements is ${repeated}`);
     const ts = this.o.now();
     let fresh = true;
     try {

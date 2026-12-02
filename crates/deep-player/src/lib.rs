@@ -4,6 +4,7 @@
 
 #[cfg(feature = "full")]
 pub mod net;
+pub mod pads;
 pub mod play;
 pub mod seal;
 

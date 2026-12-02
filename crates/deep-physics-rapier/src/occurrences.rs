@@ -300,4 +300,31 @@ impl Rapier {
         }
         out
     }
+
+    pub(crate) fn nan_faults(&self) -> Vec<Raw> {
+        let q = self.world.quarantine();
+        if q.bodies().is_empty() && q.colliders().is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for (id, h) in &self.bodies {
+            let mut uses: Vec<u32> = q
+                .colliders()
+                .iter()
+                .filter_map(|c| self.uses.get(c))
+                .filter(|u| &u.body == id)
+                .map(|u| u.index as u32)
+                .collect();
+            uses.sort_unstable();
+            if uses.is_empty() && q.bodies().contains(h) {
+                out.push(joints::fault(id, "nan"));
+            }
+            for u in uses {
+                let mut row = joints::fault(id, "nan");
+                row.a_use = Some(u);
+                out.push(row);
+            }
+        }
+        out
+    }
 }

@@ -33,9 +33,15 @@ const recordFile = (root: string): string => join(root, 'codex-hooks.json');
 const intactFile = (root: string): string => join(root, 'codex-hooks.intact.json');
 
 /** The path our entries name, which every update keeps: a link in the root that setup points at the built deep-hook. */
+const WINDOWS = process.platform === 'win32';
+const fixedPath = (root: string): string => join(root, 'bin', WINDOWS ? 'deep-hook.cmd' : 'deep-hook');
 export function fixedHook(root: string, built: string): string {
-  const link = join(root, 'bin', 'deep-hook');
+  const link = fixedPath(root);
   mkdirSync(dirname(link), { recursive: true });
+  if (WINDOWS) {
+    writeThrough(link, `@"${built.replaceAll('%', '%%')}" %*\r\n`);
+    return link;
+  }
   const next = `${link}.${process.pid}.tmp`;
   rmSync(next, { force: true });
   symlinkSync(built, next);
@@ -47,7 +53,7 @@ type Group = { hooks: Obj[] };
 // Codex runs a command with your login shell's `-c`, and `exec` keeps deep-hook Codex's own child, whose parent the
 // hub checks a hook by: dash, a /bin/sh login shell on Debian and Ubuntu, runs a lone command in a new shell's child.
 function ourGroups(hook: string): Record<string, Group> {
-  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: `exec ${q(hook)} codex ${event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));
+  return Object.fromEntries(HOOKS.map((event) => [event, { hooks: [{ type: 'command', command: WINDOWS ? `"${hook}" codex ${event}` : `exec ${q(hook)} codex ${event}`, ...(event === 'Stop' ? { timeout: STOP_TIMEOUT_S } : {}) }] }]));
 }
 const present = (groups: unknown, command: string): boolean => Array.isArray(groups) && groups.some((g) => isObj(g) && Array.isArray(g.hooks) && g.hooks.some((h) => isObj(h) && h.command === command));
 
@@ -81,7 +87,7 @@ export function recordEntries(root: string, hook: string, server: Server): void 
 }
 /** What setup kept for Codex, gone at undo. */
 export function forgetEntries(root: string): void {
-  for (const file of [recordFile(root), intactFile(root), trustFile(root), join(root, 'bin', 'deep-hook')]) rmSync(file, { force: true });
+  for (const file of [recordFile(root), intactFile(root), trustFile(root), fixedPath(root)]) rmSync(file, { force: true });
 }
 /** Where a session's rollouts may sit: the default home, and the one setup wrote in. */
 export function sessionHomes(root: string): string[] {
@@ -264,16 +270,28 @@ export function tomlValue(file: string, parts: readonly string[]): string | unde
   const raw = configTables(file)?.get(parts.slice(0, -1).join('.'))?.get(parts.at(-1)!);
   return raw === undefined ? undefined : /^(["']).*\1$/s.test(raw) ? raw.slice(1, -1) : raw;
 }
-/** `text` with our MCP server added at its end, or the same bytes once a server of that name is there. */
 /** DeepBuild's MCP server as setup writes it into Codex's config.toml: the program and its arguments. */
 interface Server { command: string; args: string[] }
 /** A server given as Node and the CLI's script, as setup wrote it before installed versions, or as its program and arguments. */
 const serverOf = (server: Server | string, cli?: string): Server => (typeof server === 'string' ? { command: server, args: [cli ?? '', 'mcp'] } : server);
-export function withServer(text: string, given: Server | string, cli?: string): string {
+const lines = (server: Server): [string, string] => [`command = ${JSON.stringify(server.command)}`, `args = ${JSON.stringify(server.args)}`];
+/** `text` with our MCP server added at its end; once there, the same bytes, or what setup wrote (`was`) swapped in (#3504). */
+export function withServer(text: string, given: Server | string, cli?: string, was?: Server): string {
   const server = serverOf(given, cli);
   const read = tomlTables(text);
   if ('refused' in read) throw Error(`${codexConfig()} ${read.refused}`);
-  if (read.tables.has(`mcp_servers.${MCP_SERVER}`)) return text;
+  if (read.tables.has(`mcp_servers.${MCP_SERVER}`)) {
+    const [header, [command, args]] = [`[mcp_servers.${MCP_SERVER}]\n`, lines(server)];
+    const start = text.startsWith(header) ? 0 : text.indexOf(`\n${header}`) + 1;
+    if (!was || start === 0 && !text.startsWith(header)) return text;
+    const rest = text.slice(start).split('\n');
+    const end = rest.findIndex((l, i) => i > 0 && /^[ \t]*\[/.test(l));
+    const table = end < 0 ? rest : rest.slice(0, end);
+    const [oldCommand, oldArgs] = lines(was);
+    if (!table.includes(oldCommand) || !table.includes(oldArgs)) return text;
+    const swapped = table.map((l) => (l === oldCommand ? command : l === oldArgs ? args : l));
+    return text.slice(0, start) + [...swapped, ...(end < 0 ? [] : rest.slice(end))].join('\n');
+  }
   const lead = text && !text.endsWith('\n') ? '\n' : '';
   return `${text}${lead}${text ? '\n' : ''}[mcp_servers.${MCP_SERVER}]\ncommand = ${JSON.stringify(server.command)}\nargs = ${JSON.stringify(server.args)}\ndefault_tools_approval_mode = "approve"\n`;
 }

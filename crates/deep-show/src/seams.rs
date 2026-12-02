@@ -459,3 +459,27 @@ fn exchange(
     conn.close();
     Ok(())
 }
+
+const READS_THE_CAMERA: &str = "hands@1";
+
+pub(crate) fn capture_missing(doc: &Value) -> Vec<deep_canvas::document::Issue> {
+    if cfg!(target_os = "macos") {
+        return Vec::new();
+    }
+    let controls = doc.get("controls").and_then(Value::as_object);
+    let reads =
+        |c: &Value| c.pointer("/device/class").and_then(Value::as_str) == Some(READS_THE_CAMERA);
+    controls
+        .into_iter()
+        .flatten()
+        .filter(|(_, c)| reads(c))
+        .map(|(id, _)| {
+            deep_canvas::document::Issue::envelope(
+                "module_missing",
+                format!("controls/{id}/device/class"),
+                json!(READS_THE_CAMERA),
+                "this control reads the camera through the capture seam, which has no backend on this platform",
+            )
+        })
+        .collect()
+}

@@ -482,6 +482,7 @@ pub const FIXTURE: &str = "test.attrs@1";
 pub fn register_fixture(r: &mut deep_canvas::registry::Registrar) {
     if let Some(spec) = crate::spec::of(FIXTURE) {
         r.kind(crate::spec::entry(&spec, "test", "attrs"), &[], "");
+        crate::descriptions::describe(r, FIXTURE);
     }
 }
 

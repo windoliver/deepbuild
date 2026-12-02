@@ -31,7 +31,12 @@ impl Hub<'_> {
         // what the export compiles and decodes from here on.
         let began = self.began();
         self.media.readings = job.readings.clone();
-        let result = self.export_inner(job, doc, &scratch, began);
+        self.begin_render();
+        let mut result = self.export_inner(job, doc, &scratch, began);
+        let encoded = result
+            .as_ref()
+            .map_or_else(|_| Vec::new(), |r| self.encode_fallbacks(job, r));
+        self.end_render(result.as_mut().ok(), encoded);
         self.media.readings = Vec::new();
         self.media.captions = None;
         // #518: an encode job the export opened and didn't finish is ended first, so its tool
@@ -57,6 +62,7 @@ impl Hub<'_> {
                 }
                 let mut beside = |key: &str| receipt.as_object_mut().and_then(|r| r.remove(key));
                 let lifted = ["readback", "work", "reports"].map(|key| (key, beside(key)));
+                self.media.receipts.insert(job.out.clone(), receipt.clone());
                 let mut reply = json!({"outcome": "exported", "receipt": receipt});
                 for (key, value) in lifted {
                     if let Some(v) = value {
@@ -66,11 +72,20 @@ impl Hub<'_> {
                 reply
             }
             Err(mut why) => {
+                self.media.receipts.remove(&job.out);
                 if why.get("outcome").is_none() {
                     why["outcome"] = json!("refused");
                 }
                 why
             }
+        }
+    }
+
+    pub(crate) fn receipt_of(&self, out: &str) -> Value {
+        match self.media.receipts.get(out) {
+            Some(receipt) => json!({"receipt": receipt}),
+            None => json!({"outcome": "refused", "code": "no_receipt", "out": out,
+                "why": format!("no export finished at {out} in this run, so it has no receipt")}),
         }
     }
 
@@ -82,9 +97,11 @@ impl Hub<'_> {
         began: work::Began,
     ) -> Result<Value, Value> {
         let refuse = |code: &str| json!({"code": code});
-        if job.software {
+        if job.software && !self.draws_on_software_adapter() {
             return Err(no_software_adapter());
         }
+        let module = self.scenario.module_planted.as_deref();
+        let (rides_gain, sidecar_24) = (module == Some(NORMALIZER), module == Some(SIDECAR_24));
         if job.codec == "pdf" {
             return self.export_pdf(job, &doc);
         }
@@ -120,10 +137,18 @@ impl Hub<'_> {
             Some(_) if job.tool.is_none() => None,
             _ => Some(self.tool_for(job)?),
         };
+        if let Some(row) = tool.as_ref().and_then(|t| self.in_software(job, t)) {
+            self.fell_back(row);
+        }
         // A codec this machine's decode worker can't decode can't be checked from its own bytes:
         // BLOCKED, naming the codec, before a frame is drawn.
         if tool.is_some() && !deep_codecs::decodes(&job.codec) {
             return Err(tools::undecodable(&job.codec));
+        }
+        if self.gpu3().is_none() {
+            if let Some(blocked) = bundled_adapter_removed() {
+                return Err(blocked);
+            }
         }
         let target = match &tool {
             Some(_) if job.codec == "png_seq" => "png".to_string(),
@@ -137,6 +162,9 @@ impl Hub<'_> {
         // #732: the pptx deck, a slide per stage, read back apart from its writer.
         if target == "pptx" {
             return self.export_pptx(job, &doc);
+        }
+        if target == "dieline" {
+            return self.export_dieline(job);
         }
         // #162: a Lottie can't keep the status rule: refused before anything is written.
         if let Some(r) = lottie::refused(&doc).filter(|_| target == "lottie") {
@@ -433,7 +461,7 @@ impl Hub<'_> {
                 self.span_start(frames.start, frame, hz),
                 self.span_start(frames.end, frame, hz),
             );
-            let planted = crate::mixdown::export_planted(self.scenario.planted);
+            let planted = crate::mixdown::export_planted(self.scenario);
             let pass = |db: f64| {
                 let mut player = Player::new(mix.clone(), planted);
                 player.delivery = amp(db);
@@ -450,10 +478,7 @@ impl Hub<'_> {
             };
             let (master, _) = pass(0.0);
             // Planted: no static gain; the normalizer rides the master instead.
-            if let Some(g) = profile
-                .gain(master.integrated)
-                .filter(|_| !deep_canvas_media::planted(NORMALIZER))
-            {
+            if let Some(g) = profile.gain(master.integrated).filter(|_| !rides_gain) {
                 let (read, cut) = pass(g);
                 gain = if cut && !profile.holds(read.integrated) {
                     g + target_lufs - read.integrated
@@ -529,7 +554,7 @@ impl Hub<'_> {
                 pcm_hashes.extend(hashes);
                 cut |= c;
             }
-            if before.is_some() && deep_canvas_media::planted(NORMALIZER) {
+            if before.is_some() && rides_gain {
                 ride_gain(&mut pcm, hz);
             }
             let samples: Vec<f32> = pcm
@@ -716,7 +741,7 @@ impl Hub<'_> {
         let mut sidecars: Vec<(PathBuf, PathBuf)> = Vec::new();
         if let Some(l) = &laid {
             for kind in &job.captions.files {
-                let cues = sidecar_cues(&l.captions, frame);
+                let cues = sidecar_cues(&l.captions, frame, sidecar_24);
                 let text = if kind == "srt" {
                     captions::srt(&cues)
                 } else {
@@ -760,10 +785,8 @@ impl Hub<'_> {
             self.bake_back(&job.doc, &doc);
         }
         let count = frames.end - frames.start;
-        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone()).map(|a| {
-            json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
-                "software": a.device_type == wgpu::DeviceType::Cpu})
-        });
+        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone());
+        let adapter = adapter.as_ref().map(adapter_named);
         let holder = job
             .session
             .clone()

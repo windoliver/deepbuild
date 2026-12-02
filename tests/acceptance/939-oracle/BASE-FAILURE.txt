@@ -1,0 +1,23 @@
+The suite at the base commit e98333d0d, before any implementation, on macOS (18 cores, a 1-minute load of 40 to 150),
+with the workspace packages, deep-logic, the debug deep-drive (env-plants) and #416's assembler built, one file at a
+time under a test grant of the machine's throttle (2026-12-01T03:42Z to 03:50Z; every grant came within its wait):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/939-oracle <file> \
+    --testTimeout=600000 --no-file-parallelism
+
+Test Files  1 failed (1)
+     Tests  1 failed (1)      (1.3 s)
+
+It fails at an assertion it names, after upstream's two assertions passed on the run this suite works itself and
+failed on the two wrong runs.
+
+oneway-platform.test.ts
+     × #939.ce272605 a body launched at 12 m/s from below a 0.2 m thick one-way platform under 9.81 m/s² passes above
+         it and then rests on its top, and the planted library whose one-way shape blocks from below fails the case
+         282ms
+AssertionError: a first-party pack declares physics2d.lib@2 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0,
+    process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, sense@1.0.0): expected undefined to be defined
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  1.34s (tests 90%, transform 7%, import 3%)

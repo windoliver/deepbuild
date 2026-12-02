@@ -18,12 +18,15 @@ pub struct Mesh {
     pub vertices: wgpu::Buffer,
     pub indices: wgpu::Buffer,
     pub count: u32,
+    pub chunk: Option<(Shape, u64)>,
+    pub cycle: Option<wgpu::Buffer>,
 }
 
 impl Mesh {
     /// The bytes its buffers hold on the device.
     pub fn bytes(&self) -> u64 {
-        self.vertices.size() + self.indices.size()
+        let cycle = self.cycle.as_ref().map_or(0, wgpu::Buffer::size);
+        self.vertices.size() + self.indices.size() + cycle
     }
 }
 
@@ -54,7 +57,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-pub(crate) fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
+pub fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
     let mut v = Vec::new();
     let mut i = Vec::new();
     match shape {
@@ -70,8 +73,8 @@ pub(crate) fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
             for (n, a, b) in faces {
                 let base = (v.len() / FLOATS) as u32;
                 // u runs along a and v against b, so the tangent is a; its handedness makes
-                // cross(n, t) × w point along +v.
-                let w = if dot(cross(n, a), b) > 0.0 { -1.0 } else { 1.0 };
+                // cross(n, t) × w point against +v, as a file's TANGENT does.
+                let w = if dot(cross(n, a), b) > 0.0 { 1.0 } else { -1.0 };
                 for (sa, sb) in [(-0.5f32, -0.5f32), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)] {
                     let p = [
                         n[0] * 0.5 + a[0] * sa + b[0] * sb,
@@ -102,7 +105,7 @@ pub(crate) fn geometry(shape: Shape) -> (Vec<f32>, Vec<u32>) {
             }
             for (y, ny) in [(0.5f32, 1f32), (-0.5, -1.)] {
                 let centre = (v.len() / FLOATS) as u32;
-                let t = [1., 0., 0., ny];
+                let t = [1., 0., 0., 1.];
                 push(&mut v, [0., y, 0.], [0., ny, 0.], [0.5, 0.5], t);
                 for k in 0..=SEGMENTS {
                     let (c, s) = around(k);
@@ -219,7 +222,7 @@ pub fn vertices(m: &deep_canvas_scene3d::geom::Mesh) -> Vec<f32> {
                 } else {
                     o = o.map(|x| x / len);
                 }
-                let w = if dot(cross(n, o), bs[i]) < 0.0 {
+                let w = if dot(cross(n, o), bs[i]) > 0.0 {
                     -1.0
                 } else {
                     1.0
@@ -259,12 +262,15 @@ impl Mesh {
     /// A builder's mesh, in its item's space (#420), with its texture coordinates and tangents
     /// (#423).
     pub fn of(device: &Device, m: &deep_canvas_scene3d::geom::Mesh) -> Mesh {
-        Mesh::upload(
-            device,
-            &vertices(m),
-            &m.indices,
-            wgpu::BufferUsages::empty(),
-        )
+        Mesh {
+            cycle: (m.cycle.as_ref()).map(|frames| crate::cycle::frames(device, frames)),
+            ..Mesh::upload(
+                device,
+                &vertices(m),
+                &m.indices,
+                wgpu::BufferUsages::empty(),
+            )
+        }
     }
 
     /// A swaying builder's mesh (#2016), whose vertices the sway pass writes at every frame.
@@ -287,7 +293,72 @@ impl Mesh {
                 usage: wgpu::BufferUsages::INDEX,
             }),
             count: i.len() as u32,
+            chunk: None,
+            cycle: None,
         }
+    }
+}
+
+impl crate::Renderer {
+    pub(crate) fn chunk(
+        &mut self,
+        device: &Device,
+        shape: Shape,
+        m: &deep_canvas_scene3d::geom::Mesh,
+    ) -> bool {
+        let Some(c) = &m.chunk else { return false };
+        let pool = Shape::Built(c.slot);
+        let sizes = [
+            u64::from(c.caps[0]) * (FLOATS * 4) as u64,
+            u64::from(c.caps[1]) * 4,
+        ];
+        let reserved = |h: &&Mesh| h.vertices.size() == sizes[0] && h.indices.size() == sizes[1];
+        let held = self.meshes.get(&pool).filter(reserved).cloned();
+        let current = held
+            .as_ref()
+            .is_some_and(|h| h.chunk == Some((shape, c.revision)));
+        if current && self.meshes.touch(&shape) {
+            return true;
+        }
+        let started = web_time::Instant::now();
+        let mut held = held.unwrap_or_else(|| {
+            let buffer = |label: &'static str, size: u64, usage: wgpu::BufferUsages| {
+                device.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size,
+                    usage: usage | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            };
+            let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_SRC;
+            Mesh {
+                vertices: buffer("scene3d mesh chunk", sizes[0], vertex),
+                indices: buffer(
+                    "scene3d mesh chunk indices",
+                    sizes[1],
+                    wgpu::BufferUsages::INDEX,
+                ),
+                count: 0,
+                chunk: None,
+                cycle: None,
+            }
+        });
+        let v = vertices(m);
+        deep_gpu::alloc::outside(|| {
+            let q = &device.queue;
+            q.write_buffer(&held.vertices, 0, bytemuck::cast_slice(&v));
+            q.write_buffer(&held.indices, 0, bytemuck::cast_slice(&m.indices));
+        });
+        if let Some((old, _)) = held.chunk.replace((shape, c.revision)) {
+            self.meshes.remove(&old);
+        }
+        held.count = m.indices.len() as u32;
+        self.meshes.insert(pool, held.clone(), held.bytes());
+        self.meshes.insert(shape, held, 0);
+        self.counts.chunk_ms += started.elapsed().as_secs_f64() * 1000.0;
+        let uploads = self.counts.chunk_uploads.entry(c.item.to_string());
+        uploads.or_default().push(c.index);
+        true
     }
 }
 

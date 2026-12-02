@@ -22,6 +22,12 @@ use crate::placement::Grid;
 use crate::refused;
 use crate::shared::FLICKS;
 
+pub(crate) use deep_canvas_input::module::started_as as plant;
+
+pub(crate) mod actions;
+pub(crate) mod camera;
+pub(crate) mod lens;
+pub(crate) mod look;
 pub(crate) mod measure;
 
 /// What a frame draws besides the revision: the camera, and the view controls that choose the
@@ -59,6 +65,17 @@ pub struct PanelScope {
     pub(crate) texts: Option<((String, u64), Vec<TextBox>)>,
     /// #1217: its measure tool, session state.
     pub(crate) measure: measure::Viewer,
+    pub(crate) actions: actions::Viewer,
+    pub(crate) camera: camera::Viewer,
+    pub(crate) timings: serde_json::Map<String, Value>,
+    pub(crate) lens: deep_canvas_scene3d::reading::Viewer,
+}
+
+pub(crate) fn module() -> deep_canvas::registry::Module {
+    #[cfg(feature = "test-actions-reads-logic-array")]
+    return crate::twins::actions_reads_logic_array();
+    #[cfg(not(feature = "test-actions-reads-logic-array"))]
+    deep_canvas_input::module::module()
 }
 
 /// #1498: a panel's text, as its scope reads it.
@@ -124,6 +141,8 @@ pub fn event(v: &Value) -> Option<Event> {
         // #542: a paste, and the input seam's test backend's input method.
         "paste" => Event::Paste(v.get("text")?.as_str()?.to_string()),
         "ime" => Event::Ime(v.get("marked")?.as_str()?.to_string()),
+        "pad" => actions::raw(v).pad.map(|_| Event::Pad)?,
+        "motion" => actions::raw(v).motion.map(|_| Event::Motion)?,
         "control" => Event::Control {
             control: v.get("control")?.as_str()?.to_string(),
             value: v.get("value")?.clone(),
@@ -242,6 +261,10 @@ impl Hub<'_> {
                     join: Default::default(),
                     texts: None,
                     measure: Default::default(),
+                    actions: Default::default(),
+                    camera: Default::default(),
+                    timings: Default::default(),
+                    lens: Default::default(),
                 },
             );
             let first = self.seen(panel).ok_or_else(|| refused("not_presented"))?;
@@ -356,12 +379,50 @@ impl Hub<'_> {
         reply
     }
 
-    /// `input`: one hardware input to a panel's canvas.
+    pub(crate) fn timed(&mut self, panel: &str, work: &str, started: std::time::Instant) {
+        if let Some(scope) = self.scopes.get_mut(panel) {
+            let took = started.elapsed().as_nanos().max(1) as u64;
+            scope.timings.insert(work.to_string(), json!(took));
+        }
+    }
+
     pub fn input(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
+        let mut reply = self.input_taken(panel, event, g);
+        self.written_back(&mut reply);
+        let took = self
+            .scopes
+            .get_mut(panel)
+            .map(|scope| std::mem::take(&mut scope.timings));
+        if let Some(took) = took.filter(|_| g.timings && reply.is_object()) {
+            reply["timings"] = Value::Object(took);
+        }
+        reply
+    }
+
+    fn routed(
+        &mut self,
+        panel: &str,
+        event: &Event,
+        g: &crate::points::Gesture,
+    ) -> (u64, Option<Option<String>>) {
+        let (serial, reached) = self.route(panel, event);
+        let to = match event {
+            Event::Key { .. } => reached.clone().flatten(),
+            _ => Some(panel.to_string()),
+        };
+        self.let_go_elsewhere(to.as_deref(), g, serial);
+        if let Some(to) = &to {
+            self.back_in(to, g, serial);
+        }
+        (serial, reached)
+    }
+
+    /// `input`: one hardware input to a panel's canvas.
+    fn input_taken(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
         // #498: a panel that shows no canvas document still takes your input, so a press there
         // is a gesture (Play on its transport).
         if self.panel_document(panel).is_none() && self.slot(panel).is_some() {
-            let (serial, _) = self.route(panel, event);
+            let (serial, _) = self.routed(panel, event, g);
             return json!({"serial": serial});
         }
         if let Err(e) = self.panel_scope(panel) {
@@ -370,13 +431,20 @@ impl Hub<'_> {
         let Some((doc, _)) = self.panel_document(panel) else {
             return refused("not_presented");
         };
+        if matches!(event, Event::Pad) && g.synthetic {
+            return json!({"serial": null, "appended": []});
+        }
         // The router's serial, your latest input for the card's display, and the gesture a
         // pop-out needs (#400, #401). A key goes to the panel that holds keyboard focus.
-        let (serial, reached) = self.route(panel, event);
+        let (serial, reached) = self.routed(panel, event, g);
         // #542: any key press of yours ends a scroll's momentum tail, wherever the key goes.
         if matches!(event, Event::Key { .. }) {
             self.key_ends_tails();
         }
+        if let Some(reply) = self.look_input(panel, event, g, serial) {
+            return reply;
+        }
+        self.camera_pointed(panel, event);
         // #507: present mode takes its keys first, Esc included.
         if let Some(reply) = self.present_key(panel, event, serial) {
             return reply;
@@ -396,6 +464,9 @@ impl Hub<'_> {
             Ok(Some(reply)) => return reply,
             Ok(None) => {}
             Err(e) => return e,
+        }
+        if let Some(reply) = self.lens_input(panel, &doc, event, g, serial) {
+            return reply;
         }
         // #504: a value for one of the document's own controls goes to its input track or its
         // session state (Control), never to the scope's view.
@@ -423,6 +494,9 @@ impl Hub<'_> {
             Ok((false, appended)) => appended,
             Err(e) => return e,
         };
+        if let Some(reply) = self.action_input(panel, event, g, serial) {
+            return reply;
+        }
         if matches!(event, Event::Down { .. }) {
             match self.press_leaves_fields(panel, serial) {
                 Ok(c) => fielded.extend(c),
@@ -487,6 +561,9 @@ impl Hub<'_> {
                     Err(e) => e,
                 };
             }
+        }
+        if let Some(reply) = (self.goto_key(panel, event, serial)).filter(|_| !g.action.up) {
+            return reply;
         }
         // #1164: a key a press control binds in its `keys` presses it with the value bound, as
         // the input module's key rule does, and a logic item reading it bakes again on the
@@ -609,6 +686,7 @@ impl Hub<'_> {
             },
             _ => self.settle_focus(panel),
         }
+        self.lens_entered(panel, &doc, event, g);
         // #504: a click on a target, or Enter on a focused one, picks its option or stage: one
         // entry for a document-class control, stamped when the click pressed, and never a
         // selection.
@@ -705,6 +783,7 @@ impl Hub<'_> {
                 }
                 s.measure
                     .shown_in(&doc, self.scenario.module_planted.as_deref(), &mut state);
+                lens::shown_in(&s.lens, &mut state);
                 state
             }
             _ => Value::Null,
@@ -735,6 +814,7 @@ impl Hub<'_> {
         };
         // #539: the live view draws the viewer state of its pick controls, hover and focus.
         self.viewer_into(panel, &mut played);
+        let lens = self.lens_into(panel, &mut played, 0);
         // #548: and its logic items' previews of that state.
         if let Some(id) = id.filter(|_| live) {
             self.preview_into(&id, panel, 0, &mut played);
@@ -750,9 +830,13 @@ impl Hub<'_> {
             match self.view3d(&viewed, 0) {
                 Ok(Some((rgba, size))) => {
                     let png = crate::snapshot::png(rgba, size);
-                    return crate::evidence::put(&self.scenario.evidence, &png)
+                    let mut reply = crate::evidence::put(&self.scenario.evidence, &png)
                         .map(|sha| json!({"snapshot": {"sha256": sha, "w": size[0], "h": size[1]}}))
                         .unwrap_or_else(|_| refused("not_written"));
+                    if let (Some(lens), true) = (lens, reply.get("snapshot").is_some()) {
+                        reply["lens"] = lens;
+                    }
+                    return reply;
                 }
                 Ok(None) => {}
                 Err(e) => return e,

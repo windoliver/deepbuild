@@ -3,15 +3,16 @@
 //! static items, and the bursts from stated times, a baked occurrence list or another item's
 //! particles. A host keeps a bake by [`key`] and evaluates or packs it at any t.
 
-use deep_canvas_scene3d::scene::Scene;
+use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_canvas_scene3d::shore;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::bursts::{self, Event, Table};
 use super::eval::{self, Baked};
-use super::heightmap::{self, Map};
-use super::spec::{self, Land, Refusal, Shape, Spec};
-use super::surface;
+use super::heightmap::{self, Map, MAX_SIDE};
+use super::landmaps::{Face, Facing, Grid, Maps, Sheet};
+use super::spec::{self, Axis, Land, Refusal, Shape, Spec};
+use super::{rule, surface};
 use super::{turbulence, Planted, V3};
 
 /// What a bake reads.
@@ -43,7 +44,16 @@ pub fn bake(i: &Inputs<'_>) -> Result<Baked, Refusal> {
         .turbulence
         .map(|t| turbulence::build(&t, i.seed, i.planted.zero_table));
     if let Some(land) = &spec.land {
-        b.map = Some(land_map(i, land)?);
+        if land.one_map_looking_down() {
+            b.map = Some(land_map(i, land)?);
+        } else {
+            b.maps = Some(land_maps(i, land)?);
+        }
+    }
+    if let Ok(Some(m)) = super::draws::read(i.id, i.params).map(|d| d.mesh) {
+        if m.stretch.is_some() {
+            b.lengths = super::draws::lengths(i.doc, i.id, &m.of)?;
+        }
     }
     b.births = super::births::Births::of(i.doc, i.id);
     let on = &i.params["emit"]["on"];
@@ -111,33 +121,62 @@ pub fn bake(i: &Inputs<'_>) -> Result<Baked, Refusal> {
     Ok(b)
 }
 
-/// The landing map of `land.on`'s members as the scene draws them, refusing a member that moves.
-fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
-    let path = format!("items/{}/params/land/on", i.id);
-    let members: Vec<&str> = i.doc["collections"][&land.on]["members"]
+fn members_of<'a>(doc: &'a Value, on: &str) -> Option<Vec<&'a str>> {
+    doc["collections"][on]["members"]
         .as_array()
         .map(|m| m.iter().filter_map(Value::as_str).collect())
-        .ok_or_else(|| {
-            Refusal::new(
-                "ref_unresolved",
-                &path,
-                format!(
-                    "{}: land.on names {}, which is no collection",
-                    i.id, land.on
-                ),
-            )
-        })?;
+}
+
+fn solids_of<'s>(scene: &'s Scene, members: &[&str]) -> Vec<&'s Solid> {
+    let drawn = scene.layers.iter().flat_map(|l| &l.solids);
+    drawn.filter(|s| members.contains(&s.id.as_str())).collect()
+}
+
+fn receivers<'a>(i: &'a Inputs<'_>, land: &Land, path: &str) -> Result<Vec<&'a Solid>, Refusal> {
+    let members = members_of(i.doc, &land.on).ok_or_else(|| {
+        Refusal::new(
+            "ref_unresolved",
+            path,
+            format!(
+                "{}: land.on names {}, which is no collection",
+                i.id, land.on
+            ),
+        )
+    })?;
     if let Some(doc) = i.doc.as_object() {
         if let Some(m) = shore::moving_member(doc, members.iter().copied()) {
             return Err(moving(i.id, m));
         }
     }
-    let triangles: Vec<[V3; 3]> = i
-        .scene
-        .layers
-        .iter()
-        .flat_map(|l| &l.solids)
-        .filter(|s| members.contains(&s.id.as_str()))
+    Ok(solids_of(i.scene, &members))
+}
+
+fn other_lands_bytes(i: &Inputs<'_>) -> u64 {
+    let lands = rule::items(i.doc)
+        .into_iter()
+        .filter(|(id, _)| id.as_str() != i.id)
+        .filter_map(|(id, item)| spec::read(i.doc, id, &item["params"]).ok()?.land);
+    lands
+        .map(|land| {
+            let members = members_of(i.doc, &land.on).unwrap_or_default();
+            let faces: Vec<Face> = solids_of(i.scene, &members)
+                .into_iter()
+                .flat_map(shore::faces)
+                .collect();
+            let grids = land.maps.iter().filter(|_| !faces.is_empty());
+            let cells: u64 = grids
+                .map(|axis| Grid::over(&faces, *axis, land.cell).cells() as u64)
+                .sum();
+            cells * u64::from(land.layers) * rule::MAP_BYTES_PER_CELL
+        })
+        .sum()
+}
+
+/// The landing map of `land.on`'s members as the scene draws them, refusing a member that moves.
+fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
+    let path = format!("items/{}/params/land/on", i.id);
+    let triangles: Vec<[V3; 3]> = receivers(i, land, &path)?
+        .into_iter()
         .flat_map(shore::triangles)
         .collect();
     let mut map = heightmap::bake(&triangles, land.cell, &path, i.id)?;
@@ -148,6 +187,64 @@ fn land_map(i: &Inputs<'_>, land: &Land) -> Result<Map, Refusal> {
         map.top = floor;
     }
     Ok(map)
+}
+
+fn land_maps(i: &Inputs<'_>, land: &Land) -> Result<Maps, Refusal> {
+    let path = format!("items/{}/params/land/on", i.id);
+    let faces: Vec<Face> = receivers(i, land, &path)?
+        .into_iter()
+        .flat_map(shore::faces)
+        .collect();
+    if faces.is_empty() {
+        return Err(Refusal::new(
+            "ref_unresolved",
+            &path,
+            format!("{}: land.on holds no mesh to land on", i.id),
+        ));
+    }
+    let layers = if i.planted.land_one_layer {
+        1
+    } else {
+        usize::from(land.layers)
+    };
+    let facing = |axis: Axis| match (i.planted.land_any_facing, axis) {
+        (true, _) => Facing::Any,
+        (false, Axis::Up) if i.planted.land_up_along_axis => Facing::Along,
+        _ => Facing::Against,
+    };
+    let grids: Vec<Grid> = land
+        .maps
+        .iter()
+        .map(|axis| Grid::over(&faces, *axis, land.cell))
+        .collect();
+    if let Some(g) = grids.iter().find(|g| g.nu > MAX_SIDE || g.nv > MAX_SIDE) {
+        return Err(Refusal::new(
+            "out_of_range",
+            &path,
+            format!(
+                "{}: land needs {} × {} = {} cells at {} m for its {} map, past {MAX_SIDE} × {MAX_SIDE}",
+                i.id,
+                g.nu,
+                g.nv,
+                g.cells(),
+                land.cell,
+                g.axis.name()
+            ),
+        )
+        .with(json!({"cells": g.cells(), "map": g.axis.name()})));
+    }
+    let cells: u64 = grids.iter().map(|g| g.cells() as u64).sum();
+    let (layers_kept, others) = (u64::from(land.layers), other_lands_bytes(i));
+    if let Some(r) = rule::maps_over_storage(i.doc, i.id, cells, layers_kept, others) {
+        return Err(r);
+    }
+    Ok(Maps {
+        sheets: grids
+            .into_iter()
+            .filter(|g| !i.planted.land_down_alone || g.axis == Axis::Down)
+            .map(|g| Sheet::bake(&faces, g, layers, facing(g.axis)))
+            .collect(),
+    })
 }
 
 /// The refusal of a landing whose collection holds `m`, which moves: a map is baked once.
@@ -209,4 +306,97 @@ pub fn key(i: &Inputs<'_>, spec: &Spec) -> String {
             .bytes(i.doc["items"].to_string().as_bytes());
     }
     h.finish().hex()
+}
+
+#[cfg(test)]
+mod tests {
+    use deep_canvas_scene3d::label::Labels;
+    use deep_canvas_scene3d::look::Look3;
+    use deep_canvas_scene3d::scene::evaluate;
+    use serde_json::{json, Value};
+
+    use super::{bake, Inputs};
+    use crate::particles::{neutral_look, Planted};
+
+    const HALL_SIDE: f64 = 30.025;
+    const SIX_MAPS_TWO_LAYERS_BYTES: u64 = 6 * 601 * 601 * 2 * 4;
+    const FIGURE_STORAGE_BYTES: u64 = 32 << 20;
+
+    fn droplets(land: Value) -> Value {
+        json!({"kind": "particles@1", "layer": "main", "at": {"pos": [0, HALL_SIDE + 1.0, 0]},
+               "params": {"count": 16, "life": [3, 3], "emit": {"shape": "point", "rate": 16, "span": 1},
+                          "motion": {"ballistic": {"velocity": [0, 0, 0], "gravity": [0, -9.81, 0], "drag": 0}},
+                          "land": land}})
+    }
+
+    fn hall_with_two_droplet_items(second_land: Value) -> Value {
+        let six_maps = json!({"on": "halls", "cell": 0.05, "layers": 2, "then": "rest",
+                              "maps": ["down", "up", "+x", "-x", "+z", "-z"]});
+        let mut second = droplets(second_land);
+        if second["params"]["land"].is_null() {
+            second["params"]
+                .as_object_mut()
+                .expect("params")
+                .remove("land");
+        }
+        let mut doc = json!({
+            "format": 1, "id": "doc-267-two-lands", "profile": "scene", "title": "t", "description": "d",
+            "size": [320, 240], "seed": 267, "camera": "cam", "budget": {"class": "figure"}, "transport": {"span": "2s"},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}},
+            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "collections": {"halls": {"members": ["hall"]}},
+            "items": {
+                "cam": {"kind": "camera@1", "layer": "main",
+                        "params": {"projection": "perspective", "position": [0, 20, 60], "target": [0, 15, 0], "fov": 50}},
+                "hall": {"kind": "mark.box@1", "layer": "main", "at": {"pos": [0, HALL_SIDE / 2.0, 0]},
+                         "params": {"size": [HALL_SIDE, HALL_SIDE, HALL_SIDE], "paint": {"fill": {"role": "floor"}}}},
+                "first": droplets(six_maps),
+                "second": second,
+            },
+        });
+        let items = doc["items"].as_object_mut().expect("items");
+        for (order, (id, item)) in items.iter_mut().enumerate() {
+            item["id"] = json!(id);
+            item["name"] = json!(id);
+            item["order"] = json!(format!("a{order:03}"));
+        }
+        doc
+    }
+
+    fn first_baked(doc: &Value) -> Result<u64, super::Refusal> {
+        let look = Look3::read(&neutral_look(doc)).expect("look");
+        let scene = evaluate(doc, 0, &look, &mut Labels::new()).expect("scene");
+        bake(&Inputs {
+            doc,
+            scene: &scene,
+            id: "first",
+            params: &doc["items"]["first"]["params"],
+            seed: 1,
+            origin: [0.0, HALL_SIDE + 1.0, 0.0],
+            curve: (Vec::new(), 0.0),
+            parent: None,
+            planted: Planted::default(),
+        })
+        .map(|b| b.map_bytes())
+    }
+
+    #[test]
+    fn a_land_alone_inside_the_class_storage_bakes_its_maps() {
+        let doc = hall_with_two_droplet_items(Value::Null);
+        const { assert!(SIX_MAPS_TWO_LAYERS_BYTES < FIGURE_STORAGE_BYTES) };
+        assert_eq!(first_baked(&doc), Ok(SIX_MAPS_TWO_LAYERS_BYTES));
+    }
+
+    #[test]
+    fn a_land_is_refused_when_another_items_maps_take_the_class_storage_with_it() {
+        let six_maps = json!({"on": "halls", "cell": 0.05, "layers": 2, "then": "rest",
+                              "maps": ["down", "up", "+x", "-x", "+z", "-z"]});
+        let doc = hall_with_two_droplet_items(six_maps);
+        const { assert!(2 * SIX_MAPS_TWO_LAYERS_BYTES > FIGURE_STORAGE_BYTES) };
+        let refused = first_baked(&doc).expect_err("two lands past a figure's storage");
+        assert_eq!(refused.code, "over_budget");
+        assert_eq!(refused.path, "items/first/params/land");
+        assert_eq!(refused.actual["bytes"], json!(SIX_MAPS_TWO_LAYERS_BYTES));
+        assert_eq!(refused.actual["cap"], json!(FIGURE_STORAGE_BYTES));
+    }
 }

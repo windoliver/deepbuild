@@ -2,6 +2,7 @@
 //! picture's clock). Audio runs through our own code with pinned math, so output is identical for
 //! the same build and CPU architecture.
 
+pub mod air;
 pub mod analysis;
 pub mod captions;
 pub mod clock;
@@ -17,6 +18,7 @@ pub mod export_checks;
 pub mod fixtures;
 pub mod foley;
 pub mod frames;
+pub mod grid;
 pub mod heard;
 pub mod held;
 pub mod mix;
@@ -57,7 +59,8 @@ pub const FLICKS: i64 = 705_600_000;
 /// takes the first bound collection's material for every occurrence; and #1518's: a cut recipe
 /// that skips the move and cuts at each raw point, one that drops a fragment and lists nothing, and
 /// a `cut.heard` that reads a missing transcript as an empty one and fails no lost word.
-pub const PLANTED: [&str; 42] = [
+pub const PLANTED: [&str; 55] = [
+    "replay_voices_at_shown_flick",
     "av_link_compares_start_only",
     "av_link_start_only",
     "sample_peak_meter",
@@ -100,17 +103,16 @@ pub const PLANTED: [&str; 42] = [
     "cut_on_raw_times",
     "cut_drops_fragments",
     "cut_heard_passes_empty",
+    "spawn_offsets_from_live_clock",
+    "spawn_starts_at_occurrence",
+    "quantize_adds_rounded_lengths",
+    "air_cutoff_linear_in_hz",
+    "air_dulls_voice_behind",
+    "air_filter_restarts_at_seek",
+    "spawn_requantizes_each_block",
+    "ends_never_ends",
+    "ends_fade_from_occurrence",
+    "enter_same_position_at_zero",
+    "ends_starts_both",
+    "seek_restores_only_new_voice",
 ];
-
-static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
-
-/// Plants one of [`PLANTED`] for the checks that follow, or none.
-pub fn plant(name: Option<&str>) {
-    let found = name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied());
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) = found;
-}
-
-/// Whether `name` is planted.
-pub fn planted(name: &str) -> bool {
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) == Some(name)
-}

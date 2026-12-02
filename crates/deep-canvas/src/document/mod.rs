@@ -18,6 +18,7 @@
 
 mod apply;
 mod check;
+mod chunks;
 mod close;
 pub mod expands;
 mod merge;
@@ -41,15 +42,16 @@ pub use apply::{
 };
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
-    each_index, frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers,
-    recheck_with, CheckResult, Referrers,
+    frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers, recheck_with,
+    CheckResult, Referrers,
 };
+pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
 pub use merge::{merge, Merged};
 pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
 pub use requires::{derived_kinds, write_required_kinds};
-pub use rules::{shown_inside, story_issues, STATUS_ROLE};
+pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE};
 pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
 
 /// The check kind every issue here is raised by.
@@ -318,6 +320,7 @@ impl Issue {
         if matches!(
             self.code,
             "column.out_of_range"
+                | "mesh.out_of_range"
                 | "terrain.overlay_range"
                 | "spectrum_band_empty"
                 | "surface.nonfinite"
@@ -532,6 +535,7 @@ pub fn fix_for(code: &str) -> String {
         "kind_too_new" => "Save the item at a major this build knows.",
         "module_missing" => "Open the document in a build with the module, or remove the field.",
         "column.out_of_range" => "Read the column as a type that holds the value, or fix the source's value.",
+        "mesh.out_of_range" => "Fix the count, index or value the logic item writes; the chunk or skin draws again once it is in range.",
         "pack_missing" => "Install the pack at that version, or open the document where it is installed; never draw it with another version.",
         "derived_item" => "Patch the instance's inputs, or break the item out first with `break_out {instance, item}`.",
         "out_of_range" => "Give the field a value of its type inside its range.",
@@ -596,6 +600,36 @@ pub(crate) fn sort_notices(notices: &mut [Notice]) {
 /// The object member `key` of `value`, if `value` is an object holding it.
 pub fn member<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|o| o.get(key))
+}
+
+pub trait Envelope {
+    fn get_member(&self, key: &str) -> Option<&Value>;
+}
+
+impl Envelope for Value {
+    fn get_member(&self, key: &str) -> Option<&Value> {
+        self.get(key)
+    }
+}
+
+impl Envelope for Map<String, Value> {
+    fn get_member(&self, key: &str) -> Option<&Value> {
+        self.get(key)
+    }
+}
+
+pub fn seed(doc: &(impl Envelope + ?Sized)) -> u64 {
+    match doc.get_member("seed").and_then(Value::as_u64) {
+        Some(seed) => seed,
+        None => doc
+            .get_member("id")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            }),
+    }
 }
 
 /// The `family.name@major` text of an item, if it carries one.

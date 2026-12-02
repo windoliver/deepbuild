@@ -152,6 +152,23 @@
       "held_by": "document.determinism"
     }
   },
+  "inset@1": {
+    "section": "Inset",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "instance@1": {
     "section": "Instance `instance@1`",
     "rays": {
@@ -532,6 +549,23 @@
   },
   "mesh.sequence@1": {
     "section": "Mesh sequence `mesh.sequence@1`",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
+  "mesh.logic@1": {
+    "section": "Mesh from logic `mesh.logic@1`",
     "rays": {
       "answer": "refused",
       "code": "path_undefined",

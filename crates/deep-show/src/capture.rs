@@ -686,6 +686,9 @@ impl Hub<'_> {
         self.advance_terms(at);
         self.advance_capture(at);
         self.now = at;
+        self.card_releases_looks();
+        self.advance_actions(at);
+        self.advance_cameras(at);
     }
 
     /// The captures' frames up to `to`: each recording keeps every frame its display presents

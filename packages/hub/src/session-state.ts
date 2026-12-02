@@ -134,6 +134,12 @@ export class SessionState {
   readonly projects = new Map<string, string>();
 
   readonly sessionPeople = new Map<string, string>();
+  readonly sessionMachines = new Map<string, { machine: string; pid: number; cwd: string }>();
+  sentBy(meta: HookMeta, actor: string): void {
+    if (!meta.session) return;
+    if (!this.sessionPeople.has(meta.session)) this.sessionPeople.set(meta.session, actor);
+    if (meta.machine && actor === this.sessionPeople.get(meta.session)) this.sessionMachines.set(meta.session, { machine: meta.machine, pid: meta.ppid, cwd: meta.cwd });
+  }
 
   /** The host each session on another machine runs on, from the connection its hooks came over (#999). */
   readonly sessionHosts = new Map<string, string>();
@@ -276,11 +282,11 @@ export class SessionState {
    * What a hook says of its session beyond its events: whether it is working, so its hooks going quiet reads unknown,
    * the calls still running, and the commits made in its worktree.
    */
-  follow(drafts: Draft[], meta: HookMeta, verified: boolean): void {
-    if (!meta.session) return;
+  follow(drafts: Draft[], meta: HookMeta, verified: boolean): Promise<void> | undefined {
+    if (!meta.session) return undefined;
     const live = this.liveOf(meta);
     // The hub's own ticker firing FileChanged (#120) says nothing of the session: its quiet reading stays timed (#992).
-    if (meta.event === 'FileChanged') return;
+    if (meta.event === 'FileChanged') return undefined;
     const now = Date.now();
     live.last = now;
     const wasWaiting = live.state;
@@ -366,8 +372,11 @@ export class SessionState {
       const made = after !== undefined && typeof after.data.command === 'string' && COMMITS.test(after.data.command);
       // Once its turn stops, its commits no remote branch holds (#2019).
       const stopped = (meta.event === 'Stop' || meta.event === 'StopFailure') && !meta.fields?.agent_id;
-      live.reading = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made)).then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
+      const read = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made, verified)).catch(() => undefined);
+      live.reading = read.then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
+      if (made) return read;
     }
+    return undefined;
   }
 
   async attention(session: string, agent: string, state: string): Promise<void> {
@@ -863,10 +872,10 @@ export class SessionState {
    * its own that makes commits brought (`made`), never a head that moved some other way, such as a pull of a
    * stranger's commits, whatever their author and committer fields say.
    */
-  private async commits(meta: HookMeta, live: Live, made: boolean): Promise<void> {
+  private async commits(meta: HookMeta, live: Live, made: boolean, verified: boolean): Promise<void> {
     // A host's folder is read over SSH (#999): at a start, a stop and a call that makes commits, not at every call's end.
     if (meta.host && !made && meta.event.startsWith('PostToolUse')) return;
-    const head = await this.head(meta.session, meta.cwd).catch(() => undefined);
+    const head = (verified ? meta.head : undefined) ?? await this.head(meta.session, meta.cwd).catch(() => undefined);
     // A folder with no commit yet: the first one a call makes is a commit too.
     if (!head) { live.unborn = true; return; }
     const before = live.head;
@@ -1032,7 +1041,7 @@ export class SessionState {
       if (pid && ![...this.sessions.values()].some((s) => s.id !== id && s.pid === pid)) this.starts.delete(pid);
       this.sessions.delete(id);
       if (this.tails.has(id)) plantedKeeps(this.options.settings.plant, 'churn-keeps-usage-tail', id, this.tails.get(id));
-      for (const kept of [this.projects, this.sessionPeople, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles]) kept.delete(id);
+      for (const kept of [this.projects, this.sessionPeople, this.sessionMachines, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles]) kept.delete(id);
       // When the clock ends its state stays until then (#3389): the minute pass reads it, and no append will. The planted
       // wrong program lets it go with the session.
       if (this.options.settings.plant === 'let-go-forgets-time') this.until.delete(id);
@@ -1054,7 +1063,13 @@ export class SessionState {
    * pi package runs inside pi, or else that process's parent. Where the OS reports no peer, it binds to none here and
    * each call binds by the PreToolUse stamped for it, as a shared process's do.
    */
-  async mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> {
+  async mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string, person?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> {
+    if (person !== undefined) {
+      return this.options.schedule.queue(async () => {
+        const served = [...this.sessionMachines].filter(([id, m]) => claimed !== undefined && m.pid === claimed.pid && this.sessionPeople.get(id) === person);
+        return { session: served.length === 1 ? served[0]![0] : null };
+      });
+    }
     let hook: string | undefined;
     try { hook = deepHook(); } catch { /* no deep-hook here to ask the OS: no peer */ }
     const peer = hook && fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
@@ -1071,6 +1086,43 @@ export class SessionState {
       // A Codex process may run another thread at any time: each of its calls binds by its own stamp.
       return { session: served.length === 1 && !manyThreads(served[0]!.agent) ? served[0]!.id : null, parent };
     });
+  }
+
+  async cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> {
+    let hook: string;
+    try { hook = deepHook(); } catch { return named; }
+    const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
+    const start = pid === undefined ? undefined : await this.startOf(pid, true);
+    if (!start) return named;
+    const seen = { pid: pid!, start };
+    if (!named || named.pid === seen.pid) return seen;
+    return this.options.schedule.queue(async () => ((await this.agentAbove(seen)) ? seen : named));
+  }
+
+  async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
+    if (this.waiterUnbound(session, undefined)?.ended) return { session };
+    let hook: string | undefined;
+    try { hook = deepHook(); } catch {}
+    const peer = hook && fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
+    if (peer === undefined) return { refused: `The OS reports no process at the other end of this connection, so it can't be bound as session ${session}'s waiter: a waiter binds by its agent's process.` };
+    const began = Date.parse((await startOf(peer)) ?? '');
+    if (!(began <= at)) return { refused: `Process ${peer} started after this connection was made, or is gone: the process that connected is no longer there to bind as session ${session}'s waiter.` };
+    const above = await parentOf(peer);
+    const start = above === undefined ? undefined : await startOf(above);
+    if (Date.parse((await startOf(peer)) ?? '') !== began) return { refused: `Process ${peer} changed while the hub looked at it, so it isn't bound as session ${session}'s waiter.` };
+    const unbound = this.waiterUnbound(session, above === undefined || !start ? undefined : { pid: above, start });
+    if (unbound?.ended) return { session };
+    return unbound ? { refused: `Process ${peer} can't wait as session ${session}'s waiter: ${unbound.why}` } : { session, parent: { pid: above!, start: start! } };
+  }
+
+  waiterUnbound(session: string, parent: { pid: number; start: string } | undefined): { why: string; ended?: true } | undefined {
+    const known = this.sessions.get(session);
+    if (known?.ended) return { why: `session ${session} has ended.`, ended: true };
+    const agent = known ? { pid: known.pid, start: known.start, agent: known.agent } : this.options.transcripts().cursors.get(session)?.watch;
+    if (!agent) return { why: `the hub knows no live session ${session} to bind it to.` };
+    if (!parent || parent.pid !== agent.pid || parent.start !== agent.start) return { why: `it isn't a child of session ${session}'s agent, process ${agent.pid} started ${agent.start}: its parent is ${parent ? `process ${parent.pid} started ${parent.start}` : 'gone'}.` };
+    if (manyThreads(agent.agent)) return { why: `its agent, process ${agent.pid}, is ${agent.agent}'s, which runs several threads, so no waiter is bound to one of them by that process.` };
+    return undefined;
   }
 
   /**
@@ -1217,6 +1269,6 @@ export class SessionState {
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
     const agent = await this.agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers. Run it from your own terminal.`, method));
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
 }

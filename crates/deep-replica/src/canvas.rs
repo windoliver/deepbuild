@@ -1,5 +1,5 @@
 //! `deep-replica-canvas --out <dir>` (#806): the app's canvas panel, headless, connected to the hub the way the app
-//! is, as the `app` role with the control token, from the hub's address under `HOME`. It prints `{"ready": true}`
+//! is, as the `app` role with the app's token (#3914), from the hub's address under `HOME`. It prints `{"ready": true}`
 //! once connected. Each revision the hub presents it draws in its panel, in a GPUI window on the offscreen
 //! renderer, and appends one line to `<dir>/drawn.jsonl`: the document, its revision and every layer on the panel,
 //! back to front, with its owner, band, outline, name and items. On stdin it takes one JSON line per call and

@@ -10,6 +10,8 @@ import type { HeldJobs } from './job-kinds.js';
 import type { Declared } from './source-types.js';
 import type { Action } from './action-schema.js';
 type ChannelKind = 'device' | 'chat' | 'email' | 'text';
+export type ServiceAt = { socketPath: string } | { host: string; port: number };
+export interface RegisteredModel { name: string; endpoint: string; host: string | null; secret: string | null; refused?: string; at?: ServiceAt; served?: string }
 /** A host you approved for a package's outside calls, with its quota. */
 export interface HostGrant { host: string; quota: { calls: number; per_ms: number } }
 
@@ -24,7 +26,7 @@ export interface KitRun { slot: string; fill: string; verdict: 'PASS' | 'FAIL' |
 export interface ProjectView { name: string; extension: string; commands: { name: string; action: string }[] }
 
 /** A view of a package you installed, as the app mounts it (#1454): its panel's folder, its pages, and what panel@1 said of these bytes, if it ran. */
-export interface InstalledView extends ProjectView { version: string; folder: string; area: string; pages: { name: string; param: string; values?: string[] }[]; kit: KitRun['verdict'] | null; /** The kit revision these bytes were held to, and what the current one would refuse in them (#3233); absent where the kit kept none. */ revision?: number; reading?: string }
+export interface InstalledView extends ProjectView { version: string; folder: string; area: string; /** Where its panel's script may run (#358): only `shipped` runs in the app's process. */ origin: 'shipped' | 'plugin' | 'agent_built'; pages: { name: string; param: string; values?: string[] }[]; kit: KitRun['verdict'] | null; /** The kit revision these bytes were held to, and what the current one would refuse in them (#3233); absent where the kit kept none. */ revision?: number; reading?: string }
 
 export interface Installed { id: string; version: string; folder: string; digest: string; builtBy: string | null; project: string | null; kits: KitRun[] }
 
@@ -53,6 +55,7 @@ export interface Manifest {
   /** The job kinds it registers and the tools it adds to a kind (#1922), each tool pinned by name@version. */
   jobs?: string[];
   job_tools?: { kind: string; tool: string; host?: string; provider?: string }[];
+  models?: { name: string; secret?: string }[];
 }
 
 /** An install: also the check kinds it holds, its own until a package that replaces one installs. */
@@ -94,12 +97,14 @@ export interface Ext {
   channels: Map<string, { kind: ChannelKind; steps: boolean }>;
   /** The state sources it registered (#67), by name; their read, compare, undo and fixture stay with the package. */
   stateSources: string[];
+  models: Map<string, RegisteredModel>;
   /** The index it registered, by name, with the kit revision it declares, and how the host reaches it once loaded. */
   index?: { name: string; revision: number; fill?: IndexFill };
   /** Whether a load of these bytes runs in the hub: a release package written by no agent, with an index.ts. */
   hubBound: boolean;
   /** The sources it registered, by name, as declared (#364); their functions stay with the package. */
   sources: Map<string, Declared>;
+  calling: number;
   /** Its views, each with the reading handles it binds (#262). */
   views: Map<string, string[]>;
   /** Each view's ⌘K commands (#67), as the app shows them while you're in its project. */

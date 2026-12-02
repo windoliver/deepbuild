@@ -6,11 +6,14 @@
 
 use std::collections::BTreeSet;
 
-use deep_canvas::geometry_audit::{Change, Config, Fault, PartOf, Seat, Shape, Solid, V3};
+use deep_canvas::geometry_audit::{Change, Config, Fault, Motion, PartOf, Seat, Shape, Solid, V3};
 use deep_canvas::interval::Iv;
 use deep_canvas_motion::program::{Program, TRANSFORM};
 use deep_canvas_scene3d::scene::{self, Affine3};
 use serde_json::{json, Value};
+
+mod exceptions;
+use exceptions::{exceptions_of, own_exceptions, structure};
 
 /// The check kind.
 pub const GEOMETRY_AUDIT: &str = "geometry.audit";
@@ -286,6 +289,30 @@ pub(crate) fn solids_at(
                     seat_of(item, numbers, m, mesh.bounds(), boundary_edges(&mesh, m)),
                 )
             }
+            "mesh.asset@1" => {
+                let sha = item.pointer("/params/sha256").and_then(Value::as_str);
+                let Some(skin) = sha.and_then(crate::extruded::kept) else {
+                    continue;
+                };
+                let hangs = item.get("parent").and_then(Value::as_str);
+                let instance =
+                    hangs.filter(|p| id.strip_prefix(p).is_some_and(|r| r.starts_with('.')));
+                out.push(Solid {
+                    id: id.clone(),
+                    shapes: skin
+                        .iter()
+                        .map(|s| deep_canvas_scene3d::shapes::placed(s, m))
+                        .collect(),
+                    ends: Vec::new(),
+                    moved: moved.contains(id),
+                    seat: None,
+                    part_of: Some(PartOf {
+                        item: instance.unwrap_or(id).to_string(),
+                        joints: Vec::new(),
+                    }),
+                });
+                continue;
+            }
             // #1219: a timber hall's items enter with their true shapes: a bay frame and a
             // bracket set each one solid, a roof on a frame one solid per part,
             // `<item>#<part>`, so a rafter in a purlin or a tile in a ridge is an overlap.
@@ -316,6 +343,12 @@ pub(crate) fn solids_at(
             seat: Some(seat),
             part_of: None,
         });
+    }
+    if crate::geometry::popup::has_spreads(doc) {
+        out.extend(crate::geometry::popup::solids(
+            &crate::geometry::popup::book_at(doc, t),
+            None,
+        ));
     }
     Ok(out)
 }
@@ -402,6 +435,170 @@ pub(crate) fn reach_over(
         iv.is_bounded().then_some(iv.hi - iv.lo)
     };
     reach(&stretched, t, &program, solids, &spread)
+}
+
+fn affine_in(driver: &Value, control: &str) -> bool {
+    use deep_canvas::document::packs::ExprStep;
+    let plain = driver.get("range").is_none() && driver.get("fallback").is_none();
+    let steps = driver["expr"].as_str().filter(|_| plain);
+    let Some(Ok(steps)) = steps.map(deep_canvas::document::packs::postfix) else {
+        return false;
+    };
+    let swept = format!("controls/{control}/value");
+    let mut varies: Vec<bool> = Vec::new();
+    for step in steps {
+        match step {
+            ExprStep::Num(_) => varies.push(false),
+            ExprStep::Name(name) => match driver["vars"].get(&name).and_then(Value::as_str) {
+                Some(source) if source == swept => varies.push(true),
+                Some("time") => varies.push(false),
+                Some(source) if !source.contains('/') && source.contains('.') => varies.push(false),
+                None if name == "pi" || name == "tau" => varies.push(false),
+                _ => return false,
+            },
+            ExprStep::Neg => {}
+            ExprStep::Bin(op) => {
+                let (Some(right), Some(left)) = (varies.pop(), varies.pop()) else {
+                    return false;
+                };
+                let affine = match op {
+                    '+' | '-' => true,
+                    '*' => !(left && right),
+                    '/' => !right,
+                    _ => !left && !right,
+                };
+                if !affine {
+                    return false;
+                }
+                varies.push(left || right);
+            }
+            ExprStep::Call(_, count) => {
+                let from = varies.len().saturating_sub(count);
+                if varies.drain(from..).any(|v| v) {
+                    return false;
+                }
+                varies.push(false);
+            }
+        }
+    }
+    true
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Moving {
+    Still,
+    Uniformly,
+    Otherwise,
+}
+
+fn moving(doc: &Value, program: &Program, control: &str, item: &str) -> Moving {
+    let Some(i) = program.items.iter().position(|x| x == item) else {
+        return Moving::Still;
+    };
+    let slots = i * TRANSFORM..(i + 1) * TRANSFORM;
+    if !program.writes(slots.clone()) {
+        return Moving::Still;
+    }
+    let onto = |d: &Value, field: &str| {
+        let target = d["target"].as_str().unwrap_or_default();
+        let axis = target.strip_prefix(&format!("items/{item}/at/{field}/"));
+        axis.is_some_and(|k| k.parse::<usize>().is_ok())
+    };
+    let mut rest = doc.clone();
+    let mut turns = 0;
+    if let Some(drivers) = rest.get_mut("drivers").and_then(Value::as_object_mut) {
+        drivers.retain(|_, d| {
+            let own = (onto(d, "pos") || onto(d, "rot")) && affine_in(d, control);
+            turns += usize::from(own && onto(d, "rot"));
+            !own
+        });
+    }
+    let others = rest.as_object().and_then(|m| Program::compile(m).ok());
+    match others {
+        Some(p) if turns <= 1 && !p.writes(slots) => Moving::Uniformly,
+        _ => Moving::Otherwise,
+    }
+}
+
+fn motion_between(from: &(Value, Affine3), to: &(Value, Affine3), width: f64) -> Option<Motion> {
+    let turned = |k: usize| {
+        let at = |v: &Value| v["at"]["rot"][k].as_f64().unwrap_or(0.0);
+        (at(&to.0) - at(&from.0)).abs()
+    };
+    let (ma, mb) = (&from.1, &to.1);
+    let square = (0..3).all(|i| {
+        (0..3).all(|j| {
+            let along: f64 = (0..3).map(|k| ma[k][i] * ma[k][j]).sum();
+            (along - f64::from(u8::from(i == j))).abs() < 1e-9
+        })
+    });
+    if !square || (0..3).any(|k| turned(k) > 170.0) || width <= 0.0 {
+        return None;
+    }
+    let r = |i: usize, j: usize| -> f64 { (0..3).map(|k| mb[i][k] * ma[j][k]).sum() };
+    let angle = ((r(0, 0) + r(1, 1) + r(2, 2) - 1.0) / 2.0)
+        .clamp(-1.0, 1.0)
+        .acos();
+    let about = [r(2, 1) - r(1, 2), r(0, 2) - r(2, 0), r(1, 0) - r(0, 1)];
+    let w = match angle.sin() {
+        sine if sine.abs() < 1e-12 => [0.0; 3],
+        sine => about.map(|x| x / (2.0 * sine) * angle / width),
+    };
+    Some(Motion {
+        c: [ma[0][3], ma[1][3], ma[2][3]],
+        v: [0, 1, 2].map(|k| (mb[k][3] - ma[k][3]) / width),
+        w,
+    })
+}
+
+pub(crate) fn moves_over(
+    doc: &Value,
+    id: &str,
+    a: f64,
+    b: f64,
+    t: i64,
+    solids: &[Solid],
+) -> Vec<Option<Motion>> {
+    const STILL: Motion = Motion {
+        c: [0.0; 3],
+        v: [0.0; 3],
+        w: [0.0; 3],
+    };
+    let Some(program) = doc.as_object().and_then(|m| Program::compile(m).ok()) else {
+        return vec![None; solids.len()];
+    };
+    let mut known: std::collections::BTreeMap<String, Moving> = Default::default();
+    let mut placed: Option<[Vec<(String, Value, Affine3)>; 2]> = None;
+    solids
+        .iter()
+        .map(|s| {
+            let owner = s.id.split('#').next().unwrap_or(&s.id);
+            let mut movers = Vec::new();
+            for m in chain(doc, owner) {
+                let how = *known
+                    .entry(m.clone())
+                    .or_insert_with(|| moving(doc, &program, id, &m));
+                match how {
+                    Moving::Still => {}
+                    Moving::Uniformly => movers.push(m),
+                    Moving::Otherwise => return None,
+                }
+            }
+            let mover = match movers.as_slice() {
+                [] => return Some(STILL),
+                [one] => one,
+                _ => return None,
+            };
+            let ends = placed.get_or_insert_with(|| {
+                [a, b].map(|v| scene::placed_at(&with_control(doc, id, v), t).unwrap_or_default())
+            });
+            let at = |k: usize| {
+                let found = ends[k].iter().find(|(item, _, _)| item == mover);
+                found.map(|(_, held, world)| (held.clone(), *world))
+            };
+            motion_between(&at(0)?, &at(1)?, b - a)
+        })
+        .collect()
 }
 
 /// How far any point of each part can move over the flicks `[a, b]` as the document plays.
@@ -496,82 +693,6 @@ fn reach(
             Some(reach)
         })
         .collect()
-}
-
-/// Each ID a list or a set of lists holds.
-fn ids_in(v: Option<&Value>) -> BTreeSet<String> {
-    v.and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect()
-}
-
-/// What a geometry audit's check input lets go: the items it declares floating (`floating`,
-/// `support.floating` or `except`) and the contacts it allows (`relations`, pairs of IDs).
-fn exceptions_of(input: &Value) -> (BTreeSet<String>, BTreeSet<(String, String)>) {
-    let mut floating = ids_in(input.get("floating"));
-    floating.extend(ids_in(input.pointer("/support/floating")));
-    floating.extend(ids_in(input.get("except")));
-    let relations = input
-        .get("relations")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|p| {
-            let p = p.as_array()?;
-            let (a, b) = (p.first()?.as_str()?, p.get(1)?.as_str()?);
-            Some(if a <= b {
-                (a.to_string(), b.to_string())
-            } else {
-                (b.to_string(), a.to_string())
-            })
-        })
-        .collect();
-    (floating, relations)
-}
-
-/// The document's own statements: its `audit` and every geometry audit among its own `checks`.
-/// They are its writer's, and narrow only that writer's checks (Check input).
-pub(crate) fn own_exceptions(doc: &Value) -> (BTreeSet<String>, BTreeSet<(String, String)>) {
-    let (mut floating, mut relations) = doc.get("audit").map(exceptions_of).unwrap_or_default();
-    for c in doc
-        .get("checks")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if c.get("kind").and_then(Value::as_str) == Some(GEOMETRY_AUDIT) {
-            let (f, r) = exceptions_of(c);
-            floating.extend(f);
-            relations.extend(r);
-        }
-    }
-    (floating, relations)
-}
-
-/// The contacts objects allow (Object: `relations`): each item with the items it is seated on,
-/// joined to or fixed to. They are the figure's own structure, not an exception.
-pub(crate) fn structure(doc: &Value) -> BTreeSet<(String, String)> {
-    let mut out = BTreeSet::new();
-    for (id, item) in doc
-        .get("items")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
-        for rel in ["seated_on", "joined_to", "fixed_to"] {
-            for other in ids_in(item.pointer(&format!("/relations/{rel}"))) {
-                out.insert(if *id <= other {
-                    (id.clone(), other)
-                } else {
-                    (other, id.clone())
-                });
-            }
-        }
-    }
-    out
 }
 
 /// The values a sweep audits for one control (Control sweep: `samples`): a slider's, a turn's or
@@ -760,6 +881,11 @@ impl Audit<'_> {
         let (mut floating, mut relations) = exceptions_of(self.input);
         floating.extend(self.approved.iter().cloned());
         relations.extend(structure(&self.doc));
+        if crate::geometry::popup::has_spreads(&self.doc) {
+            relations.extend(crate::geometry::popup::relations(
+                &deep_canvas_popup::model::book(&self.doc),
+            ));
+        }
         if own {
             let (f, r) = own_exceptions(&self.doc);
             floating.extend(f);
@@ -832,13 +958,13 @@ impl Audit<'_> {
                 .collect(),
             None => {
                 let mut s = vec!["rest".to_string()];
-                if !controls.is_empty() {
+                if !controls.is_empty() || crate::geometry::popup::has_spreads(doc) {
                     s.push("sweeps".into());
                 }
                 if doc.get("tour").is_some() {
                     s.push("tour".into());
                 }
-                if span.is_some_and(|s| s > 0) {
+                if span.is_some_and(|s| s > 0) && !crate::geometry::popup::moves_only_spreads(doc) {
                     s.push("loop".into());
                 }
                 s
@@ -907,14 +1033,92 @@ impl Audit<'_> {
                     // A sweep never skips a control that moves geometry: one the input doesn't
                     // name is swept at its range's ends, bounded between them.
                     let mut list: Vec<(String, Value)> = named.into_iter().collect();
+                    let folds = if state == "sweeps" && crate::geometry::popup::has_spreads(doc) {
+                        crate::geometry::popup::book_at(doc, t0)
+                    } else {
+                        Default::default()
+                    };
                     if state == "sweeps" {
                         for id in controls.keys() {
                             if !list.iter().any(|(c, _)| c == id) {
                                 list.push((id.clone(), json!(2)));
                             }
                         }
+                        for folded in &folds.spreads {
+                            if !list.iter().any(|(c, _)| *c == folded.spread.id) {
+                                list.push((folded.spread.id.clone(), json!(2)));
+                            }
+                        }
                     }
+                    let beside_folds: Vec<Solid> = if folds.spreads.is_empty() {
+                        Vec::new()
+                    } else {
+                        let folded: Vec<Solid> = crate::geometry::popup::solids(&folds, None);
+                        let mut all = solids_at(doc, t0, &moved).unwrap_or_default();
+                        all.retain(|s| !folded.iter().any(|f| f.id == s.id));
+                        all
+                    };
                     for (id, samples) in list {
+                        if let Some(folded) = folds.spreads.iter().find(|f| f.spread.id == id) {
+                            let n = samples.as_u64().unwrap_or(2).max(2);
+                            let vs: Vec<f64> =
+                                (0..n).map(|k| 180.0 * k as f64 / (n - 1) as f64).collect();
+                            let mut state_at = |v: f64| {
+                                let mut all = beside_folds.clone();
+                                all.extend(crate::geometry::popup::solids(&folds, Some((&id, v))));
+                                all
+                            };
+                            let mut bound = |a: f64, b: f64, solids: &[Solid]| {
+                                if self.samples_only {
+                                    return vec![Some(0.0); solids.len()];
+                                }
+                                crate::geometry::popup::travel(&folds, &id, a, b, solids)
+                            };
+                            let swept = deep_canvas::geometry_audit::sweep(
+                                &vs,
+                                &cfg,
+                                &mut state_at,
+                                &mut bound,
+                            );
+                            for (v, faults) in &swept.failed {
+                                for f in faults {
+                                    let before = issues.len();
+                                    push(f, state, t0, Some((&id, *v)), &mut issues);
+                                    if issues.len() == before {
+                                        continue;
+                                    }
+                                    let clear = |a: &f64| {
+                                        !swept.failed.iter().any(|(w, found)| {
+                                            w == a && found.iter().any(|g| g.ids == f.ids)
+                                        })
+                                    };
+                                    let passed: Vec<f64> = swept
+                                        .audited
+                                        .iter()
+                                        .copied()
+                                        .filter(|a| clear(a))
+                                        .collect();
+                                    let below = passed
+                                        .iter()
+                                        .copied()
+                                        .filter(|a| a < v)
+                                        .fold(*v, |lo, a| if lo == *v { a } else { lo.max(a) });
+                                    let above = passed
+                                        .iter()
+                                        .copied()
+                                        .filter(|a| a > v)
+                                        .fold(*v, |hi, a| if hi == *v { a } else { hi.min(a) });
+                                    issues[before]["sweep"]["range"] = json!([below, above]);
+                                }
+                            }
+                            estimated(&swept, state, Some(&id), &vs, out);
+                            issues.extend(crate::geometry::popup::closed_book(
+                                folded,
+                                GEOMETRY_AUDIT,
+                                t0,
+                            ));
+                            continue;
+                        }
                         let Some(control) = controls.get(&id) else {
                             out.not_run.push(format!("{state}:{id}"));
                             continue;
@@ -966,11 +1170,18 @@ impl Audit<'_> {
                             }
                             reach_over(doc, &id, a, b, t0, solids)
                         };
-                        let swept = deep_canvas::geometry_audit::sweep(
+                        let mut uniform = |a: f64, b: f64, solids: &[Solid]| {
+                            if !continuous || self.samples_only {
+                                return vec![None; solids.len()];
+                            }
+                            moves_over(doc, &id, a, b, t0, solids)
+                        };
+                        let swept = deep_canvas::geometry_audit::sweep_moving(
                             &vs,
                             &cfg,
                             &mut state_at,
                             &mut bound,
+                            &mut uniform,
                         );
                         out.not_run.extend(failed);
                         for (v, faults) in &swept.failed {
@@ -1131,6 +1342,18 @@ impl crate::hub::Hub<'_> {
                 if drawn.get("size").is_none() {
                     drawn["size"] = json!([640, 480]);
                 }
+                for item in drawn["items"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|m| m.values())
+                {
+                    let sha = item.pointer("/params/sha256").and_then(Value::as_str);
+                    if let Some(sha) = sha.filter(|_| item["kind"] == "mesh.asset@1") {
+                        crate::extruded::skin(sha, || {
+                            crate::evidence::read(&self.scenario.evidence, sha)
+                        });
+                    }
+                }
                 let assemblies_at_rest =
                     self.planted(crate::hub::Planted::SweepPosesAssembliesAtRest);
                 let run = audit_document(&Audit {
@@ -1220,79 +1443,4 @@ impl crate::hub::Hub<'_> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The scene audit of a floor, which may float, and one kit piece, a 1 m box placed by `at`
-    /// under `parent`, with `check`'s fields.
-    fn audited(at: Value, parent: Option<&str>, check: Value) -> DocRun {
-        let solid = |id: &str, size: [f64; 3], at: Value| json!({"id": id, "kind": "mark.box@1", "layer": "main", "name": id, "order": "a1", "params": {"size": size}, "at": at});
-        let mut piece = solid("piece", [1.0; 3], at);
-        if let Some(p) = parent {
-            piece["parent"] = json!(p);
-        }
-        let doc = json!({
-            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
-            "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
-            "collections": {"kit": {"members": ["piece"]}},
-            "items": {"floor": solid("floor", [6.0, 0.2, 6.0], json!({"pos": [0, -0.1, 0]})), "piece": piece},
-        });
-        let mut input =
-            json!({"kind": GEOMETRY_AUDIT, "scope": "scene", "support": {"floating": ["floor"]}});
-        input
-            .as_object_mut()
-            .expect("an object")
-            .extend(check.as_object().expect("an object").clone());
-        audit_document(&Audit {
-            doc,
-            input: &input,
-            approved: &BTreeSet::new(),
-            samples_only: false,
-            overlaps_only: false,
-            assemblies_at_rest: false,
-        })
-    }
-
-    #[test]
-    fn a_turned_piece_is_snapped_by_ops_and_a_parented_one_in_words() {
-        let grid = json!({"grid": {"unit": 1, "sub": 0.5, "items": "kit"}});
-        let turned = audited(
-            json!({"pos": [2, 0.5, 0], "rot": [0, 80, 0]}),
-            None,
-            grid.clone(),
-        )
-        .issues;
-        assert_eq!(turned.len(), 1, "{turned:?}");
-        assert_eq!(
-            (&turned[0]["code"], &turned[0]["ids"]),
-            (&json!("geometry.off_grid"), &json!(["piece"]))
-        );
-        let ops = turned[0]["fix"].as_array().expect("the fix is patch ops");
-        assert_eq!(
-            ops[0],
-            json!({"op": "set", "id": "piece", "path": "items/piece/at/pos", "value": [2.0, 0.5, 0.0]})
-        );
-        assert_eq!(
-            (&ops[1]["op"], &ops[1]["path"]),
-            (&json!("set"), &json!("items/piece/at/rot/1"))
-        );
-        assert!(
-            (ops[1]["value"].as_f64().expect("a yaw") - 90.0).abs() < 1e-9,
-            "{ops:?}"
-        );
-        // Under the floor, 0.05 m off in x: its `at` is not its place, so no op sets it.
-        let parented = audited(json!({"pos": [2.05, 0.6, 0]}), Some("floor"), grid).issues;
-        assert_eq!(parented.len(), 1, "{parented:?}");
-        assert_eq!(parented[0]["code"], "geometry.off_grid");
-        assert!(parented[0]["fix"].is_string(), "{parented:?}");
-    }
-
-    #[test]
-    fn a_collection_the_document_lacks_is_never_passed_over() {
-        let check =
-            json!({"grid": {"sub": 0.5, "items": "nope"}, "seams": {"pairs": [["kit", "nope"]]}});
-        let run = audited(json!({"pos": [2, 0.5, 0]}), None, check);
-        assert_eq!(run.not_run, ["grid", "seams"]);
-        assert!(run.issues.is_empty(), "{:?}", run.issues);
-    }
-}
+mod tests;

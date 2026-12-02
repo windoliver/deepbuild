@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts builds the merge base's release deep-hook and hub, runs them beside this checkout's, and times 1,000 spawns a run in five runs, judged at 2 and 10 ms with each run's load", "timed": ["budgets.test.ts"] }

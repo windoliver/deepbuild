@@ -1,7 +1,7 @@
 // The asks core's interface (#318): what it answers, what it is opened with, and what it hands an agent's adapter.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Connection, RecordStore } from '@deepbuild/record';
-import type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, InboxStatus, Missing, PlanStep, Refusal, Resolver, RuleState } from './model.js';
+import type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, RuleState } from './model.js';
 
 /** One row of ask.sources@2: a place that raises asks, the one kind it raises, and its fixture, an ask as the place raises it. */
 export interface AskSource {
@@ -73,6 +73,7 @@ export interface AsksOptions {
    * couldn't run; `account` is the account the agent records then. Left out, a sign-in task closes as any block's.
    */
   signIn?: { read(agent: string): { signedIn: boolean | null; account: string | null; at: number } | null };
+  windows?: { read(signature: string): HeldWindows | undefined };
   /**
    * Whether an agent's adapter has a hook for a turn that ends in an error (its `errorTurnHook` cap): without one no
    * automatic continue could reach the session, so none starts. The hub passes its own adapter registry's answer;
@@ -173,7 +174,7 @@ export interface Asks {
   /** Every ask in the record, open or closed, with its status, owner and age. */
   inbox(): Promise<InboxRow[]>;
   /** A task's check, run again on your "I did it", still fails (#323): each open task it proves says what's missing. */
-  stillFails(check: string, reasons: string[]): Promise<void>;
+  stillFails(check: string, reasons: string[], cleared?: string): Promise<void>;
   /**
    * The agent's one sign-in task (#1349), for work that needs the agent while its probe reads not signed in: the one
    * open, which every session, job and folder stopped on that agent's sign-in shares, or a new one the core raises,

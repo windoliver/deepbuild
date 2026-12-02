@@ -157,6 +157,7 @@ pub struct Emit {
     pub distance: Distance,
     pub cone: Cone,
     pub place: Arc<dyn Fn(i64) -> Place + Send + Sync>,
+    pub air: Option<crate::air::Air>,
 }
 
 #[derive(Clone)]
@@ -565,6 +566,9 @@ pub struct Planted {
     pub synth_ring_drops_oldest: bool,
     /// #204: an export renders its synths on 64-sample blocks.
     pub synth_block_64: bool,
+    pub air_cutoff_linear_in_hertz: bool,
+    pub air_dulls_behind: bool,
+    pub air_restarts_at_seek: bool,
 }
 
 /// A processor as it runs.
@@ -736,6 +740,7 @@ impl Line {
 struct Own {
     lines: Vec<Line>,
     end: LimiterState,
+    air: Vec<(usize, Aired)>,
 }
 
 impl Own {
@@ -745,7 +750,14 @@ impl Own {
             .map(|l| 4 * l.buf.len() + 8)
             .sum::<usize>()
             + self.end.bytes()
+            + 40 * self.air.len()
     }
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Aired {
+    dry: crate::air::Filter,
+    sent: crate::air::Filter,
 }
 
 /// The default ring budget of one processor: 64 MiB.
@@ -891,8 +903,11 @@ pub struct Player {
     power: Option<Vec<crate::analysis::loudness::Power>>,
     /// #525: strips a live play adds as it goes, rendered after the mix's own, in their order.
     added: Vec<Strip>,
+    air: Vec<Aired>,
+    voice: Vec<f32>,
 }
 
+mod aired;
 mod player;
 
 /// A stereo pan of a stereo signal (W3C StereoPannerNode).

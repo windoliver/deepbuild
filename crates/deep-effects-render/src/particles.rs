@@ -7,9 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas_effects::particles::bake::{self, Inputs};
-use deep_canvas_effects::particles::draws::Ribbon;
+use deep_canvas_effects::particles::bake;
+use deep_canvas_effects::particles::draws::Draws;
 use deep_canvas_effects::particles::eval::{self, Baked};
+use deep_canvas_effects::particles::item;
 use deep_canvas_effects::particles::pack::{self, Tables};
 use deep_canvas_effects::particles::{self as closed, bounds, rule, spec::Refusal, Planted};
 use deep_canvas_scene3d::scene::{Other, Scene};
@@ -17,10 +18,7 @@ use serde_json::{json, Map, Value};
 
 use crate::docops::item_seed;
 use crate::frame::Settings;
-use crate::scene::{effect_seed, item_pos, resampled, Seeding};
-
-/// Flicks a second (Units and axes: time).
-const FLICKS: f64 = 705_600_000.0;
+use crate::scene::{effect_seed, Seeding};
 
 /// What a frame's host adds to its particles: nothing, or a proof surface's planted programs and
 /// its report on each item.
@@ -46,10 +44,18 @@ pub trait Host {
         _id: &str,
         _b: &Baked,
         _now: Option<&[[f64; 3]]>,
-        _r: Option<&Ribbon>,
+        _draws: &Draws,
         _culled: bool,
     ) {
     }
+}
+
+pub fn drawn(id: &str, params: &Value, plants: Planted) -> Result<Draws, Refusal> {
+    let mut draws = closed::draws::read(id, params)?;
+    if let (Some(hz), Some(m)) = (plants.stretch_frame_hz, draws.mesh.as_mut()) {
+        m.stretch = m.stretch.map(|_| 1.0 / f64::from(hz));
+    }
+    Ok(draws)
 }
 
 /// A host with nothing to add.
@@ -122,7 +128,8 @@ const KEPT: usize = 16;
 static ANCHORS: Mutex<BTreeMap<String, eval::Anchors>> = Mutex::new(BTreeMap::new());
 
 /// Item `id`'s bake: kept, or baked now with every particles item it bursts at baked first; a
-/// chain of `emit.on.particles` that comes back to an item is refused, naming its items.
+/// chain of `emit.on.particles` that comes back to an item is refused, naming its items. The
+/// orchestration is the effects crate's (#2485, `particles::item`); this keeps bakes by key.
 pub fn baked(
     doc: &Value,
     scene: &Scene,
@@ -131,44 +138,11 @@ pub fn baked(
     plants: Planted,
     chain: &mut Vec<String>,
 ) -> Result<Held, Refusal> {
-    if chain.iter().any(|c| c == id) {
-        chain.push(id.to_string());
-        return Err(Refusal::new(
-            "cycle",
-            format!("items/{id}/params/emit/on/particles"),
-            format!(
-                "bursts at particles come back to {id}: {}",
-                chain.join(" → ")
-            ),
-        ));
-    }
-    let o = scene
-        .others
-        .iter()
-        .find(|o| o.id == id && o.kind == "particles@1")
-        .ok_or_else(|| {
-            Refusal::new(
-                "ref_unresolved",
-                format!("items/{id}"),
-                format!("{id} is no particles item"),
-            )
-        })?;
-    let p = &o.params;
-    let origin = p["emit"]["anchor"]
-        .as_str()
-        .and_then(|a| item_pos(scene, a))
-        .unwrap_or(o.pos);
-    let curve_id = p["motion"]["along"]["curve"]
-        .as_str()
-        .or(p["emit"]["shape"]["along"].as_str());
-    let curve = curve_id
-        .and_then(|c| scene.curves.get(c))
-        .map(|pts| resampled(pts))
-        .unwrap_or((Vec::new(), 0.0));
+    item::cycle(chain, id)?;
+    let p = item::prepare(doc, scene, id)?;
     chain.push(id.to_string());
-    let parent_id = p["emit"]["on"]["particles"].as_str();
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
-    let parent = match parent_id {
+    let doc_seed = deep_canvas::document::seed(doc);
+    let parent = match p.parent {
         Some(pid) => Some(baked(
             doc,
             scene,
@@ -180,91 +154,32 @@ pub fn baked(
         None => None,
     };
     chain.pop();
-    let inputs = Inputs {
-        doc,
-        scene,
-        id,
-        params: p,
-        seed,
-        origin,
-        curve,
-        parent: parent_id.zip(parent.as_ref().map(|h| &h.0)),
-        planted: plants,
-    };
-    let spec = closed::spec::read(doc, id, p)?;
-    // #451: a world-space emitter reads its anchor at every birth bucket, so its bake is keyed by
-    // the whole document that moves the anchor, and a flow by the curves it runs along.
-    let world = p["emit"]["anchor"]
-        .as_str()
-        .filter(|_| spec.space == closed::spec::Space::World);
-    // #451: a flow along many curves, each as the scene lays it out.
-    let flows = match &spec.motion {
-        closed::spec::Motion::Along { many: Some(m), .. } => {
-            let names: Vec<String> = match &m.collection {
-                Some(c) => doc["collections"][c]["members"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect(),
-                None => m.curves.clone(),
-            };
-            names
-                .iter()
-                .map(|n| {
-                    scene
-                        .curves
-                        .get(n)
-                        .map(|pts| closed::flows::Curve::new(pts.clone()))
-                        .ok_or_else(|| {
-                            Refusal::new(
-                                "ref_unresolved",
-                                format!("items/{id}/params/motion/along/curves"),
-                                format!("{id}: along.curves names {n}, which is no curve"),
-                            )
-                        })
-                })
-                .collect::<Result<Vec<_>, _>>()?
-        }
-        _ => Vec::new(),
-    };
-    let mut h = deep_canvas::schedule::Hasher::new("particles.flows");
-    if world.is_some() {
-        h.bytes(doc.to_string().as_bytes());
-    }
-    for x in flows.iter().flat_map(|c| c.points.iter().flatten()) {
-        h.bytes(&x.to_le_bytes());
-    }
-    let moved = h.finish().hex();
-    let key = format!("{}{:?}{moved}", bake::key(&inputs, &spec), plants);
+    let inputs = p.inputs(doc, scene, seed, plants, parent.as_ref().map(|h| &h.0));
+    let key = format!("{}{:?}{}", bake::key(&inputs, &p.spec), plants, p.moved);
     if let Some(h) = BAKED.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
         return Ok(h.clone());
     }
-    let mut b = bake::bake(&inputs)?;
-    b.flows = flows;
-    if let Some(anchor) = world {
+    let (span, moved) = (p.spec.span, &p.moved);
+    let b = item::finish(&inputs, &p, &mut |anchor| {
         // #265: the anchors are the document's, whatever frame asks: kept by its hash, so a
         // moving anchor that rekeys the bake each frame never reads its buckets again.
-        let kept = format!("{id}#{anchor}#{}#{moved}", spec.span);
+        let kept = format!("{id}#{anchor}#{span}#{moved}");
         let held = ANCHORS
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .get(&kept)
             .cloned();
-        b.anchors = Some(match held {
-            Some(a) => a,
-            None => {
-                let a = anchors(doc, id, anchor, spec.span)?;
-                let mut all = ANCHORS.lock().unwrap_or_else(|e| e.into_inner());
-                if all.len() >= KEPT {
-                    all.clear();
-                }
-                all.insert(kept, a.clone());
-                a
-            }
-        });
-    }
+        if let Some(a) = held {
+            return Ok(a);
+        }
+        let a = item::anchors(doc, id, anchor, span)?;
+        let mut all = ANCHORS.lock().unwrap_or_else(|e| e.into_inner());
+        if all.len() >= KEPT {
+            all.clear();
+        }
+        all.insert(kept, a.clone());
+        Ok(a)
+    })?;
     let tables = pack::tables(&b);
     let held: Held = Arc::new((b, tables));
     let mut kept = BAKED.lock().unwrap_or_else(|e| e.into_inner());
@@ -273,43 +188,6 @@ pub fn baked(
     }
     kept.insert(key, held.clone());
     Ok(held)
-}
-
-/// A world-space emitter's anchor at each birth bucket of the document's span: its place at
-/// each whole multiple of its frame interval, through the chain a trail reads (channels, drivers
-/// reading a logic bake, constraints, a physics bake's outputs), never a pose kept from a frame
-/// and never a whole scene evaluated for it (#265).
-fn anchors(doc: &Value, id: &str, anchor: &str, emits: f64) -> Result<eval::Anchors, Refusal> {
-    let (p, q) = doc
-        .get("transport")
-        .and_then(deep_canvas::document::frame_rate_of)
-        .unwrap_or((60, 1));
-    let per = i64::from(q) * FLICKS as i64 / i64::from(p);
-    let span = doc
-        .pointer("/transport/span")
-        .and_then(|v| deep_canvas::document::duration(doc, v).ok())
-        .map_or(10.0, |f| f as f64 / FLICKS)
-        .min(emits);
-    let step = per as f64 / FLICKS;
-    let n = ((span / step).ceil() as usize + 1).min(1 << 16);
-    let bad = |what: String| {
-        Refusal::new(
-            "ref_unresolved",
-            format!("items/{id}/params/emit/anchor"),
-            what,
-        )
-    };
-    let map = doc
-        .as_object()
-        .ok_or_else(|| bad(format!("{id}: the document isn't an object")))?;
-    let times: Vec<i64> = (0..n as i64).map(|k| k * per).collect();
-    let at = deep_canvas_scene3d::trail::places(map, anchor, &times).map_err(|r| {
-        bad(format!(
-            "{id}: emit.anchor names {anchor}, which isn't placed ({}: {})",
-            r.code, r.path
-        ))
-    })?;
-    Ok(eval::Anchors { step, at })
 }
 
 /// Whether `bx`, grown by `reach` m and by `pad` px across the view, lies wholly outside what
@@ -377,7 +255,8 @@ pub fn frame(
             .and_then(|h| h.0.surface.as_ref().filter(|_| h.0.spec.follow))
             .map(|sf| sf.now(scene));
         // #450: a ribbon's rows back along its length, one dispatch a segment end.
-        let ribbon = closed::draws::read(&sp.item, &o.params)?.ribbon;
+        let draws = drawn(&sp.item, &o.params, plants)?;
+        let ribbon = draws.ribbon;
         if let Some(h) = &held {
             let (b, tables) = &**h;
             let now = now.as_deref();
@@ -408,11 +287,10 @@ pub fn frame(
                 };
                 culled = bounds::bounds(b, t).is_none_or(|bx| outside(scene, bx, reach, pad));
             }
-            host.readied(&sp.item, b, now, ribbon.as_ref(), culled);
+            host.readied(&sp.item, b, now, &draws, culled);
         }
         // A mesh draw's particles draw as its instancer's elements (#450), never as sprites.
-        let mesh = closed::draws::read(&sp.item, &o.params).is_ok_and(|d| d.mesh.is_some());
-        if !culled && !mesh {
+        if !culled && draws.mesh.is_none() {
             kept.push(sp);
         }
     }
@@ -498,7 +376,7 @@ pub fn effects(
 ) -> Result<Map<String, Value>, Refusal> {
     use deep_canvas_effects::effect;
     let cam = &scene.camera;
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let mut out = Map::new();
     for o in scene.others.iter().filter(|o| o.kind == "effect@1") {
         let Some(kind) = o.params["kind"]
@@ -601,10 +479,10 @@ pub fn meshes(
     t: f64,
     plants: Planted,
 ) -> Result<Option<Value>, Refusal> {
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let mut out: Option<Value> = None;
     for (id, item) in rule::items(doc) {
-        let Some(m) = closed::draws::read(id, &item["params"])?.mesh else {
+        let Some(m) = drawn(id, &item["params"], plants)?.mesh else {
             continue;
         };
         let held = baked(
@@ -627,11 +505,83 @@ pub fn meshes(
         let col = |f: &dyn Fn(&closed::draws::Instance) -> Value| {
             rows.iter().map(|(_, i)| f(i)).collect::<Vec<_>>()
         };
+        let scaled = |i: &closed::draws::Instance| match m.stretch {
+            Some(_) => json!([i.scale, i.scale, i.scale * i.lengthened]),
+            None => json!(i.scale),
+        };
         let instancer = json!({"id": format!("{id}_mesh"), "kind": "instance@1", "layer": item["layer"], "order": item["order"],
             "params": {"of": m.of, "ids": rows.iter().map(|(e, _)| e).collect::<Vec<_>>(), "pos": col(&|i| json!(i.pos)),
-                       "rot": col(&|i| json!(i.rot)), "scale": col(&|i| json!(i.scale)), "proto": col(&|i| json!(i.proto))}});
+                       "rot": col(&|i| json!(i.rot)), "scale": col(&scaled), "proto": col(&|i| json!(i.proto))}});
         let fed = out.get_or_insert_with(|| doc.clone());
         fed["items"][format!("{id}_mesh")] = instancer;
     }
     Ok(out)
+}
+
+pub const NORMALS_BY_SCALE: &str = "stretch_normals_by_scale";
+
+pub fn normals_by_scale(scene: &mut Scene, fed: &Value) {
+    let instancers = fed["items"].as_object().into_iter().flatten();
+    for (id, item) in
+        instancers.filter(|(id, v)| v["kind"] == "instance@1" && id.ends_with("_mesh"))
+    {
+        let p = &item["params"];
+        let rows = p["ids"].as_array().map_or(0, Vec::len);
+        for row in 0..rows {
+            let number = |column: &str, k: usize| p[column][row][k].as_f64();
+            let (Some(wide), Some(long)) = (number("scale", 0), number("scale", 2)) else {
+                continue;
+            };
+            let Some([x, y, z, w]) = [0, 1, 2, 3]
+                .map(|k| number("rot", k))
+                .into_iter()
+                .collect::<Option<Vec<f64>>>()
+                .and_then(|q| <[f64; 4]>::try_from(q).ok())
+            else {
+                continue;
+            };
+            let along = [
+                2.0 * (x * z + y * w),
+                2.0 * (y * z - x * w),
+                1.0 - 2.0 * (x * x + y * y),
+            ];
+            let more = (long / wide) * (long / wide) - 1.0;
+            let own = format!("{id}#{}", p["ids"][row]);
+            let part = format!("{own}#");
+            let drawn = scene.layers.iter_mut().flat_map(|l| l.solids.iter_mut());
+            for solid in drawn.filter(|s| s.id == own || s.id.starts_with(&part)) {
+                let Some(mesh) = solid.mesh.as_deref() else {
+                    continue;
+                };
+                let m = solid.model;
+                let column = |c: usize| [m[0][c], m[1][c], m[2][c]];
+                let rows_of = [0, 1, 2].map(|r| [m[r][0], m[r][1], m[r][2]]);
+                let cofactors = [
+                    cross(rows_of[1], rows_of[2]),
+                    cross(rows_of[2], rows_of[0]),
+                    cross(rows_of[0], rows_of[1]),
+                ];
+                let mirrored = dot3(rows_of[0], cofactors[0]) < 0.0;
+                let mut skewed = mesh.clone();
+                for n in &mut skewed.normals {
+                    let world = [0, 1, 2].map(|r| dot3(cofactors[r], *n));
+                    let pushed = dot3(along, world) * more;
+                    let stretched = [0, 1, 2].map(|k| world[k] + along[k] * pushed);
+                    let back = [0, 1, 2].map(|c| dot3(column(c), stretched));
+                    *n = unit(if mirrored { back.map(|v| -v) } else { back });
+                }
+                let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
+                h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&skewed));
+                let key = h.finish().0;
+                solid.shape = deep_canvas_scene3d::scene::Shape::Built(u64::from_le_bytes([
+                    key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
+                ]));
+                solid.mesh = Some(Arc::new(skewed));
+            }
+        }
+    }
+}
+
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }

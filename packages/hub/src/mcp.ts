@@ -5,11 +5,11 @@
 // unreachable, never with a success, and reconnects at the next call. Every error is a tool result holding error@2.
 // The pages of the codes those errors carry read at deep://codes/<code>, with no tool call and no hub.
 // `deep mcp actions` serves the second server entry, deep-actions (#363): the plug-in actions' two tools in place of
-// the deep_* tools. `deep setup` writes deep-hook's `mcp actions` for it, which answers the same (#824).
+// the deep_* tools. `deep setup` writes deep-hook's `mcp` and `mcp actions`, which answer the same (#824, #3504).
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
-import { hubAddress } from './paths.js';
+import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
 import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
@@ -106,14 +106,9 @@ class Hub {
 
   private connect(): Promise<boolean> {
     if (this.sock) return Promise.resolve(true);
-    this.connecting ??= new Promise<boolean>((resolve) => {
-      let address: string;
-      try {
-        address = hubAddress().path;
-      } catch {
-        return resolve(false);
-      }
-      const sock = net.connect(address);
+    this.connecting ??= this.dial().then((dialed) => new Promise<boolean>((resolve) => {
+      if (!dialed) return resolve(false);
+      const { sock, token, stale } = dialed;
       const reader = new Lines();
       let greeted = false;
       const fail = () => {
@@ -146,7 +141,8 @@ class Hub {
           const message = JSON.parse(text) as Obj;
           if (!greeted) {
             greeted = true;
-            sock.write(line({ hello: 'mcp', parent: { pid: process.ppid, start: (await startOf(process.ppid)) ?? '' }, cwd: process.cwd(), ...(process.env.DEEP_PASEO_BIND ? { paseo: process.env.DEEP_PASEO_BIND } : {}) }));
+            if (stale?.(message.generation)) return fail();
+            sock.write(line({ hello: 'mcp', ...(token ? { token } : {}), parent: { pid: process.ppid, start: (await startOf(process.ppid)) ?? '' }, cwd: process.cwd(), ...(process.env.DEEP_PASEO_BIND ? { paseo: process.env.DEEP_PASEO_BIND } : {}) }));
             continue;
           }
           if ('role' in message) {
@@ -160,8 +156,22 @@ class Hub {
           wake?.(message);
         }
       };
-    }).finally(() => { this.connecting = undefined; });
+    })).finally(() => { this.connecting = undefined; });
     return this.connecting;
+  }
+
+  private async dial(): Promise<{ sock: net.Socket; token?: string; stale?: (generation: unknown) => string | undefined } | undefined> {
+    const { dial, joinedFor } = await import('./remote.js');
+    const joined = joinedFor(process.cwd());
+    if (joined) {
+      const { refusedGeneration } = await import('./generations.js');
+      return dial(joined.address, joined.hub, UNREACHABLE_MS).then((sock) => { sock.setTimeout(0); return { sock, token: joined.token, stale: (generation: unknown) => refusedGeneration(joined.hub, generation) }; }, () => undefined);
+    }
+    try {
+      return { sock: net.connect(endpoint(hubAddress().path)) };
+    } catch {
+      return undefined;
+    }
   }
 
   /** The client's own name, from its initialize. */

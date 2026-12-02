@@ -377,6 +377,7 @@ struct Trace {
     posed: BTreeMap<String, String>,
     /// #2035: by body, each state a place's step ended in (cut.rs).
     cuts: deep_canvas_physics::cut::Cuts,
+    moved: Vec<Value>,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -652,6 +653,10 @@ impl Run {
         let joints = b.joints();
         t.step_hashes.push(self.hash(&c, &joints));
         deep_canvas_physics::cut::note(&mut t.cuts, &b.placed, k);
+        if k > start {
+            let dragged = |(target, to): &(String, [f64; 3])| json!({"step": k - 1, "target": target, "to": to});
+            t.moved.extend(b.moved.iter().map(dragged));
+        }
         let bodies = c.iter().filter(|x| x.values.len() == FIELDS.len());
         t.fast
             .step(k, bodies.map(|x| (x.id.as_str(), x.values.as_slice())));
@@ -813,11 +818,14 @@ impl Run {
         );
         let rank = occurrence::ranks(w);
         t.shaped = shape_uses(&t.occurrences, w);
-        let record = json!({"key": key, "step_hashes": t.step_hashes, "ring": ring(t),
+        let mut record = json!({"key": key, "step_hashes": t.step_hashes, "ring": ring(t),
                             "checkpoints": t.ring.kept.iter().map(|k| checkpoint(&k.checkpoint)).collect::<Vec<_>>(),
                             "outputs": vehicle::outputs(self, t, (rate, frame), w, steps), "positions": t.positions, "values": t.values, "track": track,
                             "occurrences": occurrence::listed(&t.occurrences),
                             "occurrences_hash": occurrence::hash(&t.occurrences, &rank)});
+        if !t.moved.is_empty() {
+            record["moved"] = json!(t.moved);
+        }
         (key, record)
     }
 
@@ -906,6 +914,12 @@ impl Run {
                     }
                     if call.get("occurrences") == Some(&json!(true)) {
                         reply["occurrences"] = Value::Array(t.shaped);
+                    }
+                    if call.get("values") == Some(&json!(true)) {
+                        reply["values"] = record["values"].clone();
+                    }
+                    if let Some(moved) = record.get("moved") {
+                        reply["moved"] = moved.clone();
                     }
                     if dir.is_some() {
                         reply["reused"] = json!(false);
@@ -1391,6 +1405,7 @@ pub struct Live {
     rank: BTreeMap<String, u32>,
     /// The entries its scene's input track derives (#522's track).
     track: Track,
+    document: track::Document,
     /// Steps run.
     pub steps: u64,
 }
@@ -1409,6 +1424,7 @@ impl Run {
             scene,
             rank,
             track: Track::default(),
+            document: track::Document::of(&call["scene"]),
             steps: 0,
         })
     }
@@ -1422,7 +1438,7 @@ impl Live {
 
     /// The inputs the core input track `track` derives, which the steps not yet run take.
     pub fn track(&mut self, track: &[Value]) {
-        let derived = track::from_controls(&self.w, self.step_flicks(), track);
+        let derived = track::from_controls(&self.w, self.step_flicks(), track, &self.document);
         self.track = Track::of(derived.into_iter().map(|(_, e)| e).collect());
     }
 

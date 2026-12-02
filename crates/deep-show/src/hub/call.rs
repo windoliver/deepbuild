@@ -154,6 +154,7 @@ pub enum Call {
     Export(crate::time::Export),
     /// #501: an export through a sealed `export.target@1` entry.
     ExportRun(Box<crate::export::Job>),
+    Receipt(String),
     /// #501: a document's session state, read or set.
     Session {
         doc: String,
@@ -175,6 +176,7 @@ pub enum Call {
     },
     /// #518: the encode job kind's qualification run on one tool, by name@version.
     EncodeQualify(String),
+    ExportPlan,
     /// #501: the cross-machine audio check on two float WAVs.
     CrossMachine([String; 2]),
     /// #1897: the GPU pixel hash on frames from the evidence store, beside its CPU twin.
@@ -281,6 +283,7 @@ pub enum Call {
     Layout,
     /// The question card as it stands now (#400).
     CardState,
+    PointerLock,
     /// A press on the card's option, stamped by its platform at `t` and delivered now (#327).
     Press {
         t: i64,
@@ -422,6 +425,7 @@ pub struct Eval {
     pub carried: bool,
     /// #903: the tour pointer as the frame draws it.
     pub tour_pointer: bool,
+    pub rows: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Scenario {
@@ -453,6 +457,7 @@ pub struct Scenario {
     pub displays: Vec<placement::Display>,
     /// A layout an earlier run saved, which the app reopens from (#400).
     pub layout: Option<placement::Layout>,
+    pub keys: crate::input::actions::Given,
     /// #400's wrong programs.
     pub placement_planted: placement::Planted,
     pub fault: Option<Fault>,
@@ -507,7 +512,7 @@ pub struct Scenario {
     pub packs: Vec<(String, PathBuf)>,
     pub pack_checks: Option<crate::packs::checked::Store>,
     /// #518: the encode tools the hub holds from installed plug-ins, in registration order.
-    pub job_tools: Vec<crate::export::tools::Tool>,
+    pub job_tools: crate::export::tools::Registered,
     /// #1961: your notes the hub holds when the run starts, each `{note, doc, item, …}`.
     pub notes: Vec<Value>,
     /// #200: the hub's installed slot fills, each `{slot, fill, kit}` with the kit result the hub
@@ -527,4 +532,13 @@ pub struct Scenario {
     pub background: Vec<Job>,
     /// #456: the stub model render.review asks, `{name, replies}`, each call the next reply.
     pub review_model: Option<Value>,
+}
+
+impl Call {
+    pub fn held(name: &str) -> Call {
+        match name {
+            "pointer_lock" => Call::PointerLock,
+            _ => Call::CardState,
+        }
+    }
 }

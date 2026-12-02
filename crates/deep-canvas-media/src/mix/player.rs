@@ -106,7 +106,10 @@ impl Player {
                     .collect()
             }),
             added: Vec::new(),
+            air: Vec::new(),
+            voice: vec![0.0; n],
         };
+        p.air = vec![Aired::default(); p.mix.strips.len()];
         p.seek_graph(lead);
         p.take_taps();
         p.end.cut = false;
@@ -144,6 +147,7 @@ impl Player {
     /// #525: the strips a live play has added so far, in place of those it added before; a strip
     /// sounds only in blocks rendered after it is added.
     pub fn set_added(&mut self, strips: Vec<Strip>) {
+        self.keep_air_of(&strips);
         self.added = strips;
     }
 
@@ -240,6 +244,12 @@ impl Player {
                 if let Some(o) = self.own.get(s) {
                     self.lines.clone_from(&o.lines);
                     self.end.state.clone_from(&o.end);
+                    self.air.fill(Aired::default());
+                    for (strip, state) in &o.air {
+                        if let Some(slot) = self.air.get_mut(*strip) {
+                            *slot = *state;
+                        }
+                    }
                 }
                 for (_, live) in &mut self.synths {
                     if let Some(st) = live.ring.get(s).cloned() {
@@ -255,6 +265,7 @@ impl Player {
                 }
                 self.lines = self.edges.lengths.iter().map(|l| Line::new(*l)).collect();
                 self.end = Limiter::new(self.end_spec, rate, self.planted.limiter_sample_peaks);
+                self.air.fill(Aired::default());
                 for (i, live) in &mut self.synths {
                     if let Some(sp) = &mix.strips[*i].synth {
                         live.reset(sp, rate);
@@ -270,6 +281,9 @@ impl Player {
         let tailless = target > from_block && self.planted.restores_without_tail;
         let heard = (sample - self.edges.lead).div_euclid(BLOCK).max(from_block);
         while self.block <= target {
+            if self.planted.air_restarts_at_seek && self.block == heard {
+                self.air.fill(Aired::default());
+            }
             if tailless && self.block == heard {
                 for (.., unit) in &mut self.units {
                     if let Unit::Reverb(r) = unit {
@@ -385,6 +399,7 @@ impl Player {
                 let st = Own {
                     lines: self.lines.clone(),
                     end: self.end.state.clone(),
+                    air: self.air_sounding(),
                 };
                 let bytes = st.bytes();
                 self.own.put(s, k * BLOCK, st, bytes);
@@ -406,6 +421,11 @@ impl Player {
         let added = std::mem::take(&mut self.added);
         let mut live_at = 0;
         for (si, s) in mix.strips.iter().chain(&added).enumerate() {
+            let air = s.emitter.as_ref().and_then(|e| Some((e, e.air?)));
+            if let (Some((e, air)), None) = (air, &s.synth) {
+                self.aired(si, s, e, &air, k, None);
+                continue;
+            }
             // A bus's strips arrive as late as its latest input.
             let t0 = (k * BLOCK - self.edges.strips[s.bus]) * step;
             // A synth's voices are the mix's own strips'; a strip added live (#525) plays none.
@@ -447,12 +467,15 @@ impl Player {
                     self.synths[l].1.spent += c().saturating_sub(t);
                 }
             }
+            if let (Some((e, air)), Some((_, l))) = (air, synth) {
+                self.aired(si, s, e, &air, k, Some(l));
+                continue;
+            }
             let fades = s.fade_lengths();
             let (eg0, eg1, pan) = match &s.emitter {
                 Some(e) => {
-                    let (g0, p0) = self.emit_gain(e, t0);
-                    let (g1, p1) = self.emit_gain(e, t0 + BLOCK * step);
-                    (g0, g1, (p0, p1))
+                    let (a, b) = (self.heard(e, t0), self.heard(e, t0 + BLOCK * step));
+                    (a.gain, b.gain, (a.pan, b.pan))
                 }
                 None => (1.0, 1.0, (s.pan, s.pan)),
             };
@@ -589,7 +612,7 @@ impl Player {
     }
 
     /// An emitter's gain and pan at `t`.
-    pub(super) fn emit_gain(&self, e: &Emit, t: i64) -> (f64, f64) {
+    pub(super) fn heard(&self, e: &Emit, t: i64) -> Heard {
         let p = (e.place)(t);
         let d = [
             p.source[0] - p.listener[0],
@@ -628,6 +651,18 @@ impl Player {
             };
             az / 90.0
         };
-        (g, pan)
+        Heard {
+            gain: g,
+            pan,
+            metres: dist,
+            behind: z < 0.0,
+        }
     }
+}
+
+pub(super) struct Heard {
+    pub gain: f64,
+    pub pan: f64,
+    pub metres: f64,
+    pub behind: bool,
 }

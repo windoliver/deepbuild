@@ -54,7 +54,7 @@ export interface JobSpec {
   /** Sub-agents it may hand work to, by name, each on its own model: Claude Code's `--agents`, with its Task tool. */
   subagents?: Record<string, Subagent>;
   /** What its MCP servers need besides its own folder: the programs they run from, and the sockets they reach. */
-  grant?: { read?: string[]; sockets?: string[] };
+  grant?: { read?: string[]; sockets?: string[]; write?: string[] };
   /** Held through the supervisor while any of its processes runs. */
   leases?: { kind: string; key?: string }[];
   /** From its start; the deadline stops its group. */
@@ -166,6 +166,7 @@ export interface Runner {
   /** Why the plan window of the account `agent` runs on in `home` keeps a drafting job waiting at your reserve (#322), or undefined. */
   atReserve(agent: Agent, home: string): string | undefined;
   planWindows(): Map<string, { used: number; resets: number | null; at: number }>;
+  windowsOf(account: string): ReadonlyMap<string, { used: number; resets: number | null; at: number }> | undefined;
   /** The account `agent` is signed in to now, as its own sign-in records it under your home, or null (#1349). */
   account(agent: Agent): string | null;
   takesSubagents(agent: Agent): boolean;

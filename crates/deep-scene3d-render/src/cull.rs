@@ -14,6 +14,7 @@
 use std::sync::Arc;
 
 use deep_gpu::counted::Written;
+use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::structural::{Plan, Structural};
 
@@ -32,6 +33,7 @@ pub const CASCADES: usize = 2;
 /// base vertex, first instance.
 pub const ARGS: u64 = 20;
 const INSTANCE_COUNT: u64 = 4;
+const CYCLE: u32 = 4;
 
 /// The planted wrong programs: each reachable only from a test.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -122,6 +124,7 @@ pub struct Kernels {
     structural: Structural,
     /// The vertex stage's group of a batch's records.
     pub records: wgpu::BindGroupLayout,
+    still: wgpu::Buffer,
 }
 
 impl Kernels {
@@ -142,8 +145,8 @@ impl Kernels {
         };
         let records = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("scene3d element records"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
+            entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+                binding,
                 visibility: wgpu::ShaderStages::VERTEX,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Storage { read_only: true },
@@ -151,7 +154,12 @@ impl Kernels {
                     min_binding_size: None,
                 },
                 count: None,
-            }],
+            }),
+        });
+        let still = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("scene3d still cycle"),
+            contents: &[0; 32],
+            usage: wgpu::BufferUsages::STORAGE,
         });
         let pyramid = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(PYRAMID_PASS),
@@ -231,6 +239,7 @@ impl Kernels {
             ),
             structural: Structural::new(d),
             records,
+            still,
         }
     }
 }
@@ -330,7 +339,7 @@ impl DrawCount {
             label: Some("scene3d draw count"),
             timestamp_writes: None,
         });
-        pass.set_pipeline(&self.pipeline);
+        pass.uses(&self.pipeline);
         pass.set_bind_group(0, &self.bind, &[]);
         pass.dispatch_workgroups(1, 1, 1);
     }
@@ -341,6 +350,7 @@ pub struct Culled {
     /// The records' allocation and how many this was made for.
     pub made_for: (u64, u32),
     pub records: wgpu::BindGroup,
+    pub(crate) cycle: Option<wgpu::Buffer>,
     flags: wgpu::Buffer,
     /// What `compact` keeps from: every row in index order, or, drawn from an instances output,
     /// each kept place's row.
@@ -388,7 +398,7 @@ impl Occlude {
                 label: Some("scene3d occlusion"),
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.set_bind_group(1, &pyramid.test, &[]);
             pass.dispatch_workgroups(self.groups, 1, 1);
@@ -459,7 +469,7 @@ impl Run {
                     .as_ref()
                     .and_then(|w| deep_gpu::structural::spanned(Some(w), 0, 1)),
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.bind, &[]);
             pass.dispatch_workgroups(self.groups, 1, 1);
         }
@@ -503,7 +513,7 @@ impl Culled {
     pub fn new(
         d: &deep_gpu::counted::Wgpu,
         kernels: &Kernels,
-        records: &wgpu::Buffer,
+        (records, cycle): (&wgpu::Buffer, Option<&wgpu::Buffer>),
         made_for: (u64, u32),
         index_count: u32,
         reversed: bool,
@@ -534,11 +544,18 @@ impl Culled {
             records: d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("scene3d element records"),
                 layout: &kernels.records,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: records.as_entire_binding(),
-                }],
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: records.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: CYCLE,
+                        resource: cycle.unwrap_or(&kernels.still).as_entire_binding(),
+                    },
+                ],
             }),
+            cycle: cycle.cloned(),
             flags: storage(
                 d,
                 "scene3d cull flags",
@@ -1026,10 +1043,10 @@ impl Pyramid {
             timestamp_writes,
         });
         let size_of = |l: u32| self.size.map(|v| (v >> l).max(1));
-        pass.set_pipeline(&self.first.0);
+        pass.uses(&self.first.0);
         pass.set_bind_group(0, &self.first.1, &[]);
         pass.dispatch_workgroups(self.size[0].div_ceil(8), self.size[1].div_ceil(8), 1);
-        pass.set_pipeline(&self.down);
+        pass.uses(&self.down);
         for (k, bind) in self.downs.iter().enumerate() {
             let [w, h] = size_of(k as u32 + 1);
             pass.set_bind_group(0, bind, &[]);

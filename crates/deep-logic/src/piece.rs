@@ -98,14 +98,9 @@ pub fn listing() -> Value {
             "max_program_bytes": MAX_PROGRAM, "max_table_entries": MAX_TABLE},
         "budgets": {"fuel": {"default": FUEL.0, "most": FUEL.1}, "memory_mib": {"default": MEMORY_MIB.0, "most": MEMORY_MIB.1},
             "stack_kib": {"default": STACK_KIB.0, "most": STACK_KIB.1}},
+        "check_kinds": ["logic.determinism", "logic.budget", "logic.layout", "logic.tuning", "logic.provenance"],
     })
 }
-
-/// One field of a logic item this task doesn't build yet: refused by name, never ignored.
-const LATER: [&str; 1] = ["parallel"];
-/// A row's own columns: no declared field can take one of these names, so a reader can name each
-/// field beside them.
-const ROW_COLUMNS: [&str; 5] = ["step", "t", "kind", "a", "b"];
 
 /// A refusal as `check` answers it.
 #[derive(Debug)]
@@ -276,6 +271,7 @@ pub enum Read {
     Count,
     /// #853: a mean place a canvas module published after its step, three f64, read as a count is.
     Centre,
+    Rows,
     /// Mirror j's range list (Logic: mirror reads).
     Mirror(usize),
     /// #552: `net.draws`, the draws the input track's reveals complete by the step.
@@ -341,38 +337,6 @@ pub struct Write {
     /// #2035: `cut`, the bool write of the same count whose true elements a frame shows with no
     /// blend on their step.
     pub cut: Option<String>,
-}
-
-/// A kind of occurrence an item emits (Logic: occurrences): its numeric fields in declaration
-/// order and its cap per step.
-#[derive(Clone, Debug)]
-pub struct Emit {
-    pub kind: String,
-    pub fields: Vec<(String, Ty)>,
-    pub max: u32,
-}
-
-impl Emit {
-    /// A row's bytes: a and b as u32s, then each field at its type's size.
-    pub fn row(&self) -> u32 {
-        8 + self.fields.iter().map(|(_, t)| t.size()).sum::<u32>()
-    }
-    /// The kind's part of the emit region: a u32 count, then `max` rows.
-    pub fn size(&self) -> u32 {
-        4 + self.max * self.row()
-    }
-    /// A row as the occurrence list holds it: its kind, a, b and its fields by name.
-    pub fn value(&self, row: &[u8]) -> Value {
-        let u = |i: usize| u32::from_le_bytes(row[i..i + 4].try_into().expect("4 bytes"));
-        let mut fields = Map::new();
-        let mut at = 8;
-        for (name, ty) in &self.fields {
-            let n = ty.size() as usize;
-            fields.insert(name.clone(), ty.value(&row[at..at + n]));
-            at += n;
-        }
-        json!({"kind": self.kind, "a": u(0), "b": u(4), "fields": fields})
-    }
 }
 
 /// An item's preview (Logic: preview): from `preview_at`, its read region (each read's value as
@@ -608,10 +572,12 @@ pub struct Item {
     pub saves: Option<Saves>,
     /// Its world pages (Logic: world pages; #211).
     pub pages: Option<crate::pages::Pages>,
+    pub parallel: Option<crate::world::step_blocks::Parallel>,
     /// #189: the record it gives and the record it takes (Logic: carry records); #276: its profile.
     pub carry: Option<crate::carry::Carry>,
     pub carry_in: Option<crate::carry::CarryIn>,
     pub profile: Option<crate::profile::Profile>,
+    pub cells: Vec<std::rc::Rc<crate::pages::cells::Streamed>>,
 }
 
 /// A logic item's saves (Logic: saves): its slots, where its `request` and `ends` arrays sit in
@@ -1041,92 +1007,12 @@ pub(crate) fn align8(n: u32) -> u32 {
 /// entries from.
 pub type History = BTreeMap<String, Vec<Layout>>;
 
-/// The kinds an item declares in `emits`, in declaration order, or the refusals naming each wrong
-/// one: at most 64 kinds, 8 numeric fields each, none named as a row's own column, and
-/// `max_per_step` at most 1,024.
-fn emits_of(v: Option<&Value>) -> Result<Vec<Emit>, Vec<Value>> {
-    let what = |kind: &str, w: String| refusal("emits", w, json!({"field": "emits", "kind": kind}));
-    let kinds = match v {
-        None => return Ok(Vec::new()),
-        Some(Value::Object(k)) => k,
-        Some(_) => {
-            return Err(vec![what(
-                "",
-                "emits maps each kind to its fields and max_per_step".into(),
-            )])
-        }
-    };
-    let mut out = Vec::new();
-    let mut refused = Vec::new();
-    if kinds.len() > 64 {
-        refused.push(what(
-            "",
-            format!("emits declares {} kinds, past 64", kinds.len()),
-        ));
-    }
-    for (kind, e) in kinds {
-        let other = e.as_object().and_then(|o| {
-            o.keys()
-                .find(|k| !["fields", "max_per_step", "always_visible"].contains(&k.as_str()))
-        });
-        if let Some(k) = other {
-            refused.push(what(
-                kind,
-                format!("{kind}: an emitted kind has no field {k}"),
-            ));
-            continue;
-        }
-        let max = e
-            .get("max_per_step")
-            .map_or(Some(16), Value::as_u64)
-            .filter(|n| *n <= 1024);
-        let fields: Option<Vec<(String, Ty)>> = match e.get("fields") {
-            None => Some(Vec::new()),
-            Some(Value::Object(f)) => f
-                .iter()
-                .map(|(n, t)| {
-                    Some((
-                        n.clone(),
-                        t.as_str().and_then(Ty::named).filter(|t| *t != Ty::Quat)?,
-                    ))
-                })
-                .collect(),
-            Some(_) => None,
-        };
-        match (fields, max) {
-            (Some(f), _) if f.len() > 8 => refused.push(what(
-                kind,
-                format!("{kind} declares {} fields, past 8", f.len()),
-            )),
-            (Some(f), _) if f.iter().any(|(n, _)| ROW_COLUMNS.contains(&n.as_str())) => refused
-                .push(what(
-                    kind,
-                    format!(
-                        "{kind}: a field can't be named step, t, kind, a or b, a row's own columns"
-                    ),
-                )),
-            (Some(fields), Some(max)) => out.push(Emit {
-                kind: kind.clone(),
-                fields,
-                max: max as u32,
-            }),
-            (None, _) => refused.push(what(
-                kind,
-                format!("{kind}: each field is bool, i32, f64, vec2 or vec3"),
-            )),
-            (_, None) => refused.push(what(kind, format!("{kind}: max_per_step is at most 1,024"))),
-        }
-    }
-    if refused.is_empty() {
-        Ok(out)
-    } else {
-        Err(refused)
-    }
-}
-
 mod checks;
+mod emits;
 pub mod fires;
 pub use checks::*;
+use emits::emits_of;
+pub use emits::Emit;
 
 /// The most named values a series source's call holds (Series).
 pub const SERIES_MAX: u64 = 10_000;
@@ -1384,6 +1270,7 @@ mod tests {
         let within = [
             named(64, json!({})),
             json!({"shot": {"fields": named(8, json!("vec3")), "max_per_step": 1024}}),
+            json!({"shot": {"offset": true, "fields": {"gain": "f64"}}}),
         ];
         let past = [
             named(65, json!({})),
@@ -1391,7 +1278,8 @@ mod tests {
             json!({"shot": {"max_per_step": 1025}}),
             json!({"shot": {"fields": {"p": "quat"}}}),
             json!({"shot": {"fields": {"t": "f64"}}}),
-            json!({"shot": {"offset": true}}),
+            json!({"shot": {"offset": 1}}),
+            json!({"shot": {"offset": true, "fields": {"offset": "i32"}}}),
         ];
         for emits in within {
             assert_eq!(

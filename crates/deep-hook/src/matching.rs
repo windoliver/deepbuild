@@ -37,7 +37,7 @@ pub(crate) fn matching() -> ExitCode {
                 ))
             ),
             Ok(rules) => {
-                let called = parsed.as_ref().and_then(|p| call(p, &rules.classes));
+                let called = parsed.as_ref().and_then(|p| call(p, &rules.classes, &rules.tables));
                 let matched = met(&rules.guards, called.as_ref());
                 let names = matched
                     .iter()
@@ -51,7 +51,7 @@ pub(crate) fn matching() -> ExitCode {
                     .join(",");
                 let heavy = parsed
                     .as_ref()
-                    .and_then(|p| heavy_call(p, called.as_ref(), hub_plant().as_deref()));
+                    .and_then(|p| heavy_call(p, &rules.tables, called.as_ref(), hub_plant().as_deref()));
                 format!(
                     "{{\"matched\":[{names}]{}{},\"denials\":[{denied}]}}",
                     read_fields(called.as_ref(), &matched),

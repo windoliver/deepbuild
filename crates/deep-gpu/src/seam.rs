@@ -12,6 +12,8 @@ pub use deep_canvas_seams::Backend;
 pub const BACKEND: Backend = Backend {
     name: if cfg!(target_os = "macos") {
         "wgpu-metal"
+    } else if cfg!(target_os = "linux") {
+        "wgpu-vulkan"
     } else {
         "wgpu"
     },
@@ -37,7 +39,11 @@ impl Row {
 }
 
 /// The macOS tier: Apple GPUs on Metal.
-pub const TIER: &str = "metal-apple";
+pub const TIER: &str = if cfg!(target_os = "linux") {
+    "vulkan"
+} else {
+    "metal-apple"
+};
 
 /// The macOS tier's feature table (technical design: the GPU backend's feature table per tier).
 pub const TABLE: [Row; 3] = [
@@ -103,7 +109,19 @@ pub struct Identity {
     pub test: bool,
 }
 
+pub fn software(name: &str, kind: &str) -> bool {
+    kind == "cpu" || name.to_lowercase().contains("paravirtual")
+}
+
+pub fn software_adapter(info: &wgpu::AdapterInfo) -> bool {
+    software(&info.name, kind(info.device_type))
+}
+
 impl Identity {
+    pub fn software(&self) -> bool {
+        software(&self.name, &self.kind)
+    }
+
     pub fn json(&self) -> Value {
         json!({"name": self.name, "vendor": self.vendor, "device": self.device, "driver": self.driver,
             "type": self.kind, "memory": self.memory, "test": self.test})
@@ -239,6 +257,7 @@ pub struct Choice {
     pub reported: Vec<&'static str>,
     /// Those withheld at device creation by `--withhold` or a quirk row.
     pub withheld: Vec<&'static str>,
+    pub quirked: Vec<&'static str>,
     /// The quirk table's digest.
     pub quirks: String,
     pub request: wgpu::Features,
@@ -305,6 +324,9 @@ pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::Insta
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
     let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
+    #[cfg(target_os = "linux")]
+    let (instance, platform) =
+        crate::software::unless_hardware_answers(instance, platform, instance_flags)?;
     let candidates: Vec<(Identity, Vec<&'static str>, wgpu::Adapter)> = match &startup.adapters {
         Some(test) => {
             let raw = platform
@@ -335,7 +357,7 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
     };
     let mut best: Option<(usize, Choice)> = None;
     for (adapter, reported, raw) in candidates {
-        let rows: Vec<&str> = startup
+        let rows: Vec<&'static str> = startup
             .quirks
             .rows
             .iter()
@@ -376,6 +398,11 @@ pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
                 instance: instance.clone(),
                 instance_flags,
                 reported,
+                quirked: withheld
+                    .iter()
+                    .copied()
+                    .filter(|f| rows.contains(f))
+                    .collect(),
                 withheld,
                 quirks: startup.quirks.digest.clone(),
                 request,

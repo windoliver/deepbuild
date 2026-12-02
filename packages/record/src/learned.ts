@@ -131,6 +131,19 @@ function locate(db: Db, handle: string): Located {
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 const notAt = (quote: Quote): Check => ({ outcome: 'refused', reason: `the quote "${clip(quote.quote, 200)}" is not at its handle ${clip(quote.at, 4000)}` });
 const quoted = (entry: Entry, quote: string): boolean => norm(entry.text).includes(norm(quote));
+export const CHECKED_QUOTE = /^quote\.checked:([0-9A-Za-z]{26})$/;
+const FOUND_THERE = `SELECT 1 FROM events c WHERE c.id = ? AND c.kind = 'quote.checked' AND json_extract(c.data, '$.handle') = ? AND json_extract(c.data, '$.result') = 'found'
+  AND c.actor = (SELECT s.actor FROM events s WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? ORDER BY s.log_pos LIMIT 1)
+  AND EXISTS (SELECT 1 FROM events p WHERE 'doc:' || p.id = json_extract(c.data, '$.change') AND p.kind = 'learn.proposed' AND json_extract(p.data, '$.target') = ? AND json_extract(p.data, '$.diff') = ?)`;
+const foundThere = (db: Db, quote: Quote, change: LearnedChange): boolean => {
+  const check = CHECKED_QUOTE.exec(quote.quote)?.[1];
+  const session = /^session:([0-9A-Za-z]+)#/.exec(quote.at)?.[1];
+  return check !== undefined && session !== undefined && q(db, FOUND_THERE).get(check, quote.at, session, change.target, change.diff) !== undefined;
+};
+export function quoteInTranscript(bytes: Uint8Array, readers: readonly TranscriptReader[], message: string, quote: string): boolean {
+  const entry = readTranscript(bytes, started(readers)).get(message);
+  return entry !== undefined && quoted(entry, quote);
+}
 
 /** Every repo a scope reaches: `all` for every one. */
 const EVERY = '*';
@@ -291,6 +304,7 @@ export function judge(db: Db, change: LearnedChange, writer: string, kind = 'lea
   // Every quote at its handle (design: Reading by reference).
   for (const quote of change.evidence) {
     const where = locate(db, quote.at);
+    if (!where && foundThere(db, quote, change)) continue;
     if (!where || (where.in === 'record' && !quoted(where.entry, quote.quote))) return notAt(quote);
   }
   if (change.layer !== 'learned') return undefined;
@@ -494,12 +508,59 @@ async function streamTranscript(store: EvidenceStore, readers: readonly Transcri
 export interface Message extends Entry { id: string }
 /** Each message of a transcript copy that holds text, in order. */
 const messagesOf = (bytes: Uint8Array, readers: readonly TranscriptReader[]): Message[] => [...readTranscript(bytes, started(readers))].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e }));
-/** A copy's messages, read now and kept nowhere: the archive's index reads each copy once (#1515). */
-export async function copyMessages(store: EvidenceStore | undefined, readers: readonly TranscriptReader[], sha: string): Promise<Message[] | undefined> {
+export interface CopyPart { sha: string; size: number }
+export interface CopyLine { turn?: Turn; end: number; lines: number }
+export async function copyParts(store: EvidenceStore | undefined, sha: string): Promise<CopyPart[] | undefined> {
   const meta = await store?.get(sha);
   if (!store || !meta) return undefined;
-  if (meta.size > TRANSCRIPT_BYTES_KEPT) return [...await streamTranscript(store, readers, sha)].filter(([, e]) => e.text !== '').map(([id, e]) => ({ id, ...e }));
-  return messagesOf(await store.read(sha), readers);
+  if (!meta.parts) return [{ sha, size: meta.size }];
+  const parts: CopyPart[] = [];
+  for (const part of meta.parts) {
+    const size = (await store.get(part))?.size;
+    if (size === undefined) return undefined;
+    parts.push({ sha: part, size });
+  }
+  return parts;
+}
+export async function* copyLines(store: EvidenceStore, readers: readonly TranscriptReader[], parts: readonly CopyPart[], from: number, lines: number): AsyncGenerator<CopyLine> {
+  const read = started(readers);
+  const turnOf = (line: Buffer): Turn | undefined => {
+    let entry: unknown;
+    try { entry = JSON.parse(line.toString('utf8')); } catch { return undefined; }
+    for (const reader of read) {
+      const turn = reader(entry, lines, 0);
+      if (turn) return turn;
+    }
+    return undefined;
+  };
+  let at = 0, end = from, held: Buffer[] = [];
+  for (const part of parts) {
+    const partStart = at;
+    at += part.size;
+    if (at <= from) continue;
+    let chunkStart = partStart;
+    for await (const chunk of store.chunks(part.sha)) {
+      const skipped = Math.max(0, from - chunkStart);
+      chunkStart += chunk.length;
+      if (skipped >= chunk.length) continue;
+      const fresh = Buffer.from(chunk.buffer, chunk.byteOffset + skipped, chunk.length - skipped);
+      let lineStart = 0;
+      for (let newline = fresh.indexOf(10); newline >= 0; newline = fresh.indexOf(10, lineStart)) {
+        const tail = fresh.subarray(lineStart, newline);
+        const line = held.length ? Buffer.concat([...held, tail]) : tail;
+        held = [];
+        const turn = turnOf(line);
+        end += line.length + 1;
+        lineStart = newline + 1;
+        lines++;
+        yield { ...(turn ? { turn } : {}), end, lines };
+      }
+      if (lineStart < fresh.length) held.push(fresh.subarray(lineStart));
+    }
+  }
+  const last = Buffer.concat(held);
+  const turn = last.length ? turnOf(last) : undefined;
+  if (turn) yield { turn, end, lines };
 }
 /**
  * A session's archived transcript (design: Reading by reference): the evidence its newest transcript.archived event

@@ -1,0 +1,20 @@
+{
+  "issue": 1437,
+  "criterion": "#1437.50829726",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery: a taste criterion is delegated)",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
+  "when": "2026-12-01T08:06:24+00:00",
+  "screenshots": {
+    "lit-recording.mp4": "56cd2b5cbb5b1b7f161ede7c481a19ba169516622f6e5c195df90950e622ebb8",
+    "lit-still-0.png": "68dfabe0b28d4aa31078d43492deb5a2b8a6093bb9dd20e3249d68198da826ec",
+    "lit-still-1.png": "0ae5fd5679506494543d1785fa2c7f14bec9627c4d4d32a7f0aeab56e917ee62",
+    "lit-still-2.png": "8949b75da867f3653714cde1ba388c1601a5bd15075a21b30bf1047c0c6758f4"
+  },
+  "note": "Four lit surfaces under the key lamp and the sweeping pointer lamp. Metal shows a brushed sheen and a bright bevel, plastic a glossy highlight, paper stays matte, and glass is a clear tinted pane that refracts the dot behind it, with edge light. The pointer's highlight travels across the stills and each surface's soft shadow swings away from it, while the key lamp's shadow stays bottom-right. Text stays readable on every surface. Rechecked after the text-only ink keeper: highlights and sheen now reach the face outside the text, and the text strip stays at its floor."
+}

@@ -10,6 +10,7 @@
 //! while it runs; and the delivery is read back from its own bytes in a fresh decode worker
 //! (export.color, export.fidelity) before it takes its name. Any failure leaves no file.
 
+mod dieline;
 mod draft;
 mod feed;
 mod fidelity;
@@ -405,7 +406,7 @@ impl Hub<'_> {
         let shown = crate::played::at(doc, t);
         let doc = shown.as_ref();
         #[allow(unused_mut)]
-        let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
+        let (mut rgba, size) = if crate::geometry::popup::draws_3d(doc) {
             self.rgba3d(doc, t, &drawing, size)?
         } else {
             let sides = crate::film::program_of(sched, session)
@@ -471,10 +472,7 @@ impl Hub<'_> {
     ) -> (Vec<String>, bool) {
         let hz = mix.rate as u32;
         let span = |k: i64| self.span_start(k, shard.frame, hz);
-        let mut player = Player::new(
-            mix.clone(),
-            crate::mixdown::export_planted(self.scenario.planted),
-        );
+        let mut player = Player::new(mix.clone(), crate::mixdown::export_planted(self.scenario));
         player.delivery = amp(shard.gain);
         if let Some(db) = shard.ceiling {
             player.set_ceiling(db);
@@ -517,6 +515,8 @@ impl Hub<'_> {
         }
     }
 }
+
+pub const WEB_SYSTEMS_SWAPPED: &str = "web_systems_swapped";
 
 /// What an export takes in: the request fields the issue names.
 pub struct Job {
@@ -561,6 +561,7 @@ pub struct Job {
     pub notes: bool,
     /// #732: `pptx: {slide, notes, fonts}` (or `video.pptx`), the pptx target's options.
     pub pptx: Value,
+    pub dieline: Value,
     /// #169: `page: {sample, orbit, still}` (or `video.page`), the playable page's options.
     pub page: Value,
     /// #169: the page's own clips are tagged with their pixels' transfer, sRGB, so a browser
@@ -611,6 +612,7 @@ impl Default for Job {
             lottie: Value::Null,
             notes: false,
             pptx: Value::Null,
+            dieline: Value::Null,
             page: Value::Null,
             srgb: false,
             tool: None,
@@ -785,6 +787,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
             .or_else(|| video.and_then(|v| v.get("pptx")))
             .cloned()
             .unwrap_or(Value::Null),
+        dieline: c
+            .get("dieline")
+            .or_else(|| video.and_then(|v| v.get("dieline")))
+            .cloned()
+            .unwrap_or(Value::Null),
         page: c
             .get("page")
             .or_else(|| video.and_then(|v| v.get("page")))
@@ -837,6 +844,23 @@ pub(crate) fn no_software_adapter() -> Value {
         "why": "no software adapter opens in this build (#230); the frames draw and hash on the GPU only"})
 }
 
+pub(crate) fn adapter_named(a: &wgpu::AdapterInfo) -> Value {
+    json!({"name": a.name, "driver": a.driver, "driver_info": a.driver_info, "backend": format!("{:?}", a.backend),
+        "software": deep_gpu::seam::software_adapter(a)})
+}
+
+pub(crate) fn bundled_adapter_removed() -> Option<Value> {
+    let refusal = deep_gpu::seam::pick(&deep_gpu::seam::Startup::default()).err()?;
+    let adapter = (refusal.code == "software_adapter_missing")
+        .then_some(refusal.adapter)
+        .flatten()?;
+    Some(
+        json!({"outcome": "blocked", "state": "BLOCKED", "code": "software_adapter_unavailable", "adapter": adapter,
+        "frames_drawn": 0, "frames_hashed": 0,
+        "issues": [{"code": "software_adapter_unavailable", "severity": "error", "adapter": adapter, "what": refusal.reason}]}),
+    )
+}
+
 mod run;
 
 impl Hub<'_> {
@@ -868,8 +892,13 @@ impl Hub<'_> {
 
     /// `frame_hash`: the export's GPU hash pass on BGRA8 frames from the evidence store, each
     /// its own BLAKE3.
+    pub(crate) fn draws_on_software_adapter(&mut self) -> bool {
+        let adapter = self.gpu3().and_then(|g| g.device().adapter.clone());
+        adapter.is_some_and(|a| a.device_type == wgpu::DeviceType::Cpu)
+    }
+
     pub fn frame_hash(&mut self, frames: &[([u32; 2], String)], software: bool) -> Value {
-        if software {
+        if software && !self.draws_on_software_adapter() {
             return no_software_adapter();
         }
         let mut hashes = Vec::new();
@@ -888,7 +917,8 @@ impl Hub<'_> {
         let adapter = self
             .gpu3()
             .and_then(|g| g.device().adapter.as_ref().map(|a| a.name.clone()));
-        json!({"outcome": "hashed", "hashes": hashes, "adapter": {"name": adapter, "software": false}})
+        let software = self.draws_on_software_adapter();
+        json!({"outcome": "hashed", "hashes": hashes, "adapter": {"name": adapter, "software": software}})
     }
 
     /// One BGRA8 frame's BLAKE3 through the export's GPU pass.
@@ -1002,10 +1032,10 @@ const SIDECAR_24: &str = "sidecar_times_at_24fps";
 /// The planted normalizer (#502): it rides gain to −23 LUFS.
 const NORMALIZER: &str = "normalizer_rides_gain";
 
-/// The captions as a sidecar writes them: as they are, or, planted, each time's frame count
-/// at 1/24 s a frame.
-fn sidecar_cues(captions: &[Caption], frame: i64) -> Vec<Caption> {
-    if !deep_canvas_media::planted(SIDECAR_24) {
+/// The captions as a sidecar writes them: as they are, or, when `planted`, each time's frame
+/// count at 1/24 s a frame.
+fn sidecar_cues(captions: &[Caption], frame: i64, planted: bool) -> Vec<Caption> {
+    if !planted {
         return captions.to_vec();
     }
     let at_24 = |t: i64| t / frame * (deep_canvas::grammar::FLICKS_PER_SECOND / 24);

@@ -9,7 +9,7 @@ pub(super) fn control_of(
         return Ok(None);
     };
     // #542: a scroll control's steps are `scrolls`'; a text control takes no pointer here.
-    if matches!(kind, "scroll" | "text") {
+    if matches!(kind, "scroll" | "text" | "point" | crate::actions::KIND) {
         return Ok(None);
     }
     let Some(behavior) = KINDS

@@ -146,7 +146,7 @@ export function expectShiftedRight(before: number[], after: number[], what: stri
 // ---- The canvas core's `read`, as the app plays a canvas call on the hub (`canvas.user` on an app connection), read by #96's reader.
 
 export async function readDoc(w: World, doc: string): Promise<t96.Shown> {
-  const token = readFileSync(join(t26.rootOf(w.home), 'control.token'), 'utf8').trim();
+  const token = readFileSync(join(t26.rootOf(w.home), 'app', 'hub.token'), 'utf8').trim();
   const { conn, answer } = await t26.Conn.open(w.hub.socket, { hello: 'app', token });
   try {
     if (answer?.role !== 'app') throw Error(`BLOCKED: the hub refused the app hello: ${brief(answer)}`);

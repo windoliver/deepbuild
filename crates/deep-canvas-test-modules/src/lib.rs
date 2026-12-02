@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 mod boom;
 pub use boom::boom;
+pub mod described;
 pub mod kinds;
 pub mod launch;
 mod paths;

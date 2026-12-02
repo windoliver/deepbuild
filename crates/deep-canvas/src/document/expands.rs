@@ -27,6 +27,7 @@ pub struct Request<'a> {
     pub entries: &'a Entries<'a>,
     /// A planted wrong program of the module's, by name, off by default.
     pub planted: Option<&'static str>,
+    pub module: Option<&'static str>,
     /// What the host reads for it, when the host gave a reader (#1518).
     pub reads: Option<&'a dyn Reads>,
 }
@@ -200,6 +201,7 @@ pub(super) fn run(
             item: &item,
             entries: &entries,
             planted,
+            module: packs.planted.module,
             reads: packs.reads.as_ref().map(|r| r.0.as_ref()),
         };
         let lowered = match expand(&request) {
@@ -264,6 +266,7 @@ pub(super) fn run(
             sections: lowered.sections,
             placed: Vec::new(),
             report: lowered.report,
+            passed: Vec::new(),
         });
     }
     out
@@ -312,7 +315,17 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
     if let Some(Value::Object(items)) = out.get_mut("items") {
         for e in expansions {
-            items.shift_remove(&e.instance);
+            let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
+            let carries = e.derived.values().any(hangs);
+            match items.get_mut(&e.instance).and_then(Value::as_object_mut) {
+                Some(instance) if carries => {
+                    instance.insert("kind".into(), json!("group@1"));
+                    instance.shift_remove("params");
+                }
+                _ => {
+                    items.shift_remove(&e.instance);
+                }
+            }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
             }
@@ -320,7 +333,47 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     }
     // #222: a cue list's channels and markers join the document's, so the frames play them.
     merge(&mut out, expansions);
+    for e in expansions.iter().filter(|e| !e.passed.is_empty()) {
+        forward(&mut out, e);
+    }
     out
+}
+
+fn forward(doc: &mut Value, e: &Expansion) {
+    let instance = format!("items/{}/params/", e.instance);
+    let retarget = |target: &str| -> Option<String> {
+        let rest = target.strip_prefix(&instance)?;
+        e.passed.iter().find_map(|(input, derived, param)| {
+            let tail = rest.strip_prefix(input.as_str())?;
+            (tail.is_empty() || tail.starts_with('/'))
+                .then(|| format!("items/{derived}/params/{param}{tail}"))
+        })
+    };
+    for section in ["channels", "drivers", "bound_values"] {
+        let entries = doc.get_mut(section).and_then(Value::as_object_mut);
+        for entry in entries.into_iter().flat_map(|m| m.values_mut()) {
+            let moved = entry
+                .get("target")
+                .and_then(Value::as_str)
+                .and_then(retarget);
+            if let Some(target) = moved {
+                entry["target"] = json!(target);
+            }
+        }
+    }
+    let (anchor, rows) = (
+        format!("items/{}#", e.instance),
+        format!("items/{}#", e.passed[0].1),
+    );
+    let items = doc.get_mut("items").and_then(Value::as_object_mut);
+    for item in items.into_iter().flat_map(|m| m.values_mut()) {
+        let Some(source) = item.pointer_mut("/params/text/counter/source") else {
+            continue;
+        };
+        if let Some(rest) = source.as_str().and_then(|s| s.strip_prefix(&anchor)) {
+            *source = json!(format!("{rows}{rest}"));
+        }
+    }
 }
 
 /// The sections each expansion wrote, merged into `doc`: what the check's lowered document and a

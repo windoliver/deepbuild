@@ -22,6 +22,8 @@ import { Libraries, LibraryRefused, LIMIT_MAX, type AssetKind } from './librarie
 
 import { refuse, ulid } from './wire.js';
 
+import { overQuota, PatchRate } from './writer-quota.js';
+
 import type { Session, CallContext } from './session-types.js';
 type Obj = Record<string, unknown>;
 /** A handle's ID, as the record's tables keep it. */
@@ -45,6 +47,7 @@ const APPS_KEPT = 16;
 export class HubCanvas {
   constructor(private readonly options: HubCanvasOptions) {}
   private readonly docRevisions = new Map<string, Set<string>>();
+  private readonly patchRate = new PatchRate();
 
   // ---- The canvas side (#806): deep_show, `deep show`, render-back, and what the app draws.
 
@@ -186,7 +189,14 @@ export class HubCanvas {
   }
 
   private canvas(): Canvas {
-    return (this.canvasCore ??= new Canvas(this.options.root.evidence));
+    return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId)));
+  }
+
+  private async recordCoreEnded(replyId: string): Promise<void> {
+    const ts = this.options.now();
+    const id = ulid(ts);
+    const source = `canvas core ended: reply ID ${replyId} is not its oldest pending call's`;
+    await this.options.events.append(this.options.events.connection('core'), { v: 1, id, kind: 'reading.recorded', ts, data: { reading: `reading:${id}`, value: 1, unit: 'count', as_of: ts, source, n: 1, outside: false } }).catch(() => undefined);
   }
 
   /** The documents the hub minted for a claim or an ask (`handle`), as the world file names them (`on`, or `for`). */
@@ -262,6 +272,7 @@ export class HubCanvas {
    * session the peer check found, or as you: the writer is the binding's, never the payload's.
    */
   async show(as: { session: string | null } | { you: true }, call: Obj): Promise<Obj> {
+    const arrived = this.canvas().arrival();
     if (typeof call.doc === 'string') this.shownDocs.add(call.doc);
     if (pinsPacks(call.document) || (call.patch !== undefined && JSON.stringify(call.patch).includes('packs'))) this.packsNeeded = true;
     // The planted hub stamps the writer the payload claims (#806's wrong program): a session whose thread it names.
@@ -272,6 +283,12 @@ export class HubCanvas {
         as = { session: claimed.id };
         call = { ...call, document };
       }
+    }
+    const thread = 'session' in as && as.session !== null ? this.options.sessions().get(as.session)?.thread : undefined;
+    const writer = 'you' in as ? 'you' : thread === undefined ? undefined : `agent:${thread}`;
+    if (call.patch !== undefined && writer !== undefined) {
+      const retryAfterMs = this.patchRate.admit(writer);
+      if (retryAfterMs !== undefined) return overQuota(retryAfterMs);
     }
     if (call.call === 'render_back') {
       // Render-back of a revision the document has had, at a time: the session's own, never one bound to none.
@@ -298,7 +315,7 @@ export class HubCanvas {
     const world = await this.canvasWorld();
     const ofHub = typeof call.claim === 'string' && !(isObj(world.file.claims) && call.claim in world.file.claims) ? call.claim : undefined;
     if (ofHub) { const { claim: _claim, ...rest } = call; call = rest; }
-    const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call });
+    const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call }, arrived);
     const reply = game.assets.length ? { ...drawn, assets: game.assets } : drawn;
     // In the canvas core's order: the record's order is the one a restart opens the document in (#1721).
     if (presented) await (this.recording = this.recording.catch(() => undefined).then(() => this.recordRevision(as, presented, reply)));

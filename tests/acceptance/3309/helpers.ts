@@ -14,7 +14,7 @@ export const PROMISE = '#3309.c1997961';
 export const tag = (n = 4) => randomBytes(n).toString('hex');
 
 export function noteFromApp(hub: Hub, session: string, text: string, request: string, timeoutMs = 30_000): Promise<Line> {
-  const token = readFileSync(join(hub.root, 'control.token'), 'utf8').trim();
+  const token = readFileSync(join(hub.root, 'app', 'hub.token'), 'utf8').trim();
   return new Promise((resolve, reject) => {
     const sock = net.connect(hub.socket);
     let buffer = '';

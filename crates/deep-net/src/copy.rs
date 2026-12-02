@@ -25,6 +25,8 @@ use crate::message::{hex, Fields, Message};
 
 mod draws;
 mod feel;
+mod lag;
+pub(crate) mod limits;
 mod profile;
 mod rollback;
 mod room;
@@ -180,6 +182,7 @@ pub enum Planted {
     AppliesLateAtArrival,
     /// #551: it records each prediction as an entry on its track.
     RecordsPredicted,
+    PredictsRelease,
     /// #551: a frame's late entries roll it back to the step of the last one it read.
     RewindsToLastRead,
     /// #551: it never holds its clock, whatever its lead.
@@ -231,6 +234,8 @@ pub enum Planted {
     StartsOnThirdJoin,
     /// #278: it ends the match as finished on a step it ran on a prediction.
     FinishesOnPredicted,
+    SendsLag,
+    SendsEntriesTogether,
 }
 
 impl Planted {
@@ -245,6 +250,7 @@ impl Planted {
             "net_hash_rounds_floats" => Planted::HashRoundsFloats,
             "net_applies_at_arrival" => Planted::AppliesLateAtArrival,
             "net_records_predicted" => Planted::RecordsPredicted,
+            "net_predicts_release" => Planted::PredictsRelease,
             "net_rewinds_to_last_read" => Planted::RewindsToLastRead,
             "net_ignores_lead_rule" => Planted::IgnoresLeadRule,
             "net_resends_from_newest" => Planted::ResendsFromNewest,
@@ -269,6 +275,8 @@ impl Planted {
             "net_saves_predicted" => Planted::SavesPredicted,
             "net_starts_on_third_join" => Planted::StartsOnThirdJoin,
             "net_finishes_on_predicted_step" => Planted::FinishesOnPredicted,
+            "net_sends_lag" => Planted::SendsLag,
+            "net_sends_entries_together" => Planted::SendsEntriesTogether,
             _ => return None,
         })
     }
@@ -437,6 +445,8 @@ pub struct Copy<S> {
     seats: seats::Seats,
     /// #278: its room's lobby and finish (crate::copy::room).
     room: room::Room,
+    kept: limits::Kept,
+    lags: lag::Lags,
 }
 
 impl<S: Stepper> Copy<S> {
@@ -504,6 +514,8 @@ impl<S: Stepper> Copy<S> {
             feel: feel::Meter::default(),
             seats: seats::Seats::new(players),
             room: room::Room::default(),
+            kept: limits::Kept::new(),
+            lags: lag::Lags::new(players),
             cfg,
         };
         copy.sim.matched(&game);
@@ -716,13 +728,15 @@ impl<S: Stepper> Copy<S> {
                     self.reached += 1;
                     continue;
                 }
-                let made = std::mem::take(&mut self.made);
-                let m = Message {
+                let mut made = std::mem::take(&mut self.made);
+                let mut m = Message {
                     entries: seen_by(&made, self.me),
                     hash: self.owed.pop_front(),
                     me: (self.planted == Planted::SendsMatchMe).then_some(self.me),
+                    lag: (self.planted == Planted::SendsLag).then(|| self.overlay(now)),
                     ..Message::default()
                 };
+                self.made = self.moved_to_next(&mut made, &mut m);
                 if made.iter().any(|e| e.2.is_some()) {
                     self.scoped.insert(self.through[self.me as usize - 1], made);
                 }
@@ -1208,6 +1222,9 @@ impl<S: Stepper> Copy<S> {
             if self.gone(p) && !own && !self.rejoins(p, step, joined) {
                 continue;
             }
+            if !own {
+                self.lags.heard(p, step, now);
+            }
             self.early[p].insert(step, m);
         }
         self.now = self.now.max(now);
@@ -1262,6 +1279,7 @@ impl<S: Stepper> Copy<S> {
         let from = match self.planted {
             Planted::ResendsNothing => self.sent.max(lowest),
             Planted::ResendsFromNewest => (self.through[me] - 1).max(lowest),
+            _ if self.kept.cut && self.sent > lowest => self.sent,
             _ => lowest,
         };
         let mut steps: Vec<Vec<u8>> = Vec::new();
@@ -1273,7 +1291,7 @@ impl<S: Stepper> Copy<S> {
                 break;
             }
             bytes += 2 + m.len();
-            if bytes as u64 > wire::FRAME_BYTES {
+            if !self.kept.holds(bytes) && !steps.is_empty() {
                 break;
             }
             steps.push(m.clone());
@@ -1282,7 +1300,12 @@ impl<S: Stepper> Copy<S> {
         if steps.is_empty() && (self.planted == Planted::ResendsNothing || confirmed == self.told) {
             return None;
         }
+        if self.kept.frames_left(now) == 0 {
+            return None;
+        }
+        self.kept.sent(now);
         self.sent = from + steps.len() as i64;
+        self.kept.cut = self.mine.contains_key(&self.sent);
         self.told = confirmed;
         Some(
             Frame {
@@ -1388,6 +1411,7 @@ impl<S: Stepper> Copy<S> {
         out.insert("hashes".into(), json!(hashes));
         out.insert("waits".into(), json!(waits));
         out.insert("notices".into(), json!(notices));
+        out.insert("overlay".into(), self.overlay(self.now));
         out.insert("match".into(), json!(wire::hex(&self.game)));
         out.insert("refused".into(), json!(self.refused));
         self.seat_report(&mut out);

@@ -14,6 +14,13 @@ use super::*;
 const CANVAS_CLOCK: (i64, i64, i64) = (120, 1_411_200, 352_800);
 const CANVAS_SPACING: i64 = 10 * (shared::FLICKS / 120);
 
+const LIVE_QUOTA: shared::Quota = shared::Quota {
+    patches_per_s: None,
+    items: Some(100_000),
+    msg_bytes: Some(4 << 20),
+    docs: Some(256),
+};
+
 /// #2694: calls that change no document, session, window or terminal state. Each is answered at
 /// its time and not kept: playing it again would change no later reply. deep_query is one (#2896):
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
@@ -68,7 +75,19 @@ pub(super) fn serve(
         .expect("the side's first world is a scenario");
     let mut kept: Option<hub::Hub> = None;
     let mut carried = None;
-    while let Some(line) = carried.take().or_else(|| next().map(object)) {
+    let asked_id = std::cell::Cell::new(None);
+    let mut next = || {
+        let mut line = object(next()?);
+        asked_id.set(line.as_mut().and_then(|input| input.remove("id")));
+        Some(line)
+    };
+    let mut answer = |mut reply: Value| {
+        if let Some(id) = asked_id.take() {
+            reply["id"] = id;
+        }
+        answer(reply)
+    };
+    while let Some(line) = carried.take().or_else(&mut next) {
         let mut call = match line.map(|input| side.line(input, &mut kept)) {
             None => {
                 answer(bad_input());
@@ -95,7 +114,7 @@ pub(super) fn serve(
         };
         loop {
             answer(side.play(&mut hub, startup, call));
-            call = match next().map(|line| object(line).map(call_of)) {
+            call = match next().map(|line| line.map(call_of)) {
                 None => return,
                 Some(Some(Ok(call))) => call,
                 Some(Some(Err(input))) => {
@@ -135,6 +154,9 @@ impl CanvasSide {
         let mut scenario = scenario(&input)?;
         scenario.record = self.record.clone();
         scenario.recorded = self.recorded.clone();
+        for session in scenario.sessions.keys() {
+            scenario.quotas.entry(session.clone()).or_insert(LIVE_QUOTA);
+        }
         Some(scenario)
     }
 
@@ -366,6 +388,7 @@ impl hub::Hub<'_> {
             session_state: self.session_state,
             tracks: self.tracks,
             forms: self.forms,
+            compares: self.compares,
             sessions: self.sessions,
             clips: self.clips,
             panels_shown: self.panels_shown,

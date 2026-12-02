@@ -208,6 +208,7 @@ fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {
         fades,
         puffs,
         fed,
+        cycles,
         draw_names,
         hidden,
     } = a;
@@ -219,6 +220,7 @@ fn same_layer_but_solids(a: &Layer3, b: &Layer3) -> bool {
         && *fades == b.fades
         && *puffs == b.puffs
         && *fed == b.fed
+        && *cycles == b.cycles
         && *draw_names == b.draw_names
         && *hidden == b.hidden
 }
@@ -250,6 +252,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         distributions,
         shadowing,
         sample_turn,
+        light_sample,
         print,
         mirror,
         flare,
@@ -295,6 +298,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && (distributions.iter().zip(&b.distributions)).all(|(a, b)| same(a, b))
         && *shadowing == b.shadowing
         && *sample_turn == b.sample_turn
+        && *light_sample == b.light_sample
         && *print == b.print
         && *mirror == b.mirror
         && arc(flare, &b.flare)

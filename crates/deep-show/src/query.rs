@@ -79,6 +79,60 @@ pub enum What {
     RefsTo,
     /// #1801: the items and assets ranked by the meter's own terms.
     Cost,
+    Operators,
+}
+
+impl What {
+    pub fn named(w: &str) -> Option<What> {
+        match w {
+            "cost" => Some(What::Cost),
+            "operators" => Some(What::Operators),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn evidence(dir: &str) -> std::path::PathBuf {
+    let root = std::path::PathBuf::from(dir);
+    let held = root.clone();
+    deep_canvas_effects::source::set_reader(Box::new(move |sha: &str| {
+        let (head, tail) = (sha.get(..2)?, sha.get(2..)?);
+        std::fs::read_to_string(held.join(head).join(tail)).ok()
+    }));
+    root
+}
+
+fn operators_of(doc: &Value, items: &[String]) -> Value {
+    let mut out = serde_json::Map::new();
+    for id in items {
+        let item = &doc["items"][id];
+        let Some(op) = deep_canvas_effects::module::operator_of(id, item) else {
+            continue;
+        };
+        let Some((dialect, sha)) = deep_canvas_effects::source::asset(&op) else {
+            out.insert(
+                id.clone(),
+                json!({"lowered": deep_canvas_effects::source::canonical(&op)}),
+            );
+            continue;
+        };
+        let text = deep_canvas_effects::source::read_asset(sha);
+        let lowered = text
+            .as_deref()
+            .map(|t| deep_canvas_effects::source::lower(&op, t, &Default::default()));
+        let row = match lowered {
+            Some(Ok(l)) => {
+                let c = deep_canvas_effects::source::canonical_lined(&l.op, &l.lines);
+                json!({"source": {dialect.name(): sha}, "lowered": {"steps": c["steps"], "outputs": c["outputs"]}})
+            }
+            Some(Err(issues)) => {
+                json!({"source": {dialect.name(): sha}, "issues": issues.iter().map(|i| i.to_json()).collect::<Vec<_>>()})
+            }
+            None => json!({"source": {dialect.name(): sha}, "code": "asset_missing"}),
+        };
+        out.insert(id.clone(), row);
+    }
+    Value::Object(out)
 }
 
 /// A check plug-in reading through `deep.canvas.read`: its package ID and the documents its
@@ -171,7 +225,7 @@ impl Hub<'_> {
             },
         };
         // #1801: `refs_to` reads the document as written; `cost` checks it as a show does.
-        if matches!(q.what, What::RefsTo | What::Cost) {
+        if matches!(q.what, What::RefsTo | What::Cost | What::Operators) {
             let Some((rev, doc)) = self.query_doc(&q.doc, q.rev) else {
                 return refused("no_revision");
             };
@@ -183,6 +237,9 @@ impl Hub<'_> {
             }
             return match q.what {
                 What::RefsTo => self.refs_reply(q, rev, &doc),
+                What::Operators => {
+                    json!({"rev": rev, "operators": operators_of(&doc, &q.items.clone().unwrap_or_default())})
+                }
                 _ => self.cost_reply(q, rev, &doc),
             };
         }
@@ -213,7 +270,7 @@ impl Hub<'_> {
                 }
             }
             What::Rows => self.rows_reply(q, &revision, &hidden),
-            What::RefsTo | What::Cost => refused("bad_input"),
+            What::RefsTo | What::Cost | What::Operators => refused("bad_input"),
             What::Logic => {
                 let items = q.items.clone().unwrap_or_default();
                 if let Some(id) = items.iter().find(|id| hidden.contains_key(id.as_str())) {
@@ -791,7 +848,8 @@ impl Hub<'_> {
         if let Some(rest) = path.strip_prefix("buses/") {
             let value = match held_at(doc, path) {
                 Some(v) => v,
-                None if deep_canvas_media::planted("loudness_target_defaults_to_zero")
+                None if self.scenario.module_planted.as_deref()
+                    == Some("loudness_target_defaults_to_zero")
                     && rest.split_once('/').is_some_and(|(bus, f)| {
                         f == "loudness_target" && doc["buses"].get(bus).is_some()
                     }) =>

@@ -55,6 +55,12 @@ pub fn item_value(
 /// for a path it can't read.
 pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
     let read = |p: &String| {
+        #[cfg(feature = "physics")]
+        if deep_canvas_physics::planted("replay_reads_world_at_parent_time") {
+            if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
+                return Some(v);
+            }
+        }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
         // as the frame's document holds it, an instancer's columns a world writes included.
@@ -69,12 +75,22 @@ pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
         let shown = || {
             let doc = s.document()?;
             let template = doc.get("items")?.get(id)?.pointer("/params/template")?;
+            let driven = driven_values(sched, s, doc);
+            let doc = driven.as_ref().unwrap_or(doc);
             let text = deep_canvas::template::expand_in(doc, id, template.as_str()?);
             text.ok().map(Value::String)
+        };
+        let rows = || {
+            let held = s.value(sched, "motion.program", None)?;
+            let program =
+                held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t())?;
+            at_field(&params, field.strip_prefix("params/")?).cloned()
         };
         item_value(sched, s, id, field)
             .map(|(v, _)| v)
             .or_else(drawn)
+            .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())
             .or_else(|| (field == "params/text").then(shown).flatten())
     };
@@ -84,6 +100,27 @@ pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
             .map(|p| (p.clone(), read(p).unwrap_or(Value::Null)))
             .collect(),
     )
+}
+
+#[cfg(feature = "physics")]
+fn world_at_parent_time(doc: &Value, path: &str, t: i64) -> Option<Value> {
+    let channels = doc.get("channels")?.as_object()?;
+    let written =
+        |(name, c): &(&String, &Value)| name.starts_with("physics-") && c["target"] == path;
+    let (_, channel) = channels.iter().find(written)?;
+    let rate = doc.pointer("/transport/frame_rate")?;
+    let frame = deep_canvas::grammar::FLICKS_PER_SECOND * rate[1].as_i64()? / rate[0].as_i64()?;
+    let keyed = |k: i64| channel["keys"].get(format!("f{k}"))?.get("value").cloned();
+    keyed(t / frame.max(1))
+}
+
+fn driven_values(sched: &Scheduler<'_>, s: &Session, doc: &Value) -> Option<Value> {
+    use deep_canvas_motion::eval::{shown_doc, Validity};
+    let held = s.value(sched, "motion.program", None)?;
+    let program = held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
+    let mut state = program.state();
+    program.evaluate(s.t(), Validity::Full, &mut state);
+    Some(shown_doc(doc.as_object()?, &program, &state))
 }
 
 /// Array `name` as the frame at `t` read it (`eval`'s `arrays`): a count-1 i64 or f64 array, a

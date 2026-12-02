@@ -1,0 +1,22 @@
+{
+  "issue": 227,
+  "criterion": "#227.790f4a32",
+  "verdict": "looks_right",
+  "who": "An AI coding agent (Claude Fable 5.2), on the owner's delegation in session (shown the five pictures and the recording, the owner answered \"show me video or screenshot and vlaidate for me\")",
+  "maker": {
+    "agent": {
+      "model": "claude-fable-5-2",
+      "session": null
+    }
+  },
+  "when": "2026-11-30T16:35:00-08:00",
+  "screenshots": {
+    "petersen-circular.png": "fd2312b0359a9648bdd03a0719ffbcb7fe6cd8ffe82b352320466c43c665ab3d",
+    "petersen-force.png": "9925261171dbacf24b703deca99404d87fd3baeed40ff9760a112213c7ae2b16",
+    "glide-25.png": "1e98e61794c48ddbc8c0ba9e76abe3a73caa1e9d42c401559bb357f3fd7688a9",
+    "glide-50.png": "9991154fb62e863c1689cbe4aefd934b3792ca8860ef8c5352848bd0194b24aa",
+    "glide-75.png": "9ea67719f1d9d672298dac9bdc4ad342a2619820777efaf7d04c9267ae88924e",
+    "glide.apng": "d05e134e3fcfe435fc7bc26772d760bd494ffb5021e9709ca6f89a95add6a2f7"
+  },
+  "note": "Looked at the five stills and at frames 10, 30, 70, 110, 119, 165 and 180 of the recording. Circular: the ten nodes stand evenly on one ring in ID order, i0 at the right and the rest turning clockwise, each edge one straight line from box to box with its arrowhead; the five edges that join a node to the one opposite cross at the centre. Force: ten separate boxes, joined nodes near each other, no box on another; the Petersen graph has no flat drawing, so edges cross, and two pass close under o4. The recording: o0 stands alone, the graph grows node by node in three levels, each edge appearing with its second node, then every node glides in a straight line to the ring and ends as the circular picture. Plain, not wrong, in two places. Before the glide the six nodes of the bottom level stand on one line and routes are straight, so the five edges among them lie on that line and run behind the boxes between their ends: the row reads as a chain, and which nodes each edge joins shows only once the glide starts. Mid-glide, at 50% and 75%, boxes pass over one another (i2 on i3, i4 on i1, o0 on o1), because both layouts are fixed and the glide is linear. Both come from the suite's own pinned layout; no frame is drawn wrong for where its nodes are."
+}

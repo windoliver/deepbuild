@@ -517,11 +517,13 @@ fn keyed_data(doc: &Value, item: &Value) -> Vec<(String, String)> {
 pub const UNDECLARED_KIND_ACCEPTED: &str = "undeclared_kind_accepted";
 
 /// #504's wrong programs a scenario names, each compiled into the program.
-pub const PLANTED: [&str; 4] = [
+pub const PLANTED: [&str; 6] = [
     "slider_entries_ignored",
     "stage_sets_nothing",
     "stage_shot_cuts",
     DIP_CROSS_FADES,
+    "replay_ignores_entries",
+    "chart_keeps_rows_on_seek",
 ];
 
 /// #466's planted dip: its two sides cross-fade under its color at half weight.
@@ -543,6 +545,8 @@ fn compile(v: &mut View<'_>) -> Result<(), OpError> {
         Some("stage_sets_nothing") => crate::program::Planted::StageSetIgnored,
         Some("stage_shot_cuts") => crate::program::Planted::StageShotCuts,
         Some(DIP_CROSS_FADES) => crate::program::Planted::DipCrossFadesUnderInk,
+        Some("replay_ignores_entries") => crate::program::Planted::ReplayIgnoresEntries,
+        Some("chart_keeps_rows_on_seek") => crate::program::Planted::ChartKeepsRowsOnSeek,
         _ => Default::default(),
     };
     let options = crate::program::Options {
@@ -764,6 +768,7 @@ fn register_arrange(r: &mut Registrar) {
         &[],
         "",
     )
+    .described("places items by relations such as on, inside, next to and facing, solved at check")
     // #1801: the items an arrangement places, and the two each relation ties.
     .refs(&[
         Decl::new("params/items", Holds::Item, names::CONSTRAINT),
@@ -913,7 +918,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
 fn register_score(r: &mut Registrar) {
     // The kind is the core's (`score.music@1`), its fields this module's: the rule here checks it.
     r.rule("score.music", crate::score::rule);
-    r.pack_field("samples", samples_field);
+    r.pack_field("samples", |m, _| samples_field(m));
     r.check(
         "sound_lock",
         "any",

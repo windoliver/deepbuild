@@ -49,9 +49,11 @@ test-glyph-label = ["dep:deep-canvas-test-modules"]
 # stricter rule; nothing else changes.
 test-hold-min-2s = []
 test-leave-out-logic = []
+test-ladder-kind = []
 # #538: the planted data module whose operator reads a logic array itself, not through the core's
 # column view; built with test-leave-out-logic, the seal refuses it.
 test-data-reads-logic-array = []
+test-actions-reads-logic-array = []
 # Issue #489: the full set without the data module, so motion@1's digest is compared without it.
 test-leave-out-data = []
 # Issue #1919: the full set without the physics module, whose physics shapes mode answers
@@ -129,6 +131,11 @@ test-cue-span = ["dep:deep-canvas-test-modules"]
 test-ring-a = ["dep:deep-canvas-test-modules"]
 test-ring-b = ["dep:deep-canvas-test-modules"]
 test-sheet-wordy = ["dep:deep-canvas-test-modules"]
+test-bare = ["dep:deep-canvas-test-modules"]
+test-rounded-restated = ["dep:deep-canvas-test-modules"]
+test-rounded = ["dep:deep-canvas-test-modules"]
+test-rounded-copied = ["dep:deep-canvas-test-modules"]
+test-long-descriptions = ["dep:deep-canvas-test-modules"]
 test-up-1-0 = ["dep:deep-canvas-test-modules"]
 test-up-1-1 = ["dep:deep-canvas-test-modules"]
 test-nudge = ["dep:deep-canvas-test-modules"]
@@ -309,6 +316,7 @@ test-steps-in-effects = []
 # Issue #485: a build without scene3d and the modules that need it, effects kept; and the planted
 # layout in which the effects module declares gpu.output@1 instead of the core.
 test-leave-out-scene3d = []
+test-export-needs-scene3d = []
 test-gpu-output-in-effects = []
 # Issue #1918 criterion 3's planted twins (tests/acceptance/1918/README.md): the physics module whose
 # readings entry hands the column view no changed ranges, and a motion module with one more operator
@@ -343,6 +351,8 @@ deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 # transport's clock.
 deep-canvas-media = { path = "../deep-canvas-media" }
 deep-canvas-export = { path = "../deep-canvas-export" }
+deep-canvas-popup = { path = "../deep-canvas-popup" }
+deep-dieline-reader = { path = "../deep-dieline-reader" }
 deep-lottie-reader = { path = "../deep-lottie-reader" }
 deep-pptx-reader = { path = "../deep-pptx-reader" }
 deep-logic = { path = "../deep-logic" }
@@ -413,6 +423,7 @@ ignore = "0.4"
 # compressor (src/export/gzip.rs).
 miniz_oxide = "0.9"
 crc32fast = "1"
+serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "noop", "metal"] }

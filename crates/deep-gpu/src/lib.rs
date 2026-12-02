@@ -5,6 +5,7 @@ pub mod blake3;
 pub mod cache;
 pub mod compile;
 pub mod counted;
+pub mod degradations;
 pub mod device;
 pub mod encode;
 pub mod footprint;
@@ -20,6 +21,8 @@ pub mod pixel_hash;
 pub mod render;
 pub mod ring;
 pub mod seam;
+#[cfg(target_os = "linux")]
+pub mod software;
 pub mod spans;
 pub mod structural;
 pub mod surface;

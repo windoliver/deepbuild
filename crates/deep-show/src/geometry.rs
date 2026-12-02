@@ -15,6 +15,7 @@ use crate::hub::EvalTime;
 use crate::hub::Hub;
 
 pub(crate) mod attributes;
+pub(crate) mod popup;
 pub(crate) mod relations;
 pub(crate) mod shape;
 
@@ -113,6 +114,16 @@ pub fn parse(c: &Map<String, Value>) -> Option<Geometry> {
         built,
         estimate_only,
     })
+}
+
+pub(crate) fn with_popup(
+    first: impl IntoIterator<Item = deep_canvas::registry::Module>,
+    then: impl IntoIterator<Item = deep_canvas::registry::Module>,
+) -> impl Iterator<Item = deep_canvas::registry::Module> {
+    first
+        .into_iter()
+        .chain(then)
+        .chain([deep_canvas_popup::module::module()])
 }
 
 const BUILD_OPS: [&str; 3] = ["scene3d.build", "scene3d.rebuild", "building.build"];
@@ -308,6 +319,9 @@ impl Hub<'_> {
                 .map(|(k, _)| k.clone())
                 .collect(),
         };
+        if let Some(rows) = popup::rows(&doc, &ids, t) {
+            return rows;
+        }
         if g.estimate_only {
             let ctx = Ctx {
                 id: "",
@@ -422,7 +436,7 @@ impl Hub<'_> {
             let sealed = &self.startup.sealed;
             match crate::scene3d::scene_at(&doc, t, &self.look.light, sealed, planted.as_deref()) {
                 Ok(mut scene) => {
-                    scene.plant_edges(false, false, planted.as_deref());
+                    scene.plant_edges(false, false, (planted.as_deref(), &Default::default()));
                     Some(scene)
                 }
                 Err(u) => return json!({"code": u.code, "path": u.path}),

@@ -11,9 +11,13 @@ mod access;
 mod ask;
 mod audio;
 mod bake;
+mod base64;
+mod call_fields;
 mod caption_design;
 mod capture;
+use call_fields::{eval_rows, rect, strings};
 mod clip;
+mod clock;
 mod costs;
 mod counting;
 mod data_hash;
@@ -24,6 +28,7 @@ mod entries;
 mod evidence;
 mod export;
 mod extended;
+mod extruded;
 mod familiar;
 mod fields;
 mod film;
@@ -55,6 +60,7 @@ mod logic;
 mod maps;
 mod matched;
 mod math_twins;
+mod mech;
 mod media;
 mod mixdown;
 mod modes;
@@ -117,7 +123,8 @@ mod track_call;
     feature = "test-threads",
     feature = "test-scene3d-tie-by-order",
     feature = "test-scene3d-reads-vector",
-    feature = "test-data-reads-logic-array"
+    feature = "test-data-reads-logic-array",
+    feature = "test-actions-reads-logic-array"
 ))]
 mod twins;
 mod verdict;
@@ -137,6 +144,7 @@ use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
 
+use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
     flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
@@ -156,55 +164,12 @@ fn refused(code: &str) -> Value {
     json!({"code": code})
 }
 
-/// Standard base64 (RFC 4648, with padding) to bytes; `None` for anything else.
-fn base64(text: &str) -> Option<Vec<u8>> {
-    let value = |c: u8| -> Option<u32> {
-        Some(match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        } as u32)
-    };
-    let bytes = text.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return None;
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    for chunk in bytes.chunks(4) {
-        let pad = chunk.iter().rev().take_while(|c| **c == b'=').count();
-        if pad > 2 {
-            return None;
-        }
-        let mut n = 0u32;
-        for (i, c) in chunk.iter().enumerate() {
-            let v = if i >= 4 - pad { 0 } else { value(*c)? };
-            n = (n << 6) | v;
-        }
-        let three = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
-        out.extend_from_slice(&three[..3 - pad]);
-    }
-    Some(out)
-}
-
 /// An optional field as `read` takes it: `Some(None)` when it's absent, `None` when `read` refuses it.
 pub(crate) fn optional<T>(
     value: Option<&Value>,
     read: impl FnOnce(&Value) -> Option<T>,
 ) -> Option<Option<T>> {
     value.map_or(Some(None), |v| read(v).map(Some))
-}
-
-fn rect(value: Option<&Value>) -> Option<[f64; 4]> {
-    let parts: Vec<f64> = value?
-        .as_array()?
-        .iter()
-        .map(Value::as_f64)
-        .collect::<Option<_>>()?;
-    let r = <[f64; 4]>::try_from(parts.as_slice()).ok()?;
-    (r.iter().all(|v| v.is_finite()) && r[2] > 0.0 && r[3] > 0.0).then_some(r)
 }
 
 /// An optional object field as a map of `parse`d entries; absent is empty.
@@ -234,17 +199,6 @@ fn px_size(value: Option<&Value>, ok: impl Fn(&u16) -> bool) -> Option<Option<[u
         .map(|n| n.as_u64().and_then(|n| u16::try_from(n).ok()).filter(&ok))
         .collect::<Option<_>>()?;
     Some(Some(<[u16; 2]>::try_from(s.as_slice()).ok()?))
-}
-
-fn strings(value: Option<&Value>) -> Option<Vec<String>> {
-    match value {
-        None => Some(Vec::new()),
-        Some(v) => v
-            .as_array()?
-            .iter()
-            .map(|s| s.as_str().map(str::to_string))
-            .collect(),
-    }
 }
 
 /// Who a call names: a `deep_show` call's session, or a `deep show` call's peer process.
@@ -286,7 +240,7 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         Some(Some("why")) => query::What::Why,
         Some(Some("logic")) => query::What::Logic,
         Some(Some("refs_to")) => query::What::RefsTo,
-        Some(Some("cost")) => query::What::Cost,
+        Some(Some(w)) if query::What::named(w).is_some() => query::What::named(w)?,
         _ => return None,
     };
     // #1801: what `refs_to` names: an asset by its SHA-256, a keyed copy's table row as
@@ -457,7 +411,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 panel: c.get("panel")?.as_str()?.to_string(),
                 event: input::event(c.get("event")?)?,
                 t: optional(c.get("event")?.get("t"), Value::as_i64)?,
-                gesture: points::gesture(c.get("event")?),
+                gesture: points::gesture_of(c)?,
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
@@ -495,7 +449,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "window_caps" => return Some(Call::WindowCaps),
         "windows" => return Some(Call::Windows),
         "layout" => return Some(Call::Layout),
-        "card" => return Some(Call::CardState),
+        "card" | "pointer_lock" => return Some(Call::held(name)),
         "press" => {
             if c.get("source")?.as_str()? != "hid" {
                 return None;
@@ -558,10 +512,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "screen" => return Some(Call::Screen),
         "registry" => return Some(Call::Registry),
+        "export_plan" => return Some(Call::ExportPlan),
         "geometry" => return geometry::parse(c).map(|g| Call::Geometry(Box::new(g))),
         "kinds" => return Some(Call::KindSchemas),
         "spatial" => return spatial::parse(c).map(|s| Call::Spatial(Box::new(s))),
-        "logic" | "open_save" => return picks::parse(c).map(|l| Call::Logic(Box::new(l))),
+        "logic" | "open_save" | "corpus_run" => return picks::call(c),
         "terrain_rays" => return terrain::parse(c).map(|r| Call::TerrainRays(Box::new(r))),
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
@@ -675,7 +630,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "golden_record" | "golden_verify" => {
             return golden::parse(name, c).map(Call::RuntimeGolden)
         }
-        "rate" | "time" | "export" | "play" | "determinism" => {
+        "rate" | "time" | "export" | "receipt" | "play" | "determinism" => {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
@@ -704,6 +659,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 shown: flag("shown")?,
                 carried: flag("carried")?,
                 tour_pointer: flag("tour_pointer")?,
+                rows: optional(c.get("rows"), eval_rows)?.unwrap_or_default(),
             })));
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
@@ -784,7 +740,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 if col.get("dtype")?.as_str()? != "f64" {
                     return None;
                 }
-                let bytes = base64(col.get("data")?.as_str()?)?;
+                let bytes = base64::decode(col.get("data")?.as_str()?)?;
                 let len = col.get("len")?.as_u64()? as usize;
                 if len.checked_mul(8) != Some(bytes.len()) {
                     return None;
@@ -965,28 +921,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         None => Some(Call::Show(show)),
         Some(m) => {
             let mode = m.as_str().filter(|m| modes::owner(m).is_some())?;
-            // #412: where the readings an earlier answer cut at 64 KB left off.
-            let cursor = optional(c.get("cursor"), |n| n.as_str()?.parse().ok())?.unwrap_or(0);
-            // #427: what the deviation, motion paths and pick hierarchy modes read.
-            let span = match c.get("span") {
-                None => None,
-                Some(s) => {
-                    let s = s.as_array().filter(|s| s.len() == 2)?;
-                    Some([flicks(s[0].as_str()?)?, flicks(s[1].as_str()?)?])
-                }
-            };
-            Some(Call::Mode(
-                show,
-                Box::new(modes::ModeArgs {
-                    mode: mode.to_string(),
-                    cursor,
-                    item: optional(c.get("item"), |s| Some(s.as_str()?.to_string()))?,
-                    reference: optional(c.get("reference"), |s| Some(s.as_str()?.to_string()))?,
-                    select: strings(c.get("select"))?,
-                    span,
-                    depth: optional(c.get("depth"), Value::as_u64)?.map(|d| d as usize),
-                }),
-            ))
+            Some(Call::Mode(show, Box::new(modes::ModeArgs::read(mode, c)?)))
         }
     }
 }
@@ -1112,11 +1047,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
             list
         }
     };
-    let layout = match input.get("layout") {
-        None => None,
-        Some(_) if displays.is_empty() => return None,
-        Some(l) => Some(placement::Layout::parse(l)?),
-    };
+    let placed = input.get("layout").filter(|l| !l.is_string());
+    let layout = optional(placed, |l| {
+        placement::Layout::parse(l).filter(|_| !displays.is_empty())
+    })?;
     let clock = match input.get("clock") {
         None => None,
         Some(c) => {
@@ -1224,7 +1158,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     })?;
     let fault = match input.get("fault") {
         None => None,
-        Some(_) if commit_fault.is_some() || kill_at.is_some() => None,
+        Some(f) if commit_fault.is_some() || kill_at.is_some() || export::tools::faults(f) => None,
         Some(f) => Some(HoldFault {
             holds: match f.get("holds")?.as_str()? {
                 "fallback_pipeline" => Hold::FallbackPipeline,
@@ -1255,16 +1189,16 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
-                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p)
+                || deep_canvas_input::rows::PLANTED.contains(p) || deep_canvas_marks::data::holds::PLANTED.contains(p) || deep_canvas_input::actions::PLANTED.contains(p) || input::actions::PLANTED.contains(p)
                 // #540's in the input module's point control and scene3d's pointer math.
                 || deep_canvas_input::point::PLANTED.contains(p)
                 // #542's in the text field and the scroll control's router.
                 || deep_canvas_input::text::PLANTED.contains(p)
                 || deep_canvas_input::scroll::PLANTED.contains(p)
-                || deep_canvas_scene3d::pointer::PLANTED.contains(p)
+                || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p)
@@ -1284,8 +1218,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1492,6 +1426,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "keeps_priming" => Planted::KeepsPriming,
                 "encodes_in_decode_worker" => Planted::EncodesInDecodeWorker,
                 "probe_rounds_to_flicks" => Planted::ProbeRoundsToFlicks,
+                "webm_times_from_frame_rate" => Planted::WebmTimesFromFrameRate,
+                "platform_lacks_vp9" => Planted::PlatformLacksVp9,
                 "probe_stores_normalized" => Planted::ProbeStoresNormalized,
                 "assumes_bt601" => Planted::AssumesBt601,
                 "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
@@ -1689,10 +1625,10 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     };
     Some(Scenario {
         quiet_hours,
-        evidence: PathBuf::from(input.get("evidence")?.as_str()?),
+        evidence: query::evidence(input.get("evidence")?.as_str()?),
         packs,
         pack_checks: packs::checked::given(input)?,
-        job_tools: export::tools::parse(input.get("job_tools"))?,
+        job_tools: export::tools::parse(input)?,
         notes,
         installed,
         plugin_entries,
@@ -1721,6 +1657,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         card,
         displays,
         layout,
+        keys: input::actions::given(input)?,
         placement_planted,
         fault,
         planted,
@@ -2013,11 +1950,8 @@ fn modules(set: BuildSet) -> Vec<Module> {
             deep_canvas_media::module::module()
         });
         // Issue #308: controls and the input track's handling, with control@1.
-        out.extend([
-            deep_canvas_input::module::module(),
-            deep_canvas_export::module::module(),
-        ]);
-        out.extend(physics::module().into_iter().chain(net::module()));
+        out.extend([input::module(), deep_canvas_export::module::module()]);
+        out.extend(geometry::with_popup(physics::module(), net::module()));
     }
     // Issue #238: the sandbox module, on core alone; `test-sandbox-alt` seals the test
     // implementation `sandbox.alt` in its place, and `test-sandbox-needs-logic` plants a manifest
@@ -2091,6 +2025,18 @@ fn modules(set: BuildSet) -> Vec<Module> {
             gone.extend(more);
         }
         out.retain(|m| !gone.contains(&m.manifest.name));
+    }
+    #[cfg(feature = "test-export-needs-scene3d")]
+    for m in &mut out {
+        if m.manifest.name == "export" {
+            m.manifest.depends_on.insert(
+                "scene3d".into(),
+                deep_canvas::registry::Dependency {
+                    range: deep_canvas::registry::Range::parse("*").expect("a range"),
+                    optional: false,
+                },
+            );
+        }
     }
     // #485's planted layout: effects declares gpu.output@1, which the core then leaves to it.
     #[cfg(feature = "test-gpu-output-in-effects")]
@@ -2359,12 +2305,6 @@ fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
     registry
 }
 
-/// A monotonic clock for the seal's interface checks, in nanoseconds since its first reading.
-fn clock_ns() -> u64 {
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    u64::try_from(START.get_or_init(Instant::now).elapsed().as_nanos()).unwrap_or(u64::MAX)
-}
-
 /// The app's shipped panels, by the IDs its inventory lists (#882): the shipped plug-ins whose
 /// sound the device gate holds (#498).
 fn shipped_panels() -> Vec<&'static str> {
@@ -2393,7 +2333,7 @@ pub fn shipped_manifests() -> Vec<deep_canvas::registry::Manifest> {
 fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, Box<SealError>> {
     let started = Instant::now();
     hub::SEAL_RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut held = modules(build_set());
+    let mut held = physics::ordered(modules(build_set()));
     // #221: marks2d with a planted relation solve, whose entries the constraint kit refuses.
     if let Some(StartPlanted::Relations(p)) = planted {
         for m in held.iter_mut().filter(|m| m.manifest.name == "marks2d") {
@@ -2592,15 +2532,15 @@ fn start_args(args: &[String]) -> Result<StartArgs, ()> {
             "--costs" if costs.is_none() => costs = Some(value.clone()),
             // #1901: the folder kept output lives in across processes.
             "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
+            "--withhold" => scene3d::degradations::withhold(value)?,
             _ => return Err(()),
         }
         rest = more;
     }
-    if rest.is_empty() {
-        Ok((planted, costs, cache))
-    } else {
-        Err(())
+    if !rest.is_empty() {
+        return Err(());
     }
+    Ok((planted, costs, cache))
 }
 
 /// The planted twin a startup argument names.
@@ -2634,8 +2574,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "constraint_reads_previous_output" => Ok(StartPlanted::Constraints(
             deep_canvas_motion::kit::Planted::PreviousFrame,
         )),
-        "input_drag_along_recompute" => Ok(StartPlanted::Input("drag_along_recompute")),
-        "input_tool_stamps_you" => Ok(StartPlanted::Input("tool_stamps_you")),
+        t if input::plant(t).is_some() => Ok(StartPlanted::Input(input::plant(t).unwrap_or(""))),
         "control_kind_recompute"
         | "control_kind_reads_modifiers"
         | "control_kind_no_keyboard"
@@ -2713,20 +2652,10 @@ fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
     Coefficients::read(&text)
 }
 
-/// Milliseconds on a monotonic clock, which times a vector field's integration (#225).
-fn clock_ms() -> f64 {
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START
-        .get_or_init(std::time::Instant::now)
-        .elapsed()
-        .as_secs_f64()
-        * 1000.0
-}
-
 fn main() {
     // #225: the check times each vector field's integration by this host's clock.
     deep_canvas_marks::vector_field::time_with(Some(clock_ms));
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = logic::started(std::env::args().skip(1).collect());
     let command = args.first().cloned().unwrap_or_default();
     // #402: the terminal side on the wall clock, and a terminal's panel host; neither seals.
     match command.as_str() {
@@ -2771,7 +2700,7 @@ fn main() {
         let _ = out.flush();
         std::process::exit(code);
     }
-    let Ok((fault, costs, cache)) = start_args(&args) else {
+    let Ok((fault, costs, cache)) = start_args(&physics::register_first(&args)) else {
         let _ = writeln!(out, "{}", bad_input());
         std::process::exit(2);
     };

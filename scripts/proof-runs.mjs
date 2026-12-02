@@ -8,7 +8,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { claimPair, isBay } from './bays.mjs';
-import { listed } from './lanes.mjs';
+import { knownFailures, listed } from './lanes.mjs';
 import { buildBinaries, placeHubBinaries, selectBinaries } from './proof-binaries.mjs';
 import { acquire, release } from './throttle.mjs';
 import { addedLines, git, isTestFile, listFiles, named, outsideTests, relativeImports, resolveModule, RUNNER_CONFIG, show, spans, tagsIn, tagsWithImports, TEST_DATA, testImports, testPattern, underTestPaths } from './proof-change.mjs';
@@ -468,7 +468,7 @@ function runTests(directory, files, { env = {}, timed = [] } = {}) {
   } catch (error) {
     return { results: new Map(), fileErrors: new Map(), unrunnable: new Map(files.map((file) => [file, error.message])) };
   }
-  // A runner given no file runs every test it finds, so each starts only with files of its own. Each node file runs
+  // A runner given no file runs every test it finds, so each starts only with files of its own. Each file runs
   // alone under its own TIMEOUT, so a file stopped at the cap, or whose run wrote no report, blocks only itself (#2813).
   // Tests that name neither the hub's nor the CLI's package run first, with no hub binary in the copy; then the hub's
   // tests, with them (#2817).
@@ -479,8 +479,7 @@ function runTests(directory, files, { env = {}, timed = [] } = {}) {
     } catch (error) {
       return [{ results: new Map(), fileErrors: new Map(), unrunnable: new Map(own.map((file) => [file, `BLOCKED test binaries: ${error.message}`])) }];
     }
-    const vitestFiles = own.filter((file) => file.endsWith('.ts'));
-    return [...own.filter((file) => !file.endsWith('.ts')).map((file) => runNode(directory, [file], env)), ...(vitestFiles.length ? [runVitest(directory, vitestFiles, env)] : [])];
+    return own.map((file) => (file.endsWith('.ts') ? runVitest : runNode)(directory, [file], env));
   });
   const parts = run(files.filter((file) => !timed.includes(file)));
   // The timed set spawns only once it holds timed, so a wait for the grant never eats into its runner's TIMEOUT.
@@ -670,10 +669,13 @@ export function prepareRuns({ root, change, issue }, { coverage = false } = {}) 
   };
   const reached = new Map(files.map((path) => [path, [...testImports(root, null, path).keys()].some((file) => touched.has(file) && bare(change.base, file) !== bare(null, file))]));
   const declaredSkipped = ({ path, name }) => sourceSpans.get(path).some((span) => span.leaf && span.skipped && span.name === name);
-  runs.tests = [...runs.head.results.entries()].map(([key, result]) => {
+  const retired = new Map((knownFailures(root).skips ?? []).filter(({ redraft }) => redraft).map(({ id, redraft }) => [id, redraft]));
+  const reportedTests = [...runs.head.results.entries()].map(([key, result]) => {
     const isChanged = changed(result);
     return { key, ...result, changed: isChanged, declaredSkipped: declaredSkipped(result), reached: isChanged || reached.get(result.path), tags: tagsIn(result.name).filter((tag) => counts(tag, result.path)) };
   }).filter(({ tags }) => tags.length);
+  runs.retired = reportedTests.filter(({ key }) => retired.has(key)).map(({ key, tags }) => ({ key, tags, redraft: retired.get(key) }));
+  runs.tests = reportedTests.filter(({ key }) => !retired.has(key));
   // A tagged test the source declares and doesn't skip must show in the runner's report: one the
   // runner never reached is no test that passed. A helper's test may run under a suite around its
   // call, so a reported name ending in the declared one counts; a test that skips itself as it runs
@@ -791,6 +793,7 @@ function wrongProgram(runs, test) {
 export function before(runs, kills, say, print) {
   const proven = new Set();
   for (const path of runs.byHand ?? []) print(`before: ${path}: by hand, from the byHand list in scripts/lanes.mjs, so not run here and proves nothing`);
+  for (const { key, redraft } of runs.retired ?? []) print(`before: ${key}: LISTED, retired by its redraft ${redraft}`);
   if (runs.timed?.length) print(`before: the timed set, from the timed list in scripts/lanes.mjs, run only under a timed grant (${runs.timed.length}): ${runs.timed.join(' ')}`);
   for (const [path, cause] of runs.head.fileErrors) say('FAIL', 'before', `${path}: fails on the change outside its tests (${cause})`, BEFORE_FIX);
   const unrunState = (cause) => cause.startsWith('INCONCLUSIVE no grant:') ? 'INCONCLUSIVE' : 'BLOCKED';

@@ -26,8 +26,8 @@ use deep_canvas::schedule::{
     Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
 };
 use deep_canvas::show::{
-    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Diff, Scope,
-    Writer, WriterKind,
+    inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
+    WriterKind,
 };
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -387,6 +387,8 @@ pub enum Planted {
     EncodesInDecodeWorker,
     /// #498: the probe rounds each presentation time to the nearest flick.
     ProbeRoundsToFlicks,
+    WebmTimesFromFrameRate,
+    PlatformLacksVp9,
     /// #397: the table probe keeps each text cell NFC instead of its raw bytes.
     ProbeStoresNormalized,
     /// #498: untagged streams are assumed BT.601 at every height.
@@ -559,29 +561,6 @@ pub static SEAL_RUNS: AtomicU32 = AtomicU32::new(0);
 /// How many times this process ran the seal's interface checks (#185), counted as `SEAL_RUNS`.
 pub static INTERFACE_RUNS: AtomicU32 = AtomicU32::new(0);
 
-/// A revision's diff, its four lists, in the reply.
-pub(crate) fn diff_reply(diff: Diff, reply: &mut Map<String, Value>) {
-    reply.insert("changed".into(), json!(diff.changed));
-    reply.insert("unchanged".into(), json!(diff.unchanged));
-    reply.insert("created".into(), json!(diff.created));
-    reply.insert("removed".into(), json!(diff.removed));
-}
-
-/// A refused revision's reply. A check that needs a canvas module or a pack version the build
-/// lacks, or that an unknown item kind blocks (#403), is BLOCKED, never a FAIL (technical
-/// design: Canvas modules; #305; #306).
-pub(crate) fn refused_reply(mut reply: Map<String, Value>, issues: &[Issue], check: bool) -> Value {
-    reply.insert("outcome".into(), json!("refused"));
-    if check {
-        let blocked = crate::packs::blocked(issues) || reply.contains_key("blocked");
-        reply.insert(
-            "result".into(),
-            json!(if blocked { "BLOCKED" } else { "FAIL" }),
-        );
-    }
-    Value::Object(reply)
-}
-
 /// What keeps a frame from settling.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Hold {
@@ -718,14 +697,18 @@ pub enum Body {
 
 mod bands;
 mod call;
+mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
+mod reply;
 mod revise;
 pub use call::*;
+use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
+pub(crate) use reply::{diff_reply, refused_reply};
 
 /// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
 /// one, each evaluated frame after frame at the background priority.
@@ -792,7 +775,6 @@ pub struct Hub<'a> {
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
     pub forms: BTreeMap<String, Value>,
-    /// Each document's session.
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
@@ -811,7 +793,6 @@ pub struct Hub<'a> {
     pub pending_light: Option<Value>,
     /// Each panel's interaction scope (#383).
     pub scopes: BTreeMap<String, crate::input::PanelScope>,
-    /// The input router's last serial.
     pub serial: u64,
     /// The plug-ins' panels in the trusted ring (#401).
     pub ring: crate::ring::Ring,
@@ -846,6 +827,7 @@ pub struct Hub<'a> {
     pub carried_rows: BTreeMap<String, BTreeMap<i64, Value>>,
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
+    pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -889,22 +871,6 @@ pub enum PressPhase {
     Repeat,
 }
 
-/// The planted check's coefficients for `machine` (the hub's, or this one's): the reference
-/// Mac's on a Mac of `reference-macs.json`, `scripts/benchmark.mjs`'s list, and scaled anywhere else.
-fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
-    let model = match machine.and_then(|m| m.get("model")).and_then(Value::as_str) {
-        Some(m) => m.to_string(),
-        None => std::process::Command::new("sysctl")
-            .args(["-n", "hw.model"])
-            .output()
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .unwrap_or_default(),
-    };
-    let macs = include_str!("../reference-macs.json");
-    let macs: Vec<String> = serde_json::from_str(macs).expect("the reference Macs' list parses");
-    [1.6, 1.0][usize::from(macs.contains(&model))]
-}
-
 /// The look render-back draws in: the shipped clean look, light.
 pub fn shipped_look() -> Look {
     let def = look::shipped("clean").expect("the clean look ships");
@@ -937,7 +903,7 @@ fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
         admits_frame_json: startup.admits_frame_json,
         runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
         forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
-        module: scenario.module_planted.clone(),
+        module: crate::logic::planted_module(scenario.module_planted.clone()),
     };
     Options {
         access_log: startup.test_build,
@@ -958,7 +924,7 @@ impl<'a> Hub<'a> {
         {
             sched.look_hook = Some(crate::planted::look_hook);
         }
-        let pack_planted = crate::packs::planted(scenario);
+        let packs = crate::packs::lent(scenario, sched.options.pool.clone());
         let mut hub = Hub {
             scenario,
             startup,
@@ -1009,7 +975,7 @@ impl<'a> Hub<'a> {
             audit_asks: BTreeMap::new(),
             review: Default::default(),
             light_cost: Default::default(),
-            packs: Packs::new(pack_planted),
+            packs,
             pack_rows: Vec::new(),
             pack_authors: BTreeMap::new(),
             expansions: BTreeMap::new(),
@@ -1017,6 +983,7 @@ impl<'a> Hub<'a> {
             first_frames: BTreeMap::new(),
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
+            compares: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
@@ -1180,19 +1147,6 @@ impl<'a> Hub<'a> {
         schedule_options(self.scenario, self.startup)
     }
 
-    /// The GPU 3D revisions draw on, opened on first use.
-    pub fn gpu3(&mut self) -> Option<&mut crate::scene3d::Gpu3> {
-        self.gpu3
-            .get_or_insert_with(|| {
-                crate::scene3d::Gpu3::open(
-                    &self.startup.sealed,
-                    self.scenario.module_planted.clone(),
-                    self.scenario.planted == Some(Planted::ShadedCountSkipsDepthTest),
-                )
-            })
-            .as_mut()
-    }
-
     /// A revision holding 3D writer layers at `t`, at `size` or its own: its RGBA and size.
     pub(crate) fn draw3d(
         &mut self,
@@ -1206,8 +1160,9 @@ impl<'a> Hub<'a> {
         // #493: a shot writes the camera's pose the 3D frame is drawn through; #1729: its assets
         // and maps from the evidence store; #506: its insets' pictures drawn in (over3d.rs);
         // #3017: its visible table from the object-ID pass it drew.
-        self.shown3d(doc, t, size)
-            .map(|(rgba, shown, _)| (rgba, size, shown))
+        self.begin_render();
+        let drawn = self.shown3d(doc, t, size);
+        drawn.map(|(rgba, shown, _)| (rgba, size, self.listed(shown)))
     }
 
     /// Whether a panel is on screen: as the scenario set it, or as a `panel` call left it.
@@ -1571,10 +1526,12 @@ impl<'a> Hub<'a> {
             Call::Time { doc, text } => self.time_reply(doc, text),
             Call::Export(e) => self.export_reply(e),
             Call::ExportRun(job) => self.export_run(job),
+            Call::Receipt(out) => self.receipt_of(out),
             Call::Session { doc, set } => self.session_reply(doc, set.as_ref()),
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
             Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
             Call::EncodeQualify(tool) => self.encode_qualify(tool),
+            Call::ExportPlan => self.export_plan(),
             Call::CrossMachine(wavs) => self.cross_machine(wavs),
             Call::PixelHash(frames) => self.pixel_hash(frames),
             Call::Play {
@@ -1664,12 +1621,12 @@ impl<'a> Hub<'a> {
                 rect,
                 agent,
             } => self.move_window(window, *rect, *agent),
-            Call::Report(report, agent) => self.placement.take(self.now, report, *agent),
+            Call::Report(report, agent) => self.reported(report, *agent),
             Call::TestWindow => json!({}),
             Call::WindowCaps => crate::placement::caps_json(),
             Call::Windows => self.placement.windows_json(),
             Call::Layout => self.placement.layout_json(),
-            Call::CardState => json!({"card": self.card_reply()}),
+            Call::CardState | Call::PointerLock => self.held_reply(call),
             Call::Press { t, phase, option } => self.press(*t, *phase, option),
             Call::Rearm(on) => self.rearm(on),
             Call::See(panel) => self.see(panel),
@@ -1858,6 +1815,7 @@ impl<'a> Hub<'a> {
                 let rules_ms = timing.then(|| {
                     crate::packs::timings(&doc, &result, &self.startup.sealed, &self.packs)
                 });
+                let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
                 notices = self.notices_reply(&show.doc, &result.notices);
                 skipped = crate::verdict::unknown_items(&result.notices);
@@ -1885,7 +1843,19 @@ impl<'a> Hub<'a> {
                 }
                 issues.extend(unreadable_handles(&doc, |h| self.can_read(&writer, h)));
                 // #238: the providers the document names run at its check, once per content key.
-                issues.extend(self.sandbox.provide(&self.startup.sealed, &show.doc, &doc));
+                issues.extend(
+                    self.sandbox
+                        .provide(&self.startup.sealed, &show.doc, &built),
+                );
+                let rows = self
+                    .sandbox
+                    .provided
+                    .get(&show.doc)
+                    .cloned()
+                    .unwrap_or_default();
+                let off = crate::mech::follower_contact(&doc, &rows, &issues);
+                issues.extend(off);
+                issues.extend(crate::seams::capture_missing(&doc));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,
@@ -2049,7 +2019,7 @@ impl<'a> Hub<'a> {
         }
         let wants_pixels = show.include.iter().any(|i| matches!(i, Include::Pixels));
         // A revision with 3D writer layers renders back on the GPU (#378).
-        let three = visible && wants_pixels && deep_canvas_scene3d::scene::has_3d(&doc);
+        let three = visible && wants_pixels && self.draws_3d(&doc);
         // A 3D writer layer draws its 2D items as overlays (Writer layer): the 2D frame of the
         // same revision at `t`, drawn over the 3D frame (#1162).
         let drawn = if visible && wants_pixels {
@@ -2290,6 +2260,7 @@ impl<'a> Hub<'a> {
                                 Some(d) => {
                                     let rows = snapshot::visible(d.boxes(), d.scale(size), size);
                                     reply.insert("visible".into(), rows);
+                                    crate::scene3d::degradations::none(&mut reply);
                                 }
                                 None => shown.put(&mut reply),
                             }

@@ -486,9 +486,15 @@ pub(super) fn asset_mesh(
         return refused("asset_missing", format!("{path}/sha256"));
     };
     let node = params.get("node").cloned().unwrap_or(Value::from(0));
-    let mesh = crate::gltf::mesh(&bytes, &node).map_err(|_| Refused {
-        code: "out_of_range",
-        path: format!("{path}/sha256"),
+    let mesh = crate::gltf::mesh(&bytes, &node).map_err(|p| match crate::gltf::code(&p) {
+        "out_of_range" => Refused {
+            code: "out_of_range",
+            path: format!("{path}/sha256"),
+        },
+        code => Refused {
+            code,
+            path: format!("items/{id}/{p}"),
+        },
     })?;
     if item.get("skin").is_none() {
         return Ok((mesh, Some(format!("{sha}#{node}"))));
@@ -502,7 +508,7 @@ pub(super) fn asset_mesh(
 
 /// An item's level of detail (#425): its `lod` bands and, for a mesh the simplify job gave
 /// levels, those levels keyed off its `hash`; none when it has neither.
-pub(super) fn lod_of(
+pub(crate) fn lod_of(
     item: &Value,
     path: &str,
     bounds: [Vec3; 2],
@@ -683,7 +689,7 @@ pub(super) fn asset_scene(
         .unwrap_or(0) as usize;
     let one = params.get("node").filter(|n| n.get("scene").is_none());
     let imported = crate::gltf::import(&bytes, sha, scene_i, read).map_err(|p| Refused {
-        code: "out_of_range",
+        code: crate::gltf::code(&p),
         path: format!("items/{id}/{p}"),
     })?;
     let skinned = match one.filter(|_| item.get("skin").is_some()) {
@@ -843,6 +849,6 @@ pub(super) fn solid_op(
         id: op.to_string(),
         item: Arc::new(op_item.clone()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
-        doc_seed: map.get("seed").and_then(Value::as_u64).unwrap_or(0),
+        doc_seed: deep_canvas::document::seed(map),
     }))
 }

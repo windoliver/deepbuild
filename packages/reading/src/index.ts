@@ -38,6 +38,7 @@ export interface ReadingSpec {
   /** What to find; an install has its own. */
   question?: string;
   agent?: Agent;
+  writes?: string[];
 }
 /** A citation kept: its handle, its quote, how its source knew it and, for a transcript, its message's role. */
 interface Cited { at: string; quote: string; known: Known; role?: string }
@@ -84,7 +85,7 @@ const nodeReads = (): string[] => {
   const loaded = (process.report.getReport() as { sharedObjects?: string[] }).sharedObjects ?? [];
   return (reads = [...new Set([process.execPath, ...loaded].filter((p) => p.startsWith('/') && own(p)).map((p) => realpathSync(p)).filter(own).map((p) => dirname(p)))]);
 };
-const INSTALL = 'What should DeepBuild remember about each project from these sessions: how it starts, builds and is set up, and what you said to remember? Quote what to remember.';
+const INSTALL = 'Read these sessions, the person\'s turns and the agent\'s alike, and say what DeepBuild\'s wiki should keep from them. The wiki holds what a later session working in the same project can\'t see from the repo and would otherwise have to find again: how the project starts, builds and is set up, what worked and what failed, and what the person said. Judge for yourself what is worth keeping. Quote the exact words each finding rests on.';
 
 /** Text as quotes are compared: NFC, each whitespace run one space (design: Reading by reference). */
 const norm = (text: string): string => text.normalize('NFC').replace(/\s+/g, ' ');
@@ -94,9 +95,9 @@ function prompt(kind: ReadingKind, question: string, handles: readonly string[])
   return [
     `DeepBuild reading job (${kind}): ${question}`,
     '',
-    'Read the record only by reference, through your reading tools: `read` returns one slice of what a handle names, at most 8,192 characters (call it again with `slice` set to a reply\'s `next` for more), and `find` searches the sessions below. Hand the handles to the `reader` sub-agent, a few at a time and in parallel, so long material stays inside those sub-reads. Never copy a slice back whole: quote only the exact words a finding rests on.',
+    'Read the record only by reference, through your reading tools: `read` returns one slice of what a handle names, at most 8,192 characters (call it again with `slice` set to a reply\'s `next` for more), and `find` searches the sessions below. A slice\'s `links` name the handles its source refers to in the record, each with one line; read one when a finding needs it. Hand the handles to the `reader` sub-agent, a few at a time and in parallel, so long material stays inside those sub-reads. Never copy a slice back whole: quote only the exact words a finding rests on.',
     '',
-    'Answer with JSON only, as reading.answer@1: {"findings":[{"text":"the finding","cites":[{"at":"the message handle it rests on","quote":"the exact words at that handle"}]}]}. A finding whose quote is not at its handle, or that cites a handle you were not given, is dropped.',
+    'Answer with JSON only, as reading.answer@1: {"findings":[{"text":"the finding","cites":[{"at":"the message handle it rests on","quote":"the exact words at that handle"}]}]}. A finding whose quote is not at its handle, or that cites a handle you were neither given nor linked to by a slice you read, is dropped.',
     '',
     'Handles:',
     ...handles,
@@ -142,7 +143,7 @@ function answerOf(stdout: string): { findings: { text: string; cites: { at: stri
 }
 
 /** The job's reading tools' socket: `read` and `find` over the handles it was delivered, and nothing else. */
-async function serve(slicer: Slicer, delivered: (handle: string) => boolean, sessions: readonly string[]): Promise<{ socket: string; close(): void }> {
+async function serve(slicer: Slicer, delivered: (handle: string) => boolean, reached: (handle: string) => void, sessions: readonly string[]): Promise<{ socket: string; close(): void }> {
   const dir = realpathSync(mkdtempSync('/tmp/deep-reading-'));
   const socket = join(dir, 's');
   // node:http is loaded by the one reading job that serves, not by `deep read`, `deep find` or the hub's main thread.
@@ -161,7 +162,9 @@ async function serve(slicer: Slicer, delivered: (handle: string) => boolean, ses
         try {
           if (isObj(call) && call.name === 'read' && typeof args.handle === 'string') {
             if (!delivered(args.handle)) return reply(403, `${args.handle} wasn't delivered to this reading job`);
-            return reply(200, JSON.stringify(await slicer.read(args.handle, slice)));
+            const read = await slicer.read(args.handle, slice);
+            for (const link of read.links ?? []) reached(link.handle);
+            return reply(200, JSON.stringify(read));
           }
           if (isObj(call) && call.name === 'find' && typeof args.query === 'string') return reply(200, JSON.stringify(await slicer.find(args.query, slice, sessions)));
           return reply(400, 'the reading tools are read {handle, slice?} and find {query, slice?}');
@@ -274,7 +277,7 @@ export async function openReading(o: ReadingOptions): Promise<Reading> {
           const handles = [...new Set(spec.handles ?? (spec.kind === 'install' ? await slicer.archived() : []))];
           const given = new Set(handles);
           const delivered = (h: string): boolean => given.has(h) || given.has(MESSAGE.exec(h)?.[1] ?? '');
-          const tools = await serve(slicer, delivered, handles.filter((h) => SESSION.test(h)));
+          const tools = await serve(slicer, delivered, (h) => given.add(h), handles.filter((h) => SESSION.test(h)));
           let rec: JobRecord;
           let stdout: string;
           let plan: ReadingResult['plan'];
@@ -287,7 +290,7 @@ export async function openReading(o: ReadingOptions): Promise<Reading> {
               // The tools make no TLS call; a node built on a shared OpenSSL would otherwise read its config outside the grant.
               mcp: { reading: { command: process.execPath, args: ['--openssl-config=/dev/null', TOOLS, tools.socket] } },
               subagents: { reader: READER },
-              grant: { read: [...nodeReads(), dirname(TOOLS)], sockets: [tools.socket] },
+              grant: { read: [...nodeReads(), dirname(TOOLS)], sockets: [tools.socket], ...(spec.writes ? { write: spec.writes } : {}) },
             });
             at.job = submitted.job;
             const from = submitted.account ? before.get(submitted.account) : undefined;
@@ -399,7 +402,13 @@ const readable = (root: string): boolean => { try { accessSync(join(root, 'evide
 export async function readCommand(args: readonly string[], hub?: AskHub, first = false): Promise<number> {
   return command('read', args, hub, first, async (slicer, p) => {
     const slice = await slicer.read(p.what, p.cursor);
-    return p.json ? JSON.stringify(slice) : `${slice.text}${slice.next !== undefined ? `\ndeep read ${again(p, `--slice ${slice.next}`)}` : ''}`;
+    if (p.json) return JSON.stringify(slice);
+    return [
+      ...(slice.text === '' && slice.links ? [] : [slice.text]),
+      ...(slice.links ?? []).map((link) => `${link.handle}  ${link.kind}  ${link.line}`),
+      ...(slice.links_next !== undefined ? [`${slice.links_left_out} more links: deep read ${again(p, `--slice ${slice.links_next}`)}`] : []),
+      ...(slice.next !== undefined ? [`deep read ${again(p, `--slice ${slice.next}`)}`] : []),
+    ].join('\n');
   });
 }
 /** `deep find <query>`: matching handles, a line of context each, capped as a slice is. */

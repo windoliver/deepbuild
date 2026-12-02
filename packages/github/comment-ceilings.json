@@ -1,0 +1,12 @@
+{
+  "packages/github/src/apps.ts": 20,
+  "packages/github/src/delivery.ts": 36,
+  "packages/github/src/index.ts": 3,
+  "packages/github/src/landed.ts": 30,
+  "packages/github/src/pushes.ts": 23,
+  "packages/github/src/rest.ts": 8,
+  "packages/github/src/rules.ts": 9,
+  "packages/github/test/github.test.ts": 2,
+  "packages/github/test/landed.test.ts": 7,
+  "packages/github/test/rest.test.ts": 3
+}

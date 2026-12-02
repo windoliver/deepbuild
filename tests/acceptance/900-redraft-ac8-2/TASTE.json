@@ -1,0 +1,19 @@
+{
+  "issue": 900,
+  "criterion": "#900.76102d4f",
+  "verdict": "looks_right",
+  "who": "Devin (the implementing session), on the owner's delegation in AGENTS.md (Delivery: a taste criterion is delegated)",
+  "when": "2026-12-01T20:58:31.000Z",
+  "screenshots": {
+    "find-chang.png": "3c9e0a322abb312844280ab46c3dce51ab43497815915c3d2311205d38006f9a",
+    "card-picked.png": "6561019391e9e8058bd503c5568ce53e707d4e1a50654c351a27d28f861c6e4e",
+    "type-pick-goto.apng": "093c3c6c9cd3f962d8d7c753d3f6087171dda874ebe220c1d3addc8e469bae09"
+  },
+  "note": "The find box holds \"chang\"; the list beside it ranks Changsha, Xi'an (by its alias Chang'an), Nanchang and Yichang, the four places the query finds, and the card is empty before the pick. After the click on the second result the view glides to Xi'an's row, easing out without overshoot, and the card lists Xi'an's four rows, Han and Tang as Chang'an, Ming and today as Xi'an, with the results still in view; the find box, viewer state drawn on the page, moves with it to the right edge.",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  }
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: each file starts real hubs (deep hub run) and fires deep-hook from this checkout's build at them; a call the hub doesn't acknowledge within deep-hook's 20 ms budget is ruled by deep-hook alone and reads INCONCLUSIVE, and defaults.test.ts stops its hub with SIGSTOP for the stopped run", "slow": ["defaults.test.ts", "modes.test.ts"] }

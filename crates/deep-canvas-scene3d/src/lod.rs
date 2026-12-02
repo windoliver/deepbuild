@@ -511,6 +511,7 @@ pub fn levels(mesh: &Arc<Mesh>, hash: u64) -> Vec<Level> {
             uv0: mesh.uv0.clone(),
             uv1: mesh.uv1.clone(),
             tangents: mesh.tangents.clone(),
+            cycle: mesh.cycle.clone(),
             ..Mesh::default()
         };
         for t in indices.as_chunks::<3>().0 {

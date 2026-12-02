@@ -297,6 +297,7 @@ pub struct Rapier {
     wheel_rows: Vec<Raw>,
     /// #2035: the character and vehicle bodies a place moved in the last step; none restored.
     pub(crate) placed: Vec<String>,
+    pub(crate) moved: Vec<(String, [f64; 3])>,
     /// #2098: a 2D world, which rapier2d runs in this one's place.
     flat: Option<dim2::World2>,
     /// #2098: the triangles a wind pushes, by body, in the body's frame.
@@ -1142,6 +1143,7 @@ impl Backend for Rapier {
         std::hint::black_box(planted::sin_by_method(self.world.integration_parameters.dt));
         self.wheel_rows.clear();
         self.placed.clear();
+        self.moved.clear();
         let resting = self.vehicles.resting(&self.world);
         self.apply(inputs)?;
         self.walk();
@@ -1150,6 +1152,7 @@ impl Backend for Rapier {
         let watched = self.readings();
         self.aim(targets);
         self.push(targets);
+        self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
         let belts = belt::hook(&mut self.world, &self.bodies, self.twin, self.up);
         // #251: a world never stepped has no broad phase yet, so a wheel's ray would meet nothing
@@ -1176,6 +1179,8 @@ impl Backend for Rapier {
             self.drive_vehicle(&id)?;
         }
         self.pull();
+        #[cfg(feature = "test-nan-plant")]
+        self.plant_nan();
         let (particles, quarantined) = (
             self.soft.particles(&self.world),
             self.soft.quarantined(&self.world),
@@ -1186,6 +1191,7 @@ impl Backend for Rapier {
         }
         let torn = self.soft.step(&mut self.world, &belts);
         self.world.integration_parameters.warmstart_coefficient = warm;
+        self.spring_half_kicks(targets);
         self.step += 1;
         self.vehicles.rouse(&mut self.world, &resting);
         self.last = self.gather(&before);
@@ -1203,6 +1209,8 @@ impl Backend for Rapier {
         let touched = self.vehicles.touch(&self.world, &self.uses);
         self.last.extend(touched);
         let faults = self.soft_faults(particles, &quarantined);
+        self.last.extend(faults);
+        let faults = self.nan_faults();
         self.last.extend(faults);
         // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
         // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
@@ -1334,6 +1342,7 @@ impl Backend for Rapier {
     fn restore(&mut self, cp: &Checkpoint) -> Result<(), Box<Refusal>> {
         tally("restore");
         self.placed.clear();
+        self.moved.clear();
         let pin = self.pin();
         if !self.restore_any_version && (cp.backend != pin.backend || cp.version != pin.version) {
             return Err(Box::new(refusal(

@@ -201,9 +201,9 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
     let gpu = match look3 {
         Some((look, themed)) => {
             let whole = Value::Object(doc.clone());
-            let scene = evaluate3(&whole, t, &look, &mut Labels::new())
+            let scene = evaluate3(&whole, t, &look, &mut Labels::sharing(app.memo.clone()))
                 .map_err(|r| refused(r.code, r.path))?;
-            let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+            let seed = deep_canvas::document::seed(&doc);
             let settings = effects::settings(
                 &scene,
                 &themed,
@@ -1125,7 +1125,7 @@ pub(crate) fn open2(
             Ok(ui)
         })
         .map_err(|e| refused("no_session", e))?;
-    deep_app::gpu_view::watch(&ui);
+    crate::window::watch(&ui);
     Ok((ui, error))
 }
 
@@ -1151,7 +1151,7 @@ fn render2(app: &App, n: u64) -> Result<(usize, Duration), Value> {
 }
 
 pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
-    deep_app::gpu_view::unwatch(ui);
+    crate::window::unwatch(ui);
     if let Some(win) = app.window.as_ref() {
         let mut p = win.paint.borrow_mut();
         p.ui = None;
@@ -1161,12 +1161,12 @@ pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
     app.worker.call(|state| state.view2d = None);
 }
 
-fn picture_of(image: &image::RgbaImage) -> Arc<gpui_kit::RenderImage> {
+fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
     let mut bgra = image.clone();
     for p in bgra.pixels_mut() {
         p.0.swap(0, 2);
     }
-    Arc::new(gpui_kit::RenderImage::new([image::Frame::new(bgra)]))
+    Arc::new(crate::window::RenderImage::new([image::Frame::new(bgra)]))
 }
 
 /// The window shows the frame `n` the 2D surface rendered, presenting until it does.

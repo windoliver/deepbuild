@@ -593,6 +593,12 @@ impl Placement {
         self.displays.iter().map(|d| d.uuid.clone()).collect()
     }
 
+    pub fn holds_key(&self, panel: &str) -> bool {
+        let own = self.window_of(panel).map(|window| window.id.as_str());
+        let key = self.reports.key.last().map(|(_, key)| key.as_deref());
+        key.is_none_or(|key| key.is_some() && key == own)
+    }
+
     pub fn main_window(&self) -> Option<&Window> {
         self.windows.iter().find(|w| w.kind == Kind::Main)
     }

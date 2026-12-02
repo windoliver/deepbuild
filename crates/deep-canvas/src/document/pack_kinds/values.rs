@@ -28,7 +28,9 @@ pub(in crate::document) fn moved(doc: &Value) -> BTreeMap<String, BTreeSet<Strin
             };
             if let Some((id, tail)) = rest.split_once("/params") {
                 let param = tail.trim_start_matches('/').split('/').next().unwrap_or("");
-                out.entry(id.to_string()).or_default().insert(param.to_string());
+                out.entry(id.to_string())
+                    .or_default()
+                    .insert(param.to_string());
             }
         }
     }
@@ -44,14 +46,40 @@ fn inputs_of(at: &Instance<'_>, overrides: &[(&str, f64)]) -> Vec<(String, Value
     for (name, input) in &at.recipe.inputs {
         let value = match overrides.iter().find(|(n, _)| n == name) {
             Some((_, v)) => json!(v),
-            None => at.params.get(name).cloned().unwrap_or_else(|| input.default.clone()),
+            None => at
+                .params
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| input.default.clone()),
         };
         env.push((name.clone(), value));
     }
+    env.extend(super::super::packs::named(at.recipe, at.params, at.items));
     env
 }
 
-fn with_outputs(at: &Instance<'_>, rule: &KindRule, mut env: Vec<(String, Value)>) -> Result<Vec<(String, Value)>, &'static str> {
+pub(in crate::document) fn named(at: &Instance<'_>, rule: &KindRule) -> Map<String, Value> {
+    if rule.names.is_empty() {
+        return Map::new();
+    }
+    let mut env = inputs_of(at, &[]);
+    for (name, t) in at.recipe.lets.iter().chain(&at.recipe.values) {
+        if let Ok(v) = t.eval(&env) {
+            env.push((name.clone(), v));
+        }
+    }
+    let said = |what: &super::super::packs::Template| what.eval(&env).ok();
+    rule.names
+        .iter()
+        .filter_map(|(name, what)| Some((name.clone(), said(what)?)))
+        .collect()
+}
+
+fn with_outputs(
+    at: &Instance<'_>,
+    rule: &KindRule,
+    mut env: Vec<(String, Value)>,
+) -> Result<Vec<(String, Value)>, &'static str> {
     let reads = |n: &String| at.recipe.values.iter().any(|(v, _)| v == n);
     if !rule.expr.vars.iter().any(reads) {
         return Ok(env);
@@ -67,8 +95,17 @@ fn derived_of<'a>(at: &Instance<'a>, step: &str) -> Vec<(&'a str, &'a Value)> {
     let one = format!("{}.{step}", at.id);
     let written = at.derived.iter().map(|(k, _)| k.as_str());
     let broken = at.broken.iter().map(String::as_str);
-    let item = |k: &'a str| at.derived.get_key_value(k).or_else(|| at.items.get_key_value(k));
-    if let Some((k, v)) = written.clone().chain(broken.clone()).find(|k| *k == one).and_then(item) {
+    let item = |k: &'a str| {
+        at.derived
+            .get_key_value(k)
+            .or_else(|| at.items.get_key_value(k))
+    };
+    if let Some((k, v)) = written
+        .clone()
+        .chain(broken.clone())
+        .find(|k| *k == one)
+        .and_then(item)
+    {
         return vec![(k.as_str(), v)];
     }
     let prefix = format!("{one}.");
@@ -90,16 +127,25 @@ pub(in crate::document) fn below(
     channels: &Map<String, Value>,
 ) -> bool {
     let prefix = format!("{id}.");
-    let targets = channels.values().filter_map(|c| super::member(c, "target").and_then(Value::as_str));
+    let targets = channels
+        .values()
+        .filter_map(|c| super::member(c, "target").and_then(Value::as_str));
     driven.keys().any(|k| k.starts_with(&prefix))
-        || targets.into_iter().any(|t| t.strip_prefix("items/").is_some_and(|r| r.starts_with(&prefix)))
+        || targets.into_iter().any(|t| {
+            t.strip_prefix("items/")
+                .is_some_and(|r| r.starts_with(&prefix))
+        })
 }
 
 pub(in crate::document) fn reads_derived(rule: &KindRule) -> bool {
     rule.expr.vars.iter().any(|v| v.contains('.'))
 }
 
-pub(in crate::document) fn first_break(at: &Instance<'_>, rule: &KindRule, overrides: &[(&str, f64)]) -> Result<Option<Broke>, &'static str> {
+pub(in crate::document) fn first_break(
+    at: &Instance<'_>,
+    rule: &KindRule,
+    overrides: &[(&str, f64)],
+) -> Result<Option<Broke>, &'static str> {
     let env = with_outputs(at, rule, inputs_of(at, overrides))?;
     let mut steps: Vec<(&str, Vec<(&str, &Value)>)> = Vec::new();
     for v in &rule.expr.vars {
@@ -135,7 +181,12 @@ pub(in crate::document) fn first_break(at: &Instance<'_>, rule: &KindRule, overr
         let x = rule.expr.eval_num(&vars);
         if !(x.is_finite() && x != 0.0) {
             let breaking = |step: &str| many.is_none_or(|k| steps[k].0 == step);
-            let first = rule.expr.vars.iter().filter_map(|v| v.split_once('.')).find(|(s, _)| breaking(s));
+            let first = rule
+                .expr
+                .vars
+                .iter()
+                .filter_map(|v| v.split_once('.'))
+                .find(|(s, _)| breaking(s));
             let named = first.map(|(step, field)| {
                 let k = steps.iter().position(|(s, _)| *s == step).unwrap_or(0);
                 (pick(k).0.to_string(), field.to_string())
@@ -152,7 +203,11 @@ pub(in crate::document) fn first_time(
     (params, times): (&BTreeSet<String>, &[i64]),
     sealed: &Sealed,
 ) -> Result<Option<i64>, &'static str> {
-    let read = sealed.modules.iter().flat_map(|m| m.shapes.rule_reads.param_at.iter()).next();
+    let read = sealed
+        .modules
+        .iter()
+        .flat_map(|m| m.shapes.rule_reads.param_at.iter())
+        .next();
     let read = read.ok_or("not_run")?;
     if params.iter().any(|p| !at.recipe.inputs.contains_key(p)) {
         return Err("not_run");

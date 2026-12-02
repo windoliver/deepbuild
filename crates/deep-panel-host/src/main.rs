@@ -1,4 +1,4 @@
-//! `deep-panel-host serve --panel DIR [--draw]` and `deep-panel-host run --panel DIR --renders N --out FILE`.
+//! `deep-panel-host serve --panel DIR [--draw] [--page JSON]`, `deep-panel-host run --panel DIR --renders N --out F`.
 
 use std::path::Path;
 
@@ -15,6 +15,9 @@ fn main() {
             Path::new(&panel),
             args.iter().any(|arg| arg == "--draw"),
             flag(&args, "--planted").as_deref(),
+            flag(&args, "--page")
+                .map(|page| serde_json::from_str::<serde_json::Value>(&page).expect("--page JSON"))
+                .as_ref(),
         ),
         Some("run") => run(
             Path::new(&panel),

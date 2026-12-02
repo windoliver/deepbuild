@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; ac3, ac4 and ac5 open the supervisor and run the fake agent's jobs sandboxed through the runner" }

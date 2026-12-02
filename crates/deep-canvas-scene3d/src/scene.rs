@@ -22,10 +22,9 @@ use serde_json::{Map, Value};
 
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
-use crate::light;
 pub use crate::light::{Light, Material};
-use crate::look::Look3;
-use crate::trail::frame_interval;
+use crate::memo::Memo;
+use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -282,7 +281,7 @@ impl Solid {
     /// unit shape's eight corners (#1162).
     pub fn points(&self) -> Vec<Vec3> {
         match &self.mesh {
-            Some(m) => m.positions.iter().map(|p| apply(&self.model, *p)).collect(),
+            Some(m) => crate::cycle::points(m, &self.model),
             None => corners(&self.model),
         }
     }
@@ -483,6 +482,7 @@ pub struct Layer3 {
     pub puffs: Vec<Puff>,
     /// #537: each batch of an instancer fed by logic, laid out by slot, with its slot count.
     pub fed: std::collections::BTreeMap<u32, u32>,
+    pub cycles: BTreeMap<u32, crate::cycle::Cycle>,
     /// #1636: what its solids draw, by item and shape: the item whose mesh it is (an element's
     /// prototype) and its material's ID ("" for none), as a draw's report names them.
     pub draw_names: BTreeMap<(String, Shape), (String, String)>,
@@ -554,13 +554,14 @@ pub struct Overlay {
 
 /// An overlay's leader at t (#468; Overlay: `leader`): its line from the overlay's side nearest its
 /// target, less the gap, to the target's anchor projected through the camera at t, in frame px,
-/// `None` while the overlay hides; its width in px, its role's color and whether it ends in a dot.
+/// `None` while the overlay hides; its width in px, its role's color, its end and its dashes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Leader {
     pub points: Option<Vec<[f64; 2]>>,
     pub width: f64,
     pub color: [u8; 3],
-    pub dot: bool,
+    pub end: crate::overlay::End,
+    pub dash: bool,
 }
 
 /// How the depth target is laid out: reversed Z with an infinite far plane (the design's), or
@@ -911,12 +912,11 @@ pub struct Scene {
     pub fragments: [u64; 2],
     /// #149: each item's paint at t, under a drawing look: what its drawn fills and lines read.
     pub painted: BTreeMap<String, Value>,
-    /// The IES tables its lights read, each an atlas layer (#446).
     pub distributions: Vec<Arc<crate::ies::Distribution>>,
-    /// The light policy's shadow fields (#446).
     pub shadowing: crate::light::Shadowing,
     /// Under samples per frame, the angle this sample turns a soft shadow's disk by (#446).
     pub sample_turn: Option<f64>,
+    pub light_sample: u32,
     /// #464: what the look's print finish draws from at this frame's t and the document's seed.
     pub print: deep_canvas_marks::print::Frame,
     /// The view's mirror (#465; Material: mirror), which one extra pass draws.
@@ -994,49 +994,6 @@ impl Scene {
         let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
             m.lobes.dispersion = 0.0;
-        }
-    }
-
-    /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
-    /// read from the unwelded mesh, or drawn over what is in front of them; and #1640's
-    /// (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`).
-    pub fn plant_edges(&mut self, unwelded: bool, over: bool, planted: Option<&str>) {
-        let spans = planted.and_then(crate::spans::Planted::named);
-        for line in self.layers.iter_mut().flat_map(|l| &mut l.lines) {
-            let Some(mut edges) = line.edges.clone() else {
-                continue;
-            };
-            // #1782's: a line with a hidden style reads its spans from the planted program.
-            if spans.is_some() && edges.hidden.is_some() {
-                if let Some(h) = Arc::make_mut(&mut edges).hidden.as_mut() {
-                    h.planted = spans;
-                }
-                line.edges = Some(edges.clone());
-            }
-            if let (crate::geom::EdgeKind::Crease { angle, border, .. }, Some(name)) =
-                (edges.kind, planted)
-            {
-                if matches!(name, "crease_below_angle" | "edges_derive_every_frame")
-                    || name == crate::geom::PLANTED_SHARED
-                {
-                    let materials = edges.materials.as_deref().map(Vec::as_slice);
-                    let (list, derived) = edges.mesh.crease_set(angle, border, materials, planted);
-                    let source = EdgesOf {
-                        list,
-                        derived,
-                        ..(*edges).clone()
-                    };
-                    line.segments = source.segments(true);
-                    line.edges = Some(Arc::new(source));
-                }
-            }
-            if planted == Some("edges_dash_other_space") {
-                line.dash_world = !line.world;
-            }
-            if unwelded {
-                line.segments = edges.segments(false);
-            }
-            line.over |= over;
         }
     }
 }
@@ -1379,16 +1336,6 @@ fn linear3(v: &Value) -> Option<[f64; 3]> {
     Some(out)
 }
 
-fn encode8(v: f64) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let e = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * deep_canvas::ops::pow(v, 1.0 / 2.4) - 0.055
-    };
-    (e * 255.0).round() as u8
-}
-
 /// What an object's material and `adjust` give its surface (#418; Material: alpha_mode, alpha,
 /// emission; Item: adjust.opacity): its base color when the material sets one, its coverage and
 /// its emission.
@@ -1484,37 +1431,6 @@ fn paint_or_muted(look: &Look3, params: &Value, path: &str) -> Result<[u8; 3], R
         }
     }
     paint(look, params, path)
-}
-
-/// The camera's evaluated pose on a frame of `size`, with near and far from the params or
-/// from `bounds` (each a world point the scene draws).
-pub(crate) type Placed = ([[f64; 4]; 3], Arc<crate::geom::Mesh>);
-pub(crate) type Reach<'a> = (&'a [Vec3], &'a [Placed]);
-
-pub(crate) fn camera(
-    params: &Map<String, Value>,
-    size: [f64; 2],
-    bounds: Reach<'_>,
-    path: &str,
-) -> Result<Camera, Refused> {
-    let spec = lensed(params, size, path)?;
-    let rig = spec.rig(path).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
-    let mut cam = posed(&spec, &rig, &Offsets::default(), size);
-    near_far(
-        &mut cam,
-        num(params.get("near")),
-        num(params.get("far")),
-        bounds.0.iter().copied().chain(
-            bounds
-                .1
-                .iter()
-                .flat_map(|(model, mesh)| mesh.positions.iter().map(move |p| apply(model, *p))),
-        ),
-    );
-    Ok(cam)
 }
 
 /// Whether `params` sets `field` to something.
@@ -1690,8 +1606,14 @@ pub fn evaluate_with(
 
 mod clamp;
 pub use clamp::{bound, view_values, Edge};
+mod leader;
+mod reach;
+mod texts;
+pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod chunked;
+use chunked::encode8;
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
@@ -1740,6 +1662,7 @@ pub(crate) fn evaluate_compiled(
     // #265: the places trails and wakes read at earlier times, kept across frames by the
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
+    let kept = labels.memo().clone();
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
@@ -1972,9 +1895,15 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
-                    let l = edge_line(doc, &items, id, params, look, seconds, outlines, assets)?;
+                    let l = edge_line(
+                        doc, &items, id, params, look, seconds, outlines, assets, &kept,
+                    )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
+                }
+                "mesh.logic@1" => {
+                    let at = (map, program, look, outlines, t);
+                    chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
                 // A glTF file's whole scene (#423): each node at its world transform in the file,
@@ -2122,7 +2051,7 @@ pub(crate) fn evaluate_compiled(
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
                         t: seconds,
-                        seed: map.get("seed").and_then(Value::as_u64).unwrap_or(0),
+                        seed: deep_canvas::document::seed(map),
                     });
                     let key = h.finish().0;
                     let unswayed = u64::from_le_bytes([
@@ -2236,7 +2165,7 @@ pub(crate) fn evaluate_compiled(
                         // #3036: its tracks lower and darken what it draws, tiles and all.
                         let read = (doc, map, program, t);
                         let (built, hash) = crate::tracks::of(plate, read, &memo, &items, &ask)?;
-                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash) {
+                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash, &kept) {
                             let plate = layer.solids.pop().expect("just pushed");
                             let lod_px = crate::lod::lod_px(map);
                             for t in tiles.iter() {
@@ -2346,7 +2275,9 @@ pub(crate) fn evaluate_compiled(
                 crate::inset::KIND | crate::views::KIND => {}
                 // #1183: an overlay whose `show` is false at t draws nothing.
                 "overlay.text@1" if params.get("show") == Some(&Value::Bool(false)) => {}
-                "overlay.text@1" => readout_items.push((id.clone(), params.clone())),
+                "overlay.text@1" | texts::CONTROLS => {
+                    readout_items.push((id.clone(), params.clone()))
+                }
                 "puff@1" => {
                     let m = world(&items, id);
                     layer
@@ -2368,13 +2299,13 @@ pub(crate) fn evaluate_compiled(
                         axes(&m),
                         flicker,
                     ));
-                    crate::sets::read_light(
+                    crate::sets::read_light_in(
                         lights.last_mut(),
                         params,
                         &path,
                         map,
                         &mut tables,
-                        assets,
+                        (assets, &kept),
                     )?;
                     sun = Some(Sun {
                         id: id.clone(),
@@ -2403,13 +2334,13 @@ pub(crate) fn evaluate_compiled(
                         axes(&m),
                         flicker,
                     ));
-                    crate::sets::read_light(
+                    crate::sets::read_light_in(
                         lights.last_mut(),
                         params,
                         &path,
                         map,
                         &mut tables,
-                        assets,
+                        (assets, &kept),
                     )?;
                 }
                 // A material draws nothing itself; the objects naming it read it (#418). A group
@@ -2491,7 +2422,7 @@ pub(crate) fn evaluate_compiled(
     }
     // The instancers an operator's instances output draws, whatever their count (#484); the
     // batches of the instancers the GPU culls, each its own across the scene.
-    let mut fed = std::collections::BTreeSet::new();
+    let mut fed = crate::cycle::rest(map, &items, (assets, outlines), &instancers, &mut protos)?;
     for (id, item) in doc_items {
         if item.get("kind").and_then(Value::as_str) != Some("gpu.compute@1") {
             continue;
@@ -2639,6 +2570,7 @@ pub(crate) fn evaluate_compiled(
             }
         }
     }
+    crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
     layers.retain(|l| !l.items().is_empty());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2693,6 +2625,7 @@ pub(crate) fn evaluate_compiled(
         (&bounds, &placed),
         &cam_path,
     )?;
+    chunked::cull(&mut layers, &camera);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2745,46 +2678,20 @@ pub(crate) fn evaluate_compiled(
                 .collect()
         })
         .unwrap_or_default();
-    let mut readouts = Vec::new();
-    let mut top = 12.0;
-    for (id, params) in readout_items.iter().chain(card.iter()) {
-        let template = params.get("template").and_then(Value::as_str).unwrap_or("");
-        let filled = shown
-            .as_ref()
-            .and_then(|s| deep_canvas::template::expand_in(s, id, template).ok());
-        let text = filled.as_deref().unwrap_or(template);
-        let size = num(params.get("size")).unwrap_or(13.0);
-        let (run_box, glyphs) = labels.run(text, Role::Body, size as f32);
-        let shaped_at = glyphs.first().map_or(size as f32, |g| g.size);
-        let quad = [
-            run_box[0] * size / f64::from(shaped_at),
-            run_box[1] * size / f64::from(shaped_at),
-        ];
-        let depth = if camera.perspective {
-            2.0 * camera.near
-        } else {
-            camera.near + 0.01
-        };
-        readouts.push(Label {
-            id: id.clone(),
-            text: text.to_string(),
-            role: Role::Body,
-            glyphs,
-            bounds: run_box,
-            pos: camera.unproject(12.0 + quad[0] / 2.0, top + quad[1] / 2.0, depth),
-            em: size,
-            quad,
-            world: false,
-            facing: Facing::Camera,
-            axes: [camera.right, camera.up],
-            color: look
-                .role("stone")
-                .or(look.role("ink"))
-                .unwrap_or([255, 255, 255]),
-            fog: false,
-        });
-        top += quad[1] + 4.0;
-    }
+    let safe = map.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
+    let within = (&camera, safe);
+    let lines = readout_items.iter().chain(card.iter());
+    let texts::Laid {
+        mut readouts,
+        mut overlays,
+    } = texts::laid(
+        &items,
+        (map, shown.as_ref()),
+        lines,
+        within,
+        (look, labels),
+        outlines.planted,
+    )?;
     // Each label's glyphs from the atlas at its size on screen; a frame that found the atlas full
     // starts it over and places them all again.
     labels.begin();
@@ -2806,11 +2713,15 @@ pub(crate) fn evaluate_compiled(
         }
     }
 
-    let mut overlays = Vec::new();
     for (layer, id) in overlay_items {
-        let safe = map.get("safe").and_then(Value::as_f64).unwrap_or(24.0);
-        let view = (&camera, safe);
-        overlays.push(overlay(&items, &layer, &id, view, look, outlines.planted)?);
+        overlays.push(overlay(
+            &items,
+            &layer,
+            &id,
+            within,
+            look,
+            outlines.planted,
+        )?);
     }
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map
@@ -2862,9 +2773,10 @@ pub(crate) fn evaluate_compiled(
         distributions: tables,
         shadowing: crate::sets::policy(map)?,
         sample_turn: None,
+        light_sample: 0,
         print: deep_canvas_marks::print::frame(
             &look.print,
-            map.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32,
+            deep_canvas::document::seed(map) as u32,
             t,
             false,
         ),
@@ -2920,7 +2832,7 @@ pub(crate) fn evaluate_compiled(
                 &scene.layers,
                 &plates,
                 w.level,
-                crate::shore::Planted::None,
+                (crate::shore::Planted::None, &kept),
                 outlines.clock_ms,
             )?);
         }
@@ -3131,7 +3043,7 @@ fn overlay(
     items: &Items<'_>,
     layer: &str,
     id: &str,
-    (camera, safe): (&Camera, f64),
+    within: (&Camera, f64),
     look: &Look3,
     planted: Option<&str>,
 ) -> Result<Overlay, Refused> {
@@ -3149,124 +3061,9 @@ fn overlay(
             .and_then(|b| num(b.get(k)))
             .unwrap_or(0.0)
     };
-    let (fw, fh) = (size(2), size(3));
-    let offset = xy(params.get("offset")).unwrap_or([0.0; 2]);
-    let anchor = params.get("anchor");
-    let mut view = None;
-    let mut origin = match anchor {
-        Some(Value::String(edge)) => {
-            if !["n", "e", "s", "w", "ne", "nw", "se", "sw"].contains(&edge.as_str()) {
-                return refused("out_of_range", format!("{path}/anchor"));
-            }
-            let margin = num(params.get("margin")).unwrap_or(safe);
-            let [w, h] = camera.size;
-            let along = |near: char, far: char, side: f64, own: f64| {
-                if edge.contains(near) {
-                    margin
-                } else if edge.contains(far) {
-                    side - margin - own
-                } else {
-                    (side - own) / 2.0
-                }
-            };
-            Some([
-                along('w', 'e', w, fw) + offset[0],
-                along('n', 's', h, fh) + offset[1],
-            ])
-        }
-        _ => {
-            let Some(target) = anchor.and_then(|a| a.get("item")).and_then(Value::as_str) else {
-                return refused("out_of_range", format!("{path}/anchor"));
-            };
-            if !items.contains_key(target) {
-                return refused("ref_unresolved", format!("{path}/anchor"));
-            }
-            let local_point = vec3(anchor.and_then(|a| a.get("point"))).unwrap_or([0.0; 3]);
-            let point = apply(&world(items, target), local_point);
-            // #298: on the safe frame's edge while the point is outside it or behind the eye.
-            let within = (camera, safe);
-            match clamp::placed((params, path.as_str()), within, [fw, fh], point, planted)? {
-                Some((at, e)) => {
-                    view = Some(e);
-                    Some(at)
-                }
-                None => camera
-                    .project(point)
-                    .map(|p| [p[0] + offset[0], p[1] + offset[1]]),
-            }
-        }
-    };
-    let clamped = view.is_some_and(|e: Edge| e.clamped) && planted != Some(clamp::LEADER_DRAWS);
-    let leader = match params.get("leader").filter(|l| !l.is_null()) {
-        None => None,
-        Some(l) => {
-            let at = |k: &str| format!("{path}/leader/{k}");
-            let to = l.get("to").and_then(Value::as_str).ok_or_else(|| Refused {
-                code: "out_of_range",
-                path: at("to"),
-            })?;
-            let p = anchor_point(items, to).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: at("to"),
-            })?;
-            let end = (!camera.perspective || camera.to_view(p)[2] > 0.0)
-                .then(|| camera.project(p))
-                .flatten()
-                .map(|q| [q[0], q[1]]);
-            let [w, h] = camera.size;
-            let inside = end.is_some_and(|q| {
-                q[0] >= safe && q[0] <= w - safe && q[1] >= safe && q[1] <= h - safe
-            });
-            let hides = match params.get("hide").and_then(Value::as_str) {
-                None | Some("off_frame") => true,
-                Some("never" | "clamp") => false,
-                Some(_) => return refused("out_of_range", format!("{path}/hide")),
-            };
-            if hides && !inside {
-                origin = None;
-            }
-            let dot = match l.get("end").and_then(Value::as_str) {
-                None | Some("dot") => true,
-                Some("none") => false,
-                Some(_) => return refused("out_of_range", at("end")),
-            };
-            let elbow = match l.get("elbow").and_then(Value::as_str) {
-                None | Some("horizontal") => true,
-                Some("none") => false,
-                Some(_) => return refused("out_of_range", at("elbow")),
-            };
-            let role = l.get("line").and_then(Value::as_str).unwrap_or("ink");
-            let color = look.role(role).ok_or_else(|| Refused {
-                code: "ref_unresolved",
-                path: at("line"),
-            })?;
-            let gap = num(l.get("gap")).unwrap_or(4.0);
-            // From the overlay's side nearest the target, less the gap; with `elbow: horizontal`
-            // it leaves the label level and turns once toward the part. #298: none while clamped.
-            let points = origin.zip(end).filter(|_| !clamped).map(|(o, to)| {
-                let c = [o[0] + fw / 2.0, o[1] + fh / 2.0];
-                let d = [to[0] - c[0], to[1] - c[1]];
-                let half = [fw / 2.0 + gap, fh / 2.0 + gap];
-                if elbow || d[0].abs() * half[1] >= d[1].abs() * half[0] {
-                    let from = [c[0] + half[0].copysign(d[0]), c[1]];
-                    let knee = [from[0] + (12.0f64).copysign(d[0]), c[1]];
-                    if elbow {
-                        vec![from, knee, to]
-                    } else {
-                        vec![from, to]
-                    }
-                } else {
-                    vec![[c[0], c[1] + half[1].copysign(d[1])], to]
-                }
-            });
-            Some(Leader {
-                points,
-                width: num(l.get("width")).unwrap_or(1.5),
-                color,
-                dot,
-            })
-        }
-    };
+    let own = [size(2), size(3)];
+    let (origin, leader, view) =
+        placed(items, (params, &path), (own, None), within, look, planted)?;
     let frame_box = xy(items[frame]["params"]
         .get("box")
         .and_then(|b| {
@@ -3319,6 +3116,83 @@ fn overlay(
         leader,
         edge: view,
     })
+}
+
+type Anchored = (Option<[f64; 2]>, Option<Leader>, Option<Edge>);
+
+fn placed(
+    items: &Items<'_>,
+    (params, path): (&Value, &str),
+    ([fw, fh], fixed): ([f64; 2], Option<[f64; 2]>),
+    (camera, safe): (&Camera, f64),
+    look: &Look3,
+    planted: Option<&str>,
+) -> Result<Anchored, Refused> {
+    let offset = xy(params.get("offset")).unwrap_or([0.0; 2]);
+    let anchor = params.get("anchor");
+    let hides = match params.get("hide").and_then(Value::as_str) {
+        None | Some("off_frame") => true,
+        Some("never" | "clamp") => false,
+        Some(_) => return refused("out_of_range", format!("{path}/hide")),
+    };
+    let margin = match params.get("margin") {
+        None => safe,
+        v => num(v).filter(|m| *m >= 0.0).ok_or_else(|| Refused {
+            code: "out_of_range",
+            path: format!("{path}/margin"),
+        })?,
+    };
+    let line = params.get("leader").filter(|l| !l.is_null());
+    let mut view = None;
+    let mut origin = match anchor {
+        _ if fixed.is_some() => fixed,
+        Some(Value::String(edge)) => {
+            let own = [fw, fh];
+            let Some(at) = crate::placing::against(edge, camera.size, own, margin) else {
+                return refused("out_of_range", format!("{path}/anchor"));
+            };
+            Some([at[0] + offset[0], at[1] + offset[1]])
+        }
+        _ => {
+            let Some(target) = anchor.and_then(|a| a.get("item")).and_then(Value::as_str) else {
+                return refused("out_of_range", format!("{path}/anchor"));
+            };
+            if !items.contains_key(target) {
+                return refused("ref_unresolved", format!("{path}/anchor"));
+            }
+            let local_point = vec3(anchor.and_then(|a| a.get("point"))).unwrap_or([0.0; 3]);
+            let point = apply(&world(items, target), local_point);
+            // #298: on the safe frame's edge while the point is outside it or behind the eye.
+            let within = (camera, safe);
+            match clamp::placed((params, path), within, [fw, fh], point, planted)? {
+                Some((at, e)) => {
+                    view = Some(e);
+                    Some(at)
+                }
+                None => camera
+                    .project(point)
+                    .filter(|p| !hides || line.is_some() || leader::inside(within, [p[0], p[1]]))
+                    .map(|p| [p[0] + offset[0], p[1] + offset[1]]),
+            }
+        }
+    };
+    let clamped = view.is_some_and(|e: Edge| e.clamped) && planted != Some(clamp::LEADER_DRAWS);
+    // From the overlay's side nearest the target, less the gap; with `elbow: horizontal`
+    // it leaves the label level and turns once toward the part. #298: none while clamped.
+    let own = (&mut origin, [fw, fh]);
+    let leader = line
+        .map(|l| {
+            leader::read(
+                items,
+                (l, path),
+                own,
+                (camera, safe),
+                look,
+                (hides, clamped),
+            )
+        })
+        .transpose()?;
+    Ok((origin, leader, view))
 }
 
 /// A label's quad axes on screen: right and up, in world space, as its facing turns it.
@@ -3411,7 +3285,7 @@ fn is_3d_or_contributed(kind: &str) -> bool {
     // A mesh read from the store draws in 3D too, so a scene of glTF models alone is one (#1729).
     is_3d(kind)
         || crate::contributed::draws(kind)
-        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1")
+        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1")
 }
 
 pub fn has_3d(doc: &Value) -> bool {
