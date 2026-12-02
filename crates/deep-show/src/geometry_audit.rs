@@ -13,7 +13,8 @@ use deep_canvas_scene3d::scene::{self, Affine3};
 use serde_json::{json, Value};
 
 mod exceptions;
-use exceptions::{exceptions_of, own_exceptions, structure};
+mod wrong_support;
+use exceptions::{exceptions_of, own_exceptions, parents, structure};
 
 /// The check kind.
 pub const GEOMETRY_AUDIT: &str = "geometry.audit";
@@ -749,15 +750,6 @@ pub(crate) struct DocRun {
     pub ms: f64,
 }
 
-fn parents(doc: &Value) -> BTreeSet<(String, String)> {
-    let items = doc.get("items").and_then(Value::as_object);
-    items
-        .into_iter()
-        .flatten()
-        .filter_map(|(id, item)| Some((id.clone(), item.get("parent")?.as_str()?.to_string())))
-        .collect()
-}
-
 /// A collection's members (Document envelope: `collections`), or none for one the document
 /// doesn't list by its members.
 fn members(doc: &Value, name: &Value) -> Option<BTreeSet<String>> {
@@ -961,24 +953,6 @@ impl Audit<'_> {
         cfg
     }
 
-    fn at_rest(&self, s: &[Solid], cfg: &Config) -> Vec<Fault> {
-        use deep_canvas::geometry_audit::{audit, FLOATING};
-        let faults = audit(s, cfg);
-        if self.support != Some(Planted::SupportAnyContact) {
-            return faults;
-        }
-        let figure = Config {
-            scene: false,
-            ..cfg.clone()
-        };
-        let held_by_any = audit(s, &figure).into_iter().filter(|f| f.code == FLOATING);
-        faults
-            .into_iter()
-            .filter(|f| f.code != FLOATING)
-            .chain(held_by_any)
-            .collect()
-    }
-
     /// Runs every state the input names, or every state the document can reach, with the
     /// document's own exceptions (`own`) or with the definition's alone.
     fn run(&self, own: bool, out: &mut DocRun) -> Vec<Value> {
@@ -1068,7 +1042,7 @@ impl Audit<'_> {
                 "rest" | "apart" | "take_apart" if state == "rest" || !assemblies => {
                     match solids_at(doc, t0, &moved) {
                         Ok(s) => {
-                            for f in self.at_rest(&s, &cfg) {
+                            for f in wrong_support::at_rest(self.support, &s, &cfg) {
                                 push(&f, state, t0, None, &mut issues);
                             }
                         }
