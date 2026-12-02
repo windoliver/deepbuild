@@ -71,6 +71,8 @@ impl Hub<'_> {
 /// #2386's planted hit test, reachable only through a proof surface: a press meets every row by
 /// its quad.
 pub(crate) const HIT_READS_QUADS: &str = "grid_hit_reads_quads";
+pub(crate) const ROWS_WITHOUT_DRAW_PLACE: &str = "rows_without_draw_place";
+pub(crate) const ROWS_STACKED_BY_KEY: &str = "rows_stacked_by_key";
 
 /// #2386: the box `[x, y, w, h]` of an outline, its far sides never short of the outline's, so
 /// a point on the outline's lowest or rightmost edge lies in it.
@@ -88,9 +90,19 @@ fn outline_box(points: &[[f64; 2]]) -> [f64; 4] {
 
 /// #2386: the target a press meets drawn row `id` through, stacked at `order`: a grid row's
 /// cell, its box and outline, wherever the row's quad draws; any other row's quad.
-pub(crate) fn target(id: &str, order: &Value, quad: [f64; 4], hull: Option<&Value>) -> Value {
+pub(crate) fn target(
+    id: &str,
+    order: &Value,
+    drawn: Option<usize>,
+    quad: [f64; 4],
+    hull: Option<&Value>,
+) -> Value {
     let hit = hull.map_or(json!(quad), |h| h["box"].clone());
-    json!({"id": id, "order": order, "params": {"box": hit, "hull": hull}})
+    let mut target = json!({"id": id, "order": order, "params": {"box": hit, "hull": hull}});
+    if let Some(place) = drawn {
+        target["drawn"] = json!(place);
+    }
+    target
 }
 
 impl Hub<'_> {

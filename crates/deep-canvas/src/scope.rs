@@ -69,6 +69,7 @@ pub struct Planted {
     /// #2660 AC4's twin: the scope keeps the hit targets it built across a new revision of the
     /// document, so after a patch that moves an item a pointer move hits by the targets before it.
     pub keeps_targets_across_patch: bool,
+    pub rows_by_key: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -325,9 +326,19 @@ struct Target {
     name: String,
     parent: Option<String>,
     order: String,
+    drawn: Option<u64>,
     bounds: Bounds,
     /// #536: a flat target's exact hit area inside its rect, which the host may hand in.
     area: Area,
+}
+
+impl Target {
+    fn stack(&self) -> (&str, Option<u64>, &str) {
+        match (self.drawn, self.id.find('#')) {
+            (Some(place), Some(at)) => (&self.id[..=at], Some(place), &self.id),
+            _ => (&self.id, None, &self.id),
+        }
+    }
 }
 
 /// #2660: the targets a hover reads, kept while what they were built from holds: the view's
@@ -479,12 +490,17 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
                 name: text("name").unwrap_or_else(|| id.clone()),
                 parent: text("parent"),
                 order: text("order").unwrap_or_default(),
+                drawn: member(item, "drawn").and_then(Value::as_u64),
                 bounds,
                 area: crate::area::read(params.filter(|_| flat)),
             })
         })
         .collect();
-    out.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
+    out.sort_by(|a, b| {
+        a.order
+            .cmp(&b.order)
+            .then_with(|| a.stack().cmp(&b.stack()))
+    });
     out
 }
 
@@ -803,6 +819,9 @@ impl Scope {
         let hidden = self.hidden(doc);
         let mut all = targets(doc, self.rig.flat);
         all.retain(|t| hidden.binary_search_by(|h| h.as_str().cmp(&t.id)).is_err());
+        if self.planted.rows_by_key {
+            all.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
+        }
         all
     }
 
