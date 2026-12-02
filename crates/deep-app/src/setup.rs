@@ -103,10 +103,35 @@ fn list() -> &'static [Step] {
 fn installers() -> &'static Value {
     static FACTS: OnceLock<Value> = OnceLock::new();
     FACTS.get_or_init(|| {
-        serde_json::from_str::<Value>(include_str!("../../../adapters/install.json"))
-            .expect("adapters/install.json is JSON")["agents"]
+        #[cfg(feature = "fixtures")]
+        let planted = std::env::var_os("DEEP_APP_TEST_INSTALL_FACTS").map(|path| {
+            std::fs::read_to_string(path).expect("DEEP_APP_TEST_INSTALL_FACTS is readable")
+        });
+        #[cfg(not(feature = "fixtures"))]
+        let planted: Option<String> = None;
+        serde_json::from_str::<Value>(
+            planted
+                .as_deref()
+                .unwrap_or(include_str!("../../../adapters/install.json")),
+        )
+        .expect("adapters/install.json is JSON")["agents"]
             .clone()
     })
+}
+
+fn platform() -> String {
+    #[cfg(feature = "fixtures")]
+    let planted = std::env::var("DEEP_APP_TEST_PLATFORM").ok();
+    #[cfg(feature = "fixtures")]
+    let os = planted.as_deref().unwrap_or(std::env::consts::OS);
+    #[cfg(not(feature = "fixtures"))]
+    let os = std::env::consts::OS;
+    match os {
+        "macos" => "darwin",
+        "windows" => "win32",
+        other => other,
+    }
+    .to_owned()
 }
 
 /// An agent's maker's price page (#1349), from the shipped facts: an https address, or none.
@@ -170,7 +195,7 @@ fn read_plan() -> Vec<(Step, bool)> {
                         .as_object()
                         .into_iter()
                         .flatten()
-                        .filter_map(|(_, agent)| agent[std::env::consts::OS]["lands"].as_str())
+                        .filter_map(|(_, agent)| agent[platform().as_str()]["lands"].as_str())
                         .all(|lands| !home.join(lands).exists())
             }
         })

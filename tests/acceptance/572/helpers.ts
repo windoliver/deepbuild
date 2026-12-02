@@ -281,7 +281,7 @@ export const tokenOf = (root: string): string => readFileSync(join(root, 'contro
 export async function openAs(hub: { socket: string; root: string }, role: 'app' | 'cli'): Promise<{ conn: Conn; roleLine: Line }> {
   const conn = await Conn.open(hub.socket);
   const from = conn.received.length;
-  conn.send({ v: 1, hello: role, token: tokenOf(hub.root) });
+  conn.send({ v: 1, hello: role, token: role === 'app' ? readFileSync(join(hub.root, 'app', 'hub.token'), 'utf8').trim() : tokenOf(hub.root) });
   const roleLine = await conn.seek((l) => 'role' in l || 'error' in l, from, 10_000);
   if (!roleLine || roleLine.role !== role) throw Error(`BLOCKED: the hub refused the ${role} hello: ${JSON.stringify(roleLine)}`);
   return { conn, roleLine };
