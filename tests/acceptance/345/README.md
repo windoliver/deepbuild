@@ -11,6 +11,10 @@ Written first, blind, by a job that never saw an implementation of #345 (none ex
 
 The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job.
 
+## Redraft
+
+- **AC8, a commit before the PR.** At the base, the gate's Closes rule (#322) reads `gh pr create --fill`'s body from the commits between the base and head and denies the call when there are none ("cannot read --fill: no commits between the base and head"). The first draft pushed and opened the PR from `fix-login` with no commit on it, so AC8 couldn't pass on any program. The branch now holds one commit, `Reject expired tokens` (the FIX edit), before the push and the PR. The test makes that commit itself, outside any session call: AC8's world reserves commits and its ask, `create PR`, names none, and a WIP message would make the push wait for a squash (AC9). Every assertion is unchanged.
+
 ## What the base does and lacks
 
 The base has the guard engine (#304: `deep guard add`, `deep-hook check`, the install check over each entry's planted call and twin), the rules page (#344: `deep rules sync`), the push, PR and merge defaults read against the thread's ask (#84), and in deep-hook's matcher a `gh api` call to a pull request's merge endpoint counted as merge and a `gh api` POST of a comment counted as send. It has no drafting of entries from rule files, so no rule you wrote becomes an entry; no `curl`, `wget`, `http` or `xh` effect classes, no DELETE as delete, no loopback rule; nothing that holds a second PR in a thread, a push carrying a WIP commit, a close by hand, a near-total rewrite by Write, or a reply that breaks a form rule.

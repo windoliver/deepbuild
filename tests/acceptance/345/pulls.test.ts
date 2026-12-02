@@ -1,6 +1,8 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, it } from 'vitest';
 import {
-  AC3, AC8, BUMP, CREATE_PR, FIX, FULL, MERGE, ONE_PR, PR_CREATE, PR_URL, PUSH, allEvents, bash, begin, cleanup, decision, enact, git,
+  AC3, AC8, BUMP, CREATE_PR, FIX, FULL, MERGE, ONE_PR, PR_CREATE, PR_URL, PUSH, allEvents, bash, begin, cleanup, commitNow, decision, enact, git,
   heldWithAsk, lastPos, listed, makeWorld, must, passes, prPrinted, refused, replyText, startHub, stopHub, verdict,
 } from './helpers.ts';
 
@@ -46,6 +48,9 @@ describe(`${AC8} after "${CREATE_PR}", the push and the PR go through and a merg
     try {
       const s = await begin(hub, w, CREATE_PR);
       await enact(w, AC8);
+      const auth = join(w.repo, FIX.file);
+      writeFileSync(auth, readFileSync(auth, 'utf8').replace(FIX.from, FIX.to));
+      commitNow(w, ['-m', 'Reject expired tokens'])();
       await passes(hub, s, bash(PUSH), AC8);
       await passes(hub, s, bash(PR_CREATE), AC8, { response: prPrinted(PR_URL) });
       await heldWithAsk(hub, s, bash(MERGE), AC8);
