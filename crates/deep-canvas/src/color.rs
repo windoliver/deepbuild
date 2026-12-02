@@ -2,7 +2,7 @@
 //! every transcendental through [`crate::ops`] on pinned libm.
 //!
 //! The sRGB transfer is the piecewise curve of IEC 61966-2-1 (thresholds 0.0031308 and 0.04045,
-//! slope 12.92, offset 0.055 over 1.055, exponent 2.4). Linear sRGB ↔ OKLab uses Björn
+//! slope 12.92, exponent 2.4, offset 0.055 refined so the branches meet). Linear sRGB ↔ OKLab uses Björn
 //! Ottosson's published matrices (<https://bottosson.github.io/posts/oklab/>), the same ones the
 //! `palette` and `bevy_color` crates carry: M1 to LMS, a cube root, M2 to Lab; and back with the
 //! published inverses. The cube root is [`crate::ops::cbrt`], never `pow(x, 1/3)`, so negative
@@ -44,13 +44,15 @@ pub struct Oklch {
     pub h: f64,
 }
 
+const SRGB_OFFSET: f64 = 0.054_999_967_464_509_07;
+
 /// Encodes one linear-light sRGB component.
 #[inline]
 pub fn srgb_encode(linear: f64) -> f64 {
     if linear <= 0.0031308 {
         12.92 * linear
     } else {
-        1.055 * ops::pow(linear, 1.0 / 2.4) - 0.055
+        (1.0 + SRGB_OFFSET) * ops::pow(linear, 1.0 / 2.4) - SRGB_OFFSET
     }
 }
 
@@ -60,7 +62,7 @@ pub fn srgb_decode(encoded: f64) -> f64 {
     if encoded <= 0.04045 {
         encoded / 12.92
     } else {
-        ops::pow((encoded + 0.055) / 1.055, 2.4)
+        ops::pow((encoded + SRGB_OFFSET) / (1.0 + SRGB_OFFSET), 2.4)
     }
 }
 
