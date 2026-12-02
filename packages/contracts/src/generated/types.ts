@@ -12082,6 +12082,28 @@ export interface McpMeta {
   protocolVersion: "2026-07-28";
 }
 
+/** mcp.remote_called@1 */
+export interface McpRemoteCalled {
+  v: 1;
+  id: string;
+  kind: "mcp.remote_called";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    token_id: string;
+    scope: "read_only" | "propose" | "work_run";
+    method: string;
+    tool: string | null;
+    outcome: "accepted" | "refused";
+    code: string | null;
+  };
+  evidence?: Array<string>;
+}
+
 /** mcp.tools_listed@1 */
 export interface McpToolsListed {
   v: 1;

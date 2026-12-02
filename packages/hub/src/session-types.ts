@@ -122,7 +122,7 @@ export interface Cursor {
 export interface Stamp { session: string; tool: string; digest: string }
 
 /** Transcript cursor/turn state, independent of the live agent identity. */
-export interface TranscriptReading {
+interface TranscriptReading {
   transcript: string;
   /** The recent tool results read from the transcript, newest last (#992). */
   results?: string[];
