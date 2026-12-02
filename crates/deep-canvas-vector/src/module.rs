@@ -115,7 +115,6 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
     .drawn(drawn)
     .draws(&["glyphs"])
     .described("an SVG drawing by asset hash, its colors mapped to roles, or a typeset formula");
-    // #1859: fields the kind lists that nothing evaluates yet are refused, not passed.
     r.rule("vector", unevaluated_rule);
     // #408: each part's box in the item's own units, the formula's glyph boxes, contributed to
     // the core's glyph-box array, which film.layout reads its text from.
@@ -166,14 +165,10 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
         }));
 }
 
-/// The fields of vector@1 the design lists and this build doesn't evaluate, with why (#1859):
-/// one a document sets is refused `module_missing`, so a request for it is never passed and
-/// dropped. #153 lifts `lines` when it maps an SVG's strokes to the look's lines; `hotspot`
-/// stays refused until an issue gives it behavior.
 const UNEVALUATED: [(&str, &str); 2] = [
     (
         "lines",
-        "no code maps an SVG's strokes to the look's lines yet (#153)",
+        "no code maps an SVG's strokes to the look's lines yet (#153 lifts this)",
     ),
     ("hotspot", "no code reads a hotspot yet"),
 ];
@@ -186,7 +181,9 @@ fn unevaluated_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
             code: "module_missing",
             severity: "error",
             path: format!("items/{id}/params/{name}"),
-            what: format!("vector@1's `{name}` is not evaluated in this build: {why}"),
+            what: format!(
+                "vector@1's `{name}` is not evaluated in this build: {why}; remove the field"
+            ),
             fix_ops: None,
         })
         .collect()
@@ -317,4 +314,25 @@ fn paint_board() -> serde_json::Value {
             },
         }},
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_and_hotspot_set_are_refused_and_null_ones_pass() {
+        let set = json!({"params": {"lines": {"#000": "brush"}, "hotspot": [4, 4]}});
+        let raised = unevaluated_rule(&Value::Null, "v", &set);
+        let at: Vec<(&str, &str)> = raised.iter().map(|r| (r.code, r.path.as_str())).collect();
+        assert_eq!(
+            at,
+            [
+                ("module_missing", "items/v/params/lines"),
+                ("module_missing", "items/v/params/hotspot"),
+            ]
+        );
+        let null = json!({"params": {"lines": null, "hotspot": null, "alt": "a"}});
+        assert!(unevaluated_rule(&Value::Null, "v", &null).is_empty());
+    }
 }
