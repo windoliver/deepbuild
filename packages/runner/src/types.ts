@@ -127,7 +127,7 @@ export interface UtilityJob { task: 'title' | 'summary'; text: string; issue: st
 export type UtilityResult =
   | { status: 'done'; text: string; run?: string; usage?: { input: number; output: number } }
   | { status: 'BLOCKED'; cause: 'budget' | 'price'; run: string; ask?: string; why: string }
-  | { status: 'failed'; run: string; why: string };
+  | { status: 'failed'; run?: string; why: string };
 export interface RunnerOptions {
   record: RecordStore;
   asks: Asks;

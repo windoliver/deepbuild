@@ -149,6 +149,7 @@ class LocalRunner implements Runner {
   private readonly verified = new Map<Agent, Verified>();
   /** Versions a planted runner added to what its facts cover; tests only. */
   private readonly widened = new Set<string>();
+  private readonly utilityAsked = new Map<string, { run: string; inputs: string; ask: string }>();
   private chain: Promise<unknown> = Promise.resolve();
   private cursor = 0;
   private closed = false;
@@ -1208,7 +1209,7 @@ class LocalRunner implements Runner {
   }
 
   utility(job: UtilityJob): Promise<UtilityResult> {
-    return callUtility({ record: this.o.record, ledger: this.o.ledger, now: this.o.now, env: this.o.env, model: this.o.settings.utility_model, plant: this.o.plant }, job);
+    return callUtility({ record: this.o.record, ledger: this.o.ledger, now: this.o.now, env: this.o.env, model: this.o.settings.utility_model, plant: this.o.plant, asked: this.utilityAsked }, job);
   }
 
   // ---- Windows.

@@ -444,7 +444,7 @@ export function planOf(plansSeen: Map<string, { key: string; at: number; plan: P
 const UTILITY_KINDS = new Set(['http_chat', 'http_messages', 'local_http']);
 const positiveWhole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= 0xffff_ffff;
 function utilityModelOf(u: unknown): UtilityModel | undefined {
-  if (!isObj(u) || typeof u.kind !== 'string' || !UTILITY_KINDS.has(u.kind) || typeof u.url !== 'string' || typeof u.model !== 'string' || !u.model) return undefined;
+  if (!isObj(u) || typeof u.kind !== 'string' || !UTILITY_KINDS.has(u.kind) || typeof u.url !== 'string' || typeof u.model !== 'string' || !u.model || u.model.length > 8192) return undefined;
   return {
     kind: u.kind as UtilityModel['kind'], url: u.url, model: u.model,
     ...(typeof u.secret_handle === 'string' && u.secret_handle ? { secret_handle: u.secret_handle } : {}),
