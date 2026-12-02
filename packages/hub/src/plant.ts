@@ -121,6 +121,7 @@ export type Plant =
   | 'ended-answer-to-worktree' | 'ended-answer-at-next-prompt'
   // #321's: a proceed that covers its turn's calls, holds for synced servers only, and holds filed as approving choices.
   | 'proceed-covers-turn' | 'holds-synced-only' | 'hold-as-choice'
+  | 'named-reads-delete' | 'trusts-first-list'
   // #1836's and #2764's: a proceed's turn that a subagent's stop, or a Codex subagent's prompt, ends.
   | 'proceed-ends-at-child-stop' | 'proceed-ends-at-child-prompt'
   // #23's: the agent's "always allow" picked, typed words saved as a decision, a
@@ -147,8 +148,8 @@ export type Plant =
   // #1455's: a doctor that prints a fix under a healthy item.
   | 'doctor-healthy-fix'
   // #303's: a task for every first prompt or mid-turn message, hashes blind to text or check bytes, a role read from
-  // the text, a stop rule that reads every stop with tool calls as a claim, and a claim whose checks run the file on disk.
-  | 'first-prompt-always-task' | 'midturn-always-task' | 'hash-ids-only' | 'hash-check-paths' | 'role-from-text' | 'claim-on-tool-calls'
+  // the text, a lock that takes outside text in, a stop rule that reads every stop with tool calls as a claim, and a claim whose checks run the file on disk.
+  | 'first-prompt-always-task' | 'midturn-always-task' | 'hash-ids-only' | 'hash-check-paths' | 'role-from-text' | 'outsider-taken-in' | 'claim-on-tool-calls'
   // #1106's: the stand-in's value in the stack's environment too, an environment that loads by value, a filter that
   // substitutes on every allowed host, and the run's CA added to the login keychain.
   | 'standin-value-in-env' | 'env-loads-by-value' | 'standin-every-host' | 'run-ca-in-login-keychain'
@@ -384,7 +385,8 @@ export type Plant =
   | 'drops-job-failure'
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
-  | 'fix-record-without-proving-check';
+  | 'fix-record-without-proving-check'
+  | 'gateway-skips-scope';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -418,6 +420,7 @@ const PLANTS: readonly string[] = [
   'delivered-on-waiter-exit', 'wake-assumed', 'delivered-to-dead-waiter', 'routes-from-settings', 'routes-kept-across-sessions',
   'ended-answer-to-worktree', 'ended-answer-at-next-prompt',
   'proceed-covers-turn', 'holds-synced-only', 'hold-as-choice', 'proceed-ends-at-child-stop', 'proceed-ends-at-child-prompt',
+  'named-reads-delete', 'trusts-first-list',
   'permission-always-allow', 'typed-saves-decision', 'decision-over-mode', 'decision-before-guard',
   'rule-without-reason', 'copies-no-standing-rules',
   'status-omits-commit', 'doctor-misses-hooks', 'on-stays-off',
@@ -426,7 +429,7 @@ const PLANTS: readonly string[] = [
   'print-word-alone', 'working-has-sentence', 'word-holds-sentence',
   'retry-reads-working', 'sent-back-without-hold', 'repeat-by-command', 'repeat-notifies-each', 'repeat-raises-ask',
   'doctor-healthy-fix',
-  'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'claim-on-tool-calls',
+  'first-prompt-always-task', 'midturn-always-task', 'hash-ids-only', 'hash-check-paths', 'role-from-text', 'outsider-taken-in', 'claim-on-tool-calls',
   'claims-nothing-on-work', 'counts-run-under-load',
   'runs-disk-bytes',
   'writes-before-parsing', 'replaces-from-first-plan', 'copies-original-each-write', 'no-folder-flush', 'skips-entry-check', 'restarts-without-answer',
@@ -534,6 +537,7 @@ const PLANTS: readonly string[] = [
   'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
+  'gateway-skips-scope',
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {

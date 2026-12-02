@@ -1,0 +1,105 @@
+#2054's redrafted planted-twin tests (tests/acceptance/2054-redraft-planted-2), run on the base (5f5791e2d) on a
+reference Mac (Mac17,10, Apple M5 Max, 64 GB; load about 35 on 18 cores), deep-show (full) and deep-gpu built in debug:
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/2054-redraft-planted-2 --no-file-parallelism --testTimeout=600000
+
+3 tests, 3 failed, none INCONCLUSIVE. Each fails at #433's `runShow` (`answer.ok`): deep-show refuses the scenario as
+bad_input, because range_word_dropped and falloff_one_drawn are no planted names at the base. That is the surface the
+plants need being absent; none fails for any other reason.
+
+Checked outside the suite with a probe (not committed): a copy of packs/godot-1.0.0 as 1.1.0 whose point light recipe
+accepts omni_range (number, min 0.001, default 5) and passes nothing on, with a census mapping omni_range. Installed
+through `deep-show run` with a `packs` call, the version is refused at install:
+  state "refused", issue code out_of_range, path kinds/godot.omni_light_3d@1,
+  actual {"field": "omni_range", "tried": [0.001, 6.0], "kind": "godot.omni_light_3d@1", "part": "field.effect"}.
+That is the shape `refusedByFieldEffectNaming` reads (actual.part field.effect, actual.field the word).
+
+The run's output:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/2054-redraft-planted-2 --no-file-parallelism --testTimeout=600000` runs unleased
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-2054-redraft-b/tests/acceptance/2054-redraft-planted-2
+
+ ❯ falloff.test.ts (1 test | 1 failed) 8315ms
+   ❯ AC3 #2054.b0129c45 the falloff exponent: 2 accepted, anything else refused with a fix that names 2 (1)
+     × AC3 #2054.b0129c45 the planted falloff_one_drawn accepts 1, draws the inverse square, presents a light and fails, naming the word, at the pack check or at the revision 2858ms
+ ❯ range.test.ts (1 test | 1 failed) 8908ms
+   ❯ AC1 #2054.46de3b6b the range word reaches our range in metres (1)
+     × AC1 #2054.46de3b6b the planted range_word_dropped accepts the range word, doesn't pass it on, leaves our automatic range (35.68 m at 800 lm) and fails, naming the word, at the pack check or at the expanded light 2994ms
+ ❯ squares.test.ts (1 test | 1 failed) 9581ms
+   ❯ AC2 #2054.e44715ba three squares under the lamp's range (1)
+     × AC2 #2054.e44715ba the lamp a planted recipe that drops the range draws reads 25.0% and a lit third square, and fails, naming the squares 3252ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  falloff.test.ts > AC3 #2054.b0129c45 the falloff exponent: 2 accepted, anything else refused with a fix that names 2 > AC3 #2054.b0129c45 the planted falloff_one_drawn accepts 1, draws the inverse square, presents a light and fails, naming the word, at the pack check or at the revision
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../433/helpers.ts:161:80
+    159|   expect(lines.length, 'deep-show run: one output line per input line'…
+    160|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    161|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    162|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    163|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ showDocs helpers.ts:59:15
+ ❯ falloff.test.ts:17:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  range.test.ts > AC1 #2054.46de3b6b the range word reaches our range in metres > AC1 #2054.46de3b6b the planted range_word_dropped accepts the range word, doesn't pass it on, leaves our automatic range (35.68 m at 800 lm) and fails, naming the word, at the pack check or at the expanded light
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../433/helpers.ts:161:80
+    159|   expect(lines.length, 'deep-show run: one output line per input line'…
+    160|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    161|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    162|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    163|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ showDocs helpers.ts:59:15
+ ❯ range.test.ts:15:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  squares.test.ts > AC2 #2054.e44715ba three squares under the lamp's range > AC2 #2054.e44715ba the lamp a planted recipe that drops the range draws reads 25.0% and a lit third square, and fails, naming the squares
+AssertionError: deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ runShow ../433/helpers.ts:161:80
+    159|   expect(lines.length, 'deep-show run: one output line per input line'…
+    160|   const answer = obj(JSON.parse(lines[0]!) as JsonValue, 'deep-show ru…
+    161|   expect(answer['ok'], `deep-show run refused the scenario: ${shown(an…
+       |                                                                                ^
+    162|   const replies = arr(answer['replies'], 'deep-show run: replies').map…
+    163|   expect(replies.length, 'deep-show run: one reply per call').toBe(arr…
+ ❯ showDocs helpers.ts:59:15
+ ❯ expandLamp helpers.ts:140:21
+ ❯ lampTheDroppedRangeRecipeDraws squares.test.ts:13:16
+ ❯ squares.test.ts:28:41
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  3 failed (3)
+   Start at  23:54:18
+   Duration  27.54s (tests 99%)
+
