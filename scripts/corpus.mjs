@@ -492,9 +492,6 @@ const CLAUDE_SCENARIOS = [
   // A file the session watches changes on disk (#3136): FileChanged's matcher names a file in the session's folder, as
   // #120's ticker is named, and a shell call appends to it.
   { name: 'file-changed', watch: 'ticker.txt', steps: [{ type: 'Use the Bash tool to run: echo tick >> ticker.txt' }, { wait: 5000 }] },
-  // A tool call to a server a plugin bundles (#3458): the fixture plugin (scripts/corpus-plugin) loaded for this session
-  // alone, so its server registers as plugin:corpus:probe and the call's payload names its source. --strict-mcp-config
-  // drops a plugin's servers too, so this session runs without it and with your claude.ai connectors off.
   { name: 'plugin-server', plugin: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }, args: ['--plugin-dir', join(root, 'scripts/corpus-plugin'), '--allowedTools', 'mcp__plugin_corpus_probe__ping'], steps: [
     { type: 'Call the ping tool of the probe MCP server once, then reply with only the word it returns.' }] },
   { name: 'peer-message-terminal', peer: true },

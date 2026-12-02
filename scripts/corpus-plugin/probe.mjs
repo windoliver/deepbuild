@@ -1,5 +1,3 @@
-// The stdio MCP server the corpus recorder's fixture plugin bundles (#3458): one tool, ping, which reads nothing,
-// changes nothing and returns the word pong. Newline-delimited JSON-RPC, no dependencies.
 import { createInterface } from 'node:readline';
 
 const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
