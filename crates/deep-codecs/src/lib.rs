@@ -34,11 +34,13 @@ mod vp9;
 mod wav;
 
 use std::collections::BTreeSet;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use deep_canvas_cells::recording::Converted;
 pub use live::{serve_live, LIVE_MAGIC};
+pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -1026,6 +1028,20 @@ fn mux_h264(
 /// Runs one job in this process: a probe, decode or proxy of `path`, or an encode. Returns the
 /// reply and the hash of the file the job read or wrote.
 pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, Option<String>) {
+    let mut converted = None;
+    let (mut reply, sha) = run_holding(job, caps, planted, &mut converted);
+    if let (Some(c), Some(r)) = (converted, reply.as_object_mut()) {
+        r.insert("decoded".into(), json!(c));
+    }
+    (reply, sha)
+}
+
+fn run_holding(
+    job: &Map<String, Value>,
+    caps: &Caps,
+    planted: &Planted,
+    converted: &mut Option<Converted>,
+) -> (Value, Option<String>) {
     let job = Job { v: job };
     let op = job.s("op").unwrap_or_default();
     if op == "encode" {
@@ -1074,14 +1090,14 @@ pub fn run(job: &Map<String, Value>, caps: &Caps, planted: &Planted) -> (Value, 
             true => rec.whole_seconds(),
             false => rec,
         };
-        let converted = deep_canvas_cells::recording::convert(&rec);
+        let c = deep_canvas_cells::recording::convert(&rec);
         let asset = json!({"sha256": opened.sha, "kind": "terminal",
-            "probe": converted["probe"], "decoder": converted["decoder"]});
+            "probe": c.probe(), "decoder": c.decoder()});
         let reply = match op {
-            "probe" => json!({"asset": asset}),
-            "decode" => json!({"asset": asset, "decoded": converted}),
+            "probe" | "decode" => json!({"asset": asset}),
             _ => json!({"error": format!("no job {op} for a terminal recording")}),
         };
+        *converted = (op == "decode").then_some(c);
         return (reply, sha);
     }
     let mut f = match format(&opened.data) {
@@ -1245,17 +1261,20 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
             stream::run(&Job { v: &job }, &caps, &planted, &mut pipe);
             continue;
         }
+        let mut converted = None;
         let (reply, sha) = if allowed {
             // #503: a decoder that panics on a file answers an error for that job alone.
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&job, &caps, &planted)))
-                .unwrap_or_else(|_| {
-                    let why = json!({"why": "the decoder failed on the file"});
-                    (refused("undecodable", why), None)
-                })
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                run_holding(&job, &caps, &planted, &mut converted)
+            }))
+            .unwrap_or_else(|_| {
+                let why = json!({"why": "the decoder failed on the file"});
+                (refused("undecodable", why), None)
+            })
         } else {
             (json!({"error": format!("a {role} never runs {op}")}), None)
         };
-        pipe.reply(&reply, sha.as_deref());
+        pipe.reply_decoded(&reply, converted, sha.as_deref());
     }
     0
 }
@@ -1302,25 +1321,6 @@ impl Helper {
             stdin,
             stdout,
         })
-    }
-
-    /// One job, answered; it joins this helper's jobs with the file it read or wrote.
-    pub fn ask(&mut self, job: &Value) -> Value {
-        let op = job["op"].as_str().unwrap_or_default().to_string();
-        let mut line = String::new();
-        let answered = self
-            .stdin
-            .as_mut()
-            .is_some_and(|s| writeln!(s, "{job}").is_ok() && s.flush().is_ok())
-            && (self.stdout.as_mut()).is_some_and(|o| o.read_line(&mut line).is_ok_and(|n| n > 0));
-        let mut v: Value = match answered {
-            true => serde_json::from_str(&line).unwrap_or_default(),
-            false => {
-                json!({"reply": {"error": format!("the {} process {} ended", self.role, self.pid)}})
-            }
-        };
-        self.jobs.push((op, v["file"].as_str().map(str::to_string)));
-        v.get_mut("reply").map(Value::take).unwrap_or_default()
     }
 
     pub fn json(&self) -> Value {
