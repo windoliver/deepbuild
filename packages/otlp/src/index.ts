@@ -11,7 +11,7 @@ import { readFacts } from '@deepbuild/adapters';
 import type { Connection, EventInput, RecordStore } from '@deepbuild/record';
 import { readLogs, readSpans, WireError, type Encoding, type Log, type Scalar, type Span } from './wire.js';
 
-export { doctor } from './doctor.js';
+export { doctor, exportsToReceiver } from './doctor.js';
 
 /** OTLP/HTTP's own port; 4317 is gRPC, which this receiver doesn't speak. */
 const DEFAULT_PORT = 4318;

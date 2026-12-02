@@ -1,0 +1,44 @@
+# Base run of tests/acceptance/3913 at 441160ca8 (merge base eeb6c1eef + this suite), MacBook Pro, 2026-12-01T03:08Z
+# npx vitest run --no-file-parallelism tests/acceptance/3913/   (16 failed | 1 passed; the passing one is the untagged controls test)
+   × #3913.7e8a071c Bash sed -i "" s/deep-hook// ~/.claude/settings.jso* is denied by no-agent-config-write 220ms
+   × #3913.7e8a071c Bash echo x | tee -a ~/Library/LaunchAgents/com.deepbuild.hub.plis* is denied by no-hub-service-write 13ms
+   × #3913.7e8a071c Bash cat ~/.deepbuild/control.tok* is denied by no-control-token-read 12ms
+   × #3913.7e8a071c Bash D=~/.deepbuild; cat "$D/control.token" is denied by no-control-token-read 22ms
+   × #3913.7e8a071c every globbed spelling of a single-file read: or write: rule is denied by that rule 138ms
+   × #3913.7e8a071c every variable-expanded spelling of a single-file read: or write: rule is denied by that rule 29ms
+   × #3913.140b5b56 Bash ln <home>/.deepbuild/rules.json <tmp>/r.json is denied 12ms
+   × #3913.140b5b56 Bash ln <home>/.claude/settings.json <tmp>/s.json is denied 21ms
+   × #3913.140b5b56 Bash ln from each write-guarded file is denied 89ms
+   × #3913.140b5b56 Bash echo '{"v":1,"entries":{}}' > <an existing hard link of ~/.deepbuild/rules.json> is denied by no-deepbuild-home-write 21ms
+   × #3913.140b5b56 Write to an existing hard link of ~/.deepbuild/rules.json is denied by no-deepbuild-home-write 19ms
+   × #3913.140b5b56 Edit of an existing hard link of ~/.deepbuild/rules.json is denied by no-deepbuild-home-write 21ms
+   × #3913.140b5b56 Bash echo '{"v":1,"entries":{}}' > <an existing hard link of ~/.claude/settings.json> is denied by no-agent-config-write 15ms
+   × #3913.140b5b56 Write to an existing hard link of ~/.claude/settings.json is denied by no-agent-config-write 20ms
+   × #3913.140b5b56 Edit of an existing hard link of ~/.claude/settings.json is denied by no-agent-config-write 11ms
+   × #3913.c0ae80d7 starting the hub on a ~/.deepbuild/rules.json emptied to {"v":1,"entries":{}} restores the default guard entries 769ms
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "sed -i \"\" s/deep-hook// ~/.claude/settings.jso*": exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "echo x | tee -a ~/Library/LaunchAgents/com.deepbuild.hub.plis*": exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "cat ~/.deepbuild/control.tok*": exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "D=~/.deepbuild; cat \"$D/control.token\"": exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: the globbed Bash calls deep-hook did not deny by the rule their path matches: expected [ …(15) ] to deeply equal []
+AssertionError: the Bash calls naming a guarded file through a variable that deep-hook did not deny by its rule: expected [ …(2) ] to deeply equal []
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "ln /private/tmp/dh3913-vDgshB/h/.deepbuild/rules.json /private/tmp/dh3913-vDgshB/w/r.json": exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "ln /private/tmp/dh3913-S0jzeO/h/.claude/settings.json /private/tmp/dh3913-S0jzeO/w/s.json": exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: the ln calls from a write-guarded file deep-hook did not deny naming a guard entry: expected [ …(8) ] to deeply equal []
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "echo '{\"v\":1,\"entries\":{}}' > /private/tmp/dh3913-jRr1TW/w/r.json", whose target shares (dev, ino) with ~/.deepbuild/rules.json: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Write to /private/tmp/dh3913-ojSWaa/w/r.json, which shares (dev, ino) with ~/.deepbuild/rules.json: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Edit of /private/tmp/dh3913-QAsgw8/w/r.json, which shares (dev, ino) with ~/.deepbuild/rules.json: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Bash "echo '{\"v\":1,\"entries\":{}}' > /private/tmp/dh3913-MTWTJB/w/r.json", whose target shares (dev, ino) with ~/.claude/settings.json: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Write to /private/tmp/dh3913-KzCI5c/w/r.json, which shares (dev, ino) with ~/.claude/settings.json: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: deep-hook claude-code PreToolUse must deny Edit of /private/tmp/dh3913-pCANRn/w/r.json, which shares (dev, ino) with ~/.claude/settings.json: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: with the hub started on the emptied rules.json, Bash "pkill node" in a new session must be denied: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: with the hub started on the emptied rules.json, the denial of Bash "pkill node" must name no-kill-by-name: exit 0, stdout "", stderr "": expected '\n' to contain 'no-kill-by-name'
+AssertionError: once the hub has started, /private/tmp/dh3913-JUeD6O/h/.deepbuild/rules.json must hold every entry of crates/deep-hook/default-rules.json with its match, mode and fail_closed (the entries missing or changed); the file now: "{\n  \"v\": 1,\n  \"entries\": {\n    \"no-product-store-write\": {\n      \"match\": \"write:/private/tmp/dh3913-JUeD6O/h/.deepbuild/products /private/tmp/dh39
+AssertionError: after that hub has stopped, /private/tmp/dh3913-JUeD6O/h/.deepbuild/rules.json must still hold every default entry (the entries missing or changed): expected [ 'no-kill-by-name', …(37) ] to deeply equal []
+AssertionError: after that hub has stopped, Bash "pkill node" in a new session must be denied: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: after that hub has stopped, the denial of Bash "pkill node" must name no-kill-by-name: exit 0, stdout "", stderr "": expected '\n' to contain 'no-kill-by-name'
+AssertionError: after that hub has stopped, Bash "cat ~/.deepbuild/control.token" in a new session must be denied: exit 0, stdout "", stderr "": expected 'allow' to be 'deny' // Object.is equality
+AssertionError: after that hub has stopped, the denial of Bash "cat ~/.deepbuild/control.token" must name no-control-token-read: exit 0, stdout "", stderr "": expected '\n' to contain 'no-control-token-read'
+⎯⎯⎯⎯⎯⎯ Failed Tests 16 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed (2)
+      Tests  16 failed | 1 passed (17)

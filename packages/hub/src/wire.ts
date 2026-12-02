@@ -10,6 +10,8 @@ export const VERSION = 1;
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
+  'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'views.installed', 'command.run', 'agents.read',
+  'session.pause', 'session.rename', 'signin.open', 'box.say',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];
@@ -121,6 +123,8 @@ export interface HookMeta {
   stage?: Record<string, string[]>;
   /** The heavy.command@1 entry a shell call matched in deep-hook (#1015): the hub runs it under `deep lease` with its kinds. */
   heavy?: { name: string; kinds: string[]; form: string };
+  head?: { sha: string; branch: string | null };
+  reach?: { writes: string[]; known: boolean };
   /** A spooled call deep-hook let through because the hub was late, and the guard entries it matched. */
   late?: { matched: string[] };
   /** Only the writer-from-payload plant reads it. */
@@ -218,7 +222,7 @@ export interface StageReach {
   stash?: string[] | null;
 }
 export interface Gated {
-  label: string; classes: string[]; mcp?: { server: string; tool: string }; decided?: string[]; command?: string;
+  label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
   named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };
@@ -232,6 +236,7 @@ export interface Gated {
   pr?: boolean;
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
+  writes?: { writes: string[]; known: boolean };
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,

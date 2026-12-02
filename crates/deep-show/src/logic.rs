@@ -48,6 +48,8 @@ pub(crate) fn from_first_frame(form: &mut Value, first: i64) {
     }
 }
 
+const TURNS_MOST: usize = 64;
+
 impl Hub<'_> {
     /// Mark set columns that read a column source, resolved and narrowed by the core's column
     /// view at `t`, as [`deep_play::logic::column_view`] resolves them.
@@ -147,14 +149,29 @@ impl Hub<'_> {
     /// Each logic item of `form` stepped on `track` over the transport's span, its program read
     /// from the evidence store, after `form`'s worlds (shared with the web player, #172).
     fn inline_logic(&self, form: &mut Value, track: &[Value]) -> Result<(), Box<Issue>> {
+        let unattended = track.is_empty() && form.get("track").is_none();
+        let toured = (unattended && crate::physics::derives_inputs(form))
+            .then(|| crate::tour::entries(form));
+        let track = toured.as_deref().unwrap_or(track);
+        self.plant_colliders(form, track)?;
         // #194: what the items fire, baked before the worlds that take it.
-        if deep_play::fires::any(form) {
-            if let Some(p) = self.logic_piece(form, track)? {
-                let planted = self.scenario.logic_planted.unwrap_or_default();
-                deep_play::fires::inline(form, p, track, planted)?;
+        let mut rows = Vec::new();
+        for _ in 0..TURNS_MOST {
+            if deep_play::fires::any(form) {
+                if let Some(p) = self.logic_piece(form, track)? {
+                    let planted = self.scenario.logic_planted.unwrap_or_default();
+                    let with_rows = [track, &rows[..]].concat();
+                    deep_play::fires::inline(form, p, &with_rows, planted)?;
+                }
+            }
+            self.inline_worlds(form, track)?;
+            let read = deep_play::worlds::rows_read_by_logic(form);
+            let settled = read == rows;
+            rows = read;
+            if settled {
+                break;
             }
         }
-        self.inline_worlds(form, track)?;
         let piece = self.logic_piece(form, track)?;
         let drops = self.scenario.module_planted.as_deref() == Some("hand_over_drops_last_range");
         // #182: the values the items' world reads take, as entries beside the track's.
@@ -163,7 +180,9 @@ impl Hub<'_> {
             let read = self.world_reads(form, &track, p)?;
             track.extend(read);
         }
-        let compares = deep_play::logic::inline_logic(form, piece, &track, drops)?;
+        track.extend(rows);
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
         self.compares.borrow_mut().extend(compares);
         Ok(())
     }
@@ -307,6 +326,8 @@ impl Hub<'_> {
             Ok(read) => entries.extend(read.iter().filter_map(Entry::parse)),
             Err(i) => return json!({"code": i.code, "issues": [i.to_json()]}),
         }
+        let rows = deep_play::worlds::rows_read_by_logic(form);
+        entries.extend(rows.iter().filter_map(Entry::parse));
         let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
             .unwrap_or(0)
             .max(0);
@@ -431,7 +452,8 @@ impl Hub<'_> {
 }
 
 /// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
-const PLANTED: [&str; 4] = [
+const PLANTED: [&str; 5] = [
+    "occurrences_drop_offset",
     "restore_zeroes_move_count",
     "check_compares_step_hashes",
     // #1250: the planted piece that reads the wall clock, in the live play and its clip's replica.
@@ -474,3 +496,35 @@ pub(crate) fn copy_fit(form: &Value) -> (Vec<Issue>, f64) {
 }
 
 pub(crate) use deep_play::logic::raised_at;
+
+static SUMS_IN_FINISH_ORDER: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn started(mut args: Vec<String>) -> Vec<String> {
+    use deep_canvas::schedule::fixed_blocks::SUMS_IN_FINISH_ORDER as NAME;
+    let mut at = 1;
+    while at + 1 < args.len() {
+        let (flag, value) = (args[at].as_str(), args[at + 1].as_str());
+        if flag == "--verdict" {
+            let Some(verdict) = deep_logic::world::step_blocks::Form::named(value) else {
+                println!("{}", crate::bad_input());
+                std::process::exit(2);
+            };
+            deep_logic::world::step_blocks::answer_as(verdict);
+        } else if flag == "--planted" && value == NAME {
+            SUMS_IN_FINISH_ORDER.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else {
+            at += 2;
+            continue;
+        }
+        args.drain(at..at + 2);
+    }
+    args
+}
+
+pub(crate) fn planted_module(given: Option<String>) -> Option<String> {
+    let planted = SUMS_IN_FINISH_ORDER.load(std::sync::atomic::Ordering::Relaxed);
+    given.or_else(|| {
+        planted.then(|| deep_canvas::schedule::fixed_blocks::SUMS_IN_FINISH_ORDER.to_string())
+    })
+}

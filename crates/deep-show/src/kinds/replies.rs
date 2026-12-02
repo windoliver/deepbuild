@@ -1,7 +1,7 @@
 use super::*;
 
 impl Hub<'_> {
-    pub(super) fn kinds_planted(&self) -> Option<Planted> {
+    pub(crate) fn kinds_planted(&self) -> Option<Planted> {
         self.startup.kinds
     }
 
@@ -113,15 +113,16 @@ impl Hub<'_> {
                 "search" => &["query", "cursor"],
                 "read" => &["example", "guide", "offset"],
                 "gallery" => &["cursor"],
+                "coverage" => &[],
                 "sheet" => &["offset"],
-                "step_ceilings" => &[],
+                "step_ceilings" | "logic_threads" => &[],
                 "field" => &["path"],
                 "closure" => &["list"],
                 "bindings" => &["doc", "item", "language"],
                 _ => return refused(
                     "enum",
                     "/op",
-                    "Give op as one of list, word, search, read, gallery, sheet, step_ceilings, field, closure or bindings.",
+                    "Give op as one of list, word, search, read, gallery, coverage, sheet, step_ceilings, logic_threads, field, closure or bindings.",
                     op,
                 ),
             };
@@ -175,6 +176,7 @@ impl Hub<'_> {
                 ),
             },
             "gallery" => self.kinds_gallery(cursor),
+            "coverage" => self.kinds_coverage(),
             "field" => match text("path") {
                 Some(p) if p == "patch" || p.starts_with("patch.") => patch_field(p),
                 Some(p) => self.kinds_field(p),
@@ -208,6 +210,10 @@ impl Hub<'_> {
             "step_ceilings" => json!({"step_ceilings": deep_logic::budget::ceilings(
                 self.kinds_planted() == Some(Planted::StepCeilingsCap)
             )}),
+            "logic_threads" => deep_logic::world::step_blocks::logic_threads_table(
+                (self.kinds_planted() == Some(Planted::LogicThreadsCores))
+                    .then(|| std::thread::available_parallelism().map_or(1, |n| n.get())),
+            ),
             _ => self.kinds_sheet(c.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize),
         }
     }
@@ -343,7 +349,7 @@ impl Hub<'_> {
         field_miss(path, &what, &close)
     }
 
-    pub(super) fn corpus(&self) -> Option<Corpus> {
+    pub(crate) fn corpus(&self) -> Option<Corpus> {
         Corpus::read(self.scenario.gallery.as_deref())
     }
 
@@ -528,10 +534,27 @@ impl Hub<'_> {
                 hash,
             );
         };
+        let out_of_the_ladder = e.ladder.as_ref().zip(corpus.as_ref()).and_then(|(l, c)| {
+            let (_, refusals) = super::ladder_listing::held(c);
+            refusals.into_iter().find(|r| r["name"] == l.name.as_str())
+        });
+        if let Some(refusal) = out_of_the_ladder {
+            let what = refusal["what"].as_str().unwrap_or_default();
+            return refused(
+                "unavailable",
+                "/example",
+                &format!("{what}, so it is never served."),
+                hash,
+            );
+        }
         let bytes = corpus.as_ref().and_then(|c| c.bytes(&e.file));
         match bytes {
             Some(b) if sha256_hex(&b) == hash => match String::from_utf8(b) {
                 Ok(text) => {
+                    if e.ladder.is_some() {
+                        let document = serde_json::from_str(&text).unwrap_or(Value::Null);
+                        super::ladder_files::keep(&self.scenario.evidence, &document);
+                    }
                     let mut out = json!({"example": hash, "title": e.title, "text": text});
                     if let Some(s) = e.source.as_ref().and_then(|f| corpus.as_ref()?.bytes(f)) {
                         out["source"] = json!({"file": e.source, "text": String::from_utf8_lossy(&s)});
@@ -600,36 +623,45 @@ impl Hub<'_> {
     pub(super) fn kinds_gallery(&self, cursor: Option<&str>) -> Value {
         let here = &self.startup.sealed.set_digest;
         let by_exit = self.kinds_planted() == Some(Planted::VerifiedByExit);
-        let rows: Vec<Value> =
-            self.corpus()
-                .map(|c| c.examples)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|e| {
-                    let last = self.scenario.corpus_runs.iter().rev().find(|r| {
+        let corpus = self.corpus();
+        let (held, refused) = corpus
+            .as_ref()
+            .map(super::ladder_listing::held)
+            .unwrap_or_default();
+        let mut rows: Vec<Value> = corpus
+            .iter()
+            .flat_map(|c| c.examples.iter())
+            .filter(|e| e.ladder.is_none())
+            .map(|e| {
+                let last =
+                    self.scenario.corpus_runs.iter().rev().find(|r| {
                         r["example"] == e.hash.as_str() && r["module_set"] == here.as_str()
                     });
-                    let mut row = json!({"hash": e.hash, "title": e.title, "steps": e.steps});
-                    match last {
-                        None => row["status"] = json!("not_run"),
-                        Some(r) => {
-                            let played = r["played"].as_u64().unwrap_or(0);
-                            let verified = if by_exit {
-                                r["exit"] == 0
-                            } else {
-                                played >= e.steps
-                            };
-                            row["status"] = json!(if verified { "verified" } else { "unverified" });
-                            row["played"] = json!(played);
-                        }
+                let mut row = json!({"hash": e.hash, "title": e.title, "steps": e.steps});
+                match last {
+                    None => row["status"] = json!("not_run"),
+                    Some(r) => {
+                        let played = r["played"].as_u64().unwrap_or(0);
+                        let verified = if by_exit {
+                            r["exit"] == 0
+                        } else {
+                            played >= e.steps
+                        };
+                        row["status"] = json!(if verified { "verified" } else { "unverified" });
+                        row["played"] = json!(played);
                     }
-                    row
-                })
-                .collect();
+                }
+                row
+            })
+            .collect();
+        rows.extend(held.iter().map(|h| self.ladder_row(h)));
         let (page, next) = paged(&rows, cursor);
         let mut out = json!({"examples": page});
         if let Some(n) = next {
             out["next"] = json!(n);
+        }
+        if !refused.is_empty() {
+            out["refused"] = json!(refused);
         }
         out
     }

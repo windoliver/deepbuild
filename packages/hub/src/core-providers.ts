@@ -14,5 +14,5 @@ export interface CoreProviders {
   knowledge: KnowledgeProvider;
   forge: ForgeProvider;
   workspaces: WorkspacesProvider;
-  telemetry: (o: { record: RecordStore; connection: Connection }) => Promise<{ close(): Promise<void> }>;
+  telemetry: (o: { record: RecordStore; connection: Connection }) => Promise<{ close(): Promise<void> } | undefined>;
 }

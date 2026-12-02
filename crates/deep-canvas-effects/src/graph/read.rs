@@ -26,8 +26,9 @@ fn carry(name: &str, output: &Value, issues: &mut Vec<Issue>) -> Option<Carry> {
 pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     // A call to a step function scene3d ships, such as core.bump@1, is inlined first (#486), on
     // every path that reads an operator.
-    if calls_shipped(&v["steps"]) {
-        return read(&inline_functions(v, &Functions::new(), true)?);
+    let shipped = Shipped::default();
+    if calls_shipped(&v["steps"], &shipped) {
+        return read(&inline_with(v, &Functions::new(), &shipped, true)?);
     }
     let mut issues = Vec::new();
     let Some(o) = v.as_object() else {

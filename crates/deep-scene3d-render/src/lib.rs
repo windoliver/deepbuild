@@ -70,8 +70,8 @@ use deep_canvas_scene3d::light::{self, AlphaMode, LightKind, SHADED};
 use deep_canvas_scene3d::look::{Look3, ToneMap};
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
-use deep_canvas_scene3d::sky::{Curve, Fog};
-use deep_canvas_scene3d::{clusters, cut};
+use deep_canvas_scene3d::{clusters, cut, sky::Curve, sky::Fog};
+use deep_gpu::degradations::{Bundle, Bundled as _, Pipelined as _};
 use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
 use deep_canvas::gauge::Kept;
@@ -79,7 +79,7 @@ use deep_canvas::gauge::Kept;
 use crate::albedo::{dfg_table, sheen_table};
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
-pub use crate::mesh::tangents_derived;
+pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
@@ -245,7 +245,7 @@ impl OutlineDraw {
                 timestamp_writes: timestamps,
                 ..Default::default()
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.uses(&self.pipeline);
             pass.set_bind_group(0, &self.output, &[]);
             pass.set_bind_group(1, &self.frame, &[]);
             if let Some(atlas) = &self.atlas {
@@ -1230,7 +1230,7 @@ struct Batch {
     images: Set,
     image_binds: Vec<(wgpu::BindGroup, String, bool)>,
     image_made: u64,
-    bundle: Option<wgpu::RenderBundle>,
+    bundle: Option<Bundle>,
     /// Each solid's set, its record's place in that set, its pick ID and its tie rank, in the
     /// layer's solid order.
     solid_slots: Vec<Slot>,
@@ -2076,7 +2076,6 @@ impl Renderer {
                 covered,
             ],
         });
-        // Nothing covered: one clear texel.
         let uncovered = texture2d(
             d,
             "scene3d uncovered",
@@ -3775,7 +3774,7 @@ impl Renderer {
     /// Uploads a builder's mesh the first time a batch draws one of its hash (#420); a swaying
     /// one's vertices the sway pass writes at every frame (#2016).
     fn built_mesh(&mut self, device: &Device, shape: Shape, m: &deep_canvas_scene3d::geom::Mesh) {
-        if !self.meshes.touch(&shape) {
+        if !self.chunk(device, shape, m) && !self.meshes.touch(&shape) {
             let mesh = match &m.sway {
                 Some(_) => {
                     let v = mesh::vertices(m);
@@ -5222,7 +5221,7 @@ impl Renderer {
                 });
                 pass.set_bind_group(0, &frame, &[]);
                 for (faces, (vertices, indices, records, rows, args)) in &occluders {
-                    pass.set_pipeline(&pipelines[*faces]);
+                    pass.uses(&pipelines[*faces]);
                     pass.set_bind_group(4, records, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
                     pass.set_vertex_buffer(1, rows.slice(..));
@@ -5364,6 +5363,7 @@ impl Renderer {
                 .shadowing
                 .contact
                 .zip(scene.sun.as_ref().filter(|s| s.shadow).map(|s| s.toward)),
+            scene.light_sample,
             self.planted.ao,
         );
         // A sun shades the solids by its direction and illuminance (w: E ÷ π, the radiance a white
@@ -6585,7 +6585,7 @@ impl Renderer {
     }
 
     /// Records a batch's draws into a render bundle, with each draw of a mesh it records (#1636).
-    fn encode(&self, device: &Device, id: &str) -> (wgpu::RenderBundle, Vec<(Call, u32)>) {
+    fn encode(&self, device: &Device, id: &str) -> (Bundle, Vec<(Call, u32)>) {
         let batch = &self.batches[id];
         let mut calls = Vec::new();
         let mut enc =
@@ -6624,7 +6624,7 @@ impl Renderer {
                 Some((c, c.views[cull::CAMERA].as_ref()?, rows))
             });
             if let Some((c, view, rows)) = culled {
-                enc.set_pipeline(match (&rows.cut, self.capped, *maps >> CULL_SHIFT) {
+                enc.uses(match (&rows.cut, self.capped, *maps >> CULL_SHIFT) {
                     (Some(cut), true, _) => cut,
                     (_, _, 1) => &rows.culled[0],
                     (_, _, 2) => &rows.culled[1],
@@ -6640,14 +6640,14 @@ impl Renderer {
             }
             match (self.materials.get(op), self.op_binds.get(&(*op, index))) {
                 (Some(Ok(m)), Some(g)) => {
-                    enc.set_pipeline(&m.pipeline);
+                    enc.uses(&m.pipeline);
                     enc.set_bind_group(3, g, &[]);
                 }
                 _ => {
                     // A capped cutaway draws its caps from back faces, so nothing culls then.
                     let cull = (*maps >> CULL_SHIFT) as usize;
                     let lobed = self.lobed[cull].as_ref().filter(|_| *maps & LOBES_BIT != 0);
-                    enc.set_pipeline(match (&self.cut_pipeline, self.capped, lobed, cull) {
+                    enc.uses(match (&self.cut_pipeline, self.capped, lobed, cull) {
                         (Some(cut), true, _, _) => cut,
                         (_, _, Some(p), _) => p,
                         (_, _, _, 1) => &self.mesh_culled[0],
@@ -6692,7 +6692,7 @@ impl Renderer {
                 if let (Some((m, g)), FADE) = (self.see_through_op(op, *maps), *kind) {
                     enc.set_bind_group(3, g, &[]);
                     for pipeline in &m.fade {
-                        enc.set_pipeline(pipeline);
+                        enc.uses(pipeline);
                         enc.set_vertex_buffer(0, mesh.vertices.slice(..));
                         enc.set_vertex_buffer(1, buffer.slice(..));
                         enc.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -6703,7 +6703,7 @@ impl Renderer {
                 }
                 if let (Some((m, g)), BLEND) = (self.see_through_op(op, *maps), *kind) {
                     enc.set_bind_group(3, g, &[]);
-                    enc.set_pipeline(&m.blend);
+                    enc.uses(&m.blend);
                     enc.set_vertex_buffer(0, mesh.vertices.slice(..));
                     enc.set_vertex_buffer(1, buffer.slice(..));
                     enc.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -6716,7 +6716,7 @@ impl Renderer {
                         continue;
                     };
                     enc.set_bind_group(3, self.maps.by_index(*maps), &[]);
-                    enc.set_pipeline(pipeline);
+                    enc.uses(pipeline);
                     enc.set_vertex_buffer(0, mesh.vertices.slice(..));
                     enc.set_vertex_buffer(1, buffer.slice(..));
                     enc.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
@@ -6730,7 +6730,7 @@ impl Renderer {
             (&self.families.point, &batch.points),
         ] {
             if let (Some(buffer), Some(pipeline), true) = (&set.buffer, pipeline, set.len() > 0) {
-                enc.set_pipeline(pipeline);
+                enc.uses(pipeline);
                 enc.set_vertex_buffer(0, buffer.slice(..));
                 enc.draw(0..6, 0..set.len());
             }
@@ -6742,20 +6742,20 @@ impl Renderer {
             &self.atlas,
             batch.labels.len() > 0,
         ) {
-            enc.set_pipeline(pipeline);
+            enc.uses(pipeline);
             enc.set_vertex_buffer(0, buffer.slice(..));
             enc.set_bind_group(2, &atlas.bind, &[]);
             enc.draw(0..6, 0..batch.labels.len());
         }
         if let (Some(buffer), Some(pipeline)) = (&batch.images.buffer, &self.families.image) {
-            enc.set_pipeline(pipeline);
+            enc.uses(pipeline);
             enc.set_vertex_buffer(0, buffer.slice(..));
             for (k, (bind, ..)) in (0..batch.images.len()).zip(&batch.image_binds) {
                 enc.set_bind_group(2, bind, &[]);
                 enc.draw(0..6, k..k + 1);
             }
         }
-        let bundle = enc.finish(&wgpu::RenderBundleDescriptor { label: Some(id) });
+        let bundle = enc.bundled(&wgpu::RenderBundleDescriptor { label: Some(id) });
         (bundle, calls)
     }
 
@@ -7166,19 +7166,17 @@ impl Renderer {
                     let (fx, fy, fs) = (*x as f32, *y as f32, *side as f32);
                     pass.set_viewport(fx, fy, fs, fs, 0.0, 1.0);
                     pass.set_scissor_rect(*x, *y, *side, *side);
-                    pass.set_pipeline(clear);
+                    pass.uses(clear);
                     pass.draw(0..3, 0..1);
                 }
                 pass.set_bind_group(0, &bind, &[]);
                 for d in &draws {
                     match (&d.cuts, &pipeline, &mask_pipeline, d.mask) {
                         (Some((cut, group)), _, _, _) => {
-                            pass.set_pipeline(cut);
+                            pass.uses(cut);
                             pass.set_bind_group(3, group, &[]);
                         }
-                        (None, _, Some(p), true) | (None, Some(p), _, false) => {
-                            pass.set_pipeline(p)
-                        }
+                        (None, _, Some(p), true) | (None, Some(p), _, false) => pass.uses(p),
                         // Its caster kind's pipeline isn't made: the prepare that would make it
                         // didn't run for this frame.
                         _ => continue,
@@ -7189,7 +7187,7 @@ impl Renderer {
                     pass.draw_indexed(0..d.count, 0, d.range.clone());
                 }
                 if let Some(pipeline) = &row_pipeline {
-                    pass.set_pipeline(pipeline);
+                    pass.uses(pipeline);
                     for (vertices, indices, records, rows, args) in &rows {
                         pass.set_bind_group(4, records, &[]);
                         pass.set_vertex_buffer(0, vertices.slice(..));
@@ -7262,7 +7260,7 @@ impl Renderer {
         let Some(t) = self.targets.as_ref() else {
             return Vec::new();
         };
-        let bundles: Vec<wgpu::RenderBundle> = self
+        let bundles: Vec<Bundle> = self
             .order
             .iter()
             .filter_map(|id| self.batches.get(id)?.bundle.clone())
@@ -7415,9 +7413,9 @@ impl Renderer {
                         for (i, b) in binds.iter().enumerate() {
                             pass.set_bind_group(i as u32, b, &[]);
                         }
-                        pass.set_pipeline(pipeline);
+                        pass.uses(pipeline);
                         pass.draw(0..3, 0..1);
-                        pass.set_pipeline(fallback);
+                        pass.uses(fallback);
                         for (vertices, indices, count, instances, k, maps, _) in draws {
                             pass.set_bind_group(3, maps, &[]);
                             pass.set_vertex_buffer(0, vertices.slice(..));
@@ -7720,7 +7718,7 @@ impl Renderer {
                     })],
                     ..Default::default()
                 });
-                pass.set_pipeline(busy);
+                pass.uses(busy);
                 pass.draw(0..3, 0..1);
             }
             timed(&profiler, OUTPUT_PASS, encoder, |encoder, timestamps| {
@@ -8260,7 +8258,7 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            rp.set_pipeline(&pipe);
+            rp.uses(&pipe);
             rp.set_bind_group(0, &bind, &[]);
             rp.draw(0..3, 0..1);
         }
@@ -8832,7 +8830,7 @@ pub(crate) fn full_pass_in(
             timestamp_writes: timestamps,
             ..Default::default()
         });
-        pass.set_pipeline(pipeline);
+        pass.uses(pipeline);
         pass.set_bind_group(0, bind, &[]);
         if let Some([x, y, w, h]) = scissor {
             pass.set_scissor_rect(x, y, w, h);

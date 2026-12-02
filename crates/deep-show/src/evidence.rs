@@ -47,7 +47,7 @@ pub const PLANTED: [&str; 2] = [
 ];
 
 impl crate::hub::Hub<'_> {
-    fn planted_as(&self, name: &str) -> bool {
+    pub(crate) fn planted_as(&self, name: &str) -> bool {
         self.scenario.module_planted.as_deref() == Some(name)
     }
 

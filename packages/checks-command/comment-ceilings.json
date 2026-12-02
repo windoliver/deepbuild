@@ -1,0 +1,12 @@
+{
+  "packages/checks-command/runtime/jest-reporter.mjs": 19,
+  "packages/checks-command/runtime/preload.mjs": 16,
+  "packages/checks-command/runtime/vitest-reporter.mjs": 33,
+  "packages/checks-command/src/controls.ts": 27,
+  "packages/checks-command/src/index.ts": 129,
+  "packages/checks-command/src/listing.ts": 40,
+  "packages/checks-command/src/report.ts": 56,
+  "packages/checks-command/src/seeded.ts": 6,
+  "packages/checks-command/src/shell.ts": 75,
+  "packages/checks-command/test/regressions.test.ts": 53
+}

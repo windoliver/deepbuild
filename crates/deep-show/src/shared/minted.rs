@@ -21,6 +21,12 @@ pub struct Recorded {
     doc: Option<Value>,
 }
 
+impl Recorded {
+    pub(crate) fn rev_hashed(&self, hash: &str) -> Option<u64> {
+        (self.hash == hash).then_some(self.rev)
+    }
+}
+
 /// A world's documents as a release stored them, `docs.<id>.document` (#96).
 pub fn seeds(input: &Map<String, Value>) -> Option<BTreeMap<String, Value>> {
     let seeds = crate::entries(input, "docs", |d| Some(d.get("document").cloned()))?;
@@ -298,7 +304,8 @@ impl Hub<'_> {
     ) -> (Value, Vec<Issue>) {
         skipped.extend(hidden(doc, issues));
         let mut found = crate::frames::overflows(doc);
-        found.extend(self.sandbox.provide(&self.startup.sealed, id, doc));
+        let built = crate::packs::drawn(doc, expansions);
+        found.extend(self.sandbox.provide(&self.startup.sealed, id, &built));
         let form = self.checked_form(id, doc, expansions, &skipped, 0, None, &mut found);
         (form, found)
     }

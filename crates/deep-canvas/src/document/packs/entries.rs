@@ -4,19 +4,81 @@
 //! in any pack), naming one of the pack's recipes, carries that recipe for its kit and its use
 //! (#222's cue verbs, `{name, class, recipe}`).
 
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use super::PackId;
+use super::{Issue, PackId};
 use crate::canon::CanonError;
-use crate::registry::lists::{admitted_digest, KitResult, SealedEntry, SealedRegistry};
+use crate::registry::lists::{
+    admitted_digest, schema_fault, KitResult, SealedEntry, SealedRegistry,
+};
 
-/// The owner of DeepBuild's own packs, as the hub reads the release's packs (`deepbuild/<name>`).
-pub const OWNER: &str = "deepbuild";
+pub fn ships(id: &PackId, digest: &str) -> bool {
+    let listed: Value = serde_json::from_str(include_str!("shipped.json")).unwrap_or_default();
+    listed.get(id.text()).and_then(Value::as_str) == Some(digest)
+}
 
-/// Whether `entry` may go by its bare name in `reg`: the pack is DeepBuild's own, the registry
-/// takes first-party packs' entries, and the name is one segment no canvas module's entry holds.
-pub(super) fn bare(id: &PackId, reg: &SealedRegistry, entry: &str) -> bool {
-    id.id.split_once('/').map(|(owner, _)| owner) == Some(OWNER)
+pub(super) fn misnamed(
+    (id, shipped): (&PackId, bool),
+    reg: &SealedRegistry,
+    entry: &str,
+) -> Option<String> {
+    let (own, name) = (format!("{}.", id.name), &reg.def.name);
+    if entry.starts_with(&own) || bare(shipped, reg, entry) {
+        return None;
+    }
+    Some(match reg.entry(entry) {
+        Some(first) => format!(
+            "`{entry}` would take the first-party entry `{entry}` of `{name}` (`{}`'s); a pack's entry is named `{own}{entry}`",
+            first.module
+        ),
+        None => format!("a pack's entry is named `<pack>.<name>`: `{own}{entry}`, not `{entry}`"),
+    })
+}
+
+pub(super) fn provided(
+    path: &str,
+    pack: (&PackId, bool),
+    reg: &SealedRegistry,
+    (list, providers): (&[Value], Option<&Value>),
+) -> Vec<Issue> {
+    let name = &reg.def.name;
+    let refuse = |actual: Value, what: String| {
+        Issue::envelope("out_of_range", path.to_string(), actual, &what)
+    };
+    let mut seen: Vec<&str> = Vec::new();
+    let mut issues = Vec::new();
+    for value in list {
+        let Some(entry) = value.get("name").and_then(Value::as_str) else {
+            issues.push(refuse(
+                value.clone(),
+                format!("an entry of `{name}` has no name"),
+            ));
+            continue;
+        };
+        let named = value.get("provider").and_then(Value::as_str);
+        let fault = misnamed(pack, reg, entry)
+            .or_else(|| {
+                seen.contains(&entry)
+                    .then(|| format!("`{name}` has two entries named `{entry}`"))
+            })
+            .or_else(|| {
+                schema_fault(&reg.def.entry, value, "")
+                    .map(|why| format!("`{entry}` doesn't meet `{name}`'s entry schema: {why}"))
+            })
+            .or_else(|| {
+                let held = named.is_some_and(|p| providers.is_some_and(|all| all.get(p).is_some()));
+                (!held).then(|| format!("`{entry}` names no provider of the pack's `providers`"))
+            });
+        match fault {
+            Some(what) => issues.push(refuse(json!({"registry": name, "entry": entry}), what)),
+            None => seen.push(entry),
+        }
+    }
+    issues
+}
+
+fn bare(shipped: bool, reg: &SealedRegistry, entry: &str) -> bool {
+    shipped
         && reg.def.fill.contains(&"first_party_pack")
         && !entry.is_empty()
         && !entry.contains('.')

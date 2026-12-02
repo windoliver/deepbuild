@@ -151,6 +151,7 @@ export interface SupervisorOptions {
   /** Paths no run may write, whatever its grant: the hub's record, and where agents read their hooks. One with
    * `except` leaves those folders under it to each run's own grant (the hub's jobs/ under its root). */
   guarded?: (string | { path: string; except: string[] })[];
+  unread?: string[];
   /** How long a lease is granted for; past it a lease whose holder still runs is only stale. A day unless a test sets it. */
   lease_ms?: number;
   /**

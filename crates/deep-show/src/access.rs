@@ -15,6 +15,9 @@ use serde_json::{json, Value};
 pub(crate) use deep_play::access::{data_at, readouts, tree, tree_with};
 
 use crate::hub::{Hub, Planted};
+use crate::shared::FLICKS;
+
+const QUIET: i64 = FLICKS;
 
 /// What a presented frame's view hides.
 pub(crate) fn hidden_of(frame: &Value) -> Vec<String> {
@@ -107,7 +110,41 @@ impl Hub<'_> {
                 .map(|s| s.picks.said.clone())
                 .unwrap_or_default(),
         );
+        announcements.extend(self.found_counts(&doc));
         announcements.sort_by_key(|a| a["t"].as_i64());
         json!({"tree": tree, "announcements": announcements})
+    }
+
+    fn found_counts(&self, doc: &str) -> Vec<Value> {
+        let Some(form) = self.played_form(doc) else {
+            return Vec::new();
+        };
+        let (Some(map), track) = (form.as_object(), form["track"].as_array()) else {
+            return Vec::new();
+        };
+        let planted = self.scenario.module_planted.as_deref();
+        let mut out = Vec::new();
+        for (set, control) in deep_canvas_marks::find::text_queries(&form) {
+            let stamps: Vec<i64> = (track.into_iter().flatten())
+                .filter(|e| e["control"] == control.as_str())
+                .filter_map(|e| e["t"].as_i64())
+                .collect();
+            for (i, at) in stamps.iter().enumerate() {
+                let settled = at + QUIET;
+                if settled > self.now || stamps.get(i + 1).is_some_and(|next| *next <= settled) {
+                    continue;
+                }
+                let sets = BTreeMap::from([(set.clone(), Vec::new())]);
+                let rows = deep_canvas_marks::find::drawn_rows(map, settled, &sets, planted);
+                let n = rows[&set].as_array().map_or(0, Vec::len);
+                let text = if n == 1 {
+                    "1 result".to_string()
+                } else {
+                    format!("{n} results")
+                };
+                out.push(json!({"t": settled, "id": set, "text": text, "live": "polite"}));
+            }
+        }
+        out
     }
 }

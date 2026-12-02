@@ -25,7 +25,7 @@ use crate::expr::MAX_NEST;
 use crate::ops;
 use crate::registry::{self, Range, Sealed, Semver};
 use crate::schedule::{canonical, Hasher};
-pub(super) use inputs::input_fault;
+pub(super) use inputs::{input_fault, named};
 pub(super) use moved::{moved_notice, moved_to, removals, removed};
 use parser::Parser;
 
@@ -35,6 +35,7 @@ pub mod deps;
 mod entries;
 mod inputs;
 pub mod module_fields;
+pub use module_fields::Ran;
 mod moved;
 mod parser;
 mod parts;
@@ -66,6 +67,7 @@ pub struct Planted {
     pub overwrite_broken_out: bool,
     /// The pack check admits a pack without reading `requires.modules`.
     pub skip_requires_modules: bool,
+    pub bare_from_any_pack: bool,
     /// Packs resolve by name alone, so the first pack listed wins a name.
     pub key_by_name: bool,
     /// #2015: a repeat over elements seeds each item with the part's element count too.
@@ -88,6 +90,7 @@ pub struct Planted {
     pub orphan_drops: bool,
     /// #1961: that load hands the broken-out ID to the new expansion, which writes it.
     pub orphan_hands_id: bool,
+    pub module: Option<&'static str>,
     /// #222: a canvas module's planted wrong expansion of its own kind, by name.
     pub expander: Option<&'static str>,
     /// #1857: the expansion's count refuses nothing until everything is expanded.
@@ -234,6 +237,8 @@ pub struct KindRule {
     /// expression read once per cue (`cue`), or once per pair (`cue` and an earlier `other`)
     /// when it reads `other`, after the list's times resolve.
     pub over: Option<(String, Template)>,
+    pub refuses: bool,
+    pub names: Vec<(String, Template)>,
 }
 
 /// When a kind rule reads its instance (Pack: kind rules): at rest, at each of its times in
@@ -374,20 +379,14 @@ pub fn section_of(op: &str) -> Option<&'static str> {
 /// The pack check (Pack: checked once per version). Refuses with the issues at the manifest's
 /// paths; a module the build lacks is `module_missing` naming it.
 pub fn check_pack(manifest: &Value, sealed: &Sealed, planted: Planted) -> Result<Pack, Vec<Issue>> {
-    run_check(manifest, sealed, planted, None, &mut Ran::default())
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Ran {
-    pub kits: u64,
-    pub fields: u64,
+    run_check(manifest, sealed, planted, (None, None), &mut Ran::default())
 }
 
 fn run_check(
     manifest: &Value,
     sealed: &Sealed,
     planted: Planted,
-    left: Option<&Value>,
+    (left, pool): (Option<&Value>, Option<&dyn crate::schedule::Pool>),
     ran: &mut Ran,
 ) -> Result<Pack, Vec<Issue>> {
     let mut issues = Vec::new();
@@ -573,10 +572,11 @@ fn run_check(
         None => Vec::new(),
         Some(e) => {
             let recipes = fields.get("recipes");
+            let shipped = planted.bare_from_any_pack || entries::ships(&id, &digest(manifest));
             check_entries(
-                &id,
+                (&id, shipped),
                 e,
-                (assets.as_slice(), recipes),
+                (assets.as_slice(), recipes, fields.get("providers")),
                 sealed,
                 (left, &mut *ran),
                 &mut issues,
@@ -613,7 +613,7 @@ fn run_check(
     for key in fields.keys().filter(|k| !PACK_KEYS.contains(&k.as_str())) {
         if left.is_none() {
             ran.fields += 1;
-            issues.extend(module_fields::check(sealed, manifest, key));
+            issues.extend(module_fields::check(sealed, manifest, key, pool));
         }
     }
     if !issues.is_empty() {
@@ -639,9 +639,9 @@ fn run_check(
 /// first-party name, meeting the entry schema and passing the registry's kit. Each refusal is an
 /// issue at `entries/<registry>`, naming the registry and the entry.
 fn check_entries(
-    id: &PackId,
+    (id, shipped): (&PackId, bool),
     entries: &Value,
-    (assets, recipes): (&[Value], Option<&Value>),
+    (assets, recipes, providers): (&[Value], Option<&Value>, Option<&Value>),
     sealed: &Sealed,
     (left, ran): (Option<&Value>, &mut Ran),
     issues: &mut Vec<Issue>,
@@ -680,7 +680,7 @@ fn check_entries(
             ));
             continue;
         }
-        if reg.def.program.is_some() && sealed.module(SANDBOX).is_none() {
+        if (reg.def.program.is_some() || reg.def.provided) && sealed.module(SANDBOX).is_none() {
             issues.push(Issue::envelope(
                 "module_missing",
                 path.clone(),
@@ -693,6 +693,11 @@ fn check_entries(
             issues.push(refuse(list.clone(), "not a list of entries".into()));
             continue;
         };
+        if reg.def.provided {
+            let refused = entries::provided(&path, (id, shipped), reg, (list, providers));
+            issues.extend(refused);
+            continue;
+        }
         for value in list {
             let Some(entry) = value.get("name").and_then(Value::as_str) else {
                 issues.push(refuse(
@@ -703,15 +708,7 @@ fn check_entries(
             };
             // An entry that names one of the pack's recipes carries it, for its kit and its use.
             let value = &entries::with_recipes(value, recipes);
-            let own = format!("{}.", id.name);
-            if !entry.starts_with(&own) && !entries::bare(id, reg, entry) {
-                let what = match reg.entry(entry) {
-                    Some(first) => format!(
-                        "`{entry}` would take the first-party entry `{entry}` of `{name}` (`{}`'s); a pack's entry is named `{}{entry}`",
-                        first.module, own
-                    ),
-                    None => format!("a pack's entry is named `<pack>.<name>`: `{}{entry}`, not `{entry}`", own),
-                };
+            if let Some(what) = entries::misnamed((id, shipped), reg, entry) {
                 issues.push(refuse(json!({"registry": name, "entry": entry}), what));
                 continue;
             }
@@ -1505,6 +1502,7 @@ pub struct Packs {
     /// The versions uninstalled while something names them: kept, and taking no new instance.
     retired: BTreeSet<String>,
     pub planted: Planted,
+    pub pool: Option<std::sync::Arc<dyn crate::schedule::Pool>>,
     /// The host's reader of assets and records, for a module's expansion (#1518).
     pub reads: Option<super::expands::Reader>,
 }
@@ -1556,8 +1554,9 @@ impl Packs {
         // The pack check, its place in the pack graph (#1957), then each kind's kit (#202), which
         // checks documents of the pack beside the versions it requires.
         let mut ran = self.ran;
+        let lent = (None, self.pool.as_deref());
         let checked =
-            run_check(manifest, sealed, self.planted, None, &mut ran).and_then(|mut pack| {
+            run_check(manifest, sealed, self.planted, lent, &mut ran).and_then(|mut pack| {
                 deps::cycle(self, &pack)?;
                 // Each move followed to a kind that exists, and no kind dropped silently (#1962).
                 moved::check(self, &pack)?;
@@ -1612,7 +1611,7 @@ impl Packs {
     pub fn admit_kept(&mut self, manifest: &Value, sealed: &Sealed, left: &Value) -> Option<&Pack> {
         let key = manifest_id(manifest).filter(|k| !self.by_id.contains_key(k))?;
         let mut ran = Ran::default();
-        let pack = run_check(manifest, sealed, self.planted, Some(left), &mut ran);
+        let pack = run_check(manifest, sealed, self.planted, (Some(left), None), &mut ran);
         self.ran.kits += ran.kits;
         let mut pack = pack.ok().filter(|_| ran == Ran::default())?;
         deps::cycle(self, &pack).ok()?;
@@ -2054,59 +2053,6 @@ fn derives(recipe: &Recipe, instance: &str, id: &str) -> bool {
         .any(|s| s.id == step && matches!((&s.repeat, index), (Some(_), Some(_)) | (None, None)))
 }
 
-/// Points a curve value gives: literal `[[x, y, z]…]`, or a `curve@1` item's points by ID.
-fn curve_points(items: &Map<String, Value>, v: &Value) -> Option<Vec<[f64; 3]>> {
-    let list = match v {
-        Value::String(id) => member(items.get(id)?, "params")
-            .and_then(|p| member(p, "points"))?
-            .as_array()?,
-        Value::Array(list) => list,
-        _ => return None,
-    };
-    let points: Option<Vec<[f64; 3]>> = list
-        .iter()
-        .map(|p| {
-            let a = p.as_array().filter(|a| a.len() == 3)?;
-            Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?])
-        })
-        .collect();
-    points.filter(|p| p.len() >= 2)
-}
-
-/// The point at arc length `s` along a polyline and its yaw (degrees about +Y that turn +X to
-/// its direction there).
-fn along_at(points: &[[f64; 3]], s: f64) -> ([f64; 3], f64) {
-    let mut left = s.max(0.0);
-    for (k, w) in points.windows(2).enumerate() {
-        let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
-        let len = crate::ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-        if left <= len || k + 2 == points.len() {
-            let f = if len > 0.0 {
-                (left / len).min(1.0)
-            } else {
-                0.0
-            };
-            let yaw = crate::ops::deg(crate::ops::atan2(-d[2], d[0]));
-            return (
-                [w[0][0] + d[0] * f, w[0][1] + d[1] * f, w[0][2] + d[2] * f],
-                yaw,
-            );
-        }
-        left -= len;
-    }
-    (points[0], 0.0)
-}
-
-fn polyline_length(points: &[[f64; 3]]) -> f64 {
-    points
-        .windows(2)
-        .map(|w| {
-            let d = [w[1][0] - w[0][0], w[1][1] - w[0][1], w[1][2] - w[0][2]];
-            crate::ops::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])
-        })
-        .sum()
-}
-
 /// Truthy: a non-zero number, `true`, or anything but null and `false`.
 fn truthy(v: &Value) -> bool {
     match v {
@@ -2117,8 +2063,10 @@ fn truthy(v: &Value) -> bool {
 }
 
 mod cap;
+mod curve;
 mod expand;
 use cap::{expand_counted, Spent};
+use curve::{along_at, curve_points, polyline_length};
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")
@@ -2360,6 +2308,8 @@ pub fn postfix(text: &str) -> Result<Vec<ExprStep>, String> {
                     name.as_str(),
                     "len"
                         | "sum"
+                        | "least"
+                        | "most"
                         | "unmapped"
                         | "has"
                         | "id"
@@ -2483,7 +2433,9 @@ impl Expr {
                     word(a, bound, out, words);
                 }
             }
-            Expr::Call(name, args) if name == "sum" && args.len() == 4 => {
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
                 args[1].free(bound, out, words);
                 args[2].free(bound, out, words);
                 if let Expr::Name(k) = &args[0] {
@@ -2505,6 +2457,14 @@ impl Expr {
         }
     }
 
+    fn held<'a>(&self, scope: &'a [(String, Value)]) -> Option<&'a Value> {
+        match self {
+            Expr::Name(name) => scope.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v),
+            Expr::Member(a, name) => a.held(scope)?.get(name),
+            _ => None,
+        }
+    }
+
     /// Its value: a number, or what a name, index or member reads.
     fn value(&self, scope: &[(String, Value)]) -> Result<Value, String> {
         let n = |x: f64| -> Result<Value, String> {
@@ -2523,21 +2483,35 @@ impl Expr {
                 .map(|(_, v)| v.clone())
                 .ok_or_else(|| format!("`{name}` is not in scope")),
             Expr::Index(a, i) => {
-                let list = a.value(scope)?;
+                let owned;
+                let list = match a.held(scope) {
+                    Some(held) => held,
+                    None => {
+                        owned = a.value(scope)?;
+                        &owned
+                    }
+                };
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
                     .filter(|_| k >= 0.0 && k.fract() == 0.0)
                     .and_then(|l| l.get(k as usize));
                 item.cloned()
-                    .ok_or_else(|| format!("no element {k} of `{}`", shown(&list)))
+                    .ok_or_else(|| format!("no element {k} of `{}`", shown(list)))
             }
             Expr::Member(a, name) => {
-                let record = a.value(scope)?;
+                let owned;
+                let record = match a.held(scope) {
+                    Some(held) => held,
+                    None => {
+                        owned = a.value(scope)?;
+                        &owned
+                    }
+                };
                 record
                     .get(name)
                     .cloned()
-                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(&record)))
+                    .ok_or_else(|| format!("no `{name}` in `{}`", shown(record)))
             }
             Expr::Neg(e) => n(-e.eval(scope)?),
             Expr::Not(e) => n(f64::from(u8::from(e.eval(scope)? == 0.0))),
@@ -2720,21 +2694,32 @@ impl Expr {
                     other => Err(format!("`{}` is not a list", shown(&other))),
                 }
             }
-            Expr::Call(name, args) if name == "sum" && args.len() == 4 => {
+            Expr::Call(name, args)
+                if matches!(name.as_str(), "sum" | "least" | "most") && args.len() == 4 =>
+            {
                 let Expr::Name(k) = &args[0] else {
-                    return Err("sum(k, a, b, term) binds a name k".into());
+                    return Err(format!("{name}(k, a, b, term) binds a name k"));
                 };
                 let (a, b) = (args[1].eval(scope)?, args[2].eval(scope)?);
                 if a.fract() != 0.0 || b.fract() != 0.0 || b - a + 1.0 > MAX_SUM {
-                    return Err(format!("a sum runs over at most {MAX_SUM} whole k"));
+                    return Err(format!("a {name} runs over at most {MAX_SUM} whole k"));
                 }
                 let mut inner = scope.to_vec();
-                let mut total = 0.0;
+                let mut total = match name.as_str() {
+                    "least" => f64::INFINITY,
+                    "most" => f64::NEG_INFINITY,
+                    _ => 0.0,
+                };
                 // Counted, not stepped: past 2^53 `i + 1.0` is `i`, and a stepped loop never ends.
                 let terms = (b - a + 1.0).max(0.0) as u64;
                 for j in 0..terms {
                     inner.push((k.clone(), number(a + j as f64)));
-                    total += args[3].eval(&inner)?;
+                    let term = args[3].eval(&inner)?;
+                    total = match name.as_str() {
+                        "least" => total.min(term),
+                        "most" => total.max(term),
+                        _ => total + term,
+                    };
                     inner.pop();
                 }
                 n(total)

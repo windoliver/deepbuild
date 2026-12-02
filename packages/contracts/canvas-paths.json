@@ -2,6 +2,7 @@
   "checks": [
     "camera.framing",
     "document.budget",
+    "document.changes",
     "document.determinism",
     "document.frame_time",
     "document.layout",
@@ -41,6 +42,10 @@
     "data/decimated",
     "data/points",
     "data/race",
+    "effects/audit-bounds",
+    "effects/audit-count-peak",
+    "effects/audit-gpu-ms",
+    "effects/audit-overdraw",
     "effects/audit-unread",
     "effects/composed-in-core-view",
     "effects/live-only-material",
@@ -55,9 +60,11 @@
     "effects/tint-operator-type",
     "effects/tint-operator-unbounded",
     "effects/tint-operator-unknown-op",
+    "effects/tint-operator-value",
     "export/export-glow",
     "export/export-spring",
     "export/export-status",
+    "graph/fixed-blocks",
     "graph/layered",
     "graph/over_budget",
     "graph/tie",
@@ -66,6 +73,9 @@
     "logic/logic-determinism",
     "logic/logic-tuning",
     "logic/readers",
+    "logic/world-cells_camera_anchor",
+    "logic/world-cells_cap",
+    "logic/world-cells_hysteresis",
     "look/finish",
     "look/roles",
     "loop/loop-contrast-clean",
@@ -108,6 +118,8 @@
     "physics/character-course",
     "physics/late-joint",
     "physics/vehicle-lap",
+    "popup/popup-one-page",
+    "popup/popup-tent",
     "record/level",
     "scene3d/arrangement",
     "scene3d/figure",
@@ -1103,6 +1115,28 @@
       "registry": "kind@1",
       "module": "scene3d",
       "section": "Asset: meshes",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
+      "entry": "mesh.logic@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Mesh from logic `mesh.logic@1`",
       "paths": {
         "rays": {
           "answer": "refused",

@@ -18,6 +18,8 @@ use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
+mod changes;
+
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
     pub(crate) rev: u64,
@@ -43,12 +45,25 @@ const KIND_RULES: &str = "kind_rules";
 /// The verdicts a claim can get, worst first: the claim's is the worst of its requirements'.
 const WORST_FIRST: [&str; 5] = ["INVALID", "BLOCKED", "FAIL", "INCONCLUSIVE", "PASS"];
 
+fn unread(
+    out: deep_canvas::registry::Report,
+    why: Value,
+    blocked: &mut Vec<Value>,
+    results: &mut Vec<Value>,
+) -> deep_canvas::registry::Report {
+    if out.raised.iter().any(|(_, r, _)| r.severity == "error") {
+        results.push(json!({"unread": why}));
+    } else {
+        blocked.push(why);
+    }
+    out
+}
+
 /// The items of a kind this build doesn't know among `notices`, by kind: the check's
-/// `unknown_kind` notices, less the kinds the build draws without a registry entry (`knows`).
-fn unknown_by_kind(notices: &[Notice], into: &mut BTreeMap<String, Vec<String>>) {
+fn unknown_by_kind(notices: &[Notice], particles: bool, into: &mut BTreeMap<String, Vec<String>>) {
     for n in notices.iter().filter(|n| n.code == "unknown_kind") {
         let kind = n.actual.as_str().unwrap_or_default();
-        if knows(kind) {
+        if knows(kind) || (particles && kind == "particles@1") {
             continue;
         }
         let ids = into.entry(kind.to_string()).or_default();
@@ -64,7 +79,7 @@ fn unknown_by_kind(notices: &[Notice], into: &mut BTreeMap<String, Vec<String>>)
 /// which the check skipped (sorted).
 pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     let mut by_kind = BTreeMap::new();
-    unknown_by_kind(notices, &mut by_kind);
+    unknown_by_kind(notices, false, &mut by_kind);
     let mut ids: Vec<String> = by_kind.into_values().flatten().collect();
     ids.extend(missing_packs(notices).flat_map(|n| n.ids.iter().cloned()));
     ids.sort();
@@ -159,7 +174,7 @@ impl<'a> Hub<'a> {
             return rows;
         }
         let mut by_kind = BTreeMap::new();
-        unknown_by_kind(notices, &mut by_kind);
+        unknown_by_kind(notices, false, &mut by_kind);
         rows.extend(blocked_rows(by_kind));
         rows
     }
@@ -262,7 +277,19 @@ impl<'a> Hub<'a> {
         } else {
             c
         };
-        let read = self.evaluated_reads(c);
+        let mut read = self.evaluated_reads(c);
+        let balanced = |r: &Requirement| r.check["kind"] == crate::physics::LAB_BALANCE;
+        if c.requirements.iter().any(balanced) {
+            let allowed = c.brief.as_ref().and_then(|b| b.pointer("/balance/within"));
+            let most = allowed.and_then(Value::as_f64).unwrap_or(0.01);
+            let judged: Vec<Vec<Value>> = (c.deliverables.iter())
+                .filter_map(|d| self.balances_judged(d, most))
+                .collect();
+            if !judged.is_empty() {
+                let raised = Value::Array(judged.concat());
+                read.insert(crate::physics::LAB_BALANCE.into(), raised);
+            }
+        }
         // #1938: the frames each pixel check reads, drawn before judging.
         let pixels = self.pixel_runs(c);
         let determinism = self.determinism_runs(c);
@@ -272,6 +299,7 @@ impl<'a> Hub<'a> {
         // #1781: each attribute table read back.
         shapes.extend(self.geometry_attributes_runs(c));
         shapes.extend(self.scene_relations_runs(c));
+        shapes.extend(self.document_changes_runs(c));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
@@ -829,6 +857,19 @@ impl<'a> Hub<'a> {
             let refusal = json!({"code": "display_only", "snapshot": sha});
             return done(row, "INVALID", vec![refusal]);
         }
+        if kind == crate::physics::LAB_BALANCE {
+            let raised: Vec<Value> = read
+                .get(crate::physics::LAB_BALANCE)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            if read.get(crate::physics::LAB_BALANCE).is_none() {
+                return done(row, "INCONCLUSIVE", Vec::new());
+            }
+            let failed = raised.iter().any(|i| i["severity"] == "error");
+            row.insert("issues".into(), Value::Array(raised));
+            return done(row, if failed { "FAIL" } else { "PASS" }, Vec::new());
+        }
         let core = CORE_CHECK_KINDS.contains(&kind.as_str());
         let registered = if core { None } else { sealed.check_kind(&kind) };
         if !core && registered.is_none() {
@@ -880,6 +921,7 @@ impl<'a> Hub<'a> {
         let mut ran: std::collections::BTreeSet<(String, String)> = Default::default();
         let mut broken = false;
         let mut unbounded: Vec<Value> = Vec::new();
+        let mut refused: Vec<Value> = Vec::new();
         // Honest numbers (canvas primitives: Honest numbers, the check): every number each
         // deliverable shows, with what it traces to.
         let mut numbers: Vec<Value> = Vec::new();
@@ -896,7 +938,9 @@ impl<'a> Hub<'a> {
             // it, as its show did (#200).
             let checked = check_packed(cur.doc, sealed, &self.packs);
             if !self.planted(Planted::ChecksSkipUnknownKind) {
-                unknown_by_kind(&checked.notices, &mut by_kind);
+                let reads_particles =
+                    kind == deep_canvas_effects::audit::KIND && crate::probe::draws_3d(cur.doc);
+                unknown_by_kind(&checked.notices, reads_particles, &mut by_kind);
                 blocked.extend(missing_rows(&checked.notices));
             }
             // A document that requires a canvas module the build lacks is BLOCKED, never a
@@ -941,6 +985,11 @@ impl<'a> Hub<'a> {
                 ran.extend(checked.rules_ran.iter().cloned());
                 for i in &checked.issues {
                     match i.code {
+                        deep_canvas::document::packs::KIND_RULE if i.severity == "error" => {
+                            let mut refusal = i.to_json();
+                            refusal["doc"] = json!(doc);
+                            refused.push(refusal);
+                        }
                         deep_canvas::document::packs::KIND_RULE => broken = true,
                         // A rule the check can't read or bound is never passed.
                         "sweep_unbounded" | "not_run" if i.actual.get("rule").is_some() => {
@@ -948,6 +997,22 @@ impl<'a> Hub<'a> {
                         }
                         _ => {}
                     }
+                }
+                let built = self
+                    .sandbox
+                    .provided
+                    .get(doc.as_str())
+                    .cloned()
+                    .unwrap_or_default();
+                for issue in
+                    crate::mech::follower_contact(&checked.lowered, &built, &checked.issues)
+                {
+                    ran.insert((
+                        crate::mech::FOLLOWER_CONTACT.to_string(),
+                        "mech".to_string(),
+                    ));
+                    broken = true;
+                    raised.push(issue.to_json());
                 }
                 // #1219: the building module's kind rules on a hall's items, each run listed
                 // with whether it holds; a rule that fails raises its issue.
@@ -1011,6 +1076,12 @@ impl<'a> Hub<'a> {
                     };
                     // #457: the check's own time on the requirement, and its parts' times.
                     let started = std::time::Instant::now();
+                    let undrawn = || {
+                        check
+                            .report
+                            .map(|run| run(&checked.lowered, &input))
+                            .unwrap_or_default()
+                    };
                     // #1938: a pixel check runs on the frames drawn for it here, or not at all.
                     let out = match (check.frames, drawn.and_then(|d| d.get(doc))) {
                         (_, Some(crate::pixels::Drawn::Refused(issue))) => {
@@ -1050,26 +1121,24 @@ impl<'a> Hub<'a> {
                         }
                         (Some(_), Some(crate::pixels::Drawn::Elsewhere(e))) => {
                             elsewhere.push(in_doc(e.clone()));
-                            Default::default()
+                            undrawn()
                         }
                         (Some(_), Some(crate::pixels::Drawn::Blocked(b))) => {
                             let mut b = in_doc(b.clone());
                             b["kind"] = json!(kind);
-                            blocked.push(b);
-                            Default::default()
+                            unread(undrawn(), b, &mut blocked, &mut results)
                         }
                         (Some(_), None) => {
-                            blocked.push(in_doc(json!({"code": "not_drawn", "kind": kind})));
-                            Default::default()
+                            let b = in_doc(json!({"code": "not_drawn", "kind": kind}));
+                            unread(undrawn(), b, &mut blocked, &mut results)
                         }
                         // #1164: a report reads the revision as played, its input track inlined.
                         (None, _) => check
                             .report
                             .map(|run| {
-                                let played = crate::played::with_track(
-                                    &checked.lowered,
-                                    &self.track_json(doc),
-                                );
+                                let track = self.track_json(doc);
+                                let played = crate::played::with_track(&checked.lowered, &track);
+                                let played = self.with_mesh_arrays(played, &track);
                                 // #457: camera.framing times its occluded share and its camera
                                 // paths through this clock; the loop reads none of its own.
                                 if kind == deep_canvas_loop::framing::KIND {
@@ -1142,6 +1211,10 @@ impl<'a> Hub<'a> {
             && !own_rules.is_empty()
             && own_rules.len() == ran.len()
             && !self.planted(Planted::OwnRuleCountsAsCover);
+        if !refused.is_empty() && blocked.is_empty() {
+            row.insert("issues".into(), Value::Array(issues));
+            return done(row, "INVALID", refused);
+        }
         if !unbounded.is_empty() && blocked.is_empty() && !errors {
             row.insert("issues".into(), Value::Array(issues));
             return done(row, "INVALID", unbounded);

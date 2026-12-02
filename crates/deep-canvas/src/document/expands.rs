@@ -27,6 +27,7 @@ pub struct Request<'a> {
     pub entries: &'a Entries<'a>,
     /// A planted wrong program of the module's, by name, off by default.
     pub planted: Option<&'static str>,
+    pub module: Option<&'static str>,
     /// What the host reads for it, when the host gave a reader (#1518).
     pub reads: Option<&'a dyn Reads>,
 }
@@ -200,6 +201,7 @@ pub(super) fn run(
             item: &item,
             entries: &entries,
             planted,
+            module: packs.planted.module,
             reads: packs.reads.as_ref().map(|r| r.0.as_ref()),
         };
         let lowered = match expand(&request) {
@@ -312,7 +314,17 @@ pub fn drawn(doc: &Value, expansions: &[Expansion]) -> Value {
     let mut out = doc.clone();
     if let Some(Value::Object(items)) = out.get_mut("items") {
         for e in expansions {
-            items.shift_remove(&e.instance);
+            let hangs = |d: &Value| d.get("parent").and_then(Value::as_str) == Some(&e.instance);
+            let carries = e.derived.values().any(hangs);
+            match items.get_mut(&e.instance).and_then(Value::as_object_mut) {
+                Some(instance) if carries => {
+                    instance.insert("kind".into(), json!("group@1"));
+                    instance.shift_remove("params");
+                }
+                _ => {
+                    items.shift_remove(&e.instance);
+                }
+            }
             for (id, item) in &e.derived {
                 items.insert(id.clone(), item.clone());
             }

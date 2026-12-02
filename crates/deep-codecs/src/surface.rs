@@ -100,6 +100,9 @@ extern "C" {
     fn IOSurfaceGetBytesPerRow(surface: Surface) -> usize;
     fn IOSurfaceGetWidth(surface: Surface) -> usize;
     fn IOSurfaceGetHeight(surface: Surface) -> usize;
+    fn IOSurfaceGetBaseAddressOfPlane(surface: Surface, plane: usize) -> *mut u8;
+    fn IOSurfaceGetBytesPerRowOfPlane(surface: Surface, plane: usize) -> usize;
+    fn IOSurfaceGetHeightOfPlane(surface: Surface, plane: usize) -> usize;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -258,6 +261,10 @@ impl Ring {
         self.slots.is_empty()
     }
 
+    pub fn slot(&self, i: usize) -> Option<Surface> {
+        self.slots.get(i).copied()
+    }
+
     /// Slot `i`'s BGRA8 rows, top-down without padding.
     pub fn read(&self, i: usize) -> Option<Vec<u8>> {
         // SAFETY: the slot is one this ring was handed and keeps.
@@ -317,4 +324,19 @@ pub unsafe fn write(s: Surface, bgra: &[u8], [w, h]: [usize; 2]) {
         std::ptr::copy_nonoverlapping(row.as_ptr(), base.add(y * stride), w * 4);
     }
     IOSurfaceUnlock(s, 0, std::ptr::null_mut());
+}
+
+pub unsafe fn planes(s: Surface) -> Vec<u8> {
+    IOSurfaceLock(s, 1, std::ptr::null_mut());
+    let width = IOSurfaceGetWidth(s);
+    let mut out = Vec::with_capacity(width * IOSurfaceGetHeight(s) * 3 / 2);
+    for plane in 0..2 {
+        let base = IOSurfaceGetBaseAddressOfPlane(s, plane);
+        let stride = IOSurfaceGetBytesPerRowOfPlane(s, plane);
+        for row in 0..IOSurfaceGetHeightOfPlane(s, plane) {
+            out.extend_from_slice(std::slice::from_raw_parts(base.add(row * stride), width));
+        }
+    }
+    IOSurfaceUnlock(s, 1, std::ptr::null_mut());
+    out
 }

@@ -14,6 +14,7 @@ export type CoreRequest =
   | { op: 'call'; method: string; params: unknown; context: CallContext }
   | { op: 'mcp-hello'; fd?: number | undefined; parent: { pid: number; start: string } | undefined; paseo?: string }
   | { op: 'waiter-hello'; fd?: number | undefined; session: string; at: number }
+  | { op: 'cli-peer'; fd?: number | undefined; named: { pid: number; start: string } | undefined }
   | { op: 'health'; role: string }
   // The call's event ID, session and agent name it on the record when a handler fails it (#2402).
   | { op: 'extension-hook'; data: unknown; meta?: { id: string; session: string; agent: string } }
@@ -56,6 +57,7 @@ export async function answer(core: Core | ReadOnlyCore, request: CoreRequest): P
     case 'call': return core.call(request.method, request.params, request.context);
     case 'mcp-hello': return core.mcpHello(request.fd, request.parent, request.paseo);
     case 'waiter-hello': return core.waiterHello(request.fd, request.session, request.at);
+    case 'cli-peer': return core.cliPeer(request.fd, request.named);
     case 'health': return core.health(request.role);
     case 'extension-hook': return core.extensionHook(request.data, request.meta);
     case 'hook-reply': return core.hookReply(request.meta, request.until);
@@ -78,7 +80,7 @@ if (parentPort && workerData?.core) {
   // A record a newer version wrote is opened read-only, by a stand-in that appends nothing (#41).
   const options = workerData.core as CoreOptions;
   const why = unreadable(options);
-  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
+  const core = why ? new ReadOnlyCore(why) : createCore(options, (sub, event, caught) => port.postMessage({ op: 'frame', sub, event, ...(caught ? { caught } : {}) }), (sessions, judged, resend, cantRun, pathsLeased) => port.postMessage({ op: 'asking', sessions, judged, resend, cantRun, pathsLeased }), (session) => port.postMessage({ op: 'acking', session }), (values) => port.postMessage({ op: 'scrub', values }), (session) => port.postMessage({ op: 'forgot', session }), replayTold((message) => port.postMessage(message)));
   core.started().then(
     () => { shedStartup(); port.postMessage({ op: 'started', hooks: core.hooks() }); },
     (error: unknown) => port.postMessage({ op: 'fatal', message: error instanceof Error ? error.stack ?? error.message : String(error) }),

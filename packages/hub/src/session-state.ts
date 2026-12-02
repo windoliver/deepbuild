@@ -276,11 +276,11 @@ export class SessionState {
    * What a hook says of its session beyond its events: whether it is working, so its hooks going quiet reads unknown,
    * the calls still running, and the commits made in its worktree.
    */
-  follow(drafts: Draft[], meta: HookMeta, verified: boolean): void {
-    if (!meta.session) return;
+  follow(drafts: Draft[], meta: HookMeta, verified: boolean): Promise<void> | undefined {
+    if (!meta.session) return undefined;
     const live = this.liveOf(meta);
     // The hub's own ticker firing FileChanged (#120) says nothing of the session: its quiet reading stays timed (#992).
-    if (meta.event === 'FileChanged') return;
+    if (meta.event === 'FileChanged') return undefined;
     const now = Date.now();
     live.last = now;
     const wasWaiting = live.state;
@@ -366,8 +366,11 @@ export class SessionState {
       const made = after !== undefined && typeof after.data.command === 'string' && COMMITS.test(after.data.command);
       // Once its turn stops, its commits no remote branch holds (#2019).
       const stopped = (meta.event === 'Stop' || meta.event === 'StopFailure') && !meta.fields?.agent_id;
-      live.reading = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made)).then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
+      const read = (live.reading ?? Promise.resolve()).then(() => this.commits(meta, live, made, verified)).catch(() => undefined);
+      live.reading = read.then(() => (stopped ? this.options.flags().unpushed(meta.session, live.agent) : undefined)).catch(() => undefined);
+      if (made) return read;
     }
+    return undefined;
   }
 
   async attention(session: string, agent: string, state: string): Promise<void> {
@@ -863,10 +866,10 @@ export class SessionState {
    * its own that makes commits brought (`made`), never a head that moved some other way, such as a pull of a
    * stranger's commits, whatever their author and committer fields say.
    */
-  private async commits(meta: HookMeta, live: Live, made: boolean): Promise<void> {
+  private async commits(meta: HookMeta, live: Live, made: boolean, verified: boolean): Promise<void> {
     // A host's folder is read over SSH (#999): at a start, a stop and a call that makes commits, not at every call's end.
     if (meta.host && !made && meta.event.startsWith('PostToolUse')) return;
-    const head = await this.head(meta.session, meta.cwd).catch(() => undefined);
+    const head = (verified ? meta.head : undefined) ?? await this.head(meta.session, meta.cwd).catch(() => undefined);
     // A folder with no commit yet: the first one a call makes is a commit too.
     if (!head) { live.unborn = true; return; }
     const before = live.head;
@@ -1073,6 +1076,17 @@ export class SessionState {
     });
   }
 
+  async cliPeer(fd: number | undefined, named: { pid: number; start: string } | undefined): Promise<{ pid: number; start: string } | undefined> {
+    let hook: string;
+    try { hook = deepHook(); } catch { return named; }
+    const pid = fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;
+    const start = pid === undefined ? undefined : await this.startOf(pid, true);
+    if (!start) return named;
+    const seen = { pid: pid!, start };
+    if (!named || named.pid === seen.pid) return seen;
+    return this.options.schedule.queue(async () => ((await this.agentAbove(seen)) ? seen : named));
+  }
+
   async waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }> {
     if (this.waiterUnbound(session, undefined)?.ended) return { session };
     let hook: string | undefined;
@@ -1243,6 +1257,6 @@ export class SessionState {
   /** What feeds your numbers or labels is yours to run: an agent's word is never evidence. */
   async notAnAgent(context: CallContext, method: string): Promise<void> {
     const agent = await this.agentAbove(context.peer);
-    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers. Run it from your own terminal.`, method));
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent feeds its own numbers or lands its own work. Run it from your own terminal.`, method));
   }
 }

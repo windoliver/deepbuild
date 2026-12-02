@@ -21,8 +21,8 @@ const LIMITS = process.platform === 'darwin' ? { build: 4, 'bay-pair': 1, test: 
 const CLASSES = Object.keys(LIMITS);
 const SLOTS = { ...LIMITS, watch: 1 };
 const POLL_MS = 200, LEND_MS = 1_000;
-// A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours.
-const HOLD = 720;
+// A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours. And the minutes a drained top-level timed request stops the machine for a load at or above the cores before it stands aside (#3934).
+const HOLD = 720, ASIDE_MIN = 5;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // A run on the Spark is a unit capped at 24 GiB (MemoryMax), so one more run needs that much memory available; a run
@@ -357,10 +357,12 @@ function grantable(table, procs, request, seen) {
   // A pending timed request drains: no new top-level grant starts, unless a held grant blocked a drain to its bound
   // (#2744). A drain can't finish until that holder ends, by itself or by its bound, so meanwhile the machine goes
   // on. A window drains whatever is held (section 12a). No turn is dealt meanwhile, nested or not (#3221), but for a
-  // window: it waits for every grant to end, so the runs admitted before it take turns until they do.
+  // window: it waits for every grant to end, so the runs admitted before it take turns until they do. While the first timed request in line stands aside for outside load, none drains (#3934).
   const marked = table.grants.some((grant) => grant.blocked);
-  const draining = table.requests.some((other) => other.class === 'timed' && (other.window || !marked));
-  if (request.class === 'turn') return !table.requests.some((other) => other.class === 'timed' && !other.window && !marked) && nextTurn(table) === request.id;
+  const timed = table.requests.filter((other) => other.class === 'timed').sort(order);
+  const drains = timed[0]?.aside ? [] : timed;
+  const draining = drains.some((other) => other.window || !marked);
+  if (request.class === 'turn') return !drains.some((other) => !other.window && !marked) && nextTurn(table) === request.id;
   // A request is served in order only while the limit it was made under has room, so the largest limit among the
   // live waiters is the machine's (#2902). One that records none comes from a checkout older than that and counts as
   // allowing one grant: its own code still takes a slot when it is first in its own view and below its own limit.
@@ -380,10 +382,23 @@ function grantable(table, procs, request, seen) {
     // A test is admitted without the load too (#3694); a run's also waits for the free disk its shards need (#3221).
     return (!request.disk || freeDisk() >= request.disk) && roomForTest(slots, seen, Date.now(), true);
   }
-  if (blockers(table, procs, request).length) return false;
+  const inWay = blockers(table, procs, request).length > 0;
   // A top-level request waits for load below the cores, as the log shows. A nested one, in a chain that holds a grant
-  // and waits on it, doesn't, so two nested chains finish in their waits on a loaded machine.
-  return request.nested || loadavg()[0] < cpus().length;
+  // and waits on it, doesn't, so two nested chains finish in their waits on a loaded machine. A top-level one that no holder blocks, still at a load of the cores after the bound, stands aside: the load is outside's, and no drain lowers it. It drains again once the load is below the cores with a holder in its way (#3934).
+  if (request.nested) return !inWay;
+  const load = loadavg()[0], cores = cpus().length, now = Date.now();
+  if (load < cores) {
+    if (request.aside && inWay) log({ event: 'drain', class: 'timed', id: request.id, pid: request.pid });
+    delete request.aside;
+    delete request.drained;
+    return !inWay;
+  }
+  if (inWay && !request.aside) delete request.drained;
+  else if (!request.aside && now - (request.drained ??= now) >= (process.env.DEEP_THROTTLE_ASIDE_MIN !== undefined && own() ? Number(process.env.DEEP_THROTTLE_ASIDE_MIN) : ASIDE_MIN) * 60_000) {
+    request.aside = true;
+    log({ event: 'aside', class: 'timed', id: request.id, pid: request.pid, load, cores });
+  }
+  return false;
 }
 
 // The holders the last timed request to time out waited on, or a stalled one's of its class, for its INCONCLUSIVE line.
@@ -483,7 +498,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
         const mine = chain(procs, pid);
         const named = cls === 'timed' ? blockers(table, procs, pending) : stall !== undefined ? table.grants.filter((grant) => (grant.class === kind || grant.class === 'timed') && !mine.includes(grant.pid)) : [];
         const lines = named.length ? commands(named.map((grant) => grant.pid)) : new Map();
-        if (cls === 'timed' && !pending.window && !pending.nested && !table.grants.some((grant) => grant.blocked)) for (const grant of named) grant.blocked = true;
+        if (cls === 'timed' && !pending.window && !pending.nested && !pending.aside && !table.requests.some((other) => other.aside) && !table.grants.some((grant) => grant.blocked)) for (const grant of named) grant.blocked = true;
         blocked = named.map(({ class: held, id, pid: holder, at }) => ({ class: held, id, pid: holder, at: at ? new Date(at).toISOString() : 'an unknown time', command: lines.get(holder) ?? '' }));
         return 'timeout';
       }

@@ -316,6 +316,7 @@ export class World {
       CARGO_NET_OFFLINE: 'true',
       DEEP_HUB_TEST_CONFIRM: this.confirm,
       DEEP_HUB_TEST_DRAFTS: this.draftsFile,
+      DEEP_HUB_TEST_RUN: '1',
       DEEP_HUB_TEST_WORK: this.work,
       DEEP_HUB_TEST_CORES: String(this.o.cores ?? 16),
       [MEM_POOL_VAR]: String(this.o.memMb),

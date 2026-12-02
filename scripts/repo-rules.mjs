@@ -1,5 +1,5 @@
 // The AGENTS.md rules a machine can check, run by the lint lane. It reads the working tree and
-// git's index and writes nothing. Each check prints one line; FAIL, INVALID and BLOCKED fail the run.
+// git's index and writes only the player's sets, which git ignores. Each check prints one line; FAIL, INVALID and BLOCKED fail the run.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from 'node:fs';
@@ -24,6 +24,7 @@ const fixes = {
   git: 'Install git and run this from a git checkout.',
   cargo: 'Install Rust with Cargo, which preflight already needs.',
   empty: 'Run this from a checkout whose files git lists.',
+  sets: 'Fetch the bytes a BLOCKED line names, remove a file a FAIL line names, or build the web player again with node scripts/player-wasm.mjs and push the refs/player/<set> it prints.',
   shaders: 'Build the web player again with node scripts/player-wasm.mjs and commit crates/deep-player/web/dist.',
   card: 'Give the folder a README.md with the headings What it is for, Where new code goes, What it may import and Deviations.',
   deviation: 'Correct the deviation to the file it is about, or remove it if the file is gone.',
@@ -472,6 +473,13 @@ function checkBodyFixtures() {
   if (!lines.length) report('BLOCKED', 'body-fixtures', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/body-fixtures.mjs.');
 }
 
+function checkPlayerSets() {
+  const run = spawnSync(process.execPath, [join(root, 'scripts', 'player-sets.mjs')], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const lines = `${run.stdout ?? ''}`.split('\n').filter((line) => /^(?:PASS|FAIL|BLOCKED) player-sets: /.test(line));
+  for (const line of lines) report(line.split(' ', 1)[0], 'player-sets', line.slice(line.indexOf(': ') + 2), line.startsWith('PASS ') ? undefined : fixes.sets);
+  if (!lines.length) report('BLOCKED', 'player-sets', `it didn't run: ${run.error?.message ?? /^\w*Error.*$/m.exec(run.stderr)?.[0] ?? `exit ${run.status}`}`, 'Run this from a git checkout that holds scripts/player-sets.mjs.');
+}
+
 function checkPlayerShaders() {
   const run = spawnSync(process.execPath, [join(root, 'scripts', 'player-shaders.mjs')], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const lines = `${run.stdout ?? ''}`.split('\n').filter((line) => /^(?:PASS|FAIL|BLOCKED) player-shaders: /.test(line));
@@ -539,6 +547,7 @@ else await checkLicenses(rules.licenses);
 checkPhysicsBuild();
 checkDisplayText();
 checkBodyFixtures();
+checkPlayerSets();
 checkPlayerShaders();
 const order = ['FAIL', 'INVALID', 'BLOCKED', 'PASS', 'NOTE'];
 for (const { line, fix } of results.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))) console.log(fix ? `${line}\n  Fix: ${fix}` : line);
