@@ -743,6 +743,15 @@ pub(crate) struct DocRun {
     pub ms: f64,
 }
 
+fn parents(doc: &Value) -> BTreeSet<(String, String)> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| Some((id.clone(), item.get("parent")?.as_str()?.to_string())))
+        .collect()
+}
+
 /// A collection's members (Document envelope: `collections`), or none for one the document
 /// doesn't list by its members.
 fn members(doc: &Value, name: &Value) -> Option<BTreeSet<String>> {
@@ -785,7 +794,7 @@ fn fix_of(f: &Fault, doc: &Value, moved: &BTreeSet<String>) -> Value {
 /// A fault as an issue (What holds a document to its rules): the state it was found in, its time
 /// and, in a sweep, the control and its value there.
 fn issue(f: &Fault, state: &str, t: i64, sweep: Option<(&str, f64)>, fix: Value) -> Value {
-    use deep_canvas::geometry_audit::{COINCIDENT, FLOATING, OFF_GRID, OVERLAP, SEAM};
+    use deep_canvas::geometry_audit::{COINCIDENT, FLOATING, OFF_GRID, OVERLAP, SEAM, UNBALANCED};
     let what = match f.code {
         OVERLAP => format!("{} passes {:.4} m into {}", f.ids[0], f.by, f.ids[1]),
         FLOATING => format!("nothing holds {}", f.ids[0]),
@@ -801,6 +810,12 @@ fn issue(f: &Fault, state: &str, t: i64, sweep: Option<(&str, f64)>, fix: Value)
             "the seam between {} and {} leaves a {:.4} m gap",
             f.ids[0], f.ids[1], f.by
         ),
+        UNBALANCED => format!(
+            "the centre of {} stands {:.4} m outside what holds it on {}",
+            f.ids[0],
+            f.by,
+            f.ids[1..].join(", ")
+        ),
         _ => format!("an end of {} lands on nothing", f.ids[0]),
     };
     // #1938: a fix that is patch ops is also under `fix_ops`, where every check kind's is.
@@ -815,6 +830,9 @@ fn issue(f: &Fault, state: &str, t: i64, sweep: Option<(&str, f64)>, fix: Value)
     }
     if f.code == SEAM {
         v["gap"] = json!(f.by);
+    }
+    if f.code == UNBALANCED {
+        v["by"] = json!(f.by);
     }
     if let Some((control, value)) = sweep {
         v["sweep"] = json!({"control": control, "value": value});
@@ -903,6 +921,15 @@ impl Audit<'_> {
             return cfg;
         }
         cfg.scene = self.input.get("scope").and_then(Value::as_str) == Some("scene");
+        if let Some(g) = self.input.pointer("/support/gravity").and_then(v3) {
+            cfg.gravity = g;
+        }
+        cfg.rest = self
+            .input
+            .pointer("/support/tolerance")
+            .and_then(Value::as_f64)
+            .unwrap_or(d.rest);
+        cfg.parents = parents(&self.doc);
         if let Some(g) = self.input.get("grid") {
             let sub = g.get("sub").and_then(Value::as_f64).filter(|s| *s > 0.0);
             cfg.grid = sub.zip(members(&self.doc, &g["items"]));
