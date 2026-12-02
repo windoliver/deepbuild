@@ -37,6 +37,7 @@ mod order;
 mod repair;
 mod time_order;
 pub mod trial;
+pub mod waits;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -221,6 +222,7 @@ impl KitCall {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Verdict {
     Pass,
+    Inconclusive,
     Blocked,
     Invalid,
     Fail,
@@ -230,6 +232,7 @@ impl Verdict {
     pub fn name(self) -> &'static str {
         match self {
             Verdict::Pass => "PASS",
+            Verdict::Inconclusive => "INCONCLUSIVE",
             Verdict::Blocked => "BLOCKED",
             Verdict::Invalid => "INVALID",
             Verdict::Fail => "FAIL",
@@ -406,6 +409,7 @@ impl<'a> Hub<'a> {
         }
         let gpu = call.backends.iter().any(|b| b == "gpu");
         let planted = self.scenario.module_planted.clone();
+        waits::plant(planted.as_deref());
         let lease = gpu.then(|| lease::kit(planted.as_deref()));
         let mut manifest = manifest::Manifest::of(self);
         if !call.twins.is_empty() {
@@ -667,7 +671,7 @@ fn judge_part(module: &str, part: &str, run: PartRun) -> (Value, Verdict, Vec<Va
                 o.name() == c.name()
                     && o.fields.get("backend") != c.fields.get("backend")
                     && o.fields.contains_key("backend")
-                    && o.verdict == Verdict::Pass
+                    && matches!(o.verdict, Verdict::Pass | Verdict::Inconclusive)
             })
     };
     let mut verdict = run

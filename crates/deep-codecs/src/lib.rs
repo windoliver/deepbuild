@@ -39,7 +39,7 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use deep_canvas_cells::recording::Converted;
-pub use helper::Helper;
+pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
@@ -1217,6 +1217,8 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
 /// The roles a helper process runs as.
 pub const DECODE_WORKER: &str = "decode_worker";
 pub const ENCODE_TOOL: &str = "encode_tool";
+pub const REPLY_CUT: &str = "reply_cut";
+pub const NEVER_REPLIES: &str = "never_replies";
 
 /// A helper process's whole life: `args` are what follows its role on its command line
 /// (`--caps <json>`, `--planted <name>`). A decode worker enters its sandbox first, unless it is
@@ -1249,6 +1251,16 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
     };
     let mut bytes = Vec::new();
     while let Some(head) = pipe.next(&mut bytes) {
+        if planted.is(REPLY_CUT) {
+            let _ = write!(pipe.w, "{{\"reply\":{{\"cu");
+            let _ = pipe.w.flush();
+            return 0;
+        }
+        if planted.is(NEVER_REPLIES) {
+            loop {
+                std::thread::park();
+            }
+        }
         let Value::Object(job) = head else {
             let _ = writeln!(pipe.w, "{}", json!({"error": "unreadable job"}));
             let _ = pipe.w.flush();

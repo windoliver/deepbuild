@@ -1,4 +1,4 @@
-# 0058: recipe steps and break-out
+# 0059: recipe steps and break-out
 
 Decisions in `crates/deep-canvas/src/document/packs.rs` and its `packs/` folder, from #2131.
 

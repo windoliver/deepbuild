@@ -28,7 +28,7 @@ const homes = (): string[] => {
   for (const home of [homedir(), (() => { try { return userInfo().homedir; } catch { return ''; } })()]) {
     if (!home || home === '/') continue;
     found.add(home);
-    try { found.add(realpathSync(home)); } catch { /* gone: its own name still counts */ }
+    try { found.add(realpathSync(home)); } catch {}
   }
   return [...found].sort((a, b) => b.length - a.length);
 };
