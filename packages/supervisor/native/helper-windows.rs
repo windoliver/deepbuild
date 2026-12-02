@@ -515,7 +515,9 @@ fn takes_back_after_this_process(how: &str, name: &str, grants: &[String]) {
     let Ok(this_program) = env::current_exe() else {
         return;
     };
+    let folder = this_program.parent().map(std::path::Path::to_path_buf).unwrap_or_else(env::temp_dir);
     let _ = Command::new(this_program)
+        .current_dir(folder)
         .args(["tidy", &std::process::id().to_string(), how, name])
         .args(grants)
         .stdin(Stdio::null())
