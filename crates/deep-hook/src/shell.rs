@@ -1659,7 +1659,7 @@ impl Reader {
                 if text(k).is_none() && argv.get(i + 1 + k).is_some() {
                     unread = Some(Unread::Computed);
                 }
-                if unread.is_some() {
+                if unread.is_some() || (spliced.is_none() && i + 1 + k >= argv.len()) {
                     break;
                 }
                 if let Some((s, after)) = spliced {
