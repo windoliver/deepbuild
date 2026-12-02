@@ -906,6 +906,10 @@ pub fn read(timeout: Duration) -> bool {
 
 /// Tells the hub the app's notification setting.
 pub fn report_setting(setting: &'static str) {
+    if let Some(local) = crate::hub::local() {
+        let _ = local("notifications.report", &json!({ "setting": setting }));
+        return;
+    }
     READER.with(|cell| {
         if let Some(Source::Hub(reader)) = cell.borrow_mut().as_mut() {
             reader.report(setting);

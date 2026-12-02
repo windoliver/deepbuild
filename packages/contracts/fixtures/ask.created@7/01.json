@@ -1,0 +1,50 @@
+{
+  "v": 7,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6X",
+  "kind": "ask.created",
+  "writer": "mcp:01K74G1Z3X5V7T9R1P3N5M7K9H",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "kind": "unblock",
+    "may_answer": "verified_channel",
+    "question": "DeepBuild's hooks are missing from Claude Code's settings, so its sessions aren't checked. Put them back?",
+    "options": [
+      {
+        "id": "done",
+        "label": "I did it",
+        "decision": "none"
+      },
+      {
+        "id": "wait",
+        "label": "Leave it blocked",
+        "decision": "none"
+      }
+    ],
+    "recommended": "done",
+    "deadline": 1760186251123,
+    "fallback": "you",
+    "default": "wait",
+    "provisional": false,
+    "owner": "you",
+    "key": "aa25bab5b110ee4a5581c310577d1d3b7ad363d77eafb502b243e6f02ee27bbb",
+    "pinned_to": {
+      "kind": "evidence",
+      "ref": "1b9d9ab15d6372fa7f019e1632f27774fd80212ad1e822ad8153f4b23f21dfcb"
+    },
+    "steps": [
+      "Press Fix: it writes DeepBuild's hook entries back into ~/.claude/settings.json, beside yours"
+    ],
+    "where": "this Mac",
+    "why": "an update rewrote ~/.claude/settings.json without DeepBuild's entries",
+    "unblocks": [
+      "session:01K74G4B6D8F0H2K4M6P8R0T2V"
+    ],
+    "proves": "doctor claude.hooks",
+    "fix": {
+      "recipe": "hooks",
+      "changes": "Writes DeepBuild's hook entries back into ~/.claude/settings.json, beside yours, as Set up does"
+    }
+  }
+}

@@ -78,7 +78,8 @@ fn register(r: &mut Registrar) {
         },
         &[],
         "",
-    ).drawn(Value::clone);
+    ).drawn(Value::clone)
+    .described("ranks items by record facts such as needs you or failing, shows the top few and folds the rest into a count");
     r.array("record.level", "level", "item", "geometry", "items");
     r.operator("salience", "items", &["core.fields"], &["record.level"])
         .applies(is_salience)
