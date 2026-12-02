@@ -455,12 +455,7 @@ fn fault(spec: &Spec, data: &[Vec<f64>; 7], c: usize, planted: Option<&str>) -> 
 }
 
 fn srgb(v: f64) -> f64 {
-    let v = v.clamp(0.0, 1.0);
-    if v <= 0.003_130_8 {
-        v * 12.92
-    } else {
-        1.055 * deep_canvas::ops::pow(v, 1.0 / 2.4) - 0.055
-    }
+    deep_canvas::color::srgb_encode(v.clamp(0.0, 1.0))
 }
 
 fn rows<'a>(spec: &Spec, data: &'a [Vec<f64>; 7], c: usize, r: usize) -> Option<&'a [f64]> {
