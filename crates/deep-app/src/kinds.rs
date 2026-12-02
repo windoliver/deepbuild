@@ -132,6 +132,7 @@ pub struct CallRow {
     /// [`REVERTS`] or [`ATTEMPTS`]: the key of its words.
     pub sends: &'static str,
     pub applies: String,
+    pub deadline: u64,
     /// The pictures its evidence lists (#3234), which its row arms on.
     pub pictures: Vec<crate::pictures::Listed>,
 }
@@ -155,6 +156,7 @@ pub struct Model {
     /// The default's label, and when it applies.
     pub default: String,
     pub applies: String,
+    pub deadline: u64,
     /// The kind's own fields, named, in the order the card draws them.
     pub fields: Vec<(String, String)>,
     pub steps: Vec<Step>,
@@ -407,13 +409,21 @@ impl Model {
                     .to_owned();
                 fields.push((copy::text("kinds.field_reference").to_owned(), reference));
                 // What DeepBuild saw beside what the agent shows: the checks on the commit the call is pinned to.
-                if let Some((passed, ran, look)) = checks_on(events, ask) {
+                if let Some((passed, ran, look, results)) = checks_on(events, ask) {
                     fields.push((
                         copy::text("kinds.field_checks").to_owned(),
                         copy::count("kinds.passed_of_ran", ran as u64, &[&passed]),
                     ));
-                    if let Some(look) = look {
-                        fields.push((copy::text("kinds.field_look_at").to_owned(), look));
+                    match look {
+                        Some(look) => {
+                            fields.push((copy::text("kinds.field_look_at").to_owned(), look))
+                        }
+                        None if !results.is_empty() => {
+                            let pinned: String =
+                                text(&data["pinned_to"]["ref"]).chars().take(7).collect();
+                            fields.push((copy::fill("kinds.field_checks_on", &[&pinned]), results));
+                        }
+                        None => {}
                     }
                 }
                 field(&mut fields, "kinds.field_live", &data["live"]);
@@ -506,6 +516,7 @@ impl Model {
             options,
             default,
             applies,
+            deadline,
             fields,
             steps,
             own_member,
@@ -631,6 +642,7 @@ fn calls(events: &[Value], handle: &str, now: u64) -> Vec<CallRow> {
                 back,
                 sends: if landed { REVERTS } else { ATTEMPTS },
                 applies: states::moment(states::deadline(events, ask).unwrap_or(now), now),
+                deadline: states::deadline(events, ask).unwrap_or(now),
                 pictures: crate::pictures::of(events, ask),
             })
         })
@@ -748,7 +760,7 @@ fn moved(events: &[Value], ask: &Value) -> Option<(String, String, String)> {
 /// one thing to look at, the first that failed (where it points, else its first finding, else its name), else the
 /// first still running, which
 /// hasn't passed; `None` when none ran.
-fn checks_on(events: &[Value], ask: &Value) -> Option<(usize, usize, Option<String>)> {
+fn checks_on(events: &[Value], ask: &Value) -> Option<(usize, usize, Option<String>, String)> {
     let pin = &ask["data"]["pinned_to"];
     if pin["kind"] != "commit" {
         return None;
@@ -789,7 +801,14 @@ fn checks_on(events: &[Value], ask: &Value) -> Option<(usize, usize, Option<Stri
                 .find(|(_, finished)| finished.is_none())
                 .map(|(check, _)| copy::fill("kinds.check_still_running", &[check]))
         });
-    Some((passed, latest.len(), look))
+    let results = latest
+        .iter()
+        .filter_map(|(check, finished)| {
+            finished.map(|f| format!("{check} {}", text(&f["data"]["outcome"])))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Some((passed, latest.len(), look, results))
 }
 
 /// The runs on `commit`, each once, in the order of its start as the record takes it, with its check and its finish.

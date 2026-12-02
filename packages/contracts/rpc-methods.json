@@ -370,6 +370,14 @@
     "decide_by": "R4"
   },
   {
+    "method": "test.run",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#3914",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
     "method": "mcp.call",
     "since": "R1",
     "stability": "stable",

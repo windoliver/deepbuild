@@ -101,7 +101,7 @@ function connect(home) {
         chunk = chunk.subarray(at + 1);
         const line = JSON.parse(raw.toString('utf8'));
         lines.push({ bytes: raw.length + 1, line });
-        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'control.token'), 'utf8').trim() })}\n`);
+        if (line.hello) sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim() })}\n`);
         else if (line.role) resolve(conn);
         else if (waiting.has(line.id) && ('result' in line || 'error' in line)) { waiting.get(line.id).done(line); waiting.delete(line.id); }
       }

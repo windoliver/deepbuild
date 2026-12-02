@@ -42,6 +42,8 @@
   "capture.recording_a_bug": "● Recording a bug — let go of ⌥Space to stop",
   "card.answer": "Answer",
   "card.evidence": "What the call judges",
+  "card.not_sent": "Your answer wasn't sent: DeepBuild isn't reachable. Answer again to send it.",
+  "card.not_sent_because": "Your answer wasn't sent: {0} Answer again to send it.",
   "card.picture": "Picture {0} of {1}",
   "card.recommended": "recommended",
   "cells.terminal": "Terminal",
@@ -236,7 +238,7 @@
   "installed.rules": "Rules",
   "installed.update_failed": "{0} couldn't update, so it shows its last good view, marked stale: {1}",
   "kinds.approve_runs": {
-    "one": "Approve: runs {1} of {0} steps · {2} can't be undone",
+    "one": "Approve: runs {0} step · {2} can't be undone",
     "other": "Approve: runs {1} of {0} steps · {2} can't be undone"
   },
   "kinds.attempts": "starts another attempt",
@@ -357,6 +359,8 @@
   "question.applies_at": "{0} applies at {1}",
   "question.back_sends": "{0} · {1}",
   "question.bundle": "DeepBuild has no fix of its own for this. Its debug bundle, redacted, is ready to send: {0}, in {1}. DeepBuild sends it nowhere.",
+  "question.closed": "{0}{1}{2}{3}.{4}",
+  "question.closed_elsewhere": "Nothing is left to answer.",
   "question.default_at": "Default: {0} · at {1}",
   "question.diff_left": "Read each file's diff to the end",
   "question.field": "{0}: {1}",

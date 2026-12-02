@@ -129,7 +129,7 @@ interface HubControlOptions {
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
   state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "startOf" | "states" | "statesSettled" | "statusSeen">;
-  memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "syncStanding">;
+  memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   events: Pick<HubEvents, "append" | "appendCore" | "appendReading" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs" | "ready">;
@@ -283,12 +283,24 @@ export class HubControl {
         if (context.role !== 'app') throw refuse('role', '/method', 'Only the app says a row was seen.', method);
         if (typeof params.id !== 'string') throw refuse('type', '/params/id', 'Name the row by its id.', method);
         return this.options.state().statesSettled().then(() => this.options.schedule.queue(() => this.options.state().seeRow(String(params.id))));
+      case 'card.used': {
+        if (context.role !== 'app') throw refuse('role', '/method', 'Only the app records how its card was used.', method);
+        if (typeof params.ask !== 'string') throw refuse('type', '/params/ask', 'Name the ask whose card it was.', method);
+        const { row, seq, kind, at } = params;
+        await this.options.events.appendCore('card.used', { row, seq, kind, at } as Obj, { subject: params.ask });
+        return {};
+      }
       case 'find.read':
         if (typeof params.query !== 'string') throw refuse('type', '/params/query', 'Give the words or the reference to look up.', method);
         return lookup(this.options.services.record, params.query);
       case 'guard.add': return this.authority.addGuard(params, context);
       case 'evidence.paste': return this.evidence.paste(params);
-      case 'run.start': return this.options.services.runs.start(params);
+      case 'run.start': {
+        const internal = ['command', 'outside', 'spec', 'stand_ins'].find((field) => field in params);
+        if (internal) throw refuse('denied', `/params/${internal}`, `run.start runs its argv in the sandbox; ${internal} belongs to the gate's runs of a check you approved.`, method);
+        return this.options.services.runs.start(params);
+      }
+      case 'test.run': return this.options.services.runs.start(params);
       case 'run.output': return this.options.services.runs.output(params);
       case 'host.list': return { hosts: this.options.services.hosts.names().map((name) => ({ name })) };
       case 'host.facts': return this.options.services.hosts.facts(params.host, params.refresh === true);
@@ -337,6 +349,9 @@ export class HubControl {
       case 'rules.sync':
         this.options.schedule.replayLate();
         return (this.options.schedule.replaying ?? Promise.resolve()).then(() => this.options.schedule.queue(() => this.options.memory().syncRules()));
+      case 'rules.draft':
+        this.options.schedule.replayLate();
+        return (this.options.schedule.replaying ?? Promise.resolve()).then(() => this.options.schedule.queue(() => this.options.memory().draftRules()));
       case 'rules.reach': return ruleReach(this.options.services.raw, realpathSync(String(params.repo)), String(params.scope), reachSince(this.options.services.now(), 30));
       case 'rules.credit': return { sessions: await creditOf(this.options.services.raw, String(params.rule)) };
       case 'session.rules': return this.options.memory().sessionRules(params);

@@ -116,7 +116,8 @@ export class StopReply {
       // requirements with their smallest failing case. What else the sort sends back rides the same way.
       // pi's package places its own answers: a reply here would hand them over a second time.
       // A question that holds the send-back holds what the sort would send back too (#84): a proceed is only recorded.
-      const back = questionHeld ? [] : sorted?.back ?? [];
+      const forms = asked ? [] : await this.options.services.questions.ruledBack(meta, message).catch(() => []);
+      const back = questionHeld ? forms : [...(sorted?.back ?? []), ...forms];
       if (questionHeld && proceeds.length) await this.options.services.holds.record(meta, proceeds, until);
       // A provisional choice raised in the turn goes on: its recommended option goes back in the same reply as a send-back.
       const carried = lane?.sendBack ? await this.options.judging().provisionalCarried(meta.session) : undefined;

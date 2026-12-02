@@ -34,6 +34,7 @@ use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states
 mod cached_panels;
 mod layout;
 mod read;
+mod terminal;
 use cached_panels::CachedPanels;
 pub use layout::Layout;
 use read::read;
@@ -2516,10 +2517,7 @@ impl Render for Shipped {
                     )
                     .self_start()
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_terminal(session.clone(), cx);
-                        if let Some(tab) = &this.terminal {
-                            window.focus(&tab.focus, cx);
-                        }
+                        this.toggle_terminal(session.clone(), window, cx)
                     }))
                 });
                 let grid = terminal.map(|tab| {
