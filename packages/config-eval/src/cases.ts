@@ -42,6 +42,8 @@ export interface ToolCaseReport {
 
 const TOOLS = 'packages/hub/tools.json';
 const SCHEMAS = 'packages/hub/src/tools.ts';
+/** The deep server's instructions and the tools it loads up front, as deep mcp serves them (#2897). */
+const INSTRUCTIONS = 'packages/hub/instructions.json';
 const SKILL = 'skills/deepbuild/SKILL.md';
 const FOLDERS = ['packages/hub/evals', 'skills/deepbuild/evals'];
 /** The model the cases run on: the eval's agent (scripts/config-eval.mjs plan). */
@@ -55,7 +57,7 @@ const BUDGET_MS = 2 * 60 * 60_000;
 /** A sentence of the tested text this long, held in a case, is a copy of it. */
 const COPY_WORDS = 8;
 
-interface Side { tools: Record<string, string>; schemas: string; skill: string; cases: Map<string, string> }
+interface Side { tools: Record<string, string>; schemas: string; skill: string; instructions: string; cases: Map<string, string> }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const strings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
@@ -81,7 +83,7 @@ function sideOf(root: string, base?: string): Side {
     }
   }
   const tools = read(TOOLS);
-  return { tools: tools ? JSON.parse(tools) as Record<string, string> : {}, schemas: read(SCHEMAS), skill: read(SKILL), cases };
+  return { tools: tools ? JSON.parse(tools) as Record<string, string> : {}, schemas: read(SCHEMAS), skill: read(SKILL), instructions: read(INSTRUCTIONS), cases };
 }
 
 /**
@@ -110,6 +112,8 @@ function edited(base: Side, change: Side): Set<string> {
   for (const name of new Set([...b.keys(), ...c.keys()])) if (b.get(name) !== c.get(name)) out.add(name || '*');
   // The skill tells the agent how to use every tool, so an edit to it reaches every case.
   if (base.skill !== change.skill) out.add('*');
+  // So does an edit to the server's instructions, which every session gets when it connects.
+  if (base.instructions !== change.instructions) out.add('*');
   return out;
 }
 
@@ -135,14 +139,24 @@ function copied(c: ToolCase, sides: Side[]): string | undefined {
   const held: string[] = [];
   const walk = (v: unknown): void => { if (typeof v === 'string') held.push(v.replace(/\s+/g, ' ')); else if (Array.isArray(v)) v.forEach(walk); else if (isObj(v)) Object.values(v).forEach(walk); };
   walk(c);
-  const tested = sides.flatMap((s) => [s.skill, ...c.tools.map((t) => s.tools[t] ?? '')]);
+  const tested = sides.flatMap((s) => [s.skill, serverText(s).text, ...c.tools.map((t) => s.tools[t] ?? '')]);
   return tested.flatMap(sentences).find((s) => s.split(' ').length >= COPY_WORDS && held.some((h) => h.includes(s)));
+}
+
+/** The deep server's instructions on a side, and the tools it loads up front; none where the file isn't there. */
+function serverText(side: Side): { text: string; upFront: string[] } {
+  const given = side.instructions ? JSON.parse(side.instructions) as { upFront?: string[]; servers?: Record<string, string> } : {};
+  return { text: given.servers?.deep ?? '', upFront: given.upFront ?? [] };
 }
 
 /** The tools as deep mcp lists them on a side: each one tools.json describes, with its schema's source text. */
 function listed(side: Side): ListedTool[] {
   const blocks = schemaBlocks(side.schemas);
-  return Object.entries(side.tools).map(([name, description]) => ({ name, description, inputSchema: { type: 'object', additionalProperties: true, description: blocks.get(name)?.trim() ?? '' } }));
+  const upFront = new Set(serverText(side).upFront);
+  return Object.entries(side.tools).map(([name, description]) => ({
+    name, description, inputSchema: { type: 'object', additionalProperties: true, description: blocks.get(name)?.trim() ?? '' },
+    ...(upFront.has(name) ? { _meta: { 'anthropic/alwaysLoad': true } } : {}),
+  }));
 }
 
 /** Whether a run's calls pass the case's check, with what it missed and what it made unwanted. */
@@ -226,7 +240,7 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
           return answer(tool, input) ?? { result: `${tool}: this call is not in the case's recording, so it was not made`, error: true };
         };
         try {
-          r.ok = (await agent.run({ model: MODEL, prompt: c.prompt, skill: sides[job.side].skill, tools: worlds[job.side] }, call)).ok;
+          r.ok = (await agent.run({ model: MODEL, prompt: c.prompt, skill: sides[job.side].skill, instructions: serverText(sides[job.side]).text, tools: worlds[job.side] }, call)).ok;
         } catch (error) { r.ok = false; failure ??= error instanceof Error ? error.message : String(error); }
         if (!r.ok) continue;
         const { missing, extra } = checked(c, made);

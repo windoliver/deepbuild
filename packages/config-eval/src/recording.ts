@@ -137,7 +137,7 @@ interface Answering {
   close(): Promise<void>;
 }
 /** A tool as an MCP server lists it. */
-export interface ListedTool { name: string; description: string; inputSchema?: unknown }
+export interface ListedTool { name: string; description: string; inputSchema?: unknown; _meta?: Record<string, unknown> }
 /** What a call gets: its recorded result, or undefined when it isn't in the recording. */
 type Lookup = (tool: string, input: unknown) => Promise<Pick<RecordedCall, 'result' | 'error'> | undefined>;
 
@@ -170,21 +170,22 @@ export async function openAnswering(recording: readonly RecordedCall[], model: s
   const listed = Object.fromEntries(servers.map((server) => [server,
     [...new Set(recording.flatMap((r) => r.tool.startsWith(`mcp__${server}__`) ? [r.tool.slice(`mcp__${server}__`.length)] : []))]
       .map((name) => ({ name, description: `${name}, answered from the recording of the task being replayed` }))]));
-  return { ...(await serve(async (tool, input) => answer(tool, input), model, listed, false)), calls };
+  return { ...(await serve(async (tool, input) => answer(tool, input), model, listed, {}, false)), calls };
 }
 
 /**
- * The answering server: `listed` names each MCP server it serves with its tools, and `every` answers every shell
+ * The answering server: `listed` names each MCP server it serves with its tools, `instructions` what a server says
+ * when a session connects, and `every` answers every shell
  * command from `lookup`, as an eval case's scripted world does, where a replay answers only those that reach the network.
  */
-export async function serve(lookup: Lookup, model: string, listed: Record<string, ListedTool[]>, every: boolean): Promise<Omit<Answering, 'calls'>> {
+export async function serve(lookup: Lookup, model: string, listed: Record<string, ListedTool[]>, instructions: Record<string, string>, every: boolean): Promise<Omit<Answering, 'calls'>> {
   const secret = randomBytes(16).toString('hex');
   const servers = Object.keys(listed);
 
   /** One JSON-RPC message to a recorded server, answered. */
   const mcp = async (server: string, m: Record<string, unknown>): Promise<unknown> => {
     const params = isObj(m.params) ? m.params : {};
-    if (m.method === 'initialize') return { protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: server, version: 'recording' } };
+    if (m.method === 'initialize') return { protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: server, version: 'recording' }, ...(instructions[server] ? { instructions: instructions[server] } : {}) };
     if (m.method === 'tools/list') return { tools: listed[server]!.map((t) => ({ ...t, inputSchema: t.inputSchema ?? { type: 'object', additionalProperties: true } })) };
     if (m.method === 'tools/call') {
       const tool = `mcp__${server}__${String(params.name)}`;

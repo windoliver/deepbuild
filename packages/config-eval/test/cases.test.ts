@@ -120,3 +120,14 @@ it('deleting a merged case that no longer reads as one never passes', async () =
   expect(report.outcome).toBe('INCONCLUSIVE');
   expect(report.reason).toContain('broken');
 });
+
+it('the world carries the server instructions a session gets, and an edit to them runs every case', async () => {
+  const given = (text: string) => ({ upFront: ['deep_status'], servers: { deep: text } });
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD, 'packages/hub/instructions.json': given('Begin with deep_status.') });
+  const base = r.commit();
+  r.write({ 'packages/hub/instructions.json': given('Begin with deep_status, and never claim.') });
+  const seen: (string | undefined)[] = [];
+  await runToolCases({ root: r.dir, base, env: {}, agent: { run: async (world, call) => { seen.push(world.instructions); return agent.run(world, call); } } });
+  expect(seen).toContain('Begin with deep_status.');
+  expect(seen).toContain('Begin with deep_status, and never claim.');
+});

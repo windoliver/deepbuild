@@ -14,7 +14,7 @@ import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher,
 import { openAnswering, serve, type ListedTool } from './recording.js';
 
 /** The agent's whole view of a case on one side: that side's text, never which side it is. */
-export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[] }
+export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[]; instructions?: string }
 export type Answer = (tool: string, input: unknown) => Promise<{ result: string; error?: boolean }>;
 /** The agent under test: by default Claude Code, on your plan. Every call it makes goes through `call`. */
 export interface CaseAgent { run(world: CaseWorld, call: Answer): Promise<{ ok: boolean }> }
@@ -285,7 +285,7 @@ export function caseAgent(env: Record<string, string>, deadline: number): CaseAg
         mkdirSync(join(cwd, '.claude', 'skills', 'deepbuild'), { recursive: true });
         writeFileSync(join(cwd, '.claude', 'skills', 'deepbuild', 'SKILL.md'), world.skill);
         const lookup = (tool: string, input: unknown) => call(tool.replace(/^mcp__deep__/, ''), input);
-        const lines = await replayRun({ model: world.model, prompt: world.prompt, cwd, env }, (model) => serve(lookup, model, { deep: world.tools }, true), deadline, undefined, undefined, ['Skill']);
+        const lines = await replayRun({ model: world.model, prompt: world.prompt, cwd, env }, (model) => serve(lookup, model, { deep: world.tools }, { deep: world.instructions ?? '' }, true), deadline, undefined, undefined, ['Skill']);
         // A run that never had the side's text to read proves nothing: the deep server connected, and the skill listed.
         const init = lines.filter(isObj).find((l) => l.type === 'system' && l.subtype === 'init');
         const servers = init && Array.isArray(init.mcp_servers) ? init.mcp_servers.filter(isObj) : [];
