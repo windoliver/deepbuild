@@ -30,6 +30,7 @@
   "cpufeatures": { "version": "0.2.17", "class": "no float math", "why": "Detects CPU features once so sha2 picks an accelerated path; every path gives the digest SHA-2 specifies, so the choice never reaches a check." },
   "libc": { "version": "0.2.191", "class": "no float math", "why": "The FFI bindings cpufeatures reads the feature flags through; nothing a check reads." },
   "cfg-if": { "version": "1.0.5", "class": "no float math", "why": "A compile-time cfg macro sha2 and cpufeatures use; no code of its own at run time." },
+  "unicase": { "version": "2.10.0", "class": "no float math", "why": "Unicode case folding for find's match of typed text against row names: a generated table of character mappings, no dependencies and no float math." },
   "unicode-normalization": { "version": "0.1.26", "class": "no float math", "why": "Table-driven NFC for the canonical form of names; integer and string code only." },
   "unicode-security": { "version": "0.1.3", "class": "no float math", "why": "UTS #39 skeletons from its confusables table, so look-alike names a player typed are numbered (#297); char mapping and table lookups only." },
   "unicode-script": { "version": "0.5.8", "class": "no float math", "why": "Script property tables unicode-security reads; integer table lookups only." },

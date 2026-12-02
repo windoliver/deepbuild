@@ -24,6 +24,12 @@
     ],
     "exceptions": [
       {
+        "package": "opuscule",
+        "version": "0.2.2",
+        "license": "MPL-2.0",
+        "why": "Issue #294: the web player's Opus decoder, linked into deep-codecs unchanged from crates.io; its license covers its own files."
+      },
+      {
         "package": "option-ext",
         "version": "0.2.0",
         "license": "MPL-2.0",
@@ -2013,6 +2019,10 @@
         "naga": {
           "spec": "^30",
           "why": "Issue #464: a unit test parses and validates the print pass's WGSL; already in the tree."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #2142: range_auto, a blind acceptance test this crate builds, hashes its light's distribution file; already in the tree."
         }
       }
     },
