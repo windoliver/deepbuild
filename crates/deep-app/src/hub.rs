@@ -1,10 +1,10 @@
 //! The app's client for the hub's socket (#16): it takes the hub's address from the one setting every client
 //! reads (`hub.address` in ~/.deepbuild/config.json, `unix:<path>`; absent, ~/.deepbuild/hub.sock), presents
-//! the control token as the app, and calls the hub's methods. Every line both ways is one JSON object with `v`.
+//! the app's own token (#3914), and calls the hub's methods. Every line both ways is one JSON object with `v`.
 
+use deep_local_socket::Local as Socket;
 use std::collections::VecDeque;
 use std::io::{self, BufRead, BufReader, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use crate::copy;
 
 /// The installed hub's root: ~/.deepbuild.
 pub fn root() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".deepbuild")
+    deep_local_socket::installed_root()
 }
 
 /// The configured address, if the setting names one.
@@ -40,7 +40,17 @@ pub fn address() -> PathBuf {
 }
 
 pub fn token(socket: &Path) -> PathBuf {
-    let file = "control.token";
+    beside_or_installed(socket, &Path::new("app").join("hub.token"))
+}
+
+pub fn control_token(socket: &Path) -> String {
+    std::fs::read_to_string(beside_or_installed(socket, Path::new("control.token")))
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+fn beside_or_installed(socket: &Path, file: &Path) -> PathBuf {
     socket
         .parent()
         .map(|dir| dir.join(file))
@@ -62,6 +72,20 @@ pub const NEEDS: &[&str] = &[
     "canvas.drawn",
     "canvas.user",
     "find.read",
+    "device.pair",
+    "ask.answer",
+    "ask.undo",
+    "ask.confirm",
+    "ask.later",
+    "views.installed",
+    "command.run",
+    "agents.read",
+    "session.pause",
+    "session.rename",
+    "signin.open",
+    "box.say",
+    "doctor.fix",
+    "card.used",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";
@@ -169,8 +193,8 @@ pub fn call_app(method: &str, params: Value) -> Result<Value, HubError> {
 
 /// One connection to the hub, after its hello.
 pub struct HubClient {
-    reader: BufReader<UnixStream>,
-    writer: UnixStream,
+    reader: BufReader<Socket>,
+    writer: Socket,
     /// The hub's hello: its start ID and the features it lists.
     pub hello: Value,
     ids: u64,
@@ -182,7 +206,7 @@ pub struct HubClient {
 
 impl HubClient {
     pub fn connect(path: &Path) -> Result<Self, HubError> {
-        let stream = UnixStream::connect(path)?;
+        let stream = Socket::connect(path)?;
         stream.set_read_timeout(Some(Duration::from_secs(10)))?;
         let writer = stream.try_clone()?;
         let mut client = HubClient {
@@ -274,7 +298,7 @@ impl HubClient {
         Ok(client)
     }
 
-    /// Presents the control token as the app; the hub answers with the role it took.
+    /// Presents the app's token as the app; the hub answers with the role it took.
     pub fn hello_app(&mut self, token: &str) -> Result<(), HubError> {
         self.send(json!({ "v": 1, "hello": "app", "token": token }))?;
         let reply = self.read()?;
@@ -322,8 +346,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let socket = dir.join("hub.sock");
         assert_eq!(token(&socket), installed);
-        std::fs::write(dir.join(installed.file_name().unwrap()), "t").unwrap();
-        assert_eq!(token(&socket), dir.join(installed.file_name().unwrap()));
+        let beside = dir.join(installed.strip_prefix(root()).unwrap());
+        std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
+        std::fs::write(&beside, "t").unwrap();
+        assert_eq!(token(&socket), beside);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

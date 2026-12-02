@@ -133,6 +133,7 @@ pub fn check(doc: &Value, entries: &[SealedEntry]) -> Vec<Issue> {
             issues.extend(crate::cycle::check(id, &item["params"]));
         }
     }
+    issues.extend(crate::logic_mesh::check(doc, entries));
     // #224: what each surface's build at the start drops or stops short of.
     issues.extend(crate::surface::raised_at(doc, 0));
     // #1781: the elements each store gave its fallback.
@@ -149,6 +150,7 @@ pub fn raised_at(doc: &Value, t: i64) -> Vec<Issue> {
     };
     let mut out = crate::tints::raised_at(doc, t);
     out.extend(crate::surface::raised_at(doc, t));
+    out.extend(crate::logic_mesh::raised_at(doc, t));
     for (id, item) in items(doc) {
         for r in readers(id, item) {
             let Some(array) = baked(map, &r) else {

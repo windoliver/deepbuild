@@ -114,7 +114,7 @@ impl Hub<'_> {
     /// The look's boil for `doc`, when its look defines one.
     fn boil_of(&self, doc: &Value) -> Option<Boil> {
         let def = self.look_def_of(doc)?;
-        let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+        let seed = deep_canvas::document::seed(doc);
         let mut b = deep_canvas_marks::boil::read(&def, seed).ok().flatten()?;
         if self.planted_named(BOIL_IGNORES_CYCLE) {
             b.cycle = 0;

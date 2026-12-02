@@ -2280,6 +2280,7 @@ dependencies = [
  "deep-effects-render",
  "deep-gpu",
  "deep-images",
+ "deep-local-socket",
  "deep-marks-gpui",
  "deep-play",
  "deep-scene3d-render",
@@ -2397,6 +2398,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "taffy 0.14.0",
+ "unicase",
  "unicode-normalization",
 ]
 
@@ -2654,6 +2656,7 @@ name = "deep-hook"
 version = "0.0.0"
 dependencies = [
  "deep-contracts",
+ "deep-local-socket",
  "ring",
  "rustls",
 ]
@@ -2680,13 +2683,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-local-socket"
+version = "0.0.0"
+dependencies = [
+ "ring",
+]
+
+[[package]]
 name = "deep-logic"
 version = "0.0.0"
 dependencies = [
  "addr2line 0.26.1",
  "base64 0.22.1",
  "deep-canvas",
+ "deep-canvas-input",
  "deep-canvas-sandbox",
+ "deep-canvas-test-modules",
  "deep-catalog",
  "deep-sandbox-wasmtime",
  "gimli 0.33.0",

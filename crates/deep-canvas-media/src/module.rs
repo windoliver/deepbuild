@@ -97,7 +97,9 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     .word_list("foley.action", "foley", "action", &crate::foley::ACTIONS);
     // #204: the synth presets packs fill, read from a pack's `presets`.
     r.registry(crate::synth::registry());
-    r.pack_field("presets", crate::synth::presets_field);
+    r.pack_field("presets", |m, pool| {
+        crate::synth::presets_field_with(m, Default::default(), pool)
+    });
     // The targets the encode job writes (Export: Targets): each held to the document by
     // export.fidelity on what a fresh decode worker reads back, hidden items left out.
     for (target, reader) in [("video", READER), ("png", png_reader)] {
@@ -135,9 +137,10 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     });
     // A strip as an item (Strip and track), for a document that keeps its strips beside its
     // items; it draws nothing.
-    r.kind(strip_kind(), &[], "");
-    r.rule("image", av_link);
-    r.rule("media.strip", av_link_strip);
+    r.kind(strip_kind(), &[], "")
+        .described("a media clip placed on a track: its source span, start, rate, gain and fades");
+    r.planted_rule("image", av_link);
+    r.planted_rule("media.strip", av_link_strip);
     // #1518: a recording cut by its words, expanded at check into strips.
     crate::cut::register(r);
 }
@@ -257,8 +260,11 @@ fn strips_of<'d>(doc: &'d Value, asset: &str) -> Vec<(String, &'d Value)> {
 }
 
 /// The fields a picture and its sound must agree on, as the check compares them.
-fn linked_fields() -> &'static [&'static str] {
-    if crate::planted("av_link_compares_start_only") || crate::planted("av_link_start_only") {
+fn linked_fields(planted: Option<&str>) -> &'static [&'static str] {
+    if matches!(
+        planted,
+        Some("av_link_compares_start_only" | "av_link_start_only")
+    ) {
         &["start"]
     } else {
         &["start", "in", "rate"]
@@ -266,15 +272,15 @@ fn linked_fields() -> &'static [&'static str] {
 }
 
 /// Whether a picture's `frames` and a strip agree on every linked field.
-fn agree(doc: &Value, frames: &Value, strip: &Value) -> bool {
-    linked_fields()
+fn agree(doc: &Value, frames: &Value, strip: &Value, planted: Option<&str>) -> bool {
+    linked_fields(planted)
         .iter()
         .all(|f| crate::doc::link_value(doc, frames, f) == crate::doc::link_value(doc, strip, f))
 }
 
 /// av_unlinked from a strip item's side: against each picture of its asset, unless one agrees
 /// with it (#1518: a cut recording's pictures each keep their own strip's clock).
-fn av_link_strip(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+fn av_link_strip(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Raised> {
     let Some(asset) = crate::doc::strip_asset(&item["params"]) else {
         return Vec::new();
     };
@@ -290,13 +296,13 @@ fn av_link_strip(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         .collect();
     if pictures
         .iter()
-        .any(|(_, frames)| agree(doc, frames, &item["params"]))
+        .any(|(_, frames)| agree(doc, frames, &item["params"], planted))
     {
         return Vec::new();
     }
     let mut out = Vec::new();
     for (pid, frames) in pictures {
-        for f in linked_fields() {
+        for f in linked_fields(planted) {
             if crate::doc::link_value(doc, frames, f)
                 != crate::doc::link_value(doc, &item["params"], f)
             {
@@ -352,7 +358,7 @@ fn restore_without_tail(cp: &Value) -> Value {
 
 /// `av_unlinked`: a picture of a video asset and a sound strip of the same asset agree on start,
 /// in and rate unless the strip declares an `offset`; with several strips, one agreeing links it.
-fn av_link(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+fn av_link(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Raised> {
     let Some(frames) = item.pointer("/params/frames") else {
         return Vec::new();
     };
@@ -364,12 +370,12 @@ fn av_link(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         .filter(|(_, s)| s.get("offset").is_none())
         .collect();
     // #1518: linked when some strip of its asset agrees with it.
-    if strips.iter().any(|(_, s)| agree(doc, frames, s)) {
+    if strips.iter().any(|(_, s)| agree(doc, frames, s, planted)) {
         return Vec::new();
     }
     let mut out = Vec::new();
     for (at, strip) in strips {
-        for f in linked_fields() {
+        for f in linked_fields(planted) {
             if crate::doc::link_value(doc, frames, f) != crate::doc::link_value(doc, strip, f) {
                 out.push(Raised {
                     code: "av_unlinked",

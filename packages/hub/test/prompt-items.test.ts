@@ -115,7 +115,7 @@ it('keeps issue criteria when an authenticated app note is carried by the prompt
     w = await world(f);
     const session = await w.startSession();
     const root = resolve(dirname(session.transcript), '../../../.deepbuild');
-    app = await openAs(join(root, 'hub.sock'), 'app', readFileSync(join(root, 'control.token'), 'utf8').trim());
+    app = await openAs(join(root, 'hub.sock'), 'app', readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim());
     (await w.prepare(session, 'Stop', { last_assistant_message: 'Ready.' })).send();
     await until(() => w!.events.some((e) => e.kind === 'agent.stop' && e.session === session.id), 5000);
     const waiting = w.rpc('session.wait', { session: session.id, cwd: session.cwd, since: Date.now() });

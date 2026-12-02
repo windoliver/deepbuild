@@ -1,0 +1,13 @@
+{
+  "crates/deep-physics-rapier/src/occurrences.rs": [
+    {
+      "find": [
+        "        let q = self.world.quarantine();"
+      ],
+      "wrong": [
+        "        std::hint::black_box(bincode::serialize(&self.world).expect(\"the world serializes\"));",
+        "        let q = self.world.quarantine();"
+      ]
+    }
+  ]
+}

@@ -3,6 +3,8 @@
 //! dispatches over buffers made once for its count and recorded into the frame's compute pass.
 //! The WGSL is `structural.wgsl`, reviewed with the app; its results depend only on their inputs.
 
+use crate::degradations::Pipelined as _;
+
 const SOURCE: &str = include_str!("structural.wgsl");
 /// Elements a workgroup covers.
 pub const TILE: u32 = 1024;
@@ -322,7 +324,7 @@ impl Plan {
                 label: Some("structural step"),
                 timestamp_writes: writes,
             });
-            pass.set_pipeline(&d.pipeline);
+            pass.uses(&d.pipeline);
             pass.set_bind_group(0, &d.group, &[]);
             pass.dispatch_workgroups(d.groups, 1, 1);
         }
@@ -345,7 +347,7 @@ impl Plan {
                 label: Some("structural step"),
                 timestamp_writes: spanned(writes.as_ref(), k, last),
             });
-            pass.set_pipeline(&d.pipeline);
+            pass.uses(&d.pipeline);
             pass.set_bind_group(0, &d.group, &[]);
             pass.dispatch_workgroups(d.groups, 1, 1);
         }

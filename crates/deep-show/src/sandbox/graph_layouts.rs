@@ -23,7 +23,9 @@ pub(super) fn written(doc: &Value, graph: &str) -> Option<String> {
             let held = matches!(parts[0], "graph" | "layout" | "layouts" | "memory");
             let left_out = matches!(
                 parts.as_slice(),
-                ["graph", "nodes", _, "appear"] | ["layout", "mix", "at"]
+                ["graph", "nodes", _, "appear" | "value"]
+                    | ["graph", "edges", _, "value"]
+                    | ["layout", "mix", "at"]
             );
             held && !left_out
         })
@@ -198,13 +200,20 @@ impl Host {
         );
         let spec = manifest["providers"][provider].clone();
         let algo = algo_name(layout.get("algo")).unwrap_or_default();
-        let given = layouts::fields(layout);
-        for (field, value) in &given {
+        let mut given = layouts::fields(layout);
+        for (field, value) in given.iter_mut() {
             let at = format!("{path}/algo/{algo}/{field}");
             let Some(param) = spec["params"].get(field) else {
                 let what = format!("the layout `{algo}` takes no field `{field}`");
                 return Err(issue("unknown_field", at, value.clone(), what));
             };
+            if let Some(options) = param["options"].as_array() {
+                let Some(k) = options.iter().position(|o| o == value) else {
+                    let what = format!("`{algo}`'s `{field}` is none of {}", param["options"]);
+                    return Err(issue("out_of_range", at, value.clone(), what));
+                };
+                *value = json!(k);
+            }
             let end = |k: usize| param["range"].get(k).and_then(Value::as_f64);
             let within = value.as_f64().is_some_and(|v| {
                 end(0).is_none_or(|least| v >= least) && end(1).is_none_or(|most| v <= most)
@@ -252,11 +261,16 @@ impl Host {
             r.names = r.names.replacen("layout", at, 1);
             unread(r, "")
         })?;
-        let key = self.key_of(sealed, &spec, &given, seed as i64, &[hash(&bytes)]);
+        let mut assets = vec![bytes];
+        if let Some(scale) = params.pointer("/flow/scale").and_then(Value::as_f64) {
+            assets.push(flows(&params["graph"], &graph, scale));
+        }
+        let hashes: Vec<String> = assets.iter().map(|a| hash(a)).collect();
+        let key = self.key_of(sealed, &spec, &given, seed as i64, &hashes);
         let (made, ms) = match self.take(&key) {
             Some(made) => (made, None),
             None => {
-                let made = self.make(sealed, &manifest, &spec, &given, seed as i64, &[bytes]);
+                let made = self.make(sealed, &manifest, &spec, &given, seed as i64, &assets);
                 self.keep(&key, &made);
                 let ms = made.ms;
                 (made, Some(ms))
@@ -289,8 +303,31 @@ impl Host {
                 Some((_, name)) => &mut params["layouts"][name],
                 None => &mut params["layout"],
             };
+            layout["laid_by"] = layout["algo"].take();
             layout["algo"] = json!("pinned");
             layout["memory"] = memory.clone();
         }
     }
+}
+
+fn flows(written: &Value, graph: &deep_canvas_graph::Graph, scale: f64) -> Vec<u8> {
+    let value_of = |rows: &str, id: &str| {
+        let rows = written[rows].as_array().into_iter().flatten();
+        rows.filter(|r| r["id"] == id)
+            .find_map(|r| r["value"].as_f64())
+    };
+    let mut out = Vec::with_capacity(16 + 16 * graph.nodes.len() + 8 * graph.edges.len());
+    out.extend((graph.nodes.len() as u32).to_le_bytes());
+    out.extend((graph.edges.len() as u32).to_le_bytes());
+    out.extend(scale.to_le_bytes());
+    for node in &graph.nodes {
+        let own = value_of("nodes", &node.id);
+        out.extend(own.unwrap_or(0.0).to_le_bytes());
+        out.extend(u32::from(own.is_some()).to_le_bytes());
+        out.extend(0u32.to_le_bytes());
+    }
+    for edge in &graph.edges {
+        out.extend(value_of("edges", &edge.id).unwrap_or(0.0).to_le_bytes());
+    }
+    out
 }

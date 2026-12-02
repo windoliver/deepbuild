@@ -283,7 +283,7 @@ export async function stopHub(hub: Hub): Promise<void> {
 
 let calls = 0;
 export function asTheApp(hub: Hub, method: string, params: JsonObject): Promise<JsonObject> {
-  const token = readFileSync(join(hub.home, '.deepbuild', 'control.token'), 'utf8').trim();
+  const token = readFileSync(join(hub.home, '.deepbuild', 'app', 'hub.token'), 'utf8').trim();
   return new Promise((done, fail) => {
     const sock = connect(hub.socket);
     const id = `t3517#${++calls}`;
