@@ -18,8 +18,8 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 mod cell;
 mod kept;
 
-pub use cell::{glyphs, pieces, Cell, Color, G};
 use cell::mend_row;
+pub use cell::{glyphs, pieces, Cell, Color, G};
 use kept::KeptRow;
 
 const SCROLLBACK_BYTES: usize = 4 << 20;
@@ -36,7 +36,6 @@ const UNDERLINE: u16 = 4;
 const INVERSE: u16 = 8;
 const DIM: u16 = 16;
 const STRIKE: u16 = 32;
-
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pen {
@@ -161,7 +160,6 @@ pub struct Parser {
     pub control: Buffer,
     pub osc: Buffer,
 }
-
 
 /// A screen: rows of cells and the cursor.
 #[derive(Clone, Debug)]
@@ -627,7 +625,9 @@ impl Terminal {
                 self.history.push_back(kept);
             }
             while self.history.len() > self.history_cap || self.history_bytes > SCROLLBACK_BYTES {
-                let Some(dropped) = self.history.pop_front() else { break };
+                let Some(dropped) = self.history.pop_front() else {
+                    break;
+                };
                 self.history_bytes -= dropped.cost();
                 self.history_dropped += 1;
             }
@@ -668,7 +668,10 @@ impl Terminal {
     pub fn resize(&mut self, cols: u16, rows: u16) {
         let (cols, rows) = (cols.max(1), rows.max(1));
         let pen = self.pen;
-        for s in [Some(&mut self.main), self.alt.as_mut(), self.held.as_mut()].into_iter().flatten() {
+        for s in [Some(&mut self.main), self.alt.as_mut(), self.held.as_mut()]
+            .into_iter()
+            .flatten()
+        {
             s.rows.resize_with(usize::from(rows), || {
                 vec![Cell::blank(&pen); usize::from(cols)]
             });
@@ -947,7 +950,12 @@ impl Terminal {
         }
         cell.g.extend(c);
         let next = usize::from(x) + 1;
-        if widens && cell.w == 1 && !s.pending_wrap && next < usize::from(cols) && cell.g.text().width() == 2 {
+        if widens
+            && cell.w == 1
+            && !s.pending_wrap
+            && next < usize::from(cols)
+            && cell.g.text().width() == 2
+        {
             cell.w = 2;
             let continues = Cell::continues(&cell.pen());
             if row[next].w == 2 && next + 1 < row.len() {

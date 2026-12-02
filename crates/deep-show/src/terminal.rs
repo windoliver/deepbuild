@@ -118,7 +118,10 @@ impl Term {
     }
 
     fn close_update_held_past(&mut self, now: i64) {
-        if let Some((_, opened)) = self.update_opened.filter(|(_, opened)| now - opened > FLICKS) {
+        if let Some((_, opened)) = self
+            .update_opened
+            .filter(|(_, opened)| now - opened > FLICKS)
+        {
             self.term.close_update();
             self.update_opened = None;
             self.updated(opened + FLICKS);

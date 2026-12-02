@@ -67,7 +67,8 @@ pub fn run(args: &[String]) -> i32 {
                     _ => (n, Instant::now()),
                 });
                 if planted == Some("scrollback_in_rows") {
-                    let left = (term.history_len() as u64 + term.history_dropped()).saturating_sub(left_before);
+                    let left = (term.history_len() as u64 + term.history_dropped())
+                        .saturating_sub(left_before);
                     for _ in 0..left.min(10_000) {
                         rows_kept_whole.push_back(term.row(0).to_vec());
                     }
