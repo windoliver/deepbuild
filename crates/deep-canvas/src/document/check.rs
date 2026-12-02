@@ -20,7 +20,7 @@ use crate::grammar::{
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{self, core_name, ItemRules, Range, Sealed, SealedModule, Semver};
+use crate::registry::{self, core_name, ItemRules, Range, Sealed, Semver};
 use crate::schedule::Pool;
 
 /// The closed list of item roles.
