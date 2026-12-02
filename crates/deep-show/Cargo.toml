@@ -63,6 +63,8 @@ test-physics-shapes-empty = ["test-leave-out-physics"]
 # Issue #490: the full set without the motion module; the planted layout that declares ease@1 in
 # the motion module; and the planted opening that renumbers ease@1's entries.
 test-leave-out-motion = []
+# Issue #207: the app with no input backend that reads motion@1.
+test-leave-out-motion-backend = []
 test-ease-in-motion = []
 test-ease-renumbered = []
 # Issue #225: the planted motion module that fills follow_stream in constraint@1 itself; built
