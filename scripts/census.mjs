@@ -1,11 +1,11 @@
 // The pack census (#1493): every public name of a familiar-names pack's reference in exactly one state. A pack names
 // its census in pack.json (`"census": "census.json"`); the census names its reference (`reference.commit`, and
 // `reference.files`, rows of scripts/fetch-lock.json read through scripts/fetch-lock.mjs, never committed) and its scope.
-// `names` holds one row per name the listed files export, `{name, state, target?, reason?}`, with `state` one of
-// mapped, refused or open; the mapped rows are the pack's aliases. `params` holds one row per constructor parameter of
-// each mapped name, or each property its constructor sets when it takes one `parameters` object (a field it keeps
-// behind an accessor by the accessor's name), mapped when the target recipe has an input of that name, unless its row
-// refuses it (an input the recipe accepts and draws nothing from: the pack check's field.effect refuses a mapped one).
+// `names` holds one row per name the .js files export or class an extension_api.json lists (#2890; another file reads
+// BLOCKED), `{name, state, target?, reason?}`, `state` mapped, refused or open; the mapped rows are the pack's aliases.
+// `params` holds one row per constructor parameter of each mapped name, or each property its constructor sets from one
+// `parameters` object (a field behind an accessor by the accessor's name), or a mapped class's properties, inherited
+// too, mapped when the target recipe has an input of that name, unless its row refuses it (field.effect refuses one).
 // `totals` counts both tables by state.
 //
 //   node scripts/census.mjs [--root <dir>]            rewrites each census from its reference, keeping states and reasons
@@ -120,10 +120,38 @@ function reference(census) {
   return { texts: new Map(files.map((p) => [p, readFileSync(join(cache, p), 'utf8')])) };
 }
 
+function classesOf(text, mapped) {
+  const classes = JSON.parse(text).classes;
+  if (!Array.isArray(classes)) throw new Error('it holds no classes list');
+  const byName = new Map(classes.map((c) => [c.name, c]));
+  const params = new Map();
+  for (const name of mapped.filter((n) => byName.has(n))) {
+    const props = [];
+    for (let c = byName.get(name); c; c = byName.get(c.inherits)) props.push(...(c.properties ?? []).map((p) => p.name));
+    params.set(name, [...new Set(props)]);
+  }
+  return { names: new Set(byName.keys()), params };
+}
+
+const isClassListing = (path) => posix.basename(path) === 'extension_api.json';
+
 /** The reference's names and each mapped name's parameters, or why they can't be listed. */
 function listing(texts, mapped) {
-  const names = new Set(), fail = [];
+  const unread = [...texts.keys()].filter((p) => !p.endsWith('.js') && !isClassListing(p));
+  if (unread.length) return { blocked: unread.map((p) => `its reference file ${p} has no lister, which reads a library's exports from a .js file and an engine's classes from its extension_api.json`) };
+  const names = new Set(), params = new Map(), fail = [];
   for (const [path, text] of texts) {
+    if (!isClassListing(path)) continue;
+    try {
+      const found = classesOf(text, mapped);
+      found.names.forEach((n) => names.add(n));
+      found.params.forEach((v, k) => params.set(k, v));
+    } catch (error) {
+      fail.push(`its reference file ${path} can't be read as a class listing: ${error.message}`);
+    }
+  }
+  for (const [path, text] of texts) {
+    if (isClassListing(path)) continue;
     const { names: own, stars } = exportsOf(text);
     own.forEach((n) => names.add(n));
     for (const star of stars) {
@@ -131,9 +159,9 @@ function listing(texts, mapped) {
       if (!texts.has(to)) fail.push(`${path} re-exports ${star}, which its reference doesn't list`);
     }
   }
-  const params = new Map();
-  for (const name of mapped) {
-    for (const text of texts.values()) {
+  for (const name of mapped.filter((n) => !params.has(n))) {
+    for (const [path, text] of texts) {
+      if (isClassListing(path)) continue;
       const found = paramsOf(text, name);
       if (found) { params.set(name, found); break; }
     }
@@ -220,8 +248,16 @@ function differences(p, census, list) {
     for (const r of rows) if (!list.names.has(r.name)) found.push(`${r.name}'s row names no name of its reference`);
     const want = written(p, census, list).params.map((r) => `${r.name}.${r.param} ${r.state === 'mapped' ? 'mapped' : 'unmapped'}`);
     const have = params.map((r) => `${r.name}.${r.param} ${r.state === 'mapped' ? 'mapped' : 'unmapped'}`);
-    for (const w of want) if (!have.includes(w)) found.push(`the parameter ${w.replace(' unmapped', ' (open or refused)')} has no such row`);
-    for (const h of have) if (!want.includes(h)) found.push(`the parameter row ${h.replace(' unmapped', ' (open or refused)')} is no parameter of its reference in that state`);
+    const dropped = new Set();
+    for (const r of params) {
+      const target = aliases[r.name]?.target;
+      if (r.state !== 'mapped' || !target || inputs(p, target).has(r.target ?? r.param)) continue;
+      found.push(`${r.name}.${r.param}'s row is mapped, and its recipe ${target} has no input ${r.target ?? r.param}`);
+      dropped.add(`${r.name}.${r.param}`);
+    }
+    const kept = (w) => !dropped.has(w.split(' ')[0]);
+    for (const w of want.filter(kept)) if (!have.includes(w)) found.push(`the parameter ${w.replace(' unmapped', ' (open or refused)')} has no such row`);
+    for (const h of have.filter(kept)) if (!want.includes(h)) found.push(`the parameter row ${h.replace(' unmapped', ' (open or refused)')} is no parameter of its reference in that state`);
   }
   const was = before(p.path);
   const breaks = join(root, 'packs', p.folder, 'breaks');
@@ -252,19 +288,27 @@ function check() {
     }
     const ref = reference(census);
     const mapped = Object.keys(p.pack.aliases ?? {});
-    const list = ref.texts ? listing(ref.texts, mapped) : null;
+    const listed = ref.texts ? listing(ref.texts, mapped) : null;
+    const list = listed?.blocked ? null : listed;
     const found = [...(ref.fail ?? []), ...differences(p, census, list)];
     for (const line of found) say(`FAIL census: ${label(p)}: ${line}`);
     failed += found.length;
-    if (ref.blocked) {
+    const why = ref.blocked ?? listed?.blocked;
+    if (why) {
       blocked++;
-      for (const line of ref.blocked) say(`BLOCKED census: ${label(p)}: ${line}, so its census isn't checked against it`);
+      for (const line of why) say(`BLOCKED census: ${label(p)}: ${line}, so its census isn't checked against it`);
       if (ref.said) say(ref.said.split('\n').map((l) => `  ${l}`).join('\n'));
-    } else if (!found.length) passed.push(`${label(p)} maps ${census.totals.names.mapped} of ${census.names.length} names (${census.scope})`);
+    } else if (!found.length) {
+      const { mapped: m, refused, open } = census.totals.names;
+      passed.push(`${label(p)} maps ${m} of ${census.names.length} names, refuses ${refused} and leaves ${open} open (${census.scope})`);
+    }
   }
   if (failed) say(FIX);
   if (failed) return 1;
-  if (blocked) return 3;
+  if (blocked) {
+    if (passed.length) say(`NOTE census: checked and matching against its reference: ${passed.join('; ')}`);
+    return 3;
+  }
   say(`PASS census: ${passed.length ? passed.join('; ') : 'no pack keeps a census'}`);
   return 0;
 }
@@ -282,6 +326,11 @@ function write() {
       continue;
     }
     const list = listing(ref.texts, Object.keys(p.pack.aliases ?? {}));
+    if (list.blocked) {
+      for (const line of list.blocked) say(`BLOCKED census: ${label(p)}: ${line}`);
+      code = 3;
+      continue;
+    }
     for (const line of list.fail) say(`FAIL census: ${label(p)}: ${line}`);
     if (list.fail.length) { code = 1; continue; }
     const next = written(p, census, list);
@@ -294,7 +343,7 @@ function write() {
 /** Each "n of m" a line quotes for a pack, against that pack's census. */
 function counts() {
   const all = packs();
-  const byLabel = new Map(all.map((p) => [label(p), p]));
+  const byLabel = new Map(all.filter((p) => p.path || p.pack.aliases).map((p) => [label(p), p]));
   const files = [];
   const gallery = join(root, 'crates/deep-show/gallery');
   if (existsSync(gallery)) files.push(...readdirSync(gallery).filter((f) => f.endsWith('.md')).map((f) => `crates/deep-show/gallery/${f}`));
