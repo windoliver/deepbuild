@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": ["      s.held.push(text);"],
+      "wrong": ["      if (s.queued >= BEHIND || s.bytes >= BEHIND_BYTES) return;"]
+    }
+  ]
+}

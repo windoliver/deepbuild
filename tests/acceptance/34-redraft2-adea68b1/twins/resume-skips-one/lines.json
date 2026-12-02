@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/server.ts": [
+    {
+      "find": ["        const after = Number.isSafeInteger(params.after) && (params.after as number) >= 0 ? (params.after as number) : 0;"],
+      "wrong": ["        const after = Number.isSafeInteger(params.after) && (params.after as number) >= 0 ? (params.after as number) + 1 : 0;"]
+    }
+  ]
+}
