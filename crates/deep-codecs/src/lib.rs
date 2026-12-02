@@ -16,6 +16,7 @@ mod chunks;
 pub mod color;
 mod export;
 mod flac;
+mod helper;
 mod live;
 pub mod maps;
 mod mkv;
@@ -34,11 +35,11 @@ mod vp9;
 mod wav;
 
 use std::collections::BTreeSet;
-use std::io::{BufReader, Read, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{Read, Write};
+use std::path::PathBuf;
 
 use deep_canvas_cells::recording::Converted;
+pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
@@ -1216,6 +1217,8 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
 /// The roles a helper process runs as.
 pub const DECODE_WORKER: &str = "decode_worker";
 pub const ENCODE_TOOL: &str = "encode_tool";
+pub const REPLY_CUT: &str = "reply_cut";
+pub const NEVER_REPLIES: &str = "never_replies";
 
 /// A helper process's whole life: `args` are what follows its role on its command line
 /// (`--caps <json>`, `--planted <name>`). A decode worker enters its sandbox first, unless it is
@@ -1248,6 +1251,16 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
     };
     let mut bytes = Vec::new();
     while let Some(head) = pipe.next(&mut bytes) {
+        if planted.is(REPLY_CUT) {
+            let _ = write!(pipe.w, "{{\"reply\":{{\"cu");
+            let _ = pipe.w.flush();
+            return 0;
+        }
+        if planted.is(NEVER_REPLIES) {
+            loop {
+                std::thread::park();
+            }
+        }
         let Value::Object(job) = head else {
             let _ = writeln!(pipe.w, "{}", json!({"error": "unreadable job"}));
             let _ = pipe.w.flush();
@@ -1285,67 +1298,6 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
         pipe.reply_decoded(&reply, converted, sha.as_deref());
     }
     0
-}
-
-/// A helper process this side started, and every job it ran.
-pub struct Helper {
-    pub pid: u32,
-    pub role: &'static str,
-    pub jobs: Vec<(String, Option<String>)>,
-    child: Child,
-    stdin: Option<ChildStdin>,
-    stdout: Option<BufReader<ChildStdout>>,
-}
-
-impl Helper {
-    /// Starts `exe` as a helper in `role`, with the run's caps and planted program.
-    pub fn start(
-        exe: &Path,
-        role: &'static str,
-        caps: &Caps,
-        planted: Option<&str>,
-    ) -> std::io::Result<Helper> {
-        let arg = if role == ENCODE_TOOL {
-            "encode-tool"
-        } else {
-            "decode-worker"
-        };
-        let mut cmd = Command::new(exe);
-        cmd.arg(arg).arg("--caps").arg(caps.json().to_string());
-        if let Some(p) = planted {
-            cmd.arg("--planted").arg(p);
-        }
-        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-        let stdin = child.stdin.take();
-        let stdout = Some(BufReader::with_capacity(
-            1 << 20,
-            child.stdout.take().expect("piped"),
-        ));
-        Ok(Helper {
-            pid: child.id(),
-            role,
-            jobs: Vec::new(),
-            child,
-            stdin,
-            stdout,
-        })
-    }
-
-    pub fn json(&self) -> Value {
-        json!({"pid": self.pid, "role": self.role,
-            "jobs": self.jobs.iter().map(|(op, file)| json!({"op": op, "file": file})).collect::<Vec<_>>()})
-    }
-}
-
-impl Drop for Helper {
-    /// Its stdin closes, so it ends, and it is waited for; nothing signals it. #157: its stdout's
-    /// read end closes first, so a helper still writing a stream ends too instead of waiting on a
-    /// reader that has gone.
-    fn drop(&mut self) {
-        drop(self.stdin.take());
-        drop(self.stdout.take());
-        let _ = self.child.wait();
-    }
 }
 
 #[cfg(test)]

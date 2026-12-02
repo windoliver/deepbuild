@@ -1181,8 +1181,8 @@ pub(crate) fn read_back(
     staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
         let _ = tx.send(r);
     });
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
-    if !matches!(rx.recv(), Ok(Ok(()))) {
+    let _ = deep_gpu::wait::poll(d, "deep-scene3d-render::read_back");
+    if !matches!(rx.try_recv(), Ok(Ok(()))) {
         return None;
     }
     staging.slice(..).get_mapped_range().ok()

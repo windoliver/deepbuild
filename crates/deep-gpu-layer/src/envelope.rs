@@ -116,7 +116,10 @@ unsafe impl Sync for Screen {}
 impl Screen {
     #[cfg(target_os = "macos")]
     fn open(app: &App, size: [u32; 2]) -> Result<Screen, Value> {
-        let gpu = app.worker.call(|state| state.gpu.clone());
+        let gpu = app
+            .worker
+            .call(|state| state.gpu.clone())
+            .map_err(|e| refused("render_thread", e))?;
         let instance = gpu
             .seam()
             .map(|c| c.instance.clone())
@@ -1188,7 +1191,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     }
     let on_screen = screen.clone();
     let memo = app.memo.clone();
-    let mut reply = app.worker.call(move |state| {
+    let mut reply = app.worker.run(move |state| {
         let screen = on_screen;
         let device = match state.gpu.recover() {
             Ok(d) => d,
@@ -1351,7 +1354,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
     }
     let planted = app.planted;
     let memo = app.memo.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),

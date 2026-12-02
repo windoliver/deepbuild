@@ -1,0 +1,44 @@
+The #4290 suite run once at base commit ebd6c3edf7369aa18b9ef4215ec4387420135ec3 (no implementation of #4290), on
+December 2, 2026, on macOS 27.2 arm64 (shared; 1-minute load about 37 while it ran), Node 24.22.2, vitest 5.0.5,
+cargo and rustc 1.99.1. The debug deep-physics was built first through scripts/lease (exit 0).
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4290 --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 5 failed (5); Tests 9 failed | 6 passed (15); 3.6 s. All 7 tests of a right conversion fail at
+their own assertion because the base places every joint at 0, writes no `placed`, and converts a reversed limit.
+Two planted tests also fail (`leaves_item_at_zero_pose`, `leaves_lower_links_behind`): at the base no joint is
+placed, so their spoil changes nothing and the judge names the unplaced joint, not the twin's thing. None fails at
+an import, in a build or at a timeout; none is BLOCKED or INCONCLUSIVE. The 6 that pass are the other planted
+twins, whose judges fail them as their criteria ask. Before this run a scratch model converter (the base's importUrdf followed by the issue's placement and
+refusal, not committed) passed all 15 tests, so every right test can pass and every twin is caught on a right
+program. No file was run a second time; no test, helper or fixture changed after the run.
+
+Each failing test and its first lines:
+  FAIL ac1-placed.test.ts > AC1 #4290.615a1e9e a revolute joint whose range leaves out 0 starts at the end of its range nearest 0 > AC1 #4290.615a1e9e the two-link file with lower -3.0718 and upper -0.0698 reads elbow's joint_coordinate at step 0 as -4.00° withi
+  AssertionError: elbow: its joint_coordinate at step 0 reads 0 °, not -4 ° within 0.01 °
+  elbow: the report holds no placed list: its keys are dropped, rotation, speed_limits: expected [ …(2) ] to deeply equal []
+  FAIL ac2-anchors.test.ts > AC2 #4290.52538d3c the placed joint's anchors meet and its child link is drawn where its body is > AC2 #4290.52538d3c in the two-link document elbow's two anchors meet within 1 mm, the check raises no physics.articulation_gap, the jo
+  AssertionError: elbow: its angle at step 0 reads 0, outside its limits -176.0012 to -3.9992: expected [ Array(1) ] to deeply equal []
+  FAIL ac2-anchors.test.ts > AC2 #4290.52538d3c the placed joint's anchors meet and its child link is drawn where its body is > AC2 #4290.52538d3c (planted: leaves_item_at_zero_pose) a converter that leaves item at zero pose fails, naming upper
+  AssertionError: elbow: its angle at step 0 reads 0, outside its limits -176.0012 to -3.9992: expected false to be true // Object.is equality
+  FAIL ac3-slider-chain.test.ts > AC3 #4290.4fa4a817 a slider is placed in its range, and the links below a placed joint are carried with it > AC3 #4290.4fa4a817 a prismatic joint with lower 0.02 and upper 0.10 is placed at 0.02 m, its report row in metres
+  AssertionError: slide: its joint_coordinate at step 0 reads 0 m, not 0.02 m within 0.000001 m
+  slide: the report holds no placed list: its keys are dropped, rotation, speed_limits: expected [ …(2) ] to deeply equal []
+  FAIL ac3-slider-chain.test.ts > AC3 #4290.4fa4a817 a slider is placed in its range, and the links below a placed joint are carried with it > AC3 #4290.4fa4a817 in a three-link chain whose first joint is placed at -4.00° the second and third links are carried w
+  AssertionError: shoulder: its joint_coordinate at step 0 reads 0 °, not -4 ° within 0.01 °
+  shoulder: the report holds no placed list: its keys are dropped, rotation, speed_limits: expected [ …(2) ] to deeply equal []
+  FAIL ac3-slider-chain.test.ts > AC3 #4290.4fa4a817 a slider is placed in its range, and the links below a placed joint are carried with it > AC3 #4290.4fa4a817 (planted: leaves_lower_links_behind) a converter that turns the placed joint's child and leaves the 
+  AssertionError: shoulder: its joint_coordinate at step 0 reads 0 °, not -4 ° within 0.01 °
+  shoulder: the report holds no placed list: its keys are dropped, rotation, speed_limits: expected false to be true // Object.is equality
+  FAIL ac4-still.test.ts > AC4 #4290.386d8387 the first criterion's world stands still with gravity off and no input > AC4 #4290.386d8387 baked for 2 s with gravity off and no input, no body of the two-link world moves more than 1 mm or turns more than 0.1°
+  AssertionError: base: it moves 19.189 mm in 2 s
+  base: it turns 2.3437° in 2 s
+  FAIL ac5-unchanged.test.ts > AC5 #4290.fe53ad36 a file whose ranges all hold 0 is unchanged, and a reversed limit is refused > AC5 #4290.fe53ad36 a file whose every range holds 0 gives the same document hash as on the merge base, with placed: []
+  AssertionError: arm.urdf: placed is the report holds no placed list: its keys are dropped, rotation, speed_limits, not []
+  axes.urdf: placed is the report holds no placed list: its keys are dropped, rotation, speed_limits, not []
+  FAIL ac5-unchanged.test.ts > AC5 #4290.fe53ad36 a file whose ranges all hold 0 is unchanged, and a reversed limit is refused > AC5 #4290.fe53ad36 a <limit> with lower 1 and upper 0 is refused, naming the joint
+  AssertionError: reversed.urdf: a <limit> with lower 1 and upper 0 converts, not refused: expected [ Array(1) ] to deeply equal []
+
+  ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+  Test Files  5 failed (5)
+  Tests  9 failed | 6 passed (15)

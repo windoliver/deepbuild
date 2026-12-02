@@ -41,7 +41,7 @@ pub fn gated(app: &mut App, call: &Value) -> Value {
         return refused("bad_input", "gated takes a gated feature of the table");
     };
     let planted = app.planted;
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let Some(c) = state.gpu.seam() else {
             return refused("no_device", "the noop backend has no adapter");
         };
