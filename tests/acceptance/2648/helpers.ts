@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, wr
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openRecord, ulid } from '../../../packages/record/src/index.ts';
-import { Conn, openAs, result, tokenOf, type Line } from '../16/helpers.ts';
+import { appTokenOf, Conn, openAs, result, tokenOf, type Line } from '../16/helpers.ts';
 
 export { ulid, type Line };
 
@@ -249,7 +249,7 @@ async function seedHistory(root: string, days: number): Promise<void> {
 
 // ---- The record, through the hub's socket.
 /** A connection as the app or the CLI, with the hub's control token. */
-export const control = (hub: Hub, role: 'app' | 'cli' = 'cli'): Promise<Conn> => openAs(hub.socket, role, tokenOf(hub.world.root));
+export const control = (hub: Hub, role: 'app' | 'cli' = 'cli'): Promise<Conn> => openAs(hub.socket, role, role === 'app' ? appTokenOf(hub.world.root) : tokenOf(hub.world.root));
 export interface Ev { id: string; kind: string; log_pos: number; ts: number; subject?: string; session?: string; data: Line }
 /** The events after `after`, of `kinds`, paged by log position through `events.read`. */
 export async function eventsAfter(conn: Conn, after: number, kinds: readonly string[]): Promise<Ev[]> {

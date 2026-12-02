@@ -849,6 +849,6 @@ pub(super) fn solid_op(
         id: op.to_string(),
         item: Arc::new(op_item.clone()),
         t: own as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64,
-        doc_seed: map.get("seed").and_then(Value::as_u64).unwrap_or(0),
+        doc_seed: deep_canvas::document::seed(map),
     }))
 }

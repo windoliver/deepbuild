@@ -1,0 +1,107 @@
+use serde_json::Value;
+
+use super::{Controller, Receipt};
+use crate::{copy, states};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Closed {
+    pub words: String,
+    pub undo: bool,
+}
+
+pub fn by_default(events: &[Value], handle: &str) -> bool {
+    !states::is_open(events, handle)
+        && events
+            .iter()
+            .rev()
+            .find(|event| states::closes(event, handle))
+            .is_some_and(|end| end["kind"] == "ask.defaulted")
+}
+
+fn words(events: &[Value], handle: &str) -> String {
+    let Some([how, answer, at, through, receipt]) = crate::open::how_closed(events, handle) else {
+        return copy::text("question.closed_elsewhere").to_owned();
+    };
+    if crate::plain::planted("closed-card-reads-only-closed") {
+        return how;
+    }
+    copy::fill("question.closed", &[&how, &answer, &at, &through, &receipt])
+}
+
+impl Controller {
+    pub fn follow(&mut self, events: &[Value], now: u64) {
+        self.hold_changed(events, now);
+        let open = states::is_open(events, &self.model.ask);
+        match (&self.receipt, open) {
+            (Some(receipt), true) if receipt.closed.is_some() => {
+                self.receipt = None;
+                self.machine.undo(now);
+            }
+            (None, false) => {
+                self.receipt = Some(Receipt {
+                    says: String::new(),
+                    also: Vec::new(),
+                    held: None,
+                    closed: Some(Closed {
+                        words: words(events, &self.model.ask),
+                        undo: by_default(events, &self.model.ask),
+                    }),
+                });
+                self.machine.answered();
+                self.send_down = None;
+                self.send_waiting = None;
+                return;
+            }
+            (Some(_), false) => return,
+            _ => {}
+        }
+        self.record_changed(events, now);
+    }
+
+    pub fn not_sent(&mut self, now: u64) {
+        let own = self
+            .receipt
+            .as_ref()
+            .is_some_and(|receipt| receipt.held.is_none() && receipt.closed.is_none());
+        if own {
+            self.receipt = None;
+            self.machine.undo(now);
+        }
+    }
+
+    pub(super) fn undo_default(&mut self, now: u64) -> bool {
+        if crate::plain::planted("undo-resets-card-only") {
+            return false;
+        }
+        let Some(closed) = self
+            .receipt
+            .as_mut()
+            .and_then(|receipt| receipt.closed.as_mut())
+        else {
+            return false;
+        };
+        closed.undo = false;
+        self.undos
+            .push(serde_json::json!({ "ask": self.model.ask }));
+        self.record("undone", now);
+        true
+    }
+
+    pub(super) fn applies_at(&self, deadline: u64, at: &str) -> String {
+        if crate::plain::planted("default-in-hours") {
+            at.to_owned()
+        } else {
+            states::moment(deadline, self.now)
+        }
+    }
+
+    pub(super) fn default_line(&self) -> String {
+        copy::fill(
+            "question.default_at",
+            &[
+                &self.model.default,
+                &self.applies_at(self.model.deadline, &self.model.applies),
+            ],
+        )
+    }
+}

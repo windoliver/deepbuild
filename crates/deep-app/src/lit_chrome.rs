@@ -169,8 +169,10 @@ pub fn face(l: Lighted<'_>) -> Effect {
     }
 }
 
+type PaintedLights = RefCell<Vec<(String, Vec<f32>, Bounds<Pixels>)>>;
+
 thread_local! {
-    static PAINTED: RefCell<Vec<(String, Vec<f32>, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
+    static PAINTED: PaintedLights = const { RefCell::new(Vec::new()) };
 }
 
 pub fn painted(operator: &str, params: &[f32], bounds: Bounds<Pixels>) {

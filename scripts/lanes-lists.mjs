@@ -12,6 +12,7 @@ export const alone = ['tests/acceptance/149/', 'tests/acceptance/1523/', 'tests/
   'tests/acceptance/18/session/', 'tests/acceptance/18/binding/', ...['callers', 'failures', 'loops', 'mcp', 'prompts', 'record', 'replies'].map((f) => `tests/acceptance/18/mapping/${f}.test.ts`),
   'tests/acceptance/453/',
   'tests/acceptance/1633/', 'packages/hub/test/reopened-items.test.ts',
+  'packages/checks/test/jumper.test.ts',
   'tests/acceptance/46/', 'packages/github/test/github.test.ts',
   'tests/acceptance/1172/', 'tests/acceptance/2078/', 'tests/acceptance/2218/', 'tests/acceptance/2698/', 'tests/acceptance/2648/',
   'tests/acceptance/1454/',
@@ -788,6 +789,12 @@ timed.push('tests/acceptance/1181/ac09-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
 redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-3502/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
+redrafted['tests/acceptance/303/outside.test.ts'] = 'tests/acceptance/303/outside-redraft.test.ts';
+byHand.push('tests/acceptance/303/outside.test.ts');
+redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
+byHand.push('tests/acceptance/303/budgets.test.ts');
+redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
+byHand.push('tests/acceptance/322/github.test.ts');
 redrafted['tests/acceptance/304/defaults.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 redrafted['tests/acceptance/304/modes.test.ts'] = 'tests/acceptance/304-redraft-1130/';
 byHand.push('tests/acceptance/304/defaults.test.ts', 'tests/acceptance/304/modes.test.ts');
@@ -1042,6 +1049,8 @@ for (const name of ['ac1-journeys', 'ac2-reader', 'ac3-reduced', 'ac5-repeat', '
 }
 Object.assign(redrafted, { 'tests/acceptance/2764/proceed-codex-subagent.test.ts': 'tests/acceptance/2764-redraft/' });
 byHand.push('tests/acceptance/2764/proceed-codex-subagent.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/900/ac08-taste.test.ts': 'tests/acceptance/900-redraft-ac8/' });
+byHand.push('tests/acceptance/900/ac08-taste.test.ts');
 
 for (const entry of laneFolders.filter((folder) => !unread.includes(folder))) {
   let text = '';
@@ -1072,6 +1081,8 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+byHand.push('tests/acceptance/1355/');
+byHand.push('tests/proof/1355/');
 
 Object.assign(redrafted, Object.fromEntries(['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused']
   .map((name) => [`tests/acceptance/1454/${name}.test.ts`, 'tests/acceptance/1454-redraft-2047/'])));
@@ -1085,6 +1096,10 @@ Object.assign(redrafted, { 'tests/acceptance/2434/ac1-decomposition.test.ts': 't
 byHand.push('tests/acceptance/2434/ac1-decomposition.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/541/ac08-outer.test.ts': 'tests/acceptance/541-redraft-ac8/' });
 byHand.push('tests/acceptance/541/ac08-outer.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/355/propose.test.ts': 'tests/acceptance/355-redraft-1567/' });
+byHand.push('tests/acceptance/355/propose.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/1567/read.test.ts': 'tests/acceptance/1567-redraft-read/', 'tests/acceptance/1567/reserve.test.ts': 'tests/acceptance/1567-redraft-read/' });
+byHand.push('tests/acceptance/1567/read.test.ts', 'tests/acceptance/1567/reserve.test.ts');
 byHand.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 timed.push('tests/acceptance/2660/ac7-suites.long.test.mjs', 'tests/acceptance/2660/ac7-budgets.long.test.mjs');
 Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acceptance/2854-redraft-3160/' });
@@ -1096,6 +1111,16 @@ byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 byHand.push('tests/acceptance/669-redraft-1716/', 'tests/acceptance/1156-redraft-1716/', 'tests/acceptance/1716-redraft-ea8fdc65/');
 redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
+Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
+byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/85/hub/network.test.ts': 'tests/acceptance/85-redraft-1531/' });
+byHand.push('tests/acceptance/85/hub/network.test.ts');
+redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
+byHand.push('tests/acceptance/945/cross-machine.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/3396/shared.test.ts': 'tests/acceptance/3396-redraft-shared/' });
+byHand.push('tests/acceptance/3396/shared.test.ts', 'tests/acceptance/3396-redraft-shared-2/shared.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/3396/one-person.test.ts': 'tests/acceptance/3396-redraft-one-person/' });
+byHand.push('tests/acceptance/3396/one-person.test.ts');
 
 const redrafted3975 = ['ac1-form', 'ac2-fixture', 'ac3-stray-writes', 'ac4-block-count', 'ac5-budget-threads', 'ac9-merge', 'ac10-block-fuel', 'ac9-copy-on-write']
   .map((name) => `tests/acceptance/212/${name}.test.ts`);

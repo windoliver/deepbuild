@@ -277,9 +277,11 @@ const SIZE = { bool: 4, i32: 4, f64: 8, vec2: 16, vec3: 24, quat: 32 };
 function rowValue(e, r) {
   const d = new DataView(r.buffer, r.byteOffset, r.length);
   const fields = {};
-  let at = 8;
+  let at = e.offset ? 16 : 8;
   for (const [name, type] of e.fields) { fields[name] = value(type, r.subarray(at, at + SIZE[type])); at += SIZE[type]; }
-  return { kind: e.kind, a: d.getUint32(0, true), b: d.getUint32(4, true), fields };
+  const row = { kind: e.kind, a: d.getUint32(0, true), b: d.getUint32(4, true), fields };
+  if (e.offset) row.offset = d.getUint32(8, true);
+  return row;
 }
 
 // The rows a step wrote to the emit region, each kind's sorted by (a, b) with ties in write order,
@@ -292,6 +294,8 @@ function emitted(item, m) {
     const count = d.getUint32(at, true);
     if (count > e.max) return { over: { occurrence: e.kind, count } };
     const kind = Array.from({ length: count }, (_, r) => m.slice(at + 4 + r * e.row, at + 4 + (r + 1) * e.row));
+    const late = e.offset ? kind.map((r) => new DataView(r.buffer).getUint32(8, true)).find((offset) => offset >= item.step) : undefined;
+    if (late !== undefined) return { over: { occurrence: e.kind, row_offset: late } };
     const pair = (r) => { const v = new DataView(r.buffer); return [v.getUint32(0, true), v.getUint32(4, true)]; };
     kind.sort((x, y) => { const [a, b] = pair(x); const [c, e2] = pair(y); return a - c || b - e2; });
     for (const r of kind) rows.push([j, r]);

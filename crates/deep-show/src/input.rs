@@ -168,12 +168,11 @@ impl Hub<'_> {
                 let k = s.revs.iter().position(|r| r.rev == rev)?;
                 Some(s.at(k).0.into_owned())
             }
-            None => self
-                .revisions
-                .get(doc)?
-                .iter()
-                .find(|r| r.rev == rev)
-                .map(|r| r.doc.clone()),
+            None => {
+                let rows = self.revisions.get(doc)?;
+                let row = rows.iter().find(|r| r.rev == rev)?;
+                Some(crate::hub::whole_of(rows, row)?.into_owned())
+            }
         }
     }
 
@@ -920,7 +919,7 @@ impl Hub<'_> {
                 let k = s.revs.iter().position(|r| r.rev == rev)?;
                 compile(&s.at(k).0)
             }
-            None => compile(&self.revisions.get(doc)?.iter().find(|r| r.rev == rev)?.doc),
+            None => compile(&self.revision(doc, rev)?),
         }
     }
 

@@ -25,6 +25,7 @@ pub mod grid_bot;
 pub mod interfaces;
 pub mod judder;
 mod judge;
+pub mod jumper;
 pub mod keyframes;
 pub mod lane;
 pub mod lanes;
@@ -41,6 +42,7 @@ pub mod point;
 pub mod probe;
 pub mod process;
 pub mod profile;
+pub mod provenance;
 pub mod saves;
 pub mod separation;
 pub mod services;
@@ -481,10 +483,12 @@ impl Logic {
             Some("open") => self.open(line).unwrap_or_else(|e| e),
             Some("step") => self.step(line).unwrap_or_else(|e| e),
             Some("query") => self.query(line).unwrap_or_else(|e| e),
+            Some("provenance") => provenance::provenance(&line["piece"], &line["claim"], self.planted.provenance_passes_sourceless),
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
             Some("first_party") => first_party::reply(),
+            Some("jump_graph") => jumper::jump_graph(line, self.planted.jumper),
             Some("claim") => self.claim(line).unwrap_or_else(|e| e),
             Some("judge") => self.judge(line).unwrap_or_else(|e| e),
             Some("append") => self.append(line).unwrap_or_else(|e| e),
@@ -1002,8 +1006,7 @@ impl Logic {
                     "regions": regions, "writes": writes, "globals": n.globals, "pages": n.pages,
                     "assets": (!i.assets.is_empty()).then(|| B64.encode(i.asset_bytes())), "assets_at": i.assets_at,
                     "emits_at": i.emits_at, "world_pages": i.pages.as_ref().map(pages::Pages::web), "parallel": i.parallel.as_ref().map(world::step_blocks::Parallel::web),
-                    "emits": i.emits.iter().map(|e| json!({"kind": e.kind, "max": e.max, "row": e.row(), "size": e.size(),
-                        "fields": e.fields.iter().map(|(n, t)| json!([n, t.name()])).collect::<Vec<_>>()})).collect::<Vec<_>>(),
+                    "emits": i.emits.iter().map(piece::Emit::web).collect::<Vec<_>>(),
                 })
             })
             .collect();

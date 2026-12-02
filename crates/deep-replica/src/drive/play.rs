@@ -111,17 +111,6 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     let s = Stored::of(call)?;
     let (piece, stored) = (&s.piece, |sha: &str| s.get(sha));
     let side = SideView::of(call, &s);
-    // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
-    // of its states (`deep_logic::probe`).
-    if call.get("probe").is_some_and(|p| !p.is_null()) {
-        return deep_logic::probe::probe(
-            piece,
-            &stored,
-            call,
-            &deep_canvas_input::kit::edge_values,
-        )
-        .map_err(refusal);
-    }
     let plants = Plants {
         drops_first_bot_entry: plant == Some(Plant::DropsFirstBotEntry),
         entry_on_change: plant == Some(Plant::EntryOnChange),
@@ -131,7 +120,27 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             .then_some(secure_u64 as fn() -> u64),
         draw_hashes_step: plant == Some(Plant::DrawHashesStep),
         side_pos_takes_vec3: plant == Some(Plant::SidePosTakesVec3),
+        writes_first_action: plant == Some(Plant::WritesFirstAction),
+        orders_on_primary: plant == Some(Plant::OrdersOnPrimary),
+        jumper: deep_logic::jumper::Plants {
+            counts_rise: plant == Some(Plant::JumperCountsRise),
+            assumes_run_speed: plant == Some(Plant::JumperAssumesRunSpeed),
+            jitter_by_step: plant == Some(Plant::JumperJitterByStep),
+        },
+        jumper_in_piece: plant == Some(Plant::JumperInPiece),
     };
+    // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
+    // of its states (`deep_logic::probe`).
+    if call.get("probe").is_some_and(|p| !p.is_null()) {
+        return deep_logic::probe::probe(
+            piece,
+            &stored,
+            call,
+            &deep_canvas_input::kit::edge_values,
+            plants,
+        )
+        .map_err(refusal);
+    }
     let asked: Vec<i64> = call
         .get("frames")
         .and_then(Value::as_array)

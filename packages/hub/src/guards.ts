@@ -225,6 +225,15 @@ export async function addGuards(dir: string, given: unknown, o: { deepHook: stri
  * Rewrites `<dir>/rules.json` with the members `change` returns, keeping every other, and only when it returns some. No
  * rules.json, or one deep-hook can't read either, has nothing to change.
  */
+export function installedEntries(dir: string): Obj {
+  try {
+    const read = JSON.parse(readFileSync(join(dir, 'rules.json'), 'utf8')) as unknown;
+    return isObj(read) && isObj(read.entries) ? read.entries : {};
+  } catch {
+    return {};
+  }
+}
+
 function rewriteRules(dir: string, change: (current: Obj & { entries: Obj }) => Obj | undefined): void {
   const file = join(dir, 'rules.json');
   let current: Obj;

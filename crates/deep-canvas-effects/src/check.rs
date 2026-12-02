@@ -133,6 +133,7 @@ pub struct CheckOptions {
     pub skips_bound: bool,
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
+    pub source: crate::source::Plants,
 }
 
 struct Ctx<'a> {
@@ -1295,9 +1296,8 @@ impl Ctx<'_> {
             Ty::Mat(n) => f64::from(*n) * f64::from(*n),
             _ => 1.0,
         };
-        let halved = self.options.noise_weight_halved && matches!(def.name, "noise@1" | "fbm@1");
-        let weight = if halved { def.weight / 2.0 } else { def.weight };
-        self.weight += weight * lanes_of(out) * f64::from(trips);
+        self.weight +=
+            table::costed(def, self.options.noise_weight_halved, lanes_of(out)) * f64::from(trips);
         self.fetches += def.fetches * trips;
         let floats = |t: &Ty| {
             matches!(
@@ -1463,12 +1463,8 @@ impl Ctx<'_> {
         trips: u32,
         divergent: bool,
     ) -> Result<Vec<String>, Issue> {
-        if steps.len() > MAX_STEPS {
-            return Err(Issue::at_path(
-                "operator_limit",
-                "steps",
-                format!("{} steps, past {MAX_STEPS}", steps.len()),
-            ));
+        if let Some(why) = step_limit(steps.keys()) {
+            return Err(Issue::at_path("operator_limit", "steps", why));
         }
         let accs = self.accs.last().cloned().unwrap_or_default();
         // What a step reads among these steps: an accumulator's name means the accumulator.

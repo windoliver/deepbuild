@@ -28,8 +28,8 @@ impl Drop for Target {
 
 fn target() -> Target {
     if let Some(socket) = hub::configured_address() {
-        let token = std::fs::read_to_string(hub::root().join("control.token"))
-            .expect("the installed hub's control.token");
+        let token = std::fs::read_to_string(hub::root().join("app").join("hub.token"))
+            .expect("the installed hub's app/hub.token");
         return Target {
             socket,
             token: token.trim().to_string(),
@@ -59,7 +59,7 @@ fn target() -> Target {
         .unwrap();
     let ready: Value = serde_json::from_str(&ready).expect("the hub's ready line");
     let root = home.join(".deepbuild");
-    let token = std::fs::read_to_string(root.join("control.token")).unwrap();
+    let token = std::fs::read_to_string(root.join("app").join("hub.token")).unwrap();
     Target {
         socket: PathBuf::from(ready["socket"].as_str().unwrap()),
         token: token.trim().to_string(),

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts a project hub with a network listener and a second person joined over a TCP link this suite runs, two agent stand-ins with their own deep mcp, and cuts that link; parallel files would lease the same hub ports and links", "slow": ["shared.test.ts"] }

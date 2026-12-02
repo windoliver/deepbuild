@@ -93,3 +93,20 @@ path = "../../tests/acceptance/3016-redraft-3169/views.rs"
 [[test]]
 name = "acceptance_3256_twin_shaders"
 path = "../../tests/acceptance/3256/twin_shaders.rs"
+
+# Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
+[[test]]
+name = "acceptance_2142_proxy_hash"
+path = "../../tests/acceptance/2142/proxy_hash.rs"
+
+[[test]]
+name = "acceptance_2142_tangent_sign"
+path = "../../tests/acceptance/2142/tangent_sign.rs"
+
+[[test]]
+name = "acceptance_2142_proxy_store"
+path = "../../tests/acceptance/2142/proxy_store.rs"
+
+[[test]]
+name = "acceptance_2142_dead_export"
+path = "../../tests/acceptance/2142/dead_export.rs"

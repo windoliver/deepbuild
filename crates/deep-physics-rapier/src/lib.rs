@@ -1179,6 +1179,8 @@ impl Backend for Rapier {
             self.drive_vehicle(&id)?;
         }
         self.pull();
+        #[cfg(feature = "test-nan-plant")]
+        self.plant_nan();
         let (particles, quarantined) = (
             self.soft.particles(&self.world),
             self.soft.quarantined(&self.world),
@@ -1207,6 +1209,8 @@ impl Backend for Rapier {
         let touched = self.vehicles.touch(&self.world, &self.uses);
         self.last.extend(touched);
         let faults = self.soft_faults(particles, &quarantined);
+        self.last.extend(faults);
+        let faults = self.nan_faults();
         self.last.extend(faults);
         // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
         // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
