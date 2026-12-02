@@ -18,7 +18,7 @@ export const PROFILE: Profile = { width: 1280, height: 720, locale: 'en-US', tim
 
 interface JobStep { id: string; line: number | null; deadlineMs: number; timeoutMs: number; actions: unknown[]; expects: unknown[] }
 interface JobEnd { id: string; line: number | null; oracle: string; locator?: DriverLocator; text?: string; visible?: boolean }
-export interface Job { url: string; profile: Profile; video: boolean; trace: boolean; settle: boolean; layout?: 'read' | 'replay'; settleMs: number; hold: boolean; masks: DriverLocator[]; steps: JobStep[]; endState: JobEnd[] }
+export interface Job { url: string; profile: Profile; video: boolean; trace: boolean; settle: boolean; layout?: boolean; settleMs: number; hold: boolean; masks: DriverLocator[]; steps: JobStep[]; endState: JobEnd[] }
 
 interface Control { role: string; name: string; testId?: string }
 interface AnimationEntry { target: Control | null; property: string; from: string; to: string; duration: number | null; delay: number; easing: string }

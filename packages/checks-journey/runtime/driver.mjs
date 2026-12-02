@@ -179,7 +179,15 @@ const ELEMENTS = `(() => {
 })()`;
 const LAYOUT_IN_PAGE = `
   ${IN_PAGE}
-  const color = (v) => { const m = /^rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)$/.exec(v); return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null; };
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const color = (v) => {
+    const m = /^rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)$/.exec(v);
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    if (!v || !CSS.supports('color', v)) return null;
+    pen.clearRect(0, 0, 1, 1); pen.fillStyle = v; pen.fillRect(0, 0, 1, 1);
+    const d = pen.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
   const clamp = (v) => Math.max(-1e7, Math.min(1e7, v));
   const boxOf = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.right) - Math.round(r.left), height: Math.round(r.bottom) - Math.round(r.top) });
   const locked = (v) => v === 'hidden' || v === 'clip';
@@ -203,7 +211,12 @@ const LAYOUT_IN_PAGE = `
     return { x: clamp(r.left), y: clamp(r.top), width: Math.max(0, clamp(r.right) - clamp(r.left)), height: Math.max(0, clamp(r.bottom) - clamp(r.top)) };
   };
   const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0; };
-  const explicitName = (el) => (el.getAttribute('aria-label') || el.getAttribute('title') || (el.getAttribute('aria-labelledby') || '').split(/\\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ')).trim().replace(/\\s+/g, ' ');
+  const squash = (s) => (s || '').trim().replace(/\\s+/g, ' ');
+  const explicitName = (el) => squash((el.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' ') || el.getAttribute('aria-label') || el.getAttribute('title'));
+  const buttonValue = (el) => (el.tagName === 'INPUT' ? (['submit', 'button', 'reset'].includes(el.type) ? el.value || ({ submit: 'Submit', reset: 'Reset' })[el.type] || '' : el.type === 'image' ? el.alt : '') : '');
+  const content = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 ? (n.tagName === 'IMG' ? n.alt || '' : content(n)) : '')).join(' ');
+  const accName = (el) => squash(explicitName(el) || buttonValue(el) || (el.labels && [...el.labels].map((l) => l.textContent).join(' ')) || el.getAttribute('alt') || content(el) || el.getAttribute('placeholder'));
+  const CONTROL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=textbox],[role=combobox],[role=slider]';
   const fillsOf = (el) => {
     const fills = [];
     for (let a = el; a; a = a.parentElement) {
@@ -221,41 +234,40 @@ const LAYOUT_IN_PAGE = `
 `;
 const LAYOUT = `(() => {
   ${LAYOUT_IN_PAGE}
-  const CONTROL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=textbox],[role=combobox],[role=slider]';
   const controls = [];
-  for (const el of document.querySelectorAll(CONTROL)) if (shown(el)) controls.push({ ...control(el), name: nameOf(el), box: boxOf(el.getBoundingClientRect()) });
+  for (const el of document.querySelectorAll(CONTROL)) if (shown(el)) controls.push({ role: roleOf(el), testId: el.getAttribute('data-testid'), name: accName(el).slice(0, 80), box: boxOf(el.getBoundingClientRect()), rects: [...el.getClientRects()].map(boxOf) });
   const texts = [];
   for (const el of document.body.querySelectorAll('*')) {
     if (['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) || !shown(el)) continue;
-    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' ').trim().replace(/\\s+/g, ' ');
+    const own = squash([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
     if (!own) continue;
     const cs = getComputedStyle(el);
-    const ink = color(cs.color);
-    if (!ink) continue;
-    const clipped = (!['visible'].includes(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) || (!['visible'].includes(cs.overflowY) && el.scrollHeight > el.clientHeight + 1);
-    texts.push({ ...control(el), text: (el.textContent || '').trim().replace(/\\s+/g, ' '), label: explicitName(el), box: boxOf(el.getBoundingClientRect()), clipped, ink, fills: fillsOf(el) });
+    const r = el.getBoundingClientRect();
+    const clipped = r.width > 1 && r.height > 1 && ((locked(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) || (locked(cs.overflowY) && el.scrollHeight > el.clientHeight + 1));
+    const owner = el.closest(CONTROL);
+    texts.push({ role: roleOf(el), testId: el.getAttribute('data-testid'), name: nameOf(el), text: squash(el.textContent).slice(0, 500), label: squash(explicitName(el) + ' ' + (owner ? accName(owner) : '')), box: boxOf(r), clipped, ink: color(cs.color), fills: fillsOf(el) });
     if (texts.length >= 2000) break;
   }
   return { viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }, controls, texts };
 })()`;
-const REACH = `(el) => { ${LAYOUT_IN_PAGE} return reachOf(el); }`;
+const reachOf = new Function('el', `${LAYOUT_IN_PAGE} return reachOf(el);`);
 const locatorOf = (e) => (e.testId ? { testId: e.testId } : { role: e.role, ...(e.name ? { name: e.name } : {}) });
 async function usedFact(l, timeout) {
-  const loc = locate(page, l);
-  const attached = job.layout === 'replay' ? await loc.first().waitFor({ state: 'attached', timeout }).then(() => true, () => false) : (await loc.count()) > 0;
-  if (!attached) return { locator: l, box: null, reach: null, count: 0 };
-  const count = await loc.count();
-  const box = await boxOf(loc.first());
-  const reach = await loc.first().evaluate(REACH).catch(() => null);
-  return { locator: l, box, reach, count };
+  const one = locate(page, l).first();
+  try {
+    await one.waitFor({ state: 'attached', timeout });
+    const count = await locate(page, l).count();
+    const box = await one.boundingBox({ timeout: 1000 }).then((r) => (r ? round(r) : null), () => null);
+    return { locator: l, box, reach: await one.evaluate(reachOf, undefined, { timeout: 1000 }).catch(() => null), count };
+  } catch { return { locator: l, box: null, reach: null, count: 0 }; }
 }
 async function layoutFacts(used) {
   const read = await evaluate(LAYOUT, null);
   if (!read) return null;
   return {
     viewport: read.viewport, used,
-    controls: read.controls.map((c) => ({ locator: locatorOf(c), name: c.name, box: c.box })),
-    texts: read.texts.map((t) => ({ locator: locatorOf(t), box: t.box, text: t.text, name: t.label, clipped: t.clipped, ink: t.ink, fills: t.fills })),
+    controls: read.controls.map((c) => ({ locator: locatorOf(c), name: c.name, box: c.box, rects: c.rects })),
+    texts: read.texts.filter((t) => t.ink).map((t) => ({ locator: locatorOf(t), box: t.box, text: t.text, name: t.label, clipped: t.clipped, ink: t.ink, fills: t.fills })),
   };
 }
 const evaluate = async (script, fallback) => { try { return await page.evaluate(script); } catch { return fallback; } };
@@ -441,7 +453,7 @@ async function runStep(step, index) {
     entry.animations = since(now.animations, mark);
     carried = { controls: now.controls, now: now.now };
   } else entry.screenshot = file;
-  if (job.layout && entry.reached) entry.layout = await aside(() => layoutFacts(entry.used));
+  if (job.layout && entry.reached) entry.layout = await layoutFacts(entry.used);
   flush();
   return entry.outcome === 'passed';
 }
@@ -464,7 +476,7 @@ async function act(step, a, timeout, entry) {
   if (job.layout && target) {
     const fact = await aside(() => usedFact(target, timeout));
     entry.used.push(fact);
-    if (!fact.count && job.layout === 'replay') throw Object.assign(Error(`${describe(target)} isn't on the page`), { unreached: true, line });
+    if (!fact.count) throw Object.assign(Error(`${describe(target)} isn't on the page`), { unreached: true, line });
   }
   try {
     // A navigation waits on the server, so only the step's deadline bounds it; a wait on an element is bounded under the deadline, as an expect is.

@@ -117,7 +117,7 @@ interface TasteAsk { kind: 'taste'; screenshot: string; reading: string }
 export interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean; failure?: Failure }
 export interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
 export interface LayoutProfile { name: ProfileName; width: number; height: number; theme: 'light' | 'dark'; environment: Record<string, string>; key: string; steps: LayoutStep[] }
-export interface LayoutReading { journey: string; run: string; profiles: LayoutProfile[] }
+export interface LayoutReading { journey: string; run: string; profiles: LayoutProfile[]; record: string | null }
 export interface ScreenOptions {
   host: Host; evidence: EvidenceStore;
   journey: string;
@@ -218,7 +218,7 @@ const empty = (run: string, o: { depth: Depth; reducedMotion: 'reduce' | 'no-pre
 const unrun = (journey: Journey): StepRecord[] => journey.steps.map((s) => ({ id: s.id, outcome: 'unrun', startMs: 0, endMs: 0, route: '', controls: { appeared: [], left: [], changed: [] }, screenshot: null, errors: [], animations: [], firstFrame: null }));
 const expectedBy = (journey: Journey, e: PageError): boolean => journey.expectedErrors.some((x) => x.step === e.step && (e.kind === 'uncaught' ? x.message !== undefined && e.message.includes(x.message) : x.url !== undefined && e.url.includes(x.url) && (x.status === undefined || x.status === e.status)));
 const at = (body: unknown, field: string): unknown => field.split('.').reduce<unknown>((v, k) => (v !== null && typeof v === 'object' ? (v as Record<string, unknown>)[k] : undefined), body);
-interface Internal { settle?: boolean; masks?: JourneyLocator[]; profile?: Profile; layout?: 'read' | 'replay' }
+interface Internal { settle?: boolean; masks?: JourneyLocator[]; profile?: Profile; layout?: boolean }
 interface Ran { run: JourneyRun; report: Report | null; render: Render | null }
 
 /** One journey against a stack env-local starts from the checkout through `host`, torn down after; the run's evidence stored. */
@@ -322,7 +322,7 @@ async function runBrowser(o: JourneyRunOptions, journey: Journey, text: string, 
   const plantedDeadline = o.plant === 'deadline-under-expect';
   const deadlineOf = (s: Journey['steps'][number]): number => stepDeadline(o, s);
   const job: Job = {
-    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? 'read', settleMs: 4000, hold: o.environment?.plant === 'swap-partway', masks: journey.masks.map((m) => toDriver(m)!),
+    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? false, settleMs: 4000, hold: o.environment?.plant === 'swap-partway', masks: journey.masks.map((m) => toDriver(m)!),
     // The planted runner sets each step's deadline under its expect's timeout, so an element that never shows overruns the step.
     steps: journey.steps.map((s) => ({ id: s.id, line: s.line, deadlineMs: deadlineOf(s), timeoutMs: plantedDeadline ? s.timeoutMs : timeoutUnder(s.deadlineMs, s.timeoutMs), actions: s.actions, expects: s.expects })),
     endState: journey.endState.filter((c) => !c.readback).map((c) => ({ id: c.id, line: c.line, oracle: c.oracle, ...(c.driverLocator ? { locator: c.driverLocator } : {}), ...(c.text !== undefined ? { text: c.text } : {}), ...(c.visible !== undefined ? { visible: c.visible } : {}) })),
@@ -582,28 +582,37 @@ export async function readLayout(run: JourneyRun, o: JourneyRunOptions): Promise
   if (!saved) return null;
   const dir = mkdtempSync(join(tmpdir(), 'deep-layout-'));
   const file = join(dir, `${saved.id}.yaml`);
-  const text = stringify(saved.doc);
-  writeFileSync(file, text);
-  const lines = new Map(parseJourney(text).steps.map((s) => [s.id, s.line]));
+  writeFileSync(file, stringify(saved.doc));
+  let lines = new Map<string, number | null>();
+  try { lines = new Map(parseJourney(journeyText(o.checkout, o.journey)).steps.map((s) => [s.id, s.line])); } catch { lines = new Map(); }
+  const held = Object.values(o.secrets ?? {}).filter(Boolean);
+  const scrub = (s: string): string => (held.length ? scrubValues(s, { env: o.secrets ?? {}, held }) : s);
+  const scrubbed = (l: Locator): Locator => (l.name === undefined ? l : { ...l, name: scrub(l.name) });
   const writer = o.evidence.connect({ role: 'deepbuild', via: 'journey' });
-  const keyOf = (p: Profile): string => renderKey(run.tree ?? '', saved.id, environmentOf(p), toolsOf(), hostname());
-  const read = async (name: ProfileName, steps: StepRecord[], redaction: Redaction): Promise<LayoutProfile> => {
-    const p = PROFILES[name];
-    const out: LayoutStep[] = [];
-    for (const s of steps) {
+  const read = async (name: ProfileName, replay: JourneyRun): Promise<LayoutProfile> => {
+    const p = { ...PROFILES[name], reducedMotion: run.reducedMotion };
+    const steps: LayoutStep[] = [];
+    for (const s of replay.steps) {
       const facts = s.layout ?? null;
-      const found = facts ? (o.plant === 'reads-right-of-390-as-outside' ? [...layoutFindings(facts), ...plantedOutside(facts)] : layoutFindings(facts)) : [];
-      out.push({ id: s.id, line: lines.get(s.id) ?? null, state: facts ? 'read' : 'not reached', findings: found, screenshot: s.screenshot, marked: found.length && s.screenshot ? await marked(o.evidence, writer, s.screenshot, found, redaction) : null });
+      const found = (facts ? (o.plant === 'reads-right-of-390-as-outside' ? [...layoutFindings(facts), ...plantedOutside(facts)] : layoutFindings(facts)) : [])
+        .map((f) => ({ ...f, locator: scrubbed(f.locator), ...(f.with ? { with: { ...f.with, locator: scrubbed(f.with.locator) } } : {}) }));
+      steps.push({ id: s.id, line: lines.get(s.id) ?? null, state: facts ? 'read' : 'not reached', findings: found, screenshot: s.screenshot, marked: found.length && s.screenshot ? await marked(o.evidence, writer, s.screenshot, found, replay.redaction) : null });
     }
-    return { name, width: p.width, height: p.height, theme: p.colorScheme, environment: environmentOf(p), key: keyOf(o.plant === 'one-key-across-profiles' ? PROFILE : p), steps: out };
+    const keyed = o.plant === 'one-key-across-profiles' ? { ...PROFILE, reducedMotion: run.reducedMotion } : p;
+    return { name, width: p.width, height: p.height, theme: p.colorScheme, environment: environmentOf(p), key: renderKey(run.tree ?? '', saved.id, environmentOf(keyed), toolsOf(), hostname()), steps };
   };
   try {
-    const profiles = [await read('fixed', run.steps, run.redaction)];
-    for (const name of ['narrow', 'dark', 'narrow-dark'] as const) {
-      const { run: replay } = await runInternal({ ...o, run: newRun(), journey: file }, { profile: PROFILES[name], layout: 'replay' });
-      profiles.push(await read(name, replay.steps, replay.redaction));
+    const profiles: LayoutProfile[] = [];
+    for (const name of ['fixed', 'narrow', 'dark', 'narrow-dark'] as const) {
+      const { run: replay } = await runInternal({ ...o, run: newRun(), journey: file, reducedMotion: run.reducedMotion }, { profile: PROFILES[name], layout: true });
+      profiles.push(await read(name, replay));
     }
-    return { journey: o.journey, run: run.run, profiles };
+    const reading: LayoutReading = { journey: o.journey, run: run.run, profiles, record: null };
+    const sink = writer.text({ kind: 'journey.layout', source: run.run, redaction: 'complete', license: LICENSE, run: { env: o.secrets ?? {}, held } });
+    await sink.write(JSON.stringify(reading));
+    const put = await sink.close();
+    reading.record = put.status === 'stored' ? put.evidence.sha256 : null;
+    return reading;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 async function marked(evidence: EvidenceStore, writer: Writer, screenshot: string, found: Finding[], redaction: Redaction): Promise<string | null> {

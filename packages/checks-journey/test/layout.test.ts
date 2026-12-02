@@ -28,11 +28,19 @@ it('reads no contrast where the fill behind the text is a picture, and composite
   expect(findings(facts({ texts: [text('#555555', [[0, 0, 0, 0.9], rgb('#ffffff')])] }))).toMatchObject([{ kind: 'contrast' }]);
 });
 
-it('names two overlapping controls together, and neither when a gap stacks them', () => {
+it('names two overlapping controls together, and neither when a gap stacks them or one sits inside the other', () => {
   const a = { locator: { role: 'button', name: 'Add tea' }, name: 'Add tea', box: { x: 0, y: 0, width: 100, height: 40 } };
   const b = { locator: { role: 'button', name: 'Pay' }, name: 'Pay', box: { x: 88, y: 0, width: 100, height: 40 } };
   expect(findings(facts({ controls: [a, b] }))).toEqual([{ kind: 'overlap', locator: a.locator, box: a.box, with: { locator: b.locator, box: b.box } }]);
   expect(findings(facts({ controls: [a, { ...b, box: { x: 0, y: 48, width: 100, height: 40 } }] }))).toEqual([]);
+  expect(findings(facts({ controls: [a, { ...b, box: { x: 10, y: 5, width: 20, height: 20 } }] }))).toEqual([]);
+});
+
+it('reads a link wrapped over two lines by its line boxes, so a control beside its first line is not drawn over it', () => {
+  const link = { locator: { role: 'link', name: 'Terms of sale' }, name: 'Terms of sale', box: { x: 0, y: 0, width: 300, height: 40 }, rects: [{ x: 200, y: 0, width: 100, height: 20 }, { x: 0, y: 20, width: 60, height: 20 }] };
+  const button = { locator: { role: 'button', name: 'Pay' }, name: 'Pay', box: { x: 80, y: 20, width: 100, height: 20 } };
+  expect(findings(facts({ controls: [link, button] }))).toEqual([]);
+  expect(findings(facts({ controls: [link, { ...button, box: { x: 40, y: 20, width: 100, height: 20 } }] }))).toMatchObject([{ kind: 'overlap' }]);
 });
 
 it('names a control with no name and text cut off whose value is not in its name', () => {
