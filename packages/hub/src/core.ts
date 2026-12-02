@@ -920,7 +920,7 @@ export class Core {
       repoOf: (remote) => this.providers.forge.repoOf(remote),
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       gateToken: (repo) => this.gateToken(repo), gateApp: () => forgeAppIn(this.root.dir, 'gate'),
-      landingToken: (repo) => (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), true))(repo),
+      landingToken: (repo) => this.landingToken(repo),
       judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
       appendCore: (kind, data, extra) => this.appendCore(kind, data, extra),
@@ -1071,10 +1071,12 @@ export class Core {
       reads: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       // The gate's own identity once your settings name it; until then your login, which no ruleset counts (#1325).
       posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      comments: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.landingToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      evidence: { store: { get: (sha) => this.store.get(sha) }, dir: this.root.evidence },
       settings: () => {
-        let github: { delivery?: unknown; yours?: unknown } | undefined;
+        let github: { delivery?: unknown; screenshots?: unknown; yours?: unknown } | undefined;
         try { github = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { github?: typeof github }).github; } catch { /* none yet: nothing is on */ }
-        return { delivery: isObj(github?.delivery) ? github.delivery : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
+        return { delivery: isObj(github?.delivery) ? github.delivery : {}, screenshots: isObj(github?.screenshots) ? github.screenshots : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
       },
       sessions: () => [...this.state.live].map(([id, l]) => ({ id, agent: l.agent, cwd: l.cwd })),
       unguarded: (session, data) => {
@@ -1089,6 +1091,9 @@ export class Core {
   private gateTokens?: (repo: string) => Promise<string | undefined>;
   /** The gate's landing tokens (#1331), minted in this process and kept only in its memory, as its status tokens are. */
   private landingTokens?: (repo: string) => Promise<string | undefined>;
+  private landingToken(repo: string): Promise<string | undefined> {
+    return (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), true))(repo);
+  }
   /** The gate's token for a repo: minted in this process, kept only in its memory. */
   private gateToken(repo: string): Promise<string | undefined> {
     return (this.gateTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate')))(repo);

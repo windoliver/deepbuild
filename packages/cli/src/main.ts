@@ -254,6 +254,7 @@ const usage = [
   'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   ask to approve a run of sessions started without your Send',
   'deep start --repo <path> --issue <n> --agent <agent> [--mode <mode>] --prompt <words> [--json]   start one under it, in its own worktree',
   'deep gate rules [--json]   the rulesets that make only the gate\'s status count on your repo, for you to apply',
+  'deep report <claim:id> | --change <change file> [--highlight]   one self-contained HTML file for a change, with its verdict, screenshots, video and receipt; --highlight adds copies marking what each check looked at',
   'deep inbox save <offer>   save a permission you said yes to as a decision for its repo *',
   'deep install [--trust-key] <package folder>   its source and permissions, then installed *',
   'deep guard add <file>   guard entries you wrote, each checked on its planted call and twin, then added *',
@@ -294,7 +295,7 @@ const help = asksHelp && !(args[0] === 'backup' && (await import('@deepbuild/hub
 // Start here's one line a command (#1814), your work with their other forms, then developers' (#1455), the default.
 const groups: [string, string[]][] = [
   ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],
-  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
+  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'report', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
   ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find']],
 ];
 const groupOf = (line: string): number => {
@@ -411,7 +412,7 @@ const setUp = async (): Promise<number> => (unfinished ? (await import('@deepbui
 const yours = { status: 'statusCommand', inbox: 'inboxCommand', secret: 'secretCommand', env: 'envCommand', install: 'installCommand', guard: 'guardCommand', memory: 'memoryCommand' } as const;
 
 const hubCommands = {
-  gate: 'gateCommand', start: 'startCommand', race: 'raceCommand', fix: 'fixCommand',
+  gate: 'gateCommand', report: 'reportCommand', start: 'startCommand', race: 'raceCommand', fix: 'fixCommand',
   // Landing in turn (#1331).
   land: 'landCommand', work: 'workCommand',
   workspace: 'workspaceCommand', numbers: 'numbersCommand', show: 'showCommand', export: 'exportCommand',
