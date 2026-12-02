@@ -117,6 +117,7 @@ pub fn serve_live(args: &[String]) -> i32 {
             (t.entry.width, t.entry.height),
             (dw, dh),
             full,
+            crate::color::depth(&t.entry.fourcc, Some(config)),
         ) else {
             return 1;
         };
@@ -237,7 +238,8 @@ mod tests {
         let frames: Vec<Vec<u8>> = (0..3u8).map(|k| vec![40 + 60 * k; w * h * 3 / 2]).collect();
         let (coded, avcc, _) = apple::encode_h264(&frames, w, h, &[0, 1, 2], 30, None).unwrap();
         let config = (*b"avcC", avcc);
-        let mut dec = apple::LiveDecoder::new(*b"avc1", &config, (64, 64), (w, h), false).unwrap();
+        let mut dec =
+            apple::LiveDecoder::new(*b"avc1", &config, (64, 64), (w, h), false, 8).unwrap();
         assert!(dec.decode(0, &coded[0].bytes, false).unwrap().is_empty());
         let kept = dec.decode(1, &coded[1].bytes, true).unwrap();
         let sizes: Vec<(usize, usize)> = kept.iter().map(|p| (p.sample, p.planes.len())).collect();

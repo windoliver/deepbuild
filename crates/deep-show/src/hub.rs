@@ -432,6 +432,8 @@ pub enum Planted {
     DropFrameEveryTenthMinute,
     /// #499: a canonical seek decodes its frame from the asset's short-GOP proxy.
     SeekReadsProxy,
+    ChecksMatrixAndRangeOnly,
+    Reads16BitPlanesAs8Bit,
     /// #210: a port sends the steps a seek plays again.
     PortSendsOnSeek,
     /// #210: a mute silences the plug-in's output and leaves a sound port's out side sending.
@@ -1770,6 +1772,7 @@ impl<'a> Hub<'a> {
         // on the document's asset, as the check and the frame read it.
         let stamped = stamped.map(|mut doc| {
             probe_issues.extend(self.probe_assets(&mut doc));
+            probe_issues.extend(self.videos_drawn_by_their_transfer(&doc));
             // #935: a strip or spawn naming a generated sound's asset before its audio.gen passes.
             probe_issues.extend(self.unpassed_sounds(&doc));
             probe_issues.extend(self.stages_in_narration(&doc));

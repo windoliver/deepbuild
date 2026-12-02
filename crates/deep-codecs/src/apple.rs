@@ -372,6 +372,42 @@ struct Decoded {
     error: Option<String>,
     /// #3467: a live decode's picture nobody will show, released as it came and never copied.
     unkept: bool,
+    planar: bool,
+    wide_read_as_bytes: bool,
+}
+
+unsafe fn reduced_to_8_bits(image: CFTypeRef, w: usize, h: usize, out: &Decoded) -> Vec<u8> {
+    let mut planes = Vec::with_capacity(w * h * 3 / 2);
+    let row = |p: usize, y: usize, n: usize| {
+        let base = CVPixelBufferGetBaseAddressOfPlane(image, p);
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(image, p);
+        std::slice::from_raw_parts(base.add(y * stride), n * 2)
+    };
+    let sample = |b: &[u8], i: usize| match out.wide_read_as_bytes {
+        true => b[i],
+        false => {
+            ((u32::from(u16::from_le_bytes([b[2 * i], b[2 * i + 1]])) + 128) >> 8).min(255) as u8
+        }
+    };
+    for y in 0..h {
+        let r = row(0, y, w);
+        planes.extend((0..w).map(|x| sample(r, x)));
+    }
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let chroma: Vec<u8> = (0..ch)
+        .flat_map(|y| {
+            let r = row(1, y, 2 * cw);
+            (0..2 * cw).map(move |x| sample(r, x)).collect::<Vec<_>>()
+        })
+        .collect();
+    match out.planar {
+        true => {
+            planes.extend(chroma.iter().step_by(2));
+            planes.extend(chroma.iter().skip(1).step_by(2));
+        }
+        false => planes.extend(chroma),
+    }
+    planes
 }
 
 extern "C" fn on_picture(
@@ -397,6 +433,18 @@ extern "C" fn on_picture(
         let (w, h) = (CVPixelBufferGetWidth(image), CVPixelBufferGetHeight(image));
         let mut planes = Vec::with_capacity(w * h * 3 / 2);
         let count = CVPixelBufferGetPlaneCount(image);
+        let wide = [fourcc(b"x420"), fourcc(b"xf20")];
+        if wide.contains(&CVPixelBufferGetPixelFormatType(image)) {
+            let planes = reduced_to_8_bits(image, w, h, out);
+            CVPixelBufferUnlockBaseAddress(image, 1);
+            out.pictures.push(Picture {
+                sample: frame as usize,
+                width: w,
+                height: h,
+                planes,
+            });
+            return;
+        }
         // #157: ProRes 4444's 'y416' (A, Y', Cb, Cr at 16 bits) as Y, Cb, Cr and A planes of
         // 12 bits, little-endian, as FFmpeg's yuva444p12le holds them.
         if CVPixelBufferGetPixelFormatType(image) == fourcc(b"y416") {
@@ -447,6 +495,7 @@ pub fn decode_video(
     size: (u16, u16),
     samples: &[(usize, Vec<u8>)],
     full_range: bool,
+    (depth, wide_read_as_bytes): (u32, bool),
 ) -> Result<Vec<Picture>, String> {
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
@@ -480,12 +529,12 @@ pub fn decode_video(
             return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
         }
         let fd = Cf(fd);
-        let format = if codec == fourcc(b"ap4h") {
-            b"y416"
-        } else if full_range {
-            b"f420"
-        } else {
-            b"y420"
+        let format = match (codec == fourcc(b"ap4h"), depth > 8, full_range) {
+            (true, ..) => b"y416",
+            (false, true, true) => b"xf20",
+            (false, true, false) => b"x420",
+            (false, false, true) => b"f420",
+            (false, false, false) => b"y420",
         };
         let format = i32_number(fourcc(format) as i32);
         let attrs = dict(&[(kCVPixelBufferPixelFormatTypeKey, format.0)]);
@@ -493,6 +542,8 @@ pub fn decode_video(
             pictures: Vec::new(),
             error: None,
             unkept: false,
+            planar: true,
+            wide_read_as_bytes,
         });
         let cb = DecodeCallback {
             callback: on_picture,
@@ -552,6 +603,7 @@ impl LiveDecoder {
         size: (u16, u16),
         out_size: (usize, usize),
         full_range: bool,
+        depth: u32,
     ) -> Result<LiveDecoder, String> {
         let codec = match &fourcc_ {
             b"avc1" | b"avc3" => fourcc(b"avc1"),
@@ -585,7 +637,13 @@ impl LiveDecoder {
                 return Err(format!("CMVideoFormatDescriptionCreate: {st}"));
             }
             let fd = Cf(fd);
-            let nv12 = i32_number(fourcc(if full_range { b"420f" } else { b"420v" }) as i32);
+            let nv12 = match (depth > 8, full_range) {
+                (true, true) => b"xf20",
+                (true, false) => b"x420",
+                (false, true) => b"420f",
+                (false, false) => b"420v",
+            };
+            let nv12 = i32_number(fourcc(nv12) as i32);
             let (w, h) = (i32_number(out_size.0 as i32), i32_number(out_size.1 as i32));
             let attrs = dict(&[
                 (kCVPixelBufferPixelFormatTypeKey, nv12.0),
@@ -596,6 +654,8 @@ impl LiveDecoder {
                 pictures: Vec::new(),
                 error: None,
                 unkept: false,
+                planar: false,
+                wide_read_as_bytes: false,
             });
             let cb = DecodeCallback {
                 callback: on_picture,
