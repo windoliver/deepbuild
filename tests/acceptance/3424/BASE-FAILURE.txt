@@ -1,0 +1,15 @@
+Acceptance tests for #3424 at the base commit 78ec768d5 (origin/main; no implementation of #3424).
+
+NOT RUN by the blind job that wrote them. The job ran on a machine whose rules forbid it from starting a test unit
+without a GO from the run queue, and the job did not ask for one. The implementing session runs this suite at
+78ec768d5 and replaces this file with the command, Node, Vitest, date, machine and output.
+
+Why each test is expected to fail there, for the expected reason:
+- packages/checks-journey/src/index.ts at 78ec768d5 exports no readLayout. Every test except failed.test.ts first
+  passes the checkout journey at 1280 x 720 light (runJourney exists at the base), then fails in helpers.ts at
+  "a layout reading is recorded for the journey .deepbuild/journeys/checkout.yaml: expected 'undefined' to be
+  'function'", naming the journey: no reading is recorded. That is #3424.37cef72c's base failure.
+- failed.test.ts (#3424.4e4bee7c) fails at the same assertion, after the no-Pay checkout fails at its fixed profile.
+- The planted-twin tests (#3424.9afde3df, #3424.5cf8fce5, #3424.52e9db87) fail at the same assertion before the
+  twin's assertion runs, or, in gate.test.ts, at their own match on the error, whose text names none of the
+  criterion's words.
