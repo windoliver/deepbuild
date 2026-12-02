@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Range, Registrar, Semver,
+    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Semver,
 };
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
@@ -115,6 +115,8 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
     .drawn(drawn)
     .draws(&["glyphs"])
     .described("an SVG drawing by asset hash, its colors mapped to roles, or a typeset formula");
+    // #1859: fields the kind lists that nothing evaluates yet are refused, not passed.
+    r.rule("vector", unevaluated_rule);
     // #408: each part's box in the item's own units, the formula's glyph boxes, contributed to
     // the core's glyph-box array, which film.layout reads its text from.
     r.contribution(
@@ -162,6 +164,32 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
             "oracles": ["analytic"],
             "codes": ["asset_missing", "unknown_kind"],
         }));
+}
+
+/// The fields of vector@1 the design lists and this build doesn't evaluate, with why (#1859):
+/// one a document sets is refused `module_missing`, so a request for it is never passed and
+/// dropped. #153 lifts `lines` when it maps an SVG's strokes to the look's lines; `hotspot`
+/// stays refused until an issue gives it behavior.
+const UNEVALUATED: [(&str, &str); 2] = [
+    (
+        "lines",
+        "no code maps an SVG's strokes to the look's lines yet (#153)",
+    ),
+    ("hotspot", "no code reads a hotspot yet"),
+];
+
+fn unevaluated_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    UNEVALUATED
+        .iter()
+        .filter(|(name, _)| item["params"].get(name).is_some_and(|v| !v.is_null()))
+        .map(|(name, why)| Raised {
+            code: "module_missing",
+            severity: "error",
+            path: format!("items/{id}/params/{name}"),
+            what: format!("vector@1's `{name}` is not evaluated in this build: {why}"),
+            fix_ops: None,
+        })
+        .collect()
 }
 
 /// What a vector item draws as in a frame (#1162): one `path@1` of its imported outline, which
