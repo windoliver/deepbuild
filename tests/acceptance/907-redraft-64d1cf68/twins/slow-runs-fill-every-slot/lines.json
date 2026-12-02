@@ -1,0 +1,8 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": ["export const slowSlots = (n: number): number => (n > 1 ? n - 1 : n);"],
+      "wrong": ["export const slowSlots = (n: number): number => n;"]
+    }
+  ]
+}

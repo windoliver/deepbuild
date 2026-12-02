@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/heavy.ts": [
+    {
+      "find": ["const resourceOf = (kind: string, slow: string): Resource => (kind === 'cpu.slot' ? { host: 'local', kind, key: slow } : { host: 'local', kind, key: kind });"],
+      "wrong": ["const resourceOf = (kind: string, slow: string): Resource => (kind === 'cpu.slot' ? { host: 'local', kind, key: `${slow}-command` } : { host: 'local', kind, key: kind });"]
+    }
+  ]
+}

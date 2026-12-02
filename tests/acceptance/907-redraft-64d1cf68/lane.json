@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: fast-slot.test.ts reads when a stop's typecheck starts against a 1 s bound from the stop, its snapshot and checkout included, which a machine shared with other lanes' hubs can outrun", "timed": ["fast-slot.test.ts"] }
