@@ -126,7 +126,7 @@ class Hub {
       let handled = Promise.resolve();
       sock.on('data', (chunk: Buffer) => {
         const lines = reader.push(chunk);
-        handled = handled.then(() => handle(lines));
+        handled = handled.then(() => handle(lines)).catch(fail);
       });
       const handle = async (lines: (string | null)[]) => {
         for (const text of lines) {
@@ -138,7 +138,13 @@ class Hub {
             sock.destroy();
             return;
           }
-          const message = JSON.parse(text) as Obj;
+          if (!text.trim()) continue;
+          let message: Obj;
+          try {
+            message = JSON.parse(text) as Obj;
+          } catch {
+            return fail();
+          }
           if (!greeted) {
             greeted = true;
             if (stale?.(message.generation)) return fail();
