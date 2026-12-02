@@ -44,7 +44,6 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((s, 
 const label = (pictures: string[]) => `[${pictures.map((s) => (s === OLD ? 'old' : s === NEW ? 'new' : s.slice(0, 8))).join(', ')}]`;
 
 interface Verdict {
-  inconclusive?: string;
   misses: string[];
   readings: Record<string, unknown>;
 }
@@ -54,24 +53,25 @@ function judge(report: Report): Verdict {
   if (!handed) return { misses: [`revision 2 was never handed over in ${RUN_MS} ms (${report.frames.length} frames)`], readings: {} };
   const at = report.frames.findIndex((f) => f.frame === handed.frame);
   const before = report.frames[at];
-  if (!before || !same(before.pictures, [OLD])) {
-    return { inconclusive: `the old picture was not on screen in frame ${handed.frame}, the one revision 2 was handed over after (it painted ${label(before?.pictures ?? [])})`, misses: [], readings: {} };
-  }
+  if (!before) return { misses: [`frame ${handed.frame}, the one revision 2 was handed over after, is not in the report`], readings: {} };
   const misses: string[] = [];
+  if (!same(before.pictures, [OLD])) misses.push(`the old picture was not on screen in frame ${handed.frame}, the one revision 2 was handed over after: it painted ${label(before.pictures)}`);
   const arrivedAt = report.frames.findIndex((f, i) => i > at && f.pictures.includes(NEW));
+  let end = arrivedAt;
+  let span = Number.NaN;
   if (arrivedAt < 0) {
     misses.push(`the new picture never arrived: no frame after ${handed.frame} painted it in ${RUN_MS} ms`);
-    return { misses, readings: { handover_frame: handed.frame } };
+    end = report.frames.findLastIndex((f) => f.at_ms < before.at_ms + DECODE_MS);
+  } else {
+    const gap = report.frames.slice(at + 1, arrivedAt).find((f) => !same(f.pictures, [OLD]));
+    if (gap) misses.push(`the old picture left before the new one arrived: frame ${gap.frame} painted ${label(gap.pictures)}`);
+    const arrived = report.frames[arrivedAt]!;
+    if (!same(arrived.pictures, [NEW])) misses.push(`the frame the new picture arrived in painted ${label(arrived.pictures)}, not [new]`);
+    const after = report.frames[arrivedAt + 1];
+    span = after ? after.at_ms - before.at_ms : Number.NaN;
+    if (!(span >= DECODE_MS)) misses.push(`the picture arrived ${span} ms after the handover, so the planted ${DECODE_MS} ms decode did not run while it was measured`);
   }
-  const during = report.frames.slice(at, arrivedAt + 1);
-  const waited = report.frames.slice(at, arrivedAt);
-  const gap = waited.find((f) => !same(f.pictures, [OLD]));
-  if (gap) misses.push(`the old picture left before the new one arrived: frame ${gap.frame} painted ${label(gap.pictures)}`);
-  const arrived = report.frames[arrivedAt]!;
-  if (!same(arrived.pictures, [NEW])) misses.push(`the frame the new picture arrived in painted ${label(arrived.pictures)}, not [new]`);
-  const after = report.frames[arrivedAt + 1];
-  const span = after ? after.at_ms - before.at_ms : Number.NaN;
-  if (!(span >= DECODE_MS)) misses.push(`the picture arrived ${span} ms after the handover, so the planted ${DECODE_MS} ms decode did not run while it was measured`);
+  const during = report.frames.slice(at, Math.max(at, end) + 1);
   const cpu = during.map((f) => f.cpu_ms);
   const p = p99(cpu);
   if (!(p < FRAME_MS)) misses.push(`frame time at p99 is ${p.toFixed(1)} ms over the ${during.length} frames from the handover to the new picture, not under ${FRAME_MS} ms (worst frame ${Math.max(...cpu).toFixed(1)} ms)`);
@@ -80,9 +80,9 @@ function judge(report: Report): Verdict {
     misses,
     readings: {
       handover_frame: handed.frame,
-      arrived_frame: arrived.frame,
+      arrived_frame: arrivedAt < 0 ? null : report.frames[arrivedAt]!.frame,
       frames_while_decoding: during.length,
-      decode_span_ms: Number(span.toFixed(1)),
+      decode_span_ms: Number.isNaN(span) ? null : Number(span.toFixed(1)),
       ui_thread_cpu_p99_ms: Number(p.toFixed(2)),
       ui_thread_cpu_max_ms: Number(Math.max(...cpu).toFixed(2)),
       frame_interval_p99_ms: walls.length ? Number(p99(walls).toFixed(2)) : null,
@@ -99,17 +99,14 @@ describe('#1485 AC3: a planted 500 ms decode keeps frame time under 16.7 ms at p
   test('the app as built: decoded off the UI thread', async (ctx) => {
     onlyOnMacos(ctx);
     const verdict = judge(runCanvas(app(), scenario('honest'), undefined));
-    await ctx.annotate(JSON.stringify({ misses: verdict.misses, readings: verdict.readings, inconclusive: verdict.inconclusive }));
-    if (verdict.inconclusive) ctx.skip(`INCONCLUSIVE: ${verdict.inconclusive}`);
+    await ctx.annotate(JSON.stringify(verdict));
     expect(verdict.misses).toEqual([]);
   }, 900_000);
 
-  test('the merge base, planted decodes_in_place, blocks for 500 ms and fails on frame time alone', async (ctx) => {
+  test('the merge base, planted decodes_in_place, blocks for 500 ms and fails on frame time', async (ctx) => {
     onlyOnMacos(ctx);
     const verdict = judge(runCanvas(app(), scenario('planted'), 'decodes_in_place'));
-    await ctx.annotate(JSON.stringify({ misses: verdict.misses, readings: verdict.readings, inconclusive: verdict.inconclusive }));
-    if (verdict.inconclusive) ctx.skip(`INCONCLUSIVE: ${verdict.inconclusive}`);
-    expect(verdict.misses).toHaveLength(1);
-    expect(verdict.misses[0]).toMatch(/^frame time at p99 is /);
+    await ctx.annotate(JSON.stringify(verdict));
+    expect(verdict.misses.filter((m) => /^frame time at p99 is /.test(m))).toHaveLength(1);
   }, 900_000);
 });
