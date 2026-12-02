@@ -1,6 +1,3 @@
-// A lines.json twin (#1832) applies to a file with CRLF line endings: its lines carry no line ending, so they are
-// matched and laid as the file's own lines. #1688's AC2 twin edits
-// contracts/api-report/extension-api.api.md, which is CRLF, and read BLOCKED in the before lane until it could.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { beforeLane, blockedFor, criterionId, json, LONG, named, provenOn, ranToEnd, repository, sandbox, show } from './acceptance/1832/helpers.mjs';

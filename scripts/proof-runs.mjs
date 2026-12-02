@@ -593,7 +593,6 @@ function twinOverlay(root, folder, own, all) {
     const bytes = readFileSync(join(root, path));
     const text = bytes.toString('utf8');
     if (!Buffer.from(text, 'utf8').equals(bytes)) return { overlay, paths, stale: `${path}, which its lines.json edits, is not UTF-8 text` };
-    // Lines hold no line ending, so a file whose every line ends CRLF is split and joined at CRLF.
     const eol = text.includes('\r\n') && !/(^|[^\r])\n/.test(text) ? '\r\n' : '\n';
     const held = text.split(eol);
     const count = held.length - (text.endsWith(eol) ? 1 : 0);
