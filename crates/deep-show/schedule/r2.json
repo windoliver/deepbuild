@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "27662415d5498f96ffcf0859d56011b8e5c7316b4efce96fa20d9501528fec29",
+  "set_digest": "53773768cbb31e1d7afabdc991b1c6df7975a79d5c5f43c31b35ae017eb0eea4",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -93,7 +93,7 @@
       }
     },
     "graph@1": {
-      "digest": "300396250fcabd9f378ee72575873fee3cbd660498381a6e48b6a6725f0f47dd",
+      "digest": "8f171c5908aca109d31fcc934fdc67381853e0fbe7e9780d3e04139048d90621",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -238,7 +238,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "685202408aad1ddca3654ec369cddfd207137dbf8b2bc1877e79f2669522efec",
+      "digest": "87922ae4f40529f905eafd415b197e6a98900b4cbade26f4031b6d8c487e1b6f",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -610,6 +610,19 @@
         "writes": [
           "motion.at",
           "motion.fields"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "graph.bands",
+        "module": "graph",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "graph.bands"
         ],
         "per": "item"
       },
@@ -1031,6 +1044,7 @@
       "data.grid",
       "data.match",
       "data.vector_field",
+      "graph.bands",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",

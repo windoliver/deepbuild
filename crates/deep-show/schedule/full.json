@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "c78a88beff030513126be29eb93c33a81ee92dbeccf2f18fefdf2f05e3dab688",
+  "set_digest": "6360289f6fe6d64af79c1662d5d01284b8c445f225ad01511edbea261e7ef628",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -151,7 +151,7 @@
       }
     },
     "graph@1": {
-      "digest": "300396250fcabd9f378ee72575873fee3cbd660498381a6e48b6a6725f0f47dd",
+      "digest": "8f171c5908aca109d31fcc934fdc67381853e0fbe7e9780d3e04139048d90621",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -209,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "d689ffe4a0c148efe7620d8a9338cf7e4bb541f0a2f3ae5721fa9ea4e308c15e",
+      "digest": "5f365bad578a16db3798daeb13aac34a97afa1d2175eaba01a10eb7e97c13ffa",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -335,7 +335,7 @@
       }
     },
     "media@1": {
-      "digest": "7b2b348b50753051af6074133fc569279332b92d7d01eb8acd12fa55995f9a1f",
+      "digest": "b5a34b2c9792f797f2f125212e9cb8ef747bd5499af536d4e7b3c5aaaf856103",
       "reference": "media",
       "kit": [
         "fixtures",
@@ -646,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "685202408aad1ddca3654ec369cddfd207137dbf8b2bc1877e79f2669522efec",
+      "digest": "87922ae4f40529f905eafd415b197e6a98900b4cbade26f4031b6d8c487e1b6f",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -1060,6 +1060,19 @@
         ],
         "writes": [
           "building.shaded"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "graph.bands",
+        "module": "graph",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "motion.fields"
+        ],
+        "writes": [
+          "graph.bands"
         ],
         "per": "item"
       },
@@ -1481,6 +1494,7 @@
       "data.grid",
       "data.match",
       "data.vector_field",
+      "graph.bands",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",
