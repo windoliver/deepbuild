@@ -25,7 +25,7 @@ pub fn opens(app: &mut App, call: &Value) -> Value {
     };
     let planted = app.planted;
     let memo = app.memo.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),

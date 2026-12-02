@@ -171,7 +171,7 @@ pub fn read_buffer(device: &Device, buf: &wgpu::Buffer) -> Vec<u8> {
     device.queue.submit([enc.finish()]);
     let slice = staging.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(&device.device, "gpu::read_buffer");
     let bytes = slice.get_mapped_range().expect("mapped").to_vec();
     staging.unmap();
     bytes

@@ -268,7 +268,7 @@ impl Bound {
         for (_, back) in &backs {
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         }
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(d, "columns::run");
         let mut out = BTreeMap::new();
         for (name, back) in backs {
             let words: Vec<u32> = back
@@ -399,7 +399,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
         return json!({"code": "column.out_of_range", "reader": "columns", "column": column, "row": row, "value": patch["value"]});
     };
     let ups = uploads(app.planted, s, row, new_word);
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let bound = match Bound::new(&device, compiled, &sources) {
             Ok(b) => b,

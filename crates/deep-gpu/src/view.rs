@@ -226,7 +226,7 @@ impl SlotQuery {
         device.queue.submit([encoder.finish()]);
         let slice = self.read.slice(..bytes);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(&device.device, "view::resolve_duration");
         let mut spans: Vec<[f64; 2]> = match slice.get_mapped_range() {
             Ok(data) => data
                 .as_chunks::<16>()
@@ -486,6 +486,9 @@ impl View {
             let _ = self.device.device.poll(wgpu::PollType::Poll);
         }
         self.collect();
+        if crate::wait::slots_never_free() {
+            return Ok(None);
+        }
         let Some((slot, stale)) = lock(&self.ui.ring).begin(frame) else {
             return Ok(None);
         };
@@ -654,7 +657,7 @@ impl View {
     /// GPU, never the UI thread's). False if the device was lost before it finished.
     pub fn wait_done(&mut self, slot: usize) -> bool {
         // On Metal, `PollType::Poll` reads `MTLCommandBuffer::status()` directly in this thread,
-        // avoiding the background GCD completion-queue hop that `wait_indefinitely()` pays on
+        // avoiding the background GCD completion-queue hop that a blocking wait pays on
         // sub-millisecond frames (#3617); longer frames fall back to a blocking wait.
         let spin_until = Instant::now() + Duration::from_micros(500);
         while self.in_flight[slot].is_some() {
@@ -668,8 +671,11 @@ impl View {
                     std::hint::spin_loop();
                 }
             } else {
-                let _ = self.device.device.poll(wgpu::PollType::wait_indefinitely());
+                let polled = crate::wait::poll(&self.device.device, "view::wait_done");
                 self.collect();
+                if polled.is_err() {
+                    return false;
+                }
             }
         }
         true
@@ -677,13 +683,20 @@ impl View {
 
     /// Off the UI thread: waits until a slot is free for the next frame, as GPUI completes the
     /// command buffers that read the others.
-    pub fn wait_free(&mut self) {
+    pub fn wait_free(&mut self, waits: &mut u32) -> Result<(), String> {
         let start = Instant::now();
-        while !self.ui.states().contains(&SlotState::Free)
-            && start.elapsed() < Duration::from_secs(10)
+        while (crate::wait::slots_never_free() || !self.ui.states().contains(&SlotState::Free))
+            && start.elapsed() < crate::wait::WAIT_FREE_LIMIT
         {
             std::thread::sleep(Duration::from_micros(50));
         }
+        *waits += 1;
+        if *waits > crate::wait::WAIT_FREE_RETRIES {
+            return Err(
+                crate::wait::expire("wait_free", crate::wait::WAIT_FREE_LIMIT * *waits).into(),
+            );
+        }
+        Ok(())
     }
 
     /// A fault fixture (#378's `latency`): the next frame's slot is held not ready, its

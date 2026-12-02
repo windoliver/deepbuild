@@ -197,7 +197,7 @@ mod tests {
         enc.copy_buffer_to_buffer(&out.buffer, 0, &back, 0, bytes);
         device.queue.submit([enc.finish()]);
         back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(d, "cloud::read");
         let words = back
             .slice(..)
             .get_mapped_range()
