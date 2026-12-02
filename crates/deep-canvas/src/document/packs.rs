@@ -32,6 +32,8 @@ use parser::Parser;
 mod aliases;
 pub mod census;
 pub mod deps;
+mod driven;
+pub use driven::driven_counts;
 mod entries;
 mod inputs;
 pub mod module_fields;
@@ -39,6 +41,7 @@ pub use module_fields::Ran;
 mod moved;
 mod parser;
 mod parts;
+mod passed;
 mod place;
 mod refused;
 pub mod retired;
@@ -159,6 +162,7 @@ pub struct Input {
     pub max: Option<f64>,
     pub soft: (Option<f64>, Option<f64>),
     pub options: Vec<String>,
+    pub signature: BTreeMap<String, String>,
 }
 
 /// One step of a recipe (Recipe: `steps`).
@@ -359,7 +363,7 @@ const STEP_OPS: &[&str] = &[
 /// The input types this slice reads.
 const INPUT_TYPES: &[&str] = &[
     "number", "integer", "bool", "choice", "vec3", "range", "text", "asset", "ID", "records",
-    "record", "word",
+    "record", "word", "recipe",
 ];
 
 /// The document map a film recipe's step op writes into, for the ops that write no item.
@@ -960,6 +964,7 @@ fn check_recipe(
                     max: num("max"),
                     soft: (num("soft_min"), num("soft_max")),
                     options,
+                    signature: passed::signature(spec, &format!("{path}/{at}"), &mut issues),
                 };
                 issues.extend(inputs::soft_faults(&input, &format!("{path}/{at}")));
                 if let Some(what) = input_fault(&input, &input.default) {
@@ -1010,6 +1015,9 @@ fn check_recipe(
                 let kind = s.get("kind").and_then(Value::as_str).unwrap_or_default();
                 let parsed = match op {
                     "cue" | "place" => Some((String::new(), 0)),
+                    "recipe" if passed::passed_input(&inputs, kind).is_some() => {
+                        Some((String::new(), 0))
+                    }
                     _ if section_of(op).is_some() => Some((String::new(), 0)),
                     _ => crate::kinds::parse_kind(kind),
                 };
@@ -1229,6 +1237,11 @@ fn check_recipe(
                             "not an object",
                         ));
                     }
+                }
+                let passing = passed::passed_input(&inputs, kind).filter(|_| op == "recipe");
+                if let Some(input) = passing {
+                    let at = format!("{path}/{at}");
+                    issues.extend(passed::step_faults(step_id, kind, input, &params, &at));
                 }
                 steps.push(Step {
                     id: step_id.clone(),
@@ -1941,71 +1954,6 @@ pub fn expand(
     out
 }
 
-/// A channel or driver of `doc` on an instance's input that one of its recipe's repeat counts
-/// reads: the count would change while playing, so it is no longer fixed at check (Recipe:
-/// "repeats have counts fixed at check"; #420).
-pub fn driven_counts(
-    doc: &Value,
-    items: &Map<String, Value>,
-    resolved: &Resolved<'_>,
-) -> Vec<Issue> {
-    let mut out = Vec::new();
-    if resolved.is_empty() {
-        return out;
-    }
-    for (id, item) in items {
-        let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
-            continue;
-        };
-        // The names each count and each spacing along a curve read, then what the lets they read
-        // read in turn, back to the inputs.
-        let mut read: BTreeSet<String> = recipe
-            .steps
-            .iter()
-            .flat_map(|s| {
-                let count = s.repeat.as_ref().map(|(count, _)| count);
-                let spacing = s.along.as_ref().and_then(|(_, spacing)| spacing.as_ref());
-                count.into_iter().chain(spacing)
-            })
-            .flat_map(Template::names)
-            .collect();
-        for (name, expr) in recipe.lets.iter().rev() {
-            if read.contains(name) {
-                read.extend(expr.names());
-            }
-        }
-        let counted: BTreeSet<String> = read
-            .into_iter()
-            .filter(|n| recipe.inputs.contains_key(n))
-            .collect();
-        for section in ["channels", "drivers"] {
-            for (cid, c) in member(doc, section)
-                .and_then(Value::as_object)
-                .into_iter()
-                .flatten()
-            {
-                let Some(target) = member(c, "target").and_then(Value::as_str) else {
-                    continue;
-                };
-                let hit = counted.iter().find(|n| {
-                    let at = format!("items/{id}/params/{n}");
-                    target == at || target.starts_with(&format!("{at}/"))
-                });
-                if let Some(n) = hit {
-                    out.push(Issue::error(
-                        "out_of_range",
-                        id,
-                        format!("{section}/{cid}/target"),
-                        json!(target),
-                        &format!("`{target}` drives `{n}`, which a repeat of `{}` counts by: a count is fixed at check, so no channel or driver may move it", recipe.id),
-                    ));
-                }
-            }
-        }
-    }
-    out
-}
-
 /// The derived items one instance expands to, without writing them: what a break-out copies.
 pub fn derived_of(
     items: &Map<String, Value>,
@@ -2100,24 +2048,11 @@ fn derives(recipe: &Recipe, instance: &str, id: &str) -> bool {
         .any(|s| s.id == step && matches!((&s.repeat, index), (Some(_), Some(_)) | (None, None)))
 }
 
-/// Truthy: a non-zero number, `true`, or anything but null and `false`.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null | Value::Bool(false) => false,
-        Value::Number(n) => n.as_f64().is_some_and(|x| x != 0.0),
-        _ => true,
-    }
-}
-
 mod cap;
 mod curve;
 mod expand;
 use cap::{expand_counted, Spent};
 use curve::{along_at, curve_points, polyline_length};
-
-fn at_path(id: &str, step: &str) -> String {
-    format!("items/{id}/steps/{step}/at")
-}
 
 /// The seed of a derived item: `(instance, step, index)`, so adding an item never reseeds the
 /// others.
