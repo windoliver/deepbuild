@@ -130,7 +130,7 @@
   "packages/hub/src/readonly-core.ts": 12,
   "packages/hub/src/receipts.ts": 24,
   "packages/hub/src/release.ts": 24,
-  "packages/hub/src/remote.ts": 20,
+  "packages/hub/src/remote.ts": 16,
   "packages/hub/src/removal-application.ts": 3,
   "packages/hub/src/replay.ts": 15,
   "packages/hub/src/reply-fit.ts": 60,
