@@ -89,9 +89,33 @@
     "vello_cpu",
     "vello_common",
     "wasmparser",
-    "wasm-encoder"
+    "wasm-encoder",
+    "glam",
+    "png",
+    "zune-jpeg",
+    "gif"
   ],
   "deps": {
+    "tests/vendor-raster/Cargo.toml": {
+      "dependencies": {
+        "glam": {
+          "spec": "^0.33",
+          "why": "Issue #4370: convert through the vendored nalgebra's glam 0.33 conversions, the one glam left in the lock; test-only."
+        },
+        "nalgebra": {
+          "spec": "* path=../../vendor/nalgebra",
+          "why": "Issue #4370: run the vendored nalgebra without its glam 0.30 to 0.32 conversions through its public API; test-only."
+        },
+        "resvg": {
+          "spec": "* path=../../vendor/resvg",
+          "why": "Issue #4370: draw PNG, JPEG and GIF pictures through the vendored resvg on gif 0.14 and zune-jpeg 0.5; test-only."
+        },
+        "tiny-skia": {
+          "spec": "* path=../../vendor/tiny-skia",
+          "why": "Issue #4370: decode and encode PNG pixmaps and masks through the vendored tiny-skia on png 0.18; test-only."
+        }
+      }
+    },
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
         "new-spec": {
