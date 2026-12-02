@@ -213,6 +213,7 @@ class DeepPlayer extends HTMLElement {
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
   #down = null;
+  #pressed = null;
   #sound = null;
   #heard = null;
 
@@ -226,7 +227,11 @@ class DeepPlayer extends HTMLElement {
     this.#canvas.width = bundle.size[0];
     this.#canvas.height = bundle.size[1];
     this.appendChild(this.#canvas);
-    this.#canvas.addEventListener('pointerdown', (e) => { this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null; });
+    this.#canvas.addEventListener('pointerdown', (e) => { this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null; this.#pressed = [e.clientX, e.clientY]; });
+    this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
+    this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
+    this.#canvas.addEventListener('wheel', () => this.#unfollow(), { passive: true });
+    this.#canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', (e) => {
       const down = this.#down;
       this.#down = null;
@@ -240,6 +245,20 @@ class DeepPlayer extends HTMLElement {
       this.#draw();
     });
     this.#load().catch((e) => this.#notice(String((e && e.message) || e)));
+  }
+
+  async follow(id, distance = 'mid') {
+    if (!this.#ready || !this.#player.follow) return false;
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const on = this.#player.follow(String(id), String(distance), reduced);
+    if (on && !this.#canvas.hasAttribute('tabindex')) this.#canvas.tabIndex = 0;
+    this.#draw();
+    return on;
+  }
+
+  #unfollow() {
+    if (!this.#player?.unfollow) return;
+    this.#player.unfollow();
   }
 
   /** The viewer's measure tool: whether it is on. Setting it turns it on in a piece that offers it, or off. */

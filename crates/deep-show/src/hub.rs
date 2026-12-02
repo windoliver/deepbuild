@@ -1606,6 +1606,7 @@ impl<'a> Hub<'a> {
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
             Call::Presented(panel) => self.presented(panel),
+            Call::CameraPaths(panel) => self.camera_paths(panel),
             Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
             Call::Clip { panel, action } => self.player_action(panel, action),
             Call::Clips(panel) => self.clips_reply(panel),
