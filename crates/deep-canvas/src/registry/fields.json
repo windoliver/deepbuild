@@ -29,6 +29,8 @@
 {"list":"camera@1.user.pivot","closed":"determinism","reopens_if":"a viewer's turn needs a pivot other than the target or the eye","instead":"set `target` to the point to turn about"},
 {"list":"camera@1.user.zoom_at","closed":"determinism","reopens_if":"a zoom needs an anchor other than the pointer or the view's center","instead":"nothing"},
 {"list":"camera@1.yield.ease","closed":"interval_forms","reopens_if":"a camera's ease back needs a curve other than in_out_cubic","instead":"`yield.ease_back` sets how long it takes"},
+{"list":"card@1.art.back","closed":"determinism","reopens_if":"a card's back needs something other than an image or nothing","instead":"an image of one color, by its sha256"},
+{"list":"card@1.folds.kind","closed":"determinism","reopens_if":"never: a fold bends toward the card's front or away from it","instead":"nothing"},
 {"list":"circle@1.draw_order","closed":"determinism","reopens_if":"a part needs a draw place other than back, body or front","instead":"`z` orders items within a place"},
 {"list":"coil@1.shade","closed":"determinism","reopens_if":"a surface needs normals none of smooth, flat or by-angle gives","instead":"a `mod.normals@1` step on the item's modifier stack"},
 {"list":"coil@1.uv0","closed":"determinism","reopens_if":"a texture needs a projection none of the five gives","instead":"an imported mesh's own uv0"},
