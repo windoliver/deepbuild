@@ -6,8 +6,11 @@
 //! every frame from the bake, so the scene's item moves as the body does and seeking equals
 //! playing.
 
+use std::sync::Mutex;
+
 use deep_canvas::document::Issue;
 use deep_canvas::registry::Sealed;
+use deep_canvas::schedule::Pool;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
 use deep_canvas_physics::doc::World;
@@ -28,6 +31,7 @@ pub struct Host<'a> {
     pub modules_first: bool,
     pub whole_transform: bool,
     pub assets: Option<deep_physics_rapier::source::Assets<'a>>,
+    pub pool: Option<(&'a dyn Pool, usize)>,
 }
 
 impl Default for Host<'_> {
@@ -37,8 +41,26 @@ impl Default for Host<'_> {
             modules_first: false,
             whole_transform: false,
             assets: None,
+            pool: None,
         }
     }
+}
+
+pub fn bakes(pool: Option<(&dyn Pool, usize)>, calls: &[Value]) -> Vec<Value> {
+    let answer = |call: &Value| {
+        let run = Run::new(None).expect("the unplanted runner");
+        run.answer(call).unwrap_or(Value::Null)
+    };
+    let Some((pool, threads)) = pool else {
+        return calls.iter().map(answer).collect();
+    };
+    let out: Vec<Mutex<Value>> = calls.iter().map(|_| Mutex::new(Value::Null)).collect();
+    pool.run(threads, calls.len(), &|k, _| {
+        *out[k].lock().expect("a bake's own slot") = answer(&calls[k]);
+    });
+    out.into_iter()
+        .map(|m| m.into_inner().expect("a bake's own slot"))
+        .collect()
 }
 
 /// World `id` of a scene the physics module refuses, as the revision's issue (#182: also the
@@ -155,7 +177,6 @@ pub fn inline(
         .map(|f: i64| f * frame)
         .take_while(|t| *t <= span)
         .collect();
-    let run = Run::new(None).expect("the unplanted runner");
     // The core input track: the caller's, else the one the form carries (#525: a document's
     // recorded track, or the one a mixdown's replay sets).
     let own: Vec<Value> = form
@@ -172,6 +193,8 @@ pub fn inline(
         Some(read) => deep_physics_rapier::source::sourced(form, read),
         None => std::borrow::Cow::Borrowed(&*form),
     };
+    let mut baking = Vec::new();
+    let mut stopped = None;
     for (id, doc) in &worlds {
         let w = deep_physics_rapier::bound::expand(Some(&scene), doc);
         let w = w.and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));
@@ -180,27 +203,35 @@ pub fn inline(
             e if e.is_empty() => Ok(w),
             e => Err(e),
         });
-        let w = w.map_err(|e| {
-            refused(
-                id,
-                json!(e
-                    .iter()
-                    .map(|r| json!({"code": r.code, "path": r.path, "what": r.what}))
-                    .collect::<Vec<_>>()),
-            )
-        })?;
+        let w = match w {
+            Ok(w) => w,
+            Err(e) => {
+                stopped = Some(refused(
+                    id,
+                    json!(e
+                        .iter()
+                        .map(|r| json!({"code": r.code, "path": r.path, "what": r.what}))
+                        .collect::<Vec<_>>()),
+                ));
+                break;
+            }
+        };
         let held = |m: &str| sealed.modules.iter().any(|x| x.name == m);
         if let Some(i) = crate::derive::missing(id, &w, held) {
-            return Err(Box::new(i));
+            stopped = Some(i);
+            break;
         }
         let fired = (host.fired)(form);
-        let kept =
-            crate::derive::kept(form, id, &w, core, &fired, host.modules_first).map_err(|r| {
-                refused(
+        let kept = match crate::derive::kept(form, id, &w, core, &fired, host.modules_first) {
+            Ok(k) => k,
+            Err(r) => {
+                stopped = Some(refused(
                     id,
                     json!([{"code": r.code, "path": r.path, "what": r.what}]),
-                )
-            })?;
+                ));
+                break;
+            }
+        };
         let step = step_flicks(&w);
         // #525: over its own span; its inputs the ones the core input track derives (#522).
         let steps = steps_of(form, doc, span, step);
@@ -209,22 +240,28 @@ pub fn inline(
         if deep_canvas_physics::plot::plots(form) {
             call["values"] = json!(true);
         }
-        let reply = run.answer(&call).unwrap_or(Value::Null);
+        baking.push((id, w, call));
+    }
+    let calls: Vec<Value> = baking.iter().map(|(_, _, c)| c.clone()).collect();
+    for ((id, w, _), reply) in baking.iter().zip(bakes(host.pool, &calls)) {
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
         let rows = reply["occurrences"].as_array().cloned().unwrap_or_default();
-        lists.insert(format!("{id}.occurrences"), json!(timed(&rows, &w)));
-        output_channels(id, &w, &reply, &frames, whole, &mut channels)
+        lists.insert(format!("{id}.occurrences"), json!(timed(&rows, w)));
+        output_channels(id, w, &reply, &frames, whole, &mut channels)
             .map_err(|e| refused(id, e))?;
-        arrays.extend(readings(form, id, &w, &reply["bodies"]).map_err(|e| refused(id, e))?);
-        arrays.extend(written::arrays(id, &w, form, &reply));
-        sampled.extend(deep_canvas_physics::plot::sampled(id, &w, form, &reply));
+        arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
+        arrays.extend(written::arrays(id, w, form, &reply));
+        sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
         arrays.extend(deep_canvas_physics::skin::arrays(
             id,
-            &w,
+            w,
             &reply["particles"],
         ));
+    }
+    if let Some(i) = stopped {
+        return Err(Box::new(i));
     }
     let entries = sealed.registry(deep_canvas::columns::REGISTRY);
     let entries = entries.map_or(&[][..], |r| r.entries.as_slice());
