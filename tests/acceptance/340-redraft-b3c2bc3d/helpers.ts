@@ -55,6 +55,39 @@ const ASKS_CONFIG = { asks: {
 
 const hubs: Hub[] = [];
 
+const WAITER = `
+const net = require('node:net');
+const [socket, hello, request] = process.argv.slice(1);
+const sock = net.connect(socket);
+let step = 0, buf = '', done = false;
+const finish = (line) => { if (done) return; done = true; sock.destroy(); if (line) process.stdout.write(line + '\\n', () => process.exit(0)); else process.exit(0); };
+sock.on('data', (d) => {
+  buf += d;
+  for (let i; (i = buf.indexOf('\\n')) >= 0; buf = buf.slice(i + 1)) {
+    const l = JSON.parse(buf.slice(0, i));
+    if (step === 0) { step = 1; sock.write(hello + '\\n'); continue; }
+    if (step === 1) { step = 2; if (l.error) return finish(JSON.stringify({ reply: l })); sock.write(request + '\\n', () => process.stdout.write(JSON.stringify({ sent: true }) + '\\n')); continue; }
+    if (l.id === 1) return finish(JSON.stringify({ reply: l }));
+  }
+});
+sock.on('error', () => finish());
+sock.on('close', () => finish());
+`;
+
+const AGENT = `
+const { spawn } = require('node:child_process');
+const kids = new Map();
+process.on('message', (m) => {
+  if (m.end !== undefined) { kids.get(m.end)?.kill('SIGKILL'); kids.delete(m.end); return; }
+  const kid = spawn(process.execPath, ['-e', m.waiter, m.socket, m.hello, m.request], { stdio: ['ignore', 'pipe', 'ignore'] });
+  kids.set(m.key, kid);
+  let buf = '';
+  kid.stdout.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\\n')) >= 0; buf = buf.slice(i + 1)) process.send({ key: m.key, line: buf.slice(0, i) }); });
+  kid.on('exit', () => { kids.delete(m.key); if (process.connected) process.send({ key: m.key, exit: true }); });
+});
+process.on('disconnect', () => { for (const kid of kids.values()) kid.kill('SIGKILL'); process.exit(0); });
+`;
+
 export async function startHub(): Promise<Hub> {
   const home = realpathSync(mkdtempSync('/tmp/b340-'));
   const root = join(home, '.deepbuild');
@@ -70,7 +103,7 @@ export async function startHub(): Promise<Hub> {
     child.stdout!.on('data', () => resolve(true));
     child.once('exit', () => resolve(false));
   });
-  const agent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1e6)'], { stdio: 'ignore' });
+  const agent = spawn(process.execPath, ['-e', AGENT], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
   const hub: Hub = { home, root, socket: join(root, 'hub.sock'), child, agent, output: () => output };
   hubs.push(hub);
   const up = await within(ready, 120_000);
@@ -93,7 +126,7 @@ export async function stopHubs(): Promise<void> {
   }
 }
 
-const tokenOf = (hub: Hub): string => readFileSync(join(hub.root, 'control.token'), 'utf8').trim();
+const tokenOf = (hub: Hub, role: 'app' | 'cli'): string => readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim();
 
 function lines(sock: net.Socket, each: (line: Obj) => void): void {
   let buf = '';
@@ -110,7 +143,7 @@ export function control(hub: Hub, role: 'app' | 'cli', method: string, params: O
   const sent = new Promise<void>((resolve) => { markSent = resolve; });
   const reply = new Promise<Obj | undefined>((resolve) => {
     lines(sock, (l) => {
-      if (step === 0) { step = 1; sock.write(`${JSON.stringify({ v: 1, hello: role, token: tokenOf(hub) })}\n`); return; }
+      if (step === 0) { step = 1; sock.write(`${JSON.stringify({ v: 1, hello: role, token: tokenOf(hub, role) })}\n`); return; }
       if (step === 1) {
         step = 2;
         if (l.role !== role) { sock.destroy(); resolve({ error: { hello: l } }); return; }
@@ -213,9 +246,26 @@ export async function idleSession(hub: Hub): Promise<Session> {
   return s;
 }
 
+let waiters = 0;
+
 export function waiter(hub: Hub, s: Session): { sent: Promise<void>; woken: Promise<Obj | undefined>; end: () => void } {
-  const c = control(hub, 'cli', 'session.wait', { session: s.id, since: Date.now(), cwd: s.cwd });
-  return { sent: c.sent, woken: c.reply.then((r) => (r ? (r.result ?? r.error) as Obj : undefined)), end: c.end };
+  const key = ++waiters;
+  const hello = JSON.stringify({ v: 1, hello: 'waiter', session: s.id });
+  const request = JSON.stringify({ v: 1, id: 1, method: 'session.wait', params: { session: s.id, cwd: s.cwd, since: Date.now() } });
+  let markSent: () => void = () => undefined;
+  const sent = new Promise<void>((resolve) => { markSent = resolve; });
+  const woken = new Promise<Obj | undefined>((resolve) => {
+    const heard = (m: Obj): void => {
+      if (m.key !== key) return;
+      if (m.exit) { hub.agent.off('message', heard); markSent(); resolve(undefined); return; }
+      const l = JSON.parse(String(m.line)) as Obj;
+      if (l.sent) markSent();
+      if (l.reply) { hub.agent.off('message', heard); markSent(); resolve((l.reply.result ?? l.reply.error) as Obj); }
+    };
+    hub.agent.on('message', heard);
+  });
+  hub.agent.send({ key, waiter: WAITER, socket: hub.socket, hello, request });
+  return { sent, woken, end: () => { if (hub.agent.connected) hub.agent.send({ end: key }); } };
 }
 
 export function sendNote(hub: Hub, s: Session, text: string, request: string): Promise<Obj> {
