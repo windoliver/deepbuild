@@ -16,7 +16,7 @@ import { askSources, openAsks } from '../../../packages/asks/src/index.ts';
 import { nextSeq, settle, spawnHub } from '../16/helpers.ts';
 import {
   asApp, asCli, Confirmer, confirmEnv, Conn, installedRoot, makeHome, own, REPO, result, sendHook, sleep, startHub, stopHub,
-  tempDir, tokenOf, ulid, type Hub, type Line,
+  tempDir, appTokenOf, ulid, type Hub, type Line,
 } from '../34/helpers.ts';
 import { withDeclared } from '../declared.ts';
 
@@ -231,7 +231,7 @@ export async function coldOpen(hub: Hub): Promise<Open> {
   };
   try {
     await seek(0, () => true, 'hello');
-    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: tokenOf(hub.root) })}\n`);
+    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: appTokenOf(hub.root) })}\n`);
     const role = lines[await seek(1, () => true, "answer to the app's hello")]!.json!;
     if (role.role !== 'app') throw Error(`BLOCKED: the hub refused the app's hello: ${JSON.stringify(role)}`);
     const reads: Read[] = [];

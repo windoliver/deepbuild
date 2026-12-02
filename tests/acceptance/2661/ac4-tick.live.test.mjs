@@ -138,9 +138,9 @@ async function liveWindow(plant) {
   const home = `/tmp/da2661-live-${process.pid}-${homes.length}`;
   homes.push(home);
   rmSync(home, { recursive: true, force: true });
-  mkdirSync(join(home, '.deepbuild'), { recursive: true });
+  mkdirSync(join(home, '.deepbuild', 'app'), { recursive: true });
   const token = `stand-in-token-${process.pid}`;
-  writeFileSync(join(home, '.deepbuild', 'control.token'), `${token}\n`);
+  writeFileSync(join(home, '.deepbuild', 'app', 'hub.token'), `${token}\n`);
   writeFileSync(join(home, '.deepbuild', 'setup-finished.json'), '{}\n');
   const hub = standIn(join(home, '.deepbuild', 'hub.sock'), token);
   const out = join(home, 'needs-you.watch.jsonl');

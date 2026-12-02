@@ -1,0 +1,16 @@
+{
+  "format": 1, "profile": "figure", "title": "Reflex: hit while the lamp is lit",
+  "description": "Time counted in steps: the lamp lights at a step the seed picks and stays lit for 60 steps. A hit while it is lit wins, and a hit before it ends the round as early. No clock is read, only the step number.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"hit": {"kind": "press", "class": "document", "label": "Hit", "role": "button", "keys": {"h": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Hit while the lamp is lit."}},
+    "lamp": {"id": "lamp", "kind": "rect@1", "name": "Lamp", "order": "a1", "params": {"box": [120, 50, 80, 80], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "535302cf99e44ce19c2f753b004008f5111577202b99f5a3e15d7210d6fbc646", "reads": ["hit"], "writes": {"lit": {"type": "i32"}, "won": {"type": "i32"}, "early": {"type": "i32"}}}}
+  },
+  "drivers": {"lamp_lit": {"target": "items/lamp/adjust/opacity", "expr": "0.2 + 0.8 * max(l, w)", "vars": {"l": "game.lit[0]", "w": "game.won[0]"}}},
+  "assets": {"game_program": {"sha256": "535302cf99e44ce19c2f753b004008f5111577202b99f5a3e15d7210d6fbc646", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

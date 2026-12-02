@@ -32,7 +32,7 @@ async function asApp(root: string): Promise<{ call: (method: string, params: Lin
     w.look();
   });
   await until(() => lines[0]);
-  sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
+  sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() })}\n`);
   await until(() => lines.find((l) => l.role));
   let n = 0;
   return {

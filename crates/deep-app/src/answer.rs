@@ -22,6 +22,21 @@ pub fn undo(params: &Value) -> Result<Value, HubError> {
     signed("ask.undo", params)
 }
 
+pub fn used(rows: Vec<Value>) {
+    if rows.is_empty() || crate::hub::local().is_some() {
+        return;
+    }
+    std::thread::spawn(move || {
+        let reported = HubClient::app().and_then(|mut hub| {
+            rows.into_iter()
+                .try_for_each(|row| hub.call("card.used", row).map(|_| ()))
+        });
+        if let Err(error) = reported {
+            eprintln!("deep-app: the card's usage didn't reach the hub: {error:?}");
+        }
+    });
+}
+
 /// Signs `params` for `method` on this hub as the device you paired, and sends them.
 fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
     // A replica's copy of the hub takes the call as the card wrote it: it has no device to pair (#1462).

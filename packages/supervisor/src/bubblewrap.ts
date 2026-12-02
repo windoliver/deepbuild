@@ -104,7 +104,7 @@ function agentFileMounts(roots: readonly string[]): string[] {
  * flags, which travel in the DEEP_CONFINE variable with the program's own arguments: neither bwrap's nor the helper's
  * command line then repeats the program's, which anything counting a program's processes by its command line would count.
  */
-function bwrapArgs(run: string, cwd: string, grant: Grant, guards: readonly Guard[], plant: Widening = {}): { bwrap: string[]; helper: string[] } {
+function bwrapArgs(run: string, cwd: string, grant: Grant, guards: readonly Guard[], plant: Widening = {}, unread: readonly string[] = []): { bwrap: string[]; helper: string[] } {
   const flags: string[] = ['--log-fd', '3'];
   for (const p of [cwd, ...(grant.read ?? [])]) flags.push('--read', real(p));
   for (const p of grant.write ?? []) flags.push('--write', real(p));
@@ -126,6 +126,7 @@ function bwrapArgs(run: string, cwd: string, grant: Grant, guards: readonly Guar
       flags.push('--except', real(e));
     }
   }
+  for (const p of unread) if (existsSync(p)) mounts.push('--ro-bind', '/dev/null', real(p));
   mounts.push(...agentFileMounts([...(grant.write ?? []), ...(grant.run_as_you ? [homedir()] : [])]));
   // No PID namespace: a program's processes keep the IDs the machine knows them by, as on macOS, and the marker and
   // the helper, a subreaper, still account for every one of them.
@@ -144,7 +145,7 @@ function bwrapArgs(run: string, cwd: string, grant: Grant, guards: readonly Guar
 const UNIT = '\x1f';
 
 /** A bubblewrap backend with the supervisor's guards, plus what a planted twin adds: bubblewrap itself, or a plant. */
-export function bubblewrapWith(name: string, guards: readonly Guard[] = [], plant: Widening = {}): SandboxBackend {
+export function bubblewrapWith(name: string, guards: readonly Guard[] = [], plant: Widening = {}, unread: readonly string[] = []): SandboxBackend {
   return {
     name,
     platform: 'linux',
@@ -153,7 +154,7 @@ export function bubblewrapWith(name: string, guards: readonly Guard[] = [], plan
       const have = landlockAbi();
       if (have < LANDLOCK_ABI) throw Error(`this kernel's Landlock ABI is ${have}; the Linux sandbox needs ${LANDLOCK_ABI} or later (Linux 6.7), so nothing runs (#70)`);
       const cwd = real(launch.cwd);
-      const args = bwrapArgs(run, cwd, grant, guards, plant);
+      const args = bwrapArgs(run, cwd, grant, guards, plant, unread);
       if ([...args.helper, ...launch.argv].some((a) => a.includes(UNIT))) throw Error('an argument holds the unit separator, which the Linux sandbox\'s grant can\'t carry');
       return { argv: [BWRAP, ...args.bwrap], cwd, env: { ...launch.env, DEEP_CONFINE: [...args.helper, '--', ...launch.argv].join(UNIT) } };
     },

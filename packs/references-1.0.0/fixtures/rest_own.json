@@ -1,0 +1,42 @@
+{
+  "name": "rest_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "fc4ebc5891a8dcc6790c101182197b45c43e0c2bbf32bab07be07a653538cbf5",
+      "step_rate": 120,
+      "writes": {
+        "at": {
+          "type": "f64",
+          "count": 2
+        }
+      },
+      "links": [
+        {
+          "name": "physics2d_ref@1.0.0",
+          "asset": "c09aa28c62048608c56a05f8c3637072f9e44a9d77a0ee3720ef4e4957c5b5e7"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 120,
+  "expect": {
+    "arrays": {
+      "0": {
+        "at": [
+          2,
+          0.5
+        ]
+      },
+      "119": {
+        "at": [
+          2,
+          0.5
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "physics2d.lib@1's rule on a box at rest on the ground, importing physics2d_ref by its own name: the ground takes the downward speed gravity gives it in each substep and friction has no sideways speed to take, so its centre stays at (2, 0.5) exactly."
+}
