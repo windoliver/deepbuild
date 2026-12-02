@@ -987,8 +987,10 @@ mod tests {
             view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
                 {"id": id, "listed": true, "order": format!("{n}"), "title": format!("Question {n}?")}}));
         }
-        view.inbox.push(serde_json::json!({"ask": "ask:01ASK000000000000000000001", "status": "closed"}));
-        view.inbox.push(serde_json::json!({"ask": "ask:01ASK000000000000000000002", "status": "open"}));
+        view.inbox
+            .push(serde_json::json!({"ask": "ask:01ASK000000000000000000001", "status": "closed"}));
+        view.inbox
+            .push(serde_json::json!({"ask": "ask:01ASK000000000000000000002", "status": "open"}));
         let (asks, sessions) = read(&view, 0);
         assert_eq!(
             opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
