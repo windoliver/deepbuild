@@ -1075,6 +1075,8 @@ byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith(
 
 Object.assign(redrafted, { 'tests/acceptance/1156/redraft/fast.test.ts': 'tests/acceptance/1156-redraft-1813/' });
 byHand.push('tests/acceptance/1156/redraft/fast.test.ts');
+byHand.push('tests/acceptance/1355/');
+byHand.push('tests/proof/1355/');
 
 Object.assign(redrafted, Object.fromEntries(['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused']
   .map((name) => [`tests/acceptance/1454/${name}.test.ts`, 'tests/acceptance/1454-redraft-2047/'])));
@@ -1105,3 +1107,5 @@ redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
 Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
 byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
+redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
+byHand.push('tests/acceptance/945/cross-machine.test.ts');

@@ -214,8 +214,10 @@ fn glued_entry() -> Value {
 }
 
 fn register(r: &mut Registrar) {
-    r.kind(spread(), &[], "");
+    r.kind(spread(), &[], "")
+        .described("two facing pages of a pop-up book, opened to an angle about the spine");
     r.kind(card(), &[], "")
+        .described("a die-cut paper piece of a pop-up: its outline, folds, glue tabs and art")
         .closes(
             "folds.kind",
             Closure::closed(

@@ -1,0 +1,42 @@
+{
+  "name": "rest2_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "3b7e3133d9afafa800798debc361f72f9c127872966fe381d215c58072a0bf1f",
+      "step_rate": 120,
+      "writes": {
+        "at": {
+          "type": "f64",
+          "count": 2
+        }
+      },
+      "links": [
+        {
+          "name": "physics2d2_ref@1.0.0",
+          "asset": "27ea05799d7ec63cb11ec7e0cf31803ec26450ac7baf25bf0a39e4c61ae9cc69"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 120,
+  "expect": {
+    "arrays": {
+      "0": {
+        "at": [
+          2,
+          0.5
+        ]
+      },
+      "119": {
+        "at": [
+          2,
+          0.5
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "physics2d.lib@2's rule, as physics2d.lib@1's, on a box at rest on the ground, importing physics2d2_ref by its own name: the ground takes the downward speed gravity gives it in each substep, so its centre stays at (2, 0.5) exactly."
+}

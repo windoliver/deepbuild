@@ -90,7 +90,7 @@ impl DocOps {
         // Each item's graph and compiled form, until the chain is fused and its pipelines made.
         let mut builds: BTreeMap<String, (Value, Compiled)> = BTreeMap::new();
         out.hooks = hooks;
-        out.doc_seed = doc["seed"].as_u64().unwrap_or(0);
+        out.doc_seed = deep_canvas::document::seed(doc);
         for (name, b) in core {
             out.storage.insert(("core".into(), name), b);
         }

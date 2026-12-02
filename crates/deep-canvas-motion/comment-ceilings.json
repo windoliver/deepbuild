@@ -8,7 +8,7 @@
   "crates/deep-canvas-motion/src/clock.rs": 21,
   "crates/deep-canvas-motion/src/constraint.rs": 57,
   "crates/deep-canvas-motion/src/cue.rs": 21,
-  "crates/deep-canvas-motion/src/cues.rs": 90,
+  "crates/deep-canvas-motion/src/cues.rs": 89,
   "crates/deep-canvas-motion/src/cues/kit.rs": 39,
   "crates/deep-canvas-motion/src/cues/verb.rs": 57,
   "crates/deep-canvas-motion/src/curve.rs": 93,

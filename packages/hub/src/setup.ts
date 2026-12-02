@@ -12,7 +12,7 @@ import net from 'node:net';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { createHash } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { readFacts } from '@deepbuild/adapters';
@@ -24,7 +24,7 @@ import { claudeCommand, claudeJson, claudeSettings, installedRecord, longestDead
 import { codexConfig, codexHooks, codexRelations, fixedHook, forgetEntries, recordedHome, recordedServer, recordEntries, withEntries, withoutEntries, withoutServer, withServer } from './codex-settings.js';
 import { call } from './client.js';
 import { installShipped } from './installer.js';
-import { deepHook, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
+import { deepHook, endpoint, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { linger, removeService, startHub } from './service.js';
@@ -51,7 +51,7 @@ const hubListens = (socket: string): Promise<boolean> => new Promise((done) => {
   sock.once('connect', () => { clearTimeout(timer); sock.destroy(); done(true); });
   sock.once('error', () => { clearTimeout(timer); done(false); });
 });
-const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && existsSync(rootOf(root).socket) && (await hubListens(rootOf(root).socket));
+const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && (process.platform === 'win32' || existsSync(rootOf(root).socket)) && (await hubListens(endpoint(rootOf(root).socket)));
 
 
 /** `deep setup [--undo]`. `cli` is the deep command's script. */
@@ -118,7 +118,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
   try {
     // Set up from the app's runtime folder (#1349), that folder becomes a version first, so every entry below names
     // versions/current, which outlives the app being moved; set up from an installed version, there's nothing to copy.
-    if (existsSync(join(REPO, 'runtime', 'node')) && !REPO.startsWith(join(root, 'versions'))) installShipped(root, REPO, deepbuild);
+    if (existsSync(join(REPO, 'runtime', process.platform === 'win32' ? 'node.exe' : 'node')) && !REPO.startsWith(join(root, 'versions'))) installShipped(root, REPO, deepbuild);
     await draftAskSettings(root);
     recordLoginPath(root);
     gitRuns();
@@ -141,7 +141,7 @@ async function install(cli: string, quiet = false): Promise<Said> {
         // serves both, so a session runs no Node server (#824's memory per session, #3504).
         const servers = { deepbuild: { type: 'stdio', command: hook, args: ['mcp'] }, 'deep-actions': { type: 'stdio', command: hook, args: ['mcp', 'actions'] } };
         // Each file is read again just before its write, so what a running session wrote since the read above stays.
-        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${q(hook)} statusline`);
+        const settings = withStatusLine(root, withHooks(root, current(settingsFile), groups, servers), `${asEitherShellRunsIt(hook)} statusline`);
         writeJson(settingsFile, settings);
         noteWritten(record, settingsFile);
         // The planted wrong program writes its entries into the repo it runs in too.
@@ -318,6 +318,14 @@ function installCodex(root: string, record: ReturnType<typeof setupRecord>, buil
   }
 }
 
+function asEitherShellRunsIt(hook: string): string {
+  if (!hook.toLowerCase().endsWith('.exe')) return q(hook);
+  const slashed = (path: string): string => path.split(sep).join('/');
+  const home = `${homedir()}${sep}`;
+  const fromHome = hook.toLowerCase().startsWith(home.toLowerCase()) ? `~/${slashed(hook.slice(home.length))}` : undefined;
+  return [slashed(hook), fromHome].find((line) => line !== undefined && !/\s/.test(line)) ?? q(hook);
+}
+
 /** Your status line runs behind ours: its command kept as `statusline.yours` in config.json, which deep-hook runs. */
 function withStatusLine(root: string, settings: Obj, ours: string): Obj {
   const line = isObj(settings.statusLine) ? settings.statusLine : undefined;
@@ -345,12 +353,12 @@ export function editConfig(root: string, edit: (config: Obj) => void): void {
  * a test file stands in for the OS confirming you, or off macOS, there is nothing to set up.
  */
 async function enrollConfirm(root: string, tell: (text: string) => void): Promise<void> {
-  if (process.platform !== 'darwin' || process.env.DEEP_HUB_TEST_CONFIRM) return;
+  if ((process.platform !== 'darwin' && process.platform !== 'win32') || process.env.DEEP_HUB_TEST_CONFIRM) return;
   const paths = rootOf(root);
   const devices = new Devices(paths.devices);
   if (devices.enclave()) return;
-  const why = await new Confirmer({ devices, key: paths.confirmKey }).enroll(Date.now());
-  if (why) tell(`deep setup: deep-confirm's key wasn't set up (${why}), so no answer from the CLI counts until it is; run deep setup again.\n`);
+  const why = await new Confirmer({ devices, key: paths.confirmKey, ...(process.env.DEEP_HUB_TEST_HELLO ? { hello: process.env.DEEP_HUB_TEST_HELLO } : {}) }).enroll(Date.now());
+  if (why) tell(`deep setup: ${process.platform === 'win32' ? "Windows Hello's" : "deep-confirm's"} key wasn't set up (${why}), so no answer from the CLI counts until it is; run deep setup again.\n`);
 }
 /** Your login shell's PATH, so the hub, started with a login service's short PATH, runs the same claude and codex. */
 function recordLoginPath(root: string, also: readonly string[] = []): void {
@@ -483,9 +491,11 @@ async function installAgent(root: string, agent: string): Promise<void> {
   const script = process.env.DEEP_HUB_TEST_INSTALLER ? readFileSync(process.env.DEEP_HUB_TEST_INSTALLER, 'utf8') : await fetchInstaller(on.installer);
   const dir = mkdtempSync(join(tmpdir(), 'deep-install-'));
   try {
-    writeFileSync(join(dir, 'install.sh'), script, { mode: 0o700 });
+    const powershell = process.platform === 'win32';
+    const file = join(dir, powershell ? 'install.ps1' : 'install.sh');
+    writeFileSync(file, script, { mode: 0o700 });
     await new Promise<void>((done, failed) => {
-      const child = spawn(on.shell, [join(dir, 'install.sh')], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 600_000 });
+      const child = spawn(on.shell, powershell ? ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file] : [file], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 600_000, windowsHide: true });
       child.stdout.pipe(process.stderr, { end: false });
       child.stderr.pipe(process.stderr, { end: false });
       child.on('error', failed);

@@ -65,3 +65,8 @@ mitex-spec-gen = { path = "vendor/mitex-spec-gen" }
 # Only x86_64 builds read it, so an arm64 build is unchanged.
 [target.x86_64-apple-darwin]
 rustflags = ["-C", "link-arg=-Wl,-rpath,/usr/lib/swift"]
+
+# Issue #1355: a clean Windows account has no Visual C++ runtime library (VCRUNTIME140.dll comes with developer
+# tools or another program's installer), so each program built for Windows links the C runtime into itself.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -11,7 +11,6 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -30,6 +29,7 @@ mod cow;
 mod head;
 mod heavy;
 mod heavy_entry;
+mod local;
 mod matching;
 mod remote;
 mod session_start;
@@ -40,6 +40,7 @@ mod waiter;
 
 use cow::clone;
 use heavy_entry::heavy_entry;
+use local::{alive, home, user_home, Local};
 use matching::matching;
 
 /// How long the hub has to acknowledge a request, from the hook's start: the 20 ms the hub has to acknowledge
@@ -80,10 +81,6 @@ fn contract_mismatch(hub: Option<&Value>) -> Option<String> {
             "deep-hook: the hub speaks contract {theirs} and this deep-hook speaks contract {CONTRACT}, a major apart, so nothing was sent to it and its fail_closed guard entries apply. Promote a build whose deep-hook matches the hub's contract (deep hub promote), then start the session again."
         )
     })
-}
-
-fn home() -> PathBuf {
-    PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".deepbuild")
 }
 
 /// ~/.deepbuild/config.json, when it is there and reads as JSON.
@@ -287,7 +284,7 @@ fn standing(value: Option<&Value>) -> Vec<String> {
 /// The cloud owner an AWS profile creates its resource under, as the hub names it: the profile's `sso_account_id` in
 /// ~/.aws/config (`aws:<account>`), else the profile (`aws-profile:<name>`).
 fn cloud_owner(profile: &str) -> String {
-    let aws = PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".aws");
+    let aws = user_home().join(".aws");
     let config = fs::read_to_string(aws.join("config")).unwrap_or_default();
     let credentials = fs::read_to_string(aws.join("credentials")).unwrap_or_default();
     match matcher::aws_account(&config, &credentials, profile) {
@@ -398,7 +395,7 @@ fn call(
         Some(Value::String(cwd)) if Path::new(cwd).is_absolute() => Some(PathBuf::from(cwd)),
         _ => None,
     };
-    let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+    let home = user_home();
     let named = tool.rsplit("__").next().unwrap_or(tool);
     let counts =
         if cfg!(feature = "plant-listed-kinds-only") && !READ_TOOLS.contains(&tool.as_str()) {
@@ -438,7 +435,7 @@ fn call(
         &home,
         &hub_address(),
     );
-    call.counts = counts;
+    (call.counts, call.content) = (counts, tool_paths::content(tool, input));
     Some(call)
 }
 
@@ -461,7 +458,7 @@ fn heavy_call(
     let hit = match called.filter(|call| call.command.as_deref() == Some(command)) {
         Some(call) => heavy::matched_in(&call.runs, command, cwd.as_deref(), plant),
         None => {
-            let home = PathBuf::from(env::var_os("HOME").unwrap_or_default());
+            let home = user_home();
             heavy::matched(command, cwd.as_deref(), &home, plant)
         }
     };
@@ -651,10 +648,10 @@ const PUT_BACK: Duration = Duration::from_millis(250);
 
 /// Whether the hub on this machine says hello by `deadline`; nothing is sent to it.
 fn hub_said_hello(deadline: Instant) -> bool {
-    let Ok(stream) = UnixStream::connect(address()) else {
+    let Ok(stream) = Local::connect(address()) else {
         return false;
     };
-    let mut reader = BufReader::new(remote::Stream::Unix(stream));
+    let mut reader = BufReader::new(remote::Stream::Local(stream));
     matches!(read_line(&mut reader, Some(deadline)), Got::Line(_))
 }
 
@@ -680,10 +677,10 @@ fn exchange(
             Some(stream) => stream,
             None => return (None, late, String::new()),
         },
-        None => match UnixStream::connect(hub_address()) {
+        None => match Local::connect(hub_address()) {
             Ok(stream) => {
                 REACHED.store(true, Ordering::SeqCst);
-                remote::Stream::Unix(stream)
+                remote::Stream::Local(stream)
             }
             Err(_) => return (None, down, String::new()),
         },
@@ -1499,7 +1496,7 @@ fn statusline() -> ExitCode {
 /// hub reads the line before the connection ends.
 fn send(line: &str) {
     let start = Instant::now();
-    let Ok(stream) = UnixStream::connect(address()) else {
+    let Ok(stream) = Local::connect(address()) else {
         return;
     };
     let mut reader = BufReader::new(stream);
@@ -1518,7 +1515,6 @@ fn send(line: &str) {
 // ---- The waiter (#25): what it reads of its agent here, its wait in waiter.rs.
 
 extern "C" {
-    fn kill(pid: i32, sig: i32) -> i32;
     #[cfg(target_os = "macos")]
     fn sysctl(
         name: *const i32,
@@ -1534,7 +1530,7 @@ extern "C" {
 /// ran the hook through `sh -c <command>` and the shell stayed, as dash (Linux's /bin/sh) does for a lone command, the
 /// shell's. A shell with arguments after its command is the agent itself.
 fn agent_pid() -> u32 {
-    let parent = std::os::unix::process::parent_id();
+    let parent = local::caller_id();
     #[cfg(target_os = "linux")]
     {
         let args = args_of(parent);
@@ -1604,16 +1600,14 @@ fn args_of(pid: u32) -> Vec<String> {
         .split(|&b| b == 0)
         .map(<[u8]>::to_vec)
         .collect::<Vec<_>>();
+    #[cfg(windows)]
+    let raw = {
+        let _ = pid;
+        Vec::<Vec<u8>>::new()
+    };
     raw.into_iter()
         .map(|arg| String::from_utf8_lossy(&arg).into_owned())
         .collect()
-}
-
-/// Whether a process still runs: signal 0 reaches it, or would but for permission.
-fn alive(pid: u32) -> bool {
-    // SAFETY: kill with signal 0 sends nothing; it only checks that the process exists.
-    let sent = unsafe { kill(pid as i32, 0) };
-    sent == 0 || io::Error::last_os_error().raw_os_error() == Some(1)
 }
 
 fn main() -> ExitCode {

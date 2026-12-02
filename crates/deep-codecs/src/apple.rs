@@ -280,10 +280,14 @@ extern "C" {
 
 /// #518: whether VideoToolbox decodes AV1 on this machine, its supplemental decoder registered.
 pub fn decodes_av1() -> bool {
+    decodes_supplemental(b"av01")
+}
+
+pub fn decodes_supplemental(codec: &[u8; 4]) -> bool {
     // SAFETY: both take a codec type by value and keep nothing.
     unsafe {
-        VTRegisterSupplementalVideoDecoderIfAvailable(fourcc(b"av01"));
-        VTIsHardwareDecodeSupported(fourcc(b"av01")) != 0
+        VTRegisterSupplementalVideoDecoderIfAvailable(fourcc(codec));
+        VTIsHardwareDecodeSupported(fourcc(codec)) != 0
     }
 }
 
@@ -448,6 +452,7 @@ pub fn decode_video(
         b"avc1" | b"avc3" => fourcc(b"avc1"),
         b"hvc1" | b"hev1" => fourcc(b"hvc1"),
         b"av01" if decodes_av1() => fourcc(b"av01"),
+        b"vp09" if decodes_supplemental(b"vp09") => fourcc(b"vp09"),
         b"mp4v" => fourcc(b"mp4v"),
         b"ap4h" => fourcc(b"ap4h"),
         other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
@@ -552,6 +557,7 @@ impl LiveDecoder {
             b"avc1" | b"avc3" => fourcc(b"avc1"),
             b"hvc1" | b"hev1" => fourcc(b"hvc1"),
             b"av01" if decodes_av1() => fourcc(b"av01"),
+            b"vp09" if decodes_supplemental(b"vp09") => fourcc(b"vp09"),
             other => return Err(format!("no decoder for {}", String::from_utf8_lossy(other))),
         };
         unsafe {

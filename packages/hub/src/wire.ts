@@ -77,6 +77,10 @@ export const line = (o: object): string => `${JSON.stringify({ v: VERSION, ...o 
  */
 export const startOf = (pid: number): Promise<string | undefined> => new Promise((done) => {
   try {
+    if (process.platform === 'win32') {
+      void import('@deepbuild/supervisor').then(({ HELPER }) => execFile(HELPER, ['procs', String(pid)], { windowsHide: true }, (error, stdout) => done(error ? undefined : stdout.trim().split(/\s+/)[3])), () => done(undefined));
+      return;
+    }
     execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout) => done(error ? undefined : stdout.trim() || undefined));
   } catch {
     done(undefined);
@@ -224,7 +228,7 @@ export interface StageReach {
 export interface Gated {
   label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
-  named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
+  named?: { rule: string; effect: 'push' | 'pr' | 'merge' | 'commit' | 'split' | 'send' | 'delete' | 'close' }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };
   /** A question card's questions (#84), sorted as a stop's question is. */
   card?: Record<string, unknown>[];
@@ -303,6 +307,7 @@ export interface CoreOptions {
   confirm?: string;
   /** The program run in pkcheck's place, from DEEP_HUB_TEST_POLKIT; only tests set it. */
   polkit?: string;
+  hello?: string;
   /** A module whose default export returns the index@1 fill deep_search reads the wiki through, from DEEP_HUB_TEST_INDEX; only tests set it. */
   index?: string;
   /** The forge's REST API the archive copies CI runs from, from DEEP_HUB_TEST_FORGE; only tests set it. */

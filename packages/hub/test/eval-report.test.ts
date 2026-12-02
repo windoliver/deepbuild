@@ -43,7 +43,7 @@ it('stores exact report bytes, deduplicates by hash, and refuses malformed or no
     for (const invalid of [null, '{}', '{', '{"plan":[],"runs":[]}', '{"plan":{},"runs":{}}']) {
       expect(await request(root, 'cli', token, invalid)).toMatchObject({ error: { code: 'type' } });
     }
-    expect(await request(root, 'app', token, report)).toMatchObject({ error: { code: 'role' } });
+    expect(await request(root, 'app', readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim(), report)).toMatchObject({ error: { code: 'role' } });
     expect((await request(root, 'cli', 'wrong-token', report)).error).toBeDefined();
   });
 }, 60_000);

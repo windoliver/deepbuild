@@ -14,6 +14,7 @@ pub mod cover;
 pub mod curve;
 pub mod cut;
 pub mod cycle;
+pub mod descriptions;
 pub mod deviation;
 pub mod distribute;
 pub mod dof;
@@ -84,12 +85,27 @@ pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
 /// module's operators, each reachable only through a proof surface's `planted`.
-pub const PLANTED: [&str; 72] = [
+pub const PLANTED: [&str; 87] = [
     logic_mesh::REGISTERS_COLLIDER,
     logic_mesh::PLANTED[0],
     logic_mesh::PLANTED[1],
     logic_mesh::PLANTED[2],
     logic_mesh::PLANTED[3],
+    "bevel_always_round",
+    "bevel_ignores_parts",
+    "bevel_ignores_clamp",
+    "subdivide_always_catmull_clark",
+    "subdivide_crease_fraction_sharp",
+    "subdivide_ignores_crease_angle",
+    "subdivide_ignores_boundary",
+    "subdivide_ignores_uv",
+    "subdivide_drops_point_attribute",
+    "normals_area_only",
+    "normals_ignore_keep_sharp",
+    "normals_split_at_30",
+    "uv0_normalized_per_part",
+    "hull_part_reads_whole_item",
+    "hull_no_cap",
     "torus_genus_0",
     "vertex_count_off_by_one",
     "cap_left_open",

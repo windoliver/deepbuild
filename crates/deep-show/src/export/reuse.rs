@@ -135,7 +135,7 @@ impl Hub<'_> {
             Some(s) => s.sides.iter().map(|side| side.look.clone()).collect(),
             None => vec![None],
         };
-        let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let seed = deep_canvas::document::seed(doc) as u32;
         let printed = (looks.iter().filter(|_| opaque))
             .filter_map(|look| self.print_look(doc, look.as_deref()))
             .filter_map(|def| print::read(&def, &self.look.light, 1.0).ok())

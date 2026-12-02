@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
-import { cleanup, openAs, startHub, stopHub, tokenOf, installedRoot } from '../16/helpers.ts';
+import { cleanup, openAs, startHub, stopHub, appTokenOf, installedRoot } from '../16/helpers.ts';
 import { tempDir } from './helpers.ts';
 
 afterAll(cleanup, 60_000);
@@ -18,7 +18,7 @@ describe('AC3 #262.19fbe9a5 A source with `while_shown: {every: 10 s}` bound by 
     mkdirSync(home);
     const hub = await startHub({ home });
     try {
-      const app = await openAs(hub.socket, 'app', tokenOf(installedRoot(home)));
+      const app = await openAs(hub.socket, 'app', appTokenOf(installedRoot(home)));
       try {
         for (const [method, params] of [['views.shown', REPORT], ['views.hidden', { view: REPORT.view, window: REPORT.window }]] as const) {
           const reply = await app.call(method, params);

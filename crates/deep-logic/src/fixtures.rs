@@ -208,7 +208,7 @@ impl Logic {
             );
             let piece = json!({"seed": 0, "packs": piece_v.get("packs").cloned().unwrap_or(json!([])),
                 "items": items, "assets": assets});
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let line = json!({"call": "bake", "piece": piece, "track": fixture.get("track").cloned().unwrap_or(json!([])),
                 "steps": fixture.get("steps").cloned().unwrap_or(json!(1))});
             let (bake, det) = self.fixture_runs(line).map_err(|r| {

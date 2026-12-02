@@ -1,0 +1,63 @@
+Base run of tests/acceptance/1778 at 6f374693a (the worktree's HEAD, no implementation), on this Mac. deep-show was
+built with `cargo build --locked --bin deep-show --no-default-features --features full` (dev profile,
+CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0) under scripts/lease's build grant. Command:
+
+  DEEP_LEASE_WAIT=90 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/1778 --no-file-parallelism --testTimeout=600000 --reporter=verbose
+
+The whole folder ran once. hull-inputs.test.ts and loop-simple.test.ts then ran again after their refusal checks were
+changed to read a refusal's whole issue list from the reply's `issues_evidence`. The first run read only the inline
+`issues`, which the base cuts for the 4,097-point hull. The lines below are the first run's for the other six files
+and the second run's for those two. No harness error: every file built deep-show and ran each scenario.
+
+Result: 26 tests, 17 failed, 9 passed.
+
+Why each fails, by kind:
+
+- The 15 planted tests (one per planted name in the README) fail before any geometry is read. The scenario's
+  `planted` value is unknown at the base, so `deep-show run` refuses the scenario:
+    deep-show run refused the scenario: {"ok":false,"code":"bad_input"}: expected false to be true
+- AC6's fixture test fails on the base's builder `shade: by_angle`. It turns a 12-sided lathe's side corners by
+  per-triangle weights, not the 15° the criterion gives. Its `mod.normals@1 {mode: by_angle}` rows, the prism's
+  weights and keep_sharp all pass. 72 failures; the first two:
+    shade31: the side corner at (1, 0, 0) of triangle 0 turns 9.896090639° from its face's normal and 0° out of the
+    ring's plane, not 15° toward the neighbouring side at angle 31° within 0.001°
+    shade31: the side corner at (1, 1, 0) of triangle 0 turns 20.10390936° from its face's normal and 0° out of the
+    ring's plane, not 15° toward the neighbouring side at angle 31° within 0.001°
+- AC8's crate#side test fails on the hull's true shape. The base reports it as the source slab's box, not one convex
+  piece. The 8 corners, 12 triangles, 1 m³, the part `hull`, uv0 natural = box and crate#top's hull.flat all pass:
+    hull_nat: its true_shape is [{"box":{"min":[-0.5,0,-1],"max":[0.5,0.5,1]}}], not one convex piece
+
+The 9 tests that pass at the base measure options the base already implements by the rules: AC1's shape 0.25 and
+shape 1, AC2's parts and clamp, AC3's loop and simple and the levels cap, AC4's creases and crease angles, AC5's
+boundary and uv rules, AC7's projections, and AC8's point cap and declared counts. Each of their criteria's wrong
+programs is a planted twin above. At the base a twin fails only on the unknown `planted`; that each one fails naming
+what its criterion says is not shown, since no planted program exists yet.
+
+Per test (✓ passed, × failed):
+
+× normals-weights.test.ts > AC6 #1778.388fe600 the prism's cap corner turns 26.565°, 57.067° and 50.671° under area, angle and both, keep_sharp keeps every face normal, and by_angle and shade: by_angle keep the 12-sided lathe's side corners at 29° and turn them 15° at 31°
+× normals-weights.test.ts > AC6 #1778.388fe600 the planted normals_area_only (weights by area alone) fails, naming the corner
+× normals-weights.test.ts > AC6 #1778.388fe600 the planted normals_ignore_keep_sharp (keep_sharp ignored) fails, naming the corner
+× normals-weights.test.ts > AC6 #1778.388fe600 the planted normals_split_at_30 (splits at a fixed 30°) fails, naming the corner
+✓ boundary-uv.test.ts > AC5 #1778.f0c4e237 sharp_corners keeps the plate's corners and smooth moves them 0.125 m in; the tube reads v = 1 and 1.118034 on its middle ring under linear, 1.125 and 1.281198 under keep_corners and smooth, and v = 0, 0 and 0.125 at its seam's bottom end
+× boundary-uv.test.ts > AC5 #1778.f0c4e237 the planted subdivide_ignores_boundary (boundary ignored) fails, naming the field
+× boundary-uv.test.ts > AC5 #1778.f0c4e237 the planted subdivide_ignores_uv (uv ignored) fails, naming the field
+× boundary-uv.test.ts > AC5 #1778.f0c4e237 the planted subdivide_drops_point_attribute (the point attribute dropped) fails, naming the field
+✓ creases.test.ts > AC4 #1778.7c4d1d16 a 0.2 crease on top puts each top edge's new point 0.075 m below and in and each top corner 2/15 m below and 11/60 m in; crease_angle 60° keeps two levels on the surface and 120° moves each corner 2/9 m in
+× creases.test.ts > AC4 #1778.7c4d1d16 the planted subdivide_crease_fraction_sharp (every crease above 0 treated as sharp) leaves the edge point on the top edge and fails, naming the edge
+× creases.test.ts > AC4 #1778.7c4d1d16 the planted subdivide_ignores_crease_angle (crease_angle ignored) rounds the 60° cube and fails, naming the edge
+✓ bevel-shape.test.ts > AC1 #1778.d8958bf2 at shape 0.25 every edge of the cube is round and every profile point at both ends lies on u^r + v^r = 1 with r = 2/3
+✓ bevel-shape.test.ts > AC1 #1778.d8958bf2 at shape 1 with 2 segments each edge's one profile point lies on the cube's original edge
+× bevel-shape.test.ts > AC1 #1778.d8958bf2 the planted bevel_always_round (a bevel that is always round) fails the shape 0.25 case, naming the edge
+✓ uv0-projections.test.ts > AC7 #1778.ca2b0bd4 planar at uv_scale 0.5 spans 4 by 6 and box size 0.25 spans 8 by 12 across the slab's top, and natural on the lathe and sphere on the ball keep one UV unit per metre within 3%
+× uv0-projections.test.ts > AC7 #1778.ca2b0bd4 the planted uv0_normalized_per_part (uv0 normalized to 0..1 on each part) fails every span and density, naming the part
+✓ bevel-limit-clamp.test.ts > AC2 #1778.c625bbbc limit: parts [top] keeps 0.64 m² in the cube's top plane and 1 m² in its bottom plane, and clamp keeps 0.9216 m² in each of the thin slab's 1 × 1 m planes with no vertex outside its box
+× bevel-limit-clamp.test.ts > AC2 #1778.c625bbbc the planted bevel_ignores_parts (a bevel that ignores parts) fails, naming the bottom plane and its area
+× bevel-limit-clamp.test.ts > AC2 #1778.c625bbbc the planted bevel_ignores_clamp (a bevel that ignores clamp) fails, naming the slab's plane and its area
+× hull-inputs.test.ts > AC8 #1778.014b6d56 a hull of crate#side has 8 corners, 12 triangles, 1 m³, one part hull, one convex piece on those corners and a natural uv0 equal to box, and a hull of crate#top is refused with hull.flat
+✓ hull-inputs.test.ts > AC8 #1778.014b6d56 4,096 points build, 4,097 are refused naming the item and the count, and the 120-point crystal declares 120 vertices smooth and 708 flat before it builds
+× hull-inputs.test.ts > AC8 #1778.014b6d56 the planted hull_part_reads_whole_item (a hull that reads the whole item for a part) builds a box from #top and fails, naming the item
+× hull-inputs.test.ts > AC8 #1778.014b6d56 the planted hull_no_cap (a hull with no point cap) builds 4,097 points and fails, naming the item
+✓ loop-simple.test.ts > AC3 #1778.0ce17a6c one loop level gives the tetrahedron hull 10 points, 24 edges and 16 faces, its corners at a quarter and new points 0.5 m out on the axes, and simple declares then builds 26/48/24 and 386/768/384 on the cube's surface
+✓ loop-simple.test.ts > AC3 #1778.0ce17a6c levels: 4 is refused at check, naming the item and levels, with 0 builds
+× loop-simple.test.ts > AC3 #1778.0ce17a6c the planted subdivide_always_catmull_clark (a subdivider that runs Catmull-Clark for every scheme) gives the tetrahedron 14 points, pulls the cube's corners in, and fails both
