@@ -1,0 +1,16 @@
+{
+  "crates/deep-gpu-layer/src/golden.rs": [
+    {
+      "find": [
+        "fn srgb_to_linear(v: f64) -> f64 {",
+        "    deep_canvas::color::srgb_decode(v)",
+        "}"
+      ],
+      "wrong": [
+        "fn srgb_to_linear(v: f64) -> f64 {",
+        "    v.powf(2.2)",
+        "}"
+      ]
+    }
+  ]
+}

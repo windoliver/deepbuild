@@ -2361,7 +2361,7 @@ impl Renderer {
                 let started = session.started;
                 let s = started.stats;
                 frames.push(json!({
-                    "frame": k, "phase": crate::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
+                    "frame": k, "phase": crate::live::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
                     "rect": rect, "levels": levels, "settling": settling,
                     "stats": stats_json(&s), "drawn_bytes": started.drawn_bytes,
                     "animations": session.anim.report(),
