@@ -10,9 +10,17 @@ impl Card {
             return false;
         }
         self.moved_at = at;
-        let was = (controller.state_name(), controller.seq(), controller.lines());
+        let was = (
+            controller.state_name(),
+            controller.seq(),
+            controller.lines(),
+        );
         let now = crate::views::now();
         crate::record::with_history(|events| controller.follow(events, now));
-        was != (controller.state_name(), controller.seq(), controller.lines())
+        was != (
+            controller.state_name(),
+            controller.seq(),
+            controller.lines(),
+        )
     }
 }

@@ -1107,5 +1107,7 @@ redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
 Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
 byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/85/hub/network.test.ts': 'tests/acceptance/85-redraft-1531/' });
+byHand.push('tests/acceptance/85/hub/network.test.ts');
 redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
 byHand.push('tests/acceptance/945/cross-machine.test.ts');

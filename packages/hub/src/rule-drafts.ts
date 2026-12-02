@@ -8,8 +8,8 @@ type Obj = Record<string, unknown>;
 interface Call { tool_name: string; tool_input: Obj; cwd?: string }
 interface Pair { planted: Call; twin: Call; rule: string }
 interface Guard { match: string; scope: string; mode: 'watch' | 'warn' | 'block'; reason: string; next_step: string; fail_closed: boolean }
-export interface TextOnly { rule: string; file: string; why: string }
-export interface Drafted { entries: Record<string, Guard>; proofs: Record<string, Pair>; text_only: TextOnly[] }
+interface TextOnly { rule: string; file: string; why: string }
+interface Drafted { entries: Record<string, Guard>; proofs: Record<string, Pair>; text_only: TextOnly[] }
 
 export const ONE_PR = 'one-pr-per-thread';
 export const CLOSE_AFTER_PASS = 'close-after-pass';
