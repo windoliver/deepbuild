@@ -154,10 +154,20 @@ const holds = (entry, match) => Object.entries(match ?? {}).every(([path, value]
 function cause(rule, payload, entries) {
   const at = (...keys) => pointer('stop', 'cause', ...keys);
   const named = (values, value) => typeof value === 'string' && Object.hasOwn(values, value) && values[value] !== rule.otherwise;
+  // Inside one error value, the first listed phrase its details hold names the cause, before the value alone.
+  const detailed = (value, details) => {
+    const rows = typeof value === 'string' && typeof details === 'string' && rule.details && Object.hasOwn(rule.details.values, value) ? rule.details.values[value] : [];
+    const index = rows.findIndex(({ contains }) => details.toLowerCase().includes(contains.toLowerCase()));
+    return index < 0 ? undefined : { cause: rows[index].cause, rule: at('details', 'values', value, String(index)) };
+  };
   const error = rule.payload && payload[rule.payload.field];
+  const fromPayload = rule.payload && detailed(error, payload[rule.details?.payload]);
+  if (fromPayload) return fromPayload;
   if (rule.payload && named(rule.payload.values, error)) return { cause: rule.payload.values[error], rule: at('payload', 'values', error) };
   for (const entry of rule.errors ? entries.filter((one) => holds(one, rule.errors.match)) : []) {
     const value = get(entry, rule.errors.field);
+    const fromEntry = detailed(value, get(entry, rule.details?.errors ?? ''));
+    if (fromEntry) return fromEntry;
     if (named(rule.errors.values, value)) return { cause: rule.errors.values[value], rule: at('errors', 'values', value) };
   }
   const limits = rule.rateLimits && entries.filter((one) => holds(one, rule.rateLimits.match)).at(-1);

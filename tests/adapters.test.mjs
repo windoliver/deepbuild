@@ -60,3 +60,12 @@ test('a Claude Code error that reads unknown leaves the cause to the next record
   assert.equal(failed('unknown', [{ type: 'user', promptId: 'p' }, entry('invalid_request'), entry('server_error')]), 'timed_out');
   assert.equal(failed('invalid_request', [{ type: 'user', promptId: 'p' }]), 'unknown');
 });
+
+test("a Claude Code invalid_request whose details hold the API's prompt is too long reads context_overflow, from the entry as from the payload", () => {
+  // The shape recorded on 2.1.308 (adapters/corpus/claude-code/2.1.308/context-limit): the value is generic, the API's 400 body is in the details.
+  const details = (message) => `400 {"type":"error","error":{"type":"invalid_request_error","message":"${message}"}}`;
+  const payload = { session_id: 's', transcript_path: '/t.jsonl', cwd: '/w', prompt_id: 'p', hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: 'x' };
+  const entry = (message) => ({ type: 'assistant', isApiErrorMessage: true, error: 'invalid_request', errorDetails: details(message), apiErrorStatus: 400, message: { id: 'm', model: '<synthetic>', usage: { input_tokens: 0, output_tokens: 0 } } });
+  assert.equal(stopOf('claude-code', payload, [{ type: 'user', promptId: 'p' }, entry('prompt is too long: 213368 tokens > 200000 maximum')]).data.cause, 'context_overflow');
+  assert.equal(stopOf('claude-code', payload, [{ type: 'user', promptId: 'p' }, entry('tools.0.custom.input_schema: JSON schema is invalid')]).data.cause, 'unknown');
+});
