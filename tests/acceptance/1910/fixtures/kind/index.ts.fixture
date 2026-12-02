@@ -1,0 +1,30 @@
+const PARAMS = {
+  type: 'object',
+  properties: { shout: { type: 'boolean', default: true } },
+  required: [],
+  additionalProperties: false,
+};
+const FIXTURES = [
+  { name: 'fx-hello', params: {}, inputs: { text: 'hello' }, expect: { text: 'HELLO' } },
+  { name: 'fx-route', params: {}, inputs: { text: 'route 66' }, expect: { text: 'ROUTE 66' } },
+];
+
+interface Spec { outputs?: Record<string, string> }
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerCheck('test.twin_ok', async (spec: Spec) => {
+    const text = Buffer.from(String(spec?.outputs?.text ?? ''), 'base64').toString('utf8');
+    const empty = text.length === 0;
+    return {
+      outcome: empty ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null,
+      failures: empty ? [{ test: 'test.twin_ok', file: 'index.ts', line: 1, stack: null, assertion: true, message: 'test.twin_ok: the text output is empty' }] : [],
+    };
+  });
+  await deep.registerJob('test.twin', {
+    schema: { params: PARAMS, inputs: { text: { media: 'text/plain' } } },
+    outputs: { text: { media: 'text/plain' }, note: { media: 'text/plain' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: ['test.twin_ok'],
+    qualification: { fixtures: FIXTURES },
+  });
+}

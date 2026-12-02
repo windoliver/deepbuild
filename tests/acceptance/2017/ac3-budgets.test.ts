@@ -38,6 +38,7 @@ import {
   inconclusive, int, isObject, judgeLimit, load, num, obj, presented, requireMetal, runGpu, runShow, show, stillDoc, tilesOf, timingProblem,
   useBins, useOut, validateBudgets, writeJson, type JsonObject,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[3];
 const NAME = `AC3 ${ID}`;
@@ -96,7 +97,7 @@ describe(`${NAME} the task's budgets`, () => {
 
   it(`${NAME} the budgets, recorded against the merge base and judged on the reference Mac: bevel 20 ms, subdivision 50 ms, distribution 200 ms, arc length 2 ms, sway 0.5 ms of GPU at 1080p`, async () => {
     // The record.
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const entry = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -106,7 +107,7 @@ describe(`${NAME} the task's budgets`, () => {
     expect(String(entry!['initialReason']), `${TASK.id} says why, naming #2017`).toMatch(/#2017\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
     const lanes = (await import(join(REPO, 'scripts', 'lanes.mjs'))) as { timed: string[] };

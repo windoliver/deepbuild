@@ -353,7 +353,8 @@ fn stsd(body: &[u8], audio: bool) -> Option<Entry> {
         ..Entry::default()
     };
     let rest = match &e.kind {
-        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"av01" | b"mp4v" | b"jpeg" | b"apcn" | b"ap4h" => {
+        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"av01" | b"vp09" | b"mp4v" | b"jpeg" | b"apcn"
+        | b"ap4h" => {
             let mut b = Bytes(e.body, 24);
             entry.width = b.u16()?;
             entry.height = b.u16()?;
@@ -391,7 +392,7 @@ fn stsd(body: &[u8], audio: bool) -> Option<Entry> {
     for a in atoms(rest) {
         match &a.kind {
             // #503: ALAC's cookie, Opus's dOps and FLAC's dfLa too.
-            b"avcC" | b"hvcC" | b"av1C" | b"esds" | b"alac" | b"dOps" | b"dfLa" => {
+            b"avcC" | b"hvcC" | b"av1C" | b"vpcC" | b"esds" | b"alac" | b"dOps" | b"dfLa" => {
                 entry.config = Some((a.kind, a.body.to_vec()))
             }
             b"wave" => {
@@ -687,6 +688,18 @@ mod tests {
         data.extend_from_slice(b"moov");
         data.extend_from_slice(&u64::MAX.to_be_bytes());
         assert!(parse(&data).is_some_and(|m| m.tracks.is_empty()));
+    }
+
+    #[test]
+    fn a_vp9_entry_keeps_its_size_and_vpcc() {
+        let m = parse(include_bytes!("vp9_10_fixture.mp4")).unwrap();
+        let e = &m.tracks[0].entry;
+        let kind = e.config.as_ref().map(|(k, _)| k);
+        let depth = crate::color::depth(&e.fourcc, e.config.as_ref());
+        assert_eq!(
+            ((e.width, e.height), kind, depth),
+            ((64, 64), Some(b"vpcC"), 10)
+        );
     }
 
     #[test]

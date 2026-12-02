@@ -8,6 +8,7 @@ import { cleanup, NODE, REPO } from '../63/helpers.ts';
 import { openWorld } from '../63/world.ts';
 import { sliceOf } from './checks.ts';
 import { answerWithOption, deepRead, judgedRun, raiseChoice } from './world.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup);
 
@@ -47,9 +48,9 @@ async function recordOf(sessions: readonly Session[], referring: boolean): Promi
 
 it("#1030.87ceafaa the perf lane holds a task whose first measurement names #1030, valid against the merge base's budgets, and the task runs", async () => {
   const { validateBudgets } = await benchmark();
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const tasks = current.tasks.filter((task) => /#1030\b/.test(String(task.initialReason)));
   expect(tasks.length, 'benchmarks/budgets.json holds a task whose first measurement names #1030').toBeGreaterThan(0);
   for (const task of tasks) {
