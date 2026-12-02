@@ -15,7 +15,7 @@ const ASKED = {
 };
 const PLANTED_TOOLS = [{ name: 'read_file', description: 'Reads a file', input_schema: { type: 'object', properties: { path: { type: 'string' } } } }];
 
-export interface UtilityCaller {
+interface UtilityCaller {
   record: RecordStore;
   ledger: Ledger;
   now: () => number;
