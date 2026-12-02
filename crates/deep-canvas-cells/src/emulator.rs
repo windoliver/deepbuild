@@ -24,7 +24,7 @@ const STRIKE: u16 = 32;
 
 /// A cell's color: the palette's default, one of its 16 ANSI roles (or the 256-color cube), or a
 /// truecolor value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Color {
     Default,
     Indexed(u8),
@@ -32,7 +32,7 @@ pub enum Color {
 }
 
 /// A cell's grapheme: none (a blank cell), one code point, or a cluster of several.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum G {
     Empty,
     One(char),
@@ -75,7 +75,7 @@ impl G {
 }
 
 /// One cell: its grapheme, colors, attribute bits and link ID (0 for none).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Cell {
     pub g: G,
     pub fg: Color,

@@ -7,7 +7,13 @@
 //!
 //! Pure and deterministic: no I/O, no clock.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
 use deep_canvas::grammar::FLICKS_PER_SECOND;
+use serde::de::{DeserializeSeed, Error as _, MapAccess, SeqAccess, Visitor};
+use serde::ser::SerializeMap;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{json, Map, Value};
 
 use crate::emulator::{Cell, Color, Terminal, G};
@@ -175,132 +181,356 @@ fn state(t: &Terminal) -> Value {
     })
 }
 
+#[cfg(test)]
 fn rows_of(t: &Terminal) -> Vec<Vec<Value>> {
     (0..t.rows())
         .map(|y| t.row(y).iter().map(cell_value).collect())
         .collect()
 }
 
+pub struct Converted {
+    probe: Value,
+    decoder: Value,
+    cols: usize,
+    cells: Vec<Cell>,
+    keyframes: Vec<Keyframe>,
+    patches: Vec<Patch>,
+    #[cfg(test)]
+    json: std::sync::OnceLock<Value>,
+}
+
+struct Keyframe {
+    at: i64,
+    revision: u64,
+    cells: Vec<u32>,
+    state: Arc<Value>,
+}
+
+struct Patch {
+    at: i64,
+    revision: u64,
+    rows: Vec<PatchRow>,
+    state: Arc<Value>,
+}
+
+struct PatchRow {
+    y: usize,
+    x: usize,
+    cells: Vec<u32>,
+}
+
+#[derive(Default)]
+struct Table {
+    cells: Vec<Cell>,
+    index: BTreeMap<Cell, u32>,
+}
+
+impl Table {
+    fn id(&mut self, c: &Cell) -> u32 {
+        if let Some(i) = self.index.get(c) {
+            return *i;
+        }
+        let i = u32::try_from(self.cells.len()).expect("fewer cells than u32");
+        self.cells.push(c.clone());
+        self.index.insert(c.clone(), i);
+        i
+    }
+
+    fn grid(&mut self, t: &Terminal) -> Vec<u32> {
+        (0..t.rows())
+            .flat_map(|y| t.row(y).iter())
+            .map(|c| self.id(c))
+            .collect()
+    }
+
+    fn ids(&mut self, cells: &Value) -> Option<Vec<u32>> {
+        Some(
+            cells
+                .as_array()?
+                .iter()
+                .map(|c| self.id(&cell_of(c)))
+                .collect(),
+        )
+    }
+}
+
+impl Converted {
+    fn values(&self, ids: &[u32]) -> Vec<Value> {
+        ids.iter()
+            .map(|i| cell_value(&self.cells[*i as usize]))
+            .collect()
+    }
+
+    pub fn probe(&self) -> &Value {
+        &self.probe
+    }
+
+    pub fn decoder(&self) -> &Value {
+        &self.decoder
+    }
+
+    pub fn keyframes(&self) -> usize {
+        self.keyframes.len()
+    }
+}
+
 /// A recording converted (Asset: terminal recordings): its probe, a keyframe of the whole grid
 /// every second, each holding what the chunks up to its time made, and one patch per chunk with
 /// the rows it changed, each row from the first cell that changed to the last.
-pub fn convert(r: &Recording) -> Value {
+pub fn convert(r: &Recording) -> Converted {
     let mut term = Terminal::new(r.cols, r.rows, HISTORY);
+    let cols = usize::from(term.cols());
     let mut chunks: Vec<&(i64, Vec<u8>)> = r.chunks.iter().collect();
     chunks.sort_by_key(|c| c.0);
     let span = chunks.last().map_or(0, |c| c.0.max(0));
-    let mut shown = rows_of(&term);
-    let mut patches: Vec<Value> = Vec::new();
-    let mut keyframes = Vec::new();
+    let mut table = Table::default();
+    let mut shown = table.grid(&term);
+    let mut now_state = Arc::new(state(&term));
+    let mut patches: Vec<Patch> = Vec::new();
+    let mut keyframes: Vec<Keyframe> = Vec::new();
     // The keyframe at k seconds holds what every chunk at or before it made.
-    let keyframe = |k: i64, shown: &[Vec<Value>], term: &Terminal, patches: usize| json!({"at": k * KEYFRAME_EVERY, "revision": patches, "cells": shown.concat(), "state": state(term)});
+    let keyframe = |k: usize, shown: &[u32], state: &Arc<Value>, patches: usize| Keyframe {
+        at: k as i64 * KEYFRAME_EVERY,
+        revision: patches as u64,
+        cells: shown.to_vec(),
+        state: state.clone(),
+    };
     for (at, bytes) in chunks {
         let at = (*at).max(0);
         while (keyframes.len() as i64) * KEYFRAME_EVERY < at {
-            keyframes.push(keyframe(
-                keyframes.len() as i64,
-                &shown,
-                &term,
-                patches.len(),
-            ));
+            keyframes.push(keyframe(keyframes.len(), &shown, &now_state, patches.len()));
         }
         term.feed(bytes);
         // A recording has no program to answer, nor a session to read its status.
         term.replies.clear();
         term.statuses.clear();
-        let now = rows_of(&term);
+        let now = table.grid(&term);
         let mut rows = Vec::new();
-        for (y, (was, is)) in shown.iter().zip(&now).enumerate() {
+        for (y, (was, is)) in shown.chunks(cols).zip(now.chunks(cols)).enumerate() {
             let differs = |x: &usize| was.get(*x) != is.get(*x);
             let Some(from) = (0..is.len()).find(differs) else {
                 continue;
             };
             let to = (0..is.len()).rfind(differs).unwrap_or(from);
-            rows.push(json!({"y": y, "x": from, "cells": is[from..=to]}));
+            rows.push(PatchRow {
+                y,
+                x: from,
+                cells: is[from..=to].to_vec(),
+            });
         }
-        let revision = patches.len() as u64 + 1;
-        patches.push(json!({
-            "at": at, "revision": revision, "base": revision - 1,
-            "rows": rows, "state": state(&term),
-        }));
+        now_state = Arc::new(state(&term));
+        patches.push(Patch {
+            at,
+            revision: patches.len() as u64 + 1,
+            rows,
+            state: now_state.clone(),
+        });
         shown = now;
     }
     while (keyframes.len() as i64) <= span / KEYFRAME_EVERY {
-        keyframes.push(keyframe(
-            keyframes.len() as i64,
-            &shown,
-            &term,
-            patches.len(),
-        ));
+        keyframes.push(keyframe(keyframes.len(), &shown, &now_state, patches.len()));
     }
-    json!({
-        "probe": {"terminal": {"cols": term.cols(), "rows": term.rows(), "span": span, "keyframes": keyframes.len()}},
-        "decoder": {"name": DECODER.0, "version": DECODER.1},
-        "keyframes": keyframes,
-        "patches": patches,
-    })
+    Converted {
+        probe: json!({"terminal": {"cols": term.cols(), "rows": term.rows(), "span": span, "keyframes": keyframes.len()}}),
+        decoder: json!({"name": DECODER.0, "version": DECODER.1}),
+        cols,
+        cells: table.cells,
+        keyframes,
+        patches,
+        #[cfg(test)]
+        json: Default::default(),
+    }
+}
+
+impl Serialize for Converted {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        struct Keys<'a>(&'a Converted);
+        impl Serialize for Keys<'_> {
+            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                let c = self.0;
+                s.collect_seq(c.keyframes.iter().map(|k| {
+                    json!({"at": k.at, "revision": k.revision, "cells": c.values(&k.cells),
+                        "state": *k.state})
+                }))
+            }
+        }
+        struct Patches<'a>(&'a Converted);
+        impl Serialize for Patches<'_> {
+            fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                let c = self.0;
+                s.collect_seq(c.patches.iter().map(|p| {
+                    let rows: Vec<Value> = (p.rows.iter())
+                        .map(|r| json!({"y": r.y, "x": r.x, "cells": c.values(&r.cells)}))
+                        .collect();
+                    json!({"at": p.at, "revision": p.revision, "base": p.revision.saturating_sub(1),
+                        "rows": rows, "state": *p.state})
+                }))
+            }
+        }
+        let mut m = s.serialize_map(Some(4))?;
+        m.serialize_entry("probe", &self.probe)?;
+        m.serialize_entry("decoder", &self.decoder)?;
+        m.serialize_entry("keyframes", &Keys(self))?;
+        m.serialize_entry("patches", &Patches(self))?;
+        m.end()
+    }
+}
+
+struct Each<F>(F);
+
+impl<'de, F: FnMut(Value) -> Option<()>> DeserializeSeed<'de> for Each<F> {
+    type Value = ();
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de, F: FnMut(Value) -> Option<()>> Visitor<'de> for Each<F> {
+    type Value = ();
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a list of keyframes or patches")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut s: A) -> Result<(), A::Error> {
+        while let Some(v) = s.next_element::<Value>()? {
+            (self.0)(v).ok_or_else(|| A::Error::custom("not a keyframe or patch"))?;
+        }
+        Ok(())
+    }
+}
+
+struct Reading;
+
+impl<'de> Visitor<'de> for Reading {
+    type Value = Converted;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a converted terminal recording")
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Converted, A::Error> {
+        let (mut probe, mut decoder) = (Value::Null, Value::Null);
+        let mut table = Table::default();
+        let (mut keyframes, mut patches) = (Vec::new(), Vec::new());
+        let n = |v: &Value, k: &str| v[k].as_u64();
+        while let Some(key) = m.next_key::<String>()? {
+            match key.as_str() {
+                "probe" => probe = m.next_value()?,
+                "decoder" => decoder = m.next_value()?,
+                "keyframes" => m.next_value_seed(Each(|k: Value| {
+                    keyframes.push(Keyframe {
+                        at: k["at"].as_i64()?,
+                        revision: n(&k, "revision")?,
+                        cells: table.ids(&k["cells"])?,
+                        state: Arc::new(k["state"].clone()),
+                    });
+                    Some(())
+                }))?,
+                "patches" => m.next_value_seed(Each(|p: Value| {
+                    let mut rows = Vec::new();
+                    for r in p["rows"].as_array()? {
+                        let (y, x) = (n(r, "y")?, n(r, "x")?);
+                        let (y, x) = (usize::try_from(y).ok()?, usize::try_from(x).ok()?);
+                        let cells = table.ids(&r["cells"])?;
+                        rows.push(PatchRow { y, x, cells });
+                    }
+                    patches.push(Patch {
+                        at: p["at"].as_i64()?,
+                        revision: n(&p, "revision")?,
+                        rows,
+                        state: Arc::new(p["state"].clone()),
+                    });
+                    Some(())
+                }))?,
+                _ => {
+                    m.next_value::<serde::de::IgnoredAny>()?;
+                }
+            }
+        }
+        let cols = n(&probe["terminal"], "cols").and_then(|c| usize::try_from(c).ok());
+        let cols = cols.ok_or_else(|| A::Error::missing_field("probe.terminal.cols"))?;
+        for k in &mut keyframes {
+            let before = (k.revision.checked_sub(1)).and_then(|r| patches.get(r as usize));
+            if let Some(p) = before.filter(|p: &&Patch| p.state == k.state) {
+                k.state = p.state.clone();
+            }
+        }
+        Ok(Converted {
+            probe,
+            decoder,
+            cols,
+            cells: table.cells,
+            keyframes,
+            patches,
+            #[cfg(test)]
+            json: Default::default(),
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for Converted {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_map(Reading)
+    }
+}
+
+#[cfg(test)]
+impl std::ops::Index<&str> for Converted {
+    type Output = Value;
+    fn index(&self, k: &str) -> &Value {
+        &self.json.get_or_init(|| json!(self))[k]
+    }
 }
 
 /// The grid a converted recording shows at `source` flicks: the keyframe at or before it plus
 /// the patches after that keyframe up to it, as a frame (Cell grid: `frame`) of `cols × rows`
-/// cells, row-major, with its revision and state. `None` for a value that isn't a conversion.
-pub fn frame_at(converted: &Value, source: i64) -> Option<Value> {
-    let probe = &converted["probe"]["terminal"];
-    let cols = usize::try_from(probe["cols"].as_u64()?).ok()?;
-    let keyframes = converted["keyframes"].as_array()?;
-    let patches = converted["patches"].as_array()?;
+/// cells, row-major, with its revision and state. `None` for a conversion with no keyframe.
+pub fn frame_at(converted: &Converted, source: i64) -> Option<Value> {
+    let cols = converted.cols;
     let source = source.max(0);
-    let last = keyframes.len().checked_sub(1)?;
+    let last = converted.keyframes.len().checked_sub(1)?;
     let k = usize::try_from(source / KEYFRAME_EVERY).map_or(last, |k| k.min(last));
-    let key = &keyframes[k];
-    let mut cells = key["cells"].as_array()?.clone();
-    let mut revision = key["revision"].as_u64()?;
-    let mut state = key["state"].clone();
-    let at = |p: &Value| p["at"].as_i64().unwrap_or(0);
+    let key = &converted.keyframes[k];
+    let mut cells = key.cells.clone();
+    let mut revision = key.revision;
+    let mut state = &key.state;
     // The patches after the keyframe's own: those whose revision passes it, up to `source`.
     let first = usize::try_from(revision).ok()?;
-    for p in patches.iter().skip(first).take_while(|p| at(p) <= source) {
-        for row in p["rows"].as_array().into_iter().flatten() {
-            let n = |k: &str| row[k].as_u64().and_then(|n| usize::try_from(n).ok());
-            let (Some(y), Some(x)) = (n("y"), n("x")) else {
-                continue;
-            };
-            for (i, c) in row["cells"].as_array().into_iter().flatten().enumerate() {
-                if let Some(slot) = cells.get_mut(y * cols + x + i).filter(|_| x + i < cols) {
-                    *slot = c.clone();
+    for p in (converted.patches.iter().skip(first)).take_while(|p| p.at <= source) {
+        for row in &p.rows {
+            for (i, c) in row.cells.iter().enumerate() {
+                let slot = cells.get_mut(row.y * cols + row.x + i);
+                if let Some(slot) = slot.filter(|_| row.x + i < cols) {
+                    *slot = *c;
                 }
             }
         }
-        revision = p["revision"].as_u64()?;
-        state = p["state"].clone();
+        revision = p.revision;
+        state = &p.state;
     }
     let mut frame = state.as_object()?.clone();
     frame.insert("revision".into(), json!(revision));
-    frame.insert("cells".into(), Value::Array(cells));
+    frame.insert("cells".into(), Value::Array(converted.values(&cells)));
     Some(Value::Object(frame))
 }
 
 /// Each run of digits a converted recording shows, as `{at, row, x, text}` (Cell grid: a grid
 /// that plays a recording quotes it, so honest numbers lists its digits as quotation): those on
 /// the first keyframe's rows, then each one a patch puts on a row it changed.
-pub fn digits(converted: &Value) -> Vec<Value> {
-    let Some(cols) = converted["probe"]["terminal"]["cols"]
-        .as_u64()
-        .and_then(|c| usize::try_from(c).ok())
-    else {
+pub fn digits(converted: &Converted) -> Vec<Value> {
+    let cols = converted.cols;
+    let Some(first) = converted.keyframes.first() else {
         return Vec::new();
     };
-    let Some(first) = converted["keyframes"].get(0) else {
-        return Vec::new();
+    let digit = |id: &u32| match converted.cells[*id as usize].g {
+        G::One(d) if d.is_ascii_digit() => Some(d),
+        _ => None,
     };
-    let mut cells = first["cells"].as_array().cloned().unwrap_or_default();
-    let runs = |cells: &[Value], y: usize| -> Vec<(usize, String)> {
+    let mut cells = first.cells.clone();
+    let runs = |cells: &[u32], y: usize| -> Vec<(usize, String)> {
         let row = cells.get(y * cols..(y + 1) * cols).unwrap_or_default();
         let mut out: Vec<(usize, String)> = Vec::new();
         for (x, c) in row.iter().enumerate() {
-            match grapheme(c).filter(|g| g.len() == 1 && g.as_bytes()[0].is_ascii_digit()) {
+            match digit(c) {
                 Some(d) if out.last().is_some_and(|(at, run)| at + run.len() == x) => {
-                    out.last_mut().expect("a run").1.push_str(d);
+                    out.last_mut().expect("a run").1.push(d);
                 }
                 Some(d) => out.push((x, d.to_string())),
                 None => {}
@@ -311,31 +541,20 @@ pub fn digits(converted: &Value) -> Vec<Value> {
     let rows = cells.len() / cols.max(1);
     let mut out: Vec<Value> = (0..rows)
         .flat_map(|y| runs(&cells, y).into_iter().map(move |r| (y, r)))
-        .map(|(y, (x, text))| json!({"at": first["at"], "row": y, "x": x, "text": text}))
+        .map(|(y, (x, text))| json!({"at": first.at, "row": y, "x": x, "text": text}))
         .collect();
-    let skip = first["revision"]
-        .as_u64()
-        .and_then(|r| usize::try_from(r).ok())
-        .unwrap_or(0);
-    for p in converted["patches"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .skip(skip)
-    {
-        for row in p["rows"].as_array().into_iter().flatten() {
-            let n = |k: &str| row[k].as_u64().and_then(|n| usize::try_from(n).ok());
-            let (Some(y), Some(x)) = (n("y"), n("x")) else {
-                continue;
-            };
+    let skip = usize::try_from(first.revision).unwrap_or(0);
+    for p in converted.patches.iter().skip(skip) {
+        for row in &p.rows {
+            let (y, x) = (row.y, row.x);
             let before = runs(&cells, y);
-            for (i, c) in row["cells"].as_array().into_iter().flatten().enumerate() {
+            for (i, c) in row.cells.iter().enumerate() {
                 if let Some(slot) = cells.get_mut(y * cols + x + i).filter(|_| x + i < cols) {
-                    *slot = c.clone();
+                    *slot = *c;
                 }
             }
             for (x, text) in runs(&cells, y).into_iter().filter(|r| !before.contains(r)) {
-                out.push(json!({"at": p["at"], "row": y, "x": x, "text": text}));
+                out.push(json!({"at": p.at, "row": y, "x": x, "text": text}));
             }
         }
     }
