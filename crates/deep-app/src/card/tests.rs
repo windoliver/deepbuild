@@ -68,3 +68,11 @@ fn a_picture_drawn_in_a_hidden_window_does_not(cx: &mut TestAppContext) {
         Some((1, 1))
     );
 }
+
+#[test]
+fn a_receipt_keeps_its_page_under_ten_seconds_and_lets_the_next_ask_open_at_ten() {
+    let since = 1_000_000;
+    assert!(!super::receipt_shown_out(since, since + 5_000));
+    assert!(!super::receipt_shown_out(since, since + 9_999));
+    assert!(super::receipt_shown_out(since, since + 10_000));
+}
