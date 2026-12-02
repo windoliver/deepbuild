@@ -77,7 +77,7 @@ interface HoldOptions {
  */
 function planFor(source: string, does: string, changes: string[], targets: Target[] = []): PlanInput {
   const undo = /^effect\.(pr|merge)$/.test(source) ? 'Revert it with a new commit' : null;
-  const outside = /^effect\.(push|pr|merge|dispatch|send|delete)$/.test(source) || source === 'command.unstageable';
+  const outside = /^effect\.(push|force_push|pr|merge|dispatch|send|delete)$/.test(source) || source === 'command.unstageable';
   return { steps: [{ does: does.slice(0, 8192), changes: changes.length ? changes.map((c) => c.slice(0, 8192)) : ['what the call touches'], undo, public: outside, cost: 0, ...(targets.length ? { targets } : {}) }], diff: key({ source, does, changes }) };
 }
 /**
@@ -368,6 +368,8 @@ export class Holds {
     try {
       const tool = call.mcp && await this.heldTool(meta, call.mcp.server, call.mcp.tool, call.mcp.source);
       if (tool) return await this.waiting(tool, call.label);
+      const forced = call.forced?.length ? await this.forcedPush(meta, call, call.forced) : undefined;
+      if (forced) return await this.waiting(forced, call.label);
       if (call.named) {
         // The planted wrong program lets a proceed cover every call of its turn, these too.
         const covered = this.o.plant === 'proceed-covers-turn' && await this.proceeding(meta.session);
@@ -391,6 +393,15 @@ export class Holds {
   private async placed(meta: HookMeta, targets: ReturnType<typeof pushTargets>): Promise<ReturnType<typeof pushTargets>> {
     if (targets.length) await Promise.race([this.o.archived(meta.session, meta.transcript).catch(() => undefined), sleep(ARCHIVE_WAIT_MS)]);
     return targets;
+  }
+  private async forcedPush(meta: HookMeta, call: Gated, rules: string[]): Promise<string | undefined> {
+    const source = 'effect.force_push';
+    const k = key({ source, session: meta.session, call: call.label });
+    const asked = await this.askOf(k);
+    if (asked) return asked.decision === 'allow' ? undefined : `ask:${asked.id}`;
+    const question = `Run \`${call.label}\`? It is a forced push, which rewrites the remote branch's history, and only the person allows it: ${rules.join(' ')}`;
+    const targets = await this.placed(meta, pushTargets(call.label));
+    return this.raise(meta.session, meta.agent, meta.cwd, source, k, question, ['Force-push it', 'Hold the push'], planFor(source, `Run \`${call.label}\`, which force-pushes`, [call.label], targets));
   }
   /** The ask holding a call whose effect needs authority in the turn a proceed started, or undefined. */
   private async heldEffect(meta: HookMeta, call: Gated): Promise<string | undefined> {

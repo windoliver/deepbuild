@@ -101,6 +101,25 @@ pub(super) fn pushes(run: &Run) -> bool {
     }
 }
 
+pub(super) fn force_pushes(run: &Run) -> bool {
+    let ("git", rest) = sub(run) else {
+        return false;
+    };
+    rest.first() == Some(&"push")
+        && rest[1..].iter().any(|w| {
+            [
+                "--force",
+                "--force-with-lease",
+                "--force-if-includes",
+                "--mirror",
+            ]
+            .iter()
+            .any(|f| *w == *f || w.starts_with(&format!("{f}=")))
+                || (w.starts_with('-') && !w.starts_with("--") && w.contains('f'))
+                || (w.starts_with('+') && w.len() > 1)
+        })
+}
+
 /// What opens a pull request: `gh pr create`, `glab mr create`, `gt submit`, `git town propose`, `sl pr submit`.
 pub(super) fn opens_pr(run: &Run) -> bool {
     gh(run, &[&["pr", "create"]])

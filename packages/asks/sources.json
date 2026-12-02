@@ -37,6 +37,43 @@
     }
   },
   {
+    "source": "effect.force_push",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Run `git push --force origin main`? It is a forced push, which rewrites the remote branch's history, and only the person allows it.",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Force-push it",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Hold the push",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760099851123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "5b0e9c1d2f3a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2d3e",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "effect.pr",
     "kind": "authority",
     "fixture": {
@@ -2706,6 +2743,43 @@
       },
       "at_deadline": {
         "decision": "none"
+      }
+    }
+  },
+  {
+    "source": "rules.permissions",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Make your Claude Code permission rules hold for every agent? 2 guard entries, each with a planted call it denies and a twin it allows: Bash(git push --force*) (.claude/settings.json) as effect:force-push; Read(**/.env*) (~/.claude/settings.json) as read:**/.env*.",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Install them",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't install them",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "3e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "3e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
       }
     }
   }

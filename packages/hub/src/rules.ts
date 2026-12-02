@@ -17,7 +17,7 @@ import { visible } from './visible.js';
 import type { HookMeta, Scoped } from './wire.js';
 
 type Raw = RecordStore['raw'];
-type Enforcer = { kind: 'guard'; name: string } | { kind: 'text' };
+type Enforcer = { kind: 'guard'; name: string } | { kind: 'permission'; name: string } | { kind: 'text' };
 export interface RuleFile {
   /** Repo-relative, or `~/.codex/AGENTS.md` for a user-level file. */
   file: string;
@@ -48,6 +48,7 @@ export interface Rule {
   path?: string;
   line?: number;
   index?: true;
+  others?: string;
 }
 export interface Held { id: string; text: string; file: string; scope: string; repo: string; proposal: string | null; ask: string | null; session: string }
 
@@ -282,7 +283,7 @@ export function pageLines(rules: readonly Rule[], files: readonly RuleFile[], ma
       const enforcer = r.enforcer.kind === 'text' && review.read.has(r.id) ? { kind: 'review', note: 'can send back, can\'t pass' } : r.enforcer;
       out.push(claim(r.text, {
         id: r.id, known: r.known, proof: 1, sources: [{ path: r.file, quote: r.text }], file: r.file, ...(r.repo ? { repo: r.repo } : {}),
-        scope: r.scope, enforcer, tokens: r.tokens, ...(r.held ? { held: r.held } : {}), ...marks(r),
+        scope: r.scope, enforcer, tokens: r.tokens, ...(r.held ? { held: r.held } : {}), ...(r.others ? { others: r.others } : {}), ...marks(r),
         ...(back ? { sent_back: back } : {}),
       }));
     }

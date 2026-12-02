@@ -235,6 +235,7 @@ export interface Gated {
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
   writes?: { writes: string[]; known: boolean };
+  forced?: string[];
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,

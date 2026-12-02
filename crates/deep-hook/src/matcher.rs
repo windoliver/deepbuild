@@ -25,25 +25,24 @@
 //! - `hub:service`: a stop, unload, removal or edit of the hub's login service (launchd's `com.deepbuild.hub`,
 //!   systemd's `deepbuild-hub.service`), or a change to the environment systemd's manager gives it.
 //! - `kill:hub`: a `kill` of the hub's process or its group, its PID read from the hub socket's peer.
-//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency`
-//!   (adds a package, runs one straight from a registry unless the lockfile holds that version, or installs what a
-//!   manifest names, which the hub reads through its diff, #1509), `service` (starts a long-running one),
-//!   `top-level-folder` (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a
-//!   script file or over a pattern or a value
-//!   the line can't know, so what it deletes can't be worked out before it runs), `unrestorable-delete` (a delete
-//!   whose known target lies outside the session's worktree and temporary folders or holds the worktree, such as
-//!   `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507), `discard-edits` (git discards
-//!   uncommitted edits to tracked files: a hard reset, a path checkout or restore, a forced switch, `rm` or
-//!   `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of a merge, rebase,
-//!   cherry-pick, revert or am), `drop-stash`
-//!   (`git stash drop` or `clear`), or one that needs your authority (#321): `push` (`git push`, `jj git push`,
-//!   `sl push`, `gt submit` and its stack forms, and git town's `propose`, `ship` and `sync`, #1523), `pr` (`gh pr
-//!   create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr submit`), `merge` (`gh pr merge`, `gh
-//!   api` other than a GET on a pull request's merge endpoint, `gh api graphql` with `mergePullRequest` or
-//!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
-//!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
-//!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`).
+//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency` (adds a
+//!   package, runs one straight from a registry unless the lockfile holds that version, or installs what a manifest
+//!   names, which the hub reads through its diff, #1509), `service` (starts a long-running one), `top-level-folder`
+//!   (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a script file or over a
+//!   pattern or a value the line can't know, so what it deletes can't be worked out before it runs),
+//!   `unrestorable-delete` (a delete whose known target lies outside the session's worktree and temporary folders
+//!   or holds the worktree, such as `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507),
+//!   `discard-edits` (git discards uncommitted edits to tracked files: a hard reset, a path checkout or restore, a
+//!   forced switch, `rm` or `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or
+//!   `--skip` of a merge, rebase, cherry-pick, revert or am), `drop-stash` (`git stash drop` or `clear`),
+//!   `force-push` (a `git push` with `-f`, `--force`, `--force-with-lease` or a `+` refspec, #1293), or one that
+//!   needs your authority (#321): `push` (`git push`, `jj git push`, `sl push`, `gt submit` and its stack forms,
+//!   and git town's `propose`, `ship` and `sync`, #1523), `pr` (`gh pr create`, #84, `glab mr create`, `gt submit`,
+//!   `git town propose`, `sl pr submit`), `merge` (`gh pr merge`, `gh api` other than a GET on a pull request's
+//!   merge endpoint, `gh api graphql` with `mergePullRequest` or `enablePullRequestAutoMerge`, `glab mr merge`, `gt
+//!   merge`, `git town ship`), `dispatch` (what `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue
+//!   comment`, `gh issue create`, `gh pr review`, or a `gh api` POST of a comment, a review comment's reply or a
+//!   review) or `delete` (`gh repo delete`, `gh release delete`, `gh issue delete`).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -68,7 +67,7 @@ mod forge;
 mod paths;
 mod written;
 
-use forge::{gh, merge_read, merges, opens_pr, posts_comment, pushes};
+use forge::{force_pushes, gh, merge_read, merges, opens_pr, posts_comment, pushes};
 pub(crate) use written::written;
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
@@ -120,6 +119,7 @@ const EFFECTS: &[&str] = &[
     "unrestorable-delete",
     "discard-edits",
     "drop-stash",
+    "force-push",
     "push",
     "pr",
     "merge",
@@ -957,8 +957,7 @@ pub fn aws_account<'a>(config: &'a str, credentials: &str, profile: &str) -> Opt
         return None;
     }
     // The CLI's profile is its last section to name it, read whole: one header's words are `profile <name>`, after
-    // any word that starts with profile, or `default`.
-    // A `[DEFAULT]` key is every profile's that doesn't set it.
+    // any word that starts with profile, or `default`. A `[DEFAULT]` key is every profile's that doesn't set it.
     let (mut section, mut shared, mut found) = (None, false, false);
     let (mut own, mut fallback) = (None, None);
     for line in config.lines().map(str::trim) {
@@ -1146,6 +1145,7 @@ fn has_effect(run: &Run, class: &str) -> bool {
         "unknown-reach-delete" => unknown_reach(run),
         "discard-edits" => discards(run),
         "drop-stash" => drops_stash(run),
+        "force-push" => force_pushes(run),
         "push" => pushes(run),
         "pr" => opens_pr(run),
         "merge" => merges(run),
@@ -1210,7 +1210,7 @@ fn programs(class: &str) -> &'static [&'static str] {
         "push" => &["git", "jj", "sl", "gt", "git-town"],
         "pr" => &["gh", "glab", "gt", "git", "git-town", "sl"],
         "merge" => &["gh", "glab", "gt", "git", "git-town"],
-        "discard-edits" | "drop-stash" => &["git"],
+        "discard-edits" | "drop-stash" | "force-push" => &["git"],
         "dispatch" => &["gh", "curl", "wget"],
         "send" | "delete" => &["gh"],
         _ => &[],

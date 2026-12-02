@@ -66,7 +66,7 @@ interface AnswerDeliveryOptions {
   mcp: () => Pick<McpOperationsPort, "pinOf">;
   judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "lineStanding" | "openedPr">;
   control: () => Pick<HubControlPort, "trusted" | "briefAnswered">;
-  memory: () => Pick<SessionMemoryPort, "syncStanding">;
+  memory: () => Pick<SessionMemoryPort, "syncStanding" | "permissionsAnswered">;
   events: Pick<HubEvents, "appendSession" | "appendReading" | "connection" | "append">;
 kernel: Pick<HubRuntime, "stopping" | "ready">;
 schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
@@ -701,6 +701,7 @@ export class AnswerDelivery {
     if (this.options.services.jobKinds?.answered(delivery.ask, delivery.decision)) return;
     // Your answer to a host's ask for changes as you there (#1942): a yes lets its runs start, now and later.
     if (this.options.services.hosts.answered(delivery.ask, delivery.decision)) return;
+    if (this.options.memory().permissionsAnswered(delivery.ask, delivery.decision)) return;
     this.options.services.tasks.answered(delivery);
     this.options.services.acceptance?.answered(delivery);
     this.options.judging().delivery(delivery);
