@@ -159,6 +159,15 @@
     "decide_by": "R4"
   },
   {
+    "method": "device.code",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1339",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep pair"
+  },
+  {
     "method": "device.unpair",
     "since": "R2",
     "stability": "preview",
