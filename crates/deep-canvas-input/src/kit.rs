@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 
 use crate::session::{Behavior, Planted, Session, KINDS};
 
-mod game;
+pub(crate) mod game;
 
 pub const REGISTRY: &str = "control@1";
 /// The kit's parts, each a rule of the registry's kit.

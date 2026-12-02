@@ -1020,7 +1020,15 @@ impl Registrar {
             name: name.into(),
             value,
             since: since.into(),
+            description: None,
         });
+        self
+    }
+
+    pub fn entry_described(&mut self, text: &str) -> &mut Self {
+        if let Some(e) = self.entries.last_mut() {
+            e.description = Some(text.into());
+        }
         self
     }
 

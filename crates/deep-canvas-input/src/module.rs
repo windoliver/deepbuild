@@ -92,6 +92,9 @@ fn register_with(r: &mut Registrar, planted: fn(&str) -> Planted) {
     r.registry(kit::registry());
     for (name, value) in kit::entries(planted) {
         r.entry(kit::REGISTRY, name, value, "R6");
+        if let Some(text) = kit::game::description(name) {
+            r.entry_described(text);
+        }
     }
 }
 

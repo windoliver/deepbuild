@@ -1321,6 +1321,7 @@ pub fn ease_entries(renumbered: bool) -> Vec<EntryDef> {
             name: name.clone(),
             value: json!({"ease": name, "number": if renumbered { crate::ease::renumbered(n) } else { n }}),
             since: EASE_SINCE.into(),
+            description: None,
         })
         .collect()
 }
@@ -1335,6 +1336,7 @@ pub fn entries(steps_elsewhere: bool) -> Vec<EntryDef> {
         name: name.into(),
         value,
         since: SINCE.into(),
+        description: None,
     };
     if !steps_elsewhere {
         out.extend(base_steps());
@@ -1369,11 +1371,15 @@ pub fn entries(steps_elsewhere: bool) -> Vec<EntryDef> {
         } else {
             Vec::new()
         };
-        out.push(entry(
+        let mut def = entry(
             "check.kind.doc@1",
             kind,
             json!({"codes": codes, "reads": ["document"]}),
-        ));
+        );
+        if kind == crate::changes::KIND {
+            def.description = Some(crate::changes::DESCRIPTION.into());
+        }
+        out.push(def);
     }
     // #409: each craft@1 check a brief can name, stating its own description, threshold and fix.
     for c in crate::craft::checks() {
@@ -1396,6 +1402,7 @@ pub fn base_steps() -> Vec<EntryDef> {
             name: name.into(),
             value,
             since: SINCE.into(),
+            description: None,
         })
         .collect()
 }

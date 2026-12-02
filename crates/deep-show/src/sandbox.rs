@@ -342,6 +342,7 @@ impl Host {
                 digest: text("digest")?,
                 kit: KitResult::from_kept(&reg.def.kit, &e["kit"])?,
                 twin: None,
+                description: None,
             })
         };
         let vetted = || -> Option<Vetted> {
@@ -517,6 +518,7 @@ impl Host {
                     since,
                     kit,
                     twin: None,
+                    description: None,
                 });
             }
             rows.push(json!({"name": name, "state": if admitted { "admitted" } else { "refused" }, "twins": judged}));
@@ -540,6 +542,7 @@ impl Host {
                     name,
                     since,
                     twin: None,
+                    description: None,
                 });
             }
         }
@@ -771,6 +774,7 @@ impl Host {
                     name,
                     since: since.clone(),
                     twin: None,
+                    description: None,
                 })
             })
             .collect();

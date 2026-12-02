@@ -158,6 +158,7 @@ pub struct EntryDef {
     pub name: String,
     pub value: Value,
     pub since: String,
+    pub description: Option<String>,
 }
 
 /// One rule's result on one entry.
@@ -294,6 +295,7 @@ pub struct SealedEntry {
     pub kit: KitResult,
     /// Its fixture on its planted twin, for a registry whose entries carry one.
     pub twin: Option<KitResult>,
+    pub description: Option<String>,
 }
 
 impl SealedEntry {
@@ -310,6 +312,9 @@ impl SealedEntry {
         }
         if let Some(t) = &self.twin {
             out["twin_result"] = t.to_json();
+        }
+        if let Some(d) = &self.description {
+            out["description"] = json!(d);
         }
         out
     }
@@ -786,6 +791,7 @@ pub(super) fn seal(
             digest,
             kit,
             twin,
+            description: e.description,
         });
     }
     // Every step a pass compiles from resolves in `gpu.step@1`.
