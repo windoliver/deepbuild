@@ -1463,6 +1463,7 @@ workloads['water-sea'] = async () => (await import('./water-sea.mjs')).waterSea(
 workloads['atlas-draw'] = async () => (await import('./atlas-draw.mjs')).atlasDraw({ release, once, runs });
 workloads['atlas-slice'] = async () => (await import('./atlas-slice.mjs')).atlasSlice({ release, once, runs });
 workloads['atlas-cells'] = async () => (await import('./atlas-cells.mjs')).atlasCells({ release, once, runs });
+workloads['row-hit'] = async () => (await import('./row-hit.mjs')).rowHit({ release, once, runs });
 // #161's budgets: the fx@1 pack's own check, each operator's compile and a still canvas's dispatches (benchmarks/fx-pack.mjs).
 workloads['fx-pack'] = async () => (await import('./fx-pack.mjs')).fxPack({ root, release, once, runs });
 for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChecks'], ['print', './print-pack.mjs', 'printPack'], ['reading-lens', './reading-lens.mjs', 'readingLens']]) workloads[task] = async () => (await import(file))[bench]({ root, release, once, runs });

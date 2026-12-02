@@ -574,6 +574,7 @@ export function reportResults(cwd, text, label = '') {
       for (const id of ids) failures.push({ id, state: 'INCONCLUSIVE', message: `line ${index + 1} of the report doesn't parse` });
       continue;
     }
+    if (row.type === 'begin') continue;
     rows.push(row);
     if (row.type === 'unhandled') failures.push({ id: 'vitest › unhandled error', state: 'FAIL', message: row.message });
     if (!row.file) continue;
