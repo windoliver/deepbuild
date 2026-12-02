@@ -24,6 +24,21 @@ const OWN: Record<string, { method: string; description: string; properties: Rec
     description: 'Read what the record holds of one evidence file by its SHA-256: its kind, origin, source and labels, never its bytes. Attaching a file is not served here.',
     properties: { sha: text('The evidence file\'s SHA-256, in lower-case hex.', '^[0-9a-f]{64}$') },
   },
+  deep_propose: {
+    method: 'gateway.propose', annotations: { title: 'Propose a change to the owner', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec. It waits in the owner\'s inbox as one ask, and nothing changes until they apply it. A proposal is never applied by you or any agent, and never answers another ask or changes a locked definition of done.',
+    properties: {
+      repo: { type: ['string', 'null'], description: 'The repo checkout it is about, as an absolute path; null for every repo.' },
+      target: text('What the change is to, such as wiki:<page>#<claim>, a rule, a check or a spec.'),
+      change: text('The change, in your own words.'),
+      evidence: { type: ['array', 'null'], items: { type: 'object', properties: { at: text('A record handle.'), quote: text('The exact words there.') }, required: ['at', 'quote'], additionalProperties: false }, description: 'What the change rests on; null for none.' },
+    },
+  },
+  deep_open_item: {
+    method: 'gateway.open_item', annotations: { title: 'Record what is still open on a task', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Record what is still open on a task the record holds, such as a kind or a field a piece needs that does not exist. Only evidence closes it, never you.',
+    properties: { task: text('The task, as task:<id>.', '^task:[0-9A-Za-z]+$'), text: text('What is still open, in a sentence.') },
+  },
   deep_work_show: {
     method: 'work.show', annotations: { title: 'Read the work runs', ...read },
     description: 'Each work run the owner approved or was asked to approve: its issues, the state word of each and what it waits for, and whether it is paused.',
@@ -78,6 +93,10 @@ export class McpGateway {
   async open(): Promise<void> {
     const at = this.at;
     if (!at) return;
+    if (!meshOnly(at.host)) {
+      process.stderr.write(`deep hub: the MCP gateway stays off: mcp.gateway.listen ${at.host} is not loopback (127.0.0.0/8, ::1) or a private mesh address (100.64.0.0/10, fd00::/8); put a TLS proxy such as tailscale serve in front of a loopback listen.\n`);
+      return;
+    }
     const server = process.getBuiltinModule('node:http').createServer((req, res) => void this.serve(req, res).catch(() => send(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'The gateway failed on this request; nothing was recorded.' } })));
     server.on('error', (error) => process.stderr.write(`deep hub: the MCP gateway: ${error.message}\n`));
     this.server = server;
@@ -145,6 +164,14 @@ export class McpGateway {
 }
 
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+function meshOnly(host: string): boolean {
+  const net = process.getBuiltinModule('node:net');
+  if (net.isIPv4(host)) {
+    const [a, b] = host.split('.').map(Number) as [number, number];
+    return a === 127 || (a === 100 && b >= 64 && b <= 127);
+  }
+  return net.isIPv6(host) && (host === '::1' || /^fd[0-9a-f]{2}:/i.test(host));
+}
 function called(tool: string, args: unknown): { method: string; params: Obj } | { stray: string } {
   const own = OWN[tool];
   if (!own) return { method: 'mcp.call', params: { tool, arguments: args } };
