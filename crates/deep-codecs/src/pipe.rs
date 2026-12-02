@@ -48,8 +48,8 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
 
 /// A reply line's `reply`, with its `file` merged in when it names one.
 fn envelope(line: &str) -> Value {
-    let v: Value = serde_json::from_str(line).unwrap_or_default();
-    let mut reply = v["reply"].clone();
+    let mut v: Value = serde_json::from_str(line).unwrap_or_default();
+    let mut reply = v.get_mut("reply").map(Value::take).unwrap_or_default();
     if let (Some(file), Some(r)) = (v["file"].as_str(), reply.as_object_mut()) {
         r.insert("file".into(), json!(file));
     }

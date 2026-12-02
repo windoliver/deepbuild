@@ -448,7 +448,7 @@ impl Source for Arc<deep_images::Store> {
     fn is_video(&self, asset: &str) -> bool {
         deep_images::hash_of(asset)
             .and_then(|h| self.read(&h).ok())
-            .is_some_and(|b| b.get(4..8).is_some_and(|x| x == b"ftyp" || x == b"moov"))
+            .is_some_and(|b| movie_head(&b))
     }
 }
 
@@ -477,7 +477,12 @@ fn is_video_file(evidence: &Path, asset: &str) -> bool {
     let mut head = [0u8; 8];
     std::fs::File::open(evidence.join(a).join(b))
         .and_then(|mut f| f.read_exact(&mut head))
-        .is_ok_and(|()| &head[4..] == b"ftyp" || &head[4..] == b"moov")
+        .is_ok_and(|()| movie_head(&head))
+}
+
+fn movie_head(b: &[u8]) -> bool {
+    b.get(4..8).is_some_and(|x| x == b"ftyp" || x == b"moov")
+        || b.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
 }
 
 /// An opaque or premultiplied RGBA picture as the raster draws it.

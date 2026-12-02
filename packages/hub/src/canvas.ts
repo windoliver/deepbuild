@@ -401,7 +401,7 @@ export function waitForApp(appConnected: () => boolean): Promise<boolean> {
 }
 
 /** A diagnostic mode's fields on a deep_show call, as the canvas core takes them (#411, #427). */
-const MODE_FIELDS = ['mode', 'cursor', 'item', 'reference', 'select', 'span', 'depth'] as const;
+const MODE_FIELDS = ['mode', 'cursor', 'item', 'reference', 'select', 'span', 'depth', 'from'] as const;
 
 /**
  * A deep_show call's fields as the canvas core takes them (#393's): the document and a patch parsed from their JSON

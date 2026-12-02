@@ -26,8 +26,9 @@ fn carry(name: &str, output: &Value, issues: &mut Vec<Issue>) -> Option<Carry> {
 pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     // A call to a step function scene3d ships, such as core.bump@1, is inlined first (#486), on
     // every path that reads an operator.
-    if calls_shipped(&v["steps"]) {
-        return read(&inline_functions(v, &Functions::new(), true)?);
+    let shipped = Shipped::default();
+    if calls_shipped(&v["steps"], &shipped) {
+        return read(&inline_with(v, &Functions::new(), &shipped, true)?);
     }
     let mut issues = Vec::new();
     let Some(o) = v.as_object() else {
@@ -54,7 +55,11 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
     let source = match o.get("source") {
         None => None,
         // A source names an asset; its text is never in the operator.
-        Some(s) => match s.get("wgsl").and_then(Value::as_str) {
+        Some(s) => match s
+            .get("wgsl")
+            .or_else(|| s.get("glsl"))
+            .and_then(Value::as_str)
+        {
             Some(asset) if !asset.contains('\n') && !asset.contains(';') && asset.len() <= 128 => {
                 Some(asset.to_string())
             }

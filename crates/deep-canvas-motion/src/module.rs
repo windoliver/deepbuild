@@ -768,6 +768,7 @@ fn register_arrange(r: &mut Registrar) {
         &[],
         "",
     )
+    .described("places items by relations such as on, inside, next to and facing, solved at check")
     // #1801: the items an arrangement places, and the two each relation ties.
     .refs(&[
         Decl::new("params/items", Holds::Item, names::CONSTRAINT),
@@ -917,7 +918,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
 fn register_score(r: &mut Registrar) {
     // The kind is the core's (`score.music@1`), its fields this module's: the rule here checks it.
     r.rule("score.music", crate::score::rule);
-    r.pack_field("samples", samples_field);
+    r.pack_field("samples", |m, _| samples_field(m));
     r.check(
         "sound_lock",
         "any",

@@ -41,6 +41,8 @@ pub struct Planted {
     pub seek_repeats_occurrences: bool,
     pub occurrences_keep_cap: bool,
     pub occurrences_sort_ties_by_payload: bool,
+    pub occurrences_drop_offset: bool,
+    pub occurrence_offset_clamped: bool,
     pub turn_runs_at_frame_boundary: bool,
     pub turn_ignores_due: bool,
     pub linear_blends_forward: bool,
@@ -103,6 +105,8 @@ pub struct Planted {
     pub item_compiles_own_program: bool,
     pub items_share_instance: bool,
     pub step_blocks: crate::world::step_blocks::Plants,
+    pub jumper: crate::jumper::Plants,
+    pub provenance_passes_sourceless: bool,
 }
 
 impl Planted {
@@ -146,6 +150,8 @@ impl Planted {
             "seek_repeats_occurrences" => p.seek_repeats_occurrences = true,
             "occurrences_keep_cap" => p.occurrences_keep_cap = true,
             "occurrences_sort_ties_by_payload" => p.occurrences_sort_ties_by_payload = true,
+            "occurrences_drop_offset" => p.occurrences_drop_offset = true,
+            "occurrence_offset_clamped" => p.occurrence_offset_clamped = true,
             "turn_runs_at_frame_boundary" => p.turn_runs_at_frame_boundary = true,
             "turn_ignores_due" => p.turn_ignores_due = true,
             "linear_blends_forward" => p.linear_blends_forward = true,
@@ -187,6 +193,9 @@ impl Planted {
             "second_item_reads_same_step" => p.step_blocks.second_item_reads_same_step = true,
             "check_caps_each_block_alone" => p.step_blocks.check_caps_each_block_alone = true,
             "blocks_share_fuel_counter" => p.step_blocks.share_fuel_counter = true,
+            "jumper_counts_rise" => p.jumper.counts_rise = true,
+            "jumper_assumes_run_speed" => p.jumper.assumes_run_speed = true,
+            "provenance_passes_sourceless" => p.provenance_passes_sourceless = true,
             _ => return None,
         }
         Some(self)

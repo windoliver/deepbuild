@@ -387,6 +387,8 @@ pub enum Planted {
     EncodesInDecodeWorker,
     /// #498: the probe rounds each presentation time to the nearest flick.
     ProbeRoundsToFlicks,
+    WebmTimesFromFrameRate,
+    PlatformLacksVp9,
     /// #397: the table probe keeps each text cell NFC instead of its raw bytes.
     ProbeStoresNormalized,
     /// #498: untagged streams are assumed BT.601 at every height.
@@ -693,28 +695,24 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod back;
 mod bands;
 mod call;
+mod job;
 mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
 mod reply;
 mod revise;
+pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use job::Job;
 use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
-
-/// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
-/// one, each evaluated frame after frame at the background priority.
-pub struct Job {
-    pub kind: &'static str,
-    pub replicas: usize,
-    pub document: Value,
-}
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -727,6 +725,7 @@ pub struct Row {
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
+    pub(crate) back: Option<back::Back>,
 }
 
 /// A document's current revision among `revisions`.
@@ -922,7 +921,7 @@ impl<'a> Hub<'a> {
         {
             sched.look_hook = Some(crate::planted::look_hook);
         }
-        let pack_planted = crate::packs::planted(scenario);
+        let packs = crate::packs::lent(scenario, sched.options.pool.clone());
         let mut hub = Hub {
             scenario,
             startup,
@@ -973,7 +972,7 @@ impl<'a> Hub<'a> {
             audit_asks: BTreeMap::new(),
             review: Default::default(),
             light_cost: Default::default(),
-            packs: Packs::new(pack_planted),
+            packs,
             pack_rows: Vec::new(),
             pack_authors: BTreeMap::new(),
             expansions: BTreeMap::new(),
@@ -1145,19 +1144,6 @@ impl<'a> Hub<'a> {
         schedule_options(self.scenario, self.startup)
     }
 
-    /// The GPU 3D revisions draw on, opened on first use.
-    pub fn gpu3(&mut self) -> Option<&mut crate::scene3d::Gpu3> {
-        self.gpu3
-            .get_or_insert_with(|| {
-                crate::scene3d::Gpu3::open(
-                    &self.startup.sealed,
-                    self.scenario.module_planted.clone(),
-                    self.scenario.planted == Some(Planted::ShadedCountSkipsDepthTest),
-                )
-            })
-            .as_mut()
-    }
-
     /// A revision holding 3D writer layers at `t`, at `size` or its own: its RGBA and size.
     pub(crate) fn draw3d(
         &mut self,
@@ -1171,8 +1157,9 @@ impl<'a> Hub<'a> {
         // #493: a shot writes the camera's pose the 3D frame is drawn through; #1729: its assets
         // and maps from the evidence store; #506: its insets' pictures drawn in (over3d.rs);
         // #3017: its visible table from the object-ID pass it drew.
-        self.shown3d(doc, t, size)
-            .map(|(rgba, shown, _)| (rgba, size, shown))
+        self.begin_render();
+        let drawn = self.shown3d(doc, t, size);
+        drawn.map(|(rgba, shown, _)| (rgba, size, self.listed(shown)))
     }
 
     /// Whether a panel is on screen: as the scenario set it, or as a `panel` call left it.
@@ -1536,6 +1523,7 @@ impl<'a> Hub<'a> {
             Call::Time { doc, text } => self.time_reply(doc, text),
             Call::Export(e) => self.export_reply(e),
             Call::ExportRun(job) => self.export_run(job),
+            Call::Receipt(out) => self.receipt_of(out),
             Call::Session { doc, set } => self.session_reply(doc, set.as_ref()),
             Call::FrameHash { frames, software } => self.frame_hash(frames, *software),
             Call::FramePlanes { frames, software } => self.frame_planes(frames, *software),
@@ -2007,6 +1995,7 @@ impl<'a> Hub<'a> {
                 hash,
                 state: if error { "refused" } else { "current" },
                 doc: doc.clone(),
+                back: None,
             };
             self.push_row(&show.doc, row);
         }
@@ -2269,6 +2258,7 @@ impl<'a> Hub<'a> {
                                 Some(d) => {
                                     let rows = snapshot::visible(d.boxes(), d.scale(size), size);
                                     reply.insert("visible".into(), rows);
+                                    crate::scene3d::degradations::none(&mut reply);
                                 }
                                 None => shown.put(&mut reply),
                             }

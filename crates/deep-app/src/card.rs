@@ -23,8 +23,8 @@ use crate::hub::HubError;
 use crate::question::{self, Controller, Did, Input, Phase, Row, Target};
 use crate::trusted_input::{delivered, PressEdge};
 
-/// A picture the card judges was replaced while it shows (#3234): the document one of its asks is pinned to got a
-/// new revision (`doc.patched`). The card reads its asks again, and a new hash counts as not shown. Whether it did.
+/// The record moved while the card shows (#1806): the card follows every change, as the replica's does, so a finished
+/// check, a moved pin or a replaced picture (#3234) presents it again unarmed, and a close shows how it closed.
 mod catch_up;
 mod look;
 pub(crate) use look::look;
@@ -183,10 +183,12 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
         .with(std::cell::Cell::get)
         .unwrap_or([list, 0, width - list, height]);
     let slot = crate::arming::Slot { rect, visible };
-    let events = crate::record::history();
     let now = crate::views::now();
-    let Some(mut controller) = Controller::present(&events, ask, now, slot, Default::default())
-    else {
+    let presented = crate::record::with_history(|events| {
+        Controller::present_page(events, ask, now, slot, Default::default())
+            .map(|controller| (controller, crate::states::is_open(events, ask)))
+    });
+    let Some((mut controller, open)) = presented else {
         return;
     };
     if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
@@ -210,6 +212,9 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     // An ask opened takes the keyboard to its card, until you move it elsewhere (#1462).
     LET_GO.with(|l| l.set(false));
     SHOWN.with(|cell| *cell.borrow_mut() = Some((ask.to_owned(), shown)));
+    if !open {
+        KEPT.with(|k| *k.borrow_mut() = Some(ask.to_owned()));
+    }
 }
 
 fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
@@ -279,20 +284,6 @@ pub fn tick(now: u64, cx: &mut App) {
     let Some((ask, shown)) = SHOWN.with(|cell| cell.borrow().clone()) else {
         return;
     };
-    // A yes the hub holds (#1101): the record says when its steps start, that they did, or that it was withdrawn.
-    let holding = shown
-        .read(cx)
-        .controller
-        .as_ref()
-        .is_some_and(Controller::counting_down);
-    if holding {
-        let events = crate::record::history();
-        shown.update(cx, |card, _| {
-            if let Some(controller) = card.controller.as_mut() {
-                controller.hold_changed(&events, now);
-            }
-        });
-    }
     let open = crate::record::with_view(|view| view.table().is_open(&ask)).unwrap_or(true);
     let closed = shown
         .read(cx)
@@ -333,16 +324,22 @@ pub fn tick(now: u64, cx: &mut App) {
         crate::open::next(cx);
         return;
     }
-    if !open && !counting {
-        let showing = crate::open::current(cx).is_some_and(|a| {
-            a.place == crate::address::Place::Ask && format!("ask:{}", a.id) == ask
-        });
-        let receipt = shown
-            .read(cx)
-            .controller
-            .as_ref()
-            .is_some_and(Controller::has_receipt);
-        let kept = KEPT.with(|k| k.borrow().as_deref() == Some(ask.as_str()));
+    let showing = crate::open::current(cx)
+        .is_some_and(|a| a.place == crate::address::Place::Ask && format!("ask:{}", a.id) == ask);
+    if !open && !counting && (!showing || crate::plain::planted("shell-drops-closed-card")) {
+        leave(cx);
+        if showing {
+            crate::open::next(cx);
+        }
+        return;
+    }
+    let receipt = shown
+        .read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(Controller::answered_here);
+    if !open && showing && receipt && KEPT.with(|k| k.borrow().as_deref() != Some(ask.as_str())) {
+        KEPT.with(|k| *k.borrow_mut() = Some(ask.clone()));
         let last = !matches!(
             crate::open::opening(),
             Some(crate::address::Address {
@@ -350,18 +347,9 @@ pub fn tick(now: u64, cx: &mut App) {
                 ..
             })
         );
-        if showing && receipt && (kept || last) {
-            if !kept {
-                KEPT.with(|k| *k.borrow_mut() = Some(ask.clone()));
-                crate::open::focus_list(cx);
-            }
-            return;
+        if last {
+            crate::open::focus_list(cx);
         }
-        leave(cx);
-        if showing {
-            crate::open::next(cx);
-        }
-        return;
     }
     shown.update(cx, |card, cx| {
         // The card draws again when its state differs from the one it drew: arming, or a move that presented it again
@@ -381,6 +369,7 @@ pub fn tick(now: u64, cx: &mut App) {
         if card.controller.is_some() && (moved || state != card.drawn) {
             cx.notify();
         }
+        card.report_usage();
     });
 }
 
@@ -426,11 +415,15 @@ fn edge(kind: PressEdge) -> (u64, bool) {
 
 /// What the hub's refusal says, for the card's line.
 fn why(error: &HubError) -> String {
+    if crate::plain::planted("answer-error-debug-form") {
+        return format!("{error:?}");
+    }
     match error {
-        HubError::Refused(refusal) => refusal["message"]
-            .as_str()
-            .map_or_else(|| refusal.to_string(), str::to_owned),
-        other => format!("{other:?}"),
+        HubError::Refused(refusal) => refusal["message"].as_str().map_or_else(
+            || crate::copy::text("card.not_sent").to_owned(),
+            |message| crate::copy::fill("card.not_sent_because", &[&message]),
+        ),
+        _ => crate::copy::text("card.not_sent").to_owned(),
     }
 }
 
@@ -486,6 +479,7 @@ impl Card {
             Target::Send => "card-send".to_owned(),
             Target::Undo => "card-undo".to_owned(),
             Target::SignIn => "card-sign-in".to_owned(),
+            Target::Fix => "card-fix".to_owned(),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
             Target::Lines(file) => format!("card-lines:{file}"),
@@ -509,6 +503,7 @@ impl Card {
                         Row::Send => Some(Target::Send),
                         Row::Undo => Some(Target::Undo),
                         Row::SignIn => Some(Target::SignIn),
+                        Row::Fix => Some(Target::Fix),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
                         Row::Lines { file, .. } => Some(Target::Lines(*file)),
@@ -654,8 +649,6 @@ impl Card {
         let Some(controller) = self.controller.as_mut() else {
             return false;
         };
-        // The card reads the record's history from the hub, as it stands at the press.
-        let events = crate::record::history();
         let now = crate::views::now();
         let press = |phase, t| Input {
             t,
@@ -663,14 +656,20 @@ impl Card {
             target,
             phase,
         };
-        let did = match controller.press(press(Phase::Down, down), &events, now) {
-            Did::Nothing => controller.press(press(Phase::Up, up), &events, now),
-            other => other,
-        };
+        let did = crate::record::with_history(|events| {
+            match controller.press(press(Phase::Down, down), events, now) {
+                Did::Nothing => controller.press(press(Phase::Up, up), events, now),
+                other => other,
+            }
+        });
         let refused = did == Did::Refused;
         match did {
             Did::NeedsConfirmation(reason) => self.confirm(reason, cx),
             Did::SignIn(ask) => self.sign_in(ask, cx),
+            Did::Fix(_, recipe) if recipe == "notifications" => {
+                crate::opened::settings(cx, "notifications")
+            }
+            Did::Fix(ask, _) => self.fix(ask, cx),
             // The maker's own price page, in your browser (#1349): it answers nothing.
             Did::Page(page) => cx.open_url(&page),
             _ => {}
@@ -691,9 +690,18 @@ impl Card {
                 .background_spawn(async move { crate::answer::confirm(&ask, &reason) })
                 .await;
             let _ = card.update(cx, |card, cx| {
-                if let Some(controller) = card.controller.as_mut() {
-                    let (events, now) = (crate::record::history(), crate::views::now());
-                    controller.confirmed(said.is_ok(), &events, now);
+                let now = crate::views::now();
+                let did = card.controller.as_mut().map(|controller| {
+                    crate::record::with_history(|events| {
+                        controller.confirmed(said.is_ok(), events, now)
+                    })
+                });
+                match did {
+                    Some(Did::Fix(_, recipe)) if recipe == "notifications" => {
+                        crate::opened::settings(cx, "notifications")
+                    }
+                    Some(Did::Fix(ask, _)) => card.fix(ask, cx),
+                    _ => {}
                 }
                 card.failed = said.err().map(|error| why(&error).into());
                 card.send(cx);
@@ -723,6 +731,24 @@ impl Card {
         .detach();
     }
 
+    fn fix(&mut self, ask: String, cx: &mut Context<Self>) {
+        self.failed = None;
+        cx.spawn(async move |card, cx| {
+            let ran = cx
+                .background_spawn(
+                    async move { crate::answer::fix(&serde_json::json!({ "ask": ask })) },
+                )
+                .await;
+            if let Err(error) = ran {
+                let _ = card.update(cx, |card, cx| {
+                    card.failed = Some(why(&error).into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     /// Sends what the controller answered, in order.
     fn send(&mut self, cx: &mut Context<Self>) {
         let Some(controller) = self.controller.as_mut() else {
@@ -731,6 +757,7 @@ impl Card {
         let answers = controller.take_answers();
         // Undo inside the hub's hold reaches the hub's undo (#1101).
         let undos = controller.take_undos();
+        self.report_usage();
         if answers.is_empty() && undos.is_empty() {
             return;
         }
@@ -749,11 +776,20 @@ impl Card {
             if let Err(error) = sent {
                 let _ = card.update(cx, |card, cx| {
                     card.failed = Some(why(&error).into());
+                    if let Some(controller) = card.controller.as_mut() {
+                        controller.not_sent(crate::views::now());
+                    }
                     cx.notify();
                 });
             }
         })
         .detach();
+    }
+
+    fn report_usage(&mut self) {
+        if let Some(controller) = self.controller.as_mut() {
+            crate::answer::used(controller.take_usage());
+        }
     }
 
     fn row(&self, index: usize, row: &Row, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
@@ -805,6 +841,7 @@ impl Card {
             Row::Send => (Some(Control::Main), Some(Target::Send)),
             Row::Undo => (Some(Control::Plain), Some(Target::Undo)),
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
+            Row::Fix => (Some(Control::Main), Some(Target::Fix)),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
             Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),
@@ -1424,9 +1461,10 @@ fn first_focus(controller: &Controller) -> Option<Target> {
             return Some(Target::Option(index));
         }
     }
-    let events = crate::record::history();
-    let default = crate::kinds::find(&events, &model.ask)
-        .and_then(|ask| ask["data"]["default"].as_str().map(str::to_owned));
+    let default = crate::record::with_history(|events| {
+        crate::kinds::find(events, &model.ask)
+            .and_then(|ask| ask["data"]["default"].as_str().map(str::to_owned))
+    });
     let index = default
         .and_then(|id| model.options.iter().position(|o| o.id == id))
         .or_else(|| model.options.iter().position(|o| o.recommended))

@@ -33,6 +33,7 @@ pub fn session_plant(name: &str) -> Option<&'static str> {
         "starts_every_request_at_key_frame",
         "answers_picture_kept_for_another",
         "keeps_every_picture",
+        "seek_decodes_from_start",
     ]
     .into_iter()
     .find(|p| *p == name)

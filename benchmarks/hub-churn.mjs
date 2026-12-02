@@ -626,7 +626,7 @@ async function run({ cli, home, cycles, killed }) {
     for (;;) {
       try {
         const token = readFileSync(join(root, 'control.token'), 'utf8').trim();
-        app = await connect(socket, { hello: 'app', token });
+        app = await connect(socket, { hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() });
         cliConn = await connect(socket, { hello: 'cli', token });
         break;
       } catch {

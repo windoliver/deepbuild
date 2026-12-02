@@ -2,6 +2,8 @@
 //! through the binary's `--planted`: a sort fed its input reversed, so equal keys come out in
 //! decreasing index, and a compaction that appends at an atomic counter's returned value.
 
+use deep_gpu::degradations::Pipelined as _;
+
 /// Dispatches recorded before (or instead of) a shipped step's plan, a compute pass each.
 pub struct Pre {
     dispatches: Vec<(wgpu::ComputePipeline, wgpu::BindGroup, u32)>,
@@ -114,7 +116,7 @@ impl Pre {
                 label: Some("planted structural step"),
                 timestamp_writes: writes,
             });
-            pass.set_pipeline(p);
+            pass.uses(p);
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(*n, 1, 1);
         }
@@ -133,7 +135,7 @@ impl Pre {
                 label: Some("planted structural step"),
                 timestamp_writes: crate::structural::spanned(writes.as_ref(), k, last),
             });
-            pass.set_pipeline(p);
+            pass.uses(p);
             pass.set_bind_group(0, g, &[]);
             pass.dispatch_workgroups(*n, 1, 1);
         }

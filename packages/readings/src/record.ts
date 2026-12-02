@@ -139,6 +139,27 @@ export function loopHolds(events: RecordEvent[]) {
   return { sessions };
 }
 
+const PERSON_PROMPTS = new Set(['person', 'app']);
+function slotWaits(events: RecordEvent[]) {
+  const waits: { person: boolean; ms: number; at: number }[] = [];
+  for (const [, list] of bySession(events)) {
+    const places = new Map<string, Record<string, unknown>>();
+    const openedBy = new Map<string, unknown>();
+    let from: unknown;
+    for (const e of list) {
+      if (e.kind === 'user.ask' && e.data.no_model !== true) from = e.data.from;
+      const claim = str(e.data.claim) ?? (e.subject?.startsWith('claim:') ? e.subject : null);
+      if (claim !== null && !openedBy.has(claim)) openedBy.set(claim, from);
+      if (e.kind === 'check.held' && e.data.reason === SLOT_WAIT) places.set(`${str(e.data.check)}\0${str(e.data.snapshot)}`, e.data);
+    }
+    for (const data of places.values()) {
+      if (typeof data.started_at !== 'number' || typeof data.held_at !== 'number') continue;
+      waits.push({ person: PERSON_PROMPTS.has(String(openedBy.get(String(data.claim)))), ms: data.started_at - data.held_at, at: data.started_at });
+    }
+  }
+  return { waits };
+}
+
 /** The keys deep-hook reports that only another agent bills by: it reports one list for every agent. */
 const NOT_ITS: Record<string, RegExp> = { 'claude-code': /^OPENAI_/, codex: /^(ANTHROPIC_|CLAUDE_CODE_)/ };
 export function billingMode(sessionStart: RecordEvent): 'api_key' | 'plan' | 'unknown' {
@@ -208,7 +229,7 @@ const spendCost = (s: Spend): Cost => (!s.priced ? { basis: 'unpriced' } : s.car
 const spendReading = (subject: string, s: Spend): Reading => ({ id: 'spend.usd', subject, value: s.priced ? s.usd : null, unit: 'usd', source: RECORD, as_of: s.as_of, basis: s.priced && !s.card ? 'observed' : 'modeled', complete: s.complete, cost: spendCost(s) });
 
 /** What one session gives: its own readings, and what is summed across sessions. */
-interface Part { readings: Reading[]; tasks: Map<string, Spend>; plan: number; planKnown: boolean; failed: Map<string, { n: number; as_of: number }> }
+interface Part { readings: Reading[]; slotWaits: ReturnType<typeof slotWaits>['waits']; tasks: Map<string, Spend>; plan: number; planKnown: boolean; failed: Map<string, { n: number; as_of: number }> }
 function foldSession(session: string, list: RecordEvent[]): Part {
   const subject = `session:${session}`;
   const readings: Reading[] = [];
@@ -324,7 +345,7 @@ function foldSession(session: string, list: RecordEvent[]): Part {
   }
   // Short of a plan session's unknown turn, or of tokens no one knows the billing of.
   const planKnown = !(unknownTurns && mode === 'plan') && !used.some((u) => u.mode === 'unknown');
-  return { readings, tasks, plan, planKnown, failed };
+  return { readings, slotWaits: slotWaits(list).waits, tasks, plan, planKnown, failed };
 }
 
 const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) / 2)]!;
@@ -447,14 +468,22 @@ export function readingsOf(state: ReadingsState): Reading[] {
   let plan = 0;
   let planAt = 0;
   let planKnown = true;
+  const waits: Part['slotWaits'] = [];
   for (const { part, events } of state.sessions.values()) {
     out.push(...part.readings);
+    waits.push(...part.slotWaits);
     planKnown &&= part.planKnown;
     for (const [task, s] of part.tasks) addSpend(tasks, task, s);
     for (const [sig, f] of part.failed) { const o = failed.get(sig); failed.set(sig, { n: (o?.n ?? 0) + f.n, as_of: Math.max(o?.as_of ?? 0, f.as_of) }); }
     if (part.plan) { plan += part.plan; planAt = Math.max(planAt, events.at(-1)!.ts); }
   }
   for (const [task, s] of tasks) out.push(spendReading(task, s));
+  for (const [subject, person] of [['person', true], ['others', false]] as const) {
+    const ms = waits.filter((w) => w.person === person).map((w) => w.ms).sort((a, b) => a - b);
+    if (!ms.length) continue;
+    const as_of = Math.max(...waits.filter((w) => w.person === person).map((w) => w.at));
+    for (const [id, p] of [['slot_wait.p50', 0.5], ['slot_wait.p95', 0.95]] as const) out.push({ id, subject, value: nearestRank(ms, p), unit: 'ms', source: RECORD, as_of, basis: 'observed' });
+  }
   for (const [sig, f] of failed) out.push({ id: 'failed_calls', subject: sig, value: f.n, unit: 'count', source: RECORD, as_of: f.as_of, basis: 'observed' });
   if (planAt) out.push({ id: 'plan.tokens', subject: null, value: plan, unit: 'tokens', source: RECORD, as_of: planAt, basis: 'observed', complete: planKnown });
   return out;

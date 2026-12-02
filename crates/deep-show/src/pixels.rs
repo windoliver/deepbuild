@@ -186,7 +186,7 @@ impl Hub<'_> {
             .device()
             .adapter
             .as_ref()
-            .is_some_and(|a| a.device_type == wgpu::DeviceType::Cpu);
+            .is_some_and(deep_gpu::seam::software_adapter);
         if software {
             return Drawn::Elsewhere(json!({"code": "software_adapter", "drew": fingerprint}));
         }

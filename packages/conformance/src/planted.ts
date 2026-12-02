@@ -75,6 +75,8 @@ const DOCTOR_FIXES: Record<string, string> = {
   proofs_unreadable: "Make proofs.json readable JSON again, or remove it, then run deep setup, which writes the shipped entries' proofs again; add your own entries again with deep guard add.",
   hook_outside_contract: "Run deep host add <host>, which installs the deep-hook this hub's contract speaks.",
   source_unresolved: 'Update DeepBuild to a release whose plugin source resolves.',
+  linger_off: 'Turn on lingering for your user with loginctl enable-linger, or run deep setup, so the hub\'s user service outlives your logout.',
+  page_restates_sources: 'Read the wiki page the item names and take out what only repeats its sources.',
   unknown: "Update deep: this doctor code was added after the reader's minor.",
 };
 const EXIT_FIXES: Record<string, string> = {

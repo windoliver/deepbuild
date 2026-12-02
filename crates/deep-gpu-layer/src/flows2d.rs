@@ -161,7 +161,7 @@ pub(crate) fn flow(
     };
     let arrows = planted == Some(Planted::ParticlesFollowArrows);
     let (named, laid) = curves(id, items, routes, &names, seconds, arrows)?;
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let lanes = match &s.per_edge {
         Some(column) => lanes(id, items, &named, column, s.count)?,
         None => Vec::new(),

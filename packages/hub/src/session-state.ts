@@ -134,6 +134,12 @@ export class SessionState {
   readonly projects = new Map<string, string>();
 
   readonly sessionPeople = new Map<string, string>();
+  readonly sessionMachines = new Map<string, { machine: string; pid: number; cwd: string }>();
+  sentBy(meta: HookMeta, actor: string): void {
+    if (!meta.session) return;
+    if (!this.sessionPeople.has(meta.session)) this.sessionPeople.set(meta.session, actor);
+    if (meta.machine && actor === this.sessionPeople.get(meta.session)) this.sessionMachines.set(meta.session, { machine: meta.machine, pid: meta.ppid, cwd: meta.cwd });
+  }
 
   /** The host each session on another machine runs on, from the connection its hooks came over (#999). */
   readonly sessionHosts = new Map<string, string>();
@@ -1037,7 +1043,7 @@ export class SessionState {
       if (pid && ![...this.sessions.values()].some((s) => s.id !== id && s.pid === pid)) this.starts.delete(pid);
       this.sessions.delete(id);
       if (this.tails.has(id)) plantedKeeps(this.options.settings.plant, 'churn-keeps-usage-tail', id, this.tails.get(id));
-      for (const kept of [this.projects, this.sessionPeople, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles]) kept.delete(id);
+      for (const kept of [this.projects, this.sessionPeople, this.sessionMachines, this.entered, this.tails, this.compacting, this.states, this.windowOf, this.agentTitles]) kept.delete(id);
       // When the clock ends its state stays until then (#3389): the minute pass reads it, and no append will. The planted
       // wrong program lets it go with the session.
       if (this.options.settings.plant === 'let-go-forgets-time') this.until.delete(id);
@@ -1059,7 +1065,13 @@ export class SessionState {
    * pi package runs inside pi, or else that process's parent. Where the OS reports no peer, it binds to none here and
    * each call binds by the PreToolUse stamped for it, as a shared process's do.
    */
-  async mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> {
+  async mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string, person?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }> {
+    if (person !== undefined) {
+      return this.options.schedule.queue(async () => {
+        const served = [...this.sessionMachines].filter(([id, m]) => claimed !== undefined && m.pid === claimed.pid && this.sessionPeople.get(id) === person);
+        return { session: served.length === 1 ? served[0]![0] : null };
+      });
+    }
     let hook: string | undefined;
     try { hook = deepHook(); } catch { /* no deep-hook here to ask the OS: no peer */ }
     const peer = hook && fd !== undefined && fd >= 0 ? await peerOf(hook, fd) : undefined;

@@ -79,6 +79,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "process",
             "separation",
             "circuit",
+            "source",
         ]
         .contains(&k.as_str())
         {
@@ -952,7 +953,7 @@ pub fn check_in(
                     json!({"ok": false, "code": "link_refused", "item": id, "refusals": refusals}),
                 )
             };
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             libraries = links::resolve(&d.links, &packs, stored, planted).map_err(link_refused)?;
             let (bytes, f, data) =
                 links::merge(&given, &libraries, planted).map_err(link_refused)?;
