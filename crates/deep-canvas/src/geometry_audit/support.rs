@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use super::{bounds, cross, depth, dot, len, sub, Shape, Solid, V3};
+use super::{bounds, boxes, cross, depth, dot, len, sub, Shape, Solid, V3};
 use crate::ops::{cos, sin, sqrt};
 
 type P2 = [f64; 2];
@@ -159,10 +159,17 @@ pub(super) fn rests(x: &Shape, y: &Shape, down: V3, tolerance: f64) -> bool {
     depth(&moved_by(x, scale(down, tolerance)), y) >= 0.0
 }
 
+fn near_boxes(a: &Shape, b: &Shape, margin: f64) -> bool {
+    let ([al, ah], [bl, bh]) = (a.aabb(), b.aabb());
+    (0..3).all(|k| al[k] <= bh[k] + margin && bl[k] <= ah[k] + margin)
+}
+
 pub(super) fn rests_on(x: &Solid, y: &Solid, down: V3, tolerance: f64) -> bool {
-    x.shapes
-        .iter()
-        .any(|a| y.shapes.iter().any(|b| rests(a, b, down, tolerance)))
+    x.shapes.iter().any(|a| {
+        y.shapes
+            .iter()
+            .any(|b| near_boxes(a, b, tolerance) && rests(a, b, down, tolerance))
+    })
 }
 
 pub(super) fn gap_along(solids: &[Solid], i: usize, down: V3) -> Option<f64> {
@@ -340,18 +347,79 @@ pub(super) fn centre(s: &Solid) -> Centre {
     }
 }
 
+fn extreme(pts: &[V3], toward: V3) -> Vec<V3> {
+    let (_, top) = heights_of(pts, toward);
+    pts.iter()
+        .copied()
+        .filter(|p| dot(*p, toward) >= top - LEVEL)
+        .collect()
+}
+
+fn faces_met(x: V3, ax: &[V3; 3], hx: V3, y: V3, ay: &[V3; 3], hy: V3) -> Vec<V3> {
+    let (_, n) = boxes(x, ax, hx, y, ay, hy);
+    let plane = Plane::across(n);
+    let mine = extreme(&box_corners(x, ax, hx), n);
+    let theirs = extreme(&box_corners(y, ay, hy), scale(n, -1.0));
+    let level = dot(mine[0], plane.up);
+    let flat = |pts: &[V3]| hull(pts.iter().map(|p| plane.flat(*p)).collect());
+    let (a, b) = (flat(&mine), flat(&theirs));
+    let met = match (a.len() >= 3, b.len() >= 3) {
+        (_, true) => clip(a, &b),
+        (true, false) => clip(b, &a),
+        (false, false) => a,
+    };
+    met.into_iter()
+        .map(|d| add(plane.lift(d), scale(plane.up, level)))
+        .collect()
+}
+
+fn near(s: &Shape, y: &Shape, plane: &Plane, tolerance: f64) -> Vec<V3> {
+    let points = match s {
+        Shape::Ball { .. } | Shape::Capsule { .. } => return plane.lowest(s),
+        _ => plane.outline(s),
+    };
+    let touching: Vec<V3> = points
+        .into_iter()
+        .filter(|p| depth(&Shape::Ball { c: *p, r: 0.0 }, y) >= -tolerance)
+        .collect();
+    match touching.is_empty() {
+        true => plane.lowest(s),
+        false => touching,
+    }
+}
+
+fn touching(a: &Shape, b: &Shape, plane: &Plane, tolerance: f64) -> Vec<P2> {
+    if let (
+        Shape::Obb { c, axes, half },
+        Shape::Obb {
+            c: cy,
+            axes: ay,
+            half: hy,
+        },
+    ) = (a, b)
+    {
+        let met = faces_met(*c, axes, *half, *cy, ay, *hy);
+        return met.iter().map(|p| plane.flat(*p)).collect();
+    }
+    let feature = hull(
+        near(a, b, plane, tolerance)
+            .iter()
+            .map(|p| plane.flat(*p))
+            .collect(),
+    );
+    let footprint = hull(plane.outline(b).iter().map(|p| plane.flat(*p)).collect());
+    clip(feature, &footprint)
+}
+
 pub(super) fn overhang(x: &Solid, under: &[&Solid], down: V3, tolerance: f64) -> Option<(f64, V3)> {
     let plane = Plane::across(down);
     let mut patch: Vec<P2> = Vec::new();
     for y in under {
         for a in &x.shapes {
             for b in &y.shapes {
-                if !rests(a, b, down, tolerance) {
-                    continue;
+                if near_boxes(a, b, tolerance) && rests(a, b, down, tolerance) {
+                    patch.extend(touching(a, b, &plane, tolerance));
                 }
-                let feature = hull(plane.lowest(a).iter().map(|p| plane.flat(*p)).collect());
-                let footprint = hull(plane.outline(b).iter().map(|p| plane.flat(*p)).collect());
-                patch.extend(clip(feature, &footprint));
             }
         }
     }
