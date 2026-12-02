@@ -508,7 +508,10 @@ impl Reader<'_> {
                     Some(seen) => json!({"moves": seen.name(), "by": seen.along(d), "net": d}),
                     None => json!({"moves": "none", "by": 0.0, "net": d}),
                 };
-                (along > STILL_U && within(along), actual)
+                (
+                    Dir::of(d) == Some(*dir) && along > STILL_U && within(along),
+                    actual,
+                )
             }
             What::Toward(id) | What::Away(id) => {
                 let (from, to) = (v0[0], vn[0]);
@@ -773,11 +776,18 @@ pub fn read(
             Expect::Order { a, b, rel, stated } => {
                 let ra = reader.read_one(a);
                 let rb = reader.read_one(b);
-                let (held, actual) = ordered(a, b, *rel, &ra, &rb);
+                let (in_order, actual) = ordered(a, b, *rel, &ra, &rb);
                 let unknown = ra["held"] == "unknown" || rb["held"] == "unknown";
                 out.unknown |= unknown;
                 let rel_name = stated["order"]["rel"].as_str().unwrap_or_default();
-                if !held && !unknown {
+                for (r, row, side) in [(a, &ra, "a"), (b, &rb, "b")] {
+                    if row["held"] == false {
+                        out.issues
+                            .push(missed(r, &format!("{path}/order/{side}"), row));
+                    }
+                }
+                let held = in_order && ra["held"] == true && rb["held"] == true;
+                if !in_order && !unknown {
                     let what = match actual.get("overlap") {
                         Some(o) => format!(
                             "{} was to move {rel_name} {} but the two overlap by {o} s",

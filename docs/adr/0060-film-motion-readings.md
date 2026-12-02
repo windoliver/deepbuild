@@ -12,10 +12,10 @@ Status: accepted (#3266). The issue's Scope gives the check's input, its reading
 
 ## What a row says
 
-- **A stretch runs from the last flick the value equals its start to the first flick it equals its end.** `Reader::edge`. The frame samples find the two frames around each edge, and a bisection on flicks finds the edge exactly, whatever wrote the value. An item whose value never changes has no stretch, and an order with it never holds.
+- **A stretch runs from the last flick the value equals its start to the first flick it equals its end.** `Reader::edge`. The frame samples find the two frames around each edge, and a bisection on flicks finds the edge exactly, whatever wrote the value. An item whose value never changes has no stretch, and an order with it never holds. An order holds only when its two readings hold as well, and each one that misses is raised at `expect/k/order/a` or `/b`.
 - **The net decides; the peak is reported beside it.** `Reader::read_one`. `actual` holds the net change and its direction, `peak` the farthest the value went from its start among the samples. A move with no net change reads `none` with a `by` of 0.
 - **The peak is read at the samples, not bounded between them.** The Scope asks for a bound between frames from the interval forms of what writes the value. The program has such a form only for a core driver, so a bound would make a driver's result differ from a channel's for the same values, which criterion 1 forbids. The samples include each channel's key times, where its linear segments reach their extremes.
-- **`by` without a range takes any non-zero amount in the stated direction.** A reading's `of` names its item, else the check's `of` does.
+- **A move reads its larger axis.** A net move holds a direction only when that direction is its larger component, so a slant 400 right and 1 up reads right and never up. `by` without a range takes any non-zero amount in the stated direction. A reading's `of` names its item, else the check's `of` does.
 - **A result names its document only when the claim has several.** `crates/deep-show/src/geometry/motion.rs`. One document's results are the reading alone, so equal values give equal results by hash.
 - **An input the check can't read is INVALID.** A reading other than `moves`, `turns`, `grows`, `shrinks` or `order`, a direction or relation outside its list, a `by` that isn't a pair, a span that doesn't end after it starts and a list of none or more than 64 are refused `bad_input` at their path; an item the program lacks is refused `ref_unresolved`.
 
