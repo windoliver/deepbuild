@@ -797,6 +797,9 @@ pub(crate) fn register(r: &mut deep_canvas::registry::Registrar) {
         },
         &[],
         "",
+    )
+    .described(
+        "a recording cut by its words: the words to keep, expanded at check into crossfaded strips",
     );
     r.expands(KIND, expand);
 }

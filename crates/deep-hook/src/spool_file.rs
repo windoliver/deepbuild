@@ -1,9 +1,82 @@
 //! The spool's file: the one append a hook makes to it, and the sync of a written line and the names that lead to it.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
+#[cfg(unix)]
+use std::fs::DirBuilder;
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::Path;
+
+#[cfg(windows)]
+pub fn sync(folder: &Path, _upto: &str) -> io::Result<()> {
+    match OpenOptions::new()
+        .write(true)
+        .open(folder.join("spool.jsonl"))
+    {
+        Ok(file) => file.sync_data(),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(windows)]
+pub fn append(folder: &Path, request: &str, opened: &mut dyn FnMut()) -> io::Result<&'static str> {
+    let path = folder.join("spool.jsonl");
+    for _ in 0..3 {
+        let made = match fs::create_dir(folder) {
+            Ok(()) => true,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => false,
+            Err(_) => {
+                fs::create_dir_all(folder)?;
+                true
+            }
+        };
+        if !fs::symlink_metadata(folder)?.is_dir() {
+            return Err(io::Error::other("the spool folder is a link"));
+        }
+        let (mut file, fresh) = match OpenOptions::new().create_new(true).append(true).open(&path) {
+            Ok(file) => (file, true),
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                match OpenOptions::new().append(true).open(&path) {
+                    Ok(file) => (file, false),
+                    Err(error) if error.kind() == ErrorKind::NotFound => continue,
+                    Err(error) => return Err(error),
+                }
+            }
+            Err(error) => return Err(error),
+        };
+        let written = crate::local::windows::identity(&file)?;
+        if !fs::symlink_metadata(&path)?.is_file() || written.links != 1 {
+            return Err(io::Error::other("the spool file is a link to another file"));
+        }
+        opened();
+        #[cfg(debug_assertions)]
+        if let Some(n) = stall() {
+            file.write_all(&request.as_bytes()[..n.min(request.len())])?;
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            }
+        }
+        if file.write(request.as_bytes())? < request.len() {
+            continue;
+        }
+        match File::open(&path).and_then(|named| crate::local::windows::identity(&named)) {
+            Ok(now) if now.volume == written.volume && now.index == written.index => {}
+            _ => continue,
+        }
+        return Ok(if made {
+            "parent"
+        } else if fresh {
+            "folder"
+        } else {
+            "file"
+        });
+    }
+    Err(io::Error::other(
+        "the spool line was cut or moved in each of three tries",
+    ))
+}
 
 /// `deep-hook spool-sync <folder> <file|folder|parent>`: syncs the spool file and, as far up as `upto` says, the
 /// folder that names it and the folder's parent. One runs at a time for a spool, holding a lock on its folder, so
@@ -11,6 +84,7 @@ use std::path::Path;
 /// holder, which syncs the file again until it stops changing, and looks once more after letting go: a line
 /// written as it let go is synced by it or by the next holder. The write that made the file or the folder waits
 /// for the lock instead, since a holder syncs only the file; that's one write per spool file, not one per hook.
+#[cfg(unix)]
 pub fn sync(folder: &Path, upto: &str) -> io::Result<()> {
     let path = folder.join("spool.jsonl");
     let state = || fs::symlink_metadata(&path).ok().map(|m| (m.ino(), m.len()));
@@ -59,6 +133,7 @@ pub fn sync(folder: &Path, upto: &str) -> io::Result<()> {
 /// The spool's one append, with `opened` run between opening the file and writing to it (a test moves it there).
 /// Returns how far up the line's sync must reach: the folder too when the file was made, and the folder's parent
 /// when the folder was.
+#[cfg(unix)]
 pub fn append(folder: &Path, request: &str, opened: &mut dyn FnMut()) -> io::Result<&'static str> {
     let path = folder.join("spool.jsonl");
     for _ in 0..3 {

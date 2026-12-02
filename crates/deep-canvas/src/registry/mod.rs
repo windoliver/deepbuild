@@ -697,6 +697,7 @@ pub struct Registrar {
     pub removed: Vec<Removed>,
     /// The lists of words a document sets outside its kinds' params that it reads (#2777).
     pub word_lists: Vec<fields::Declared>,
+    pub budget_caps: Vec<String>,
     /// The paths data it gives by kind, and the answers the seal admitted from it, by kind
     /// (`family.name@major`), for every kind it draws in 3D (#2776).
     pub paths_data: Vec<(String, Result<paths::KindPaths, String>)>,
@@ -727,18 +728,6 @@ impl Registrar {
         if let Some(k) = self.kinds.last_mut() {
             k.closes.push((path.into(), closure));
         }
-        self
-    }
-
-    /// A list of words a document sets outside a kind's params, which this module reads with
-    /// `words` (#2777); its closure is the core's fill's.
-    pub fn word_list(&mut self, list: &str, entry: &str, field: &str, words: &[&str]) -> &mut Self {
-        self.word_lists.push(fields::Declared {
-            list: list.into(),
-            entry: entry.into(),
-            field: field.into(),
-            words: words.iter().map(|w| w.to_string()).collect(),
-        });
         self
     }
 

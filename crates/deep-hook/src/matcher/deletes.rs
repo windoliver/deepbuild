@@ -1,6 +1,6 @@
 use std::net::IpAddr;
 
-use super::forge::api_method;
+use super::http::method_of as api_method;
 use super::{fields, first_two, holds_word, past, plain, AWS_VALUED, PULUMI_VALUED};
 use crate::shell::Run;
 

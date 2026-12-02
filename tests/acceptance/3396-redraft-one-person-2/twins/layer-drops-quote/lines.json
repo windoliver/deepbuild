@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "        this.up('learned_layer', { id: e.id, kind: e.kind, layer: str(d.layer), target: str(d.target), scope: str(d.scope), created: e.ts, state, reason: judged?.reason ?? null, handle, diff: str(d.diff), evidence: json(d.evidence), supersedes: str(d.supersedes), applied_by: str(d.applied_by), log_pos: e.log_pos });"
+      ],
+      "wrong": [
+        "        this.up('learned_layer', { id: e.id, kind: e.kind, layer: str(d.layer), target: str(d.target), scope: str(d.scope), created: e.ts, state, reason: judged?.reason ?? null, handle, diff: str(d.diff), evidence: json(Array.isArray(d.evidence) ? d.evidence.map((x) => (isObj(x) ? { at: x.at } : x)) : d.evidence), supersedes: str(d.supersedes), applied_by: str(d.applied_by), log_pos: e.log_pos });"
+      ]
+    }
+  ]
+}

@@ -62,6 +62,53 @@ pub fn def(name: &str) -> Option<&'static Def> {
     deep_canvas::steps::def(name).or_else(|| STRUCTURAL.iter().find(|d| d.name == name))
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Override {
+    pub version: u32,
+    pub ns_per_unit: f64,
+    pub weights: std::collections::BTreeMap<String, f64>,
+}
+
+impl Override {
+    pub fn read(v: &Value) -> Option<Override> {
+        Some(Override {
+            version: u32::try_from(v["version"].as_u64()?).ok()?,
+            ns_per_unit: v["ns_per_unit"].as_f64()?,
+            weights: v["weights"]
+                .as_object()?
+                .iter()
+                .filter_map(|(k, w)| Some((k.clone(), w.as_f64()?)))
+                .collect(),
+        })
+    }
+}
+
+static OVERRIDE: std::sync::RwLock<Option<Override>> = std::sync::RwLock::new(None);
+
+pub fn set_override(t: Option<Override>) {
+    *OVERRIDE.write().unwrap_or_else(|e| e.into_inner()) = t;
+}
+
+pub fn current_override() -> Option<Override> {
+    OVERRIDE.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+pub fn version() -> u32 {
+    current_override().map_or(VERSION, |t| t.version)
+}
+
+pub fn ns_per_unit() -> f64 {
+    current_override().map_or(crate::check::NS_PER_UNIT, |t| t.ns_per_unit)
+}
+
+pub fn costed(def: &Def, halved: bool, lanes: f64) -> f64 {
+    match current_override() {
+        Some(t) => t.weights.get(def.name).copied().unwrap_or(def.weight),
+        None if halved && matches!(def.name, "noise@1" | "fbm@1") => def.weight / 2.0 * lanes,
+        None => def.weight * lanes,
+    }
+}
+
 /// Whether a step is one of the shipped multi-dispatch steps, which run over whole buffers.
 pub fn multi_dispatch(name: &str) -> bool {
     matches!(name, "sort_by_key@1" | "scan@1" | "compact@1")

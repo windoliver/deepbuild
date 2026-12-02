@@ -1,0 +1,18 @@
+{
+  "issue": 915,
+  "criterion": "#915.1b6d99d8",
+  "verdict": "looks_right",
+  "who": "An AI coding agent, on the owner's standing delegation of taste criteria (AGENTS.md, Delivery)",
+  "maker": {
+    "agent": {
+      "model": "Claude Opus 5.5",
+      "session": null
+    }
+  },
+  "when": "2026-12-01T14:00:00-08:00",
+  "screenshots": {
+    "lamp.png": "f91dd566aa2b02b1370e410c42d8afa37c999aa5cdc59bc0fd3be8b6da752ebd",
+    "slider.apng": "227966be3f3d18e4f8f526a0a300063ce5de2eacad5978155b8c14fad39dee9f"
+  },
+  "note": "Shown to the owner in session on their request (\"show me video and screenshot and validate for me\"). Looked at lamp.png and at frames 15, 30 and 60 of slider.apng. The lamp: a 60 W band enters the source from the left at its full 120 px; the source is a bar of its own, outlined in ink, and two bands leave its right side, the thin 12 px band on top to light and the 108 px band below to thermal, each with a smooth S-shaped end meeting its sink's bar; the 60 W, 6 W and 54 W labels read their values. The recording: every band and bar narrows and widens with the slider, nothing reorders, and the labels count with it (15 W, 30 W with 3 W and 27 W, 60 W). Plain in one place: the suite places the sinks' labels about 230 px right of the sinks, at the heights of their bands."
+}

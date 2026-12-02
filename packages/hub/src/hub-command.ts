@@ -1,5 +1,6 @@
 // `deep hub run | start | status | stop | use | promote` (#16, #19, #1334), an entry of its own (`@deepbuild/hub/hub`), so the
 // long-running hub loads the server's modules and none of the other commands'.
+import { lacksConsole, rerunWithHiddenConsole } from './hidden-console.js';
 import { installedRoot, real } from './paths.js';
 import { promoteCommand } from './promote.js';
 import { hubStatus, startHub, stopHub } from './service.js';
@@ -26,7 +27,7 @@ export async function hubCommand(args: readonly string[], cli: string): Promise<
     return 2;
   }
   switch (command) {
-    case 'run': return (await import('./server.js')).runHub({ ...(root ? { root } : {}), safe });
+    case 'run': return lacksConsole() ? rerunWithHiddenConsole() : (await import('./server.js')).runHub({ ...(root ? { root } : {}), safe });
     case 'start': return startHub({ cli, ...(root ? { root } : {}) });
     case 'status': return hubStatus(root ? { root } : {});
     case 'stop':

@@ -10,6 +10,9 @@ The binary every agent hook runs as `deep-hook <agent> <event>`: it stamps the c
 - `src/waiter.rs`: the waiter's wait for its session's answers, bound to the session by its agent (#1851).
 - `src/matcher.rs`: each `match` predicate of a guard@1 entry. `src/shell.rs`: the shell reader those predicates read a command through.
 - `default-rules.json`: the shipped guard entries, which packages/hub/src/setup.ts installs into `rules.json`.
+- `src/matcher/http.rs`: the API form of an effect (#345). A `gh api`, `curl`, `wget`, `http` or `xh` request to a host that isn't loopback whose method is a write, named or implied by a body flag, counts as send; DELETE as delete; a write to a pull request's merge endpoint as merge, to `git/refs` as push, and a PATCH of an issue to `state=closed` as `close`. The same request to localhost, 127.0.0.0/8 or `::1` matches no class.
+- `src/matcher/message.rs`: `message:<prefix>`, a line starting with `<prefix>` in the message a call carries (a commit's `-m`, `-F` file or here-document and `--trailer`; a pull request's `--body` or `--body-file`), and the `commit` and `wip-commit` effect classes (a commit whose message starts `WIP`).
+- `src/matcher/rewrite.rs`: `rewrite:half`, a Write that replaces an existing file while changing under half its lines.
 - Tests: unit tests in each file's `#[cfg(test)]` module; the binary's behavior in `tests/cli.rs`, and the waiter's against a stand-in hub in `tests/waiter.rs`; acceptance suites under tests/acceptance drive the built binary.
 - A public item in `src/matcher.rs` or `src/shell.rs` is an interface: the interfaces lane (scripts/api-surface.mjs) diffs it.
 

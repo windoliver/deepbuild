@@ -20,11 +20,12 @@ import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { ulid, type Connection, type EventInput } from '@deepbuild/record';
 import { execFile } from 'node:child_process';
 import { countMcp, OWN_SERVERS, shownText, toolLists, type Listed } from './mcp-servers.js';
-import { namedIn, pushBranches } from './named.js';
+import { namedIn, pushBranches, type Named } from './named.js';
+import { CLOSE_AFTER_PASS, ONE_PR } from './rule-drafts.js';
 import { offerPlan, type Effect } from './questions.js';
 import type { About } from './standing.js';
 import { askForApproval, signingHeld } from './approval-asks.js';
-import { AUTHORITY, type Gated, type HookMeta, type NamedEffect, type Plant } from './wire.js';
+import { AUTHORITY, type Gated, type HookMeta, type Plant } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const key = (v: unknown) => sha256Hex(canonicalize(v as JsonValue));
@@ -51,6 +52,7 @@ interface HoldOptions {
   /** The session ran a held call again on your yes to this ask: it has your answer. */
   heard?(ask: string): Promise<void>;
   raw(query: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
+  unproven?(session: string, issue: number): Promise<{ task_ref: string; left: { id: string; text: string }[] } | undefined>;
   asks: () => Asks;
   now: () => number;
   plant: Plant | undefined;
@@ -149,7 +151,7 @@ export function pushTargets(line: string): Target[] {
   return [...new Set(refs)].map((ref): Target => ({ kind: 'remote', ref }));
 }
 
-const DOES: Record<string, string> = { push: 'pushes', pr: 'opens a pull request', merge: 'merges', dispatch: 'dispatches', send: 'sends', delete: 'deletes' };
+const DOES: Record<string, string> = { commit: 'commits', push: 'pushes', pr: 'opens a pull request', merge: 'merges', dispatch: 'dispatches', send: 'sends', delete: 'deletes' };
 const ANSWERS: Record<string, [string, string]> = {
   commit: ['Commit it', 'Hold the commit'], push: ['Push it', 'Hold the push'], pr: ['Open it', 'Hold the PR'], merge: ['Merge it', 'Hold the merge'], dispatch: ['Dispatch it', 'Hold the dispatch'],
   send: ['Send it', 'Hold it'], delete: ['Delete it', 'Keep it'],
@@ -274,12 +276,12 @@ export class Holds {
    * session a work run you approved started (#1332) is also named its push and its PR: that approval said each of its
    * sessions pushes its own branch and opens a PR, which lands only on its own PASS.
    */
-  private async named(sessions: string[]): Promise<Set<NamedEffect>> {
+  private async named(sessions: string[]): Promise<Set<Named>> {
     const everyFrom = this.o.plant === 'reads-every-from';
     const rows = (await this.o.raw(`SELECT json_extract(data, '$.text') AS text, json_extract(data, '$.from') AS origin FROM events WHERE kind = 'user.ask' AND unverified = 0 AND session_id IN (${sessions.map(() => '?').join(',')})`, sessions)) as { text: string; origin: string }[];
     const [run] = (await this.o.raw(`SELECT 1 AS x FROM events s JOIN events t ON t.kind = 'start.started' AND t.subject = json_extract(s.data, '$.run')
       JOIN events w ON w.kind = 'work.run' AND w.subject = json_extract(t.data, '$.ask') WHERE s.kind = 'start.session' AND json_extract(s.data, '$.session') IN (${sessions.map(() => '?').join(',')}) LIMIT 1`, sessions)) as unknown[];
-    const named = new Set<NamedEffect>(run ? ['push', 'pr'] : []);
+    const named = new Set<Named>(run ? ['push', 'pr'] : []);
     for (const row of rows) if (everyFrom || row.origin === 'person' || row.origin === 'app') for (const n of namedIn(String(row.text))) named.add(n);
     if (this.o.plant === 'named-reads-delete' && rows.some((r) => /\bdelet(?:e|es|ing)\b/i.test(String(r.text)))) named.add('delete');
     return named;
@@ -318,16 +320,18 @@ export class Holds {
     const every = this.o.plant === 'ask-covers-every-effect' && named.size > 0;
     const unpinned = this.o.plant === 'auto-merge-unpinned';
     // A call with more than one effect no request names, as `git town ship` pushes and merges, is one ask naming each.
-    const open: { rule: string; effect: NamedEffect }[] = [];
-    for (const { rule, effect } of call.named!) {
-      if (rule === 'merge-names-head' || every || named.has(effect)) continue;
+    const special = await this.ruled(meta, call, sessions, named);
+    if (special) return special;
+    const open: { rule: string; effect: Named }[] = [];
+    for (const { rule, effect } of call.named!.filter((n): n is { rule: string; effect: Named } => n.effect !== 'close')) {
+      if (rule === 'merge-names-head' || rule === ONE_PR || rule === CLOSE_AFTER_PASS || every || named.has(effect)) continue;
       const offer = effect === 'delete' ? undefined : await this.askOf(this.offerKey(effect, sessions[0]!));
       if (offer?.decision === 'allow') continue;
       if (offer) return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(`ask:${offer.id}`, call.label))}`;
       open.push({ rule, effect });
     }
     if (open.length) {
-      const [{ rule, effect }] = open as [{ rule: string; effect: NamedEffect }];
+      const [{ effect }] = open as [{ rule: string; effect: Named }];
       const does = [...new Set(open.map((o) => DOES[o.effect]!))].join(' and ');
       const why = open.some((o) => o.effect === 'delete') ? "what it deletes can't be restored, and only a yes to this call runs it" : 'no request in this thread names that';
       const source = `effect.${effect}`;
@@ -336,7 +340,7 @@ export class Holds {
       if (asked?.decision !== 'allow') {
         const handle = asked ? `ask:${asked.id}` : await this.raise(meta.session, meta.agent, meta.cwd, source, k,
           `Run \`${call.label}\`? It ${does}, and ${why}.`, ANSWERS[effect]!, planFor(source, `Run \`${call.label}\`, which ${does}`, [call.label], await this.placed(meta, open.some((o) => o.effect === 'push') ? pushTargets(call.label) : [])));
-        return `DeepBuild denied this (guard ${rule}): ${unled(await this.waiting(handle, call.label))}`;
+        return `DeepBuild denied this (guard ${[...new Set(open.map((o) => o.rule))].join(', ')}): ${unled(await this.waiting(handle, call.label))}`;
       }
     }
     if (every) return undefined;
@@ -353,6 +357,10 @@ export class Holds {
     if (call.merge?.auto && !unpinned) await this.o.reading(meta.session, meta.agent, `Merge of pull request ${pr} armed with --auto on branch ${await this.branch(meta.cwd)}`);
     // A disarm with no number, or one of a merge armed with none, may be the same pull request's: each such is disarmed.
     if (call.merge?.disable) for (const armed of (await this.armed(sessions)).keys()) if (!pr || !armed || armed === pr) await this.o.reading(meta.session, meta.agent, `Merge of pull request ${armed} disarmed`);
+    if (call.named!.some((n) => n.effect === 'push')) {
+      const wip = await wipOn(meta.cwd);
+      if (wip.length) return `DeepBuild denied this (guard wip-not-delivered): the branch holds the work-in-progress commit${wip.length > 1 ? 's' : ''} ${wip.join(', ')}, and a WIP commit never reaches a delivered branch. Squash it into the change (git commit --amend, or a fixup and an autosquash rebase) or drop it, then push.`;
+    }
     if (call.named!.some((n) => n.effect === 'push') && !unpinned) {
       const armed = await this.armed(sessions);
       if (armed.size) {
@@ -360,6 +368,40 @@ export class Holds {
         const input = meta.call?.input ?? {};
         const targets = typeof input.branch === 'string' ? [input.branch] : pushBranches(String(input.command ?? ''), current);
         for (const [number, branch] of armed) if (targets.includes(branch) || targets.includes('*')) return `DeepBuild denied this (guard ${rule}): a merge of ${number ? `pull request ${number}` : `${branch}'s pull request`} armed with --auto is pending, so \`${call.label}\` to ${branch} would change what it merges. Run gh pr merge --disable-auto${number ? ` ${number}` : ''} first; the new head needs its own verdict.`;
+      }
+    }
+    return undefined;
+  }
+
+  private async openPr(sessions: string[]): Promise<string | undefined> {
+    const [opened] = (await this.o.raw(`SELECT json_extract(data, '$.reading') AS reading FROM events WHERE kind = 'session.reading' AND json_extract(data, '$.reading') LIKE 'Opened pull request %' AND session_id IN (${sessions.map(() => '?').join(',')}) ORDER BY log_pos DESC LIMIT 1`, sessions)) as { reading: string }[];
+    return opened?.reading.slice('Opened pull request '.length);
+  }
+  async oneOpen(session: string): Promise<string | undefined> {
+    const sessions = await this.thread(session);
+    return (await this.named(sessions)).has('split') ? undefined : this.openPr(sessions);
+  }
+  private async ruled(meta: HookMeta, call: Gated, sessions: string[], named: Set<Named>): Promise<string | undefined> {
+    const rules = new Set(call.named!.map((n) => n.rule));
+    if (rules.has(ONE_PR) && !named.has('split')) {
+      const url = await this.openPr(sessions);
+      if (url) return `DeepBuild denied this (guard ${ONE_PR}): this thread already has ${url} open, and your rule is one PR per thread. Fold this change into ${url}; only an ask that says to split opens a second one.`;
+    }
+    if (rules.has(CLOSE_AFTER_PASS)) {
+      const issue = Number(/\bissue\s+close\s+(?:\S*\/)?#?(\d+)\b|\/issues\/(\d+)\b/.exec(call.label)?.slice(1).find(Boolean));
+      const open = Number.isInteger(issue) && issue > 0 ? await this.o.unproven?.(meta.session, issue) : undefined;
+      if (open?.left.length) {
+        const k = key({ kind: 'close.by_hand', task: open.task_ref });
+        const [chosen] = (await this.o.raw(`SELECT answer FROM asks WHERE key = ? ORDER BY created DESC LIMIT 1`, [k])) as { answer: string | null }[];
+        if (chosen?.answer !== '"split"' && chosen?.answer !== '"accept"') {
+          const left = open.left.map((r) => `${r.id} (${r.text})`).join(', ');
+          const question = `Close ${open.task_ref} by hand? Its definition has not passed: ${left} still open. Split the issue, accept what is proven, or keep it open?`;
+          const handle = chosen ? undefined : await this.o.asks().raise(this.o.connection(meta.session, meta.agent), 'close.by_hand', {
+            kind: 'exception', may_answer: 'trusted_path', question, recommended: null, default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: k, pinned_to: await this.o.pin(meta.cwd, question),
+            options: [{ id: 'split', label: 'Split the issue: what is proven closes now', decision: 'none' }, { id: 'accept', label: 'Accept what is proven and close it', decision: 'none' }, { id: 'keep', label: 'Keep it open', decision: 'none' }],
+          });
+          return `DeepBuild denied this (guard ${CLOSE_AFTER_PASS}): ${open.task_ref}'s definition has not passed, with ${left} still open. Finish those, or wait for the person to choose split or accept${handle ? ` at ${address(handle)}` : ''}.`;
+        }
       }
     }
     return undefined;
@@ -572,4 +614,15 @@ export class Holds {
     return this.raise(meta.session, meta.agent, meta.cwd, 'mcp.tool_changed', k, `${name} is ${what}. So a change to a tool's description or schema can't be seen, and ${t}, which can change or destroy, is held. Your yes covers ${t} by name; a tool name first seen later is held again. Let ${name} run ${t}?`, ['Allow it', 'Keep it held'],
       planFor('mcp.tool_changed', `Let ${name} run ${t}, which can change or destroy`, [`${name}/${t}`]));
   }
+}
+
+function wipOn(cwd: string): Promise<string[]> {
+  const git = (args: string[]): Promise<string> => new Promise((done) => execFile('git', ['-C', cwd, ...args], { timeout: 3000 }, (error, out) => done(error ? '' : String(out))));
+  return (async () => {
+    const current = (await git(['branch', '--show-current'])).trim();
+    const refs = (await git(['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master'])).split('\n').filter((r) => r && r !== current);
+    if (!refs.length) return [];
+    const log = await git(['log', '--format=%h %s', `${refs[0]}..HEAD`]);
+    return log.split('\n').filter((l) => /^\S+ wip\b/i.test(l)).map((l) => { const at = l.indexOf(' '); return `${l.slice(0, at)} "${l.slice(at + 1)}"`; });
+  })();
 }

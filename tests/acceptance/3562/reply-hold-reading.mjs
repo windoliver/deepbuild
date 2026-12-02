@@ -6,8 +6,8 @@
 
 /** How many runs the criterion asks for. */
 export const RUNS = 20;
-/** The order the four runs ask for a slot in, as the issue's table gives it. */
-export const ASKED = ['other:first', 'other:second', 'person:first', 'person:second'];
+/** The order the four runs ask for a slot in: other's first, which was running, then the person's two before other's second, as #3563 starts them. */
+export const ASKED = ['other:first', 'person:first', 'person:second', 'other:second'];
 /** The two stops, each with the field that reads whether its `turnEnded` had returned while its checks waited. */
 export const STOPS = [
   { stop: "other's stop", field: 'other_turn_end_returned_while_its_second_check_waited', waits: 'its second check waited' },
