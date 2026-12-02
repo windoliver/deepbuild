@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { budgetVerdict } from './judges.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const TEST_DEADLINE_MS = 120_000;
@@ -31,7 +32,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const asBudgets = (value: unknown): Budgets | null => (isRecord(value) && Array.isArray(value['tasks']) && value['tasks'].every(isRecord) ? { tasks: value['tasks'] } : null);
 function budgetsAt(commit: string): Budgets | null {
   try {
-    return asBudgets(parsed(git('show', `${commit}:${BUDGETS}`)));
+    return asBudgets(parsed(budgetsTextAt(REPO, commit)));
   } catch {
     return null;
   }
@@ -43,7 +44,7 @@ const definitionOf = (task: Task): Task => Object.fromEntries(Object.entries(tas
 
 describe('#3441 the two tasks whose budgets a window under no cap must keep', () => {
   it('AC6 #3441.e80d0654 terminal-60hz and canvas-idle each name this criterion in benchmarks/budgets.json, so a budget window judges them against the merge base, and each keeps the merge base\'s definition', () => {
-    const current = asBudgets(parsed(readFileSync(join(REPO, BUDGETS), 'utf8')));
+    const current = asBudgets(parsed(budgetsText(join(REPO, BUDGETS))));
     if (current === null) expect.fail(`BLOCKED: ${BUDGETS} holds no tasks; this is not a pass`);
     let mergeBase: Budgets | null = null;
     let unread = '';

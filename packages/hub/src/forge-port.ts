@@ -6,7 +6,9 @@ interface ForgeOptions {
   api: string;
   reads(): Promise<string | undefined>;
   posts(repo: string): Promise<string | undefined>;
-  settings(): { delivery: Record<string, unknown>; yours: string[] };
+  comments?(repo: string): Promise<string | undefined>;
+  evidence?: { store: { get(sha: string): Promise<{ sealed?: true; parts?: readonly string[]; license: { allows: readonly ('export' | 'report' | 'post')[] } } | undefined> }; dir: string };
+  settings(): { delivery: Record<string, unknown>; screenshots?: Record<string, unknown>; yours: string[] };
   raw(query: string, params?: (string | number | null)[]): Promise<unknown[]>;
   sessions(): ForgeSession[];
   unguarded(session: ForgeSession | undefined, data: { ref: string; commit: string; pusher: string | null; call: string | null; command: string | null }): Promise<void>;

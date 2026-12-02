@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AC, DOC, FULL, REPO, TIMEOUT, deliveredOf, inconclusive, obj, pptxExport, referenceMacProblem, show, showRun, twentyStages, useShow, useTemp,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -43,10 +44,10 @@ function exportOnce(): number {
 describe(`${AC[10]} budgets: a 20-stage piece with two 3D stages exports to pptx in under 5 s`, () => {
   it(`${AC[10]} the perf lane has a task whose reason names ${ID}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => new RegExp(`${ID.replace('.', '\\.')}\\b`).test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), `benchmarks/budgets.json has a task whose reason names ${ID}`).toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[10]} on the reference Mac, the twenty-stage piece with two 3D stages exports in under 5 s (five runs after a warm-up)`, async () => {

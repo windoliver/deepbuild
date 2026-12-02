@@ -8,6 +8,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, type TestContext } from 'vitest';
 import { NODE, REPO, cleanup, environmentProblem, median, needPackage, openWorld, Pi, piCli, tempDir, type Line, type Step } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 const TURNS = 60;
@@ -27,9 +28,9 @@ async function session(pi: Pi): Promise<{ ms: number; events: number }> {
 describe('AC5 #40.9680351d Budgets: the in-process client adds under 1 ms per event to pi', () => {
   it('AC5 the perf lane has the client\'s task, a #40 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const tasks = current.tasks.filter((t) => (t.command as string[]).includes('benchmarks/pi-client.mjs'));
     expect(tasks.length, 'budgets.json has a task running benchmarks/pi-client.mjs').toBeGreaterThan(0);
     for (const t of tasks) expect(String(t.initialReason), `${String(t.id)} says why, naming issue #40`).toMatch(/#40\b/);

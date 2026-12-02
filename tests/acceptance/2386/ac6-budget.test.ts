@@ -29,6 +29,7 @@ import {
   AC, DOC, REPO, TIMEOUT, framesCall, framesOf, inconclusive, judge, lane, loadNow, median, num, presented, putEvidence, releaseBin, runShow, scenario,
   showCall, solidAtlas, timingProblem, useTemp, type JsonObject, type Load,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[6];
 const CRITERION = '#2386.b3f6fe16';
@@ -57,7 +58,7 @@ function frames(bin: string, count: number, pixels: boolean, first: 'draw' | 'pl
 
 describe(`${ID} the budget of 10,000 rows with draw`, () => {
   it(`${ID} budgets.json holds the task canvas-atlas-draw with the issue's 0.1 ms, compared with the merge base at the lane's margin, it passes the lane's validator, and lanes.mjs times this file`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const entry = current.tasks.find((t) => t['id'] === TASK.id);
     expect(entry, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(entry!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -67,7 +68,7 @@ describe(`${ID} the budget of 10,000 rows with draw`, () => {
     expect(String(entry!['initialReason']), `${TASK.id} says why, naming #2386`).toMatch(/#2386\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     expect(lane('b.validateBudgets(input.current, input.base); return "valid";', { current: current as unknown as JsonObject, base: JSON.parse(base.stdout) as JsonObject }), 'the lane\'s validator accepts budgets.json against the merge base\'s').toBe('valid');
     const lanes = (await import(join(REPO, 'scripts', 'lanes.mjs'))) as { timed: string[] };

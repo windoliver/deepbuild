@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 9c84af21ca8380139a558575b468c52579031d1108f662a9fb2cd114c02f6506; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set b49ca569100a9a8ab84d9bd6ba69a85e72ae69d998b13a49f9049019d1bf1c9c; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 9c84af21ca8380139a558575b468c52579031d1108f662a9fb2cd114c02f6506)
+## Kinds (module set b49ca569100a9a8ab84d9bd6ba69a85e72ae69d998b13a49f9049019d1bf1c9c)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -139,6 +139,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - arrange@1: items: [item ID] = []; relations: [{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}] = []; broken_out: [item ID] = []
 - cues@1: cues: [{id?, when?, gap?, span?, ease?, lag?, order?, targets?, set?, kind?, params?}] ≤ 512 = []; words: {text?, sub?, data?} = {}
 - net@1: relay: text (one https URL) = ""; players: 2 to 8 | {min: 1 to 8, max: 2 to 8} = 2; step_rate: number Hz [1, 240] = 60; delay: number [0, 30] = 2; window: number [0, 16] = 8; hash_every: number [1, 100000] = 60; timeout: number s [0.05, 3600] = 5; draw_after: [control ID] = []
+- net.server@1: host: text (one https URL) = ""; max_players: number [1, 64] = 64; step_rate: number Hz [1, 240] = 60; snapshot_rate: number Hz [1, 240] = 20; auth: token | none = "token"; auth_timeout: number s [0.05, 3600] = 5; join_in_progress: bool = true
 - spread@1: pages: [left: ID, right: ID]; size: [width: mm, height: mm]; angle: number deg [0, 180] = 0; spine_gap: number mm [0, …] = 2
 - card@1: outline: [[x, y]]; folds: [{line: [[x, y]], kind: valley | mountain}]; tabs: [{path: [[x, y]], to: ID}]; art: {front: sha256, back?: sha256 | blank}; paper: {caliper: mm}
 - salience@1: show: u8 = 9; fits: u32; items: [{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}] = []; evidence: bool = false
@@ -243,3 +244,11 @@ Each entry as name@major, with its origin when not first party and its stability
 ### outline.source@1
 
 - path, text, vector
+
+### profile.caption@1
+
+- netflix-en-adult, netflix-zh-hans, netflix-ja, netflix-ko
+
+### profile.loudness@1
+
+- r128, streaming, podcast, none

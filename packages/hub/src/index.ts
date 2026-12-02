@@ -40,6 +40,7 @@ export const setUpFirst = async (cli: string): Promise<number> => (await import(
 export const setupCommand = async (cli: string, args: Args = []): Promise<number> => (await import('./setup.js')).setupCommand(cli, args);
 export const waiterCommand = async (): Promise<number> => (await import('./setup.js')).waiterCommand();
 export const gateCommand = async (args: Args): Promise<number> => (await import('./gate-command.js')).gateCommand(args);
+export const reportCommand = async (args: Args): Promise<number> => (await import('./report-command.js')).reportCommand(args);
 export const numbersCommand = async (args: Args): Promise<number> => (await import('./status.js')).numbersCommand(args);
 export const statusCommand = async (args: Args, setUp?: SetUp): Promise<number> => (await import('./list.js')).listCommand(args, true, setUp);
 export const listCommand = async (args: Args, setUp?: SetUp): Promise<number> => (await import('./list.js')).listCommand(args, false, setUp);
