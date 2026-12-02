@@ -48,7 +48,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 31] = [
+const PARAMS: [(&str, &str); 32] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -123,6 +123,10 @@ const PARAMS: [(&str, &str); 31] = [
     (
         "separation",
         "{movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}",
+    ),
+    (
+        "source",
+        "{paths: [repo path], build: {toolchain: name@version, lockfile: repo path, target: wasm32-unknown-unknown, command: [arg]}}",
     ),
     ("wasm", "text (the program's bytes, which the hub inlines)"),
 ];
@@ -204,7 +208,9 @@ fn kind() -> KindEntry {
 
 fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
-    r.kind(kind(), &[], "");
+    r.kind(kind(), &[], "").described(
+        "a sandboxed WebAssembly program that keeps a piece's rules and state, stepped at a fixed rate",
+    );
     // #3379: the controls an item reads, so refs_to lists each read and a removed control's
     // reads are refused at check.
     r.refs(&[
@@ -519,7 +525,7 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     if let Some(more) = doc.get("inlined").and_then(Value::as_object) {
         assets.extend(more.clone());
     }
-    let seed = doc.get("seed").and_then(Value::as_i64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc) as i64;
     // The document's controls, so an item that reads one reads its input entries (#544's Fire).
     let controls = doc.get("controls").cloned().unwrap_or(json!({}));
     let mut piece = json!({"seed": seed, "controls": controls, "items": items, "assets": assets});
@@ -799,7 +805,7 @@ pub fn baked_with(
             )
         })
         .collect();
-    let line = json!({"seed": doc.get("seed").and_then(Value::as_i64).unwrap_or(0),
+    let line = json!({"seed": deep_canvas::document::seed(doc) as i64,
         "controls": doc.get("controls").cloned().unwrap_or(json!({})), "items": items,
         "assets": input.get("assets").cloned().unwrap_or(json!({}))});
     let piece = piece::check(&line, planted, &mut History::new()).map_err(|r| r.0)?;

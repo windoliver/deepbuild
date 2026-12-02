@@ -31,6 +31,7 @@ mod reads;
 pub use closed::by_default;
 mod faults;
 pub use faults::Faults;
+mod fix;
 mod look;
 mod row;
 pub use row::Row;
@@ -69,6 +70,7 @@ pub enum Target {
     Step(usize),
     /// A sign-in task's one button (#1349).
     SignIn,
+    Fix,
     /// A sign-in task's plan line, which opens the maker's price page (#1349).
     Page,
     /// The count the options past the ninth fold behind, which shows them (#1808).
@@ -110,6 +112,7 @@ pub enum Did {
     /// Sign in was pressed on an agent's sign-in task (#1349), named by its handle: the shell starts that agent's sign-in,
     /// which answers nothing.
     SignIn(String),
+    Fix(String, String),
     /// The plan line was pressed (#1349): the shell opens the maker's price page, from the app's own facts.
     Page(String),
 }
@@ -177,6 +180,7 @@ struct SendWaiting {
 enum SwitchWaiting {
     Step(usize),
     Undo,
+    Fix,
 }
 
 pub struct Controller {
@@ -250,7 +254,8 @@ impl Controller {
         }
         let mut model = Model::read(events, ask, now)?;
         if crate::plain::planted("default-in-hours") {
-            model.applies = format!("in {} h", model.deadline.saturating_sub(now) / 3_600_000); // copy-exception: planted wrong program
+            let hours = model.deadline.saturating_sub(now) / 3_600_000;
+            model.applies = format!("in {hours} h"); // copy-exception: planted wrong program
         }
         let mut machine = Machine::numbered(CARD_SIZE, NEXT_SEQ.fetch_add(1, Ordering::SeqCst));
         machine.present(now, slot);
@@ -676,20 +681,8 @@ impl Controller {
         }
         // An agent's sign-in task (#1349): one button, Sign in, then its steps, the plan line among them. Nothing on it
         // answers the task: only the agent's probe closes it.
-        if let Some(steps) = &self.model.sign_in {
-            rows.push(Row::SignIn);
-            // The step naming the price page's host is the plan line, and opens that page: the address is the app's own,
-            // from the facts it ships, never one the record carries.
-            let host = self
-                .model
-                .price_page
-                .as_deref()
-                .and_then(|page| page.strip_prefix("https://"))
-                .and_then(|rest| rest.split('/').next());
-            rows.extend(steps.iter().cloned().map(|step| match host {
-                Some(host) if step.contains(host) => Row::Page(step),
-                _ => Row::Text(step),
-            }));
+        if let Some(task) = self.task_rows() {
+            rows.extend(task);
             return rows;
         }
         for (name, value) in &self.model.fields {
@@ -903,7 +896,7 @@ impl Controller {
         .map(|text| visible(&text))
         .collect();
         self.page_rows().into_iter().partition(|row| match row {
-            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn => false,
+            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn | Row::Fix => false,
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
@@ -994,6 +987,7 @@ impl Controller {
                 (Some(_), Phase::Up) if shown => Did::SignIn(self.model.ask.clone()),
                 _ => Did::Nothing,
             },
+            Target::Fix => self.fix_press(phase, shown, source),
             Target::Page => match (&self.model.price_page, phase) {
                 (Some(page), Phase::Up) if shown => Did::Page(page.clone()),
                 _ => Did::Nothing,
@@ -1197,6 +1191,7 @@ impl Controller {
                 }
                 (true, SwitchWaiting::Undo) if self.undoable() => self.undo_answer(now, now),
                 (true, SwitchWaiting::Undo) => Did::Nothing,
+                (true, SwitchWaiting::Fix) => self.fix_did().unwrap_or(Did::Nothing),
             };
         }
         // The ask's own steps were switched off while the OS asked: the approval waits for its switch again.
@@ -1225,13 +1220,15 @@ impl Controller {
 
     /// Whether the receipt offers Undo: it shows, and no step it held has started (#1101).
     fn undoable(&self) -> bool {
-        self.receipt.as_ref().is_some_and(|receipt| match &receipt.closed {
-            Some(closed) => closed.undo,
-            None => {
-                !receipt.held.as_ref().is_some_and(|held| held.ran)
-                    || crate::plain::planted("receipt-keeps-undo")
-            }
-        })
+        self.receipt
+            .as_ref()
+            .is_some_and(|receipt| match &receipt.closed {
+                Some(closed) => closed.undo,
+                None => {
+                    !receipt.held.as_ref().is_some_and(|held| held.ran)
+                        || crate::plain::planted("receipt-keeps-undo")
+                }
+            })
     }
 
     /// Takes back the answer the receipt shows. Inside the hub's hold it asks the hub to withdraw the yes (#1101).

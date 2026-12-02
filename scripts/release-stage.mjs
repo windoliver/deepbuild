@@ -15,11 +15,12 @@
 //   node scripts/release-stage.mjs --out <dir> --here
 // lays out the same two packages for this host alone, from this checkout as it is already built (no npm ci, no
 // workspace build, no Linux deep-hook), for the app's runtime folder on a machine that can't link for Linux (#1349).
-// A release never passes it: scripts/release-pack.mjs runs the full stage.
+// A release never passes it: scripts/release-pack.mjs runs the full stage. With --here, --plant <name> bakes the hub plant <name> in for app-runtime.mjs (#2137).
 import { spawnSync } from 'node:child_process';
-import { chmodSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const fail = (message) => {
   console.error(`release-stage: ${message}`);
@@ -29,12 +30,18 @@ const at = process.argv.indexOf('--out');
 if (at < 0 || !process.argv[at + 1]) fail('usage: release-stage.mjs --out <dir>');
 const out = resolve(process.argv[at + 1]);
 const here = process.argv.includes('--here');
+const hubPlant = process.argv.includes('--plant') ? process.argv[process.argv.indexOf('--plant') + 1] ?? '' : undefined;
+if (hubPlant !== undefined && (!here || !hubPlant)) fail('--plant <name> stages a planted hub with --here alone; a release never carries one');
 const REPO = realpathSync(process.cwd());
 const run = (cmd, args, env = process.env) => {
   const r = spawnSync(cmd, args, { cwd: REPO, env, encoding: 'utf8', maxBuffer: 1 << 28 });
   if (r.status !== 0) fail(`${cmd} ${args.join(' ')} failed: ${(r.stderr || r.stdout || String(r.error)).slice(-4000)}`);
   return r.stdout;
 };
+const WINDOWS = process.platform === 'win32';
+const npm = (args) => (WINDOWS ? run(process.execPath, [join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js'), ...args]) : run('npm', args));
+const program = (name) => (WINDOWS ? `${name}.exe` : name);
+const filesUnder = (dir, folder) => readdirSync(join(dir, folder), { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(dir, `${folder}/${entry.name}`) : entry.isFile() ? [`${folder}/${entry.name}`] : []));
 const readJson = (dir) => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
 const copy = (from, to, filter) => {
   mkdirSync(dirname(to), { recursive: true });
@@ -43,8 +50,8 @@ const copy = (from, to, filter) => {
 
 // The build, from this checkout's lockfiles alone.
 if (!here) {
-  run('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
-  run('npm', ['run', 'build', '--workspaces', '--if-present']);
+  npm(['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
+  npm(['run', 'build', '--workspaces', '--if-present']);
 }
 const home = userInfo().homedir;
 const cargoHome = process.env.CARGO_HOME ?? join(home, '.cargo');
@@ -54,11 +61,11 @@ const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.e
 run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook'], cargoEnv);
 // The canvas core, which `deep export` draws a still with (#1495: the app download exports one from its own folder),
 // for this host's package only: it links the platform's graphics stack, which zig can't link for Linux.
-run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
+if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
 // The release's platforms: this host's, and Linux on both architectures, whose deep-hook is a static musl build
 // linked by zig from any host. Each needs its rustup target (`rustup target add <triple>`) and zig.
-const builds = new Map([[HOST, join(REPO, 'target', 'release', 'deep-hook')]]);
+const builds = new Map([[HOST, join(REPO, 'target', 'release', program('deep-hook'))]]);
 const LINUX = { x64: ['x86_64-unknown-linux-musl', 'x86_64-linux-musl'], arm64: ['aarch64-unknown-linux-musl', 'aarch64-linux-musl'] };
 const zig = [...(process.env.PATH ?? '').split(':'), '/opt/homebrew/bin', '/usr/local/bin'].map((d) => join(d, 'zig')).find((p) => existsSync(p));
 for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
@@ -118,18 +125,32 @@ for (const dir of queue) {
 }
 
 // The workspaces: what npm packs of each, and its dist/, without what only builds or tests use.
-const listed = JSON.parse(run('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', ...[...workspaces].flatMap((w) => ['--workspace', relative(REPO, w)])]));
+const listed = JSON.parse(npm(['pack', '--dry-run', '--json', '--ignore-scripts', ...[...workspaces].flatMap((w) => ['--workspace', relative(REPO, w)])]));
 const files = new Map(listed.map((p) => [p.name, p.files.map((f) => f.path)]));
 const runtime = (path) => !/(^|\/)(test|tests|__tests__)\//.test(path) && !/\.(test|spec)\.[cm]?js$/.test(path) && !/\.(map|tsbuildinfo)$/.test(path) && !/\.[cm]?ts$/.test(path) && !/(^|\/)tsconfig[^/]*\.json$/.test(path);
 for (const dir of workspaces) {
   const meta = readJson(dir);
   const rel = relative(REPO, dir);
   const paths = new Set(files.get(meta.name) ?? fail(`npm pack listed nothing for ${meta.name}`));
-  if (existsSync(join(dir, 'dist'))) for (const f of spawnSync('find', ['dist', '-type', 'f'], { cwd: dir, encoding: 'utf8' }).stdout.split('\n').filter(Boolean)) paths.add(f);
+  if (existsSync(join(dir, 'dist'))) for (const f of WINDOWS ? filesUnder(dir, 'dist') : spawnSync('find', ['dist', '-type', 'f'], { cwd: dir, encoding: 'utf8' }).stdout.split('\n').filter(Boolean)) paths.add(f);
   for (const path of paths) if (path !== 'package.json' && runtime(path)) copy(join(dir, path), join(pkg, rel, path));
   // Each workspace's own manifest without its `files`, which would otherwise filter what npm packs of the folder.
   const { files: _files, scripts: _scripts, devDependencies: _dev, ...kept } = meta;
   writeFileSync(join(pkg, rel, 'package.json'), `${JSON.stringify(dir === cli ? { ...kept, version } : kept, null, 2)}\n`);
+}
+
+const PLANT_VARIABLE = /DEEP_[A-Z]+_PLANT/;
+if (hubPlant !== undefined) (await import(pathToFileURL(join(REPO, 'packages', 'hub', 'dist', 'plant.js')).href)).plantOf(hubPlant);
+const filesIn = (root) => filesUnder(root, '.').map((path) => join(root, path));
+const plantStandIn = (path, built) => {
+  const exports = built.split('\n').filter((line) => /^export\b/.test(line));
+  const names = exports.map((line) => /^export (?:async )?(?:function|const) (\w+)/.exec(line)?.[1] ?? fail(`${relative(pkg, path)} exports what its stand-in can't answer with nothing: ${line}`));
+  return names.map((name) => `export const ${name} = () => undefined;\n`).join('');
+};
+for (const path of filesIn(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
+  const built = readFileSync(path, 'utf8');
+  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
+  if (shipped !== built) writeFileSync(path, shipped);
 }
 
 // The root folders the workspaces read by relative path.
@@ -146,7 +167,7 @@ const dependencies = {};
 for (const [name, at] of thirdParty) {
   dependencies[name] = readJson(at).version;
   const keep = trims[name];
-  copy(at, join(pkg, 'node_modules', name), keep ? (src) => { const p = relative(at, src); return p === '' || keep(p); } : undefined);
+  copy(at, join(pkg, 'node_modules', name), keep ? (src) => { const p = relative(at, src).split(sep).join('/'); return p === '' || keep(p); } : undefined);
 }
 
 mkdirSync(join(pkg, 'bin'), { recursive: true });
@@ -168,8 +189,8 @@ for (const [platform, hook] of builds) {
   const hookPkg = join(out, `deep-hook-${platform}`);
   const built = join(out, `built-${platform}`);
   const sources = {
-    'deep-hook': hook, 'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
-    ...(platform === HOST && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
+    [platform === HOST ? program('deep-hook') : 'deep-hook']: hook, 'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
+    ...(platform === HOST && !WINDOWS && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
   };
   for (const [name, from] of Object.entries(sources)) {
     if (!existsSync(from)) fail(`${from} is not built for ${platform}`);
@@ -182,5 +203,7 @@ for (const [platform, hook] of builds) {
   writeFileSync(join(hookPkg, 'package.json'), `${JSON.stringify({ name: hookName(platform), version, description: `DeepBuild's deep-hook for ${platform}`, license: root.license, os: [os], cpu: [cpu], files: ['bin'] }, null, 2)}\n`);
   staged.push({ dir: `deep-hook-${platform}`, built: `built-${platform}` });
 }
-writeFileSync(join(out, 'stage.json'), `${JSON.stringify({ packages: staged }, null, 2)}\n`);
-console.log(`release-stage: deepbuild ${version} and deep-hook for ${[...builds.keys()].join(', ')} laid out in ${out}`);
+const planted = staged.flatMap(({ dir }) => filesIn(join(out, dir))).filter((path) => !(hubPlant !== undefined && path.endsWith(`${sep}dist${sep}plant.js`)) && PLANT_VARIABLE.test(readFileSync(path, 'latin1')));
+if (planted.length) fail(`a planted program's variable is named in what would ship, so a shipped program could read it: ${planted.slice(0, 8).map((p) => relative(out, p)).join(', ')}`);
+writeFileSync(join(out, 'stage.json'), `${JSON.stringify({ packages: staged, ...(hubPlant !== undefined && { planted: `hub:${hubPlant}` }) }, null, 2)}\n`);
+console.log(`release-stage: deepbuild ${version} and deep-hook for ${[...builds.keys()].join(', ')} laid out in ${out}${hubPlant !== undefined ? ` (planted: hub:${hubPlant})` : ''}`);

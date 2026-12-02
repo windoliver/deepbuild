@@ -703,7 +703,7 @@ pub fn find<'a>(
     program: &deep_canvas_motion::program::Program,
     t: i64,
 ) -> Result<Option<Water>, Fault> {
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let seed = deep_canvas::document::seed(doc) as u32;
     let mut found: Option<Water> = None;
     for s in layers.iter().flat_map(|l| &l.solids) {
         let owner = s.id.split_once('#').map_or(s.id.as_str(), |(o, _)| o);

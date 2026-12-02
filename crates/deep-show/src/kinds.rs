@@ -81,6 +81,10 @@ pub enum Planted {
     VehicleReaderOtherDefaults, // #2717: the world reader takes other defaults for a vehicle body.
     CountsGeneratedSentence,
     KeepsGeneratedKindLine,
+    DropsMarkLineDescription,
+    DrawnTableWithoutMatte,
+    GpuPassCopiesMaterial,
+    ArchWallGeneratedLine,
     LogicThreadsCores,
 }
 
@@ -113,6 +117,10 @@ impl Planted {
             "bindings_fields_by_name" => Planted::BindingsByName,
             "counts_generated_sentence" => Planted::CountsGeneratedSentence,
             "keeps_generated_kind_line" => Planted::KeepsGeneratedKindLine,
+            "drops_mark_line_description" => Planted::DropsMarkLineDescription,
+            "drawn_table_without_matte" => Planted::DrawnTableWithoutMatte,
+            "gpu_pass_copies_material" => Planted::GpuPassCopiesMaterial,
+            "arch_wall_generated_line" => Planted::ArchWallGeneratedLine,
             _ => return crate::physics::defaults::planted(name),
         })
     }
@@ -694,15 +702,38 @@ pub(crate) struct KindRow {
 }
 
 /// The one-line descriptions written by hand for kinds that register none of their own.
-fn hand_written(name: &str) -> Option<&'static str> {
-    match name {
-        "circle@1" => Some("a dot or a ring about its center"),
-        "rect@1" => Some("a filled box"),
-        "text@1" => Some("shaped text in a box"),
-        "path@1" => Some("a path from SVG path data"),
-        "camera@1" => Some("the camera a 3D view looks through"),
-        _ => None,
-    }
+fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
+    Some(match name {
+        "circle@1" => "a dot or a ring about its center",
+        "rect@1" => "a filled box",
+        "text@1" => "shaped text in a box",
+        "path@1" => "a path from SVG path data",
+        "camera@1" => "the camera a 3D view looks through",
+        "series@1" => "rows in typed columns over time, drawn as a line or candles, decimated per pixel column",
+        "score.music@1" => "original music written as data: instruments and timed notes, looped or split into stems",
+        "test.slab@3" => "a fixture box with a label and a corner radius, kept for migration tests",
+        "test.rect@1" => "a fixture rectangle from its top-left corner, with an sRGB fill",
+        "test.dot@1" => "a fixture disc about its position in 3D, with an sRGB fill",
+        "test.defaults@1" => "a fixture with one field defaulting to each shape a default can take",
+        "image@1" => "a picture or a video's frames by asset hash, fitted in a box",
+        "marks@1" => "one mark per row of its columns: points, bars, areas, symbols or text",
+        "axis@1" => "a chart axis for a scale: its ticks, labels and title",
+        "scale@1" => "maps a column's values to positions, sizes or colors",
+        "mask@1" => "clips its children to a shape, or to its own paint's alpha or luminance",
+        "group@1" => "children composed under one transform, opacity and blend mode",
+        "star@1" => "a star or a regular polygon about a center, its points rounded or sharp",
+        "frame@1" => "a box with a background, border and padding that lays out and clips its children",
+        "matte@1" if planted != Some(Planted::DrawnTableWithoutMatte) => {
+            "clips its children by another item's rendered alpha or luma, frame by frame"
+        }
+        "overlay.frame@1" => "a 2D frame and its children placed over a 3D view at an item's projection",
+        "axes3d@1" => "3D axes with ticks and labels that surfaces, curves and fields plot in",
+        "vector_field@1" => "a field from formulas, drawn as arrows or as the stream lines that follow it",
+        "grid_image@1" => "a logic grid's cells drawn as one picture, each value colored by its role",
+        "sources@1" => "the public data a piece reads: each file's publisher, release, license and URL",
+        "net@1" => deep_net::kind::LINE,
+        _ => return None,
+    })
 }
 
 fn generated_kind_line(module: &str, version: Option<&Version>) -> String {
@@ -754,13 +785,21 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         };
         let mut fields = version.map(|v| fields_of(v, planted)).unwrap_or_default();
         fields.extend(crate::forms::of(&name));
-        let description = kind
-            .and_then(|k| k.description.clone())
-            .or_else(|| hand_written(&name).map(str::to_string))
-            .or_else(|| {
-                (planted == Some(Planted::KeepsGeneratedKindLine))
-                    .then(|| generated_kind_line(&module, version))
-            });
+        let own = |full: &str| module_kinds.get(full).and_then(|k| k.description.clone());
+        let description = match (planted, name.as_str()) {
+            (Some(Planted::DropsMarkLineDescription), "mark.line@1") => None,
+            (Some(Planted::GpuPassCopiesMaterial), "gpu.pass@1") => own("gpu.material"),
+            (Some(Planted::ArchWallGeneratedLine), "arch.wall@1") => {
+                Some(generated_kind_line(&module, version))
+            }
+            _ => kind
+                .and_then(|k| k.description.clone())
+                .or_else(|| hand_written(&name, planted).map(str::to_string))
+                .or_else(|| {
+                    (planted == Some(Planted::KeepsGeneratedKindLine))
+                        .then(|| generated_kind_line(&module, version))
+                }),
+        };
         let shape = json!({"schema": schema, "fields": fields});
         let mut e = json!({
             "name": name, "registry": "kind@1", "origin": "first_party", "module": module,
@@ -842,19 +881,24 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         }
     }
     // #548: logic@1, with its exports, the one subset and its budgets, and its gallery example.
-    if drawn_by("logic") && !named.iter().any(|n| n == "logic@1") {
-        named.push("logic@1".into());
-        push("logic@1".into(), "logic".into(), None, &mut out);
-        if let Some(row) = out.last_mut() {
-            let text = INSTALLED
-                .iter()
-                .find(|(f, _)| *f == "logic-counter.json")
-                .map(|(_, t)| t.to_string());
+    if drawn_by("logic") {
+        let pushed = !named.iter().any(|n| n == "logic@1");
+        if pushed {
+            named.push("logic@1".into());
+            push("logic@1".into(), "logic".into(), None, &mut out);
+        }
+        if let Some(row) = out.iter_mut().find(|r| r.entry["name"] == json!("logic@1")) {
             if let (Some(o), Value::Object(l)) =
                 (row.entry.as_object_mut(), deep_logic::piece::listing())
             {
                 o.extend(l);
             }
+        }
+        if let Some(row) = out.last_mut().filter(|_| pushed) {
+            let text = INSTALLED
+                .iter()
+                .find(|(f, _)| *f == "logic-counter.json")
+                .map(|(_, t)| t.to_string());
             row.entry["example"] = json!(text.as_deref().map(|t| sha256_hex(t.as_bytes())));
             row.example = text;
         }

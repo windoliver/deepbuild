@@ -21,3 +21,12 @@ export function stackSlotsIn(dir: string): number {
   const slot = config?.stack?.slot;
   return typeof slot === 'number' && Number.isInteger(slot) && slot > 0 ? slot : 4;
 }
+
+export function gatewayIn(dir: string): { host: string; port: number; origins: string[] } | undefined {
+  const config = configIn(dir) as { mcp?: { gateway?: { listen?: unknown; origins?: unknown } } } | null | undefined;
+  const gateway = config?.mcp?.gateway;
+  const at = typeof gateway?.listen === 'string' ? /^\[?([^\]]*)\]?:(\d{1,5})$/.exec(gateway.listen) : null;
+  if (!at) return undefined;
+  const origins = Array.isArray(gateway?.origins) ? gateway.origins.filter((o): o is string => typeof o === 'string') : [];
+  return { host: at[1]!, port: Number(at[2]), origins };
+}

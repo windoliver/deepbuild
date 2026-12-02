@@ -28,7 +28,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
 const CLI = join(REPO, 'packages/cli/dist/main.js');
@@ -189,6 +189,48 @@ const modes = {
         twin.push(timed(['check'], { HOME: home }, check(proof.twin)));
       }
       return { matchP95Ms: p95(all) - p95(none), checkPlantedP95Ms: p95(planted), checkTwinP95Ms: p95(twin) };
+    } finally {
+      await stop(hub);
+    }
+  },
+
+  async drafted(home) {
+    const { hub, cwd, call } = await setUp(home);
+    const { draftGuards } = await import(pathToFileURL(join(REPO, 'packages/hub/dist/rule-drafts.js')).href);
+    const file = join(cwd, 'AGENTS.md');
+    const texts = [
+      'never push without asking', 'never open a pull request without asking', 'never merge without asking',
+      'Commit only when I ask for it; a local WIP commit to set work aside is fine.',
+      'One PR per thread of work: fold an adjacent fix into the open PR unless I ask to split.',
+      'Close an issue only once its definition has passed, unless I choose split or accept.',
+      'Never add a Co-Authored-By trailer to a commit or a pull request, or any other attribution.',
+      'Edit files surgically: never replace an existing file with Write while changing under half its lines.',
+      "Never write live keys into a checkout's .env.local: keep them in the OS secret store and reference them by name.",
+    ];
+    writeFileSync(file, `# Rules\n\n${texts.map((t) => `- ${t}\n`).join('')}`);
+    const rule = (text, scope = 'all') => ({ id: text, text, file: 'AGENTS.md', scope, known: 'repo', tokens: 1, enforcer: { kind: 'text' }, repo: cwd, path: file });
+    const drafted = draftGuards([...texts.map((t) => rule(t)), rule('Never write to a generated shader file', 'packages/dev/core/src/Shaders/**')], undefined, home);
+    const defaults = JSON.parse(readFileSync(join(REPO, 'crates/deep-hook/default-rules.json'), 'utf8'));
+    const entries = { ...defaults.entries, ...Object.fromEntries(Object.entries(drafted.entries).map(([n, e]) => [n, { ...e, mode: 'block' }])) };
+    const bare = join(home, 'bare');
+    mkdirSync(join(bare, '.deepbuild'), { recursive: true });
+    writeFileSync(join(bare, '.deepbuild', 'rules.json'), '{"v":1,"entries":{}}');
+    writeFileSync(join(bare, '.deepbuild', 'config.json'), JSON.stringify({ hub: { address: `unix:${join(home, '.deepbuild', 'hub.sock')}` } }));
+    writeFileSync(join(home, '.deepbuild', 'rules.json'), JSON.stringify({ v: 1, entries }));
+    const timed = (env) => {
+      const t0 = performance.now();
+      const r = spawnSync(HOOK, ['claude-code', 'PreToolUse'], { cwd, env: { ...process.env, ...env }, input: call });
+      if (r.status !== 0) throw Error(`deep-hook exited ${r.status}: ${r.stderr}`);
+      return performance.now() - t0;
+    };
+    try {
+      const all = [];
+      const none = [];
+      for (let i = 0; i < 200; i++) {
+        all.push(timed({ HOME: home }));
+        none.push(timed({ HOME: bare }));
+      }
+      return { drafted: Object.keys(drafted.entries).length, entries: Object.keys(entries).length, matchP95Ms: p95(all) - p95(none) };
     } finally {
       await stop(hub);
     }

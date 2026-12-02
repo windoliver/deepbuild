@@ -365,7 +365,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let wants_indices = targets.contains(&"indices");
     let reduced_motion = call["reduced_motion"] == true;
     let checks_flicker = call["flicker"] == true;
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let seed = deep_canvas::document::seed(&doc) as u32;
     // #463: a look by ID may be one of the call's packs' looks.
     let manifests = crate::op_transition::manifests(call)?;
     let plant = app.planted;

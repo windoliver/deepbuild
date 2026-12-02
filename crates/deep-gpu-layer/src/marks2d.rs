@@ -203,7 +203,7 @@ fn evaluate(app: &App, call: &Value) -> Result<Evaluated, Value> {
             let whole = Value::Object(doc.clone());
             let scene = evaluate3(&whole, t, &look, &mut Labels::sharing(app.memo.clone()))
                 .map_err(|r| refused(r.code, r.path))?;
-            let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+            let seed = deep_canvas::document::seed(&doc);
             let settings = effects::settings(
                 &scene,
                 &themed,

@@ -18,3 +18,4 @@ deep-canvas = { path = "../deep-canvas" }
 # #486: scene3d's material outputs and step functions, which the operator check types and inlines.
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+naga = { version = "=30.0.1", default-features = false, features = ["wgsl-in", "glsl-in"] }

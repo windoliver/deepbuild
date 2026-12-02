@@ -87,6 +87,10 @@ function closures() {
   const dir = at('packages/contracts/canvas-schemas');
   const registries = new Set(readJson(at('packages/contracts/canvas-registries.json'), []).map((r) => r.registry));
   const files = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
+  if (!files.length) {
+    console.log(`BLOCKED closures: no schema under ${dir}`);
+    return 3;
+  }
   const failed = [];
   let count = 0;
   for (const file of files) {

@@ -22,6 +22,7 @@ export async function wordsCommand(args: readonly string[]): Promise<number> {
     else { process.stderr.write(`${USAGE}\n`); return 2; }
   }
   if (!words?.trim()) { process.stderr.write(`${USAGE}\n`); return 2; }
+  if (/^\s*what did you learn this week\??\s*$/i.test(words)) return learned(json);
   const say = async (): Promise<Record<string, unknown>> => {
     const { path: socket, token } = hubControl();
     const reply = await call(socket, token, 'box.say', { words, files });
@@ -51,3 +52,20 @@ export async function wordsCommand(args: readonly string[]): Promise<number> {
   }
 }
 class Refusal extends Error {}
+
+async function learned(json: boolean): Promise<number> {
+  const { joinedFor, remoteCall } = await import('./remote.js');
+  const joined = joinedFor(process.cwd());
+  try {
+    const reply = joined ? await remoteCall(joined, 'learn.history', {}) : await call(hubControl().path, hubControl().token, 'learn.history', {});
+    if ('error' in reply) {
+      process.stderr.write(`${reply.error.remediation}\n`);
+      return 1;
+    }
+    const lines = (reply.result as { lines: string[] }).lines;
+    process.stdout.write(`${json ? JSON.stringify({ lines }) : lines.length ? lines.join('\n') : 'Nothing was learned this week.'}\n`);
+    return 0;
+  } catch (error) {
+    return notAnswered(error);
+  }
+}

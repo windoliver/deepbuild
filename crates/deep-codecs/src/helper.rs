@@ -4,6 +4,8 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{Caps, ENCODE_TOOL};
@@ -54,10 +56,48 @@ impl Helper {
 
     pub fn ask(&mut self, job: &Value) -> Result<Value, String> {
         let op = job["op"].as_str().unwrap_or_default().to_string();
-        let named = format!(
+        let line = self.exchange(job, &op)?;
+        let mut v: Value = serde_json::from_str(&line).map_err(|e| {
+            format!(
+                "{} had a reply that isn't JSON ({e}): {line:?}",
+                self.named(&op)
+            )
+        })?;
+        self.jobs.push((op, v["file"].as_str().map(str::to_string)));
+        Ok(v.get_mut("reply").map(Value::take).unwrap_or_default())
+    }
+
+    pub fn ask_as<T: DeserializeOwned>(&mut self, job: &Value) -> Result<T, Value> {
+        let op = job["op"].as_str().unwrap_or_default().to_string();
+        let line = match self.exchange(job, &op) {
+            Ok(line) => line,
+            Err(e) => {
+                self.jobs.push((op, None));
+                return Err(json!({ "error": e }));
+            }
+        };
+        #[derive(Deserialize)]
+        struct Line<T> {
+            reply: Option<T>,
+            file: Option<String>,
+        }
+        let (reply, file) = match serde_json::from_str::<Line<T>>(&line) {
+            Ok(l) => (l.reply, l.file),
+            Err(_) => (None, None),
+        };
+        self.jobs.push((op, file));
+        reply.ok_or(Value::Null)
+    }
+
+    fn named(&self, op: &str) -> String {
+        format!(
             "the request `{op}` to the {} process {}",
             self.role, self.pid
-        );
+        )
+    }
+
+    fn exchange(&mut self, job: &Value, op: &str) -> Result<String, String> {
+        let named = self.named(op);
         let (Some(stdin), Some(stdout), child) =
             (self.stdin.as_mut(), self.stdout.as_mut(), &mut self.child)
         else {
@@ -78,7 +118,7 @@ impl Helper {
             }
             line
         });
-        let line = match line {
+        let mut line = match line {
             Ok(Some(line)) => line,
             Ok(None) => return Err(format!("{named} found the process ended")),
             Err(_) => {
@@ -91,16 +131,14 @@ impl Helper {
         if line.is_empty() {
             return Err(format!("{named} found the process ended"));
         }
-        let Some(line) = line.strip_suffix('\n') else {
+        if !line.ends_with('\n') {
             return Err(format!("{named} had a reply cut at {line:?}"));
-        };
+        }
+        line.pop();
         if line.trim().is_empty() {
             return Err(format!("{named} had an empty reply"));
         }
-        let mut v: Value = serde_json::from_str(line)
-            .map_err(|e| format!("{named} had a reply that isn't JSON ({e}): {line:?}"))?;
-        self.jobs.push((op, v["file"].as_str().map(str::to_string)));
-        Ok(v.get_mut("reply").map(Value::take).unwrap_or_default())
+        Ok(line)
     }
 
     pub fn json(&self) -> Value {

@@ -91,7 +91,7 @@ fn solids(doc: &Value, id: &str, world: &str) -> Result<(Vec<Collider>, Vec<Plan
 /// a logic item that names the buffer refuse the document, as the check refuses any.
 pub(crate) fn operators(doc: &Value, p: Option<Planted>) -> Result<Value, Value> {
     let mut out = doc.clone();
-    let seed = doc["seed"].as_u64().unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut issues = Vec::new();
     for (id, item) in model::items(doc) {
         let lowered = model::read(doc, id, item).and_then(|mut s| {

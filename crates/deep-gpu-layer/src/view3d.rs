@@ -229,7 +229,7 @@ fn run_view(
     let mut text = status::Text::default();
     let mut report = (Value::Array(Vec::new()), Value::Array(Vec::new()));
     let mut moved: Option<u32> = None;
-    let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(&args.doc);
     if let Some(w) = &args.window {
         crate::window::watch(&ui);
         app.window(w.size)?;
@@ -1635,7 +1635,7 @@ fn run_view(
             let fx2 = fx.clone();
             let carried = app.worker.run(move |_| {
                 let fx = lock(&fx2);
-                fx.docops.as_ref().map(|o| (o.carried(), o.settling()))
+                fx.docops.as_ref().map(crate::effects::authored::seen)
             });
             let (carried, behind) = carried.unzip();
             if let Some(c) =
@@ -2064,7 +2064,7 @@ fn run_view(
         "render_targets": render_targets,
         "layers": layers_report(&args.doc, &args.hidden),
     });
-    crate::particles::stepped::report(&args.doc, &mut reply);
+    crate::effects::authored::report(&args.doc, &mut reply);
     if args.lose_at.is_some() {
         reply["device_losses"] = json!(device_losses);
     }

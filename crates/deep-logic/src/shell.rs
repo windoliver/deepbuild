@@ -328,7 +328,7 @@ impl Shell {
                     .and_then(Value::as_f64)
                     .unwrap_or(48.0),
             },
-            seed: doc.get("seed").and_then(Value::as_u64).unwrap_or(0),
+            seed: deep_canvas::document::seed(doc),
         };
         for name in &names {
             let s = &given[name];

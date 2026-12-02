@@ -173,7 +173,7 @@ fn evaluate(case: &Case) -> Result<Evaluated, Value> {
     let gpu = if let Some((look, themed)) = look3 {
         let scene = evaluate3(&whole, case.t.1, &look, &mut Labels::new())
             .map_err(|r| refused(r.code, r.path))?;
-        let seed = case.doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+        let seed = deep_canvas::document::seed(&case.doc);
         let settings = effects::settings(
             &scene,
             &themed,
