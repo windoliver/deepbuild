@@ -6869,7 +6869,9 @@ For: real-time previews of showpieces (the castle flythrough), physics labs with
 
 **Fields**
 
-- `record: {subject: handle, read: [event kind], as_of: ev handle, map: line@1, compress: {merge_within: s = 2, run_merge_within: s = 60, min_dwell: s = 0.36, dwell: {verdict: 1.2, send_back: 0.8, ask: 0.8, merge: 0.6} s, max_gap: s = 1.1, gap_labels: over 2 min}, captions_hold: bool = true, fit_to: duration, lead_in: s, hold_end: s = 1.2, live: bool}`
+- `record: {subject: handle, read: [event kind], as_of: ev handle, map: line@1, compress: {merge_within: s = 2, run_merge_within: s = 60, min_dwell: s = 0.36, dwell: {verdict: 1.2, send_back: 0.8, ask: 0.8, merge: 0.6} s, max_gap: s = 1.1, gap_labels: over 2 min}, captions_hold: bool = true, fit_to: duration, lead_in: s, hold_end: s = 1.2, live: bool, events: [{id: ev handle, kind: event kind, subject: handle, ts: ms}]}`
+- `events` pins the record's events as of `as_of` in the film, so present, export and a budget run build the same timeline without reading the evidence store
+- As built (#77): `record.timeline@1 {target: path, from: number, to: number}`, the record module's kind, expands at check into markers `record.<n>`, one per event of `subject` whose kind `read` names, in `ts` order with their gaps fit linearly into `[lead_in, fit_to − hold_end]`, each carrying its event ID, and a channel stepping `target` from `from` to `to` through them; compression, live append, chips and record replay are #396's
 - The agent writes only event shots, the title and the narration script.
 - One station model: lifecycle stations from the task states (task, defining, working, says done, checks, needs you, proven or closed), with one chip per requirement at the checks station
 
