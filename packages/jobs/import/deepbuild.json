@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:4b0f54ba1fda3231af5f2db93d4469ad9d24107eb172eb6699307f984b73ec6d",
+  "digest": "d1:90cd71d2d9a2b6bd6e39f1b1a2ec7ebb995a91805641f97595b1ef85290d4436",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -18,7 +18,7 @@
     },
     {
       "kind": "import",
-      "tool": "urdf-import@1.0.0"
+      "tool": "urdf-import@1.1.0"
     },
     {
       "kind": "import",
