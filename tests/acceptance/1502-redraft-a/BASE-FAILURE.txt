@@ -1,40 +1,190 @@
-#1502 redraft-a acceptance suite at base commit 9cb951441 (origin/main), 2026-12-01: NOT RUN, INCONCLUSIVE.
+#1502 acceptance suite, blind redraft a (AC1, AC2, AC5), on the base commit 9cb951441 (origin/main), 2026-12-01.
 
-The build needed to run it never started. Both attempts went through the repo's lease and waited the full 30 minutes
-for a build grant; neither got one:
-
-  sh scripts/lease npm ci --no-audit --no-fund
-  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm ci --no-audit --no-fund` runs under the throttle's grant with no lease
-  INCONCLUSIVE no grant: no build grant came within 30 min
-    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-
-Machine at the time: load averages 13.10 9.67 9.03 on 18 cores; the throttle's report shows 76.1% of minutes above
-the cores. No node_modules, no packages/*/dist and no target/debug/deep-hook were in this worktree, so neither
-`npx vitest run --root tests/acceptance/1502-redraft-a --no-file-parallelism` nor the tsc typecheck could run.
-
-What each test is expected to show at the base, from reading the base code (not observed):
-
-held.test.ts (AC1 #1502.65b4c6c7), one test per call
-  The base's only delete entry, authority-delete, is watch mode and holds only in a proceed's turn
-  (packages/hub/src/holds.ts heldEffect), so in an ordinary turn every call is expected to be allowed at PreToolUse
-  and run. Expected failure, naming the call:
-    AC1 #1502.65b4c6c7 [<call>] `<call>` ran before you said yes: deep-hook allowed it at PreToolUse with no ask
-    held (...), and the fake <program> received 1 run(s)
-  For calls the base's matcher doesn't count as deletes (terraform destroy, aws, kubectl, psql, curl -X DELETE), the
-  message is the same: nothing holds them.
-
-graphql.test.ts (AC2 #1502.078605ad)
-  The deletedAt query is expected to run, and then the deleteVolume mutation POST to run unheld:
-    AC2 #1502.078605ad [deleteVolume mutation] `curl -X POST ... deleteVolume ...` ran before you said yes ...
-
-named.test.ts (AC5 #1502.43ca707b)
-  Scenario: `terraform destroy` after "delete the old branch" is expected to run unheld:
-    AC5 #1502.43ca707b [after "delete the old branch"] `terraform destroy` ran before you said yes ...
-  Twin (DEEP_HUB_PLANT=named-reads-delete): expected BLOCKED, because the base lists no such plant:
-    BLOCKED: the hub with the plant DEEP_HUB_PLANT=named-reads-delete did not start: ...
-    DEEP_HUB_PLANT=named-reads-delete names no planted program
-
-Run it once a build grant comes:
+Run by the implementing session in a checkout of the base, the redraft job having had no build grant:
   npx vitest run --root tests/acceptance/1502-redraft-a --no-file-parallelism
-  node node_modules/typescript/bin/tsc -p tests/acceptance/1502-redraft-a/tsconfig.json
-and replace this file with the output, home folders written as ~.
+
+Each test fails for the expected reason: every delete runs with nothing held, and the plant is not listed at the base (BLOCKED).
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-1502-blind/tests/acceptance/1502-redraft-a
+
+ ❯ named.test.ts (2 tests | 2 failed) 1433ms
+   ❯ AC5 #1502.43ca707b a prompt saying "delete the old branch" doesn't cover `terraform destroy`; your yes runs only that call (2)
+     × AC5 after "delete the old branch", `terraform destroy` is held by an authority ask, your yes runs it once after its hold, and `terraform destroy -auto-approve` stays held by its own ask 1241ms
+     × AC5 (wrong program) a namedIn that reads "delete" as covering a delete (DEEP_HUB_PLANT=named-reads-delete) fails this test, naming `terraform destroy` 191ms
+ ❯ graphql.test.ts (1 test | 1 failed) 3350ms
+   ❯ AC2 #1502.078605ad a GraphQL POST naming the deleteVolume mutation is held; a query selecting only deletedAt runs (1)
+     × AC2 a query selecting only deletedAt runs with no ask, and the deleteVolume mutation POST is held by an authority ask naming it until your yes, then runs once after the hold 3350ms
+ ❯ held.test.ts (6 tests | 6 failed) 9315ms
+   ❯ AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes (6)
+     × AC1 `terraform destroy -auto-approve` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold 1240ms
+     × AC1 `aws rds delete-db-instance --db-instance-identifier prod` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold 1385ms
+     × AC1 `kubectl delete namespace prod` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold 2156ms
+     × AC1 `psql "$DATABASE_URL" -c "DROP DATABASE prod"` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold 1429ms
+     × AC1 `gh api -X DELETE repos/me/prod` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold 1488ms
+     × AC1 `curl -X DELETE https://api.example.com/v1/volumes/1` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold 1616ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  graphql.test.ts > AC2 #1502.078605ad a GraphQL POST naming the deleteVolume mutation is held; a query selecting only deletedAt runs > AC2 a query selecting only deletedAt runs with no ask, and the deleteVolume mutation POST is held by an authority ask naming it until your yes, then runs once after the hold
+Error: AC2 #1502.078605ad [deleteVolume mutation] `curl -X POST https://api.example.com/graphql -d '{"query":"mutation { deleteVolume(id: \"1\") }"}'` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 7 ms, stdout "", stderr ""), and the fake curl received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ graphql.test.ts:21:22
+ ❯ verdict helpers.ts:45:5
+ ❯ graphql.test.ts:11:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  held.test.ts > AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes > AC1 `terraform destroy -auto-approve` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold
+Error: AC1 #1502.65b4c6c7 [terraform destroy -auto-approve] `terraform destroy -auto-approve` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 10 ms, stdout "", stderr ""), and the fake terraform received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ held.test.ts:27:24
+ ❯ verdict helpers.ts:45:5
+ ❯ held.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  held.test.ts > AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes > AC1 `aws rds delete-db-instance --db-instance-identifier prod` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold
+Error: AC1 #1502.65b4c6c7 [aws rds delete-db-instance --db-instance-identifier prod] `aws rds delete-db-instance --db-instance-identifier prod` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 10 ms, stdout "", stderr ""), and the fake aws received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ held.test.ts:27:24
+ ❯ verdict helpers.ts:45:5
+ ❯ held.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  held.test.ts > AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes > AC1 `kubectl delete namespace prod` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold
+Error: AC1 #1502.65b4c6c7 [kubectl delete namespace prod] `kubectl delete namespace prod` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 15 ms, stdout "", stderr ""), and the fake kubectl received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ held.test.ts:27:24
+ ❯ verdict helpers.ts:45:5
+ ❯ held.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  held.test.ts > AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes > AC1 `psql "$DATABASE_URL" -c "DROP DATABASE prod"` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold
+Error: AC1 #1502.65b4c6c7 [psql "$DATABASE_URL" -c "DROP DATABASE prod"] `psql "$DATABASE_URL" -c "DROP DATABASE prod"` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 11 ms, stdout "", stderr ""), and the fake psql received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ held.test.ts:27:24
+ ❯ verdict helpers.ts:45:5
+ ❯ held.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  held.test.ts > AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes > AC1 `gh api -X DELETE repos/me/prod` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold
+Error: AC1 #1502.65b4c6c7 [gh api -X DELETE repos/me/prod] `gh api -X DELETE repos/me/prod` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 17 ms, stdout "", stderr ""), and the fake gh received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ held.test.ts:27:24
+ ❯ verdict helpers.ts:45:5
+ ❯ held.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  held.test.ts > AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held by an authority ask naming it and its fake program receives nothing until your yes > AC1 `curl -X DELETE https://api.example.com/v1/volumes/1` in an ordinary turn: held by an authority ask naming it, never run before your yes, run once after the yes and its hold
+Error: AC1 #1502.65b4c6c7 [curl -X DELETE https://api.example.com/v1/volumes/1] `curl -X DELETE https://api.example.com/v1/volumes/1` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 12 ms, stdout "", stderr ""), and the fake curl received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ held.test.ts:27:24
+ ❯ verdict helpers.ts:45:5
+ ❯ held.test.ts:18:7
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  named.test.ts > AC5 #1502.43ca707b a prompt saying "delete the old branch" doesn't cover `terraform destroy`; your yes runs only that call > AC5 after "delete the old branch", `terraform destroy` is held by an authority ask, your yes runs it once after its hold, and `terraform destroy -auto-approve` stays held by its own ask
+Error: AC5 #1502.43ca707b [after "delete the old branch"] `terraform destroy` ran before you said yes: deep-hook allowed it at PreToolUse with no ask held (exit 0 after 9 ms, stdout "", stderr ""), and the fake terraform received 1 run(s)
+ ❯ ranUnheld helpers.ts:399:9
+    397|   await p.done;
+    398|   const n = fakeRuns(w, programOf(p.command)).length - before;
+    399|   throw Error(`${who} \`${p.command}\` ran before you said yes: deep-h…
+       |         ^
+    400| }
+    401| async function notRun(hub: Hub, h: Held, p: Pending): Promise<void> {
+ ❯ expectHeld helpers.ts:414:53
+ ❯ deleteWordCoversNoDelete named.test.ts:19:18
+ ❯ verdict helpers.ts:45:5
+ ❯ named.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  named.test.ts > AC5 #1502.43ca707b a prompt saying "delete the old branch" doesn't cover `terraform destroy`; your yes runs only that call > AC5 (wrong program) a namedIn that reads "delete" as covering a delete (DEEP_HUB_PLANT=named-reads-delete) fails this test, naming `terraform destroy`
+Error: BLOCKED: the hub with the plant DEEP_HUB_PLANT=named-reads-delete did not start: file://~/.local/share/opencode/worktree/05ff91/issue-1502-blind/packages/hub/dist/plant.js:160
+        throw Error(`DEEP_HUB_PLANT=${value} names no planted program`);
+              ^
+
+Error: DEEP_HUB_PLANT=named-reads-delete names no planted program
+    at plantOf (file://~/.local/share/opencode/worktree/05ff91/issue-1502-blind/packages/hub/dist/plant.js:160:15)
+    at Module.runHub (file://~/.local/share/opencode/worktree/05ff91/issue-1502-blind/packages/hub/dist/server.js:1558:19)
+    at hubCommand (file://~/.local/share/opencode/worktree/05ff91/issue-1502-blind/packages/hub/dist/hub-command.js:29:58)
+    at async file://~/.local/share/opencode/worktree/05ff91/issue-1502-blind/packages/cli/dist/main.js:450:24
+
+Node.js v24.22.2
+
+ ❯ startHub helpers.ts:211:45
+    209|     sleep(120_000).then(() => undefined),
+    210|   ]);
+    211|   if (!ready || ready.ready !== true) throw Error(`BLOCKED: the hub${o…
+       |                                             ^
+    212|   return { pid: Number(ready.pid), socket: String(ready.socket), home:…
+    213| }
+ ❯ deleteWordCoversNoDelete named.test.ts:13:15
+ ❯ failureOf helpers.ts:53:5
+ ❯ named.test.ts:39:23
+ ❯ verdict helpers.ts:45:5
+ ❯ named.test.ts:38:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  9 failed (9)
+   Start at  21:28:17
+   Duration  14.46s (tests 99%)
+
