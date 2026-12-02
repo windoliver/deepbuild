@@ -2409,7 +2409,6 @@ name = "deep-canvas-media"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
- "deep-canvas-scene3d",
  "serde_json",
  "sha2 0.10.9",
  "unicode-normalization",
@@ -2466,6 +2465,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
  "deep-canvas-marks",
+ "deep-canvas-media",
  "deep-canvas-motion",
  "deep-text",
  "serde_json",

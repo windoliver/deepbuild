@@ -301,6 +301,7 @@ test-effects-audit-in-loop = []
 # decode worker, and its planted twin that calls through media; the planted media@1 whose reverb
 # checkpoint leaves out its tail.
 test-leave-out-media = []
+test-core-motion-media = []
 test-probe = ["dep:deep-canvas-test-modules"]
 test-probe-via-media = ["dep:deep-canvas-test-modules"]
 test-media-checkpoint-without-tail = []
