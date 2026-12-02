@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export const root = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const entry = 'scripts/agent-harness.mjs';
@@ -141,7 +142,7 @@ export function coveredVersion(agent) {
     return ['.json', '.yaml', '.yml', '.toml'].includes(extname(item.name)) && statSync(path).size < 1_000_000 ? [path] : [];
   });
   for (const path of walk(root)) {
-    const text = readFileSync(path, 'utf8');
+    const text = budgetsText(path);
     if (!text.includes('adapter.facts@1') || !text.toLowerCase().includes(agent)) continue;
     const version = text.match(/\b\d+\.\d+\.\d+\b/)?.[0];
     if (version) return version;
@@ -268,7 +269,7 @@ export function assertReadOnlyLaunch(agent, argv, facts) {
 }
 
 function entries(path) {
-  return readFileSync(path, 'utf8').split('\n').filter(Boolean).map((raw) => {
+  return budgetsText(path).split('\n').filter(Boolean).map((raw) => {
     let object = {};
     try { object = JSON.parse(raw); } catch {}
     return { raw, assistant: object.type === 'assistant', time: Date.parse(object.timestamp) };
@@ -358,7 +359,7 @@ export function assertLaneExit(result, lane) {
 
 // A budgets file like the repo's, with the harness limits replaced, so a test can scale them.
 export function scaledBudgets(directory, limits) {
-  const budgets = JSON.parse(readFileSync(join(root, 'benchmarks/budgets.json'), 'utf8'));
+  const budgets = JSON.parse(budgetsText(join(root, 'benchmarks/budgets.json')));
   assert.ok(budgets.harness?.limits, `BLOCKED: benchmarks/budgets.json has no harness budget: ${JSON.stringify(budgets)}`);
   budgets.harness.limits = { ...budgets.harness.limits, ...limits };
   const path = join(directory, 'budgets.json');

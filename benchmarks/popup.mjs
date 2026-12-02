@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
 import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'popup-fold-and-dieline';
@@ -118,7 +119,7 @@ function measure() {
 function judge(current) {
   const profile = current?.fingerprint?.build?.profile ?? null;
   if (profile !== 'release') return { task: TASK, status: 'INVALID', profile, targets: {}, reason: 'only a release build is timed' };
-  const { targets } = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8')).tasks.find((t) => t.id === TASK);
+  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
   const runs = current.runs ?? [];
   const loads = runs.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
   const judged = Object.fromEntries(Object.entries(targets).map(([name, limit]) => [name, judgeLimit({ limit, runs: runs.map((r) => r[name]), fingerprint: current.fingerprint, loads })]));

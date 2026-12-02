@@ -129,6 +129,7 @@ type HookReply = { context?: string; block?: string; message?: string };
 /** Internal kernel. Production constructs it through hub-runtime.createCore; package entry points stay unchanged. */
 export class Core {
   private readonly options: CoreOptions & { forge: string };
+  private get triple(): string { return this.options.triple ?? `${process.arch}-${process.platform}`; }
   /** The shared spec reader stays in the wiring owner; domains receive it as a capability. */
   private readonly doneSpec = (cwd: string): unknown => {
     try { return parseYaml(readFileSync(join(cwd, '.deepbuild', 'done.yaml'), 'utf8')); } catch { return undefined; }
@@ -778,7 +779,7 @@ export class Core {
     // The warm stacks' pool (#580): your settings size it, drafted as 4 on the reference Mac, an estimate until week 4 measures it.
     await leases.declare('core', { name: 'stack.slot', match: `pool(${stackSlotsIn(this.root.dir)})`, cap: 1000, cooldown: 0, cost: 0 });
     // One compile job pool per host (#1016): every build deep lease runs joins it.
-    if (process.platform !== 'win32') this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
+    this.pool = new JobPool(join(this.root.dir, 'jobserver'), poolTokens(CORES));
     this.heavy = new HeavyQueue({
       table: leases, slow: SLOW_SLOT, now: this.now, ...(this.pool ? { pool: this.pool } : {}), ...(this.options.plant ? { plant: this.options.plant } : {}), wake: () => this.beats.wake('heavy'),
       append: async (kind, v, data, subject, session) => {
@@ -919,7 +920,7 @@ export class Core {
       repoOf: (remote) => this.providers.forge.repoOf(remote),
       token: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       gateToken: (repo) => this.gateToken(repo), gateApp: () => forgeAppIn(this.root.dir, 'gate'),
-      landingToken: (repo) => (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), true))(repo),
+      landingToken: (repo) => this.landingToken(repo),
       judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
       appendCore: (kind, data, extra) => this.appendCore(kind, data, extra),
@@ -935,11 +936,11 @@ export class Core {
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
-      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), ...plant, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
+      canvas: (call) => this.canvasSide.qualifyTool(call), replica: (call) => this.play(call), ...plant, triple: this.triple, ...(this.options.safe ? { safe: true } : {}), models: this.hosts.services, ...(process.env.DEEP_HUB_TEST_SECRETS ? { secrets: (await import('./held.js')).hubSecrets()! } : {}),
       // Nothing in the hub records its source calls, so it keeps no answer (#2650).
       recording: false });
     this.jobKinds = new Jobs({
-      root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant,
+      root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant, triple: this.triple,
       keep: async (bytes, source) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license: { name: 'job output', allows: [] } }), `a job output from ${source}`)).sha256,
       has: async (sha) => (await this.store.get(sha)) !== undefined,
       read: (sha) => this.store.read(sha),
@@ -1070,10 +1071,12 @@ export class Core {
       reads: async () => process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? await ghToken(),
       // The gate's own identity once your settings name it; until then your login, which no ruleset counts (#1325).
       posts: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.gateToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      comments: async (repo) => (forgeAppIn(this.root.dir, 'gate') ? this.landingToken(repo) : process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN),
+      evidence: { store: { get: (sha) => this.store.get(sha) }, dir: this.root.evidence },
       settings: () => {
-        let github: { delivery?: unknown; yours?: unknown } | undefined;
+        let github: { delivery?: unknown; screenshots?: unknown; yours?: unknown } | undefined;
         try { github = (JSON.parse(readFileSync(join(this.root.dir, 'config.json'), 'utf8')) as { github?: typeof github }).github; } catch { /* none yet: nothing is on */ }
-        return { delivery: isObj(github?.delivery) ? github.delivery : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
+        return { delivery: isObj(github?.delivery) ? github.delivery : {}, screenshots: isObj(github?.screenshots) ? github.screenshots : {}, yours: Array.isArray(github?.yours) ? github.yours.map(String) : [] };
       },
       sessions: () => [...this.state.live].map(([id, l]) => ({ id, agent: l.agent, cwd: l.cwd })),
       unguarded: (session, data) => {
@@ -1088,6 +1091,9 @@ export class Core {
   private gateTokens?: (repo: string) => Promise<string | undefined>;
   /** The gate's landing tokens (#1331), minted in this process and kept only in its memory, as its status tokens are. */
   private landingTokens?: (repo: string) => Promise<string | undefined>;
+  private landingToken(repo: string): Promise<string | undefined> {
+    return (this.landingTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate'), true))(repo);
+  }
   /** The gate's token for a repo: minted in this process, kept only in its memory. */
   private gateToken(repo: string): Promise<string | undefined> {
     return (this.gateTokens ??= this.providers.forge.gateTokens(this.options.forge, () => forgeAppIn(this.root.dir, 'gate')))(repo);

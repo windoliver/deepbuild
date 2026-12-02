@@ -1,0 +1,19 @@
+{
+  "v": 2,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6W",
+  "kind": "learn.rolled_back",
+  "writer": "app",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "layer": "learned",
+    "target": "slice:repos/01k74g0shop",
+    "diff": "- runs the unit tests before each commit (inferred from your own sessions)",
+    "evidence": [],
+    "scope": "person:bob",
+    "replay": null,
+    "applied_by": "you",
+    "supersedes": "doc:01K74FKZVK8Q2X5R7M3N9P4T6V"
+  }
+}

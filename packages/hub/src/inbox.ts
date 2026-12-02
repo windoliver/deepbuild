@@ -143,6 +143,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   }
   // What you said yes to in the terminal, offered back: one click saves it as a decision.
   for (const o of (reply.result.offers ?? []) as Offer[]) say(`${o.offer}  offered  ${o.session}  save \`${o.command}\` as a decision for ${o.scope}  (deep inbox save ${o.offer})`);
+  for (const g of (reply.result.gateways ?? []) as { token_id: string; scope: string; expires_at: number }[]) say(`${g.token_id}  gateway token  ${g.scope}  expires ${when(g.expires_at)}  (deep gateway revoke ${g.token_id})`);
   // The one count, last, as deep and deep status end, in words that agree with it (#2026). Read from a database, it's
   // the count the hub last held, said under the line that says so; never "Nothing needs you" while the hub is down.
   // #2028's planted count adds the list's unread rows, as deep status reads them, to the asks.

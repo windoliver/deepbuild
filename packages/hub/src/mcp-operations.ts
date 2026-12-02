@@ -13,7 +13,7 @@ import { canonicalize, registry as schemas, sha256Hex, type JsonValue, type Sche
 import { scrubText } from '@deepbuild/evidence';
 import { installedIds, type ExtensionHost } from '@deepbuild/extension-host';
 import type { Checkouts } from '@deepbuild/gate';
-import { RecordError, type Connection, type RecordStore } from '@deepbuild/record';
+import { PERSONAL_READER, RecordError, type Connection, type RecordStore } from '@deepbuild/record';
 
 import { predictionContradictions, type Prediction, type RunOutcome } from '@deepbuild/verdicts';
 import { ASK_WAIT_MS, relations, words } from './claude-settings.js';
@@ -117,7 +117,43 @@ export class McpOperations {
   constructor(private readonly options: McpOperationsOptions) {}
 
   answer(method: string, params: Obj, context: CallContext): Promise<unknown> | undefined {
+    if (method === 'gateway.propose' || method === 'gateway.open_item') return this.remote(method, params, context);
     return method === 'mcp.call' ? this.mcpCall(params, context) : QUOTE_METHODS.has(method) ? this.quotes.call(method, params, context) : undefined;
+  }
+
+  private async remote(method: string, params: Obj, context: CallContext): Promise<Obj> {
+    if (context.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Only the hub\'s MCP gateway writes for an outside agent.', method));
+    const connection = this.options.events.connection('mcp:gateway');
+    const held = (text: unknown, max: number) => scrubText(String(text ?? ''), { held: this.options.settings.held }).slice(0, max);
+    const ts = this.options.services.now();
+    const id = ulid(ts);
+    const failed = (error: unknown, tool: string) => (error instanceof Refused || error instanceof AskRefused ? error : this.refusedAppend(error, tool));
+    if (method === 'gateway.open_item') {
+      const task_ref = String(params.task ?? '');
+      if (!(await this.options.services.raw('SELECT 1 FROM tasks WHERE task_ref = ?', [task_ref])).length) throw refuse('not_found', '/params/arguments/task', 'Name a task the record holds, as task:<id>.', task_ref);
+      await this.options.events.append(connection, { v: 1, id, kind: 'open_item.opened', ts, data: { task_ref, text: held(params.text, 8192) } }).catch((error: unknown) => { throw failed(error, 'deep_open_item'); });
+      return { task_ref, event: id };
+    }
+    const cwd = typeof params.repo === 'string' ? params.repo : undefined;
+    const project = cwd === undefined ? undefined : isAbsolute(cwd) ? repoOf(cwd) : undefined;
+    if (cwd !== undefined && !project) throw refuse('not_found', '/params/arguments/repo', 'Name a repo checkout by its absolute path, or null for no repo.', cwd);
+    const target = held(params.target, 1000);
+    const change = held(params.change, 4000);
+    const revived = await revives(this.options.services.raw, change, project, '');
+    if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}).`, revived.decision);
+    const question = `Apply this change an outside agent proposed through the MCP gateway to ${target}? ${change}`;
+    const scope = project ? `repo:${letters(project)}` : 'all';
+    try {
+      const staged = await this.quotes.hold('', id, (params.evidence as { at: string; quote: string }[] | null | undefined) ?? []);
+      const ask = await this.options.services.asks.raise(connection, 'deep_propose.choice', {
+        kind: 'choice', may_answer: 'trusted_path', question, options: [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }],
+        recommended: 'keep', deadline: ts + 7 * 86_400_000, default: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, scope } as JsonValue)), pinned_to: cwd ? await this.pinOf(cwd, question) : { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(question)) },
+      });
+      await this.options.events.append(connection, { v: 1, id, kind: 'learn.proposed', ts, data: { layer: 'learned', target, diff: `+ ${change}`, evidence: [...staged.evidence, { at: ask, quote: change }], scope, replay: null, applied_by: null, supersedes: null } });
+      return { proposal: `doc:${id}`, ask };
+    } catch (error) {
+      throw failed(error, 'deep_propose');
+    }
   }
 
   private checks: QuoteChecks | undefined;
@@ -478,8 +514,10 @@ export class McpOperations {
     const everyone = !session && this.options.settings.plant === 'unbound-reads-all';
     // A claim reaches a session at its own scope, its repo's or everywhere's; a call bound to no session reads every repo's.
     // A session is the person's whose connection first sent its hooks (#1337).
-    const [project] = session ? (await this.options.services.record.raw(`SELECT project_id, (SELECT actor FROM events WHERE session_id = ? ORDER BY log_pos LIMIT 1) AS person FROM sessions WHERE id = ?`, [session, session])) as { project_id: string | null; person: string | null }[] : [];
-    const scopes = new Set(session ? [`session:${letters(session)}`, 'all', ...(project?.project_id ? [`repo:${letters(project.project_id)}`] : [])] : []);
+    const [project] = session ? (await this.options.services.record.raw(`SELECT project_id, (SELECT actor FROM events WHERE session_id = ? ORDER BY log_pos LIMIT 1) AS person,
+      (SELECT actor FROM events WHERE session_id = ? AND kind = 'session.start' AND scope LIKE 'repo:%' ORDER BY log_pos LIMIT 1) AS sharer FROM sessions WHERE id = ?`, [session, session, session])) as { project_id: string | null; person: string | null; sharer: string | null }[] : [];
+    const own = project?.sharer ? (project.sharer === OWNER ? OWNER : `person:${project.sharer}`) : undefined;
+    const scopes = new Set(session ? [`session:${letters(session)}`, 'all', ...(project?.project_id ? [`repo:${letters(project.project_id)}`] : []), ...(own ? [own] : [])] : []);
     const covers = (scope: string): boolean => everyone || (session ? scopes.has(scope) : scope === 'all' || scope.startsWith('repo:'));
     // A person's session reads the decisions saved at its own scope or its project's (#1840): one saved for all repos is
     // its saver's personal scope. The planted wrong program reads every decision.
@@ -489,7 +527,7 @@ export class McpOperations {
       ...(person ? { decides: (scope: string) => scope !== 'all' && scopes.has(scope) } : {}),
       trustsIndex: this.options.settings.plant === 'trusts-index',
       readings: (q) => this.options.services.numbers.search(q, everyone ? { everyone: true } : session),
-      ...(session ? { past: await this.pastSessions(project?.project_id ?? null, file, worktree) } : {}),
+      ...(session ? { past: await this.pastSessions(project?.project_id ?? null, file, worktree, own) } : {}),
       ...(cursor !== undefined ? { cursor } : {}),
     });
   }
@@ -498,8 +536,10 @@ export class McpOperations {
    * The past sessions a bound call reads (#1515): its repo's archived ones, newest first, and, naming a file, only
    * those whose recorded reads and edits touched it. Another repo's are reached only as a wiki claim's scope allows.
    */
-  private async pastSessions(project: string | null, file: string | undefined, worktree: string | undefined): Promise<NonNullable<Parameters<typeof search>[0]['past']>> {
+  private async pastSessions(project: string | null, file: string | undefined, worktree: string | undefined, own: string | undefined): Promise<NonNullable<Parameters<typeof search>[0]['past']>> {
     let sessions = project === null ? [] : ((await this.options.services.record.raw('SELECT id FROM sessions WHERE project_id = ? AND transcript IS NOT NULL ORDER BY last_seen DESC, id', [project])) as { id: string }[]).map((r) => r.id);
+    const readers = await Promise.all(sessions.map(async (id) => ((await this.options.services.record.raw(PERSONAL_READER, [id, id, id])) as { scope: string }[])[0]?.scope));
+    sessions = sessions.filter((_, i) => readers[i] === undefined || readers[i] === own);
     if (file !== undefined) {
       const by = new Set((await this.options.services.record.touched(file, worktree)).map((t) => t.session));
       sessions = sessions.filter((id) => by.has(id));
@@ -732,7 +772,7 @@ export class McpOperations {
   }
 
   async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {
-    if (this.options.settings.plant === 'hold-raise-fails') throw Error('DEEP_HUB_PLANT=hold-raise-fails: the planted raise failed');
+    if (this.options.settings.plant === 'hold-raise-fails') throw Error('the planted program hold-raise-fails: the planted raise failed');
     const scrub = (text: string, max: number) => scrubText(text, { held: this.options.settings.held }).slice(0, max);
     return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), []);
   }

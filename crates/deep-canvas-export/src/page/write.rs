@@ -7,6 +7,7 @@
 use serde_json::{json, Map, Value};
 
 use super::list::{Axis, Listing};
+use super::share::Written;
 
 /// The fixed player and its styles, shipped with DeepBuild.
 pub const PLAYER_JS: &str = include_str!("../../web/page-player.js");
@@ -160,22 +161,32 @@ pub fn escape(text: &str) -> String {
 /// manifest as escaped text in a template the player reads and never runs (so the page also
 /// opens from a file, where a request for `manifest.json` is refused). `<html>` names no state
 /// until the player shows one, so a reader that waits for `data-deep-state` finds the page built.
-pub fn index_html(doc: &Value, manifest: &Value) -> String {
-    index_html_at(doc, manifest, "player/player.css", "player/player.js")
+pub fn index_html(doc: &Value, manifest: &Value, card: Option<&Written>) -> String {
+    index_html_at(doc, manifest, "player/player.css", "player/player.js", card)
 }
 
 /// The index page with the player's styles at `css` and its script at `js`: a web player's
 /// bundle names every file by its hash (#1040).
-pub fn index_html_at(doc: &Value, manifest: &Value, css: &str, js: &str) -> String {
+pub fn index_html_at(
+    doc: &Value,
+    manifest: &Value,
+    css: &str,
+    js: &str,
+    card: Option<&Written>,
+) -> String {
     let title = escape(doc["title"].as_str().unwrap_or("DeepBuild piece"));
+    let (card, title, foot) = match card {
+        Some(c) => (c.head.as_str(), String::new(), c.foot.as_str()),
+        None => ("", format!("<title>{title}</title>\n"), ""),
+    };
     let data = escape(&manifest.to_string());
     let (css, js) = (escape(css), escape(js));
     format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n\
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{card}\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{POLICY}\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-         <title>{title}</title>\n<link rel=\"stylesheet\" href=\"{css}\">\n</head>\n<body>\n\
-         <main id=\"page\"></main>\n<template id=\"deep-manifest\">{data}</template>\n\
+         {title}<link rel=\"stylesheet\" href=\"{css}\">\n</head>\n<body>\n\
+         <main id=\"page\"></main>\n{foot}<template id=\"deep-manifest\">{data}</template>\n\
          <script src=\"{js}\"></script>\n</body>\n</html>\n"
     )
 }
@@ -188,7 +199,7 @@ mod tests {
     fn no_text_of_the_document_can_close_the_manifest_or_open_markup() {
         let doc = json!({"title": "A </template><script>x()</script> & <b>"});
         let manifest = json!({"start": "s0", "title": doc["title"]});
-        let page = index_html(&doc, &manifest);
+        let page = index_html(&doc, &manifest, None);
         assert_eq!(page.matches("<script").count(), 1, "{page}");
         assert_eq!(page.matches("</template>").count(), 1, "{page}");
     }

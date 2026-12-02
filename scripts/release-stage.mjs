@@ -15,11 +15,12 @@
 //   node scripts/release-stage.mjs --out <dir> --here
 // lays out the same two packages for this host alone, from this checkout as it is already built (no npm ci, no
 // workspace build, no Linux deep-hook), for the app's runtime folder on a machine that can't link for Linux (#1349).
-// A release never passes it: scripts/release-pack.mjs runs the full stage.
+// A release never passes it: scripts/release-pack.mjs runs the full stage. With --here, --plant <name> bakes the hub plant <name> in for app-runtime.mjs (#2137).
 import { spawnSync } from 'node:child_process';
 import { chmodSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const fail = (message) => {
   console.error(`release-stage: ${message}`);
@@ -29,6 +30,8 @@ const at = process.argv.indexOf('--out');
 if (at < 0 || !process.argv[at + 1]) fail('usage: release-stage.mjs --out <dir>');
 const out = resolve(process.argv[at + 1]);
 const here = process.argv.includes('--here');
+const hubPlant = process.argv.includes('--plant') ? process.argv[process.argv.indexOf('--plant') + 1] ?? '' : undefined;
+if (hubPlant !== undefined && (!here || !hubPlant)) fail('--plant <name> stages a planted hub with --here alone; a release never carries one');
 const REPO = realpathSync(process.cwd());
 const run = (cmd, args, env = process.env) => {
   const r = spawnSync(cmd, args, { cwd: REPO, env, encoding: 'utf8', maxBuffer: 1 << 28 });
@@ -136,6 +139,20 @@ for (const dir of workspaces) {
   writeFileSync(join(pkg, rel, 'package.json'), `${JSON.stringify(dir === cli ? { ...kept, version } : kept, null, 2)}\n`);
 }
 
+const PLANT_VARIABLE = /DEEP_[A-Z]+_PLANT/;
+if (hubPlant !== undefined) (await import(pathToFileURL(join(REPO, 'packages', 'hub', 'dist', 'plant.js')).href)).plantOf(hubPlant);
+const filesIn = (root) => filesUnder(root, '.').map((path) => join(root, path));
+const plantStandIn = (path, built) => {
+  const exports = built.split('\n').filter((line) => /^export\b/.test(line));
+  const names = exports.map((line) => /^export (?:async )?(?:function|const) (\w+)/.exec(line)?.[1] ?? fail(`${relative(pkg, path)} exports what its stand-in can't answer with nothing: ${line}`));
+  return names.map((name) => `export const ${name} = () => undefined;\n`).join('');
+};
+for (const path of filesIn(join(pkg, 'packages')).filter((p) => /\.[cm]?js$/.test(p))) {
+  const built = readFileSync(path, 'utf8');
+  const shipped = path.endsWith(`${sep}dist${sep}plant.js`) && hubPlant === undefined ? plantStandIn(path, built) : built.replace(/process\.env\.(DEEP_[A-Z]+_PLANT)\b/g, (_, name) => (name === 'DEEP_HUB_PLANT' && hubPlant !== undefined ? JSON.stringify(hubPlant) : 'undefined'));
+  if (shipped !== built) writeFileSync(path, shipped);
+}
+
 // The root folders the workspaces read by relative path.
 for (const file of ['README.md', 'LICENSE', 'adapters', 'packs', 'skills/deepbuild', 'skills/deepbuild-canvas', 'crates/deep-hook/default-rules.json', 'contracts/setup-steps.json', 'contracts/plain-states.json', 'brand/png/favicon-32.png']) copy(join(REPO, file), join(pkg, file));
 
@@ -186,5 +203,7 @@ for (const [platform, hook] of builds) {
   writeFileSync(join(hookPkg, 'package.json'), `${JSON.stringify({ name: hookName(platform), version, description: `DeepBuild's deep-hook for ${platform}`, license: root.license, os: [os], cpu: [cpu], files: ['bin'] }, null, 2)}\n`);
   staged.push({ dir: `deep-hook-${platform}`, built: `built-${platform}` });
 }
-writeFileSync(join(out, 'stage.json'), `${JSON.stringify({ packages: staged }, null, 2)}\n`);
-console.log(`release-stage: deepbuild ${version} and deep-hook for ${[...builds.keys()].join(', ')} laid out in ${out}`);
+const planted = staged.flatMap(({ dir }) => filesIn(join(out, dir))).filter((path) => !(hubPlant !== undefined && path.endsWith(`${sep}dist${sep}plant.js`)) && PLANT_VARIABLE.test(readFileSync(path, 'latin1')));
+if (planted.length) fail(`a planted program's variable is named in what would ship, so a shipped program could read it: ${planted.slice(0, 8).map((p) => relative(out, p)).join(', ')}`);
+writeFileSync(join(out, 'stage.json'), `${JSON.stringify({ packages: staged, ...(hubPlant !== undefined && { planted: `hub:${hubPlant}` }) }, null, 2)}\n`);
+console.log(`release-stage: deepbuild ${version} and deep-hook for ${[...builds.keys()].join(', ')} laid out in ${out}${hubPlant !== undefined ? ` (planted: hub:${hubPlant})` : ''}`);

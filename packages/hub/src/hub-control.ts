@@ -40,7 +40,7 @@ import { Staging } from './staging.js';
 import { creditOf, reachOf as ruleReach, reachSince } from './rules.js';
 
 import { type Root } from './paths.js';
-import { People, personOf } from './people.js';
+import { OWNER, People, personOf } from './people.js';
 
 import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
@@ -129,7 +129,7 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
@@ -189,8 +189,15 @@ export class HubControl {
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
       case 'job.rule': return this.authority.jobRule(params, context);
+      case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
+      case 'mcp.pair': case 'mcp.revoke': return this.authority.gatewayGrant(method, params, context);
+      case 'mcp.audit': {
+        if (context.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Only the hub\'s MCP gateway records its calls.', method));
+        await this.options.events.appendCore('mcp.remote_called', params);
+        return {};
+      }
       // An invite spent over the network (#1338): only the server's network hello calls it, with the key the joining machine proved.
       case 'person.join': {
         if (context.role !== 'network' || typeof params.key !== 'string') throw new Refused(refusal('role', '/method', 'An invite is spent only over the network, by the machine that proves its key.', method));
@@ -224,6 +231,12 @@ export class HubControl {
         return { handle: `ev:${ev.sha256}` };
       }
       case 'ask.answer': return this.answer(params, context);
+      case 'definition.add': {
+        const task = String(params.task_ref ?? ''), source = String(params.source_id ?? '');
+        if (!task || !source) throw refuse('required', '/params', 'Name the task and the source whose text goes in: task_ref and source_id.');
+        await this.authority.trusted(method, params, context, `put what ${source} added into the definition of ${task} as yours`, `definition:${task}#${source}`, source);
+        return this.options.services.tasks.add(task, source).catch((e: Error) => { throw refuse('not_found', '/params/source_id', e.message); });
+      }
       case 'ask.card': return this.human.askCard(params);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);
@@ -250,6 +263,7 @@ export class HubControl {
       case 'terminal.input': return this.authority.terminal().rawInput(this.options.events.connection('app'), String(params.terminal), String(params.text)).then(() => ({ sent: true }));
       case 'secret.enter': return this.authority.enterSecret(params, context);
       case 'secret.list': return { held: await this.options.services.extensions?.heldSecrets() ?? [] };
+      case 'device.code': return this.authority.pairCode(params, context);
       case 'device.pair': return this.authority.pair(params, context);
       case 'device.unpair': return this.authority.unpair(params, context);
       case 'channel.link': return this.authority.link(params, context);
@@ -345,7 +359,11 @@ export class HubControl {
         await syncRejected(this.options.services.raw, this.options.services.root.dir);
         return built;
       }
-      case 'memory.list': return { lessons: await this.options.memory().lessons(), rejected: await rejectedDirections(this.options.services.raw) };
+      case 'memory.list': {
+        const person = personOf(context.role) ?? OWNER;
+        const reads = (scope: string): boolean => (person === OWNER ? !scope.startsWith('person:') : scope === `person:${person}` || (scope.startsWith('repo:') && this.options.services.people.projects(person).has(scope.slice(5))));
+        return { lessons: (await this.options.memory().lessons()).filter((l) => reads(l.scope)), rejected: (await rejectedDirections(this.options.services.raw)).filter((r) => reads(r.scope)) };
+      }
       case 'memory.act': return this.options.memory().memoryAct(params, context);
       // The rules page (#344): written, a scope's reach over the last 30 days, the sessions a rule was given to, a session's set.
       // Behind every hook already received or spooled, so a session that just started is a repo the page reads.

@@ -38,7 +38,7 @@ export function staleShaders(root) {
   return stale;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const at = process.argv.indexOf('--root');
   const root = at >= 0 ? process.argv[at + 1] : fileURLToPath(new URL('../', import.meta.url));
   let stale;

@@ -29,6 +29,7 @@ import {
   AC, PLAIN_LOOK, REPO, RUNS, SHOW_LOOK, SHOW_SKY, arr, ball, box, camera, frameAt, framesOf, isObject, judge, material, num, obj, percentile,
   readPng, requireReferenceMac, runGpu, sessionDoc, str, sun, useDir, useGpu, view3dCall, writeJson, type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[8];
 const bin = useGpu();
@@ -141,8 +142,8 @@ describe(`${ID} the budgets, on the reference Mac`, () => {
 
   it(`${ID} the perf lane has a task naming #428, valid against the merge base's budgets, and it runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as JsonObject;
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${BASE}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as JsonObject;
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, BASE)));
     const tasks = arr(current['tasks'], 'budgets.json: tasks').map((t, i) => obj(t, `tasks[${i}]`));
     const task = tasks.find((t) => /#428\b/.test(`${isObject(t) ? String(t['initialReason'] ?? '') : ''} ${String(t['changeReason'] ?? '')}`));
     expect(task, 'benchmarks/budgets.json must have a task whose reason names issue #428, timing the castle and the lobes against the merge base').toBeDefined();

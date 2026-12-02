@@ -41,6 +41,7 @@ import {
   AC, PLAIN_LOOK, REPO, box, dof, framesOf, gpuMs, inconclusive, isObject, judgeLimit, lane, linear, load, material, median, none, obj,
   requireMetal, runGpu, sceneDoc, shown, sun, timingProblem, useGpu, useOut, view3d, writeJson, type Frame, type JsonObject, type JsonValue, type Load,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[5];
 const bin = useGpu();
@@ -157,14 +158,14 @@ describe(`${ID} the lens and focus task's budgets on the reference Mac, beside t
 
   it(`${ID} a drop adds one fill, on a text and on a rect; and the perf lane carries these budgets beside the merge base: a budgets.json task for ${AC[5].split(' ')[1]} passing the lane's validator, and this file timed in the local preflight`, async () => {
     const failures: string[] = [];
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const mine = current.tasks.filter((t) => (Array.isArray(t['criteria']) && t['criteria'].includes('#468.43d77df2')) || /#468\b/.test(String(t['initialReason'] ?? '')));
     if (mine.length === 0) failures.push('benchmarks/budgets.json has no task for #468.43d77df2 (its criteria or its initialReason naming #468)');
     for (const t of mine) if (!(Array.isArray(t['command']) && t['command'].length > 0)) failures.push(`budgets.json task ${String(t['id'])} has no command the lane runs`);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     if (mergeBase.status !== 0) failures.push(`git merge-base HEAD origin/main: ${mergeBase.stderr}`);
     else {
-      const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
       const verdict = base.status === 0 ? lane('try { b.validateBudgets(input.current, input.base); return "valid"; } catch (e) { return String(e.message); }', { current: current as unknown as JsonObject, base: JSON.parse(base.stdout) as JsonObject }) : base.stderr;
       if (verdict !== 'valid') failures.push(`the lane's validator refuses budgets.json against the merge base's: ${String(verdict)}`);
     }

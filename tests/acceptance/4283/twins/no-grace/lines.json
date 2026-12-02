@@ -1,0 +1,12 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "        else if (!idle && label.startsWith('node') && looked !== seen && performance.now() - since >= LINGER_MIN * 60_000) {"
+      ],
+      "wrong": [
+        "        else if (!idle && label.startsWith('node') && looked !== seen) {"
+      ]
+    }
+  ]
+}
