@@ -185,7 +185,9 @@ impl Hub<'_> {
     pub(crate) fn bake_for_actions(&mut self, doc: &str) {
         let (now, length) = (self.now, self.track_length(doc));
         let reads = self.forms.get(doc).is_some_and(|form| {
-            let read = |s: &actions::Spec| s.context.is_some() || s.bindings.is_some();
+            let read = |s: &actions::Spec| {
+                s.context.is_some() || s.bindings.is_some() || s.toggle.is_some()
+            };
             actions::controls(form).iter().any(read)
         });
         let Some(panel) = self.scenario.docs.get(doc).cloned() else {

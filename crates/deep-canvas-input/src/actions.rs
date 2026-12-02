@@ -17,10 +17,11 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 3] = [
+pub const PLANTED: [&str; 4] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
+    "actions_toggle_releases_on_let_go",
 ];
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
@@ -51,6 +52,7 @@ pub struct Spec {
     pub contexts: Vec<(String, Vec<usize>)>,
     pub context: Option<String>,
     pub bindings: Option<String>,
+    pub toggle: Option<String>,
     pub sticks: [Option<Stick>; 2],
     pub triggers: [Option<f64>; 2],
     pub look: Option<Vec<String>>,
@@ -187,6 +189,7 @@ impl Spec {
             contexts,
             context: field("context"),
             bindings: field("bindings"),
+            toggle: field("toggle"),
             sticks: STICKS.map(stick),
             triggers: TRIGGERS.map(trigger),
             look: crate::look::buttons(control),
@@ -203,6 +206,11 @@ impl Spec {
         context
             .filter(|c| *c < self.contexts.len())
             .ok_or((value, step))
+    }
+
+    pub fn toggled(&self, doc: &Value, action: usize, t: i64) -> bool {
+        let slot = array(doc, self.toggle.as_ref()).and_then(|a| element_at(a, action, t));
+        self.actions[action].release && slot.is_some_and(|(value, _)| value as i64 == 1)
     }
 
     fn sharing(&self, action: usize) -> impl Iterator<Item = usize> + '_ {
@@ -567,6 +575,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 spec.bindings.as_ref(),
                 spec.actions.len() * SLOTS,
             ),
+            ("toggle", spec.toggle.as_ref(), spec.actions.len()),
         ];
         for (field, path, count) in read {
             let named = path.map(|path| source(baked, sources, &spec.id, &at(field), path));
@@ -695,6 +704,7 @@ pub struct Live {
     down: BTreeSet<String>,
     held: Vec<Held>,
     downs: Vec<Down>,
+    latched: Vec<(usize, usize)>,
     away: Vec<String>,
     pending: Vec<Wrote>,
     sticks: Vec<[Axis<[i32; 2]>; 2]>,
@@ -719,6 +729,7 @@ impl Live {
             down: BTreeSet::new(),
             held: Vec::new(),
             downs: Vec::new(),
+            latched: Vec::new(),
             away: Vec::new(),
             pending: Vec::new(),
             lock: Lock::default(),
@@ -889,17 +900,38 @@ impl Live {
         ready
     }
 
-    fn press(&mut self, pressed: Vec<(usize, usize, Bound)>, t: i64, serial: u32) -> Vec<Wrote> {
+    fn press(
+        &mut self,
+        doc: &Value,
+        pressed: Vec<(usize, usize, Bound)>,
+        t: i64,
+        serial: u32,
+    ) -> Vec<Wrote> {
         let mut out = Vec::new();
         for (control, action, by) in pressed {
             let spec = &self.specs[control];
+            if let Some(at) = self.latched.iter().position(|l| *l == (control, action)) {
+                self.latched.remove(at);
+                out.push(Wrote {
+                    t,
+                    control: spec.id.clone(),
+                    value: json!({"release": action}),
+                    serial,
+                });
+                continue;
+            }
             out.push(Wrote {
                 t,
                 control: spec.id.clone(),
                 value: json!({"action": action, "repeat": 0}),
                 serial,
             });
-            let held = spec.actions[action].release;
+            let toggled = spec.toggled(doc, action, t);
+            if toggled {
+                self.latched.push((control, action));
+            }
+            let held = spec.actions[action].release
+                && (!toggled || self.planted == Some(PLANTED[3]));
             let each_step = (spec
                 .step
                 .filter(|_| held && self.planted == Some(PLANTED[2])))
@@ -968,7 +1000,7 @@ impl Live {
                 Some((control, action, by))
             })
             .collect();
-        out.extend(self.press(pressed, t, serial));
+        out.extend(self.press(doc, pressed, t, serial));
         out
     }
 
@@ -997,7 +1029,7 @@ impl Live {
                         Some((control, action, by))
                     })
                     .collect();
-                out.extend(self.press(pressed, t, serial));
+                out.extend(self.press(doc, pressed, t, serial));
             }
             Reading::Stick { stick, raw } => {
                 for (c, spec) in self.specs.iter().enumerate() {
@@ -1136,6 +1168,42 @@ mod tests {
             [64, 67, 70]
         );
         assert_eq!(live.due(90 * STEP), []);
+    }
+
+    #[test]
+    fn a_toggled_sprint_releases_at_the_next_press_and_an_untoggled_one_at_its_let_go() {
+        let control = |toggle: Value| {
+            json!({"kind": "actions", "toggle": toggle,
+                "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}})
+        };
+        let run = |slot: i64, planted: Option<&str>| {
+            let arrays = json!({"rules.toggle": written(1, &[(0, 0, slot)])});
+            let doc = piece(control(json!("rules.toggle")), arrays);
+            let mut live = Live::of(&doc).planted(planted);
+            let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
+            out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
+            out.extend(live.key(&doc, "ShiftLeft", true, 300 * STEP, 3));
+            out.iter()
+                .map(|w| (w.t / STEP, w.value.clone()))
+                .collect::<Vec<_>>()
+        };
+        let (press, release) = (json!({"action": 0, "repeat": 0}), json!({"release": 0}));
+        assert_eq!(
+            run(1, None),
+            [(100, press.clone()), (300, release.clone())]
+        );
+        assert_eq!(
+            run(0, None),
+            [
+                (100, press.clone()),
+                (110, release.clone()),
+                (300, press.clone())
+            ]
+        );
+        assert_eq!(
+            run(1, Some(PLANTED[3])),
+            [(100, press), (110, release.clone()), (300, release)]
+        );
     }
 
     #[test]
