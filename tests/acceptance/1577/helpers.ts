@@ -13,7 +13,7 @@ import { openRecord } from '../../../packages/record/src/index.ts';
 import { askSources, openAsks } from '../../../packages/asks/src/index.ts';
 import { shownPlanHash, withPlans } from '../plans.ts';
 import {
-  cleanup as cleanup16, fromHere, hookRequest, newSession, openAs, REPO, result, sendHook, startHub, stopHub, tokenOf,
+  cleanup as cleanup16, fromHere, hookRequest, newSession, openAs, REPO, result, sendHook, startHub, stopHub, appTokenOf, tokenOf,
   type Conn, type HookResult, type Hub, type Line, type Session,
 } from '../16/helpers.ts';
 import { Confirmer } from '../34/helpers.ts';
@@ -147,7 +147,7 @@ export async function world(o: WorldOptions = {}): Promise<World> {
   const env = { DEEP_HUB_TEST_CONFIRM: confirm.path, DEEP_HUB_TEST_CLOCK_STEPS: '1', TZ: 'UTC' };
   const plant = process.env.DEEP_HUB_PLANT || undefined;
   const hub = await startHub({ home, env: { ...env, ...o.once }, ...(plant ? { plant } : {}) }, 120_000);
-  const app = await openAs(hub.socket, 'app', tokenOf(hub.root));
+  const app = await openAs(hub.socket, 'app', appTokenOf(hub.root));
   const cli = await openAs(hub.socket, 'cli', tokenOf(hub.root));
   const hubId = app.hello?.hub;
   if (typeof hubId !== 'string' || !hubId) throw Error(`BLOCKED: setup: the hub's hello names no hub ID: ${JSON.stringify(app.hello)}`);
@@ -176,7 +176,7 @@ export async function restart(w: World): Promise<void> {
   w.app.close(); w.cli.close();
   await stopHub(w.hub, 'SIGKILL');
   w.hub = await startHub({ home: w.home, env: w.env, ...(w.plant ? { plant: w.plant } : {}) }, 120_000);
-  w.app = await openAs(w.hub.socket, 'app', tokenOf(w.hub.root));
+  w.app = await openAs(w.hub.socket, 'app', appTokenOf(w.hub.root));
   w.cli = await openAs(w.hub.socket, 'cli', tokenOf(w.hub.root));
   if (w.app.hello?.hub !== w.hubId) throw Error(`BLOCKED: setup: the hub's ID changed across its restart: ${String(w.app.hello?.hub)} after ${w.hubId}`);
 }
@@ -200,7 +200,7 @@ export async function signedBy(w: World, device: Device, method: string, params:
 }
 /** One call on a new app connection, as a device that reconnected sends it; the connection closes once it replies. */
 export async function sendOnce(w: World, method: string, params: Line): Promise<Line> {
-  const conn = await openAs(w.hub.socket, 'app', tokenOf(w.hub.root));
+  const conn = await openAs(w.hub.socket, 'app', appTokenOf(w.hub.root));
   try {
     return await conn.call(method, params, 60_000);
   } finally {

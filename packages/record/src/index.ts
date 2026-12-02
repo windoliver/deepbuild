@@ -1276,6 +1276,7 @@ export async function openRecord(options: RecordOptions): Promise<RecordStore> {
 
 /** Syncs a folder, so the names a rename put in it last. */
 function syncFolder(dir: string): void {
+  if (process.platform === 'win32') return;
   const fd = openSync(dir, 'r');
   try {
     fsyncSync(fd);

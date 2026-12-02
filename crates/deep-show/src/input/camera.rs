@@ -18,6 +18,7 @@ struct Jump {
     to: String,
     map: Option<([f64; 2], f64)>,
     ease: f64,
+    fit: bool,
     keys: Vec<String>,
 }
 
@@ -42,6 +43,7 @@ fn jumps(form: &Value) -> Vec<Jump> {
                 None => None,
             },
             ease: goto.get("ease").and_then(Value::as_f64).unwrap_or(EASE),
+            fit: goto.get("fit") == Some(&Value::Bool(true)),
             keys: keys
                 .into_iter()
                 .flatten()
@@ -122,13 +124,13 @@ impl Hub<'_> {
         }
     }
 
-    fn jump(&mut self, panel: &str, point: [f64; 3], ease: f64) {
+    fn jump(&mut self, panel: &str, point: [f64; 3], ease: f64, fit: Option<[f64; 4]>) {
         let (now, cut) = (self.now, self.scenario.keys.reduced_motion);
         let Some((doc, _)) = self.panel_document(panel) else {
             return;
         };
         if let Some(scope) = self.scopes.get_mut(panel) {
-            scope.scope.goto(&doc, point, ease, now, cut);
+            scope.scope.goto(&doc, point, fit, ease, now, cut);
         }
         self.camera_seen(panel, now);
     }
@@ -158,12 +160,40 @@ impl Hub<'_> {
             .filter_map(|jump| Some((jump.point(value, flat)?, jump.ease)))
             .collect();
         for (point, ease) in to {
-            self.jump(panel, point, ease);
+            self.jump(panel, point, ease, None);
         }
         if let Some(scope) = self.scopes.get_mut(panel) {
             scope.camera.held.insert(control.to_string(), value.clone());
         }
         true
+    }
+
+    pub(crate) fn pick_jumps(&mut self, doc: &str, control: &str, value: &Value) {
+        let (Some(form), Some(panel)) = (self.forms.get(doc), self.scenario.docs.get(doc)) else {
+            return;
+        };
+        let (form, panel) = (form.clone(), panel.clone());
+        let named: Vec<(f64, bool)> = (jumps(&form).into_iter())
+            .filter(|jump| jump.to == control)
+            .map(|jump| (jump.ease, jump.fit))
+            .collect();
+        let set = (crate::picks::pickers(&form).into_iter())
+            .find(|picker| picker.id == control)
+            .and_then(|picker| picker.sets.get(value["set"].as_u64()? as usize).cloned());
+        let key = value.pointer("/key/0").and_then(Value::as_i64);
+        let shown = self.sessions.get(doc).and_then(|s| s.document().cloned());
+        let (Some(set), Some(key), Some(shown), false) = (set, key, shown, named.is_empty()) else {
+            return;
+        };
+        let row = format!("{set}#{key}");
+        let boxes = self.row_boxes(&shown, self.now);
+        let Some((_, [x, y, w, h], _)) = boxes.into_iter().find(|b| b.0 == row) else {
+            return;
+        };
+        for (ease, fit) in named {
+            let centre = [x + w / 2.0, y + h / 2.0, 0.0];
+            self.jump(&panel, centre, ease, fit.then_some([x, y, w, h]));
+        }
     }
 
     pub(crate) fn goto_key(&mut self, panel: &str, event: &Event, serial: u64) -> Option<Value> {
@@ -195,7 +225,7 @@ impl Hub<'_> {
             })
             .collect();
         for (point, ease) in to {
-            self.jump(panel, point, ease);
+            self.jump(panel, point, ease, None);
         }
         Some(
             json!({"serial": serial, "state": self.state(panel), "picks": 0, "commits": [], "appended": []}),

@@ -10,6 +10,7 @@ pub mod blend;
 pub mod budget;
 pub mod camera;
 pub mod canon;
+pub mod changes;
 pub mod color;
 pub mod columns;
 pub mod contributed;

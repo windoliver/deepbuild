@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use deep_canvas::ops;
 use serde_json::Value;
 
 pub use deep_canvas_marks::finish::exposure_scale;
@@ -169,11 +168,6 @@ pub struct Look3 {
     /// Reduced motion, the viewer's setting rather than the look's: its motifs hold still.
     pub reduced_motion: bool,
     pub lens: Option<crate::reading::Lens>,
-}
-
-/// The EV100 whose exposure scale is 1, a look's default.
-pub fn unit_ev100() -> f64 {
-    -ops::log2(1.2)
 }
 
 fn hex(text: &str) -> Option<[u8; 3]> {

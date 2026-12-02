@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
+use crate::memo::Memo;
 use crate::{light, look::Look3, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
@@ -910,12 +911,11 @@ pub struct Scene {
     pub fragments: [u64; 2],
     /// #149: each item's paint at t, under a drawing look: what its drawn fills and lines read.
     pub painted: BTreeMap<String, Value>,
-    /// The IES tables its lights read, each an atlas layer (#446).
     pub distributions: Vec<Arc<crate::ies::Distribution>>,
-    /// The light policy's shadow fields (#446).
     pub shadowing: crate::light::Shadowing,
     /// Under samples per frame, the angle this sample turns a soft shadow's disk by (#446).
     pub sample_turn: Option<f64>,
+    pub light_sample: u32,
     /// #464: what the look's print finish draws from at this frame's t and the document's seed.
     pub print: deep_canvas_marks::print::Frame,
     /// The view's mirror (#465; Material: mirror), which one extra pass draws.
@@ -993,49 +993,6 @@ impl Scene {
         let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
             m.lobes.dispersion = 0.0;
-        }
-    }
-
-    /// #420 AC6's wrong programs, reachable only through `deep-gpu --planted`: mesh-edge lines
-    /// read from the unwelded mesh, or drawn over what is in front of them; and #1640's
-    /// (`crease_below_angle`, `edges_derive_every_frame`, `edges_dash_other_space`).
-    pub fn plant_edges(&mut self, unwelded: bool, over: bool, planted: Option<&str>) {
-        let spans = planted.and_then(crate::spans::Planted::named);
-        for line in self.layers.iter_mut().flat_map(|l| &mut l.lines) {
-            let Some(mut edges) = line.edges.clone() else {
-                continue;
-            };
-            // #1782's: a line with a hidden style reads its spans from the planted program.
-            if spans.is_some() && edges.hidden.is_some() {
-                if let Some(h) = Arc::make_mut(&mut edges).hidden.as_mut() {
-                    h.planted = spans;
-                }
-                line.edges = Some(edges.clone());
-            }
-            if let (crate::geom::EdgeKind::Crease { angle, border, .. }, Some(name)) =
-                (edges.kind, planted)
-            {
-                if matches!(name, "crease_below_angle" | "edges_derive_every_frame")
-                    || name == crate::geom::PLANTED_SHARED
-                {
-                    let materials = edges.materials.as_deref().map(Vec::as_slice);
-                    let (list, derived) = edges.mesh.crease_set(angle, border, materials, planted);
-                    let source = EdgesOf {
-                        list,
-                        derived,
-                        ..(*edges).clone()
-                    };
-                    line.segments = source.segments(true);
-                    line.edges = Some(Arc::new(source));
-                }
-            }
-            if planted == Some("edges_dash_other_space") {
-                line.dash_world = !line.world;
-            }
-            if unwelded {
-                line.segments = edges.segments(false);
-            }
-            line.over |= over;
         }
     }
 }
@@ -1378,16 +1335,6 @@ fn linear3(v: &Value) -> Option<[f64; 3]> {
     Some(out)
 }
 
-fn encode8(v: f64) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let e = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * deep_canvas::ops::pow(v, 1.0 / 2.4) - 0.055
-    };
-    (e * 255.0).round() as u8
-}
-
 /// What an object's material and `adjust` give its surface (#418; Material: alpha_mode, alpha,
 /// emission; Item: adjust.opacity): its base color when the material sets one, its coverage and
 /// its emission.
@@ -1662,6 +1609,8 @@ mod reach;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod chunked;
+use chunked::encode8;
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
@@ -1710,6 +1659,7 @@ pub(crate) fn evaluate_compiled(
     // #265: the places trails and wakes read at earlier times, kept across frames by the
     // document and program they were read from.
     let memo = std::cell::RefCell::new(std::mem::take(&mut labels.places));
+    let kept = labels.memo().clone();
     if crate::trail::samples(doc_items) {
         memo.borrow_mut().of(map, program);
     }
@@ -1942,9 +1892,15 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "mark.line@1" if params.get("edges").is_some_and(|e| !e.is_null()) => {
-                    let l = edge_line(doc, &items, id, params, look, seconds, outlines, assets)?;
+                    let l = edge_line(
+                        doc, &items, id, params, look, seconds, outlines, assets, &kept,
+                    )?;
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
+                }
+                "mesh.logic@1" => {
+                    let at = (map, program, look, outlines, t);
+                    chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
                 "mesh.asset@1" if assets.is_none() => {}
                 // A glTF file's whole scene (#423): each node at its world transform in the file,
@@ -2092,7 +2048,7 @@ pub(crate) fn evaluate_compiled(
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
                         t: seconds,
-                        seed: map.get("seed").and_then(Value::as_u64).unwrap_or(0),
+                        seed: deep_canvas::document::seed(map),
                     });
                     let key = h.finish().0;
                     let unswayed = u64::from_le_bytes([
@@ -2206,7 +2162,7 @@ pub(crate) fn evaluate_compiled(
                         // #3036: its tracks lower and darken what it draws, tiles and all.
                         let read = (doc, map, program, t);
                         let (built, hash) = crate::tracks::of(plate, read, &memo, &items, &ask)?;
-                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash) {
+                        if let Some(tiles) = crate::terrain::tiles(params, &built, hash, &kept) {
                             let plate = layer.solids.pop().expect("just pushed");
                             let lod_px = crate::lod::lod_px(map);
                             for t in tiles.iter() {
@@ -2338,13 +2294,13 @@ pub(crate) fn evaluate_compiled(
                         axes(&m),
                         flicker,
                     ));
-                    crate::sets::read_light(
+                    crate::sets::read_light_in(
                         lights.last_mut(),
                         params,
                         &path,
                         map,
                         &mut tables,
-                        assets,
+                        (assets, &kept),
                     )?;
                     sun = Some(Sun {
                         id: id.clone(),
@@ -2373,13 +2329,13 @@ pub(crate) fn evaluate_compiled(
                         axes(&m),
                         flicker,
                     ));
-                    crate::sets::read_light(
+                    crate::sets::read_light_in(
                         lights.last_mut(),
                         params,
                         &path,
                         map,
                         &mut tables,
-                        assets,
+                        (assets, &kept),
                     )?;
                 }
                 // A material draws nothing itself; the objects naming it read it (#418). A group
@@ -2664,6 +2620,7 @@ pub(crate) fn evaluate_compiled(
         (&bounds, &placed),
         &cam_path,
     )?;
+    chunked::cull(&mut layers, &camera);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2833,9 +2790,10 @@ pub(crate) fn evaluate_compiled(
         distributions: tables,
         shadowing: crate::sets::policy(map)?,
         sample_turn: None,
+        light_sample: 0,
         print: deep_canvas_marks::print::frame(
             &look.print,
-            map.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32,
+            deep_canvas::document::seed(map) as u32,
             t,
             false,
         ),
@@ -2891,7 +2849,7 @@ pub(crate) fn evaluate_compiled(
                 &scene.layers,
                 &plates,
                 w.level,
-                crate::shore::Planted::None,
+                (crate::shore::Planted::None, &kept),
                 outlines.clock_ms,
             )?);
         }
@@ -3382,7 +3340,7 @@ fn is_3d_or_contributed(kind: &str) -> bool {
     // A mesh read from the store draws in 3D too, so a scene of glTF models alone is one (#1729).
     is_3d(kind)
         || crate::contributed::draws(kind)
-        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1")
+        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1")
 }
 
 pub fn has_3d(doc: &Value) -> bool {

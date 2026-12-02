@@ -9,7 +9,7 @@
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
-import { hubAddress } from './paths.js';
+import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
 import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
@@ -168,7 +168,7 @@ class Hub {
       return dial(joined.address, joined.hub, UNREACHABLE_MS).then((sock) => { sock.setTimeout(0); return { sock, token: joined.token, stale: (generation: unknown) => refusedGeneration(joined.hub, generation) }; }, () => undefined);
     }
     try {
-      return { sock: net.connect(hubAddress().path) };
+      return { sock: net.connect(endpoint(hubAddress().path)) };
     } catch {
       return undefined;
     }

@@ -2099,6 +2099,48 @@
     }
   },
   {
+    "source": "close.by_hand",
+    "kind": "exception",
+    "fixture": {
+      "ask": {
+        "kind": "exception",
+        "may_answer": "trusted_path",
+        "question": "Close acme/shop#61 by hand? Its definition has not passed: R1 (\"An expired token is rejected with 401\") is still open. Split the issue, accept what is proven, or keep it open?",
+        "options": [
+          {
+            "id": "split",
+            "label": "Split the issue: what is proven closes now",
+            "decision": "none"
+          },
+          {
+            "id": "accept",
+            "label": "Accept what is proven and close it",
+            "decision": "none"
+          },
+          {
+            "id": "keep",
+            "label": "Keep it open",
+            "decision": "none"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "keep",
+        "provisional": false,
+        "owner": "you",
+        "key": "7d3e3e8b2c6f4a5b0c1d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a81",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
+        }
+      },
+      "at_deadline": {
+        "decision": "none"
+      }
+    }
+  },
+  {
     "source": "switch.off",
     "kind": "exception",
     "fixture": {

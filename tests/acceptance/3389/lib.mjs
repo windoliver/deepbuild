@@ -74,7 +74,7 @@ const called = (hub, hello, method, params, bound = hello.hello) => new Promise(
 /** A process and when it started, as the hub's peer check names one. */
 export const peerOf = (pid) => ({ pid, start: execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } }).trim() });
 /** A method called with the control token, as the app or the CLI; `peer` names the calling process where the hub wants one. */
-export const own = (hub, role, method, params = {}, peer = undefined) => called(hub, { hello: role, token: readFileSync(join(hub.root, 'control.token'), 'utf8').trim(), ...(peer ? { peer } : {}) }, method, params);
+export const own = (hub, role, method, params = {}, peer = undefined) => called(hub, { hello: role, token: readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim(), ...(peer ? { peer } : {}) }, method, params);
 /** One deep_* call of the one live session whose agent is this process's parent, as ../2646/lib.mjs's hooks say it is. */
 export const tool = (hub, session, name, args) => called(hub, { hello: 'mcp', parent: peerOf(process.ppid), cwd: join(hub.home, 'work') }, 'mcp.call', { tool: name, arguments: args }, `mcp:${session}`);
 

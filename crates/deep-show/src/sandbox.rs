@@ -1063,7 +1063,7 @@ impl Host {
             .filter_map(Value::as_str)
             .map(String::from)
             .collect();
-        let doc_seed = doc.get("seed").and_then(Value::as_i64).unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(doc) as i64;
         let items = doc["items"].as_object().cloned().unwrap_or_default();
         for (id, item) in &items {
             for (at, value) in providers::uses(item) {
@@ -1330,7 +1330,7 @@ impl Host {
             .filter_map(Value::as_str)
             .map(String::from)
             .collect();
-        let doc_seed = form.get("seed").and_then(Value::as_i64).unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(form) as i64;
         // The pinned packs' libraries, each provider's library form as `<pack>.<name>@<version>`.
         let libraries: Vec<Value> = pinned
             .iter()

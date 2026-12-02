@@ -102,7 +102,7 @@ impl Page {
             (Some(2), Some(w), Some(h)) => [f64::from(w), f64::from(h)],
             _ => [1.0, 1.0],
         };
-        let doc_seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(doc);
         let paper = look.paper.as_ref();
         let (scale, offset) = match paper.map(|p| p.anchor) {
             Some(Anchor::Frame) => (1.0, [0.0, 0.0]),

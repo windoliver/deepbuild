@@ -185,6 +185,7 @@ export interface SessionMemoryPort {
   promptRules(meta: HookMeta, prompt: string, from: string | undefined): Promise<Piece[] | undefined>;
   ruleHook(meta: HookMeta): Promise<void>;
   syncRules(): Promise<Obj>;
+  draftRules(): Promise<Obj>;
   removeRule(lesson: Lesson): Promise<Obj>;
   sessionRules(params: Obj): Promise<Obj>;
   memoryAct(params: Obj, context: CallContext): Promise<Obj>;

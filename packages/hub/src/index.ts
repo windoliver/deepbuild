@@ -48,6 +48,7 @@ export const quotesCommand = async (args: Args): Promise<number> => (await impor
 export const showCommand = async (args: Args): Promise<number> => (await import('./show.js')).showCommand(args);
 export const doctorCommand = async (args: Args, also: () => Promise<Item[]>): Promise<number> => (await import('./doctor.js')).doctorCommand(args, also);
 export const doctorItems = async (env: NodeJS.ProcessEnv, options: { prompt: boolean; cwd: string }): Promise<Item[]> => (await import('./doctor.js')).doctorItems(env, options);
+export const askReceiver = async (cwd: string): Promise<{ receiver: 'running' | 'off'; why?: string } | undefined> => (await import('./doctor.js')).askReceiver(cwd);
 export const exportCommand = async (args: Args): Promise<number> => (await import('./canvas.js')).exportCommand(args);
 export const kindsCommand = async (args: Args): Promise<number> => (await import('./canvas.js')).kindsCommand(args);
 export { activePlant } from './plant.js';

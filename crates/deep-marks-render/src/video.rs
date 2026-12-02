@@ -341,5 +341,9 @@ pub fn is_video(store: Option<&Path>, sha: &str) -> bool {
     let mut head = [0u8; 12];
     std::fs::File::open(path)
         .and_then(|mut f| f.read_exact(&mut head))
-        .is_ok_and(|()| &head[4..8] == b"ftyp" || &head[4..8] == b"moov")
+        .is_ok_and(|()| {
+            &head[4..8] == b"ftyp"
+                || &head[4..8] == b"moov"
+                || head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+        })
 }

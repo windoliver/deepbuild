@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 
 use crate::grid_bot::Iface;
 use crate::piece::{check_in, History, Ty};
-use crate::play::{gesture, refused, seeded};
+use crate::play::{gesture, refused, seeded, Plants};
 use crate::world::{track_of, Entry, Given, Record, World};
 use crate::Planted;
 
@@ -88,6 +88,7 @@ pub fn probe(
     stored: &dyn Fn(&str) -> Option<Vec<u8>>,
     call: &Value,
     edges: &dyn Fn(&Value) -> Vec<Value>,
+    plants: Plants,
 ) -> Result<Value, Value> {
     let (piece, _) = seeded(piece, call)?;
     let controls = piece.get("controls").cloned().unwrap_or(json!({}));
@@ -204,7 +205,7 @@ pub fn probe(
         for (i, test) in tests {
             let given: Vec<(String, Given)> = match &test {
                 Test::Row(row) => match iface.actions.get(row[0] as usize) {
-                    Some(a) => gesture(&controls, a, *row)
+                    Some(a) => gesture(&controls, a, *row, plants)
                         .into_iter()
                         .map(|g| (a.control.clone(), g))
                         .collect(),

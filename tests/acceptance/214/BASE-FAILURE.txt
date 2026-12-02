@@ -1,0 +1,92 @@
+#214 acceptance suite at the base, 58c845f6b ("Merge pull request #3122"), before any implementation. Run on
+2026-11-30 on an arm64 Mac (Mac17,10, 18 cores, a one-minute load of 10 to 27 while it ran), with the base's debug
+deep-gpu and deep-show built beforehand in <checkout> (`cargo build --locked --bin deep-gpu --bin deep-show`,
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, exit 0; `npm run build --workspaces`, exit 0), so each file's own cargo
+build found them fresh; #544's assembler was built by the first file into <checkout>/target/acceptance-214-wat.
+Each file was run once, one at a time, each granted at once:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/214 <file> --testTimeout=600000 --no-file-parallelism
+
+`npx tsc --noEmit -p tests/acceptance/214` exits 0 with no output.
+
+25 tests, 25 failed, each at an assertion in this folder that names what is missing: no crash, no timeout, no build
+failure, no INCONCLUSIVE and no BLOCKED. The ten files took 67 s together. At the base `deep_show` presents a
+document that holds a `mesh.logic@1` item with the notice `unknown_kind` ("kind `mesh.logic@1` is not registered in
+this build; the item is skipped"), `view3d` draws such a document without the item, reports no `chunk_uploads`,
+`bounds_passes` or `chunk_ms`, raises no `mesh.out_of_range`, and both binaries answer an unknown planted name
+`{"ok":false,"code":"bad_input"}`. Nothing was written to docs/evidence/214/.
+
+Before the run, with probes that aren't committed:
+- the terrain model's faces are those of a plain voxel mesher over the same solid, carved and not, chunk by chunk;
+- the judges were run on made-up replies, 78 checks, each passing what the criterion says and failing each wrong
+  program named in the README;
+- every program (dig, dig with the index, dig with the NaN, lift, sheet, cloth, both Gray-Scott plans, the Oracle
+  lane's) assembles, and run in node's WebAssembly its whole write region equals its model's at sampled steps, byte
+  for byte;
+- on the base's deep-show a scene of each program and a camera is presented with no issue; `eval` reads `counts` as
+  the model has them (the dug terrain's change at step 120) and raises no `logic.trap` at steps 0 to 600, where a
+  Gray-Scott made to run three iterations a step raises one;
+- on the base's deep-gpu the lift's scene with a `mark.box@1` standing in for the raised chunk: the click at the
+  raised centre picks the box, `projected` gives this suite's pixels within 0.01 px, the three deck points under it
+  read a luminance of 0.0000 and the two lit ones 0.6514.
+In the run itself every `project` check passed at the base, so the cameras frame what the suite clicks.
+
+ac1-terrain.test.ts (3 failed of 3; 9 s)
+- played and sought: "the frames at 1 s and 3 s draw every chunk of the terrain: frame 60, chunk 0's terrace at px
+  (40.5, 43.5): the click picks nothing, not terrain#0 …" (the base drew all 181 frames, without the terrain).
+- step 120: "terrain: frame 118 reports no chunk_uploads for it with counts (chunk_uploads: null) …".
+- mesh_rebuilds_every_chunk: "the dug terrain from step 118 to 121: deep-gpu run --planted mesh_rebuilds_every_chunk
+  exits 0 (no signal); stdout: {"ok":false,"code":"bad_input"}".
+
+ac2-out-of-range.test.ts (3 failed of 3; 5 s)
+- the index, and the NaN: "chunk 1 is drawn and hit at step 49 and neither at step 50, and chunks 0, 2 and 3 are
+  drawn and hit at both: frame 49, chunk 0's terrace at px (40.5, 43.5): the click picks nothing, not terrain#0 …".
+- mesh_clamps_index: "… deep-gpu run --planted mesh_clamps_index exits 0 …; stdout: {"ok":false,"code":"bad_input"}".
+
+ac3-refusals.test.ts (3 failed of 3; 9 s)
+- one element fewer: "the mesh whose arrays fit its caps is presented: a mesh whose positions array has 256
+  elements: the check doesn't know [["unknown_kind","items/patch/kind"]]".
+- the unwritten array, and the linear one: "… is presented at check, not refused: [{"code":"unknown_kind", …}]".
+
+ac4-banner.test.ts (3 failed of 3; 8 s)
+- the vertices: "frame 5 (played straight): vertex 0 (row 0, column 0) is drawn at [-0.9500000000000001,0,-0.65],
+  3.07e+0 m from the array's [-0.950000, 3.000000, 0.000000] …" (the base draws the plate where it was built).
+- 279: "the skin whose array fits the lattice is presented: … the check doesn't know [["unknown_kind","items/flag/kind"]]".
+- skin_reads_next_step: "… deep-gpu run --planted skin_reads_next_step exits 0 …; stdout: {"ok":false,"code":"bad_input"}".
+
+ac5-pick-body-shading.test.ts (4 failed of 4; 13 s)
+- the pick: "frame 180, chunk 0's terrace at px (40.5, 43.5): the click picks nothing, not terrain#0 …".
+- the falling body: "the scene with the terrain and the marble is presented: the marble over the terrain: the check
+  doesn't know [["unknown_kind","items/terrain/kind"]]". (A probe on the base read the marble at 32.5, 27.58, 12.86,
+  1.82 and −11.68 m at 0, 1, 2, 2.5 and 3 s in both scenes, and `digger.counts` changing at step 120.)
+- mesh_registers_collider: "… deep-show run (planted mesh_registers_collider) accepts the scenario:
+  {"ok":false,"code":"bad_input"}".
+- geometry.shading: "the terrain is presented: … [["unknown_kind","items/terrain/kind"]]" (a probe's verdict there is
+  BLOCKED with no result row).
+
+ac6-raised-chunk.test.ts (3 failed of 3; 5 s)
+- drawn, shadow and pick: "frame 200, chunk 3 raised 40 m at step 200 at px (160.5, 104.5): the click picks deck, not
+  lift#3; frame 200, the deck under chunk 3 raised 40 m at step 200: a point under it reads a luminance of 0.6514,
+  not 25% under the lit ground's 0.6514: no shadow lands there …".
+- the bounds pass: "lift: frame 199 reports no bounds_passes for it with counts (bounds_passes: null) …".
+- mesh_keeps_first_bounds: "… deep-gpu run --planted mesh_keeps_first_bounds exits 0 …; stdout: {"ok":false,"code":"bad_input"}".
+
+ac7-counts.test.ts (2 failed of 2; 4 s)
+- no changed chunk: "lift: frame 198 reports no chunk_uploads for it with counts (chunk_uploads: null) …".
+- no mesh: "the scene with no mesh from logic: frame 0 reports no chunk_uploads with counts; … no bounds_passes with
+  counts; … no chunk_ms with timings …".
+
+ac7-budget.test.ts (1 failed of 1; 4 s)
+- the judge's four made-up readings passed; then "the 12,000-vertex chunk on the debug build: … sheets: frame 10
+  rebuilds and uploads chunks unreported, not chunk 1 alone; sheets: frame 10 reports chunk_ms null with timings …".
+  No release build was started and no time was read.
+
+ac8-gray-scott.test.ts (2 failed of 2; 4 s)
+- the uploads: "every chunk of the torus is drawn: frame 48, chunk 0's top at px (213.5, 171.5): the click picks
+  nothing, not torus#0 …".
+- seek against play: "torus: the played frames 24, 48 don't all differ by pixel hash, so they don't show what
+  changed between them".
+
+ac9-taste.test.ts (1 failed of 1; 5 s)
+- "the terrain screenshot is centred on the carved chunk: expected null to be 'terrain#2'". No picture was written.

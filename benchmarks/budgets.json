@@ -488,6 +488,17 @@
       "initialReason": "Issue #304 first measurement: the merge base's deep-hook has no check mode and its rules.json no planted calls or tool classes. One process starts the hub on a temp home and times 200 forwarded PreToolUse calls with every shipped default entry in rules.json and 200 with none, interleaved, then deep-hook's check mode on one default's planted call and twin, 200 each, all from spawn to exit, so p50 includes Node's start and the release build; the issue's 2 ms added for matching and 10 ms over process start stay in tests/acceptance/304/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
     },
     {
+      "id": "deep-hook-drafted",
+      "command": [
+        "node",
+        "benchmarks/deep-hook.mjs",
+        "drafted"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #345 first measurement: the merge base drafts no guard entries from your rule files. One process starts the hub on a temp home, drafts entries from the issue's rule set (push, PR, merge and commit asks, one PR per thread, close after pass, the Co-Authored-By trailer, the rewrite rule, the .env.local setup rule and a path-scoped shader rule) and times 200 forwarded PreToolUse calls with every shipped default and drafted entry in rules.json and 200 with none, interleaved, from spawn to exit; the issue's 2 ms p95 added for matching stays in tests/acceptance/345/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
       "id": "deep-hook-unread",
       "command": [
         "node",
@@ -1421,6 +1432,24 @@
       ]
     },
     {
+      "id": "canvas-atlas-cells",
+      "command": [
+        "node",
+        "benchmarks/canvas.mjs",
+        "atlas-cells"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "cells_256_added_ms": 20,
+        "no_mode_cells_drawn": 0
+      },
+      "initialReason": "Issue #2390 first measurement: the merge base's render-back has no atlas_cells mode and no such task. A release deep-show's run of the atlas of 160 x 120 px with cells of 8 px, which holds 300: 20 replies of its first 256 cells in mode atlas_cells against 20 render-backs with no mode at that snapshot's size, each side a fresh process whose wall time is divided by its calls, five runs after a warm-up one, the side that goes first alternating; the difference of the sides is what a reply of 256 cells adds, and no_mode_cells_drawn counts the cells the 20 render-backs with no mode list in drawn. canvas.mjs judge holds the time on a reference Mac and the count on any machine. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#2390.c523bc27"
+      ]
+    },
+    {
       "id": "canvas-local-tone-map",
       "command": [
         "node",
@@ -1844,6 +1873,19 @@
       "margin": 0.5,
       "limits": {},
       "initialReason": "Issue #204 first measurement (#204.0458a4e3): the merge base has no synth. One `deep-show run` installs a pack whose one preset has 8 nodes (two saws, pink noise, a mix, a lowpass, an envelope, a gain and an echo) and renders one strip of it with 32 voices for 10 s of a media document through media_mix in one segment, Node's spawn and the binary's start included; the perf lane's other tasks, which hold no synth, are the documents that must gain no work per block. The issue's 10% of one core, the 50 ms restore and no work per block without a synth stay in tests/acceptance/204/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+    },
+    {
+      "id": "spawn-quantized",
+      "command": [
+        "node",
+        "benchmarks/spawn.mjs"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "initialReason": "Issue #293 first measurement (#293.bf4f3590): the merge base has no quantize, ends or enter on a Spawn. One `deep-show run` mixes 10 s of a media document through media_mix in one segment: two Spawns on one list, each quantized on the bar at 240 beats a minute, naming the other in ends and entering at the same position, so nine occurrences start nine voices on nine bar lines, each ending the one before; Node's spawn and the binary's start are included. Its report's work is the grid lines the mix computed, nine, one a voice at planning, so a change that computes a line again as blocks render reports other work and isn't compared. The issue's count over 7 s and 8 s and its reading of 48 voices with air stay in tests/acceptance/293/ac8-budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+      "criteria": [
+        "#293.bf4f3590"
+      ]
     },
     {
       "id": "export-fidelity",
@@ -2923,6 +2965,40 @@
       "initialReason": "Issue #291 first measurement (#291.f8f02fbf): the merge base writes no release, so a hold has no second entry, and has no such task. The vitest file runs the blind acceptance test itself, which plays a recorded 180 s play of the walk fixture, 60 holds of W, through deep-input and holds exactly two action entries per hold, a press and a release, where a planted key repeat standing in for holds writes one each step; entries_per_hold is a count the load can't move. The track's bytes and the step time of a logic step that reads a release are printed with the load as readings that decide nothing. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
       "criteria": [
         "#291.f8f02fbf"
+      ]
+    },
+    {
+      "id": "mesh-logic-chunk",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/214/ac7-budget.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "chunk_12000_ms": 0.1
+      },
+      "initialReason": "Issue #214 first measurement (#214.571429f4): the merge base draws no mesh from logic and has no such task. Two sheets of 3,000 quads, 12,000 vertices each with their normals given, as one mesh.logic@1 item whose logic item moves every vertex of chunk 1 each step; the vitest file runs the blind acceptance test itself, which builds a release deep-gpu, plays 60 frames with counts and timings, five runs after a warm-up one, takes each run's median chunk_ms over frames 10 on (the frame's time on meshes from logic: finding the changed chunk, rebuilding it, its bounds pass and its upload) and judges the five against 0.1 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#214.571429f4"
+      ]
+    },
+    {
+      "id": "commandk-rank",
+      "command": [
+        "node",
+        "benchmarks/canvas-world.mjs",
+        "tests/acceptance/1467/budget.test.ts"
+      ],
+      "margin": 0.5,
+      "limits": {},
+      "targets": {
+        "keystroke_ms": 2
+      },
+      "initialReason": "Issue #1467 first measurement (#1467.41fa94ba): the merge base ranks by substring classes and has no such task. The vitest file runs the blind acceptance test itself, which builds deep-app at opt-level 3 with a ranker beside the merge base's rank, types eight queries one code point at a time over 10,000 entries (48 keystrokes), takes each run's slowest keystroke as one reading beside the merge base's on the same keystrokes, and on a reference Mac at rest judges five runs after a warm-up against 2 ms; the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+      "criteria": [
+        "#1467.41fa94ba"
       ]
     }
   ]
