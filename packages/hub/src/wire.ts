@@ -228,7 +228,7 @@ export interface StageReach {
 export interface Gated {
   label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
-  named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
+  named?: { rule: string; effect: 'push' | 'pr' | 'merge' | 'commit' | 'split' | 'send' | 'delete' | 'close' }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };
   /** A question card's questions (#84), sorted as a stop's question is. */
   card?: Record<string, unknown>[];

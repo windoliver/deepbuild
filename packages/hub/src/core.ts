@@ -34,7 +34,7 @@ import { forgeAppIn, stackSlotsIn } from './root-config.js';
 import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
-import { addGuards, blocksCall } from './guards.js';
+import { addGuards, blocksCall, installedEntries } from './guards.js';
 import { captureRejected, repoFolders, syncRejected } from './memory.js';
 import { AskTasks } from './ask-tasks.js';
 import { PromptItems } from './prompt-items.js';
@@ -418,7 +418,7 @@ export class Core {
     this.spoolAt = (dir, host) => new Spool({ dir, held: options.held, plant: options.plant, durable: this.durable, stopping: () => this.stopping, raw: this.raw, appendCore: (kind, data) => this.appendCore(kind, data), tryNetwork: (drafts, meta, tries) => this.tryNetwork(drafts, meta, tries), replay: (drafts, meta) => this.replayed(drafts, host ? { ...meta, host } : meta, true), sync: () => this.record.sync() });
     this.spool = this.spoolAt(this.root.spool);
     this.holds = new Holds({
-      raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter,
+      raw: this.raw, asks: () => this.asks, now: this.now, plant: options.plant, sorter: options.sorter, unproven: (session, issue) => this.tasks.unproven(session, issue),
       append: (connection, input) => this.append(connection, input), connection: (session, agent) => this.connection('core', { session, agent }),
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), heard: (ask) => this.delivery.heardBy(ask),
       archived: async (session, transcript) => { await this.archiveSession?.(session, transcript); },
@@ -429,7 +429,7 @@ export class Core {
       connection: (session, agent) => this.connection('core', { session, agent }),
       pin: (cwd, question) => this.mcp.pinOf(cwd, question), reading: (session, agent, reading) => this.appendReading(session, agent, reading),
       reach: (session) => this.judging.reachOfSession(session), checks: (cwd) => [...this.mcp.checksOf(cwd).keys()],
-      denied: (command) => blocksCall(this.root.dir, deepHook(), command), signIns: () => signInCommands(),
+      denied: (command) => blocksCall(this.root.dir, deepHook(), command), signIns: () => signInCommands(), rules: (cwd) => this.memory.rulesAt(cwd), entries: () => installedEntries(this.root.dir),
     });
   }
 

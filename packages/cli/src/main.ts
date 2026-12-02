@@ -251,7 +251,7 @@ const usage = [
   'deep guard add <file>   guard entries you wrote, each checked on its planted call and twin, then added *',
   'deep memory [--json]   what every agent\'s memory taught, ranked, for you to keep or remove',
   'deep memory keep | remove <lesson>   your decision on one *',
-  'deep rules sync [--json] | reach --repo <folder> --scope <glob> [--json] | credit <rule> [--json]   the rules page: every rule you wrote and what enforces it',
+  'deep rules sync [--json] | draft [--json] | reach --repo <folder> --scope <glob> [--json] | credit <rule> [--json]   the rules page: every rule you wrote and what enforces it',
   'deep rules session <session> [--json]   the set of rules a session runs under',
   'deep undo staged:<id> | sync:<id>   a destructive command\'s run put back from the copy staged before it, or an Agents page sync put back where you haven\'t edited a file since',
   'deep undo ask:<id> | decision:<id>   a defaulted ask opened again or your held yes withdrawn, or a rejection or kept lesson overruled *',

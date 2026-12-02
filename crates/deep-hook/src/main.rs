@@ -435,7 +435,7 @@ fn call(
         &home,
         &hub_address(),
     );
-    call.counts = counts;
+    (call.counts, call.content) = (counts, tool_paths::content(tool, input));
     Some(call)
 }
 
