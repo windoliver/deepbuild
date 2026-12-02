@@ -2041,6 +2041,10 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #1997: AC4's blind check test seals the core with the motion module beside scene3d, as a scene document is checked; test-only, already a dependency of deep-canvas-scene3d."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #2142: range_auto, a blind acceptance test this crate builds, hashes its light's distribution file; already in the tree."
         }
       }
     },

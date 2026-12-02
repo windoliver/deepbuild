@@ -34,6 +34,7 @@ meshopt = "0.7"
 serde_json = "1"
 # Issue #1997: AC4's blind check test seals the core with the motion module, as the scene3d profile does.
 deep-canvas-motion = { path = "../deep-canvas-motion" }
+sha2 = "0.10"
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
 # Issue #2657: the acceptance tests, written blind in tests/acceptance/2657.
@@ -97,6 +98,18 @@ name = "acceptance_3256_twin_shaders"
 path = "../../tests/acceptance/3256/twin_shaders.rs"
 
 # Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
+[[test]]
+name = "acceptance_2142_fast_path_print"
+path = "../../tests/acceptance/2142/fast_path_print.rs"
+
+[[test]]
+name = "acceptance_2142_range_auto"
+path = "../../tests/acceptance/2142/range_auto.rs"
+
+[[test]]
+name = "acceptance_2142_glb_borrow"
+path = "../../tests/acceptance/2142/glb_borrow.rs"
+
 [[test]]
 name = "acceptance_2142_proxy_hash"
 path = "../../tests/acceptance/2142/proxy_hash.rs"
