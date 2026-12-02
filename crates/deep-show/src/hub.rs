@@ -1737,13 +1737,13 @@ impl<'a> Hub<'a> {
             );
         // #499: each asset a probing kind names is probed in the decode worker, its probe kept
         // on the document's asset, as the check and the frame read it.
-        let stamped = stamped.map(|mut doc| {
+        let stamped = stamped.and_then(|mut doc| {
             probe_issues.extend(self.probe_assets(&mut doc));
             probe_issues.extend(self.videos_drawn_by_their_transfer(&doc));
             // #935: a strip or spawn naming a generated sound's asset before its audio.gen passes.
             probe_issues.extend(self.unpassed_sounds(&doc));
             probe_issues.extend(self.stages_in_narration(&doc));
-            doc
+            self.stored_atlases(doc)
         });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
