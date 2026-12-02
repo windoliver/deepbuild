@@ -1,5 +1,5 @@
-//! The trap kinds (canvas primitives: Logic: sandbox), closed. The rewrite raises fuel, stack and
-//! grow itself; the engine raises the rest, which each implementation maps to a kind.
+//! The trap kinds (canvas primitives: Logic: sandbox), closed. The rewrite raises fuel, stack,
+//! grow and block_write itself; the engine raises the rest, which each implementation maps to a kind.
 
 /// Every kind a program's run can stop with. The last five are the logic module's.
 pub const KINDS: [&str; 14] = [
@@ -25,6 +25,7 @@ pub fn raised(code: i32) -> Option<&'static str> {
         crate::rewrite::TRAP_FUEL => Some("fuel"),
         crate::rewrite::TRAP_STACK => Some("stack"),
         crate::rewrite::TRAP_GROW => Some("grow"),
+        crate::rewrite::TRAP_BLOCK_WRITE => Some("block_write"),
         _ => None,
     }
 }
