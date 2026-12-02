@@ -6,6 +6,7 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const entry = fileURLToPath(new URL('../benchmarks/hub-lifecycle.mjs', import.meta.url));
 const machine = { model: 'Mac15,12', chip: 'Apple M3', memoryBytes: 16 * 2 ** 30,
@@ -114,7 +115,7 @@ test('stop requires early control EOF and stubborn-peer safety evidence too', ()
 });
 
 test('registration names the exact targets/criteria and uses the measured CLI, not --check', () => {
-  const tasks = JSON.parse(readFileSync(new URL('../benchmarks/budgets.json', import.meta.url))).tasks;
+  const tasks = JSON.parse(budgetsText(new URL('../benchmarks/budgets.json', import.meta.url))).tasks;
   for (const [mode, criterion, targets] of [
     ['start', '#2330.c6939f4f', { start: 60 }],
     ['stop', '#2330.c4ac049d', { stop: 30, 'early-close': 30 }],

@@ -155,3 +155,33 @@ New line, an anchor that keeps the old heading's link landing: `<a id="what-the-
 
 
 25 changed lines.
+
+## Since the call: words later merges changed in these lines
+
+On main 84cbbf192 (2026-12-02), 22 of the 25 lines read as #3414 left them, some at other line numbers. In three lines, five excerpts read otherwise, and only in words other issues own. PR 3680 (#3413, merge 7f956cb9f) changed plug-in to extension; the owner approved each of its 328 changed lines on #3413. The merge of PR 3682 (#3415, 41002151e) changed ask-tasks to tasks; the owner approved its 57 sentence pairs on #3415. Each excerpt shows #3414's after above the line as it reads now, with the words that differ between ⟦ and ⟧. No word #3414 changed (kernel to core or contract) differs.
+
+### docs/technical-design.md:523, now docs/technical-design.md:524
+
+- #3414's after: …core is the part of DeepBuild that nothing replaces or extends, and it holds six parts: the record, the contract (the shapes and APIs it publishes by version, with its two rules and the adapter contract), capabilities, the trusted path, the floor and verdicts, and asks. Every outside call DeepBuild itself makes, from the hub or ⟦a plug-in,⟧ goes through capabilities: a grant, a quota and secrets only by…
+- Now: …core is the part of DeepBuild that nothing replaces or extends, and it holds six parts: the record, the contract (the shapes and APIs it publishes by version, with its two rules and the adapter contract), capabilities, the trusted path, the floor and verdicts, and asks. Every outside call DeepBuild itself makes, from the hub or ⟦an extension,⟧ goes through capabilities: a grant, a quota and secrets only by…
+
+### docs/technical-design.md:523, now docs/technical-design.md:524
+
+- #3414's after: …shell, the canvas that draws everything on screen, the device and media gate, the supervisor and the installer, the only code beyond the core that no ⟦plug-in⟧ can replace. The canvas core inside the ring is built like the hub: a small core, canvas modules as its parts, and data…
+- Now: …shell, the canvas that draws everything on screen, the device and media gate, the supervisor and the installer, the only code beyond the core that no ⟦extension⟧ can replace. The canvas core inside the ring is built like the hub: a small core, canvas modules as its parts, and data…
+
+### docs/technical-design.md:523, now docs/technical-design.md:524
+
+- #3414's after: …writes in the WGSL subset are lowered to the core's own steps. Canvas modules are ring code; ⟦plug-ins⟧ can't replace or extend them. The done gate is an extension, and so are the resolvers and each agent's adapter: ⟦plug-ins⟧ on the contract. The gate's floor stays in the core whatever gate is installed (see [First-party extensions](#extensions)), so the gates the core holds are that floor, never the done gate. Agents and extensions work with the blocks below and nothing else. Every block changes the same way: proposed, checked, approved,…
+- Now: …writes in the WGSL subset are lowered to the core's own steps. Canvas modules are ring code; ⟦extensions⟧ can't replace or extend them. The done gate is an extension, and so are the resolvers and each agent's adapter: ⟦extensions⟧ on the contract. The gate's floor stays in the core whatever gate is installed (see [First-party extensions](#extensions)), so the gates the core holds are that floor, never the done gate. Agents and extensions work with the blocks below and nothing else. Every block changes the same way: proposed, checked, approved,…
+
+### docs/technical-design.md:952, now docs/technical-design.md:963
+
+- #3414's after: Everything an agent or ⟦a plug-in⟧ builds is made of the primitives below. Each one is data with a shape, a rule for what it can never do, and a check that holds it. The core owns only the contract group. The rest are trusted pieces that ship with the app, or kinds in the canvas core that ⟦plug-ins⟧ extend with data, not code.
+- Now: Everything an agent or ⟦an extension⟧ builds is made of the primitives below. Each one is data with a shape, a rule for what it can never do, and a check that holds it. The core owns only the contract group. The rest are trusted pieces that ship with the app, or kinds in the canvas core that ⟦extensions⟧ extend with data, not code.
+
+### docs/technical-design.md:2848, now docs/technical-design.md:2893
+
+- #3414's after: …fail-open, spool and fail-closed core, the Claude Code adapter, the Stop hold, the verdict engine, the gate runner, command checks, the core's ⟦ask-tasks⟧ with the definition lock, a done gate that reads the issue's acceptance criteria and the bootstrap `.deepbuild/done.yaml`, and…
+- Now: …fail-open, spool and fail-closed core, the Claude Code adapter, the Stop hold, the verdict engine, the gate runner, command checks, the core's ⟦tasks⟧ with the definition lock, a done gate that reads the issue's acceptance criteria and the bootstrap `.deepbuild/done.yaml`, and…
+

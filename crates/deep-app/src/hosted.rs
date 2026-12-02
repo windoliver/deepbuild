@@ -26,6 +26,8 @@ pub(crate) struct Host {
     pub(crate) pid: u32,
     #[cfg(feature = "panel-check")]
     pub(crate) moves: Vec<Value>,
+    #[cfg(feature = "panel-check")]
+    pub(crate) unbound: Vec<Value>,
 }
 
 impl Host {
@@ -79,6 +81,8 @@ impl Host {
             lines,
             #[cfg(feature = "panel-check")]
             moves: Vec::new(),
+            #[cfg(feature = "panel-check")]
+            unbound: Vec::new(),
         };
         let ready = host
             .next()
@@ -133,7 +137,13 @@ impl Host {
                 self.moves
                     .push(json!({ "serial": reply["move"]["serial"], "result": "refused" }));
                 self.send(json!({ "granted": false }))?;
-            } else if reply["released"].is_null() && reply["frame"].is_null() {
+            } else if reply["released"].is_null()
+                && reply["frame"].is_null()
+                && reply["op"].is_null()
+            {
+                if let Some(unbound) = reply["unbound"].as_array() {
+                    self.unbound.extend(unbound.iter().cloned());
+                }
                 return Ok(reply);
             }
         }
@@ -184,6 +194,22 @@ pub(crate) fn element(
 ) -> AnyElement {
     let index = *at;
     *at += 1;
+    let mut el = styled(node);
+    let text = text_of(node);
+    if let Some(text) = &text {
+        el = el.child(text.clone());
+    }
+    for child in &node.children {
+        el = el.child(element(child, bounds, at, press));
+    }
+    interactive(node, index, measured(el, text, index, bounds), press)
+}
+
+pub(crate) fn text_of(node: &Node) -> Option<String> {
+    (node.kind == "text").then(|| node.label.clone().unwrap_or_default())
+}
+
+pub(crate) fn styled(node: &Node) -> Div {
     let mut el = match node.kind.as_str() {
         "v_flex" => div().flex().flex_col(),
         "h_flex" => div().flex().flex_row().items_center(),
@@ -229,15 +255,17 @@ pub(crate) fn element(
             _ => el,
         };
     }
-    let text = (node.kind == "text").then(|| node.label.clone().unwrap_or_default());
-    if let Some(text) = &text {
-        el = el.child(text.clone());
-    }
-    for child in &node.children {
-        el = el.child(element(child, bounds, at, press));
-    }
+    el
+}
+
+pub(crate) fn measured(
+    el: Div,
+    text: Option<String>,
+    index: usize,
+    bounds: &Rc<RefCell<Vec<Option<Rect>>>>,
+) -> Div {
     let sink = bounds.clone();
-    let el = el.child(
+    el.child(
         canvas(
             move |frame, window, _| {
                 let size = match &text {
@@ -258,8 +286,7 @@ pub(crate) fn element(
         .top_0()
         .left_0()
         .size_full(),
-    );
-    interactive(node, index, el, press)
+    )
 }
 
 fn bordered(mut el: Div, width: Pixels) -> Div {
@@ -272,7 +299,7 @@ fn bordered(mut el: Div, width: Pixels) -> Div {
     el
 }
 
-fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
+pub(crate) fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
     let named = node
         .ops
         .iter()
@@ -504,6 +531,27 @@ impl Hosted {
         }
     }
 
+    fn apply(&mut self, op: &Value) -> Taken {
+        let applied = match (
+            op["prop"].as_str(),
+            op["value"].as_str(),
+            op["key"].as_str(),
+        ) {
+            (Some("text"), Some(text), Some(key)) => self
+                .tree
+                .as_mut()
+                .and_then(|tree| tree.at_mut(key))
+                .filter(|node| node.kind == "text")
+                .map(|node| node.label = Some(text.to_owned()))
+                .is_some(),
+            _ => false,
+        };
+        match applied {
+            true => Taken::Kept,
+            false => self.take(Update::Failed(crate::panel_tree::refused_op(op))),
+        }
+    }
+
     fn take(&mut self, update: Update) -> Taken {
         match update {
             Update::Tree(tree) => {
@@ -728,11 +776,17 @@ fn mount_with(
                 let _ = host.send(json!({ "granted": granted }));
                 continue;
             }
-            let Some(update) = update_of(&reply) else {
+            let op = reply.get("op").cloned();
+            let update = update_of(&reply);
+            if op.is_none() && update.is_none() {
                 continue;
-            };
+            }
             let Ok(taken) = weak.update(cx, |view, cx| {
-                let taken = view.take(update);
+                let taken = match (op, update) {
+                    (Some(op), _) => view.apply(&op),
+                    (None, Some(update)) => view.take(update),
+                    (None, None) => Taken::Kept,
+                };
                 cx.notify();
                 taken
             }) else {

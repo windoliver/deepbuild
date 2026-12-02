@@ -14,6 +14,7 @@ import { storedMessages } from './checks.ts';
 import { fixtureCorpus, session, tag } from './corpus.ts';
 import { AC, CAP, cleanup, deep, environmentProblem, judge, NODE, readAll, readSlice, REPO } from './helpers.ts';
 import { openWorld, type World } from './world.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const big = Array.from({ length: 4000 }, (_, i) => `word${i % 97}`).join(' ');
 const s = session(8000, { project: 'docs', count: 40, size: 400, texts: { 3: `${tag(8000, 3)} ${big}` } });
@@ -30,16 +31,16 @@ afterAll(async () => {
 
 interface Task { id: string; command: string[]; initialReason?: string }
 function readingTasks(): Task[] {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   return current.tasks.filter((t) => /#63\b/.test(String(t.initialReason)) && t.command.some((part) => part.endsWith('benchmarks/reading.mjs')));
 }
 
 describe(`AC8 ${AC[8]} budgets, compared with the merge base in the local preflight`, () => {
   it("AC8 the perf lane has the slice read's task, a #63 first measurement running benchmarks/reading.mjs, valid against the merge base's budgets", async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as unknown;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as unknown;
     const base = execFileSync('/usr/bin/git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('/usr/bin/git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     expect(readingTasks().length, 'budgets.json has a #63 task for the slice read').toBeGreaterThan(0);
   });
 

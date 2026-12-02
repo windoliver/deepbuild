@@ -1,0 +1,10 @@
+{
+  "id": "panel-rules-500",
+  "command": [
+    "node",
+    "benchmarks/panel-rules.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #3233 first measurement: at the merge base panel@1 has no rule on reading or reach, so the rules' time is new. One `deep-app panel-bench` run of a fresh panel host on a 500-node panel (249 rows, each a named press that takes focus, its text #595959 on the root's #ffffff) times the three rules on each of 100 updates' trees, in the app; p50 includes Node's and both binaries' start. The issue's 1 ms the rules may add to the check of a 500-node update stays in tests/acceptance/3233/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

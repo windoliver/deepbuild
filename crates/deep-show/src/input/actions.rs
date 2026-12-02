@@ -126,6 +126,8 @@ pub struct Raw {
     pub pad: Option<Reading>,
     pub family: Option<String>,
     pub motion: Option<[f64; 2]>,
+    pub device: Option<(String, Value)>,
+    pub pen: Option<Value>,
 }
 
 pub fn raw(v: &Value) -> Raw {
@@ -151,6 +153,10 @@ pub fn raw(v: &Value) -> Raw {
         pad: pad().filter(|_| name("type") == Some("pad")),
         family: name("family").map(str::to_string),
         motion: (v.get("delta").and_then(super::point)).filter(|_| name("type") == Some("motion")),
+        device: (name("class").zip(v.get("value")))
+            .filter(|_| name("type") == Some("device"))
+            .map(|(c, value)| (c.to_string(), value.clone())),
+        pen: v.get("pen").filter(|p| p.is_object()).cloned(),
     }
 }
 
@@ -247,6 +253,7 @@ impl Hub<'_> {
                 writer: Writer::You,
                 serial: Some(wrote.serial),
                 player: None,
+                device: None,
             };
             appended.push(entry.to_json());
             self.tracks
@@ -506,6 +513,7 @@ impl Hub<'_> {
             writer: Writer::You,
             serial: None,
             player: None,
+            device: None,
         };
         self.tracks
             .entry(doc.to_string())

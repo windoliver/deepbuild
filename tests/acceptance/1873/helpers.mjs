@@ -10,6 +10,7 @@ import { createServer } from 'node:http';
 import { availableParallelism, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 export const CHECKOUT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const JOB = join(CHECKOUT, 'scripts', 'main-watch.mjs');
@@ -275,7 +276,7 @@ export const verdicts = (text) => text.split('\n').filter((line) => /^\s*(?:FAIL
  * every issue the file names open in the stand-in, so only what the file itself says can fail it.
  */
 export async function checkOnMain(box) {
-  const text = readFileSync(join(CHECKOUT, 'scripts', 'known-failures.json'), 'utf8');
+  const text = knownText(join(CHECKOUT, 'scripts', 'known-failures.json'));
   for (const [, n] of text.matchAll(/#(\d+)\b/g)) fileIssue(box, Number(n));
   const run = await ended(launch(box, [process.execPath, join(CHECKOUT, CHECK)], { cwd: CHECKOUT }), 300_000);
   return { run, file: JSON.parse(text) };

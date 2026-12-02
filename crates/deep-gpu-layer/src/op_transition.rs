@@ -185,7 +185,7 @@ pub(crate) fn run(
     size: [u32; 2],
     format: wgpu::TextureFormat,
 ) -> Result<(Vec<u8>, Option<f64>), String> {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         run_on(
             &state.gpu.device(),
             profiler,

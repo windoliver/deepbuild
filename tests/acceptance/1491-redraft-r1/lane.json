@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: applied-ops.test.mjs builds the release deep-panel-host and deep-app (panel-check) with cargo and runs them from target/release as their own processes, 200 fast-check cases of writes and rebuilds against a 443-node panel, plain and with --planted drops_op", "slow": ["applied-ops.test.mjs"] }

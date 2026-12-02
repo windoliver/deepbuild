@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFacts } from '@deepbuild/adapters';
+import { hubPlantEnv } from './plant.js';
 
 /** The checkout this package was built in: its hub, its deep-hook and their default rules. */
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
@@ -160,7 +161,7 @@ export interface Hub { pid: number; socket: string; root: string; exit: Promise<
 export async function startHub(owned: Owned, w: World, env: Record<string, string | undefined> = {}): Promise<Hub> {
   const child = spawn(NODE, [CLI, 'hub', 'run'], {
     cwd: REPO, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
-    env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, DEEP_HUB_PLANT: process.env.DEEP_HUB_PLANT, ...env }),
+    env: worldEnv(w.home, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_WORK: w.work, DEEP_HUB_TEST_GITHUB: w.github, ...hubPlantEnv(), ...env }),
   });
   owned.add(child.pid, child);
   let out = '';
