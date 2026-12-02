@@ -208,6 +208,7 @@ struct Guard {
     name: String,
     pattern: String,
     fail_closed: bool,
+    blocks: bool,
     reason: String,
     next_step: String,
     /// Set when this deep-hook can't read the entry whole (#2219), saying it is older than it: it meets every call.
@@ -335,7 +336,8 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
     let Some(Value::Bool(fail_closed)) = member(entry, "fail_closed") else {
         return None;
     };
-    if !["watch", "warn", "block"].contains(&text("mode")?.as_str()) {
+    let mode = text("mode")?;
+    if !["watch", "warn", "block"].contains(&mode.as_str()) {
         return None;
     }
     let pattern = text("match").filter(|m| matcher::known(m));
@@ -348,6 +350,7 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
         name: name.to_string(),
         pattern: pattern.unwrap_or_default(),
         fail_closed: *fail_closed,
+        blocks: mode == "block",
         reason: text("reason").unwrap_or_default(),
         next_step: text("next_step").unwrap_or_default(),
         unread: (!whole).then(|| format!("This deep-hook is older than the entry {name} in ~/.deepbuild/rules.json and can't read it whole, so it counts every call as one the entry may hold.")),
@@ -532,6 +535,19 @@ fn denials(matched: &[(&Guard, matcher::Hit)], covered: bool) -> Vec<String> {
             format!(
                 "DeepBuild blocked this: {} {}{detail} (guard {}, which holds while the hub doesn't answer)",
                 guard.reason, guard.next_step, guard.name
+            )
+        })
+        .collect()
+}
+
+fn late_denials(matched: &[(&Guard, matcher::Hit)]) -> Vec<String> {
+    matched
+        .iter()
+        .filter(|(g, _)| g.blocks && !g.fail_closed && g.unread.is_none())
+        .map(|(guard, _)| {
+            format!(
+                "DeepBuild blocked this: {} The hub was reached but didn't answer in time, so it couldn't rule on this call (guard {}, which holds while the hub is late). Retry it once the hub answers.",
+                guard.reason, guard.name
             )
         })
         .collect()
@@ -1129,6 +1145,10 @@ fn forward(agent: &str, event: &str) -> ExitCode {
     if !denied.is_empty() {
         let _ = DENIAL.set(denied.join("\n"));
     }
+    let held_late = late_denials(&matched);
+    if !held_late.is_empty() {
+        let _ = LATE_DENIAL.set(held_late.join("\n"));
+    }
     // The planted wrong program for #304's AC1: a rule compiled in, with words of its own.
     if cfg!(feature = "plant-compiled-rule")
         && called
@@ -1235,7 +1255,7 @@ fn forward(agent: &str, event: &str) -> ExitCode {
         start
     };
     spool_by(request, &id, from);
-    match DENIAL.get() {
+    match DENIAL.get().or(LATE_DENIAL.get().filter(|_| late)) {
         Some(denial) => {
             eprintln!("{denial}");
             ExitCode::from(2)
@@ -1317,6 +1337,7 @@ static ACKED: AtomicBool = AtomicBool::new(false);
 static DECIDED: AtomicBool = AtomicBool::new(false);
 /// What a matched fail_closed entry prints when it denies the call with the hub away.
 static DENIAL: OnceLock<String> = OnceLock::new();
+static LATE_DENIAL: OnceLock<String> = OnceLock::new();
 /// Set at a PreToolUse until its call is read and matched (RULED), unless rules.json holds no fail_closed entry.
 static RULING: AtomicBool = AtomicBool::new(false);
 static RULED: AtomicBool = AtomicBool::new(false);
@@ -1401,7 +1422,8 @@ fn unanswered() -> ! {
         // The hook has had its 50 ms already: the spool's time runs from now.
         spool_by(request, id, Instant::now());
     }
-    match DENIAL.get() {
+    let late = REACHED.load(Ordering::SeqCst);
+    match DENIAL.get().or(LATE_DENIAL.get().filter(|_| late)) {
         Some(denial) => {
             eprintln!("{denial}");
             std::process::exit(2)
