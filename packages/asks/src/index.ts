@@ -65,7 +65,6 @@ import { allThrough, without } from './util.js';
 
 /** Once a thread holds this many open asks, its further asks fold into one exception, unless settings say otherwise. */
 const FOLD_AT = 5;
-const HANDED_AT = 2;
 /** The fold's option that answers each of the session's open asks with its recommended option. */
 const TOGETHER = 'together';
 /** Where the core asks again for a step a run would take outside the plan your yes approved (#69). */
@@ -661,7 +660,7 @@ class AsksCore implements Asks {
       await this.sync();
       const ask = this.asks.get(bare(handle));
       if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
-      return handTargets(ask, person, people, this.sessions.get(ask.session)?.worktree, this.handedAt(ask));
+      return handTargets(ask, person, people, this.sessions.get(ask.session)?.worktree);
     });
   }
 
@@ -673,7 +672,7 @@ class AsksCore implements Asks {
       if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
       const line = why.trim();
       if (!line || line.length > 500 || /[\r\n]/.test(line)) throw new AskRefused('Say why in one line of 1 to 500 characters', { field: 'why', ask: ask.handle });
-      const refused = await handRefusal(ask, connection.actor, to, people, this.sessions.get(ask.session)?.worktree, this.handedAt(ask));
+      const refused = await handRefusal(ask, connection.actor, to, people, this.sessions.get(ask.session)?.worktree);
       if (refused !== null) throw new AskRefused(refused, { field: 'to', ask: ask.handle, ...(ask.closed ? { outcome: ask.closed.outcome, closed_at: ask.closed.at } : {}) });
       const now = this.options.now();
       await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.handed', subject: ask.handle, ts: now, data: { from: connection.actor, to, why: line } });
@@ -690,11 +689,6 @@ class AsksCore implements Asks {
     const id = ulid(now);
     await this.options.record.append(as, { v: 'may_answer' in ask.data ? 6 : 1, id, kind: 'ask.created', ts: now, data: { ...ask.data, deadline: now + ask.wait } });
     await this.options.record.append(as, { v: 2, id: ulid(now), kind: 'ask.routed', subject: `ask:${id}`, ts: now, data: { to, first: null, next: null, because: 'owners' } });
-  }
-
-  private handedAt(ask: Ask): number {
-    const most = this.settingsFor(ask.session).handed;
-    return typeof most === 'number' ? most : HANDED_AT;
   }
 
   /** Later until `before` ms ahead of the ask's deadline, the earliest it could hide (#1462). */

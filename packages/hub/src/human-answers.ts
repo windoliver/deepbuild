@@ -177,7 +177,7 @@ export class HumanAnswers {
     if (targets.refused !== null) throw new Refused(refusal('role', '/params/ask', targets.refused, handle));
     await this.options.control().trusted('ask.hand_on', params, context, `hand “${handle}” on to ${to}`, handle, 'unpinned');
     const writer = context.role === 'app' ? 'app' : 'cli';
-    await this.options.services.asks.handOn(this.options.events.connection(writer, person ? { actor: person, ...(row.project ? { project: row.project } : {}) } : {}), handle, to, why, people).catch((error: unknown) => { throw asRefused(error); });
+    await this.options.services.asks.handOn(this.options.events.connection(writer, { ...(person ? { actor: person } : {}), ...(row.project ? { project: row.project } : {}) }), handle, to, why, people).catch((error: unknown) => { throw asRefused(error); });
     return { ask: handle, to, why: why.trim() };
   }
 

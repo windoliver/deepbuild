@@ -84,22 +84,24 @@ export function nextRoute(ask: Ask): { to: string; at: number } | null {
 }
 
 export const holders = (ask: Ask): string[] => (ask.routes.length ? ask.routes : [ask.who.actor]).filter((person) => !ask.handed.some((h) => h.by === person));
-const hadIt = (ask: Ask): string[] => [...ask.routes, ask.who.actor, ...ask.handed.map((h) => h.by)];
+const hadIt = (ask: Ask): string[] => [...(ask.routes.length ? ask.routes : [ask.who.actor]), ...ask.handed.map((h) => h.by)];
+
+const HANDED_AT = 2;
 
 export interface HandTargets { to: string[]; refused: string | null }
 
-export async function handTargets(ask: Ask, person: string, people: readonly string[], worktree: string | undefined, most: number): Promise<HandTargets> {
+export async function handTargets(ask: Ask, person: string, people: readonly string[], worktree: string | undefined): Promise<HandTargets> {
   const none = (refused: string): HandTargets => ({ to: [], refused });
   if (ask.closed) return none(`${ask.handle} is closed`);
   if (ask.data.kind === 'authority') return none(`${ask.handle} is an authority ask, which spends the plan or budget of the person it reached, so it can't be handed on`);
   if (!holders(ask).includes(person)) return none(`${ask.handle} is with ${holders(ask).join(', ')}, not ${person}: only the person it reached hands it on`);
-  if (ask.handed.length >= most) return none(`${ask.handle} was handed on ${most === 2 ? 'twice' : `${most} times`}, so it can't be handed on again: it stays with ${holders(ask).join(', ')}`);
+  if (ask.handed.length >= HANDED_AT) return none(`${ask.handle} was handed on twice, so it can't be handed on again: it stays with ${holders(ask).join(', ')}`);
   const listed = ask.data.kind === 'exception' ? (worktree === undefined ? [] : await approversAtBase(worktree)) : people;
   return { to: [...new Set(listed)].filter((name) => PERSON.test(name) && !hadIt(ask).includes(name)), refused: null };
 }
 
-export async function handRefusal(ask: Ask, person: string, to: string, people: readonly string[], worktree: string | undefined, most: number): Promise<string | null> {
-  const targets = await handTargets(ask, person, people, worktree, most);
+export async function handRefusal(ask: Ask, person: string, to: string, people: readonly string[], worktree: string | undefined): Promise<string | null> {
+  const targets = await handTargets(ask, person, people, worktree);
   if (targets.refused !== null) return targets.refused;
   if (targets.to.includes(to)) return null;
   if (hadIt(ask).includes(to)) return `${to} already had ${ask.handle}, and nobody is given an ask twice`;

@@ -18,6 +18,7 @@ import { enter, hold, hubSecrets, namesToken, refusedFile, valueOf, type Named }
 import type { Devices } from './trusted.js';
 import { writeAtomic } from './vfs.js';
 import { visible } from './visible.js';
+import { OWNER } from './people.js';
 
 type Obj = Record<string, unknown>;
 type Kind = 'device' | 'chat' | 'email' | 'text';
@@ -261,7 +262,7 @@ export class Channels {
     if (c.kind === 'device') for (const n of this.notices) out.push(n);
     for (const open of this.asks) {
       const thread = c.threads.get(open.handle);
-      const away = open.status === 'closed' ? undefined : open.handed?.find((h) => h.by === this.personOf(c.name));
+      const away = open.status === 'closed' ? undefined : open.handed?.find((h) => h.by === (this.personOf(c.name) ?? OWNER));
       const ask = away ? { ...open, status: 'closed', outcome: `handed to ${away.to}` } : open;
       if (ask.status === 'closed') {
         // Closed: the card it shows changes to say so, on every channel a card went to, once its send under way ends.
@@ -296,7 +297,7 @@ export class Channels {
   }
   private reaches(name: string, ask: ChannelAsk): boolean {
     const person = this.personOf(name);
-    return person === null || (ask.routes.includes(person) && !ask.handed?.some((h) => h.by === person));
+    return !ask.handed?.some((h) => h.by === (person ?? OWNER)) && (person === null || ask.routes.includes(person));
   }
   private heard(name: string, handle: string): string {
     return `${this.personOf(name) ?? ''}\u0000${handle}`;
