@@ -1,0 +1,35 @@
+#1502 acceptance suite, blind redraft b (AC1, AC2, AC5), on the base commit 9cb951441 (origin/main), 2026-12-01.
+
+Result: NOT RUN. BLOCKED on the build: the machine's throttle gave no build grant.
+
+What ran:
+  export PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH
+  sh scripts/lease npm ci --no-audit --no-fund
+    scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm ci --no-audit --no-fund` runs
+    under the throttle's grant with no lease
+    INCONCLUSIVE no grant: no build grant came within 30 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+    exit 3
+  Load when it ended: 1-minute load 9.7 on 18 cores. The throttle's report showed 91.7% of runnable threads outside
+  any grant (rustc, Chrome).
+
+What didn't run, since each step needs the one before it:
+  npm run build --workspaces           (no node_modules, so no packages/cli/dist/main.js)
+  cargo build --locked -q -p deep-hook (no target/debug/deep-hook)
+  npx vitest run --root tests/acceptance/1502-redraft-b --no-file-parallelism
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1502-redraft-b/tsconfig.json
+
+What was checked without a build:
+  node --check on helpers.ts, held.test.ts, graphql.test.ts, prompt.test.ts (type stripping) and both fixtures: no
+  syntax errors.
+  node scripts/repo-rules.mjs: no finding in this folder.
+
+Expected at the base, from reading its code, not from a run:
+  held.test.ts (AC1 #1502.65b4c6c7): fails naming each call that runs with nothing held. The base has no
+    delete-needs-ask, and authority-delete is watch mode, held only in a proceed's turn, so each of the six is
+    allowed in an ordinary turn and reaches its fake program.
+  graphql.test.ts (AC2 #1502.078605ad): the deletedAt query runs, then the test fails: the deleteVolume POST runs
+    with nothing held.
+  prompt.test.ts test 1 (AC5 #1502.43ca707b): fails with `terraform destroy` running with nothing held.
+  prompt.test.ts test 2 (AC5, plant): BLOCKED, because DEEP_HUB_PLANT=named-reads-delete names no planted program at
+    the base.
