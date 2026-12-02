@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { CHECKOUT, judgedRow, manifest, marked, measured, names, percent, ranOnce, recordOf, reportOf, sidesOf, staged, within } from './helpers.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const RETAIN = 'evidence-retain-30d';
 const PUT = 'evidence-put-5mb';
@@ -24,7 +25,7 @@ export const openEvidenceStore = (options = {}) => openKept(options.root === und
 
 function evidenceTasks() {
   assert.ok(existsSync(join(CHECKOUT, DIST, 'index.js')), `BLOCKED (build): <checkout>/${DIST}/index.js isn't built, and ${BENCHMARK} imports it: run npm run build -w @deepbuild/evidence there first`);
-  const { tasks } = JSON.parse(readFileSync(join(CHECKOUT, 'benchmarks/budgets.json'), 'utf8'));
+  const { tasks } = JSON.parse(budgetsText(join(CHECKOUT, 'benchmarks/budgets.json')));
   return Object.fromEntries([PUT, RETAIN].map((id) => {
     const found = tasks.find((one) => one.id === id);
     assert.ok(found, `benchmarks/budgets.json holds no task ${id}`);

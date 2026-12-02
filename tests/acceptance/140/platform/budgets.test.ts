@@ -24,6 +24,7 @@ import {
   REPO, arr, backendOf, buildBins, environmentProblem, isObject, judgeRuns, lanes, lastJson, median, num, obj, runCommand, settle, str,
   type JsonValue, type Judged, type Lane,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../../scripts/budget-tasks.mjs';
 
 const node = process.execPath;
 const SEAMS = ['gpu', 'surface', 'display', 'fonts', 'accessibility', 'input', 'color', 'codecs', 'audio', 'capture', 'cpu', 'headless', 'network'] as const;
@@ -40,9 +41,9 @@ const FRAME_SHARE = 0.01;
 describe('#140.18 the conformance suites run in under 3 minutes, in the local preflight, compared with the merge base', () => {
   it('#140.18 the perf lane has a task seam-suites running node scripts/seams.mjs, a #140 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const task = current.tasks.find((t) => t.id === TASK);
     expect(task, `budgets.json has a task ${TASK}`).toBeDefined();
     expect(task!.command, `${TASK} runs every seam's suite`).toEqual(['node', SCRIPT]);

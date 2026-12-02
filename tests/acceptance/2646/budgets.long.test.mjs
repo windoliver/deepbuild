@@ -12,11 +12,12 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { BASE, CHANGE, sidesProblem } from './lib.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 async function task(id) {
   const blocked = sidesProblem();
   if (blocked) assert.fail(blocked);
-  const named = (checkout) => JSON.parse(readFileSync(join(checkout, 'benchmarks/budgets.json'), 'utf8')).tasks.find((entry) => entry.id === id);
+  const named = (checkout) => JSON.parse(budgetsText(join(checkout, 'benchmarks/budgets.json'))).tasks.find((entry) => entry.id === id);
   const now = named(CHANGE), then = named(BASE);
   assert.ok(now, `benchmarks/budgets.json has no task ${id}`);
   if (!then) assert.fail(`BLOCKED: the merge base's benchmarks/budgets.json has no task ${id}`);

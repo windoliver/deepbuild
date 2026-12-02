@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, expect } from 'vitest';
 import type { Program } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(HERE, '..', '..', '..');
@@ -338,7 +339,7 @@ export const oneMinuteLoad = (): number => loadavg()[0]!;
 export interface BudgetTask { id: string; file: string; targets: Record<string, number> }
 export async function budgetTaskProblems(task: BudgetTask, criterion: string): Promise<string[]> {
   const out: string[] = [];
-  const budgets: unknown = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8'));
+  const budgets: unknown = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   const tasks = isObject(budgets) && Array.isArray(budgets['tasks']) ? budgets['tasks'].filter(isObject) : [];
   const held = tasks.find((t) => t['id'] === task.id);
   const command = ['node', 'benchmarks/canvas-world.mjs', task.file];

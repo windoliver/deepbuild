@@ -1,0 +1,17 @@
+{
+  "id": "mesh-logic-chunk",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/214/ac7-budget.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "chunk_12000_ms": 0.1
+  },
+  "initialReason": "Issue #214 first measurement (#214.571429f4): the merge base draws no mesh from logic and has no such task. Two sheets of 3,000 quads, 12,000 vertices each with their normals given, as one mesh.logic@1 item whose logic item moves every vertex of chunk 1 each step; the vitest file runs the blind acceptance test itself, which builds a release deep-gpu, plays 60 frames with counts and timings, five runs after a warm-up one, takes each run's median chunk_ms over frames 10 on (the frame's time on meshes from logic: finding the changed chunk, rebuilding it, its bounds pass and its upload) and judges the five against 0.1 ms by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest); the benchmark prints that verdict and exits 0, and its judge gives it as the target. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#214.571429f4"
+  ]
+}

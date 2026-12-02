@@ -12,6 +12,7 @@ import { runCommandCheck, type CommandRun } from '../../../packages/checks-comma
 import { claimVerdict } from '../../../packages/gate/src/index.ts';
 import { openRecord, type RecordStore } from '../../../packages/record/src/index.ts';
 import { openSupervisor, type Supervisor } from '../../../packages/supervisor/src/index.ts';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const VITEST = 'node_modules/.bin/vitest run';
@@ -199,7 +200,7 @@ describe('AC3 a planted module that marks every failed result passed', () => {
 describe('AC4 the five cases\' interim listing', () => {
   it('AC4 #2081.cf48270f ends with the fix: scripts/known-failures.json sets none of the five cases apart', () => {
     const cases = ['a name filter in the checkout\'s config', 'Vitest tag options in the config', 'replays a blob report', 'a package script\'s setup or name filter', 'what the source focuses (.only, fit)'];
-    const { failures = {} } = JSON.parse(readFileSync(join(REPO, 'scripts/known-failures.json'), 'utf8')) as { failures?: Files };
+    const { failures = {} } = JSON.parse(knownText(join(REPO, 'scripts/known-failures.json'))) as { failures?: Files };
     const apart = Object.entries(failures).filter(([id, note]) => /\(#2081, added /.test(note) || (id.startsWith('packages/checks-command/test/regressions.test.ts › ') && cases.some((c) => id.includes(c))));
     expect(apart, 'a case that passes is no known failure').toEqual([]);
   });
