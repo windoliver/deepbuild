@@ -6,12 +6,12 @@ import { object, word } from './shared.js';
 
 const MODEL = 'model@1';
 
-export type ModelBasis = 'reported' | 'estimated';
-export const MODEL_FAILURES = ['timed_out', 'unreachable', 'refused', 'unreadable'] as const;
+type ModelBasis = 'reported' | 'estimated';
+const MODEL_FAILURES = ['timed_out', 'unreachable', 'refused', 'unreadable'] as const;
 export type ModelFailure = (typeof MODEL_FAILURES)[number];
 export interface ModelJob { prompt: string; schema: JsonValue; deadline: number }
-export interface ModelAnswered { value: JsonValue; model: { name: string; basis: ModelBasis }; usage: { input: number; output: number; basis: ModelBasis } }
-export interface ModelFailed { failure: ModelFailure; detail?: string }
+interface ModelAnswered { value: JsonValue; model: { name: string; basis: ModelBasis }; usage: { input: number; output: number; basis: ModelBasis } }
+interface ModelFailed { failure: ModelFailure; detail?: string }
 export type ModelAnswer = ModelAnswered | ModelFailed;
 export interface ModelFill extends SlotFill {
   slot: 'model@1';

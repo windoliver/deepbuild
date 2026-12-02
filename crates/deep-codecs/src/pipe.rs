@@ -6,6 +6,9 @@ use std::io::{BufRead, Read, Write};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use deep_canvas_cells::recording::Converted;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::Helper;
@@ -31,10 +34,40 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
     }
 
     /// One reply line naming the file its job read or wrote; false once stdout has closed.
-    pub fn reply(&mut self, reply: &Value, file: Option<&str>) -> bool {
-        writeln!(self.w, "{}", json!({"reply": reply, "file": file}))
+    pub fn reply(&mut self, reply: &impl Serialize, file: Option<&str>) -> bool {
+        #[derive(Serialize)]
+        struct Line<'a, R> {
+            reply: &'a R,
+            file: Option<&'a str>,
+        }
+        serde_json::to_writer(&mut self.w, &Line { reply, file })
+            .map_err(std::io::Error::from)
+            .and_then(|()| writeln!(self.w))
             .and_then(|()| self.w.flush())
             .is_ok()
+    }
+
+    pub fn reply_decoded(
+        &mut self,
+        reply: &Value,
+        c: Option<Converted>,
+        file: Option<&str>,
+    ) -> bool {
+        #[derive(Serialize)]
+        struct Decode<'a> {
+            asset: &'a Value,
+            decoded: Converted,
+        }
+        match c {
+            Some(decoded) => self.reply(
+                &Decode {
+                    asset: &reply["asset"],
+                    decoded,
+                },
+                file,
+            ),
+            None => self.reply(reply, file),
+        }
     }
 
     /// One reply line, then `bytes`; false once stdout has closed.
@@ -56,7 +89,41 @@ fn envelope(line: &str) -> Value {
     reply
 }
 
+#[derive(Deserialize)]
+pub struct TerminalDecode {
+    pub decoded: Option<Converted>,
+}
+
 impl Helper {
+    pub fn ask(&mut self, job: &Value) -> Value {
+        self.ask_as(job).unwrap_or_else(|e| e)
+    }
+
+    pub fn ask_as<T: DeserializeOwned>(&mut self, job: &Value) -> Result<T, Value> {
+        let op = job["op"].as_str().unwrap_or_default().to_string();
+        let mut line = String::new();
+        let answered = self
+            .stdin
+            .as_mut()
+            .is_some_and(|s| writeln!(s, "{job}").is_ok() && s.flush().is_ok())
+            && (self.stdout.as_mut()).is_some_and(|o| o.read_line(&mut line).is_ok_and(|n| n > 0));
+        if !answered {
+            self.jobs.push((op, None));
+            return Err(json!({"error": format!("the {} process {} ended", self.role, self.pid)}));
+        }
+        #[derive(Deserialize)]
+        struct Line<T> {
+            reply: Option<T>,
+            file: Option<String>,
+        }
+        let (reply, file) = match serde_json::from_str::<Line<T>>(&line) {
+            Ok(l) => (l.reply, l.file),
+            Err(_) => (None, None),
+        };
+        self.jobs.push((op, file));
+        reply.ok_or(Value::Null)
+    }
+
     /// Sends one message (its line, then `bytes` when non-empty, with "bytes" set) and waits up to
     /// `wait` for one reply line: the reply, or None when none came in time or the helper died, in
     /// which case the helper is stopped by its own pid.

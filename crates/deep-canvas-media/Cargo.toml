@@ -15,4 +15,3 @@ deep-canvas = { path = "../deep-canvas" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 unicode-normalization = "0.1"
-deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }

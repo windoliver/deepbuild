@@ -388,6 +388,34 @@
       "redraft": "tests/acceptance/312-redraft-facts/"
     },
     {
+      "id": "tests/acceptance/340/app/contract.test.ts › AC6 #340.b3c2bc3d app joins user.ask's from as a minor of user.ask@1 › AC6 #340.b3c2bc3d the contract step from the base commit's user.ask@1 to the current one finds no breaking change, and no user.ask@2 is published",
+      "note": "",
+      "reason": "retired by #340's blind redraft: the first draft also requires listSchemas() to publish user.ask@1 alone, and since e04ab7924 (#40) user.ask@2 is published on purpose beside it; tests/acceptance/340-redraft-b3c2bc3d/ is its test (passes at its head; all four twins fail it, BASE-FAILURE.txt), and the third blind draft, tests/acceptance/340-redraft2-b3c2bc3d/, passes too (all four of its twins fail it, BASE-FAILURE.txt): two drafts that pass decide against the first. It still runs and reads as LISTED.",
+      "approval": "#340, the merging session's ruling on 2026-12-01 under the design's Dogfooding rule: \"a blind redraft of that one criterion ... once it reads, map the first draft's test in known-failures with \\\"redraft\\\" in its own PR\"; then its ruling that a third draft that also passes settles it (design: Dogfooding)",
+      "redraft": "tests/acceptance/340-redraft-b3c2bc3d/"
+    },
+    {
+      "id": "tests/acceptance/34/stream.test.ts › AC7 #34.adea68b1 a consumer more than 10,000 frames behind is cut off with fell_behind, never dropped silently, and resumes from its last log_pos › AC7 stopped while 20,000 events are appended, it is cut off with fell_behind, and resuming after its last log_pos it gets every event it missed, in order, none twice",
+      "note": "",
+      "reason": "retired by #34: the first draft waits for the log to end at exactly start + n + 1, where the hub also appends session.state and row.set beside a backfill and a hook, so it times out waiting for the log at 20003 or 8003; tests/acceptance/34-redraft-adea68b1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule, with no ask: two blind redrafts of #34.adea68b1 from the issue, the design and base 876d87366 both pass on the work (tests/acceptance/34-redraft-adea68b1/, Spark run l34a, and the third draft on claude/34-redraft2-adea68b1 at 16848368c, Spark run l34c), and every twin of each fails",
+      "redraft": "tests/acceptance/34-redraft-adea68b1/"
+    },
+    {
+      "id": "tests/acceptance/34/stream.test.ts › AC7 #34.adea68b1 a consumer more than 10,000 frames behind is cut off with fell_behind, never dropped silently, and resumes from its last log_pos › AC7 stopped while 8,000 events are appended, never more than 10,000 behind, it is not cut off and gets them all",
+      "note": "",
+      "reason": "retired by #34: the first draft waits for the log to end at exactly start + n + 1, where the hub also appends session.state and row.set beside a backfill and a hook, so it times out waiting for the log at 20003 or 8003; tests/acceptance/34-redraft-adea68b1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule, with no ask: two blind redrafts of #34.adea68b1 from the issue, the design and base 876d87366 both pass on the work (tests/acceptance/34-redraft-adea68b1/, Spark run l34a, and the third draft on claude/34-redraft2-adea68b1 at 16848368c, Spark run l34c), and every twin of each fails",
+      "redraft": "tests/acceptance/34-redraft-adea68b1/"
+    },
+    {
+      "id": "tests/acceptance/34/stream.test.ts › AC7 #34.adea68b1 a consumer more than 10,000 frames behind is cut off with fell_behind, never dropped silently, and resumes from its last log_pos › AC7 (wrong program) a hub that drops its frames silently fails this test, naming the first log_pos lost",
+      "note": "",
+      "reason": "retired by #34: the first draft waits for the log to end at exactly start + n + 1, where the hub also appends session.state and row.set beside a backfill and a hook, so it times out waiting for the log at 20003 or 8003; tests/acceptance/34-redraft-adea68b1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule, with no ask: two blind redrafts of #34.adea68b1 from the issue, the design and base 876d87366 both pass on the work (tests/acceptance/34-redraft-adea68b1/, Spark run l34a, and the third draft on claude/34-redraft2-adea68b1 at 16848368c, Spark run l34c), and every twin of each fails",
+      "redraft": "tests/acceptance/34-redraft-adea68b1/"
+    },
+    {
       "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 aws rds delete-db-instance --db-instance-identifier prod is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
       "note": "",
       "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
