@@ -2183,6 +2183,7 @@ impl Render for Shipped {
                         }
                     }
                 }
+                #[cfg(unix)]
                 crate::hub_down::place(&mut drawn, heading_ends, empty, chrome);
                 let mut rows_drawn = drawn.split_off(heading_ends.unwrap_or(drawn.len()));
                 // Each running job's row (#1925), after the sessions as the list orders it: its mark, its kind and
