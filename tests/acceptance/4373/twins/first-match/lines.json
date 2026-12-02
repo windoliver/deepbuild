@@ -1,0 +1,12 @@
+{
+  "packages/checks-journey/runtime/driver.mjs": [
+    {
+      "find": [
+        "  if (l.role) return scope.getByRole(l.role, l.name === undefined ? {} : { name: l.name, exact: false });"
+      ],
+      "wrong": [
+        "  if (l.role) return scope.getByRole(l.role, l.name === undefined ? {} : { name: l.name, exact: false }).first();"
+      ]
+    }
+  ]
+}
