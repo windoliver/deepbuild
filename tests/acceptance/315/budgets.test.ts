@@ -14,6 +14,7 @@ import {
   bash, buildDeepHook, childEnv, cleanup, decision, environmentProblem, forwarder, hook, hookTimed, hyperfinePath, jsonLines, judge, makeHome,
   MATCHED, newSession, NODE, p95, readSpool, REPO, run, setAddress, shown, startHub, stopHub, tempDir, writeRules, type Hub, type Session,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 60_000);
 
@@ -63,9 +64,9 @@ function failsOpen(binary: string, late: { home: string; s: Session }): void {
 describe('AC8 #315.515d4e08 budgets on the reference Mac in the local preflight, compared with the merge base', () => {
   it('AC8 the perf lane has deep-hook\'s two tasks, each a #315 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason: string }[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const [id, mode] of Object.entries(TASKS)) {
       const task = current.tasks.find((t) => t.id === id);
       expect(task, `budgets.json has a task ${id}`).toBeDefined();

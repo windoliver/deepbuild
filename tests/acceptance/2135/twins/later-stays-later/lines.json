@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/record.rs": [
+    {
+      "find": [
+        "                if row[\"status\"] != \"folded\" {"
+      ],
+      "wrong": [
+        "                if row[\"status\"] != \"folded\" && row[\"status\"] != \"later\" {"
+      ]
+    }
+  ]
+}

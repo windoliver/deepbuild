@@ -1,0 +1,80 @@
+Base run of tests/acceptance/1491 at ebd6c3edf7369aa18b9ef4215ec4387420135ec3 (no implementation), 2026-12-02.
+Command: node --test --test-concurrency=1 tests/acceptance/1491/*.test.mjs, after cargo build --release --locked -p deep-panel-host -p deep-app --features deep-app/panel-check (exit 0).
+Machine: {"model":"Mac17,10","chip":"Apple M5 Max","memoryBytes":68719476736,"power":"ac","lowPowerMode":false,"thermalState":"fair","macosBuild":"26B8119"}, 18 cores.
+Load (1-minute average): 67.40 at the start, 45.07 at the end, above the 18 cores; the timed tests would be INCONCLUSIVE here even with an implementation.
+
+Expected at the base: every criterion fails. A panel importing signal is refused at load ("main.js:1 uses `signal`, which is not on the panel catalog"). Each new plant is refused by name ("no planted host …"), so no twin's expected message appears. AC5's text check and its plant pass, because "unchanged" holds at the base; its runtime half (a signal panel under the heap) fails, so AC5 fails.
+
+ℹ tests 22
+ℹ pass 2
+ℹ fail 20
+ℹ skipped 0
+
+✖ failing tests:
+✖ #1491.2b20f648 the app's frame after one op at 443 nodes records views rendered and elements built beside the boundary time, and builds no native tree (3534.944541ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.2b20f648 a planted app that rebuilds the panel's native tree on an op fails at 443 nodes, naming the node count (125.054ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.2b20f648 the app's frame after one op at 4096 nodes records views rendered and elements built beside the boundary time, and builds no native tree (92.073209ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.2b20f648 a planted app that rebuilds the panel's native tree on an op fails at 4096 nodes, naming the node count (89.106125ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.d18686e0 for random sequences of writes and rebuilds the tree after applied ops is byte-equal to a full render's (seed 910218362) (2932.841792ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: undefined,
+✖ #1491.d18686e0 a planted app that drops an op fails, naming the key (seed 910218362) (159.221459ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /differs from a full render's at key (?!\(unkeyed root\))\S+/. Input:
+  'deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`\n' +
+    actual: 'deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`\ndeep-app panel-check: the panel host died before it was ready',
+✖ #1491.019ece70 each write crosses the process boundary as one op line under a tenth of the full tree's bytes (2540.930875ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.019ece70 a planted host that sends the whole tree on a write fails, naming the bytes (66.659042ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /carried \d+ bytes against the full tree's \d+ bytes/. Input:
+  'AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: no planted host sends_whole_tree\n' +
+    actual: AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: no planted host sends_whole_tree
+✖ #1491.f0a8be1b an op that fails its node's check or names a missing key leaves the last good tree marked stale and reaches the author once (3188.158292ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: undefined,
+✖ #1491.f0a8be1b a planted app that drops the stale mark on a failed op fails (172.105167ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /left the last good tree with stale false/. Input:
+  'AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`\n' +
+    actual: AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+✖ #1491.c5d1e5ae a panel holding 192 MiB still draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (2058.696875ms)
+  Error: the panel host exited: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+✖ #1491.f56ad62b 1,000 writes to one bound text in a 443-node panel send one {key, prop, value} line each and enter the script's render 0 times (1924.988208ms)
+  Error: the panel host exited: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+✖ #1491.f56ad62b a planted host that renders the script on every write fails, naming the render count (51.318125ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /entered the script's render [1-9]\d* times/. Input:
+  'the panel host exited: deep-panel-host: no planted host renders_on_write'
+    actual: 'the panel host exited: deep-panel-host: no planted host renders_on_write',
+✖ #1491.c612e22c a write of the value a bound text already shows sends 0 lines and draws 0 frames (2451.229042ms)
+  Error: the panel host exited: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+✖ #1491.c612e22c a planted signal that sends every write fails, naming the key (42.402583ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /a write of the value text (?!\(no key\))\S+ already shows sent [1-9]\d* lines/. Input:
+  'the panel host exited: deep-panel-host: no planted host sends_every_write'
+    actual: 'the panel host exited: deep-panel-host: no planted host sends_every_write',
+✖ #1491.019ece70 on a reference Mac the update across the process boundary has p99 at most 0.2 ms, against the full tree's 2.10 ms (3110.483375ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.2b20f648 on a reference Mac the app's frame after one op fits the 4 ms update budget at 443 nodes (125.362833ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.2b20f648 on a reference Mac the app's frame after one op fits the 4 ms update budget at 4096 nodes (105.465125ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-bench --writes exited 2: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: 2,
+✖ #1491.882a513b a signal read by value inside render reaches the author once, naming the node, and a write to it still shows the new value (3476.076292ms)
+  AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: main.js:1 uses `signal`, which is not on the panel catalog. The closest name on it is `svg`
+    actual: undefined,
+✖ #1491.882a513b a planted module that sends nothing and keeps the old text fails, naming the node (274.910708ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /node \S+ shows "count-[0-9a-f]+:v0" after the write of v1/. Input:
+  'AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: no planted host unbound_read_silent\n' +
+    actual: AssertionError [ERR_ASSERTION]: deep-app panel-check --serve never said ready: deep-panel-host: no planted host unbound_read_silent
+
+Passing:
+✔ #1491.c5d1e5ae the design's panel budget and limits, the host's heap limit and the panel budget tasks are as the base has them (20.772083ms)
+✔ #1491.c5d1e5ae a planted change that raises the heap to 512 MiB, in the design or the host, fails (3.236458ms)

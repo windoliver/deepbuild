@@ -6,6 +6,7 @@ import {
   CHART, CRITERIA, REPO, SPEED, STEP, Script, TIMEOUT, arr, brief, docId, inconclusive, isObject, keptOf, labDoc, none, num, obj, presented, runShow, sceneOf, useBins,
   useFolders, type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = CRITERIA[11];
 const bin = useBins(['deep-show']);
@@ -69,7 +70,7 @@ describe(`${ID} budgets: deriving a 1,000-entry track's inputs and updating a 1,
     expect(got.rows, 'the fixture: the frame adds the one row that appears, the 1,000th').toBe(1);
     const after = loadavg()[0]!;
     console.log(`${ID} a reading, not a result: deriving ${got.derive.toFixed(4)} ms, the chart's row ${got.chart.toFixed(4)} ms, at a one-minute load of ${before.toFixed(1)} to ${after.toFixed(1)}`);
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     none(recordFailures(budgets), `the record a budget window judges this criterion by, benchmarks/budgets.json's task ${TASK}`);
     const bench = await import(join(REPO, 'scripts', 'benchmark.mjs')) as { judgeLimit: (o: object) => { status: string; reason?: string }; fingerprint: () => object; validateBudgets: (a: object, b: object) => void };
     expect(() => bench.validateBudgets(budgets, { tasks: [] }), 'the perf lane\'s validator takes benchmarks/budgets.json').not.toThrow();

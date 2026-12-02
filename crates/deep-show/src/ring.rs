@@ -113,6 +113,8 @@ pub enum RingCall {
     Keymap,
     /// #629: a run of a check, recorded from its tool's report.
     Run(RunCall),
+    Bridge(Map<String, Value>),
+    SeamSuite(Map<String, Value>),
 }
 
 /// One of this issue's calls, or `None` for a line that lacks a field it needs.
@@ -123,6 +125,7 @@ pub fn parse_call(name: &str, c: &Map<String, Value>) -> Option<RingCall> {
             plugin: s("plugin")?,
             manifest: c.get("manifest")?.clone(),
         },
+        "bridge" => RingCall::Bridge(c.clone()),
         "attempts" => RingCall::Attempts(s("panel")?),
         "focus" => RingCall::Focus,
         "clipboard" => RingCall::Clipboard,
@@ -601,11 +604,26 @@ fn run_program(argv: &[String]) -> bool {
 }
 
 impl Hub<'_> {
+    pub(crate) fn ring_installed(&self, plugin: &str) -> bool {
+        self.ring.plugins.iter().any(|p| p == plugin)
+    }
+
+    pub(crate) fn ring_focus(&self) -> Option<String> {
+        self.ring.kb_focus.clone()
+    }
+
+    pub(crate) fn next_serial(&mut self) -> u64 {
+        self.serial += 1;
+        self.serial
+    }
+
     /// One of this issue's calls.
     pub fn ring_call(&mut self, call: &RingCall) -> Value {
         let now = self.now;
         match call {
             RingCall::Install { plugin, manifest } => self.install(plugin, manifest),
+            RingCall::Bridge(c) => self.bridge_call(c),
+            RingCall::SeamSuite(c) => self.seam_suite(c),
             RingCall::Attempts(panel) => match self.ring.owns(panel) {
                 true => {
                     json!({"attempts": self.ring.attempts.get(panel).cloned().unwrap_or_default()})
@@ -883,13 +901,17 @@ impl Hub<'_> {
         let Some(registered) = crate::ports::manifest_ports(manifest) else {
             return bad("ports");
         };
+        let devices = match self.install_devices(plugin, manifest) {
+            Ok(d) => d,
+            Err(refused) => return refused,
+        };
         self.ports.plugins.insert(plugin.to_string(), registered);
         self.ring.plugins.push(plugin.to_string());
         self.ring.sources.extend(new_sources);
         self.ring.bindings.extend(bindings);
         self.ring.panels.extend(defs);
         self.ring.timers.extend(timers);
-        json!({"installed": true, "plugin": plugin, "conflicts": self.reported_conflicts()})
+        json!({"installed": true, "plugin": plugin, "conflicts": self.reported_conflicts(), "devices": devices})
     }
 
     /// A panel's element tree read for its bound values, each drawn once to check it.

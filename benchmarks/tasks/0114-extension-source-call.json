@@ -1,0 +1,11 @@
+{
+  "id": "extension-source-call",
+  "command": [
+    "node",
+    "benchmarks/plugin-blocks.mjs",
+    "source-call"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #365 first measurement: the merge base has no plug-in schedules, notices or sends. One process opens a record, the asks core, the supervisor and project trust and loads one package in the hub, then reads a polled source 200 times against a server on 127.0.0.1, each read a call. The issue's 5 ms beyond the network stays in tests/acceptance/365/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

@@ -42,7 +42,7 @@ pub fn os() -> String {
 
 /// This run's fingerprint: the OS, the GPU, its driver and the wgpu this binary is built with.
 pub(crate) fn fingerprint(app: &App) -> Value {
-    let info = app.worker.call(|state| state.gpu.device().adapter.clone());
+    let info = app.worker.run(|state| state.gpu.device().adapter.clone());
     let (gpu, driver) = match info {
         Some(i) => {
             let d = format!("{} {}", i.driver, i.driver_info).trim().to_string();
@@ -428,11 +428,7 @@ fn pool(e: &[f64], w: usize, h: usize) -> (f64, f64, f64) {
 }
 
 fn srgb_to_linear(v: f64) -> f64 {
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(v)
 }
 
 const WHITE: [f64; 3] = [0.950_428_5, 1.0, 1.088_900];
@@ -641,4 +637,19 @@ pub fn flip(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f64> {
             dc.clamp(0.0, 1.0).powf(1.0 - df.clamp(0.0, 1.0))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_flip_decode_is_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let v = f64::from(c) / 255.0;
+            assert_eq!(
+                super::srgb_to_linear(v).to_bits(),
+                deep_canvas::color::srgb_decode(v).to_bits(),
+                "golden.rs srgb_to_linear at code {c}"
+            );
+        }
+    }
 }

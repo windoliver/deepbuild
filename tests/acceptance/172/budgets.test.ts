@@ -27,6 +27,7 @@ import {
   AC, FULL, LAB_STEPS, REPO, TIMEOUT, benchmark, done, exportLab, filesUnder, inconclusive, int, isObject, isWasm, judged, levelsOf, play, probeOf,
   referenceMacProblem, useBrowsers, useShow, useTemp, type Exported,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -53,10 +54,10 @@ function playerBytes(lab: Exported): { bytes: number; files: string[] } {
 describe(`${AC[4]} budgets: the player under 12 MB compressed, the first frame under 3 s, 60 fps at 1080p`, () => {
   it(`${AC[4]} the perf lane has a task naming ${CRITERION}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => (t.criteria ?? []).includes(CRITERION) || `${t.initialReason ?? ''} ${t.changeReason ?? ''}`.includes(CRITERION)), `benchmarks/budgets.json has a task naming ${CRITERION}`).toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[4]} the lab's player is under 12 MB compressed without fonts and assets (on any machine)`, () => {
