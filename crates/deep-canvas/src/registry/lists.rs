@@ -161,6 +161,27 @@ pub struct EntryDef {
     pub description: Option<String>,
 }
 
+impl EntryDef {
+    pub fn new(registry: &str, name: &str, value: Value, since: &str) -> Self {
+        EntryDef {
+            registry: registry.into(),
+            name: name.into(),
+            value,
+            since: since.into(),
+            description: None,
+        }
+    }
+}
+
+impl super::Registrar {
+    pub fn entry_described(&mut self, text: &str) -> &mut Self {
+        if let Some(e) = self.entries.last_mut() {
+            e.description = Some(text.into());
+        }
+        self
+    }
+}
+
 /// One rule's result on one entry.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleResult {

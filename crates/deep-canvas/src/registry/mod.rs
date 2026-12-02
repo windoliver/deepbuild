@@ -1015,20 +1015,8 @@ impl Registrar {
     /// Fills an entry into a registry at the seal: one this module declares, or one the core
     /// declares (#200).
     pub fn entry(&mut self, registry: &str, name: &str, value: Value, since: &str) -> &mut Self {
-        self.entries.push(lists::EntryDef {
-            registry: registry.into(),
-            name: name.into(),
-            value,
-            since: since.into(),
-            description: None,
-        });
-        self
-    }
-
-    pub fn entry_described(&mut self, text: &str) -> &mut Self {
-        if let Some(e) = self.entries.last_mut() {
-            e.description = Some(text.into());
-        }
+        self.entries
+            .push(lists::EntryDef::new(registry, name, value, since));
         self
     }
 
