@@ -90,7 +90,10 @@ fn with_no_hub(name: &str, entries: &[&str], command: &str) -> (Option<i32>, Str
 const HOLDS: [(&str, &str); 4] = [
     ("push-needs-ask", "git push origin main"),
     ("pr-needs-ask", "gh pr create --fill"),
-    ("merge-needs-ask", "gh pr merge 12 --squash --match-head-commit abc123"),
+    (
+        "merge-needs-ask",
+        "gh pr merge 12 --squash --match-head-commit abc123",
+    ),
     ("send-needs-ask", "gh pr comment 12 --body hi"),
 ];
 
@@ -112,11 +115,7 @@ fn a_late_hub_turns_a_matched_block_hold_into_a_denial_that_says_to_retry() {
 
 #[test]
 fn a_late_hub_still_allows_a_call_no_block_hold_matches() {
-    let (code, stderr) = with_late_hub(
-        "twin",
-        &["push-needs-ask", "authority-push"],
-        "git status",
-    );
+    let (code, stderr) = with_late_hub("twin", &["push-needs-ask", "authority-push"], "git status");
     assert_eq!(code, Some(0), "`git status` matches no hold: {stderr}");
     let (code, stderr) = with_late_hub("watch", &["authority-push"], "git push origin main");
     assert_eq!(

@@ -29,6 +29,7 @@ mod cow;
 mod head;
 mod heavy;
 mod heavy_entry;
+mod holds;
 mod local;
 mod matching;
 mod remote;
@@ -40,6 +41,7 @@ mod waiter;
 
 use cow::clone;
 use heavy_entry::heavy_entry;
+use holds::{denials, late_denials};
 use local::{alive, home, user_home, Local};
 use matching::matching;
 
@@ -336,8 +338,7 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
     let Some(Value::Bool(fail_closed)) = member(entry, "fail_closed") else {
         return None;
     };
-    let mode = text("mode")?;
-    if !["watch", "warn", "block"].contains(&mode.as_str()) {
+    if !["watch", "warn", "block"].contains(&text("mode")?.as_str()) {
         return None;
     }
     let pattern = text("match").filter(|m| matcher::known(m));
@@ -350,7 +351,7 @@ fn guard(name: &str, entry: &Value) -> Option<Guard> {
         name: name.to_string(),
         pattern: pattern.unwrap_or_default(),
         fail_closed: *fail_closed,
-        blocks: mode == "block",
+        blocks: text("mode").as_deref() == Some("block"),
         reason: text("reason").unwrap_or_default(),
         next_step: text("next_step").unwrap_or_default(),
         unread: (!whole).then(|| format!("This deep-hook is older than the entry {name} in ~/.deepbuild/rules.json and can't read it whole, so it counts every call as one the entry may hold.")),
@@ -519,38 +520,6 @@ fn covered(called: Option<&matcher::Call>, rules: &Rules) -> bool {
     called
         .and_then(matcher::Call::aws_profile)
         .is_some_and(|profile| rules.standing.contains(&cloud_owner(&profile)))
-}
-
-/// What each fail_closed entry a call matched says, denying it with the hub away.
-fn denials(matched: &[(&Guard, matcher::Hit)], covered: bool) -> Vec<String> {
-    matched
-        .iter()
-        .filter(|(g, _)| g.fail_closed && !(covered && g.pattern == "effect:cloud-resource"))
-        .map(|(guard, hit)| {
-            let detail = hit
-                .detail
-                .as_deref()
-                .map(|d| format!(" {d}"))
-                .unwrap_or_default();
-            format!(
-                "DeepBuild blocked this: {} {}{detail} (guard {}, which holds while the hub doesn't answer)",
-                guard.reason, guard.next_step, guard.name
-            )
-        })
-        .collect()
-}
-
-fn late_denials(matched: &[(&Guard, matcher::Hit)]) -> Vec<String> {
-    matched
-        .iter()
-        .filter(|(g, _)| g.blocks && !g.fail_closed && g.unread.is_none())
-        .map(|(guard, _)| {
-            format!(
-                "DeepBuild blocked this: {} The hub was reached but didn't answer in time, so it couldn't rule on this call (guard {}, which holds while the hub is late). Retry it once the hub answers.",
-                guard.reason, guard.name
-            )
-        })
-        .collect()
 }
 
 /// The request's fields for what the matcher read of a call: `,"notes":{...}` for an entry's words, so the hub's
@@ -1422,8 +1391,10 @@ fn unanswered() -> ! {
         // The hook has had its 50 ms already: the spool's time runs from now.
         spool_by(request, id, Instant::now());
     }
-    let late = REACHED.load(Ordering::SeqCst);
-    match DENIAL.get().or(LATE_DENIAL.get().filter(|_| late)) {
+    match DENIAL
+        .get()
+        .or(LATE_DENIAL.get().filter(|_| REACHED.load(Ordering::SeqCst)))
+    {
         Some(denial) => {
             eprintln!("{denial}");
             std::process::exit(2)
