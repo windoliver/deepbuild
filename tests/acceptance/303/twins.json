@@ -1,6 +1,10 @@
 {
   "#303.ec3af335": [
     "hash-check-paths",
-    "runs-disk-bytes"
+    "runs-disk-bytes",
+    "hash-plant-ignored"
+  ],
+  "#303.e3713b99": [
+    "outsider-plant-ignored"
   ]
 }
