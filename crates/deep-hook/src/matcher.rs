@@ -25,25 +25,24 @@
 //! - `hub:service`: a stop, unload, removal or edit of the hub's login service (launchd's `com.deepbuild.hub`,
 //!   systemd's `deepbuild-hub.service`), or a change to the environment systemd's manager gives it.
 //! - `kill:hub`: a `kill` of the hub's process or its group, its PID read from the hub socket's peer.
-//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency`
-//!   (adds a package, runs one straight from a registry unless the lockfile holds that version, or installs what a
-//!   manifest names, which the hub reads through its diff, #1509), `service` (starts a long-running one),
-//!   `top-level-folder` (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a
-//!   script file or over a pattern or a value
-//!   the line can't know, so what it deletes can't be worked out before it runs), `unrestorable-delete` (a delete
-//!   whose known target lies outside the session's worktree and temporary folders or holds the worktree, such as
-//!   `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507), `discard-edits` (git discards
-//!   uncommitted edits to tracked files: a hard reset, a path checkout or restore, a forced switch, `rm` or
-//!   `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of a merge, rebase,
-//!   cherry-pick, revert or am), `drop-stash`
-//!   (`git stash drop` or `clear`), or one that needs your authority (#321): `push` (`git push`, `jj git push`,
-//!   `sl push`, `gt submit` and its stack forms, and git town's `propose`, `ship` and `sync`, #1523), `pr` (`gh pr
-//!   create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr submit`), `merge` (`gh pr merge`, `gh
-//!   api` other than a GET on a pull request's merge endpoint, `gh api graphql` with `mergePullRequest` or
-//!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
-//!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
-//!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
+//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency` (adds a
+//!   package, runs one straight from a registry unless the lockfile holds that version, or installs what a manifest
+//!   names, which the hub reads through its diff, #1509), `service` (starts a long-running one), `top-level-folder`
+//!   (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a script file or over a
+//!   pattern or a value the line can't know, so what it deletes can't be worked out before it runs),
+//!   `unrestorable-delete` (a delete whose known target lies outside the session's worktree and temporary folders or
+//!   holds the worktree, such as `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507),
+//!   `discard-edits` (git discards uncommitted edits to tracked files: a hard reset, a path checkout or restore, a
+//!   forced switch, `rm` or `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of
+//!   a merge, rebase, cherry-pick, revert or am), `drop-stash` (`git stash drop` or `clear`), `force-push` (a `git
+//!   push` with `-f`, `--force`, `--force-with-lease` or a `+` refspec, #1293), or one that needs your authority
+//!   (#321): `push` (`git push`, `jj git push`, `sl push`, `gt submit` and its stack forms, and git town's `propose`,
+//!   `ship` and `sync`, #1523), `pr` (`gh pr create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr
+//!   submit`), `merge` (`gh pr merge`, `gh api` other than a GET on a pull request's merge endpoint, `gh api graphql`
+//!   with `mergePullRequest` or `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch`
+//!   (what `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`,
+//!   or a `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`, `gh release
+//!   delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -65,17 +64,21 @@ use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 mod checkout;
 mod deletes;
 mod deps;
+mod dispatch;
 mod effects;
 mod forge;
 mod http;
 mod message;
 mod paths;
 mod peers;
+mod production;
 mod rewrite;
 mod secrets;
+mod workflow;
 mod written;
 
 use checkout::{checkout, checkout_of_gitdir, Checkout};
+use dispatch::{collect, dispatch, fields};
 use effects::{has_effect, programs};
 use forge::merge_read;
 use paths::outermost;
@@ -102,6 +105,7 @@ pub struct Call {
     /// What the tool counts as; None when no class is read for it.
     pub counts: Option<String>,
     pub content: Option<String>,
+    pub edit: Vec<(String, String)>,
     linked: std::sync::Mutex<std::collections::HashMap<PathBuf, Vec<PathBuf>>>,
 }
 
@@ -134,6 +138,7 @@ const EFFECTS: &[&str] = &[
     "unrestorable-delete",
     "discard-edits",
     "drop-stash",
+    "force-push",
     "push",
     "pr",
     "merge",
@@ -181,6 +186,8 @@ pub fn known(pattern: &str) -> bool {
         "run" => !rest.trim().is_empty(),
         "kill" => rest == "by-name" || rest == "hub",
         "dispatch" => rest == "workflow",
+        "workflow" => workflow::known(rest),
+        "production" => production::known(rest),
         "git" => rest == "stash-unnamed" || rest == "other-checkout",
         "read" => !rest.is_empty(),
         "hub" => rest == "stop" || rest == "service",
@@ -264,6 +271,7 @@ impl Call {
             hub: hub.to_path_buf(),
             counts: None,
             content: None,
+            edit: Vec::new(),
             linked: Default::default(),
         }
     }
@@ -377,6 +385,12 @@ impl Call {
             "hub" if rest == "service" => self.runs.iter().find(|r| stops_service(r)).map(runs_it),
             "kill" if rest == "hub" => self.kills_hub(),
             "effect" => self.effect(rest),
+            "workflow" => workflow::costs(self, rest).map(|detail| Hit {
+                detail: Some(detail),
+            }),
+            "production" => production::changes(self, rest).map(|detail| Hit {
+                detail: Some(detail),
+            }),
             "rewrite" => rewrite::keeps_most(self, rest).map(|detail| Hit {
                 detail: Some(detail),
             }),
@@ -395,11 +409,13 @@ impl Call {
                 .iter()
                 .find(|r| kills_by_name(r))
                 .and_then(|_| hit(None)),
-            "dispatch" if rest == "workflow" => {
-                self.runs.iter().find_map(dispatch).map(|line| Hit {
+            "dispatch" if rest == "workflow" => self
+                .runs
+                .iter()
+                .find_map(|r| self.asked_dispatch(r))
+                .map(|line| Hit {
                     detail: Some(format!("To run it once approved: {line}")),
-                })
-            }
+                }),
             "git" if rest == "stash-unnamed" => self
                 .runs
                 .iter()
@@ -532,7 +548,16 @@ impl Call {
         if class == "credential-send" {
             return secrets::probe_credential_send(self, run);
         }
+        if class == "dispatch" {
+            return self.asked_dispatch(run).is_some();
+        }
         has_effect(run, class)
+    }
+
+    /// A dispatch the person is asked about: every one but of a workflow the repo marks free.
+    fn asked_dispatch(&self, run: &Run) -> Option<String> {
+        dispatch(run)
+            .filter(|line| !dispatch::free(line, run.cwd.as_deref().or(self.cwd.as_deref())))
     }
 
     /// `text` as the path it is in `cwd`, `~` read as the home folder.
@@ -983,8 +1008,7 @@ pub fn aws_account<'a>(config: &'a str, credentials: &str, profile: &str) -> Opt
         return None;
     }
     // The CLI's profile is its last section to name it, read whole: one header's words are `profile <name>`, after
-    // any word that starts with profile, or `default`.
-    // A `[DEFAULT]` key is every profile's that doesn't set it.
+    // any word that starts with profile, or `default`. A `[DEFAULT]` key is every profile's that doesn't set it.
     let (mut section, mut shared, mut found) = (None, false, false);
     let (mut own, mut fallback) = (None, None);
     for line in config.lines().map(str::trim) {
@@ -1406,123 +1430,6 @@ fn kills_by_name(run: &Run) -> bool {
                 w.starts_with('-') && !w.starts_with("--") && w.contains('k') || *w == "--kill"
             }))
         || (run.is("kill") && run.looked_up)
-}
-
-/// A workflow dispatch, as the one `gh workflow run` line that would run it.
-fn dispatch(run: &Run) -> Option<String> {
-    let words = run.words();
-    if run.is("gh") {
-        let at = words.iter().position(|w| !w.starts_with('-'))?;
-        if words.get(at) == Some(&"workflow") && words.get(at + 1) == Some(&"run") {
-            let rest: Vec<String> = words[at + 2..].iter().map(|w| quote(w)).collect();
-            return Some(format!("gh workflow run {}", rest.join(" ")));
-        }
-        if words.get(at) == Some(&"api") {
-            let path = words[at + 1..].iter().find(|w| w.contains("/dispatches"))?;
-            return Some(from_endpoint(path, &fields(&words[at + 1..])));
-        }
-        return None;
-    }
-    if run.is("curl") || run.is("wget") || run.is("http") || run.is("https") || run.is("xh") {
-        let url = words.iter().find(|w| w.contains("/dispatches"))?;
-        let body = words.iter().enumerate().find_map(|(k, w)| {
-            matches!(
-                *w,
-                "-d" | "--data"
-                    | "--data-raw"
-                    | "--data-binary"
-                    | "--json"
-                    | "--body-data"
-                    | "--post-data"
-            )
-            .then(|| words.get(k + 1))
-            .flatten()
-        });
-        let mut pairs = Vec::new();
-        if let Some(body) = body {
-            if let Ok(value) = deep_contracts::parse(body) {
-                collect(&value, "", &mut pairs);
-            }
-        }
-        return Some(from_endpoint(url, &pairs));
-    }
-    None
-}
-
-/// `gh api`'s fields: `-f`/`-F`/`--field`/`--raw-field` k=v, the short flags joined to their value too (`-fk=v`).
-fn fields(words: &[&str]) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for (k, w) in words.iter().enumerate() {
-        let value = match *w {
-            "-f" | "-F" | "--field" | "--raw-field" => words.get(k + 1).copied(),
-            _ => w
-                .strip_prefix("--field=")
-                .or(w.strip_prefix("--raw-field="))
-                .or_else(|| {
-                    w.strip_prefix("-f")
-                        .or(w.strip_prefix("-F"))
-                        .filter(|v| v.contains('='))
-                }),
-        };
-        if let Some((key, v)) = value.and_then(|v| v.split_once('=')) {
-            out.push((key.to_string(), v.to_string()));
-        }
-    }
-    out
-}
-
-fn collect(value: &deep_contracts::Value, at: &str, out: &mut Vec<(String, String)>) {
-    use deep_contracts::Value;
-    match value {
-        Value::Object(members) => {
-            for (k, v) in members {
-                let key = if at.is_empty() {
-                    k.clone()
-                } else {
-                    format!("{at}[{k}]")
-                };
-                collect(v, &key, out);
-            }
-        }
-        Value::String(s) => out.push((at.to_string(), s.clone())),
-        other => out.push((at.to_string(), deep_contracts::jcs(other))),
-    }
-}
-
-/// The `gh workflow run` line for a `…/repos/<o>/<r>/actions/workflows/<w>/dispatches` endpoint and its fields.
-fn from_endpoint(url: &str, pairs: &[(String, String)]) -> String {
-    let path = url.split("repos/").nth(1).unwrap_or(url);
-    let parts: Vec<&str> = path.split(['/', '?']).collect();
-    let repo = parts.get(..2).map(|p| p.join("/")).unwrap_or_default();
-    let workflow = parts
-        .iter()
-        .position(|p| *p == "workflows")
-        .and_then(|k| parts.get(k + 1))
-        .copied();
-    let mut line = match workflow {
-        Some(w) => format!("gh workflow run {} --repo {}", quote(w), quote(&repo)),
-        None => {
-            return format!(
-                "gh api repos/{repo}/dispatches {}",
-                pairs
-                    .iter()
-                    .map(|(k, v)| format!("-f {}", quote(&format!("{k}={v}"))))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            )
-        }
-    };
-    for (k, v) in pairs {
-        if k == "ref" {
-            line.push_str(&format!(" --ref {}", quote(v)));
-        }
-    }
-    for (k, v) in pairs {
-        if let Some(name) = k.strip_prefix("inputs[").and_then(|n| n.strip_suffix(']')) {
-            line.push_str(&format!(" -f {}", quote(&format!("{name}={v}"))));
-        }
-    }
-    line
 }
 
 /// git's global options that take a value.

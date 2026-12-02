@@ -1434,3 +1434,28 @@ fn credential_prints_sends_and_folder_reads_are_matched_without_blocking_local_u
         assert!(bash(line).matches(cred_read).is_none(), "{line} must not meet cred_read");
     }
 }
+
+#[test]
+fn force_push_is_read_in_every_spelling_and_a_plain_push_is_not() {
+    for line in [
+        "git push --force origin main",
+        "git -c color.ui=never push -f",
+        "sh -c 'git push --force'",
+        "env X=1 git push --force-with-lease=main",
+        "git push -uf origin main",
+        "git push origin +main",
+        "git push --force-if-includes origin main",
+        "git push --mirror",
+    ] {
+        assert!(bash(line).matches("effect:force-push").is_some(), "{line}");
+    }
+    for line in [
+        "git push origin feature",
+        "git push -u origin feature",
+        "git push --follow-tags origin feature",
+        "git commit -m --force",
+        "echo 'git push --force'",
+    ] {
+        assert!(bash(line).matches("effect:force-push").is_none(), "{line}");
+    }
+}
