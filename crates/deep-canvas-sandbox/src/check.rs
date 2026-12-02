@@ -1,7 +1,7 @@
 //! The logic subset's check (canvas primitives: Logic: sandbox): WebAssembly 2.0 without vector
-//! instructions; one memory whose maximum is its minimum; fixed tables of at most 65,536 entries;
-//! no passive segments, no mutable reference globals, no imports, at most 4 MiB. Each refusal names
-//! the import, the proposal, the instruction and its function, the segment, the global or the limit.
+//! instructions; one memory, maximum = minimum; fixed tables of at most 65,536 entries; branch
+//! tables of at most 65,520 targets; no passive segments, mutable reference globals or imports; at
+//! most 4 MiB. Refusals name the import, proposal, instruction, function, segment, global or limit.
 //!
 //! The parser's features come from [`SUBSET`], an allowlist, never the parser's defaults, so a
 //! proposal a later parser turns on by default stays refused by name.
