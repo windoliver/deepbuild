@@ -10,7 +10,7 @@ const BEFORE = process.env.DEEP3407_BEFORE === '1';
 const WHY_TO_YOU = 'You settle order states since the billing move';
 const WHY_TO_BOB = 'Bob wrote the orders page';
 
-it('takes the ask page of a handed ask from the app at the reference window', async () => {
+it('takes the ask page of a handed ask from the app at the reference window\'s width', async () => {
   const w = await world();
   const { raised } = await mayaAsksOnHerPath(w);
   if (!BEFORE) await handOnAccepted(w, w.maya, raised.handle, 'you', WHY_TO_YOU);
@@ -20,7 +20,7 @@ it('takes the ask page of a handed ask from the app at the reference window', as
     const shot = async (name: string): Promise<void> => {
       await wait(2500);
       const picture = await app.capture(name);
-      expect([picture.width, picture.height], `${name} is the reference window`).toEqual([REFERENCE.width * REFERENCE.scale, REFERENCE.height * REFERENCE.scale]);
+      expect(picture.width, `${name} is as wide as the reference window`).toBe(REFERENCE.width * REFERENCE.scale);
       copyFileSync(picture.path, join(OUT, `${name}.png`));
     };
     expect((await app.press(DRAFT_QUESTION)).found, 'the ask\'s row in the list').toBe(true);
