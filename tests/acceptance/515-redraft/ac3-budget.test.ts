@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TILESETS, flipsMap, missingMap, scriptMap, tilesetImage } from './fixtures.ts';
 import { AC, REPO, TIMEOUT, done, judgeOnce, openWorld, plant, refusalOf, runMap, said, type World } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 let w: World | string;
 beforeAll(async () => { w = await openWorld(); }, TIMEOUT);
@@ -50,11 +50,11 @@ describe(`${AC[3]} each fixture imports in under 5 s on a fit reference Mac, and
 
   it(`the perf lane has a task whose criteria name ${ID}, measuring a document with no import, and the budgets are valid against the merge base's`, async () => {
     const bench = (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
     const mine = current.tasks.filter((t) => (t.criteria ?? []).includes(ID) || new RegExp(`${ID.replace('.', '\\.')}\\b`).test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(mine.map((t) => t.id), `benchmarks/budgets.json has a task for ${ID}`).not.toEqual([]);
     expect(mine.some((t) => /no import/i.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), `one of them says it measures a document with no import: ${mine.map((t) => t.initialReason).join(' | ')}`).toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    expect(() => bench.validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })))).not.toThrow();
+    expect(() => bench.validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)))).not.toThrow();
   }, TIMEOUT);
 });

@@ -22,3 +22,9 @@ That is the first assertion of each test that opens a world, so 7 of its 8 tests
 With only the confirm stub added to a scratch copy of the first draft (`DEEP_515_BASE` set to the merge base's checkout), 6 of its 8 tests pass: all 3 of criterion 1 and all 3 of criterion 2. Of criterion 3, the timed import reads INCONCLUSIVE under load (148 ms against 5,000 ms, load 31.8 on 18 cores), and the no-import test fails at `boardDoc()` as above.
 
 The criteria went to a fresh run of the blind job with the same inputs. It never saw the work, the diff or this dispute (design: Dogfooding).
+
+## The budget tasks moved after this redraft was written
+
+`ac3-budget.test.ts`'s perf-lane test reads `benchmarks/budgets.json` for its `tasks`. #3937 (PR #4181) has since moved every budget task to its own file under `benchmarks/tasks/` and gave the readers one loader, `scripts/budget-tasks.mjs`. On main the file holds no `tasks`, so the test threw `Cannot read properties of undefined (reading 'filter')` before any assertion ran. It had passed before the merge.
+
+On the owner's ruling, it gets #4181's one mechanical rule for every landed test: the read of the file becomes `budgetsText`, its `git show` at the merge base becomes `budgetsTextAt`, and the `readFileSync` import it no longer uses goes. Its assertions are unchanged.

@@ -19,7 +19,7 @@ function jobsWritingOneOutput() {
     runJobTool: async () => ({ out: new TextEncoder().encode('converted') }),
   };
   const jobs = new Jobs({
-    root, now: Date.now, host: () => host as never, keep: async (b: Uint8Array) => sha(b), has: async () => true,
+    root, now: Date.now, triple: 'arm64-darwin', host: () => host as never, keep: async (b: Uint8Array) => sha(b), has: async () => true,
     read: async () => new Uint8Array(), adopt: async () => {}, send: async () => { throw Error('nothing is sent'); }, raise: async () => 'ask:none',
     row: () => {}, reserve: async () => { throw Error('nothing is reserved'); }, charge: async () => {}, approve: async () => undefined,
   });
