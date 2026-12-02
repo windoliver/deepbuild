@@ -1,0 +1,90 @@
+Base commit: dc2d5634731bb0f5974514b3ac25b2b831cf27de (origin/main, detached)
+Run in this worktree at the base holding only these test files and the [[test]] entry in crates/deep-text/Cargo.toml (uncommitted).
+Machine: macOS 27.2 arm64, 18 cores, Node v24.22.2, rustc 1.99.1 (58cf8f9c3 2026-10-13)
+
+Expected reasons at the base:
+- AC1: formal/tla-perf/GlyphAtlasAndTextCost.tla, its .cfg and the planted Ring32 model don't exist.
+- AC2: every honest case uploads one whole 1,048,576-byte page (RING = 32 overflows at 48 and 100 new glyphs); the planted twin's request value upload: "ring32" doesn't exist (bad_input).
+- AC3: raster_size is the loop itself, so the equivalence passes and the speedup reads about 1x: FAIL off load, INCONCLUSIVE under load (here: load above half the cores).
+- AC4: the 1,000-frame scroll evicts visible glyphs (append-only pages started over); session steps report no 'rasterized'.
+
+== 1. Rust: cargo test --locked -p deep-text --test acceptance_4428 -- --test-threads 1
+Date: 2026-12-02T22:45:06Z  one-minute load before { 14.33 20.43 24.75 } after { 18.62 20.88 24.76 }
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.10s
+running 5 tests
+test ac3_raster_size_matches_the_base_loop_bit_for_bit_on_10000_samples_in_1_to_512 ... ok
+test ac3_raster_size_runs_at_least_5x_faster_than_the_base_loop ... FAILED
+test ac3_the_equivalence_check_refuses_a_raster_size_rounding_at_the_arithmetic_midpoint ... ok
+test ac3_the_sample_set_is_10000_values_in_1_to_512_with_every_raster_step_and_midpoint ... ok
+test ac3_the_speed_check_refuses_the_base_loop_timed_against_itself ... ok
+  READING raster_size: base loop 20.024458ms, raster_size 19.69775ms for 200000 calls each (best of 7); 1.02x; load Some(18.62) on 18 cores
+  INCONCLUSIVE: the machine is loaded; speedup 1.02x over the base loop (needs >= 5x) at one-minute load 18.62 on 18 cores; this is not a pass
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+== 2. Vitest: NO_COLOR=1 npx vitest run --root tests/acceptance/4428 --no-file-parallelism (a scratch config naming tests/vitest-setup.ts; vitest from the main checkout's installed node_modules, linked for the run)
+Date: 2026-12-02T22:44:18Z  one-minute load before 19.26 after 18.66
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/blind-4428/tests/acceptance/4428
+ ❯ thrash.test.ts (4 tests | 3 failed) 13531ms
+   ❯ AC4 continuous varied-size scrolling over 1,000 frames evicts no visible glyph (2)
+     × AC4 every one of 1,000 scrolled frames rasterizes only the glyphs of the rows it brings in, so 0 visible glyphs are evicted or re-rasterized 9869ms
+   ❯ AC4 zooming text from 12 px to 256 px performs 0 CPU glyph rasterizations on the GPU path (#1481) (2)
+     × AC4 a session zooming one label from 12 px to 256 px a em over 60 steps rasterizes 0 glyphs on the CPU on every zooming step 2066ms
+     × AC4 the session counter sees CPU rasterization: settled 12 px text that gains new letters each step rasterizes them 168ms
+ ❯ model.test.ts (3 tests | 3 failed) 58ms
+   ❯ AC1 GlyphAtlasAndTextCost.tla passes with 0 violations (3)
+     × AC1 formal/tla-perf/GlyphAtlasAndTextCost.tla and its .cfg check NoFullPageReupload, NoVisibleGlyphThrash and O1RasterSizeLookup 3ms
+     × AC1 TLC checks GlyphAtlasAndTextCost.tla with 0 violations over more than one state 0ms
+     × AC1 the planted RING = 32 model fails NoFullPageReupload with a trace uploading a 1,048,576-byte page 0ms
+ ❯ upload.test.ts (4 tests | 4 failed) 3323ms
+   ❯ AC2 a card open or a scrolled screen introducing 100 new glyphs uploads at most 64 KB (4)
+     × AC2 opening a card with 100 new glyphs of mixed weights uploads at most 65,536 bytes and no whole page 1848ms
+     × AC2 opening a card with 48 new glyphs uploads at most 65,536 bytes and no whole page 137ms
+     × AC2 scrolling a screen that brings in 100 new glyphs uploads at most 65,536 bytes and no whole page 202ms
+     × AC2 the planted ring capping dirty rects at 32 fails the upload-bytes check on 100 and on 48 new glyphs, naming a 1,048,576-byte page 102ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  model.test.ts > AC1 GlyphAtlasAndTextCost.tla passes with 0 violations > AC1 formal/tla-perf/GlyphAtlasAndTextCost.tla and its .cfg check NoFullPageReupload, NoVisibleGlyphThrash and O1RasterSizeLookup
+AssertionError: the model exists at <checkout>/formal/tla-perf/GlyphAtlasAndTextCost.tla: expected false to be true // Object.is equality
+ ❯ model.test.ts:72:91
+ FAIL  model.test.ts > AC1 GlyphAtlasAndTextCost.tla passes with 0 violations > AC1 TLC checks GlyphAtlasAndTextCost.tla with 0 violations over more than one state
+AssertionError: the model and its config exist: expected false to be true // Object.is equality
+ ❯ model.test.ts:81:87
+ FAIL  model.test.ts > AC1 GlyphAtlasAndTextCost.tla passes with 0 violations > AC1 the planted RING = 32 model fails NoFullPageReupload with a trace uploading a 1,048,576-byte page
+AssertionError: the planted model and config exist at <checkout>/formal/tla-perf/planted/GlyphAtlasAndTextCostRing32.tla: expected false to be true // Object.is equality
+ ❯ model.test.ts:86:143
+ FAIL  thrash.test.ts > AC4 continuous varied-size scrolling over 1,000 frames evicts no visible glyph > AC4 every one of 1,000 scrolled frames rasterizes only the glyphs of the rows it brings in, so 0 visible glyphs are evicted or re-rasterized
+AssertionError: frames that evicted visible glyphs: 2 of 999; first: ["frame 316: 416 glyphs rasterized where only 1 entering row(s) of 50 glyphs may be new, so 366 still-visible glyphs were evicted and rasterized again","frame 670: 438 glyphs rasterized where only 1 entering row(s) of 50 glyphs may be new, so 388 still-visible glyphs were evicted and rasterized again"]: expected 2 to be +0 // Object.is equality
+ ❯ thrash.test.ts:49:146
+ FAIL  thrash.test.ts > AC4 zooming text from 12 px to 256 px performs 0 CPU glyph rasterizations on the GPU path (#1481) > AC4 a session zooming one label from 12 px to 256 px a em over 60 steps rasterizes 0 glyphs on the CPU on every zooming step
+AssertionError: SURFACE MISSING: steps[0].rasterized is a number, got undefined: expected false to be true // Object.is equality
+ ❯ num helpers.ts:35:148
+ ❯ thrash.test.ts:80:28
+ ❯ sessionRasterized thrash.test.ts:80:14
+ ❯ thrash.test.ts:88:17
+ FAIL  thrash.test.ts > AC4 zooming text from 12 px to 256 px performs 0 CPU glyph rasterizations on the GPU path (#1481) > AC4 the session counter sees CPU rasterization: settled 12 px text that gains new letters each step rasterizes them
+AssertionError: SURFACE MISSING: steps[0].rasterized is a number, got undefined: expected false to be true // Object.is equality
+ ❯ num helpers.ts:35:148
+ ❯ thrash.test.ts:80:28
+ ❯ sessionRasterized thrash.test.ts:80:14
+ ❯ thrash.test.ts:96:17
+ FAIL  upload.test.ts > AC2 a card open or a scrolled screen introducing 100 new glyphs uploads at most 64 KB > AC2 opening a card with 100 new glyphs of mixed weights uploads at most 65,536 bytes and no whole page
+AssertionError: the upload-bytes check: expected '100 new glyphs uploaded 1,048,576 byt…' to be '' // Object.is equality
+ ❯ expectHonestUpload upload.test.ts:37:56
+ ❯ upload.test.ts:44:5
+ FAIL  upload.test.ts > AC2 a card open or a scrolled screen introducing 100 new glyphs uploads at most 64 KB > AC2 opening a card with 48 new glyphs uploads at most 65,536 bytes and no whole page
+AssertionError: the upload-bytes check: expected '48 new glyphs uploaded 1,048,576 byte…' to be '' // Object.is equality
+ ❯ expectHonestUpload upload.test.ts:37:56
+ ❯ upload.test.ts:48:5
+ FAIL  upload.test.ts > AC2 a card open or a scrolled screen introducing 100 new glyphs uploads at most 64 KB > AC2 scrolling a screen that brings in 100 new glyphs uploads at most 65,536 bytes and no whole page
+AssertionError: the upload-bytes check: expected '100 new glyphs uploaded 1,048,576 byt…' to be '' // Object.is equality
+ ❯ expectHonestUpload upload.test.ts:37:56
+ ❯ upload.test.ts:52:5
+ FAIL  upload.test.ts > AC2 a card open or a scrolled screen introducing 100 new glyphs uploads at most 64 KB > AC2 the planted ring capping dirty rects at 32 fails the upload-bytes check on 100 and on 48 new glyphs, naming a 1,048,576-byte page
+AssertionError: deep-text-render refused the request (an unknown `upload` value answers bad_input): {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+ ❯ renderFrames helpers.ts:92:153
+ ❯ cardOpen upload.test.ts:16:10
+ ❯ upload.test.ts:56:58
+ Test Files  3 failed (3)
+      Tests  10 failed | 1 passed (11)
+   Duration  17.23s (tests 100%)
