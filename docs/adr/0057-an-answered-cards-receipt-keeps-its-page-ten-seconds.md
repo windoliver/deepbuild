@@ -1,4 +1,4 @@
-# 0056: An answered card's receipt keeps its page ten seconds, then the next ask opens
+# 0057: An answered card's receipt keeps its page ten seconds, then the next ask opens
 
 Status: accepted (#1843, the owner's ruling of 2026-12-02: "Keep receipt, then move").
 
