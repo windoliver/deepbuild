@@ -11,7 +11,7 @@ import type { Row as ListRow } from './rows.js';
 import { typed, visible } from './visible.js';
 import { startOf } from './wire.js';
 
-const USAGE = 'Usage: deep inbox [--json]\n       deep inbox answer <ask> [--] <option>\n       deep inbox undo <ask>\n       deep inbox save <offer>';
+const USAGE = 'Usage: deep inbox [--json]\n       deep inbox answer <ask> [--] <option>\n       deep inbox hand-on <ask> <person> --why <line>\n       deep inbox undo <ask>\n       deep inbox save <offer>';
 /** One line of output: an ask's, a plan's or a call's text comes from the record, so it prints through `visible` (#1510). */
 const say = (line: string): void => void process.stdout.write(`${visible(line)}\n`);
 /** Refusals of what you typed: nothing ran. */
@@ -20,7 +20,7 @@ const USAGE_CODES = new Set(['handle_syntax', 'not_found', 'enum']);
 /** How far back `deep inbox` lists what was decided for you. */
 const DAY_MS = 86_400_000;
 
-interface Row { opens?: { kind: string; name?: string; command?: string }; ask: string; kind: string; session: string; status: string; outcome: string; closed_at?: number | null; age: number; question: string; options: string[]; plan?: { hash: string; steps: Step[] } | null; decision: string | null; answer?: string | null; folded?: string | null; routes?: string[]; next?: { to: string; at: number } | null; answered_by?: string | null }
+interface Row { opens?: { kind: string; name?: string; command?: string }; ask: string; kind: string; session: string; status: string; outcome: string; closed_at?: number | null; age: number; question: string; options: string[]; plan?: { hash: string; steps: Step[] } | null; decision: string | null; answer?: string | null; folded?: string | null; routes?: string[]; handed?: { by: string; to: string; why: string; at: number }[]; next?: { to: string; at: number } | null; answered_by?: string | null }
 /** A plan's step, as an authority ask shows it (#69). */
 interface Step { does: string; changes: string[]; undo: string; cost: number }
 /** A permission you said yes to in the terminal, offered back as a decision to save (#23). */
@@ -33,11 +33,13 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   const answering = args[0] === 'answer';
   const undoing = args[0] === 'undo';
   const saving = args[0] === 'save';
+  const handing = args[0] === 'hand-on';
+  if (handing) args = args.length === 5 && args[3] === '--why' ? [args[0]!, args[1]!, args[2]!, args[4]!] : [];
   // `--` before the option ends the flags, so an option that starts with `-` is read as typed (#2563).
   const ended = answering && args.length === 4 && args[2] === '--';
   if (ended) args = [args[0]!, args[1]!, args[3]!];
   // A flag where an ask or option goes is a usage error, never read as one (#19's exit table).
-  if ((answering ? args.length !== 3 : undoing || saving ? args.length !== 2 : args.length !== 0) || args.slice(1, ended ? 2 : undefined).some((a) => a.startsWith('-'))) {
+  if ((answering ? args.length !== 3 : handing ? args.length !== 4 : undoing || saving ? args.length !== 2 : args.length !== 0) || args.slice(1, ended ? 2 : handing ? 3 : undefined).some((a) => a.startsWith('-'))) {
     process.stderr.write(`${USAGE}\n`);
     return 2;
   }
@@ -49,21 +51,22 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   try {
     const { path: socket, token } = hubControl();
     // Only an answer or an undo is judged by the peer check, so only they pay for the `ps` that names this process.
-    const peer = answering || undoing || saving ? { pid: process.pid, start: (await startOf(process.pid)) ?? '' } : undefined;
+    const peer = answering || undoing || saving || handing ? { pid: process.pid, start: (await startOf(process.pid)) ?? '' } : undefined;
     reply = answering
       ? await withPrompt(() => call(socket, token, 'ask.answer', { ask: args[1], option: args[2] }, peer))
       : undoing ? await withPrompt(() => call(socket, token, 'ask.undo', { ask: args[1] }, peer))
       : saving ? await withPrompt(() => call(socket, token, 'offer.save', { offer: args[1] }, peer))
+      : handing ? await withPrompt(() => call(socket, token, 'ask.hand_on', { ask: args[1], to: args[2], why: args[3] }, peer))
       : await call(socket, token, 'inbox.read', {});
     // The settled asks come a page at a time, newest first (#1576): what was decided for you in the last day is read on
     // while a page's oldest closed within it.
-    for (let page = reply; !answering && !undoing && !saving && 'result' in page && typeof page.result.next === 'string' && Number((page.result.asks as Row[]).at(-1)?.closed_at) > Date.now() - DAY_MS;) {
+    for (let page = reply; !answering && !undoing && !saving && !handing && 'result' in page && typeof page.result.next === 'string' && Number((page.result.asks as Row[]).at(-1)?.closed_at) > Date.now() - DAY_MS;) {
       page = await call(socket, token, 'inbox.read', { page: page.result.next });
       if ('result' in page && 'result' in reply) (reply.result.asks as Row[]).push(...(page.result.asks as Row[]));
     }
   } catch (error) {
     // With the hub down the list reads its database, as deep does, and says so and since when (#2026).
-    const read = answering || undoing || saving ? undefined : await databaseRead(hubAddress().path, false).catch(() => undefined);
+    const read = answering || undoing || saving || handing ? undefined : await databaseRead(hubAddress().path, false).catch(() => undefined);
     if (!read) return notAnswered(error);
     down = read.down;
     reply = { result: { log_pos: read.log_pos, rows: read.rows.filter((r) => r.id.startsWith('ask:')), asks: [], offers: [] } };
@@ -85,6 +88,10 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
     say(reply.result.withdrawn === true
       ? `${String(reply.result.ask)} is open again: your yes is withdrawn, and its step never started`
       : `${String(reply.result.ask)} is open again, its default undone; it now takes its default ${when(Number(reply.result.deadline))}`);
+    return 0;
+  }
+  if (handing) {
+    say(`${String(reply.result.ask)} is handed on to ${String(reply.result.to)}: it is theirs to answer now, with the deadline it had`);
     return 0;
   }
   if (saving) {
@@ -128,7 +135,8 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
     for (const f of inside.get(a.id) ?? []) say(`    folded here: ${line(f)}`);
     const r = extra.get(a.id);
     if (!r) continue;
-    if (r.routes && r.routes.length > 1) say(`    ${r.routes[0]} had it first`);
+    for (const h of r.handed ?? []) say(`    handed on by ${h.by}: ${h.why}`);
+    if (r.routes && r.routes.length > 1 && !r.handed?.length) say(`    ${r.routes[0]} had it first`);
     if (r.next) say(`    also goes to ${r.next.to} ${when(r.next.at)} if no one answers`);
     // Where a task sends you, from the trusted path alone (#84).
     if (r.opens) say(`    opens ${r.opens.kind === 'secret' ? `the entry field of ${r.opens.name ?? ''}` : r.opens.command ?? ''}`);
@@ -141,6 +149,7 @@ export async function inboxCommand(args: readonly string[], setUp: () => Promise
   for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'decided_for_you' && r.age < DAY_MS)) {
     say(`decided for you  ${r.ask}  ${r.decision ?? ''}  ${r.session}  ${elapsed(r.age)}  ${r.question}  → ${r.answer ?? ''}${r.answered_by ? `, answered by ${r.answered_by}` : ''}`);
   }
+  for (const r of (reply.result.asks as Row[]).filter((r) => r.outcome === 'handed' && r.age < DAY_MS)) say(`handed on  ${r.ask}  to ${r.handed?.at(-1)?.to ?? ''}  ${r.question}`);
   // What you said yes to in the terminal, offered back: one click saves it as a decision.
   for (const o of (reply.result.offers ?? []) as Offer[]) say(`${o.offer}  offered  ${o.session}  save \`${o.command}\` as a decision for ${o.scope}  (deep inbox save ${o.offer})`);
   for (const g of (reply.result.gateways ?? []) as { token_id: string; scope: string; expires_at: number }[]) say(`${g.token_id}  gateway token  ${g.scope}  expires ${when(g.expires_at)}  (deep gateway revoke ${g.token_id})`);

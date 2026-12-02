@@ -15,6 +15,7 @@ const DRAFTED = {
   notice: { taste: '1h', authority: '1h', unblock: '1h', exception: '1h', choice: '1h', definition: '1h' },
   fallback: ['change-owner'],
   fold: 5,
+  handed: 2,
   // A few visits a day, at 00:00, 08:00 and 16:00 UTC, showing at most 20 asks a day.
   batch: { every: '8h', cap: 20 },
 };
