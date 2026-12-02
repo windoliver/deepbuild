@@ -8,6 +8,7 @@
 // #1100: it runs the rows of the one list of steps (setup-steps.ts) the app's first-launch screen names before the click,
 // and records each step it took as a `setup.step` event.
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import net from 'node:net';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -39,11 +40,18 @@ const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const skillDir = (): string => join(dirname(claudeSettings()), 'skills', 'deepbuild');
 // #1002: setup's first step writes the second, and keeps in it why it stopped and the fix; its last step writes the
 // first, with its version, and takes the second away. The app and the first `deep` command offer Set up while setup
-// hasn't finished: no folder yet, or one a setup started in and didn't finish. A folder with neither file is a home set
-// up before these records, or a hub run on its own, and is left as it is.
+// hasn't finished: one a setup started in and didn't finish, or one with neither file nor claude-hooks.json and no hub
+// answering (#3596), as a lease makes. A folder with neither file but claude-hooks.json was set up before these, kept.
 const finishedFile = (root: string) => join(root, 'setup-finished.json');
 const stoppedFile = (root: string) => join(root, 'setup-stopped.json');
-const unfinished = (root: string) => !existsSync(finishedFile(root)) && (!existsSync(root) || existsSync(stoppedFile(root)));
+const unfinished = (root: string) => !existsSync(finishedFile(root)) && (existsSync(stoppedFile(root)) || plant() === 'first-command-sets-up-over-hooks' || !existsSync(installedRecord(root)));
+const hubListens = (socket: string): Promise<boolean> => new Promise((done) => {
+  const sock = net.connect(socket);
+  const timer = setTimeout(() => { sock.destroy(); done(true); }, 1000);
+  sock.once('connect', () => { clearTimeout(timer); sock.destroy(); done(true); });
+  sock.once('error', () => { clearTimeout(timer); done(false); });
+});
+const ranOnlyAHub = async (root: string): Promise<boolean> => !existsSync(stoppedFile(root)) && !existsSync(installedRecord(root)) && existsSync(rootOf(root).socket) && (await hubListens(rootOf(root).socket));
 
 
 /** `deep setup [--undo]`. `cli` is the deep command's script. */
@@ -63,7 +71,7 @@ export async function setupCommand(cli: string, args: readonly string[] = []): P
  * needed or an agent's settings changed, so the command you typed still runs; else setup's exit code.
  */
 export async function setUpFirst(cli: string): Promise<number> {
-  if (!unfinished(installedRoot())) return 0;
+  if (!unfinished(installedRoot()) || (await ranOnlyAHub(installedRoot()))) return 0;
   const said = await install(cli, true);
   // The planted wrong program writes the line to stdout, where the command's own output goes.
   if (said.line) (plant() === 'set-up-line-to-stdout' ? process.stdout : process.stderr).write(`${said.line}\n`);

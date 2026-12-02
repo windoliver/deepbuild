@@ -1,0 +1,59 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+   Compiling deep-canvas v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas)
+   Compiling deep-gpu v0.0.0 (~/mac-runs/d3488r1/crates/deep-gpu)
+warning: unused variable: `diagnostic_key`
+    --> vendor/quickjs-jit-runtime/src/compiler/optimized.rs:8795:5
+     |
+8795 |     diagnostic_key: Option<crate::runtime::FunctionKey>,
+     |     ^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_diagnostic_key`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `apply_stress_gc_after_validation` is never used
+    --> vendor/quickjs-jit-runtime/src/lib.rs:1387:4
+     |
+1387 | fn apply_stress_gc_after_validation(
+     |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `machine_disassembly` is never read
+    --> vendor/quickjs-jit-runtime/src/compiler/baseline.rs:1985:5
+     |
+1974 | pub struct RelocatableCode {
+     |            --------------- field in this struct
+...
+1985 |     machine_disassembly: Option<String>,
+     |     ^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `RelocatableCode` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
+
+warning: `quickjs-jit-runtime` (lib) generated 3 warnings (run `cargo fix --lib -p quickjs-jit-runtime` to apply 1 suggestion)
+   Compiling deep-canvas-seams v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-seams)
+   Compiling deep-text v0.0.0 (~/mac-runs/d3488r1/crates/deep-text)
+   Compiling deep-canvas-drawn v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-drawn)
+   Compiling deep-canvas-marks v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-marks)
+   Compiling deep-canvas-motion v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-motion)
+   Compiling deep-canvas-scene3d v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-scene3d)
+   Compiling deep-canvas-effects v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-effects)
+   Compiling deep-marks-vello v0.0.0 (~/mac-runs/d3488r1/crates/deep-marks-vello)
+   Compiling deep-images v0.0.0 (~/mac-runs/d3488r1/crates/deep-images)
+   Compiling deep-marks-raster v0.0.0 (~/mac-runs/d3488r1/crates/deep-marks-raster)
+   Compiling deep-scene3d-render v0.0.0 (~/mac-runs/d3488r1/crates/deep-scene3d-render)
+   Compiling deep-canvas-media v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-media)
+   Compiling deep-canvas-sandbox v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-sandbox)
+   Compiling deep-sandbox-wasmtime v0.0.0 (~/mac-runs/d3488r1/crates/deep-sandbox-wasmtime)
+   Compiling deep-play v0.0.0 (~/mac-runs/d3488r1/crates/deep-play)
+   Compiling deep-effects-render v0.0.0 (~/mac-runs/d3488r1/crates/deep-effects-render)
+   Compiling deep-text-gpui v0.0.0 (~/mac-runs/d3488r1/crates/deep-text-gpui)
+   Compiling deep-marks-gpui v0.0.0 (~/mac-runs/d3488r1/crates/deep-marks-gpui)
+   Compiling deep-canvas-cells v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-cells)
+   Compiling deep-app v0.0.0 (~/mac-runs/d3488r1/crates/deep-app)
+   Compiling deep-logic v0.0.0 (~/mac-runs/d3488r1/crates/deep-logic)
+   Compiling deep-canvas-input v0.0.0 (~/mac-runs/d3488r1/crates/deep-canvas-input)
+   Compiling deep-replica v0.0.0 (~/mac-runs/d3488r1/crates/deep-replica)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5m 25s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

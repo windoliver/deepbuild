@@ -508,7 +508,7 @@ impl Replica {
                 let events = copy_record(&socket, &token).map_err(unread)?;
                 agents = copy_agents(&socket, &token);
                 if plant == Some(Plant::AnswersYourRecord) {
-                    hub = Some((socket.clone(), token));
+                    hub = Some((socket.clone(), deep_app::hub::control_token(&socket)));
                 }
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)

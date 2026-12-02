@@ -862,6 +862,61 @@ impl Contract for AdapterCaps {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterCapsV2 {
+    pub holdStop: bool,
+    pub wakeIdle: bool,
+    pub steer: bool,
+    pub followUp: bool,
+    pub answerPermission: bool,
+    pub nativeTools: bool,
+    pub mcp: bool,
+    pub rewrite: bool,
+    pub editInput: bool,
+    pub errorTurnHook: bool,
+    pub startTurn: bool,
+    pub versionFromProcess: bool,
+    pub replyUnseen: bool,
+}
+
+impl Contract for AdapterCapsV2 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["holdStop", "wakeIdle", "steer", "followUp", "answerPermission", "nativeTools", "mcp", "rewrite", "editInput", "errorTurnHook", "startTurn", "versionFromProcess", "replyUnseen"])?;
+        Ok(Self {
+            holdStop: deep_contracts::required(members, at, "holdStop")?,
+            wakeIdle: deep_contracts::required(members, at, "wakeIdle")?,
+            steer: deep_contracts::required(members, at, "steer")?,
+            followUp: deep_contracts::required(members, at, "followUp")?,
+            answerPermission: deep_contracts::required(members, at, "answerPermission")?,
+            nativeTools: deep_contracts::required(members, at, "nativeTools")?,
+            mcp: deep_contracts::required(members, at, "mcp")?,
+            rewrite: deep_contracts::required(members, at, "rewrite")?,
+            editInput: deep_contracts::required(members, at, "editInput")?,
+            errorTurnHook: deep_contracts::required(members, at, "errorTurnHook")?,
+            startTurn: deep_contracts::required(members, at, "startTurn")?,
+            versionFromProcess: deep_contracts::required(members, at, "versionFromProcess")?,
+            replyUnseen: deep_contracts::required(members, at, "replyUnseen")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("holdStop".to_string(), self.holdStop.to_json()));
+        members.push(("wakeIdle".to_string(), self.wakeIdle.to_json()));
+        members.push(("steer".to_string(), self.steer.to_json()));
+        members.push(("followUp".to_string(), self.followUp.to_json()));
+        members.push(("answerPermission".to_string(), self.answerPermission.to_json()));
+        members.push(("nativeTools".to_string(), self.nativeTools.to_json()));
+        members.push(("mcp".to_string(), self.mcp.to_json()));
+        members.push(("rewrite".to_string(), self.rewrite.to_json()));
+        members.push(("editInput".to_string(), self.editInput.to_json()));
+        members.push(("errorTurnHook".to_string(), self.errorTurnHook.to_json()));
+        members.push(("startTurn".to_string(), self.startTurn.to_json()));
+        members.push(("versionFromProcess".to_string(), self.versionFromProcess.to_json()));
+        members.push(("replyUnseen".to_string(), self.replyUnseen.to_json()));
+        Value::Object(members)
+    }
+}
+
 static PATTERN_17: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
@@ -59765,13 +59820,12 @@ static RULE_125: deep_contracts::Rule = deep_contracts::Rule::Nullable(&RULE_124
 pub enum AskRoutedDataBecause {
     Owners,
     Approver,
-    Approvers,
     HalfDeadline,
 }
 
 impl AskRoutedDataBecause {
     /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
-    pub const ALL: &'static [Self] = &[Self::Owners, Self::Approver, Self::Approvers, Self::HalfDeadline];
+    pub const ALL: &'static [Self] = &[Self::Owners, Self::Approver, Self::HalfDeadline];
 }
 
 impl Contract for AskRoutedDataBecause {
@@ -59779,7 +59833,6 @@ impl Contract for AskRoutedDataBecause {
         match deep_contracts::string(value, at)? {
             "owners" => Ok(Self::Owners),
             "approver" => Ok(Self::Approver),
-            "approvers" => Ok(Self::Approvers),
             "half_deadline" => Ok(Self::HalfDeadline),
             other => Err(format!("{at}: {other:?} is not one of the listed values")),
         }
@@ -59788,7 +59841,6 @@ impl Contract for AskRoutedDataBecause {
         Value::String(match self {
             Self::Owners => "owners",
             Self::Approver => "approver",
-            Self::Approvers => "approvers",
             Self::HalfDeadline => "half_deadline",
         }.to_string())
     }
@@ -59842,6 +59894,171 @@ pub struct AskRouted {
 }
 
 impl Contract for AskRouted {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_101)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::required(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("subject".to_string(), self.subject.to_json()));
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedV2V;
+
+impl Contract for AskRoutedV2V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "2").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("2").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedV2Kind;
+
+impl Contract for AskRoutedV2Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"ask.routed\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"ask.routed\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedV2Writer;
+
+impl Contract for AskRoutedV2Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AskRoutedV2DataBecause {
+    Owners,
+    Approver,
+    Approvers,
+    HalfDeadline,
+}
+
+impl AskRoutedV2DataBecause {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Owners, Self::Approver, Self::Approvers, Self::HalfDeadline];
+}
+
+impl Contract for AskRoutedV2DataBecause {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "owners" => Ok(Self::Owners),
+            "approver" => Ok(Self::Approver),
+            "approvers" => Ok(Self::Approvers),
+            "half_deadline" => Ok(Self::HalfDeadline),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Owners => "owners",
+            Self::Approver => "approver",
+            Self::Approvers => "approvers",
+            Self::HalfDeadline => "half_deadline",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedV2Data {
+    pub to: String,
+    pub first: Option<String>,
+    pub next: Option<String>,
+    pub because: AskRoutedV2DataBecause,
+}
+
+impl Contract for AskRoutedV2Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["to", "first", "next", "because"])?;
+        deep_contracts::check_member(members, at, "to", &RULE_124)?;
+        deep_contracts::check_member(members, at, "first", &RULE_125)?;
+        deep_contracts::check_member(members, at, "next", &RULE_125)?;
+        Ok(Self {
+            to: deep_contracts::required(members, at, "to")?,
+            first: deep_contracts::required(members, at, "first")?,
+            next: deep_contracts::required(members, at, "next")?,
+            because: deep_contracts::required(members, at, "because")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("to".to_string(), self.to.to_json()));
+        members.push(("first".to_string(), self.first.to_json()));
+        members.push(("next".to_string(), self.next.to_json()));
+        members.push(("because".to_string(), self.because.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AskRoutedV2 {
+    pub v: AskRoutedV2V,
+    pub id: String,
+    pub kind: AskRoutedV2Kind,
+    pub subject: String,
+    pub writer: AskRoutedV2Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: AskRoutedV2Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for AskRoutedV2 {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -64525,6 +64742,177 @@ pub struct CardTakenOver {
 }
 
 impl Contract for CardTakenOver {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_101)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::required(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("subject".to_string(), self.subject.to_json()));
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardUsedV;
+
+impl Contract for CardUsedV {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "1").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("1").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardUsedKind;
+
+impl Contract for CardUsedKind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"card.used\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"card.used\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardUsedWriter;
+
+impl Contract for CardUsedWriter {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardUsedDataRow {
+    Presented,
+    Armed,
+    Answered,
+    Undone,
+    Changed,
+    Refused,
+}
+
+impl CardUsedDataRow {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Presented, Self::Armed, Self::Answered, Self::Undone, Self::Changed, Self::Refused];
+}
+
+impl Contract for CardUsedDataRow {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "presented" => Ok(Self::Presented),
+            "armed" => Ok(Self::Armed),
+            "answered" => Ok(Self::Answered),
+            "undone" => Ok(Self::Undone),
+            "changed" => Ok(Self::Changed),
+            "refused" => Ok(Self::Refused),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Presented => "presented",
+            Self::Armed => "armed",
+            Self::Answered => "answered",
+            Self::Undone => "undone",
+            Self::Changed => "changed",
+            Self::Refused => "refused",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardUsedData {
+    pub row: CardUsedDataRow,
+    pub seq: i64,
+    pub kind: String,
+    pub at: i64,
+}
+
+impl Contract for CardUsedData {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["row", "seq", "kind", "at"])?;
+        deep_contracts::check_member(members, at, "seq", &RULE_4)?;
+        deep_contracts::check_member(members, at, "kind", &RULE_15)?;
+        deep_contracts::check_member(members, at, "at", &RULE_4)?;
+        Ok(Self {
+            row: deep_contracts::required(members, at, "row")?,
+            seq: deep_contracts::required(members, at, "seq")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            at: deep_contracts::required(members, at, "at")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("row".to_string(), self.row.to_json()));
+        members.push(("seq".to_string(), self.seq.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        members.push(("at".to_string(), self.at.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardUsed {
+    pub v: CardUsedV,
+    pub id: String,
+    pub kind: CardUsedKind,
+    pub subject: String,
+    pub writer: CardUsedWriter,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: CardUsedData,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for CardUsed {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
         deep_contracts::check_member(members, at, "id", &RULE_0)?;
@@ -131701,6 +132089,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "action.entered@1" => <ActionEntered as Contract>::from_json(&value, "")?.to_json(),
         "action.reported@1" => <ActionReported as Contract>::from_json(&value, "")?.to_json(),
         "adapter.caps@1" => <AdapterCaps as Contract>::from_json(&value, "")?.to_json(),
+        "adapter.caps@2" => <AdapterCapsV2 as Contract>::from_json(&value, "")?.to_json(),
         "adapter.event@1" => <AdapterEvent as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@1" => <AdapterFacts as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@10" => <AdapterFactsV10 as Contract>::from_json(&value, "")?.to_json(),
@@ -131753,6 +132142,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "ask.moot@1" => <AskMoot as Contract>::from_json(&value, "")?.to_json(),
         "ask.moot@2" => <AskMootV2 as Contract>::from_json(&value, "")?.to_json(),
         "ask.routed@1" => <AskRouted as Contract>::from_json(&value, "")?.to_json(),
+        "ask.routed@2" => <AskRoutedV2 as Contract>::from_json(&value, "")?.to_json(),
         "ask.sources@1" => <AskSources as Contract>::from_json(&value, "")?.to_json(),
         "ask.sources@2" => <AskSourcesV2 as Contract>::from_json(&value, "")?.to_json(),
         "ask.superseded@1" => <AskSuperseded as Contract>::from_json(&value, "")?.to_json(),
@@ -131766,6 +132156,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "call.overrun@1" => <CallOverrun as Contract>::from_json(&value, "")?.to_json(),
         "capability.refused@1" => <CapabilityRefused as Contract>::from_json(&value, "")?.to_json(),
         "card.taken_over@1" => <CardTakenOver as Contract>::from_json(&value, "")?.to_json(),
+        "card.used@1" => <CardUsed as Contract>::from_json(&value, "")?.to_json(),
         "card_rule.set@1" => <CardRuleSet as Contract>::from_json(&value, "")?.to_json(),
         "channel.answered@1" => <ChannelAnswered as Contract>::from_json(&value, "")?.to_json(),
         "channel.conflict@1" => <ChannelConflict as Contract>::from_json(&value, "")?.to_json(),
