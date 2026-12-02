@@ -19,3 +19,11 @@ criterion, wrote `tests/acceptance/3396-redraft-shared/` and `tests/acceptance/3
 
 Two redrafts that pass on the work decide against the first draft's planted run (design: Dogfooding), so
 `tests/acceptance/3396/shared.test.ts` runs by hand and the criterion is proven by the redrafts.
+
+## Which redraft the lanes run
+
+The proof lanes run `3396-redraft-shared`. Its first test fails on the planted wrong program
+`propose-drops-session-quote` (a hub that drops a cited session's quote before the append), and its planted-hub test
+fails on the merge base at its assertion. `3396-redraft-shared-2` runs by hand: its first test checks with plain
+`throw`s, which the before lane never counts as an assertion, and its planted-hub test can fail at an assertion on no
+wrong program of the base. It passed 2 of 2 on the work.

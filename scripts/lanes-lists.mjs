@@ -1101,6 +1101,6 @@ byHand.push('tests/acceptance/669-redraft-1716/', 'tests/acceptance/1156-redraft
 redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359-redraft-3504/';
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3396/shared.test.ts': 'tests/acceptance/3396-redraft-shared/' });
-byHand.push('tests/acceptance/3396/shared.test.ts');
+byHand.push('tests/acceptance/3396/shared.test.ts', 'tests/acceptance/3396-redraft-shared-2/shared.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/3396/one-person.test.ts': 'tests/acceptance/3396-redraft-one-person/' });
 byHand.push('tests/acceptance/3396/one-person.test.ts');
