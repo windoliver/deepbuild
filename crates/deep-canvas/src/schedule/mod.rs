@@ -502,7 +502,7 @@ pub struct Outside {
     pub readings: BTreeMap<String, Value>,
     /// `<source>.<column>` → its column.
     pub columns: BTreeMap<String, Column>,
-    pub decoded: BTreeMap<String, Arc<Value>>,
+    pub decoded: BTreeMap<String, Arc<dyn std::any::Any + Send + Sync>>,
 }
 
 impl Outside {

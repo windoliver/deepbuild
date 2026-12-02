@@ -2932,7 +2932,11 @@ impl Registry {
                     );
                 }
             }
-            fixtures.extend(r.fixtures.iter().map(|f| (name.clone(), f.clone())));
+            fixtures.extend(known::fixtures_kept(
+                name,
+                &r.fixtures,
+                missing_optional.get(name.as_str()),
+            ));
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact
