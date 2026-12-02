@@ -1,0 +1,12 @@
+{
+  "scripts/canvas-lint.mjs": [
+    {
+      "find": ["  for (const { root: crateRoot } of colored) {"],
+      "wrong": ["  for (const { root: crateRoot } of colored.filter((crate) => crate.name !== 'deep-canvas-scene3d')) {"]
+    },
+    {
+      "find": ["      if (own && !lifted && /`([A-Za-z0-9_]+)::/.exec(message.message)?.[1] === own) continue;"],
+      "wrong": ["      if ((own && !lifted && /`([A-Za-z0-9_]+)::/.exec(message.message)?.[1] === own) || where.startsWith('crates/deep-canvas-scene3d/')) continue;"]
+    }
+  ]
+}

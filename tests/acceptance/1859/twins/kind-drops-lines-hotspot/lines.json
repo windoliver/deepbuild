@@ -1,0 +1,25 @@
+{
+  "crates/deep-canvas-vector/src/module.rs": [
+    {
+      "find": [
+        "                    (\"lines\", \"{SVG stroke color | class → name (look line)}\"),",
+        "                    (\"hotspot\", \"[x: u, y: u]\"),"
+      ],
+      "wrong": []
+    }
+  ],
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "        let path = || format!(\"items/{key}/params/{name}\");"
+      ],
+      "wrong": [
+        "        let path = || format!(\"items/{key}/params/{name}\");",
+        "        if entry.full_name() == \"vector\" && matches!(name.as_str(), \"lines\" | \"hotspot\") {",
+        "            issues.push(Issue::error(\"module_missing\", key, path(), value.clone(), &format!(\"`{name}` is evaluated by nothing in this build\")));",
+        "            continue;",
+        "        }"
+      ]
+    }
+  ]
+}
