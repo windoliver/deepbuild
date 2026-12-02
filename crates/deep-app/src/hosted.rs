@@ -40,8 +40,10 @@ impl Host {
         if let Some(page) = page {
             command.arg("--page").arg(page.to_string());
         }
-        if let Some(home) = std::env::var_os("HOME") {
-            command.env("HOME", home);
+        for kept in ["HOME", "USERPROFILE", "SystemRoot"] {
+            if let Some(value) = std::env::var_os(kept) {
+                command.env(kept, value);
+            }
         }
         if draw {
             command.arg("--draw");
@@ -594,7 +596,7 @@ fn update_of(reply: &Value) -> Option<Update> {
 fn host_path() -> Result<PathBuf, String> {
     let beside = std::env::current_exe()
         .map_err(|error| error.to_string())?
-        .with_file_name("deep-panel-host");
+        .with_file_name(format!("deep-panel-host{}", std::env::consts::EXE_SUFFIX));
     if beside.exists() {
         return Ok(beside);
     }
@@ -605,7 +607,10 @@ fn host_path() -> Result<PathBuf, String> {
                 || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
                 PathBuf::from,
             )
-            .join("debug/deep-panel-host");
+            .join(format!(
+                "debug/deep-panel-host{}",
+                std::env::consts::EXE_SUFFIX
+            ));
         if built.exists() {
             return Ok(built);
         }

@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::inline::{holds, interpreter, Program, INTERPRETERS};
@@ -221,7 +220,7 @@ const ELOOP: i32 = if cfg!(target_os = "macos") { 62 } else { 40 };
 /// that names one again, however it's spelled, stays as written without reading the link again (#2566). `true` marks a
 /// link [`LINKS`] ran out on: one the system never follows, as one back to itself through a folder that isn't there.
 #[derive(Default)]
-struct Looped(HashMap<(PathBuf, u64, u64), bool>);
+struct Looped(HashMap<(PathBuf, (u64, u64)), bool>);
 
 impl Looped {
     /// Whether the link at `at`, whose own file is `meta`, was found to loop, and whether the count ran out on it.
@@ -229,7 +228,7 @@ impl Looped {
         if self.0.is_empty() || !meta.file_type().is_symlink() {
             return None;
         }
-        let key = (at.parent()?.to_path_buf(), meta.dev(), meta.ino());
+        let key = (at.parent()?.to_path_buf(), link_file::id(at, meta));
         self.0.get(&key).copied()
     }
 
@@ -241,7 +240,7 @@ impl Looped {
 
     fn insert(&mut self, at: &Path, meta: &fs::Metadata, counted: bool) {
         let folder = at.parent().map(Path::to_path_buf).unwrap_or_default();
-        self.0.insert((folder, meta.dev(), meta.ino()), counted);
+        self.0.insert((folder, link_file::id(at, meta)), counted);
     }
 }
 
@@ -2440,6 +2439,7 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
 mod fed;
 mod fetched;
 mod glob;
+mod link_file;
 pub mod reach;
 pub use fetched::Fetched;
 

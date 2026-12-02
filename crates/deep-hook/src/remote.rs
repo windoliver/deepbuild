@@ -5,10 +5,10 @@
 //! guard. Every hub's hello names its writer generation: a hub below the highest this machine has seen of it is a copy
 //! left behind, and nothing is sent to it.
 
+use crate::local::Local;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,7 +54,7 @@ pub struct Remote {
 pub trait Timed: Read {
     fn read_timeout(&self, t: Option<Duration>) -> io::Result<()>;
 }
-impl Timed for UnixStream {
+impl Timed for Local {
     fn read_timeout(&self, t: Option<Duration>) -> io::Result<()> {
         self.set_read_timeout(t)
     }
@@ -67,25 +67,25 @@ impl Timed for Stream {
 
 /// The connection a hook speaks over: the hub's socket, or a joined hub's TLS connection.
 pub enum Stream {
-    Unix(UnixStream),
+    Local(Local),
     Tls(Box<StreamOwned<ClientConnection, TcpStream>>),
 }
 impl Stream {
     fn tcp(&self) -> Option<&TcpStream> {
         match self {
             Stream::Tls(s) => Some(s.get_ref()),
-            Stream::Unix(_) => None,
+            Stream::Local(_) => None,
         }
     }
     pub fn set_read_timeout(&self, t: Option<Duration>) -> io::Result<()> {
         match self {
-            Stream::Unix(s) => s.set_read_timeout(t),
+            Stream::Local(s) => s.set_read_timeout(t),
             _ => self.tcp().map_or(Ok(()), |s| s.set_read_timeout(t)),
         }
     }
     pub fn set_write_timeout(&self, t: Option<Duration>) -> io::Result<()> {
         match self {
-            Stream::Unix(s) => s.set_write_timeout(t),
+            Stream::Local(s) => s.set_write_timeout(t),
             _ => self.tcp().map_or(Ok(()), |s| s.set_write_timeout(t)),
         }
     }
@@ -93,7 +93,7 @@ impl Stream {
 impl Read for Stream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         match self {
-            Stream::Unix(s) => s.read(buf),
+            Stream::Local(s) => s.read(buf),
             Stream::Tls(s) => s.read(buf),
         }
     }
@@ -101,13 +101,13 @@ impl Read for Stream {
 impl Write for Stream {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         match self {
-            Stream::Unix(s) => s.write(buf),
+            Stream::Local(s) => s.write(buf),
             Stream::Tls(s) => s.write(buf),
         }
     }
     fn flush(&mut self) -> io::Result<()> {
         match self {
-            Stream::Unix(s) => s.flush(),
+            Stream::Local(s) => s.flush(),
             Stream::Tls(s) => s.flush(),
         }
     }

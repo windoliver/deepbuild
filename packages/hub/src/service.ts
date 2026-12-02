@@ -5,8 +5,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, realpathSync, rmSync, watch, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
-import { controlToken, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
+import { basename, dirname, join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
 import { COLLECTOR } from './settle.js';
@@ -45,7 +46,7 @@ interface Connection {
 /** A connection's lines, read one at a time, and the peer's close without a polling delay. */
 function connect(path: string, timeoutMs = 2000): Promise<Connection> {
   return new Promise((resolve, reject) => {
-    const sock = net.connect(path);
+    const sock = net.connect(endpoint(path));
     const lines: Obj[] = [];
     const waiting: { wake(o: Obj): void; stop(e: Error): void }[] = [];
     let buffer = '';
@@ -233,8 +234,57 @@ export async function control(path: string, token: string, method: string, param
 const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const quoted = (s: string) => `"${s.replace(/(["\\])/g, '\\$1')}"`;
 
+const TASK = 'DeepBuild hub';
+const WINDOWS_SERVICE = fileURLToPath(new URL('./service-windows.js', import.meta.url));
+const BACKSLASH = String.fromCharCode(92);
+const BACKSLASHES_BEFORE_A_QUOTE = new RegExp(`(${BACKSLASH}${BACKSLASH}*)"`, 'g');
+const BACKSLASHES_AT_THE_END = new RegExp(`(${BACKSLASH}${BACKSLASH}+)$`);
+const asOneArgument = (word: string): string => (/^[^ "]+$/.test(word) ? word : `"${word.replace(BACKSLASHES_BEFORE_A_QUOTE, `$1$1${BACKSLASH}"`).replace(BACKSLASHES_AT_THE_END, '$1$1')}"`);
+function logonTask(program: string[], logs: string): string {
+  const you = spawnSync('whoami', { encoding: 'utf8', windowsHide: true }).stdout.trim();
+  const thisVersionsGit = join(dirname(WINDOWS_SERVICE), '..', '..', '..', 'git', 'cmd');
+  const env = { PATH: (process.env.PATH ?? '').split(';').filter((folder) => folder !== thisVersionsGit).join(';'), USERPROFILE: homedir(), LOCALAPPDATA: dirname(installedRoot()), APPDATA: process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming') };
+  const current = join(installedRoot(), 'versions', 'current');
+  const shipped = program[0]!.startsWith(`${current}${sep}`);
+  const words = ['--headless', shipped ? program[0]! : process.execPath, shipped ? join(current, 'packages', 'hub', 'dist', 'service-windows.js') : WINDOWS_SERVICE, join(logs, 'hub.log'), ...Object.entries(env).map(([name, value]) => `${name}=${value}`), '--', ...program];
+  return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>DeepBuild hub</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <LogonTrigger>
+      <Enabled>true</Enabled>
+      <UserId>${xml(you)}</UserId>
+    </LogonTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>${xml(you)}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <Priority>4</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>${xml(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'conhost.exe'))}</Command>
+      <Arguments>${xml(words.map(asOneArgument).join(' '))}</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+`;
+}
+
 /** The login service's definition: where it goes, and what it holds. It runs `deep hub run`. */
 function definition(program: string[], logs: string): { file: string; text: string } {
+  if (process.platform === 'win32') return { file: join(installedRoot(), 'hub-task.xml'), text: program.length ? logonTask(program, logs) : '' };
   // HOME too: launchd and systemd start a job with the user's own, so a hub set up in another home would read and
   // write ~/.deepbuild there instead.
   const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: homedir() };
@@ -310,7 +360,7 @@ function launch(file: string): string | undefined {
   const same = (a: string, b: string) => { try { return realpathSync(a) === realpathSync(b); } catch { return a === b; } };
   const launcher = process.env.DEEP_HUB_LAUNCHER;
   if (launcher) {
-    const r = run(launcher, [file]);
+    const r = process.platform === 'win32' ? spawnSync(launcher, [file], { stdio: 'ignore', windowsHide: true }) : run(launcher, [file]);
     return r.status === 0 ? undefined : `${launcher} exited ${r.status}: ${r.stderr}`;
   }
   if (process.platform === 'darwin') {
@@ -327,6 +377,13 @@ function launch(file: string): string | undefined {
     if (path && !same(path, file)) return `${LABEL} is already loaded from ${path}, another home's hub; unload it with launchctl bootout ${domain}/${LABEL} if it is yours to stop, then start this one again`;
     const kicked = run('launchctl', ['kickstart', `${domain}/${LABEL}`]);
     return kicked.status === 0 ? undefined : `launchctl: ${loaded.stderr.trim()} ${kicked.stderr.trim()}`;
+  }
+  if (process.platform === 'win32') {
+    if (underTemp(homedir()) && !underTemp(onPath('schtasks') ?? '')) return `a temp home gets no login service: ${homedir()} is under a temp folder, and its hub would hold ${TASK}, the one logon task every home shares, after that folder is gone; run a dev hub there with deep hub start --root <folder>`;
+    const made = spawnSync('schtasks', ['/Create', '/TN', TASK, '/XML', file, '/F'], { encoding: 'utf8', windowsHide: true });
+    if (made.status !== 0) return `schtasks /Create /TN "${TASK}": ${(made.stderr || made.stdout || String(made.error)).trim()}`;
+    const started = spawnSync('schtasks', ['/Run', '/TN', TASK], { encoding: 'utf8', windowsHide: true });
+    return started.status === 0 ? undefined : `schtasks /Run /TN "${TASK}": ${(started.stderr || started.stdout || String(started.error)).trim()}`;
   }
   if (process.platform === 'linux') {
     const reloaded = run('systemctl', ['--user', 'daemon-reload']);
@@ -350,7 +407,8 @@ export function startService(program: string[], logs: string): string | undefine
   mkdirSync(logs, { recursive: true, mode: 0o700 });
   const { file, text } = definition(program, logs);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  if (process.platform === 'win32') writeFileSync(file, `${String.fromCharCode(0xfeff)}${text}`, 'utf16le');
+  else writeFileSync(file, text);
   return launch(file);
 }
 /** Where the login service's definition is: the launchd plist on macOS, the systemd user unit elsewhere. */
@@ -430,7 +488,7 @@ export async function startHub(options: { root?: string; cli: string; quiet?: bo
   // An installed version's login service runs the versions folder's current link, which every update keeps, never a
   // version's own folder (#41); a checkout's runs its own CLI through Node.
   const installed = options.root ? undefined : installedPrograms(root.dir);
-  const program = installed ? [installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
+  const program = installed ? [...installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
   if (options.root) {
     // A dev hub: in a session of its own, so its terminal's hangup never reaches it.
     const log = openSync(join(root.logs, 'hub.log'), 'a', 0o600);
@@ -490,6 +548,7 @@ export async function stopHub(options: { root: string }): Promise<number> {
 export function removeService(): void {
   const { file } = definition([], '');
   const run = (command: string, args: string[]) => spawnSync(command, args, { encoding: 'utf8' });
+  if (process.platform === 'win32' && !(underTemp(homedir()) && !underTemp(onPath('schtasks') ?? ''))) for (const how of [['/End'], ['/Delete', '/F']]) spawnSync('schtasks', [how[0]!, '/TN', TASK, ...how.slice(1)], { encoding: 'utf8', windowsHide: true });
   if (process.platform === 'darwin') run('launchctl', ['bootout', `gui/${process.getuid!()}`, file]);
   if (process.platform === 'linux') run('systemctl', ['--user', 'disable', '--now', UNIT]);
   rmSync(file, { force: true });

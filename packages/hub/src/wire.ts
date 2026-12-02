@@ -77,6 +77,10 @@ export const line = (o: object): string => `${JSON.stringify({ v: VERSION, ...o 
  */
 export const startOf = (pid: number): Promise<string | undefined> => new Promise((done) => {
   try {
+    if (process.platform === 'win32') {
+      void import('@deepbuild/supervisor').then(({ HELPER }) => execFile(HELPER, ['procs', String(pid)], { windowsHide: true }, (error, stdout) => done(error ? undefined : stdout.trim().split(/\s+/)[3])), () => done(undefined));
+      return;
+    }
     execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout) => done(error ? undefined : stdout.trim() || undefined));
   } catch {
     done(undefined);
@@ -303,6 +307,7 @@ export interface CoreOptions {
   confirm?: string;
   /** The program run in pkcheck's place, from DEEP_HUB_TEST_POLKIT; only tests set it. */
   polkit?: string;
+  hello?: string;
   /** A module whose default export returns the index@1 fill deep_search reads the wiki through, from DEEP_HUB_TEST_INDEX; only tests set it. */
   index?: string;
   /** The forge's REST API the archive copies CI runs from, from DEEP_HUB_TEST_FORGE; only tests set it. */

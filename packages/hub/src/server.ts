@@ -22,7 +22,8 @@ import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavy
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
-import { dropTestSettings, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
+import { listenOnlyToYou } from './local-socket.js';
+import { dropTestSettings, endpoint, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
 import { shedStartup } from './settle.js';
 import { processHealth } from './process-health.js';
 import { ProcessVersions } from './process-versions.js';
@@ -285,6 +286,7 @@ class Hub {
       ...(process.env.DEEP_HUB_TEST_CRASH === 'start-recorded' || process.env.DEEP_HUB_TEST_CRASH === 'spawned' ? { crash: process.env.DEEP_HUB_TEST_CRASH } : {}),
       ...(process.env.DEEP_HUB_TEST_CONFIRM ? { confirm: process.env.DEEP_HUB_TEST_CONFIRM } : {}),
       ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}),
+      ...(process.env.DEEP_HUB_TEST_HELLO ? { hello: process.env.DEEP_HUB_TEST_HELLO } : {}),
       ...(process.env.DEEP_HUB_TEST_INDEX ? { index: process.env.DEEP_HUB_TEST_INDEX } : {}),
       ...(process.env.DEEP_HUB_TEST_FORGE ? { forge: process.env.DEEP_HUB_TEST_FORGE } : {}),
       ...(process.env.DEEP_HUB_TEST_REGISTRY ? { registry: process.env.DEEP_HUB_TEST_REGISTRY } : {}),
@@ -335,15 +337,9 @@ class Hub {
     });
     // The lock is held and nothing listens there, so whatever is at the socket's path is a dead hub's: removed, then
     // made again only you can open.
-    rmSync(this.root.socket, { force: true });
     // The private root denies other users from creation, including before chmod. Changing the process's umask
     // here would also strip the search bits from directories the core's worker is creating (#2594).
-    await new Promise<void>((resolve, reject) => {
-      this.server.once('error', reject);
-      this.server.listen(this.root.socket, () => { this.server.off('error', reject); resolve(); });
-    });
-    chmodSync(this.root.socket, 0o600);
-    this.ino = statSync(this.root.socket).ino;
+    this.ino = await listenOnlyToYou(this.server, this.root.socket);
     this.listening = Date.now();
     await this.syncNetwork();
     // Hooks are acknowledged from the moment the socket exists; the hub reports ready once its core has started.
@@ -1420,7 +1416,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
     return 1;
   }
   // A hub whose lock file was removed under it still listens (#909): its socket is never removed, and this start stops.
-  if (await listening(root.socket)) {
+  if (await listening(endpoint(root.socket))) {
     lock.release();
     process.stderr.write(`deep hub: a hub is already running on ${root.dir}: it answers on ${root.socket}, though it no longer holds the lock\n`);
     return 1;
@@ -1442,7 +1438,7 @@ export async function runHub(options: { root?: string; safe?: boolean }): Promis
   const onSignal = hub.installed() ? RESTART_EXIT : 0;
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void hub.stop(`signal:${signal}`, undefined, onSignal));
   await hub.open(clock);
-  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: root.socket, start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
+  process.stdout.write(`${JSON.stringify({ v: 1, ready: true, pid: process.pid, socket: endpoint(root.socket), start: hub.start, ...(options.safe ? { safe: true } : {}) })}\n`);
   shedStartup();
   const headroom = process.env.DEEP_HUB_TEST_HEADROOM;
   if (headroom) {
