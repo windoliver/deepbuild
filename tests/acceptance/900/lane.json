@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the screen; ac08-taste.test.ts draws the app's window, every file builds deep-show with cargo into this checkout's target/ and runs its scenarios, and ac07-budget.test.ts builds it in release and times its runs", "timed": ["ac07-budget.test.ts"] }

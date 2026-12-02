@@ -148,6 +148,15 @@ struct Kept {
     flags: u8,
 }
 
+const KEPT_BYTES: usize = 32;
+const VEC_BYTES: usize = 24;
+const STRING_BYTES: usize = 24;
+const INDEX_BYTES: usize = 4;
+const ID_BYTES: usize = 2;
+const OTHER_BYTES: usize = 104;
+const SAMPLE_BYTES: usize = 128;
+const TRACK_BYTES: usize = 144;
+
 #[derive(Clone, Debug, Default)]
 pub struct Track {
     chunks: Vec<Vec<Kept>>,
@@ -374,23 +383,22 @@ impl Track {
     /// chunks as allocated, each control's list of indexes, its names, and each entry kept whole
     /// beside them, by its JSON's length.
     pub fn kept_bytes(&self) -> usize {
-        use std::mem::size_of;
         let chunks: usize = (self.chunks.iter())
-            .map(|c| c.capacity() * size_of::<Kept>() + size_of::<Vec<Kept>>())
+            .map(|c| c.capacity() * KEPT_BYTES + VEC_BYTES)
             .sum();
         let lists: usize = (self.by_control.iter())
-            .map(|l| l.capacity() * size_of::<u32>() + size_of::<Vec<u32>>())
+            .map(|l| l.capacity() * INDEX_BYTES + VEC_BYTES)
             .sum();
         let names: usize = (self.names.iter())
-            .map(|n| 2 * (n.capacity() + size_of::<String>()) + size_of::<u16>())
+            .map(|n| 2 * (n.capacity() + STRING_BYTES) + ID_BYTES)
             .sum();
         let others: usize = (self.others.values())
             .map(|(v, s)| {
-                let samples = s.as_ref().map_or(0, |s| s.len() * size_of::<Sample>());
-                size_of::<(u32, Value, Option<Vec<Sample>>)>() + v.to_string().len() + samples
+                let samples = s.as_ref().map_or(0, |s| s.len() * SAMPLE_BYTES);
+                OTHER_BYTES + v.to_string().len() + samples
             })
             .sum();
-        size_of::<Track>() + chunks + lists + names + others
+        TRACK_BYTES + chunks + lists + names + others
     }
 
     /// The track's hash: of [`Track::bytes`].

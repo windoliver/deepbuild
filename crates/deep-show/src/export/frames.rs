@@ -314,6 +314,11 @@ impl Hub<'_> {
                 return Ok(true);
             }
         }
+        let at = Instant::now();
+        if self.by_surface(sink, seen, k, key)? {
+            run.phases.convert += at.elapsed();
+            return Ok(true);
+        }
         // The planes come through memory, as the frame itself never does.
         let at = Instant::now();
         let bytes = seen.converted().map_err(lost)?;
@@ -386,6 +391,7 @@ impl Hub<'_> {
         let stale = self.media.encoder_stale.clone();
         match sink {
             Sink::Parts {
+                tool,
                 open,
                 done,
                 ask,
@@ -397,6 +403,7 @@ impl Hub<'_> {
                 ask["size"] = json!(size);
                 let path = run.scratch.join(format!("part{}.{ext}", done.len()));
                 let (first, n) = (frames.start, count(frames));
+                let ring = self.own_ring(tool, *nv12, size);
                 *open = Some(feed::Part::open(
                     self.encode_tool()?,
                     ask,
@@ -405,6 +412,7 @@ impl Hub<'_> {
                     n,
                     *nv12,
                     stale,
+                    ring,
                 )?);
             }
             Sink::Png {
@@ -420,6 +428,7 @@ impl Hub<'_> {
                     n,
                     false,
                     stale,
+                    None,
                 )?);
             }
             Sink::Program {
@@ -459,12 +468,64 @@ impl Hub<'_> {
                 };
                 #[cfg(not(target_os = "macos"))]
                 let ring = None;
+                if ring.is_none() {
+                    self.handed_copies(tool);
+                }
                 let session = program::Session::start(tool, argv, cwd, &ask, planted, ring)?;
                 *open = Some((session, size));
             }
             Sink::Raw(_) => {}
         }
         Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn own_ring(&mut self, tool: &Tool, nv12: bool, size: [u16; 2]) -> Option<feed::Ring> {
+        let fails = self.scenario.job_tools.attach_fails.as_deref() == Some(&tool.id);
+        if !tool.surface || !nv12 || fails {
+            return None;
+        }
+        let gpu = self.gpu3()?.device().clone();
+        feed::Ring::offer(&gpu, size).ok()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn own_ring(&mut self, _: &Tool, _: bool, _: [u16; 2]) -> Option<feed::Ring> {
+        None
+    }
+
+    #[cfg(target_os = "macos")]
+    fn by_surface(
+        &mut self,
+        sink: &mut Sink,
+        seen: &mut Seen,
+        k: i64,
+        key: bool,
+    ) -> Result<bool, Value> {
+        let Sink::Parts {
+            open: Some(part), ..
+        } = sink
+        else {
+            return Ok(false);
+        };
+        let tool = self.encode_tool()?;
+        if !part.by_surface(tool)? {
+            return Ok(false);
+        }
+        let lost = |()| {
+            stopped(
+                k,
+                "device_lost",
+                &format!("the GPU device was lost at frame {k}"),
+            )
+        };
+        part.push_slot(tool, k, key, |slot| seen.slotted(slot).map_err(lost))?;
+        Ok(true)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn by_surface(&mut self, _: &mut Sink, _: &mut Seen, _: i64, _: bool) -> Result<bool, Value> {
+        Ok(false)
     }
 
     /// The writer the target names, before its first frame: the encode tool that registers the
@@ -526,6 +587,7 @@ impl Hub<'_> {
                     nv12,
                     opened: None,
                     spent: [0.0; 2],
+                    handoff: None,
                 })
             }
             ("png", Some("media"), Some(tool)) => Ok(Sink::Png {
@@ -614,11 +676,16 @@ impl Hub<'_> {
             encoder,
             opened,
             spent,
+            handoff,
             ..
         } = sink
         {
             if let Some(part) = open.take() {
                 let path = part.path.clone();
+                *handoff = match (*handoff, part.handed()) {
+                    (Some("copy"), _) | (_, "copy") => Some("copy"),
+                    _ => Some("surface"),
+                };
                 *opened = opened.or(part.opened);
                 let reply = part.finish(self.encode_tool()?)?;
                 *encoder = reply["encoder"].clone();
@@ -670,14 +737,19 @@ impl Hub<'_> {
                 encoder,
                 opened,
                 spent,
+                handoff,
                 ..
             } => {
                 let (reply, pid) = self.media_job(ENCODE_TOOL, join(json!(done)));
                 reply.get("frames").ok_or_else(|| failed(&reply))?;
                 let mut encoder = named(&tool, encoder["hardware"].clone(), &encoder);
                 encoder["process"] = json!({"pid": pid, "role": ENCODE_TOOL});
+                let handoff = handoff.unwrap_or("copy");
+                if handoff == "copy" {
+                    self.handed_copies(&tool);
+                }
                 Ok(
-                    json!({"encoder": encoder, "audio": reply["audio"], "open": opened, "spent": spent}),
+                    json!({"encoder": encoder, "audio": reply["audio"], "open": opened, "handoff": handoff, "spent": spent}),
                 )
             }
             Sink::Png { tool, open, .. } => {
@@ -735,6 +807,7 @@ pub(super) enum Sink {
         opened: Option<f64>,
         /// #231: the seconds the parts' hand-offs took, and their tool said it encoded.
         spent: [f64; 2],
+        handoff: Option<&'static str>,
     },
     /// Media's PNG sequence: one job over every frame, writing the folder at `out`.
     Png {
@@ -921,6 +994,20 @@ impl Seen {
     /// #518: the NV12 planes of the frame just pushed, by the conversion pass on the GPU, taken
     /// through memory for a tool that takes no surface; they are whole only once the frame's
     /// hash is done too, since the GPU runs the frame's work in order.
+    #[cfg(target_os = "macos")]
+    fn slotted(&mut self, slot: &deep_gpu::surface::PlanesSlot) -> Result<(), ()> {
+        let (luma, chroma) = slot.planes();
+        let sent = self.planes.as_ref().ok_or(())?.into_slot(luma, chroma);
+        let _ = self.gpu.device.poll(wgpu::PollType::Wait {
+            submission_index: Some(sent),
+            timeout: None,
+        });
+        match self.gpu.is_lost() {
+            true => Err(()),
+            false => Ok(()),
+        }
+    }
+
     pub(super) fn converted(&mut self) -> Result<Vec<u8>, ()> {
         let planes = self.planes.as_mut().ok_or(())?;
         planes.after_push().map_err(|_| ())?;

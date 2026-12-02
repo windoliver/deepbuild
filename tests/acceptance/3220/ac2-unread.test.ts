@@ -23,7 +23,7 @@ async function twoRuns(plant?: string): Promise<Reading> {
   await w.startHub();
   try {
     const start = async (outside: boolean): Promise<RunRead> => {
-      const { run } = await w.control('run.start', { check: 'alloc', claim: claimHandle(), commit: NO_COMMIT, argv: ['/bin/sh', '-c', COMMAND], command: COMMAND, cwd: dir, ...(outside ? { outside: true } : {}) });
+      const { run } = await w.control('test.run', { check: 'alloc', claim: claimHandle(), commit: NO_COMMIT, argv: ['/bin/sh', '-c', COMMAND], command: COMMAND, cwd: dir, ...(outside ? { outside: true } : {}) });
       return finishedRun(w, String(run));
     };
     const boxed = await start(false);

@@ -2,6 +2,8 @@
 //! with `mips: true` gets its whole chain after its operator's dispatch, each level a 2 × 2 box of
 //! the one above, recorded with the output, so it is made again exactly when the output is.
 
+use deep_gpu::degradations::Pipelined as _;
+
 /// Levels of a full chain for `size`.
 pub fn levels([w, h]: [u32; 2]) -> u32 {
     32 - w.max(h).max(1).leading_zeros()
@@ -90,7 +92,7 @@ impl Chain {
             timestamp_writes: None,
         });
         for (pipeline, group, size) in &self.steps {
-            pass.set_pipeline(pipeline);
+            pass.uses(pipeline);
             pass.set_bind_group(0, group, &[]);
             pass.dispatch_workgroups(size[0].div_ceil(8), size[1].div_ceil(8), 1);
         }
@@ -198,7 +200,7 @@ impl Fill {
             label: Some("fill"),
             timestamp_writes: None,
         });
-        pass.set_pipeline(&self.pipeline);
+        pass.uses(&self.pipeline);
         pass.set_bind_group(0, &self.group, &[]);
         pass.dispatch_workgroups(self.groups[0], self.groups[1], self.groups[2]);
     }

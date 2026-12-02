@@ -25,6 +25,7 @@ mod audit;
 pub use audit::{pass_ms, profiler};
 use deep_canvas_effects::graph::Tex;
 use deep_canvas_effects::interp::Image;
+use deep_gpu::degradations::Pipelined as _;
 
 /// One particles@1 item: its compute operator's params, its seed and how its dots draw.
 #[derive(Clone, Debug, Default)]
@@ -793,7 +794,7 @@ impl Effects {
                         timestamp_writes: ts,
                         ..Default::default()
                     });
-                    pass.set_pipeline(half);
+                    pass.uses(half);
                     pass.set_bind_group(0, drawn, &[]);
                     pass.draw(0..6, 0..count);
                     drop(pass);
@@ -810,7 +811,7 @@ impl Effects {
                         })],
                         ..Default::default()
                     });
-                    pass.set_pipeline(upsample);
+                    pass.uses(upsample);
                     pass.set_bind_group(0, up, &[]);
                     pass.draw(0..3, 0..1);
                 });
@@ -837,7 +838,7 @@ impl Effects {
                     timestamp_writes: ts,
                     ..Default::default()
                 });
-                pass.set_pipeline(&pipeline);
+                pass.uses(&pipeline);
                 pass.set_bind_group(0, &bind, &[]);
                 pass.draw(0..6, 0..count);
             });
@@ -913,7 +914,7 @@ impl Effects {
                     timestamp_writes: ts,
                     ..Default::default()
                 });
-                pass.set_pipeline(&pipeline);
+                pass.uses(&pipeline);
                 pass.set_bind_group(0, &bind, &[]);
                 pass.draw(0..3, 0..1);
             });
@@ -994,7 +995,7 @@ impl Effects {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&pipeline);
+            pass.uses(&pipeline);
             pass.set_bind_group(0, &bind, &[]);
             pass.draw(0..3, 0..1);
         })

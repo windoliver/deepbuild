@@ -273,7 +273,8 @@ impl Hub<'_> {
             points: Some(vec![a, b]),
             width: 2.0 * k,
             color,
-            dot: false,
+            end: overlay::End::None,
+            dash: false,
         });
         let dots = [a, b].into_iter().flatten().map(|at| Overlay {
             id: String::new(),

@@ -29,7 +29,7 @@ async function stream(root: string): Promise<{ event: (f: (e: Record<string, any
   createInterface({ input: sock }).on('line', (raw) => { lines.push(JSON.parse(raw)); for (const w of [...waiting]) w.look(); });
   sock.on('close', () => { for (const w of waiting) w.fail(Error('the hub hung up before the event came')); });
   await next(() => true);
-  sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
+  sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() })}\n`);
   await next((l) => 'role' in l);
   sock.write(`${JSON.stringify({ v: 1, id: 'all', method: 'stream.subscribe', params: { after: 0 } })}\n`);
   await next((l) => l.id === 'all' && 'result' in l);

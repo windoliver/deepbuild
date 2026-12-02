@@ -5,7 +5,7 @@
 // failure message comes from; and the planted wrong hubs, which sit between a reader and a real hub.
 import net from 'node:net';
 import { join } from 'node:path';
-import { Conn, hookRequest, fromHere, logEnd, result, sendHook, sleep, tokenOf, type Line, type Session } from '../34/helpers.ts';
+import { Conn, hookRequest, fromHere, logEnd, result, sendHook, sleep, appTokenOf, type Line, type Session } from '../34/helpers.ts';
 
 export {
   asApp, asCli, cleanup, Confirmer, confirmEnv, Conn, DAY, fromHere, hookRequest, installedRoot, judge, logEnd, makeHome, newSession,
@@ -290,7 +290,7 @@ export function coldReader(hub: { socket: string; root: string }): Promise<Cold>
       // The hub's hello, then the role's answer; every line after is the subscribe's reply or one of its frames.
       const before = lines;
       if (lines < 2) for (let i = chunk.indexOf(10); i >= 0 && lines < 2; i = chunk.indexOf(10, i + 1)) lines++;
-      if (before < 1 && lines >= 1) sock.write(text({ v: 1, hello: 'app', token: tokenOf(hub.root) }));
+      if (before < 1 && lines >= 1) sock.write(text({ v: 1, hello: 'app', token: appTokenOf(hub.root) }));
       if (before < 2 && lines >= 2) {
         sock.write(text({ v: 1, id: 'cold', method: 'stream.subscribe', params: { after: 0 } }));
         resolve({ at: () => at, ended: () => ended, close: () => sock.destroy() });

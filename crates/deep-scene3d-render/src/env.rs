@@ -8,6 +8,7 @@ use deep_canvas_scene3d::sky::{Sky, Source};
 use deep_gpu::device::Device;
 
 use crate::{bind_group, buffer_entry, pipeline, target};
+use deep_gpu::degradations::Pipelined as _;
 
 const SHADER: &str = include_str!("env.wgsl");
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -441,7 +442,7 @@ impl Prefilter {
                         })],
                         ..Default::default()
                     });
-                    pass.set_pipeline(&self.pipeline);
+                    pass.uses(&self.pipeline);
                     pass.set_bind_group(0, &bind, &[]);
                     pass.draw(0..3, 0..1);
                 }

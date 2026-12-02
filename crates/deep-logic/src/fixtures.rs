@@ -208,7 +208,7 @@ impl Logic {
             );
             let piece = json!({"seed": 0, "packs": piece_v.get("packs").cloned().unwrap_or(json!([])),
                 "items": items, "assets": assets});
-            let started = std::time::Instant::now();
+            let started = web_time::Instant::now();
             let line = json!({"call": "bake", "piece": piece, "track": fixture.get("track").cloned().unwrap_or(json!([])),
                 "steps": fixture.get("steps").cloned().unwrap_or(json!(1))});
             let (bake, det) = self.fixture_runs(line).map_err(|r| {
@@ -273,7 +273,9 @@ impl Logic {
             .iter()
             .map(|i| {
                 let libs: Vec<Value> = i.libraries.iter().map(|l| json!({"name": l.label, "hash": l.hash})).collect();
-                (i.id.clone(), json!({"kind": "logic@1", "program": i.program, "hash": i.hash, "libraries": libs}))
+                let source = line["piece"]["items"][&i.id]["params"]["source"].clone();
+                let receipts = crate::provenance::receipts_of(&i.program);
+                (i.id.clone(), json!({"kind": "logic@1", "program": i.program, "hash": i.hash, "libraries": libs, "source": source, "receipts": receipts}))
             })
             .collect();
         Ok(json!({"ok": true, "items": items}))

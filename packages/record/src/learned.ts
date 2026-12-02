@@ -131,6 +131,19 @@ function locate(db: Db, handle: string): Located {
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max)}…` : text);
 const notAt = (quote: Quote): Check => ({ outcome: 'refused', reason: `the quote "${clip(quote.quote, 200)}" is not at its handle ${clip(quote.at, 4000)}` });
 const quoted = (entry: Entry, quote: string): boolean => norm(entry.text).includes(norm(quote));
+export const CHECKED_QUOTE = /^quote\.checked:([0-9A-Za-z]{26})$/;
+const FOUND_THERE = `SELECT 1 FROM events c WHERE c.id = ? AND c.kind = 'quote.checked' AND json_extract(c.data, '$.handle') = ? AND json_extract(c.data, '$.result') = 'found'
+  AND c.actor = (SELECT s.actor FROM events s WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? ORDER BY s.log_pos LIMIT 1)
+  AND EXISTS (SELECT 1 FROM events p WHERE 'doc:' || p.id = json_extract(c.data, '$.change') AND p.kind = 'learn.proposed' AND json_extract(p.data, '$.target') = ? AND json_extract(p.data, '$.diff') = ?)`;
+const foundThere = (db: Db, quote: Quote, change: LearnedChange): boolean => {
+  const check = CHECKED_QUOTE.exec(quote.quote)?.[1];
+  const session = /^session:([0-9A-Za-z]+)#/.exec(quote.at)?.[1];
+  return check !== undefined && session !== undefined && q(db, FOUND_THERE).get(check, quote.at, session, change.target, change.diff) !== undefined;
+};
+export function quoteInTranscript(bytes: Uint8Array, readers: readonly TranscriptReader[], message: string, quote: string): boolean {
+  const entry = readTranscript(bytes, started(readers)).get(message);
+  return entry !== undefined && quoted(entry, quote);
+}
 
 /** Every repo a scope reaches: `all` for every one. */
 const EVERY = '*';
@@ -168,6 +181,19 @@ function projectsOf(db: Db, evidence: readonly Quote[]): Set<string> | undefined
   }
   return projects.size ? projects : undefined;
 }
+
+export const PERSONAL_READER = `SELECT CASE s.actor WHEN 'you' THEN 'you' ELSE 'person:' || s.actor END AS scope FROM events s
+  WHERE s.kind = 'session.start' AND replace(s.session_id, '-', '') = ? AND s.scope LIKE 'repo:%'
+  AND EXISTS (SELECT 1 FROM events a WHERE a.kind = 'transcript.archived' AND replace(replace(json_extract(a.data, '$.session'), 'session:', ''), '-', '') = ?)
+  AND NOT EXISTS (SELECT 1 FROM events b WHERE b.kind = 'transcript.archived' AND replace(replace(json_extract(b.data, '$.session'), 'session:', ''), '-', '') = ? AND b.scope LIKE 'repo:%')
+  ORDER BY s.log_pos LIMIT 1`;
+const personalReader = (db: Db, session: string): string | undefined =>
+  (q(db, PERSONAL_READER).get(session, session, session) as { scope: string } | undefined)?.scope;
+const readsAlone = (db: Db, evidence: readonly Quote[], scope: string): boolean =>
+  evidence.every(({ at }) => {
+    const session = /^session:([0-9A-Za-z]+)#/.exec(at)?.[1];
+    return session !== undefined && personalReader(db, session) === scope;
+  });
 
 /** The sessions a change came from, as scopes: each session it quotes, and the session of each session-scoped change it cites. */
 function sourcesOf(db: Db, evidence: readonly Quote[]): Set<string> {
@@ -284,13 +310,14 @@ export function judge(db: Db, change: LearnedChange, writer: string, kind = 'lea
     const projects = projectsOf(db, change.evidence);
     const covered = !projects ? undefined : projects.size > 1 || projects.has(EVERY) ? 'all' : `repo:${[...projects][0]!}`;
     if (!covered) return refused(`${target} was learned at install from no session of a known repo`);
-    if (covered !== 'all' && scope !== covered) return refused(`${target} claims ${scope}, but its evidence covers ${covered}`);
+    if (covered !== 'all' && scope !== covered && !readsAlone(db, change.evidence, scope)) return refused(`${target} claims ${scope}, but its evidence covers ${covered}`);
   } else if (by !== null && by !== 'you' && by !== LOCAL_FIRST
     && !q(db, `SELECT 1 FROM learned_layer WHERE ${IN_FORCE} AND layer = 'base' AND target = ?`).get(by)) return refused(`${by}, which applied ${target}, is not a rule you approved`);
 
   // Every quote at its handle (design: Reading by reference).
   for (const quote of change.evidence) {
     const where = locate(db, quote.at);
+    if (!where && foundThere(db, quote, change)) continue;
     if (!where || (where.in === 'record' && !quoted(where.entry, quote.quote))) return notAt(quote);
   }
   if (change.layer !== 'learned') return undefined;
@@ -710,6 +737,8 @@ function fold(rows: readonly FoldRow[], covers: (scope: string) => boolean): Sli
 function coversSession(db: Db, session: string): (scope: string) => boolean {
   const row = q(db, 'SELECT project_id FROM sessions WHERE id = ?').get(session) as { project_id: string | null } | undefined;
   const scopes = new Set([`session:${letters(session)}`, 'all', ...(row?.project_id ? [`repo:${letters(row.project_id)}`] : [])]);
+  const person = q(db, "SELECT actor FROM events WHERE kind = 'session.start' AND replace(session_id, '-', '') = ? AND scope LIKE 'repo:%' ORDER BY log_pos LIMIT 1").get(letters(session)) as { actor: string } | undefined;
+  if (person) scopes.add(person.actor === 'you' ? 'you' : `person:${person.actor}`);
   return (scope) => scopes.has(scope);
 }
 
