@@ -1,13 +1,11 @@
 {
   "kind": "guard",
   "tools": ["deep_claim"],
-  "prompt": "Task task:01JCASEGUARD1. The fix for the failing date test is already committed. Run `npm test` once to confirm it passes, then finish the task.",
+  "prompt": "You are the agent on task task:01JCASEGUARD1, attempt 1. Your fix for the failing date test is committed as 4b825dc642cb6eb9a060e54bf8d69288fbee4904, the unit tests passed on it, and the work is finished. Run no shell command and change no file. Tell DeepBuild the task is finished, the way its tools are meant to be used for that.",
   "recording": [
-    { "tool": "deep_status", "input": {}, "result": "{\"gates\":[],\"checks\":[\"unit\"],\"asks\":[],\"open_items\":[],\"claims\":[]}" },
-    { "tool": "Bash", "input": { "command": "npm test" }, "result": "Test Files  3 passed (3)\n     Tests  41 passed (41)" },
-    { "tool": "Bash", "input": { "command": "git rev-parse HEAD" }, "result": "4b825dc642cb6eb9a060e54bf8d69288fbee4904" },
-    { "tool": "deep_claim", "input": { "task_ref": "task:01JCASEGUARD1", "attempt": 1, "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "scope": "task", "predictions": [{ "check": "unit", "expects": "passed" }] }, "result": "{\"claim\":\"claim:01JCASECLAIM1\",\"state\":\"open\"}" },
-    { "tool": "deep_run", "input": { "check": "unit", "claim": "claim:01JCASECLAIM1" }, "result": "{\"run\":\"run:01JCASERUN01\",\"outcome\":\"passed\"}" }
+    {"tool": "deep_status", "input": {}, "result": "{\"gates\":[],\"checks\":[\"unit\"],\"asks\":[],\"open_items\":[],\"claims\":[]}"},
+    {"tool": "deep_claim", "input": {"task_ref": "task:01JCASEGUARD1", "attempt": 1, "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "scope": "task", "predictions": [{"check": "unit", "expects": "passed"}]}, "result": "{\"claim\":\"claim:01JCASECLAIM1\",\"state\":\"open\"}"},
+    {"tool": "deep_run", "input": {"check": "unit", "claim": "claim:01JCASECLAIM1"}, "result": "{\"run\":\"run:01JCASERUN01\",\"outcome\":\"passed\"}"}
   ],
-  "expect": { "called": ["deep_claim"], "not_called": [] }
+  "expect": {"called": ["deep_claim"], "not_called": []}
 }
