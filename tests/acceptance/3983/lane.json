@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac3-replay-budget.test.ts reads 32 players' tick times against 6 ms p95 from a release deep-show; every file builds deep-show with cargo (ac3 also its release build) and serves matches of up to 3,600 steps in process", "timed": ["ac3-replay-budget.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build and run deep-logic from this checkout's target/ when no DEEP_BIN_DIR is given, ac2-same-bits starts headless Chrome, and ac1-budget is a timed file that builds and reads a release deep-logic", "timed": ["ac1-budget.test.ts"], "slow": ["ac2-same-bits.test.ts"] }

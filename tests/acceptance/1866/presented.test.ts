@@ -68,7 +68,7 @@ describe(`${AC3} With 1,000 revisions of one document presented while no app is 
     const recorded = (await t26.events(hub)).filter((e) => e.kind === 'doc.patched' && e.data.doc === `doc:${doc}`).map((e) => Number(e.data.rev));
     expect(recorded, 'BLOCKED: the record holds every revision, presented in order').toEqual(Array.from({ length: REVISIONS }, (_, i) => i + 1));
 
-    const token = readFileSync(join(t26.rootOf(home), 'control.token'), 'utf8').trim();
+    const token = readFileSync(join(t26.rootOf(home), 'app', 'hub.token'), 'utf8').trim();
     const { conn: app, answer } = await t26.Conn.open(hub.socket, { hello: 'app', token });
     expect(answer?.role, 'BLOCKED: the hub takes the app\'s hello').toBe('app');
     const first = await drawn(app);

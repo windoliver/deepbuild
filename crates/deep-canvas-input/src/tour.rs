@@ -218,6 +218,7 @@ impl Tour {
             writer: Writer::Tour,
             serial: None,
             player: None,
+            device: None,
         }
     }
 

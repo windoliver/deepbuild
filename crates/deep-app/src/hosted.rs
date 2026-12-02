@@ -26,6 +26,8 @@ pub(crate) struct Host {
     pub(crate) pid: u32,
     #[cfg(feature = "panel-check")]
     pub(crate) moves: Vec<Value>,
+    #[cfg(feature = "panel-check")]
+    pub(crate) unbound: Vec<Value>,
 }
 
 impl Host {
@@ -40,8 +42,11 @@ impl Host {
         if let Some(page) = page {
             command.arg("--page").arg(page.to_string());
         }
-        if let Some(home) = std::env::var_os("HOME") {
-            command.env("HOME", home);
+        let env = ["HOME", "USERPROFILE", "SystemRoot"]; // copy-exception: the variables the panel host keeps
+        for kept in env {
+            if let Some(value) = std::env::var_os(kept) {
+                command.env(kept, value);
+            }
         }
         if draw {
             command.arg("--draw");
@@ -76,6 +81,8 @@ impl Host {
             lines,
             #[cfg(feature = "panel-check")]
             moves: Vec::new(),
+            #[cfg(feature = "panel-check")]
+            unbound: Vec::new(),
         };
         let ready = host
             .next()
@@ -111,7 +118,7 @@ impl Host {
         serde_json::from_str(&line).map_err(|_| format!("the panel host wrote {line:?}"))
     }
 
-    fn wait(&mut self) -> Result<Option<Value>, String> {
+    fn next_reply(&mut self) -> Result<Option<Value>, String> {
         let line = match self.lines.recv_timeout(Duration::from_secs(1)) {
             Ok(line) => line,
             Err(mpsc::RecvTimeoutError::Timeout) => return Ok(None),
@@ -130,7 +137,13 @@ impl Host {
                 self.moves
                     .push(json!({ "serial": reply["move"]["serial"], "result": "refused" }));
                 self.send(json!({ "granted": false }))?;
-            } else if reply["released"].is_null() && reply["frame"].is_null() {
+            } else if reply["released"].is_null()
+                && reply["frame"].is_null()
+                && reply["op"].is_null()
+            {
+                if let Some(unbound) = reply["unbound"].as_array() {
+                    self.unbound.extend(unbound.iter().cloned());
+                }
                 return Ok(reply);
             }
         }
@@ -181,6 +194,22 @@ pub(crate) fn element(
 ) -> AnyElement {
     let index = *at;
     *at += 1;
+    let mut el = styled(node);
+    let text = text_of(node);
+    if let Some(text) = &text {
+        el = el.child(text.clone());
+    }
+    for child in &node.children {
+        el = el.child(element(child, bounds, at, press));
+    }
+    interactive(node, index, measured(el, text, index, bounds), press)
+}
+
+pub(crate) fn text_of(node: &Node) -> Option<String> {
+    (node.kind == "text").then(|| node.label.clone().unwrap_or_default())
+}
+
+pub(crate) fn styled(node: &Node) -> Div {
     let mut el = match node.kind.as_str() {
         "v_flex" => div().flex().flex_col(),
         "h_flex" => div().flex().flex_row().items_center(),
@@ -226,15 +255,17 @@ pub(crate) fn element(
             _ => el,
         };
     }
-    let text = (node.kind == "text").then(|| node.label.clone().unwrap_or_default());
-    if let Some(text) = &text {
-        el = el.child(text.clone());
-    }
-    for child in &node.children {
-        el = el.child(element(child, bounds, at, press));
-    }
+    el
+}
+
+pub(crate) fn measured(
+    el: Div,
+    text: Option<String>,
+    index: usize,
+    bounds: &Rc<RefCell<Vec<Option<Rect>>>>,
+) -> Div {
     let sink = bounds.clone();
-    let el = el.child(
+    el.child(
         canvas(
             move |frame, window, _| {
                 let size = match &text {
@@ -255,8 +286,7 @@ pub(crate) fn element(
         .top_0()
         .left_0()
         .size_full(),
-    );
-    interactive(node, index, el, press)
+    )
 }
 
 fn bordered(mut el: Div, width: Pixels) -> Div {
@@ -269,7 +299,7 @@ fn bordered(mut el: Div, width: Pixels) -> Div {
     el
 }
 
-fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
+pub(crate) fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
     let named = node
         .ops
         .iter()
@@ -405,11 +435,13 @@ pub(crate) fn stale_mark() -> Div {
         .top_0()
         .left_0()
         .size_full()
-        .border_4()
+        .border(crate::chrome::sizes().space(0))
         .border_color(crate::chrome::chrome(false).accent)
 }
 
 pub(crate) type ToHost = Rc<dyn Fn(Value)>;
+type FirstCheck = fn(&Node) -> Result<(), String>;
+type LiveHosts = RefCell<Vec<Weak<dyn Fn(Value)>>>;
 
 pub struct Hosted {
     tree: Option<Node>,
@@ -417,7 +449,7 @@ pub struct Hosted {
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
     focus: FocusHandle,
     to_host: Option<ToHost>,
-    first: Option<fn(&Node) -> Result<(), String>>,
+    first: Option<FirstCheck>,
     serial: u64,
     pressed: u64,
     open: std::collections::VecDeque<u64>,
@@ -425,7 +457,7 @@ pub struct Hosted {
 }
 
 thread_local! {
-    static LIVE: RefCell<Vec<Weak<dyn Fn(Value)>>> = const { RefCell::new(Vec::new()) };
+    static LIVE: LiveHosts = const { RefCell::new(Vec::new()) };
 }
 
 pub fn refresh() {
@@ -450,7 +482,7 @@ enum Taken {
 }
 
 impl Hosted {
-    fn new(first: fn(&Node) -> Result<(), String>, cx: &mut Context<Self>) -> Self {
+    fn new(first: FirstCheck, cx: &mut Context<Self>) -> Self {
         Hosted {
             tree: None,
             stale: false,
@@ -496,6 +528,27 @@ impl Hosted {
                 true
             }
             _ => false,
+        }
+    }
+
+    fn apply(&mut self, op: &Value) -> Taken {
+        let applied = match (
+            op["prop"].as_str(),
+            op["value"].as_str(),
+            op["key"].as_str(),
+        ) {
+            (Some("text"), Some(text), Some(key)) => self
+                .tree
+                .as_mut()
+                .and_then(|tree| tree.at_mut(key))
+                .filter(|node| node.kind == "text")
+                .map(|node| node.label = Some(text.to_owned()))
+                .is_some(),
+            _ => false,
+        };
+        match applied {
+            true => Taken::Kept,
+            false => self.take(Update::Failed(crate::panel_tree::refused_op(op))),
         }
     }
 
@@ -561,6 +614,11 @@ enum Update {
     Failed(String),
 }
 
+fn refusal(kind: &str) -> String {
+    // copy-exception: a refusal's code and the node it names, the reason the table's sentence quotes
+    format!("unknown_element {kind}")
+}
+
 fn update_of(reply: &Value) -> Option<Update> {
     if reply.get("pressed").is_some() || reply.get("keyed").is_some() {
         return None;
@@ -574,12 +632,9 @@ fn update_of(reply: &Value) -> Option<Update> {
         return Some(match parse(text) {
             Ok(tree) => match unknown_element(&tree) {
                 None => Update::Tree(tree),
-                // copy-exception: a refusal's code and the node it names, the reason the table's sentence quotes
-                Some(kind) => Update::Failed(format!("unknown_element {kind}")),
+                Some(kind) => Update::Failed(refusal(&kind)),
             },
-            Err(error) => Update::Failed(
-                unknown_kind(text).map_or(error, |kind| format!("unknown_element {kind}")),
-            ),
+            Err(error) => Update::Failed(unknown_kind(text).map_or(error, refusal)),
         });
     }
     sent.get("error").map(|error| {
@@ -594,7 +649,7 @@ fn update_of(reply: &Value) -> Option<Update> {
 fn host_path() -> Result<PathBuf, String> {
     let beside = std::env::current_exe()
         .map_err(|error| error.to_string())?
-        .with_file_name("deep-panel-host");
+        .with_file_name(format!("deep-panel-host{}", std::env::consts::EXE_SUFFIX));
     if beside.exists() {
         return Ok(beside);
     }
@@ -605,7 +660,10 @@ fn host_path() -> Result<PathBuf, String> {
                 || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target"),
                 PathBuf::from,
             )
-            .join("debug/deep-panel-host");
+            .join(format!(
+                "debug/deep-panel-host{}",
+                std::env::consts::EXE_SUFFIX
+            ));
         if built.exists() {
             return Ok(built);
         }
@@ -639,7 +697,7 @@ pub fn mount(
     name: &str,
     dir: &Path,
     page: Option<&Value>,
-    first: fn(&Node) -> Result<(), String>,
+    first: FirstCheck,
     shown: Shown,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
@@ -651,7 +709,7 @@ fn mount_with(
     name: &str,
     dir: &Path,
     page: Option<&Value>,
-    first: fn(&Node) -> Result<(), String>,
+    first: FirstCheck,
     shown: Shown,
     cx: &mut App,
 ) -> Entity<Hosted> {
@@ -695,7 +753,7 @@ fn mount_with(
         loop {
             let (back, next) = cx
                 .background_spawn(async move {
-                    let next = host.wait();
+                    let next = host.next_reply();
                     (host, next)
                 })
                 .await;
@@ -718,11 +776,17 @@ fn mount_with(
                 let _ = host.send(json!({ "granted": granted }));
                 continue;
             }
-            let Some(update) = update_of(&reply) else {
+            let op = reply.get("op").cloned();
+            let update = update_of(&reply);
+            if op.is_none() && update.is_none() {
                 continue;
-            };
+            }
             let Ok(taken) = weak.update(cx, |view, cx| {
-                let taken = view.take(update);
+                let taken = match (op, update) {
+                    (Some(op), _) => view.apply(&op),
+                    (None, Some(update)) => view.take(update),
+                    (None, None) => Taken::Kept,
+                };
                 cx.notify();
                 taken
             }) else {
@@ -822,8 +886,8 @@ mod tests {
 
     fn center(laid: [f64; 4]) -> Point<Pixels> {
         point(
-            px((laid[0] + laid[2] / 2.) as f32),
-            px((laid[1] + laid[3] / 2.) as f32),
+            px((laid[0] + laid[2] / 2.) as f32), // size-literal-exception: a test's pointer, at the laid node's center, in no shipped build; review 2027-06-01
+            px((laid[1] + laid[3] / 2.) as f32), // size-literal-exception: a test's pointer, at the laid node's center, in no shipped build; review 2027-06-01
         )
     }
 
@@ -879,7 +943,7 @@ mod tests {
         visual.simulate_mouse_move(at, None::<gpui_kit::MouseButton>, Modifiers::none());
         visual.simulate_event(ScrollEvent {
             position: at,
-            delta: ScrollDelta::Pixels(point(px(0.), px(-60.))),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-60.))), // size-literal-exception: a test's scroll, in no shipped build; review 2027-06-01
             ..Default::default()
         });
         let after = bounds(cx, window)[2][1];

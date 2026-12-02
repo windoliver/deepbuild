@@ -190,7 +190,9 @@ fn register(r: &mut Registrar) {
     // The kind keeps the module's name, as the design writes it.
     // #1967: a grid that plays a recording names it in `play.asset`, which the decode worker
     // probes and converts when the document is checked.
-    r.kind(kind(), &[], "").probes("play/asset");
+    r.kind(kind(), &[], "")
+        .described("a grid of character cells, like a terminal: glyphs, palette, cursor and an optional recording")
+        .probes("play/asset");
     r.array("cells.grid", "grid", "item", "geometry", "items");
     // #1967: a grid that plays a recording reads the time and the recording as the decode
     // worker converted it, which the host holds outside the document.
@@ -362,7 +364,8 @@ fn played(v: &mut View<'_>, play: &Value, path: &str) -> Result<(Value, i64), Op
     let planted = v.planted();
     // A session that doesn't hold the conversion, as a document's check doesn't, draws the
     // grid blank; the host's probe names a recording it can't read.
-    let Some(converted) = v.outside()?.decoded.get(&format!("terminal:{sha}")) else {
+    let held = v.outside()?.decoded.get(&format!("terminal:{sha}"));
+    let Some(converted) = held.and_then(|d| d.downcast_ref::<recording::Converted>()) else {
         return Ok((json!({"cells": []}), source));
     };
     let shown = match planted {
@@ -373,7 +376,7 @@ fn played(v: &mut View<'_>, play: &Value, path: &str) -> Result<(Value, i64), Op
         Some("cells_seek_skips_patches") => {
             let last = v.last("cells.grid").and_then(|g| g.as_typed::<Grid>());
             let seek = last.and_then(|g| g.source).is_none_or(|was| source < was);
-            let keyframes = converted["keyframes"].as_array().map_or(1, Vec::len).max(1) as i64;
+            let keyframes = converted.keyframes().max(1) as i64;
             let key = source
                 .div_euclid(recording::KEYFRAME_EVERY)
                 .clamp(0, keyframes - 1);

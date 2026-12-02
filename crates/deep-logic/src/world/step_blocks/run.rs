@@ -1,102 +1,88 @@
 use std::collections::BTreeSet;
 
+use deep_canvas_sandbox::rewrite::{SLICE, SLICES_MOST, WRITE_AT};
 use deep_sandbox_wasmtime::{Call, Runner, Val};
 
-use super::{first_stray, fuel_left, pages_of, written, Form, Host, Parallel, Plants, SIZE};
+#[cfg(not(target_arch = "wasm32"))]
+use super::Form;
+use super::{first_stray, fuel_left, pages_of, written, Host, Parallel, Plants, SIZE};
 use crate::budget::cpu_ns;
 use crate::world::Names;
 
-enum Before {
-    Heap(Vec<u8>),
-    #[cfg(not(target_arch = "wasm32"))]
-    File(super::mapped::File),
-}
-
-impl Before {
-    fn bytes(&self) -> &[u8] {
-        match self {
-            Before::Heap(bytes) => bytes,
-            #[cfg(not(target_arch = "wasm32"))]
-            Before::File(file) => file.bytes(),
-        }
-    }
-
-    fn bytes_mut(&mut self) -> &mut [u8] {
-        match self {
-            Before::Heap(bytes) => bytes,
-            #[cfg(not(target_arch = "wasm32"))]
-            Before::File(file) => file.bytes_mut(),
-        }
-    }
-
-    fn fits(&self, form: Form, len: usize) -> bool {
-        match (self, form) {
-            (Before::Heap(bytes), Form::OneInstance) => bytes.len() == len,
-            #[cfg(not(target_arch = "wasm32"))]
-            (Before::File(file), Form::CopyOnWrite) => file.len() == len,
-            _ => false,
-        }
-    }
-
-    fn sized(form: Form, len: usize) -> Result<Before, String> {
-        match form {
-            #[cfg(not(target_arch = "wasm32"))]
-            Form::CopyOnWrite => super::mapped::File::new(len).map(Before::File),
-            _ => Ok(Before::Heap(vec![0; len])),
-        }
-    }
+#[cfg(not(target_arch = "wasm32"))]
+struct Worker {
+    lent: deep_sandbox_wasmtime::Lent,
+    stale: BTreeSet<u32>,
+    whole: bool,
 }
 
 pub(crate) struct State {
-    before: Before,
+    before: Vec<u8>,
     stale: BTreeSet<u32>,
     whole: bool,
     #[cfg(not(target_arch = "wasm32"))]
-    forks: Vec<deep_sandbox_wasmtime::Lent>,
+    workers: Vec<Worker>,
+    #[cfg(not(target_arch = "wasm32"))]
+    synced: Option<(usize, BTreeSet<u32>)>,
 }
 
 impl Default for State {
     fn default() -> State {
         State {
-            before: Before::Heap(Vec::new()),
+            before: Vec::new(),
             stale: BTreeSet::new(),
             whole: true,
             #[cfg(not(target_arch = "wasm32"))]
-            forks: Vec::new(),
+            workers: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            synced: None,
         }
     }
 }
 
 impl State {
     pub(crate) fn mark(&mut self, pages: impl IntoIterator<Item = u32>) {
+        let pages: Vec<u32> = pages.into_iter().collect();
         if !self.whole {
-            self.stale.extend(pages);
+            self.stale.extend(pages.iter().copied());
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (synced, current) = self.synced.take().unwrap_or_default();
+            for (w, worker) in self.workers.iter_mut().enumerate() {
+                if !worker.whole {
+                    let fresh = |page: &u32| w >= synced || !current.contains(page);
+                    worker.stale.extend(pages.iter().copied().filter(fresh));
+                }
+            }
         }
     }
 
     pub(crate) fn forget(&mut self) {
         self.whole = true;
+        #[cfg(not(target_arch = "wasm32"))]
+        for worker in &mut self.workers {
+            worker.whole = true;
+        }
     }
 
-    fn hold(&mut self, form: Form, memory: &[u8]) -> Result<(), String> {
-        if !self.before.fits(form, memory.len()) {
-            self.before = Before::sized(form, memory.len())?;
+    fn hold(&mut self, memory: &[u8]) {
+        if self.before.len() != memory.len() {
+            self.before = vec![0; memory.len()];
             self.whole = true;
         }
-        let before = self.before.bytes_mut();
         if std::mem::take(&mut self.whole) {
-            before.copy_from_slice(memory);
+            self.before.copy_from_slice(memory);
         } else {
             for page in &self.stale {
                 let from = *page as usize * SIZE;
                 let to = (from + SIZE).min(memory.len());
                 if from < to {
-                    before[from..to].copy_from_slice(&memory[from..to]);
+                    self.before[from..to].copy_from_slice(&memory[from..to]);
                 }
             }
         }
         self.stale.clear();
-        Ok(())
     }
 }
 
@@ -109,6 +95,8 @@ pub(crate) struct Step<'a> {
     pub host: Host,
     pub plants: Plants,
     #[cfg(not(target_arch = "wasm32"))]
+    pub stepped: &'a [u32],
+    #[cfg(not(target_arch = "wasm32"))]
     pub program: Option<&'a deep_sandbox_wasmtime::Program>,
 }
 
@@ -120,7 +108,8 @@ pub(crate) struct Ran {
     pub pages: BTreeSet<u32>,
     pub merge_ns: u64,
     pub merge_bytes: u64,
-    pub map_ns: u64,
+    pub sync_ns: u64,
+    pub synced_pages: Vec<u64>,
 }
 
 #[derive(Debug)]
@@ -143,16 +132,15 @@ struct Done {
     pages: Vec<u32>,
     stop: Option<Stop>,
     slices: Vec<u8>,
-    map_ns: u64,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn failed(why: String) -> Done {
     Done {
         fuel: 0,
         pages: Vec::new(),
         stop: Some(Stop::Failed(why)),
         slices: Vec::new(),
-        map_ns: 0,
     }
 }
 
@@ -174,6 +162,9 @@ fn block(
     for name in &step.names.pages {
         let _ = runner.set(name, Val::I64(0));
     }
+    if step.names.bounds {
+        bound(runner, &p.own(b));
+    }
     let call = Call {
         export: "block".into(),
         args: vec![Val::I64(step.k), Val::I32(b as i32)],
@@ -184,12 +175,25 @@ fn block(
     let out = runner.call(&call);
     let used = (fuel - fuel_left(runner)).clamp(0, fuel);
     let pages = written(runner, step.names);
+    let stray = match runner.global(WRITE_AT) {
+        Some(Val::I64(at)) => at as u32,
+        _ => 0,
+    };
+    if step.names.bounds {
+        bound(runner, std::slice::from_ref(&(0..usize::MAX)));
+    }
     let memory = runner.memory("memory").expect("a memory");
     let stop = match out {
-        Ok(o) => o.trap.map(Stop::Trap),
+        Ok(o) => o.trap.map(|t| match t.kind.as_str() {
+            "block_write" => Stop::Write(stray),
+            _ => Stop::Trap(t),
+        }),
         Err(e) => Some(Stop::Failed(e)),
     }
-    .or_else(|| first_stray(&p.own(b), memory, before?, &pages).map(Stop::Write));
+    .or_else(|| {
+        let before = before.filter(|_| !step.names.bounds)?;
+        first_stray(&p.own(b), memory, before, &pages).map(Stop::Write)
+    });
     let slices = match stop {
         None => p
             .out
@@ -203,7 +207,14 @@ fn block(
         pages,
         stop,
         slices,
-        map_ns: 0,
+    }
+}
+
+fn bound(runner: &mut Runner, own: &[std::ops::Range<usize>]) {
+    for r in 0..SLICES_MOST as usize {
+        let (from, to) = own.get(r).map_or((0, 0), |r| (r.start, r.end));
+        let _ = runner.set(&format!("{SLICE}{}", 2 * r), Val::I64(from as i64));
+        let _ = runner.set(&format!("{SLICE}{}", 2 * r + 1), Val::I64(to as i64));
     }
 }
 
@@ -215,16 +226,17 @@ fn globals_of(runner: &mut Runner, names: &Names) -> Vec<(String, Val)> {
         .collect()
 }
 
-fn one_instance(
+fn blocks_in(
     step: &Step<'_>,
     before: &[u8],
+    globals: &[(String, Val)],
     runner: &mut Runner,
     order: &[u32],
-) -> Vec<Option<Done>> {
+    left: Option<&[u8]>,
+) -> Vec<(u32, Done)> {
     let p = step.parallel;
     let keeps = step.plants.run_without_restore;
-    let globals = globals_of(runner, step.names);
-    let mut done: Vec<Option<Done>> = (0..p.blocks).map(|_| None).collect();
+    let mut done = Vec::new();
     let mut lowest: Option<u32> = None;
     let mut spent = 0;
     for (i, b) in order.iter().copied().enumerate() {
@@ -235,109 +247,138 @@ fn one_instance(
             true => (p.fuel - spent).max(0),
             false => p.fuel,
         };
+        let shared = left.filter(|_| b == 1);
+        if let Some(left) = shared {
+            lay_scratch(p, runner, left);
+        }
         let ran = block(
             step,
             runner,
             (!keeps).then_some(before),
             b,
             fuel,
-            !keeps || i == 0,
+            shared.is_none() && (!keeps || i == 0),
         );
         spent += ran.fuel;
         if !keeps {
-            let memory = runner.memory_mut("memory").expect("a memory");
-            let wrote: Vec<std::ops::Range<usize>> = match ran.stop {
-                None => p.own(b),
-                Some(_) => ran
-                    .pages
-                    .iter()
-                    .map(|page| *page as usize * SIZE..(*page as usize + 1) * SIZE)
-                    .chain(p.scratch.iter().map(|s| s.range()))
-                    .collect(),
-            };
-            for r in wrote {
-                let r = r.start..r.end.min(memory.len());
-                memory[r.clone()].copy_from_slice(&before[r]);
-            }
-            for (name, value) in &globals {
-                let _ = runner.set(name, *value);
-            }
+            restore(p, runner, before, globals, b, &ran);
         }
         if ran.stop.is_some() {
             lowest = Some(b);
         }
+        done.push((b, ran));
+    }
+    done
+}
+
+fn lay_scratch(p: &Parallel, runner: &mut Runner, left: &[u8]) {
+    let memory = runner.memory_mut("memory").expect("a memory");
+    let mut at = 0;
+    for s in &p.scratch {
+        memory[s.range()].copy_from_slice(&left[at..at + s.bytes as usize]);
+        at += s.bytes as usize;
+    }
+}
+
+fn restore(
+    p: &Parallel,
+    runner: &mut Runner,
+    before: &[u8],
+    globals: &[(String, Val)],
+    b: u32,
+    ran: &Done,
+) {
+    let memory = runner.memory_mut("memory").expect("a memory");
+    let wrote: Vec<std::ops::Range<usize>> = match ran.stop {
+        None => p.own(b),
+        Some(_) => ran
+            .pages
+            .iter()
+            .map(|page| *page as usize * SIZE..(*page as usize + 1) * SIZE)
+            .chain(p.scratch.iter().map(|s| s.range()))
+            .collect(),
+    };
+    for r in wrote {
+        let r = r.start..r.end.min(memory.len());
+        memory[r.clone()].copy_from_slice(&before[r]);
+    }
+    for (name, value) in globals {
+        let _ = runner.set(name, *value);
+    }
+}
+
+fn one_instance(
+    step: &Step<'_>,
+    before: &[u8],
+    runner: &mut Runner,
+    order: &[u32],
+) -> Vec<Option<Done>> {
+    let globals = globals_of(runner, step.names);
+    let mut done: Vec<Option<Done>> = (0..step.parallel.blocks).map(|_| None).collect();
+    for (b, ran) in blocks_in(step, before, &globals, runner, order, None) {
         done[b as usize] = Some(ran);
     }
     done
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn mapped_block(
+fn sync(
     step: &Step<'_>,
-    file: &super::mapped::File,
-    globals: &[(String, Val)],
     runner: &mut Runner,
-    b: u32,
-    scratch: Option<&[u8]>,
-) -> Done {
-    let p = step.parallel;
-    let started = web_time::Instant::now();
+    stale: &mut BTreeSet<u32>,
+    whole: &mut bool,
+    from: (&[u8], &[(String, Val)]),
+) -> u64 {
+    let (before, globals) = from;
+    let skipped = step
+        .stepped
+        .last()
+        .filter(|_| step.plants.sync_skips_dirty_page && !*whole);
     let memory = runner.memory_mut("memory").expect("a memory");
-    if let Err(why) = file.lay_over(memory) {
-        return failed(why);
-    }
-    for r in p.own(b) {
-        for at in r.step_by(4096) {
-            memory[at] = std::hint::black_box(memory[at]);
+    let pages = match std::mem::take(whole) || step.plants.sync_copies_whole_memory {
+        true => {
+            memory.copy_from_slice(before);
+            before.len().div_ceil(SIZE) as u64
         }
-    }
-    if let Some(left) = scratch {
-        let mut at = 0;
-        for s in &p.scratch {
-            memory[s.range()].copy_from_slice(&left[at..at + s.bytes as usize]);
-            at += s.bytes as usize;
+        false => {
+            let mut copied = 0;
+            for page in stale.iter().filter(|page| Some(*page) != skipped) {
+                let from = *page as usize * SIZE;
+                let to = (from + SIZE).min(memory.len());
+                if from < to {
+                    memory[from..to].copy_from_slice(&before[from..to]);
+                    copied += 1;
+                }
+            }
+            copied
         }
-    }
+    };
+    stale.clear();
     for (name, value) in globals {
         let _ = runner.set(name, *value);
     }
-    let map_ns = (started.elapsed().as_nanos() as u64).max(1);
-    Done {
-        map_ns,
-        ..block(
-            step,
-            runner,
-            Some(file.bytes()),
-            b,
-            p.fuel,
-            scratch.is_none(),
-        )
-    }
+    pages
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-type Dealt<'a> = (
-    &'a mut Runner,
-    deep_sandbox_wasmtime::Job<'a, Vec<(u32, Done)>>,
-);
+type Synced = (u64, u64, Vec<(u32, Done)>);
 
 #[cfg(not(target_arch = "wasm32"))]
-fn copy_on_write(
+fn worker_buffers(
     step: &Step<'_>,
     state: &mut State,
     runner: &mut Runner,
     order: &[u32],
+    ran: &mut Ran,
 ) -> Vec<Option<Done>> {
     let p = step.parallel;
     let globals = globals_of(runner, step.names);
+    let memory = runner.memory("memory").expect("a memory");
     let mut done: Vec<Option<Done>> = (0..p.blocks).map(|_| None).collect();
-    let Before::File(file) = &state.before else {
-        return done;
-    };
     let threads = step.host.threads.clamp(1, order.len().max(1));
-    while state.forks.len() < threads {
-        match step.program.map(|program| program.lent()) {
-            Some(Ok(fork)) => state.forks.push(fork),
+    while state.workers.len() < threads {
+        let lent = match step.program.map(|program| program.lent()) {
+            Some(Ok(lent)) => lent,
             Some(Err(why)) => {
                 done[order[0] as usize] = Some(failed(why));
                 return done;
@@ -346,49 +387,79 @@ fn copy_on_write(
                 done[order[0] as usize] = Some(failed("the item's program isn't compiled".into()));
                 return done;
             }
-        }
+        };
+        state.workers.push(Worker {
+            lent,
+            stale: BTreeSet::new(),
+            whole: true,
+        });
     }
-    let mut left: Option<Vec<u8>> = None;
+    let from = (memory, globals.as_slice());
+    let workers = &mut state.workers[..threads];
+    if workers
+        .iter_mut()
+        .any(|w| w.lent.runner().memory("memory").map(<[u8]>::len) != Some(from.0.len()))
+    {
+        done[order[0] as usize] = Some(failed("a worker's memory isn't the item's size".into()));
+        return done;
+    }
     let mut started: Vec<u32> = order.to_vec();
-    if step.plants.cow_share_scratch {
-        let first = mapped_block(step, file, &globals, state.forks[0].runner(), 0, None);
-        let memory = state.forks[0].runner().memory("memory").expect("a memory");
+    let mut left: Option<Vec<u8>> = None;
+    let mut first = (0, 0);
+    if step.plants.workers_share_scratch && started.contains(&0) && started.contains(&1) {
+        let Worker { lent, stale, whole } = &mut workers[0];
+        let syncing = web_time::Instant::now();
+        first.0 = sync(step, lent.runner(), stale, whole, from);
+        first.1 = syncing.elapsed().as_nanos() as u64;
+        let worker = lent.runner();
+        let zero = block(step, worker, Some(from.0), 0, p.fuel, true);
+        let memory = worker.memory("memory").expect("a memory");
         left = Some(
             p.scratch
                 .iter()
                 .flat_map(|s| memory[s.range()].iter().copied())
                 .collect(),
         );
-        done[0] = Some(first);
+        restore(p, worker, from.0, from.1, 0, &zero);
+        done[0] = Some(zero);
         started.retain(|b| *b != 0);
     }
-    let (globals, left) = (&globals, left.as_deref());
-    let jobs: Vec<Dealt<'_>> = state
-        .forks
+    let left = left.as_deref();
+    let jobs: Vec<(&mut Runner, deep_sandbox_wasmtime::Job<'_, Synced>)> = workers
         .iter_mut()
-        .take(threads)
         .enumerate()
-        .map(|(thread, fork)| {
+        .map(|(thread, Worker { lent, stale, whole })| {
             let mine: Vec<u32> = started
                 .iter()
                 .enumerate()
                 .filter(|(i, _)| i % threads == thread)
                 .map(|(_, b)| *b)
                 .collect();
-            let job: deep_sandbox_wasmtime::Job<'_, Vec<(u32, Done)>> =
-                Box::new(move |runner: &mut Runner| {
-                    mine.into_iter()
-                        .map(|b| {
-                            let shared = left.filter(|_| b == 1);
-                            (b, mapped_block(step, file, globals, runner, b, shared))
-                        })
-                        .collect()
+            let job: deep_sandbox_wasmtime::Job<'_, Synced> =
+                Box::new(move |worker: &mut Runner| {
+                    let syncing = web_time::Instant::now();
+                    let pages = sync(step, worker, stale, whole, from);
+                    let ns = syncing.elapsed().as_nanos() as u64;
+                    (
+                        pages,
+                        ns,
+                        blocks_in(step, from.0, from.1, worker, &mine, left),
+                    )
                 });
-            (fork.runner(), job)
+            (lent.runner(), job)
         })
         .collect();
-    for (b, ran) in Runner::each(jobs).into_iter().flatten() {
-        done[b as usize] = Some(ran);
+    state.synced = Some((threads, step.stepped.iter().copied().collect()));
+    for (thread, (pages, ns, ran_here)) in Runner::each(jobs).into_iter().enumerate() {
+        let (pages, ns) = match thread {
+            0 => (pages + first.0, ns + first.1),
+            _ => (pages, ns),
+        };
+        ran.synced_pages.push(pages);
+        ran.sync_ns += ns;
+        for (b, d) in ran_here {
+            done[b as usize] = Some(d);
+        }
     }
     done
 }
@@ -417,13 +488,13 @@ pub(crate) fn run(
             offset: None,
         })
     };
-    if let Err(why) = state.hold(step.host.form, runner.memory("memory").expect("a memory")) {
-        return Err(stopped(ran, None, format!("run_failed: {why}")));
-    }
     let done = match step.host.form {
         #[cfg(not(target_arch = "wasm32"))]
-        Form::CopyOnWrite => copy_on_write(step, state, runner, &order),
-        _ => one_instance(step, state.before.bytes(), runner, &order),
+        Form::WorkerBuffers => worker_buffers(step, state, runner, &order, &mut ran),
+        _ => {
+            state.hold(runner.memory("memory").expect("a memory"));
+            one_instance(step, &state.before, runner, &order)
+        }
     };
     ran.order.retain(|b| done[*b as usize].is_some());
     ran.blocks = done
@@ -431,7 +502,6 @@ pub(crate) fn run(
         .take(count as usize)
         .map(|d| d.as_ref().map_or(0, |d| d.fuel))
         .collect();
-    ran.map_ns = done.iter().flatten().map(|d| d.map_ns).sum();
     if step.plants.run_without_restore {
         ran.pages
             .extend(done.iter().flatten().flat_map(|d| &d.pages));
@@ -477,6 +547,10 @@ pub(crate) fn run(
     ran.pages.extend(pages_of(p.out.iter().map(|region| {
         p.slice(*region, 0).start..p.slice(*region, count - 1).end
     })));
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some((_, current)) = state.synced.as_mut() {
+        current.retain(|page| !ran.pages.contains(page));
+    }
     if p.join {
         for name in &step.names.pages {
             let _ = runner.set(name, Val::I64(0));

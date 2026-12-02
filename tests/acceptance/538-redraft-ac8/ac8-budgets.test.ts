@@ -39,6 +39,7 @@ import {
 import {
   DARK_SKY, column, logicItem as logic3d, material, putAsset, requireMetal, runGpu, sessionDoc, sun, topDown, view3dCall, writeJson,
 } from '../537/helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 prebuild(['full', 'gpu']);
 const temp = useTemp();
@@ -378,7 +379,7 @@ function measure(showBin: string, gpuBin: string, what: string): { reading: Read
 
 /** Part 3: the record the perf lane and the budget window compare with the merge base. */
 async function record(gaps: Gaps): Promise<void> {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
   const entry = (Array.isArray(current['tasks']) ? current['tasks'].filter(isObject) : []).find((t) => t['id'] === TASK.id);
   if (!entry) gaps.add('task', `benchmarks/budgets.json has no task ${TASK.id} for the perf lane and the budget window to compare with the merge base`);
   else {

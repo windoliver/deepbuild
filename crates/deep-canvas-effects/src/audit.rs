@@ -100,7 +100,7 @@ fn readings(lowered: &Value, items: &[(&String, &Value)]) -> Option<Vec<Read>> {
     };
     let moving = moves(lowered, items, &flicks);
     let first = scene_at(0);
-    let doc_seed = lowered["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(lowered);
     let mut reads: Vec<Read> = items.iter().map(|_| Read::default()).collect();
     for (k, (&t, &f)) in times.iter().zip(&flicks).enumerate() {
         let later = (moving && k > 0).then(|| scene_at(f)).flatten();

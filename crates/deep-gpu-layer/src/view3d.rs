@@ -229,7 +229,7 @@ fn run_view(
     let mut text = status::Text::default();
     let mut report = (Value::Array(Vec::new()), Value::Array(Vec::new()));
     let mut moved: Option<u32> = None;
-    let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(&args.doc);
     if let Some(w) = &args.window {
         crate::window::watch(&ui);
         app.window(w.size)?;
@@ -251,7 +251,6 @@ fn run_view(
     let mut axes_mapped: Vec<String> = Vec::new();
     labels.fixed_em = app.planted == Some(Planted::LabelMask);
     let mut frames = Vec::new();
-    // Whether any frame drew an object's outline.
     let mut strokes = false;
     // Held slots, each with the frame whose present releases it.
     let mut held: Vec<(u64, usize)> = Vec::new();
@@ -1117,11 +1116,12 @@ fn run_view(
                     timed[k].clone()
                 };
                 sc.jitter = plan[k].offset;
-                // Under samples per frame the point on the light moves with the sample's index
-                // (#446; Light policy: soft shadows).
                 sc.sample_turn = (plan.len() > 1).then(|| {
                     deep_canvas_scene3d::samples::r2(k as u32 + 13)[0] * std::f64::consts::TAU
                 });
+                if looks.vary.light {
+                    sc.light_sample = k as u32;
+                }
                 if noise_from_frame {
                     sc.sample_turn = Some(n as f64 * 2.399963);
                 }
@@ -1355,7 +1355,7 @@ fn run_view(
                         let m = mix.clone();
                         found = app
                             .worker
-                            .call(move |state| {
+                            .run(move |state| {
                                 let d = state.gpu.device();
                                 crate::regions::bounds_read_back(
                                     &d.device,
@@ -1538,7 +1538,7 @@ fn run_view(
                     let profiler = opened.profiler.clone();
                     let (mixed, ms) = app
                         .worker
-                        .call(move |state| {
+                        .run(move |state| {
                             let d = state.gpu.device();
                             let refs: Vec<&[u8]> = renders.iter().map(Vec::as_slice).collect();
                             crate::regions::mix_read_back(
@@ -1619,7 +1619,7 @@ fn run_view(
                 .collect();
             held.retain(|(f, _)| *f != n);
             if !due.is_empty() {
-                app.worker.call(move |state| {
+                app.worker.run(move |state| {
                     if let Some(s) = state.scene3d.as_mut() {
                         for slot in due {
                             s.view.release(slot);
@@ -1633,9 +1633,9 @@ fn run_view(
             frame.insert("settled".into(), json!(settled));
             // What each stepped operator's carried output holds as this frame drew (#252).
             let fx2 = fx.clone();
-            let carried = app.worker.call(move |_| {
+            let carried = app.worker.run(move |_| {
                 let fx = lock(&fx2);
-                fx.docops.as_ref().map(|o| (o.carried(), o.settling()))
+                fx.docops.as_ref().map(crate::effects::authored::seen)
             });
             let (carried, behind) = carried.unzip();
             if let Some(c) =
@@ -2064,7 +2064,7 @@ fn run_view(
         "render_targets": render_targets,
         "layers": layers_report(&args.doc, &args.hidden),
     });
-    crate::particles::stepped::report(&args.doc, &mut reply);
+    crate::effects::authored::report(&args.doc, &mut reply);
     if args.lose_at.is_some() {
         reply["device_losses"] = json!(device_losses);
     }

@@ -5,10 +5,10 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
 use crate::inline::{holds, interpreter, Program, INTERPRETERS};
+use fed::script_text;
 pub use glob::{glob, one};
 
 /// How deep shells, substitutions and evals nest before the reader reads no further in.
@@ -52,6 +52,7 @@ pub struct Run {
     pub held: Vec<PathBuf>,
     /// What a registry runner (`npx`, `bunx`, `pnpm dlx`, …) fetches to run it, when one runs it (#1509).
     pub fetched: Option<Fetched>,
+    pub stdin: Option<String>,
 }
 
 /// Why the reader couldn't read a run whole.
@@ -219,7 +220,7 @@ const ELOOP: i32 = if cfg!(target_os = "macos") { 62 } else { 40 };
 /// that names one again, however it's spelled, stays as written without reading the link again (#2566). `true` marks a
 /// link [`LINKS`] ran out on: one the system never follows, as one back to itself through a folder that isn't there.
 #[derive(Default)]
-struct Looped(HashMap<(PathBuf, u64, u64), bool>);
+struct Looped(HashMap<(PathBuf, (u64, u64)), bool>);
 
 impl Looped {
     /// Whether the link at `at`, whose own file is `meta`, was found to loop, and whether the count ran out on it.
@@ -227,7 +228,7 @@ impl Looped {
         if self.0.is_empty() || !meta.file_type().is_symlink() {
             return None;
         }
-        let key = (at.parent()?.to_path_buf(), meta.dev(), meta.ino());
+        let key = (at.parent()?.to_path_buf(), link_file::id(at, meta));
         self.0.get(&key).copied()
     }
 
@@ -239,7 +240,7 @@ impl Looped {
 
     fn insert(&mut self, at: &Path, meta: &fs::Metadata, counted: bool) {
         let folder = at.parent().map(Path::to_path_buf).unwrap_or_default();
-        self.0.insert((folder, meta.dev(), meta.ino()), counted);
+        self.0.insert((folder, link_file::id(at, meta)), counted);
     }
 }
 
@@ -966,35 +967,6 @@ enum Feed {
     Unknown,
 }
 
-impl Stdin {
-    /// The text it carries, its files read from disk; None when the line doesn't say it or the reader can't know it.
-    fn text(&self) -> Option<String> {
-        match &self.feed {
-            Feed::Text(text) => Some(text.clone()),
-            Feed::Files(paths) => {
-                let mut text = String::new();
-                for path in paths {
-                    text.push_str(&script_text(
-                        path,
-                        SCRIPT.saturating_sub(text.len() as u64),
-                    )?);
-                }
-                Some(text)
-            }
-            Feed::Inherited | Feed::Unknown => None,
-        }
-    }
-}
-
-/// The text of the plain file at `path` when it holds at most `most` bytes of text.
-fn script_text(path: &Path, most: u64) -> Option<String> {
-    let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > most {
-        return None;
-    }
-    fs::read_to_string(path).ok()
-}
-
 #[derive(Clone)]
 struct Val {
     text: Option<String>,
@@ -1687,7 +1659,7 @@ impl Reader {
                 if text(k).is_none() && argv.get(i + 1 + k).is_some() {
                     unread = Some(Unread::Computed);
                 }
-                if unread.is_some() {
+                if unread.is_some() || (spliced.is_none() && i + 1 + k >= argv.len()) {
                     break;
                 }
                 if let Some((s, after)) = spliced {
@@ -2135,6 +2107,9 @@ impl Reader {
                     .then_some(Unread::Written)),
             held,
             fetched,
+            stdin: matches!(program.as_str(), "git" | "gh")
+                .then(|| stdin.text())
+                .flatten(),
             program,
             glob,
             args,
@@ -2461,8 +2436,10 @@ fn printed(argv: &[Val], stdin: &Stdin, ctx: &Ctx) -> Feed {
     text.map_or(Feed::Unknown, Feed::Text)
 }
 
+mod fed;
 mod fetched;
 mod glob;
+mod link_file;
 pub mod reach;
 pub use fetched::Fetched;
 

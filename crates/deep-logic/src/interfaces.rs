@@ -616,7 +616,7 @@ impl crate::Logic {
                 false,
             )
         })?;
-        let started = std::time::Instant::now();
+        let started = web_time::Instant::now();
         let outer = self.under_test.replace(under.hash.to_string());
         let ran = self.fixture_runs(line);
         self.under_test = outer;

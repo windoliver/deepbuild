@@ -318,6 +318,10 @@ impl Hub<'_> {
             modules_first: derive::MODULES_FIRST,
             whole_transform: self.planted(crate::hub::Planted::Physics(Planted::WholeTransform)),
             assets: Some(&|sha| crate::evidence::read(root, sha)),
+            pool: self.sched.options.pool.as_deref().map(|p| {
+                let threads = self.sched.options.threads;
+                (p, threads.unwrap_or_else(|| p.performance_cores()))
+            }),
         };
         deep_play::worlds::inline(&self.startup.sealed, form, track, &host)
     }
@@ -344,7 +348,8 @@ impl Hub<'_> {
             fields.remove("worlds");
         }
         let piece = self.logic_piece(&alone, track)?;
-        deep_play::logic::inline_logic(&mut alone, piece, track, false)?;
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        deep_play::logic::inline_logic(&mut alone, piece, track, false, planted)?;
         let shapes = deep_canvas_scene3d::logic_mesh::colliders(&alone);
         let worlds = form["worlds"].as_object_mut().into_iter().flatten();
         for (_, world) in worlds {

@@ -1,0 +1,99 @@
+ 3:01  up 4 days,  3:57, 12 users, load averages: 8.83 15.71 15.04
+✔ #4280.9d378cf1 a job that writes 600 MiB in one burst between two looks, with the bound at its default of 256 MiB, ends as the first criterion says: the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (19053.128125ms)
+✔ #4280.4be45c94 for a run whose every log is under the bound, --results and the run's last line read as on the merge base (13062.152583ms)
+✖ #4280.4be45c94 #2627's and #3567's suites pass unchanged (98105.493125ms)
+✔ #4280.5171b504 a vitest file whose failures each carry a 1 MiB message, with the bound at 8 MiB: the rows inside the bound stand, the row the bound cuts is no result, and the file with no row reads INCONCLUSIVE naming the bound (19000.146292ms)
+✔ #4280.ebc73751 with the bound at 8 MiB, a node test printing 1 MiB lines without end is stopped within 15 s of passing it, the run ends with its last line and a non-zero exit, the file reads INCONCLUSIVE naming the bound and the log's size, and another job's file reads PASS (15924.217416ms)
+✔ #4280.5a03674d a stopped job's message holds its log's first and last 64 KiB and the count of bytes between them, and no line or --results entry holds more of the log than that (3.666667ms)
+✔ #4280.20eba207 the flooding test's log ends within the bound and the 15 s that may follow it, never at the size it would reach printing until the run's bound (0.188209ms)
+✔ #4280.5a1ba6dc once the flooding job is stopped, the process its test started is gone, and a process outside the job's tree that names the same file is never signalled (5.52325ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 7
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 169486.040916
+
+✖ failing tests:
+
+test at tests/acceptance/4280/clean.test.mjs:26:1
+✖ #4280.4be45c94 #2627's and #3567's suites pass unchanged (98105.493125ms)
+  AssertionError [ERR_ASSERTION]: #2627's and #3567's suites did not pass (1)
+  ode --test file that never exits is stopped within the bound: it reads INCONCLUSIVE, never FAIL or PASS, the file beside it keeps its pass, none of its processes is left, the run reads INCONCLUSIVE and its grant is released (96955.391958ms)
+  ✔ #2627.0e4b51fe a vitest file whose worker spins without yielding is stopped within the bound: it reads INCONCLUSIVE, never FAIL or PASS, the file beside it keeps its pass, none of its processes is left, the run reads INCONCLUSIVE and its grant is released (97082.13775ms)
+  ✔ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (38521.44675ms)
+  ✔ #3567.3092e5a6 the bound counts from the run's start, its wait for a grant included: a run that waited 10 s for its test grant before its one file, which never ends, could start still ends within the bound and 15 s more of its start (35943.832ms)
+  ✔ #3567.02b8eb33 a FAIL read before the bound is in the summary as FAIL, and the run exits as it does for a FAIL, with 1 (38515.120292ms)
+  ✔ #3567.f4411929 a run still waiting for its test grant at the bound ends INCONCLUSIVE naming the test class, and holds no request in the throttle's table afterwards (31945.53875ms)
+  ✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (7585.316167ms)
+  ✔ #3567.58cd929d a file that ran over 10 minutes by the run's clocks is named on one line with its minutes, and the file beside it that ran under 10 is not (60122.974833ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a hub source file: the run ends inside the bound and prints the lines it prints today, but for times (37847.267792ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a canvas crate: the run ends inside the bound and prints the lines it prints today, but for times (7724.157708ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a design doc: the run ends inside the bound and prints the lines it prints today, but for times (7265.386792ms)
+  ✔ #3567.4cd7e4a4 the hub change again with DEEP_AFFECTED_MIN at 10 minutes: the run ends inside that bound and prints the same lines (7480.538459ms)
+  ✔ #3567.415647ec a file not yet started at the bound is named as not started, never starts, and no test of it reads PASS (38524.315375ms)
+  ℹ tests 13
+  ℹ suites 0
+  ℹ pass 12
+  ℹ fail 1
+  ℹ cancelled 0
+  ℹ skipped 0
+  ℹ todo 0
+  ℹ duration_ms 98071.73075
+  
+  ✖ failing tests:
+  
+  test at tests/acceptance/3567/grant.test.mjs:54:1
+  ✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (7585.316167ms)
+    AssertionError [ERR_ASSERTION]: the run's summary doesn't read INCONCLUSIVE, waiting for its build grant, the first it asks for
+    affected.mjs: exit 3 3.0 s after its start
+    stdout:
+    parallel node: tests/fixture-3567-waits.test.mjs
+    SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+    BLOCKED test binaries: cargo reported no successful build
+    BLOCKED tests/fixture-3567-waits.test.mjs: not run, for want of its binaries
+    BLOCKED affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 0 passed, in 2 s at load 62; no job started
+    
+    stderr:
+    
+    noted processes:
+    {"role":"holder","pid":93208,"at":1796209386255}
+    {"role":"holder","pid":95704,"at":1796209387380}
+    throttle table:
+    {"grants":[{"id":"f95a207ddff1f798","class":"build","pid":87453,"start":"Wed Dec  2 11:03:03 2026","nested":false,"window":false,"index":1,"at":1796209386131,"run":true,"used":0,"one":true},{"id":"d0403186243f4d64","class":"turn","run":"f95a207ddff1f798","pid":87453,"start":"Wed Dec  2 11:03:03 2026","nested":true,"at":1796209386135,"lent":8},{"id":"6f10719843f0a0ef","class":"build","pid":87452,"start":"Wed Dec  2 11:03:03 2026","nested":false,"window":false,"index":2,"at":1796209386722,"run":true,"used":0,"one":true},{"id":"f6a21d0a110610b6","class":"turn","run":"6f10719843f0a0ef","pid":87452,"start":"Wed Dec  2 11:03:03 2026","nested":true,"at":1796209387339,"lent":0}],"requests":[],"seq":6}
+    throttle log, turns apart:
+    {"at":"2026-12-02T11:03:06.132Z","event":"granted","class":"build","grant":"top-level","id":"f95a207ddff1f798","pid":87453,"index":1,"load":60.435546875,"cores":18,"wait":30,"waited":57,"run":true}
+    {"at":"2026-12-02T11:03:06.723Z","event":"granted","class":"build","grant":"top-level","id":"6f10719843f0a0ef","pid":87452,"index":2,"load":60.435546875,"cores":18,"wait":30,"waited":124,"run":true}
+    {"at":"2026-12-02T11:03:09.217Z","event":"granted","class":"build","grant":"top-level","id":"2e1dd031134c0f3e","pid":94673,"index":3,"load":61.76171875,"cores":18,"wait":0.48,"waited":2,"run":true}
+    {"at":"2026-12-02T11:03:09.785Z","event":"released","class":"build","id":"2e1dd031134c0f3e","pid":94673,"run":true}
+        at expectEnded (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/helpers.mjs:321:10)
+        at expectNoGrant (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/grant.test.mjs:24:3)
+        at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/3567/grant.test.mjs:63:9)
+        at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+        at async Test.run (node:internal/test_runner/test:1409:7)
+        at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+      generatedMessage: false,
+      code: 'ERR_ASSERTION',
+      actual: 'BLOCKED affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 0 passed, in 2 s at load 62; no job started',
+      expected: /^INCONCLUSIVE affected: /,
+      operator: 'match',
+      diff: 'simple'
+    }
+  
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/happy-engine/tests/acceptance/4280/clean.test.mjs:38:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+EXIT 1
+ 3:04  up 4 days, 4 hrs, 12 users, load averages: 25.06 25.30 19.51

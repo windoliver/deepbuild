@@ -7,7 +7,7 @@ import { expect } from 'vitest';
 import { canonicalize, type JsonValue } from '../../../packages/contracts/src/index.ts';
 import {
   allEvents, childEnv, cleanup as cleanup16, control, hookRequest, makeHome, newSession, nextSeq, NODE, openAs, own, REPO, run, sendHook, sleep, startHub,
-  stopHub, tempDir, tokenOf, ulid, type Ev, type HookResult, type Hub, type Line, type Session,
+  stopHub, tempDir, appTokenOf, ulid, type Ev, type HookResult, type Hub, type Line, type Session,
 } from '../16/helpers.ts';
 
 export { sleep, stopHub, type Ev, type Line };
@@ -304,7 +304,7 @@ export async function asApp(w: World, method: string, params: Line): Promise<Lin
   const at = await clock(w);
   const signed = { device: device.id, method, hub: device.hub, at, once: randomBytes(18).toString('base64url'), params: createHash('sha256').update(canonicalize(params as JsonValue)).digest('hex') };
   const sig = sign(null, canonicalize(signed as JsonValue), device.key).toString('base64url');
-  const conn = await openAs(w.hub.socket, 'app', tokenOf(w.hub.root));
+  const conn = await openAs(w.hub.socket, 'app', appTokenOf(w.hub.root));
   try {
     return await conn.call(method, { ...params, signature: { signed, sig } }, 3 * MINUTE);
   } finally { conn.close(); }

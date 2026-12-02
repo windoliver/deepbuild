@@ -91,7 +91,7 @@ fn solids(doc: &Value, id: &str, world: &str) -> Result<(Vec<Collider>, Vec<Plan
 /// a logic item that names the buffer refuse the document, as the check refuses any.
 pub(crate) fn operators(doc: &Value, p: Option<Planted>) -> Result<Value, Value> {
     let mut out = doc.clone();
-    let seed = doc["seed"].as_u64().unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut issues = Vec::new();
     for (id, item) in model::items(doc) {
         let lowered = model::read(doc, id, item).and_then(|mut s| {
@@ -170,7 +170,7 @@ pub(crate) fn publish(app: &App, doc: &mut Value, operators: &Value) {
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let ops_doc = operators.clone();
-    let published = app.worker.call(move |state| {
+    let published = app.worker.run(move |state| {
         let device = state.gpu.device();
         let none = BTreeMap::new();
         let mut ops = DocOps::with(&device, &ops_doc, options, check, &[], hooks, none);
@@ -303,7 +303,7 @@ pub(crate) fn bake(
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let (ops_doc, items, files) = (operators.clone(), rates.clone(), dir.clone());
-    let steps = app.worker.call(
+    let steps = app.worker.run(
         move |state| -> Result<BTreeMap<String, Map<String, Value>>, String> {
             let device = state.gpu.device();
             let mut ops = DocOps::with(

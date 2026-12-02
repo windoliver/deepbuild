@@ -21,6 +21,7 @@ import type { ChildProcess, SpawnSyncReturns } from 'node:child_process';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { subscribe } from 'node:diagnostics_channel';
 import { Worker } from 'node:worker_threads';
+import { HELPER } from '@deepbuild/supervisor';
 import { YOUNG } from './settle.ts';
 
 /** What execFile's callback gets, as plain data: its error's code and message, and the output as text. */
@@ -162,8 +163,14 @@ export const exec = async (file: string, args: string[], options: RunOptions = {
 };
 
 const C = (): NodeJS.ProcessEnv => ({ ...process.env, LC_ALL: 'C' });
+const WINDOWS = process.platform === 'win32';
+const windowsRows = async (pids: readonly number[]): Promise<string[][]> => {
+  const r = await run(HELPER, ['procs', ...pids.map(String)], { maxBuffer: 16 << 20 });
+  return r.error ? [] : r.stdout.split('\n').map((row) => row.trim().split(/\s+/)).filter((row) => row.length === 4);
+};
 /** A process's start time, as wire.ts's startOf reads it (`ps -o lstart=`), or undefined when it can't be read. */
 export const startOf = async (pid: number): Promise<string | undefined> => {
+  if (WINDOWS) return (await windowsRows([pid]))[0]?.[3];
   const r = await run('ps', ['-o', 'lstart=', '-p', String(pid)], { env: C() });
   return r.error ? undefined : r.stdout.trim() || undefined;
 };
@@ -178,12 +185,14 @@ export const peerOf = async (hook: string, fd: number): Promise<number | undefin
 };
 /** A process's parent, or undefined once it is gone. */
 export const parentOf = async (pid: number): Promise<number | undefined> => {
+  if (WINDOWS) return Number((await windowsRows([pid]))[0]?.[1]) || undefined;
   const r = await run('ps', ['-o', 'ppid=', '-p', String(pid)], { env: C() });
   const ppid = Number(r.stdout.trim());
   return !r.error && Number.isSafeInteger(ppid) && ppid > 0 ? ppid : undefined;
 };
 /** Every process's parent, from one `ps`: how the peer check walks up from a deep command to the agent above it. */
 export const parents = async (): Promise<Map<number, number>> => {
+  if (WINDOWS) return new Map((await windowsRows([])).map((row) => [Number(row[0]), Number(row[1])]));
   const r = await run('ps', ['-A', '-o', 'pid=,ppid='], { env: C(), maxBuffer: 16 << 20 });
   const map = new Map<number, number>();
   if (!r.error) for (const row of r.stdout.split('\n')) { const [pid, ppid] = row.trim().split(/\s+/).map(Number); if (pid && ppid) map.set(pid, ppid); }

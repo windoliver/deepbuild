@@ -1,0 +1,8 @@
+{
+  "scripts/main-guard-lint.mjs": [
+    {
+      "find": ["    const pairs = [[node.left, node.right], [node.right, node.left]];"],
+      "wrong": ["    const pairs = [[node.left, node.right]];"]
+    }
+  ]
+}

@@ -25,25 +25,24 @@
 //! - `hub:service`: a stop, unload, removal or edit of the hub's login service (launchd's `com.deepbuild.hub`,
 //!   systemd's `deepbuild-hub.service`), or a change to the environment systemd's manager gives it.
 //! - `kill:hub`: a `kill` of the hub's process or its group, its PID read from the hub socket's peer.
-//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency`
-//!   (adds a package, runs one straight from a registry unless the lockfile holds that version, or installs what a
-//!   manifest names, which the hub reads through its diff, #1509), `service` (starts a long-running one),
-//!   `top-level-folder` (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a
-//!   script file or over a pattern or a value
-//!   the line can't know, so what it deletes can't be worked out before it runs), `unrestorable-delete` (a delete
-//!   whose known target lies outside the session's worktree and temporary folders or holds the worktree, such as
-//!   `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507), `discard-edits` (git discards
-//!   uncommitted edits to tracked files: a hard reset, a path checkout or restore, a forced switch, `rm` or
-//!   `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of a merge, rebase,
-//!   cherry-pick, revert or am), `drop-stash`
-//!   (`git stash drop` or `clear`), or one that needs your authority (#321): `push` (`git push`, `jj git push`,
-//!   `sl push`, `gt submit` and its stack forms, and git town's `propose`, `ship` and `sync`, #1523), `pr` (`gh pr
-//!   create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr submit`), `merge` (`gh pr merge`, `gh
-//!   api` other than a GET on a pull request's merge endpoint, `gh api graphql` with `mergePullRequest` or
-//!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
-//!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
-//!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`).
+//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency` (adds a
+//!   package, runs one straight from a registry unless the lockfile holds that version, or installs what a manifest
+//!   names, which the hub reads through its diff, #1509), `service` (starts a long-running one), `top-level-folder`
+//!   (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a script file or over a
+//!   pattern or a value the line can't know, so what it deletes can't be worked out before it runs),
+//!   `unrestorable-delete` (a delete whose known target lies outside the session's worktree and temporary folders or
+//!   holds the worktree, such as `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507),
+//!   `discard-edits` (git discards uncommitted edits to tracked files: a hard reset, a path checkout or restore, a
+//!   forced switch, `rm` or `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of
+//!   a merge, rebase, cherry-pick, revert or am), `drop-stash` (`git stash drop` or `clear`), `force-push` (a `git
+//!   push` with `-f`, `--force`, `--force-with-lease` or a `+` refspec, #1293), or one that needs your authority
+//!   (#321): `push` (`git push`, `jj git push`, `sl push`, `gt submit` and its stack forms, and git town's `propose`,
+//!   `ship` and `sync`, #1523), `pr` (`gh pr create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr
+//!   submit`), `merge` (`gh pr merge`, `gh api` other than a GET on a pull request's merge endpoint, `gh api graphql`
+//!   with `mergePullRequest` or `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch`
+//!   (what `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`,
+//!   or a `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`, `gh release
+//!   delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -58,17 +57,33 @@
 //! An entry whose `match` isn't one of these, or with a field deep-hook doesn't know, meets every call, ruled by its
 //! mode (#2219): an entry newer than deep-hook never fails open, and stops no more than its mode would.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::shell::{self, glob, lexical, real, same_name, Arg, Run, Unread};
 
+mod checkout;
+mod deletes;
 mod deps;
+mod dispatch;
+mod effects;
 mod forge;
+mod http;
+mod message;
 mod paths;
+mod peers;
+mod production;
+mod rewrite;
+mod secrets;
+mod workflow;
 mod written;
 
-use forge::{gh, merge_read, merges, opens_pr, posts_comment, pushes};
+use checkout::{checkout, checkout_of_gitdir, Checkout};
+use dispatch::{collect, dispatch, fields};
+use effects::{has_effect, programs};
+use forge::merge_read;
+use paths::outermost;
+pub use peers::peer_of;
+use peers::{peer_pid, pgid};
 pub(crate) use written::written;
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
@@ -89,6 +104,9 @@ pub struct Call {
     pub hub: PathBuf,
     /// What the tool counts as; None when no class is read for it.
     pub counts: Option<String>,
+    pub content: Option<String>,
+    pub edit: Vec<(String, String)>,
+    linked: std::sync::Mutex<std::collections::HashMap<PathBuf, Vec<PathBuf>>>,
 }
 
 /// The run a path comes from, by its index, and whether by a redirection.
@@ -120,12 +138,18 @@ const EFFECTS: &[&str] = &[
     "unrestorable-delete",
     "discard-edits",
     "drop-stash",
+    "force-push",
     "push",
     "pr",
     "merge",
     "dispatch",
     "send",
     "delete",
+    "commit",
+    "wip-commit",
+    "close",
+    "prints-credential",
+    "credential-send",
 ];
 
 /// How much of a line whose program it computes a match names, in characters.
@@ -157,10 +181,13 @@ fn words_at<'a>(line: &'a str, key: &'a str) -> impl Iterator<Item = usize> + 'a
 pub fn known(pattern: &str) -> bool {
     let (kind, rest) = pattern.split_once(':').unwrap_or((pattern, ""));
     match kind {
-        "shell" | "write" | "word" => !rest.is_empty(),
+        "shell" | "write" | "word" | "message" => !rest.is_empty(),
+        "rewrite" => rest == "half",
         "run" => !rest.trim().is_empty(),
         "kill" => rest == "by-name" || rest == "hub",
         "dispatch" => rest == "workflow",
+        "workflow" => workflow::known(rest),
+        "production" => production::known(rest),
         "git" => rest == "stash-unnamed" || rest == "other-checkout",
         "read" => !rest.is_empty(),
         "hub" => rest == "stop" || rest == "service",
@@ -218,17 +245,7 @@ impl Call {
             reads.extend(run.reads.iter().cloned());
             by.1.resize(reads.len(), Some((k, true)));
             // Any path a run names may be read: `cat`, `cp`, `base64`, an option's `=` value.
-            for word in run.words() {
-                let word = word.split_once('=').map_or(word, |(_, v)| v);
-                if word.is_empty() || word.starts_with('-') {
-                    continue;
-                }
-                match &run.cwd {
-                    _ if Path::new(word).is_absolute() => reads.push(PathBuf::from(word)),
-                    Some(c) => reads.push(c.join(word)),
-                    None => {}
-                }
-            }
+            reads.extend(secrets::run_reads(run, home));
             writes.extend(run.writes.iter().flat_map(|w| shell::reach::spread(w)));
             by.0.resize(writes.len(), Some((k, true)));
             writes.extend(written(run).iter().filter_map(|p| match &run.cwd {
@@ -253,6 +270,9 @@ impl Call {
             home: home.to_path_buf(),
             hub: hub.to_path_buf(),
             counts: None,
+            content: None,
+            edit: Vec::new(),
+            linked: Default::default(),
         }
     }
 
@@ -365,6 +385,20 @@ impl Call {
             "hub" if rest == "service" => self.runs.iter().find(|r| stops_service(r)).map(runs_it),
             "kill" if rest == "hub" => self.kills_hub(),
             "effect" => self.effect(rest),
+            "workflow" => workflow::costs(self, rest).map(|detail| Hit {
+                detail: Some(detail),
+            }),
+            "production" => production::changes(self, rest).map(|detail| Hit {
+                detail: Some(detail),
+            }),
+            "rewrite" => rewrite::keeps_most(self, rest).map(|detail| Hit {
+                detail: Some(detail),
+            }),
+            "message" => self
+                .runs
+                .iter()
+                .find(|r| message::carries_line(r, rest, self.command.as_deref()))
+                .map(runs_it),
             "counts" => self
                 .counts
                 .as_deref()
@@ -375,11 +409,13 @@ impl Call {
                 .iter()
                 .find(|r| kills_by_name(r))
                 .and_then(|_| hit(None)),
-            "dispatch" if rest == "workflow" => {
-                self.runs.iter().find_map(dispatch).map(|line| Hit {
+            "dispatch" if rest == "workflow" => self
+                .runs
+                .iter()
+                .find_map(|r| self.asked_dispatch(r))
+                .map(|line| Hit {
                     detail: Some(format!("To run it once approved: {line}")),
-                })
-            }
+                }),
             "git" if rest == "stash-unnamed" => self
                 .runs
                 .iter()
@@ -509,7 +545,19 @@ impl Call {
         if class == "unrestorable-delete" {
             return self.unrestorable(run);
         }
+        if class == "credential-send" {
+            return secrets::probe_credential_send(self, run);
+        }
+        if class == "dispatch" {
+            return self.asked_dispatch(run).is_some();
+        }
         has_effect(run, class)
+    }
+
+    /// A dispatch the person is asked about: every one but of a workflow the repo marks free.
+    fn asked_dispatch(&self, run: &Run) -> Option<String> {
+        dispatch(run)
+            .filter(|line| !dispatch::free(line, run.cwd.as_deref().or(self.cwd.as_deref())))
     }
 
     /// `text` as the path it is in `cwd`, `~` read as the home folder.
@@ -804,6 +852,9 @@ impl Call {
                 detail: Some(format!("It makes the top-level folder {}.", new.display())),
             });
         }
+        if class == "credential-send" {
+            return secrets::credential_send(self);
+        }
         // The hub reads the owner of a create from this note, as deep-hook reads it (#2134): only the first two
         // forms name one, and the profile is said whole, so the hub never splits the command again.
         if class == "cloud-resource" {
@@ -957,8 +1008,7 @@ pub fn aws_account<'a>(config: &'a str, credentials: &str, profile: &str) -> Opt
         return None;
     }
     // The CLI's profile is its last section to name it, read whole: one header's words are `profile <name>`, after
-    // any word that starts with profile, or `default`.
-    // A `[DEFAULT]` key is every profile's that doesn't set it.
+    // any word that starts with profile, or `default`. A `[DEFAULT]` key is every profile's that doesn't set it.
     let (mut section, mut shared, mut found) = (None, false, false);
     let (mut own, mut fallback) = (None, None);
     for line in config.lines().map(str::trim) {
@@ -1101,122 +1151,6 @@ fn pids(run: &Run) -> Vec<i64> {
     out
 }
 
-/// The PID of the process at the other end of the Unix socket at `path`, by the OS's peer credentials.
-fn peer_pid(path: &Path) -> Option<i64> {
-    use std::os::fd::AsRawFd;
-    let stream = std::os::unix::net::UnixStream::connect(path).ok()?;
-    peer_of(stream.as_raw_fd())
-}
-
-/// The PID of the process at the other end of the connected Unix socket `fd`, by the OS's peer credentials: what
-/// `deep-hook peer` tells the hub of a connection the hub hands it (#2070).
-pub fn peer_of(fd: i32) -> Option<i64> {
-    extern "C" {
-        fn getsockopt(fd: i32, level: i32, name: i32, value: *mut u8, len: *mut u32) -> i32;
-    }
-    // macOS: SOL_LOCAL, LOCAL_PEERPID; Linux: SOL_SOCKET, SO_PEERCRED, whose ucred starts with the pid.
-    let (level, name) = if cfg!(target_os = "macos") {
-        (0, 2)
-    } else {
-        (1, 17)
-    };
-    let mut value = [0u8; 12];
-    let mut len = value.len() as u32;
-    // SAFETY: the buffer outlives the call and `len` says its size.
-    let ok = unsafe { getsockopt(fd, level, name, value.as_mut_ptr(), &mut len) } == 0;
-    let pid = i32::from_ne_bytes([value[0], value[1], value[2], value[3]]);
-    (ok && pid > 0).then_some(i64::from(pid))
-}
-
-fn pgid(pid: i64) -> Option<i64> {
-    extern "C" {
-        fn getpgid(pid: i32) -> i32;
-    }
-    // SAFETY: getpgid only reads its argument.
-    let group = unsafe { getpgid(i32::try_from(pid).ok()?) };
-    (group > 0).then_some(i64::from(group))
-}
-
-/// Whether a run has the effect `class`; top-level-folder is the call's, not a run's.
-fn has_effect(run: &Run, class: &str) -> bool {
-    match class {
-        "cloud-resource" => creates_cloud(run),
-        "dependency" => deps::added(run).is_some(),
-        "service" => starts_service(run),
-        "unknown-reach-delete" => unknown_reach(run),
-        "discard-edits" => discards(run),
-        "drop-stash" => drops_stash(run),
-        "push" => pushes(run),
-        "pr" => opens_pr(run),
-        "merge" => merges(run),
-        "dispatch" => dispatch(run).is_some(),
-        "send" => {
-            gh(
-                run,
-                &[
-                    &["pr", "comment"],
-                    &["issue", "comment"],
-                    &["issue", "create"],
-                    &["pr", "review"],
-                ],
-            ) || posts_comment(run)
-        }
-        "delete" => gh(
-            run,
-            &[
-                &["repo", "delete"],
-                &["release", "delete"],
-                &["issue", "delete"],
-            ],
-        ),
-        _ => false,
-    }
-}
-
-/// The programs a run with the effect `class` can be: a run whose program the line computes has it when it would
-/// as one of these.
-fn programs(class: &str) -> &'static [&'static str] {
-    match class {
-        "cloud-resource" => &[
-            "aws",
-            "gcloud",
-            "az",
-            "doctl",
-            "eksctl",
-            "gsutil",
-            "terraform",
-            "tofu",
-            "pulumi",
-            "cdk",
-            "sam",
-            "serverless",
-            "sls",
-        ],
-        "dependency" => &[
-            "npm", "pnpm", "bun", "yarn", "pip", "pip3", "gem", "brew", "uv", "cargo", "go",
-        ],
-        "service" => &[
-            "docker",
-            "podman",
-            "docker-compose",
-            "brew",
-            "systemctl",
-            "launchctl",
-            "pm2",
-        ],
-        "unknown-reach-delete" | "unrestorable-delete" => {
-            &["rm", "unlink", "shred", "srm", "find", "git", "rsync"]
-        }
-        "push" => &["git", "jj", "sl", "gt", "git-town"],
-        "pr" => &["gh", "glab", "gt", "git", "git-town", "sl"],
-        "merge" => &["gh", "glab", "gt", "git", "git-town"],
-        "discard-edits" | "drop-stash" => &["git"],
-        "dispatch" => &["gh", "curl", "wget"],
-        "send" | "delete" => &["gh"],
-        _ => &[],
-    }
-}
-
 /// A command that deletes files git may not restore: rm, unlink, shred, `find -delete`, `git clean`, `rsync --delete`.
 /// A delete whose reach can't be worked out before it runs: a script file runs it, or it names a pattern or a value
 /// the line can't know.
@@ -1273,15 +1207,6 @@ fn deletes(run: &Run) -> bool {
         || (run.is("find") && words.contains(&"-delete"))
         || (run.is("git") && git_rest(run).first().map(String::as_str) == Some("clean"))
         || (run.is("rsync") && words.iter().any(|w| w.starts_with("--delete")))
-}
-
-/// The paths of `paths` no other one holds: a folder inside another one named goes with it.
-fn outermost(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    paths.sort();
-    paths.dedup();
-    let all = paths.clone();
-    paths.retain(|f| !all.iter().any(|g| g != f && f.starts_with(g)));
-    paths
 }
 
 /// Whether `word` is the long option `long`, or a start of it, which git reads as the option.
@@ -1507,123 +1432,6 @@ fn kills_by_name(run: &Run) -> bool {
         || (run.is("kill") && run.looked_up)
 }
 
-/// A workflow dispatch, as the one `gh workflow run` line that would run it.
-fn dispatch(run: &Run) -> Option<String> {
-    let words = run.words();
-    if run.is("gh") {
-        let at = words.iter().position(|w| !w.starts_with('-'))?;
-        if words.get(at) == Some(&"workflow") && words.get(at + 1) == Some(&"run") {
-            let rest: Vec<String> = words[at + 2..].iter().map(|w| quote(w)).collect();
-            return Some(format!("gh workflow run {}", rest.join(" ")));
-        }
-        if words.get(at) == Some(&"api") {
-            let path = words[at + 1..].iter().find(|w| w.contains("/dispatches"))?;
-            return Some(from_endpoint(path, &fields(&words[at + 1..])));
-        }
-        return None;
-    }
-    if run.is("curl") || run.is("wget") || run.is("http") || run.is("https") || run.is("xh") {
-        let url = words.iter().find(|w| w.contains("/dispatches"))?;
-        let body = words.iter().enumerate().find_map(|(k, w)| {
-            matches!(
-                *w,
-                "-d" | "--data"
-                    | "--data-raw"
-                    | "--data-binary"
-                    | "--json"
-                    | "--body-data"
-                    | "--post-data"
-            )
-            .then(|| words.get(k + 1))
-            .flatten()
-        });
-        let mut pairs = Vec::new();
-        if let Some(body) = body {
-            if let Ok(value) = deep_contracts::parse(body) {
-                collect(&value, "", &mut pairs);
-            }
-        }
-        return Some(from_endpoint(url, &pairs));
-    }
-    None
-}
-
-/// `gh api`'s fields: `-f`/`-F`/`--field`/`--raw-field` k=v, the short flags joined to their value too (`-fk=v`).
-fn fields(words: &[&str]) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    for (k, w) in words.iter().enumerate() {
-        let value = match *w {
-            "-f" | "-F" | "--field" | "--raw-field" => words.get(k + 1).copied(),
-            _ => w
-                .strip_prefix("--field=")
-                .or(w.strip_prefix("--raw-field="))
-                .or_else(|| {
-                    w.strip_prefix("-f")
-                        .or(w.strip_prefix("-F"))
-                        .filter(|v| v.contains('='))
-                }),
-        };
-        if let Some((key, v)) = value.and_then(|v| v.split_once('=')) {
-            out.push((key.to_string(), v.to_string()));
-        }
-    }
-    out
-}
-
-fn collect(value: &deep_contracts::Value, at: &str, out: &mut Vec<(String, String)>) {
-    use deep_contracts::Value;
-    match value {
-        Value::Object(members) => {
-            for (k, v) in members {
-                let key = if at.is_empty() {
-                    k.clone()
-                } else {
-                    format!("{at}[{k}]")
-                };
-                collect(v, &key, out);
-            }
-        }
-        Value::String(s) => out.push((at.to_string(), s.clone())),
-        other => out.push((at.to_string(), deep_contracts::jcs(other))),
-    }
-}
-
-/// The `gh workflow run` line for a `…/repos/<o>/<r>/actions/workflows/<w>/dispatches` endpoint and its fields.
-fn from_endpoint(url: &str, pairs: &[(String, String)]) -> String {
-    let path = url.split("repos/").nth(1).unwrap_or(url);
-    let parts: Vec<&str> = path.split(['/', '?']).collect();
-    let repo = parts.get(..2).map(|p| p.join("/")).unwrap_or_default();
-    let workflow = parts
-        .iter()
-        .position(|p| *p == "workflows")
-        .and_then(|k| parts.get(k + 1))
-        .copied();
-    let mut line = match workflow {
-        Some(w) => format!("gh workflow run {} --repo {}", quote(w), quote(&repo)),
-        None => {
-            return format!(
-                "gh api repos/{repo}/dispatches {}",
-                pairs
-                    .iter()
-                    .map(|(k, v)| format!("-f {}", quote(&format!("{k}={v}"))))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            )
-        }
-    };
-    for (k, v) in pairs {
-        if k == "ref" {
-            line.push_str(&format!(" --ref {}", quote(v)));
-        }
-    }
-    for (k, v) in pairs {
-        if let Some(name) = k.strip_prefix("inputs[").and_then(|n| n.strip_suffix(']')) {
-            line.push_str(&format!(" -f {}", quote(&format!("{name}={v}"))));
-        }
-    }
-    line
-}
-
 /// git's global options that take a value.
 const GIT_VALUED: &[&str] = &[
     "-C",
@@ -1729,71 +1537,6 @@ fn stash_unnamed(run: &Run) -> bool {
         Some(w) if w.starts_with('-') => !named(&rest[1..]),
         _ => false,
     }
-}
-
-/// A checkout: its root, and its repository's common git folder.
-struct Checkout {
-    root: PathBuf,
-    gitdir: PathBuf,
-    common: PathBuf,
-}
-
-/// The checkout that holds `dir`: the nearest folder up from it with a `.git`.
-fn checkout(dir: &Path) -> Option<Checkout> {
-    let mut at = real(dir);
-    loop {
-        let dot = at.join(".git");
-        if let Ok(meta) = fs::metadata(&dot) {
-            return Some(if meta.is_dir() {
-                let git = real(&dot);
-                Checkout {
-                    root: at.clone(),
-                    gitdir: git.clone(),
-                    common: git,
-                }
-            } else {
-                let gitdir = gitdir_of(&dot, &at)?;
-                Checkout {
-                    root: at.clone(),
-                    common: common_of(&gitdir),
-                    gitdir,
-                }
-            });
-        }
-        if !at.pop() {
-            return None;
-        }
-    }
-}
-
-/// A `.git` file's `gitdir:` line, resolved.
-fn gitdir_of(file: &Path, from: &Path) -> Option<PathBuf> {
-    let text = fs::read_to_string(file).ok()?;
-    let dir = text.lines().find_map(|l| l.strip_prefix("gitdir:"))?.trim();
-    Some(real(&from.join(dir)))
-}
-
-/// A git folder's common folder: its `commondir` when it is a worktree's, else itself.
-fn common_of(gitdir: &Path) -> PathBuf {
-    match fs::read_to_string(gitdir.join("commondir")) {
-        Ok(text) => real(&gitdir.join(text.trim())),
-        Err(_) => real(gitdir),
-    }
-}
-
-/// The checkout a git folder belongs to: a worktree's, through its `gitdir` file, or the main one's.
-fn checkout_of_gitdir(gitdir: &Path) -> Option<Checkout> {
-    let gitdir = real(gitdir);
-    let common = common_of(&gitdir);
-    let root = match fs::read_to_string(gitdir.join("gitdir")) {
-        Ok(text) => real(Path::new(text.trim())).parent()?.to_path_buf(),
-        Err(_) => gitdir.parent()?.to_path_buf(),
-    };
-    Some(Checkout {
-        root,
-        gitdir,
-        common,
-    })
 }
 
 /// Where a git run is aimed: None when it can't be known.

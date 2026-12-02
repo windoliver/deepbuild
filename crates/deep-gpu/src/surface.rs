@@ -183,9 +183,7 @@ impl Handoff for Copy {
         slice.map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        device
-            .device
-            .poll(wgpu::PollType::wait_indefinitely())
+        crate::wait::poll(&device.device, "surface::finish")
             .map_err(|e| format!("read back: {e}"))?;
         rx.recv()
             .map_err(|_| "read back: no reply".to_string())?
@@ -497,10 +495,7 @@ pub(crate) mod macos {
                 },
             );
             let sent = device.queue.submit([encoder.finish()]);
-            let _ = device.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            });
+            let _ = crate::wait::poll_until(&device.device, sent, "slot copy");
         }
 
         /// Writes a frame's BGRA8 rows into the slot on the GPU and waits for that work, and so
@@ -522,10 +517,7 @@ pub(crate) mod macos {
                 },
             );
             let sent = device.queue.submit(std::iter::empty());
-            let _ = device.device.poll(wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            });
+            let _ = crate::wait::poll_until(&device.device, sent, "slot fill");
         }
     }
 

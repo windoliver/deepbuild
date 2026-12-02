@@ -356,7 +356,7 @@ export class Conn {
 export async function call(hub: Hub, role: 'cli' | 'app', method: string, params: unknown = {}, timeoutMs = 30_000): Promise<Line> {
   const conn = await Conn.open(hub.socket);
   try {
-    await conn.hello(role, readFileSync(join(hub.root, 'control.token'), 'utf8').trim());
+    await conn.hello(role, readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim());
     return await conn.call(method, params, timeoutMs);
   } finally {
     conn.close();

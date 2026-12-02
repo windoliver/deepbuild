@@ -1,0 +1,44 @@
+exit=1 cargo fmt --all -- --check
+exit=1 node scripts/repo-rules.mjs
+SKIPPED (builds) cargo clippy --workspace --all-targets --locked -- -D warnings
+SKIPPED (builds) node scripts/vendor-rebase.mjs check
+exit=1 node scripts/canvas-lint.mjs
+exit=0 node scripts/size-ratchet.mjs
+exit=0 node scripts/wait-ratchet.mjs
+exit=0 node scripts/comment-ratchet.mjs
+exit=0 node scripts/doc-ceilings.mjs
+exit=0 node scripts/reading-rule.mjs
+exit=0 node scripts/glossary-lint.mjs
+exit=3 node scripts/conformance-lint.mjs
+exit=3 node scripts/slots-check.mjs
+exit=0 node scripts/canvas-closures.mjs closures
+exit=1 node scripts/canvas-closures.mjs drift
+exit=0 node scripts/canvas-closures.mjs paths
+exit=0 node scripts/record-reader-guard.mjs
+exit=0 node scripts/render-lint.mjs
+exit=0 node scripts/pass-fixtures.mjs
+exit=0 node scripts/unread-exports.mjs
+exit=0 node scripts/plant-lint.mjs
+exit=0 node scripts/loads-lint.mjs
+exit=0 node scripts/budget-table.mjs check
+exit=0 node scripts/cache-lint.mjs
+exit=1 node scripts/blocking-call-guard.mjs
+exit=0 node scripts/ask-sources-guard.mjs
+exit=0 node scripts/keymap-guard.mjs
+exit=1 node scripts/color-literal-guard.mjs
+exit=0 node scripts/guide.mjs --check
+exit=0 node scripts/panel-catalog.mjs
+exit=0 node scripts/known-failures-check.mjs
+exit=0 node scripts/fetch-lock.mjs lint
+exit=0 node scripts/exit-lint.mjs
+exit=1 node scripts/app-copy-lint.mjs
+exit=0 node scripts/plain-states-check.mjs
+exit=0 node scripts/alone-lint.mjs
+exit=3 node scripts/built-escapes.mjs
+exit=1 node scripts/taste.mjs lane
+SKIPPED (builds) node scripts/kit-ledger.mjs
+exit=0 node scripts/row-sentence-lint.mjs
+exit=0 node scripts/agent-lines-lint.mjs
+exit=0 node scripts/command-lint.mjs
+exit=0 node scripts/twins-lint.mjs --listed
+DONE

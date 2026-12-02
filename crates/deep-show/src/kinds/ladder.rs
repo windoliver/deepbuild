@@ -1,0 +1,199 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde_json::Value;
+
+pub const LINE_LIMIT: usize = 200;
+pub const SEEKS: [i64; 3] = [150, 300, 600];
+pub const PARTS: [(&str, u64); 12] = [
+    ("input", 1072),
+    ("scene3d", 1077),
+    ("physics", 1075),
+    ("media", 1073),
+    ("net", 1074),
+    ("voxels", 1080),
+    ("skin", 1078),
+    ("effects", 1071),
+    ("text", 1079),
+    ("motion", 1977),
+    ("data", 1978),
+    ("cells", 1979),
+];
+pub const LEFT_OUT: [&str; 4] = ["graph", "vector", "record", "sheet"];
+pub const CROSS_MACHINE_ASK: &str = "cross_machine has not run for this example: run the linux/amd64 container lane (node scripts/lane-x86.mjs, #1983) on its golden and give corpus_run the tree, or lend the x86_64 second machine of #1090";
+pub const WEB_ASK: &str = "web has not run for this example: play its web player bundle (#172) in headless Chrome and give corpus_run its step hashes";
+
+pub struct Name<'a> {
+    pub module: &'a str,
+    pub number: u32,
+}
+
+pub fn name(text: &str) -> Option<Name<'_>> {
+    let (module, rest) = text.split_once('_')?;
+    let (number, idea) = rest.split_once('_')?;
+    let word = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    };
+    let named = word(module)
+        && module.as_bytes()[0].is_ascii_lowercase()
+        && number.len() == 2
+        && number.bytes().all(|b| b.is_ascii_digit())
+        && idea.split('_').all(word);
+    named.then(|| Name {
+        module,
+        number: number.parse().unwrap_or(0),
+    })
+}
+
+pub fn lines(text: &[u8]) -> usize {
+    text.iter().filter(|b| **b == b'\n').count()
+}
+
+pub fn grade(used: usize) -> u8 {
+    match used {
+        0..=3 => 1,
+        4..=6 => 2,
+        7..=10 => 3,
+        _ => 4,
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn byte(&mut self) -> Option<u8> {
+        let b = *self.bytes.get(self.at)?;
+        self.at += 1;
+        Some(b)
+    }
+
+    fn number(&mut self) -> Option<usize> {
+        let mut value = 0usize;
+        for shift in (0..35).step_by(7) {
+            let b = self.byte()?;
+            value |= usize::from(b & 0x7f) << shift;
+            if b & 0x80 == 0 {
+                return Some(value);
+            }
+        }
+        None
+    }
+
+    fn text(&mut self) -> Option<String> {
+        let n = self.number()?;
+        let s = self.bytes.get(self.at..self.at.checked_add(n)?)?;
+        self.at += n;
+        String::from_utf8(s.to_vec()).ok()
+    }
+
+    fn limits(&mut self) -> Option<()> {
+        let flags = self.number()?;
+        self.number()?;
+        if flags & 1 == 1 {
+            self.number()?;
+        }
+        Some(())
+    }
+}
+
+fn import_section(r: &mut Reader<'_>) -> Option<Vec<(String, String)>> {
+    let count = r.number()?;
+    let mut out = Vec::with_capacity(count.min(1024));
+    for _ in 0..count {
+        let module = r.text()?;
+        let name = r.text()?;
+        match r.byte()? {
+            0 => {
+                r.number()?;
+            }
+            1 => {
+                r.byte()?;
+                r.limits()?;
+            }
+            2 => r.limits()?,
+            3 => {
+                r.byte()?;
+                r.byte()?;
+            }
+            4 => {
+                r.byte()?;
+                r.number()?;
+            }
+            _ => return None,
+        }
+        out.push((module, name));
+    }
+    Some(out)
+}
+
+pub fn imports(wasm: &[u8]) -> Vec<(String, String)> {
+    if wasm.len() < 8 || &wasm[..4] != b"\0asm" {
+        return Vec::new();
+    }
+    let mut r = Reader { bytes: wasm, at: 8 };
+    let mut out = Vec::new();
+    while let (Some(id), Some(size)) = (r.byte(), r.number()) {
+        let end = r.at.saturating_add(size);
+        if id == 2 {
+            out.extend(import_section(&mut r).unwrap_or_default());
+        }
+        r.at = end;
+    }
+    out
+}
+
+pub type Interfaces = BTreeMap<String, BTreeSet<String>>;
+
+pub fn interfaces() -> Interfaces {
+    let mut out = Interfaces::new();
+    for pack in deep_logic::first_party::packs() {
+        for (name, entry) in pack["interfaces"].as_object().into_iter().flatten() {
+            let exports = entry["exports"].as_array().into_iter().flatten();
+            out.entry(name.clone())
+                .or_default()
+                .extend(exports.filter_map(|e| e["name"].as_str().map(str::to_string)));
+        }
+    }
+    out
+}
+
+pub fn uses(document: &Value, programs: &[Vec<u8>], interfaces: &Interfaces) -> BTreeSet<String> {
+    let items = document["items"].as_object().into_iter().flatten();
+    let mut used: BTreeSet<String> = items
+        .filter_map(|(_, item)| item["kind"].as_str().map(str::to_string))
+        .collect();
+    for program in programs {
+        for (module, export) in imports(program) {
+            let Some(interface) = module.strip_prefix("lib:") else {
+                continue;
+            };
+            if interfaces
+                .get(interface)
+                .is_some_and(|e| e.contains(&export))
+            {
+                used.insert(format!("{interface}.{export}"));
+            }
+        }
+    }
+    used
+}
+
+pub fn module_state(module: &str, batches: &Value) -> (&'static str, Option<u64>) {
+    if let Some((_, issue)) = PARTS.iter().find(|(m, _)| *m == module) {
+        return ("part", Some(*issue));
+    }
+    if LEFT_OUT.contains(&module) {
+        return ("left out", None);
+    }
+    let batch = &batches[module];
+    let issue = batch["issue"].as_u64();
+    if batch["closed"] == true {
+        ("counted", issue)
+    } else {
+        ("no examples", issue)
+    }
+}

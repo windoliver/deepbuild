@@ -258,14 +258,15 @@ type Rendered = (
 fn render(app: &App, n: u64, encoded: &Encoded, hash: bool, keep: bool) -> Result<Rendered, Value> {
     let encoded = encoded.clone();
     app.worker
-        .call(move |state| -> Result<Rendered, String> {
+        .run(move |state| -> Result<Rendered, String> {
             let view = state.view2d.as_mut().ok_or("no 2D surface")?;
+            let mut waits = 0;
             let (drawn, encode) = loop {
                 let started = Instant::now();
                 if let Some(d) = view.render(n)? {
                     break (d, started.elapsed());
                 }
-                view.wait_free();
+                view.wait_free(&mut waits)?;
             };
             view.wait_done(drawn.slot);
             let (at, fills) = encoded
@@ -364,7 +365,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let wants_indices = targets.contains(&"indices");
     let reduced_motion = call["reduced_motion"] == true;
     let checks_flicker = call["flicker"] == true;
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32;
+    let seed = deep_canvas::document::seed(&doc) as u32;
     // #463: a look by ID may be one of the call's packs' looks.
     let manifests = crate::op_transition::manifests(call)?;
     let plant = app.planted;
@@ -671,7 +672,10 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let marks: Marks2 = Arc::new(Mutex::new(Arc::new(first)));
     let encoded = Encoded {
         at: Arc::new(Mutex::new(None)),
-        spans: app.worker.call(|state| Spans::new(&state.gpu.device())),
+        spans: app
+            .worker
+            .call(|state| Spans::new(&state.gpu.device()))
+            .map_err(|e| refused("render_thread", e))?,
         grid_timings: timings,
         grids: Arc::new(Mutex::new(None)),
     };
@@ -903,7 +907,7 @@ fn linear_of(
     let bytes = match written {
         Some((texture, at)) if at == size => app
             .worker
-            .call(move |state| {
+            .run(move |state| {
                 let d = state.gpu.device();
                 crate::print2d::read_f32(&d.device, &d.queue, &texture, size)
             })
@@ -939,7 +943,7 @@ fn indices_of(app: &App, out: &str, taps: &crate::print2d::Taps) -> Result<Strin
     };
     let bytes = app
         .worker
-        .call(move |state| {
+        .run(move |state| {
             let d = state.gpu.device();
             crate::indexed::read_indices(&d.device, &buffer, size)
         })
@@ -1064,10 +1068,12 @@ impl Movie {
         let caps = deep_codecs::Caps::default();
         let mut tool = deep_codecs::Helper::start(&exe, deep_codecs::ENCODE_TOOL, &caps, None)
             .map_err(|e| refused("no_encoder", e.to_string()))?;
-        let reply = tool.ask(&json!({
-            "op": "encode", "frames": self.files, "pts": self.pts, "timescale": TIMESCALE,
-            "size": self.size, "out": out.to_string_lossy(),
-        }));
+        let reply = tool
+            .ask(&json!({
+                "op": "encode", "frames": self.files, "pts": self.pts, "timescale": TIMESCALE,
+                "size": self.size, "out": out.to_string_lossy(),
+            }))
+            .unwrap_or_else(|e| json!({"error": e}));
         std::fs::remove_dir_all(&self.dir).ok();
         let Some(sha) = reply["sha256"].as_str() else {
             return Err(refused("encode_failed", reply.to_string()));

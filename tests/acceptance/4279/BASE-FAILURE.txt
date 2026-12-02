@@ -1,0 +1,333 @@
+# #4279 acceptance tests: the run on the base
+
+## The base (bc8c0ef38, no work on #4279), in its own worktree, on the Mac (Darwin arm64, 18 cores, node v24.22.2)
+
+$ node --test tests/acceptance/4279/*.test.mjs
+(NODE_OPTIONS and NODE_TEST_CONTEXT unset; 1-minute load 25.6 at its start and 72.4 at its end, 177 at its peak;
+157 s with the files side by side; stack-trace lines and node's dump of each error object dropped; the checkout reads
+<checkout>, each test's temporary folder <sandbox>, other temporary folders <tmp>, home paths ~)
+
+All eleven tests fail. Nine fail for the expected reason, that the base has no look: each job is stopped as today
+("its job reported nothing for 1 min and was stopped", or "the run reached its bound"), and the stop's message
+names no process and no test in flight, with nothing kept beside the job's log. The timer file's record is the
+first failure under timer.test.mjs below: the job reported nothing and was stopped, and no more. In the hanging node
+test's run the job's report (node.jsonl) held no row of "it never ends" (the "kept beside the job's log: (nothing)"
+and the stdout show it; the test stops at the full name first). The clean run's test fails at the vitest report,
+which holds result rows and no row for a test's beginning; its PASS and its --results file match the base, since the
+assertions before that one pass.
+
+suites.test.mjs (#2627's and #3567's suites pass unchanged) fails on the base too, so it is no proof here:
+- side by side with this suite, at a load up to 177, #3567's bound.test.mjs ran 61.7 s against its 45 s;
+- run again alone (below), every test of both suites passed except #3567's grant.test.mjs "a run still waiting for
+  the build grant of its binaries ...", which on this Mac reads "BLOCKED test binaries: cargo reported no successful
+  build" at the base. That failure is main's: list it, don't prove it. The implementer has to read it the same way.
+
+✖ #4279.92b2080b a second job's node process, started with the stopped job's flags beside it, writes no report and still runs: the look signals nothing outside the job's tree (129942.800542ms)
+✖ #4279.7b8667ac a node file that leaves a child running and never unref'd is stopped with a record that names the child by the PID its fixture wrote (141035.917917ms)
+✖ #4279.169224e9 a variable set in the job's environment to a value found nowhere else appears in nothing the look keeps, and each home folder in it reads ~ (121656.658625ms)
+✖ #4279.caf2a27b the look is read before the job's SIGTERM: the stop's record reads the file's process, its CPU between the looks included, and a runner whose look finds no process fails naming the empty look (120546.619125ms)
+✖ #4279.891c0273 a node test that never ends is named in its stopped job's record by its full name, and its job's report holds a row of it (90884.464792ms)
+✖ #4279.891c0273 in passing files, vitest's and node's, each test's row for beginning comes before its result row, and --results for the clean run reads as on the merge base (7432.034958ms)
+✖ #4279.508d908e a vitest test that spins in promise work gives no report, and its stopped job's record names the test by its full name, its process over 0.5 s of CPU between the looks, and a sample in promise work on a Mac or the missing sampler's name elsewhere (119940.318083ms)
+✖ #4279.caf2a27b #2627's and #3567's suites pass unchanged (132157.979416ms)
+✖ #4279.8104cca4 a node file that leaves a timer re-arming every 25 ms is stopped for standing still, and the stop's record names the file's process, under 100 ms of CPU between the looks, and a live timer due within 25 ms (140470.027208ms)
+✖ #4279.1e9c8794 the looks add at most 15 s to a stop for standing still, read once with its load (120451.14525ms)
+✖ #4279.1e9c8794 a run stopped at its bound ends within 20 s of it, its one look read, with its load (35733.370833ms)
+ℹ stop at the run's bound of 30 s: 35.3 s from start to exit at a 1-minute load of 85.2 then 72.4
+ℹ tests 11
+ℹ suites 0
+ℹ pass 0
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 157193.588542
+
+✖ failing tests:
+
+test at tests/acceptance/4279/beside.test.mjs:12:1
+✖ #4279.92b2080b a second job's node process, started with the stopped job's flags beside it, writes no report and still runs: the look signals nothing outside the job's tree (129942.800542ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 93291 (tests/fixture-4279-timer.test.mjs's own process): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 128.3 s after its start, 1-minute load 25.6 then 81.8
+  stdout:
+  parallel node: tests/fixture-4279-timer.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-TAsy1y/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 1 passed, in 126 s at load 82; logs in <sandbox>/tmp/deep-affected-TAsy1y
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":93291,"at":1796206294264,"start":"Wed Dec  2 10:11:33 2026","parent":91147,"options":""}
+  {"role":"beside","pid":97011,"at":1796206295020,"start":"Wed Dec  2 10:11:34 2026","parent":95483,"options":""}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/child.test.mjs:7:1
+✖ #4279.7b8667ac a node file that leaves a child running and never unref'd is stopped with a record that names the child by the PID its fixture wrote (141035.917917ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 20202 (the child tests/fixture-4279-child.test.mjs started): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 139.4 s after its start, 1-minute load 25.6 then 68.8
+  stdout:
+  parallel node: tests/fixture-4279-child.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-rQz0uE/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 1 passed, in 137 s at load 69; logs in <sandbox>/tmp/deep-affected-rQz0uE
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":19930,"at":1796206308054,"start":"Wed Dec  2 10:11:47 2026"}
+  {"role":"child","pid":20202,"at":1796206308244,"start":"Wed Dec  2 10:11:47 2026"}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/env.test.mjs:8:1
+✖ #4279.169224e9 a variable set in the job's environment to a value found nowhere else appears in nothing the look keeps, and each home folder in it reads ~ (121656.658625ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 90568 (tests/fixture-4279-child.test.mjs's own process): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 120.0 s after its start, 1-minute load 25.6 then 85.2
+  stdout:
+  parallel node: tests/fixture-4279-child.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-nUTQ5m/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 1 passed, in 118 s at load 85; logs in <sandbox>/tmp/deep-affected-nUTQ5m
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":90568,"at":1796206293146,"start":"Wed Dec  2 10:11:32 2026"}
+  {"role":"child","pid":92284,"at":1796206293297,"start":"Wed Dec  2 10:11:33 2026"}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/order.test.mjs:7:1
+✖ #4279.caf2a27b the look is read before the job's SIGTERM: the stop's record reads the file's process, its CPU between the looks included, and a runner whose look finds no process fails naming the empty look (120546.619125ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 84082 (tests/fixture-4279-timer.test.mjs's own process, which ends on the job's SIGTERM): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 118.9 s after its start, 1-minute load 25.6 then 85.2
+  stdout:
+  parallel node: tests/fixture-4279-timer.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-V1RLyq/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 1 passed, in 117 s at load 85; logs in <sandbox>/tmp/deep-affected-V1RLyq
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":84082,"at":1796206287963,"start":"Wed Dec  2 10:11:27 2026","parent":83024,"options":""}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/rows.test.mjs:21:1
+✖ #4279.891c0273 a node test that never ends is named in its stopped job's record by its full name, and its job's report holds a row of it (90884.464792ms)
+  AssertionError [ERR_ASSERTION]: the stop's message doesn't name the test in flight by its full name, "the hang › it never ends"
+  affected.mjs: exit 2 89.3 s after its start, 1-minute load 25.6 then 125.1
+  stdout:
+  parallel node: tests/fixture-4279-hang.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-aMUcLL/node.log)
+  INCONCLUSIVE tests/fixture-4279-hang.test.mjs › (file): its job reported nothing for 1 min and was stopped
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 0 passed, in 87 s at load 125; logs in <sandbox>/tmp/deep-affected-aMUcLL
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":76477,"at":1796206283498,"start":"Wed Dec  2 10:11:23 2026"}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/rows.test.mjs:33:1
+✖ #4279.891c0273 in passing files, vitest's and node's, each test's row for beginning comes before its result row, and --results for the clean run reads as on the merge base (7432.034958ms)
+  AssertionError [ERR_ASSERTION]: in the vitest report these tests have no row for beginning before their result row
+  [{"type":"pass","ms":0.9020830000000046,"file":"<sandbox>/tree/tests/fixture-4279/pass.test.ts","name":"the passing suite › it passes first"},{"type":"pass","ms":0.11541699999997945,"file":"<sandbox>/tree/tests/fixture-4279/pass.test.ts","name":"the passing suite › it passes second"},{"type":"end"}]
+  + actual - expected
+  
+  + [
+  +   'the passing suite › it passes first',
+  +   'the passing suite › it passes second'
+  + ]
+  - []
+  
+
+test at tests/acceptance/4279/spin.test.mjs:10:1
+✖ #4279.508d908e a vitest test that spins in promise work gives no report, and its stopped job's record names the test by its full name, its process over 0.5 s of CPU between the looks, and a sample in promise work on a Mac or the missing sampler's name elsewhere (119940.318083ms)
+  AssertionError [ERR_ASSERTION]: the stop's message doesn't name the test in flight by its full name, "the promise spin › it spins in promise work"
+  affected.mjs: exit 2 118.3 s after its start, 1-minute load 25.6 then 90.8
+  stdout:
+  parallel vitest: tests/fixture-4279/spin.test.ts
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE vitest report: the report ends before the run did, so a test's result may be missing
+  INCONCLUSIVE vitest job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-bgJnN0/vitest.log)
+  INCONCLUSIVE tests/fixture-4279/spin.test.ts › (file): its job reported nothing for 1 min and was stopped
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 3 inconclusive or blocked, 0 listed skips, 0 passed, in 116 s at load 91; logs in <sandbox>/tmp/deep-affected-bgJnN0
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":84470,"at":1796206289198,"start":"Wed Dec  2 10:11:27 2026"}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/suites.test.mjs:13:1
+✖ #4279.caf2a27b #2627's and #3567's suites pass unchanged (132157.979416ms)
+  AssertionError [ERR_ASSERTION]: #2627's and #3567's suites don't pass
+  …"grant":"top-level","id":"a6752083d4466cf5","pid":92386,"index":2,"load":157.2802734375,"cores":18,"wait":30,"waited":76,"run":true}
+    {"at":"2026-12-02T10:11:49.715Z","event":"granted","class":"build","grant":"top-level","id":"672c9f515c69a861","pid":9381,"index":3,"load":176.736328125,"cores":18,"wait":0.42,"waited":107,"run":true}
+    {"at":"2026-12-02T10:11:51.527Z","event":"released","class":"build","id":"672c9f515c69a861","pid":9381,"run":true}
+  
+  test at tests/acceptance/3567/unstarted.test.mjs:15:1
+  ✖ #3567.415647ec a file not yet started at the bound is named as not started, never starts, and no test of it reads PASS (63438.240417ms)
+    AssertionError [ERR_ASSERTION]: affected.mjs ended 61.7 s after its start, not within its 30 s bound and 15 s more (45 s), with tests/fixture-3567-stuck.test.mjs never ending and tests/acceptance/900003567/unstarted.test.mjs not yet started
+    affected.mjs: exit 2 61.7 s after its start
+    stdout:
+    …hed: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/loads-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/budget-table.mjs check job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/cache-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/blocking-call-guard.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/ask-sources-guard.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/keymap-guard.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/color-literal-guard.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/guide.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/panel-catalog.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/known-failures-check.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/fetch-lock.mjs lint job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/exit-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/app-copy-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/plain-states-check.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/alone-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/built-escapes.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/taste.mjs lane job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/kit-ledger.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/row-sentence-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/agent-lines-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/command-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE lint scripts/twins-lint.mjs job: not finished: the run reached its bound of 0.5 min and stopped it
+    INCONCLUSIVE tests/acceptance/900003567/unstarted.test.mjs: not started: the run reached its bound of 0.5 min
+    TIMED the timed list, from scripts/lanes.mjs (353): …
+    INCONCLUSIVE affected: 0 new, 0 already failing on main, 41 inconclusive or blocked, 0 listed skips, 0 passed, in 59 s at load 177; logs in <sandbox>/tmp/deep-affected-CecKmi
+    
+    stderr:
+    
+    noted processes:
+    
+    throttle table:
+    {"grants":[],"requests":[],"seq":35}
+    throttle log, turns apart:
+    {"at":"2026-12-02T10:10:53.333Z","event":"granted","class":"test","grant":"top-level","id":"137898dd563836e6","pid":33787,"index":1,"load":25.55810546875,"cores":18,"wait":0.4787166666666667,"waited":4,"run":true,"readings":null}
+    {"at":"2026-12-02T10:11:53.136Z","event":"released","class":"test","id":"137898dd563836e6","pid":34013,"run":true}
+  
+  
+  1 !== 0
+  
+
+test at tests/acceptance/4279/timer.test.mjs:10:1
+✖ #4279.8104cca4 a node file that leaves a timer re-arming every 25 ms is stopped for standing still, and the stop's record names the file's process, under 100 ms of CPU between the looks, and a live timer due within 25 ms (140470.027208ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 13778 (tests/fixture-4279-timer.test.mjs's own process): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 138.8 s after its start, 1-minute load 25.6 then 68.8
+  stdout:
+  parallel node: tests/fixture-4279-timer.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-3x97mF/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 1 passed, in 136 s at load 69; logs in <sandbox>/tmp/deep-affected-3x97mF
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":13778,"at":1796206305066,"start":"Wed Dec  2 10:11:44 2026","parent":13526,"options":""}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/timing.test.mjs:14:1
+✖ #4279.1e9c8794 the looks add at most 15 s to a stop for standing still, read once with its load (120451.14525ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 79416 (tests/fixture-4279-timer.test.mjs's own process): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 118.9 s after its start, 1-minute load 25.6 then 85.2
+  stdout:
+  parallel node: tests/fixture-4279-timer.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE node job: its job reported nothing for 1 min and was stopped; a file it reported may be part run (<sandbox>/tmp/deep-affected-oiZyun/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 1 passed, in 117 s at load 85; logs in <sandbox>/tmp/deep-affected-oiZyun
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":79416,"at":1796206285235,"start":"Wed Dec  2 10:11:24 2026","parent":79097,"options":""}
+  kept beside the job's log:
+  (nothing)
+
+test at tests/acceptance/4279/timing.test.mjs:27:1
+✖ #4279.1e9c8794 a run stopped at its bound ends within 20 s of it, its one look read, with its load (35733.370833ms)
+  AssertionError [ERR_ASSERTION]: the stop's message names no process 56855 (tests/fixture-4279-hang.test.mjs's own process, read in one look at the bound): an empty look: the record reads no process of the job
+  affected.mjs: exit 2 35.3 s after its start, 1-minute load 85.2 then 72.4
+  stdout:
+  parallel node: tests/fixture-4279-hang.test.mjs
+  SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+  INCONCLUSIVE tests/fixture-4279-hang.test.mjs: not finished: the run reached its bound of 0.5 min and stopped its job
+  INCONCLUSIVE node job: the run reached its bound of 0.5 min and stopped its job; a file it reported may be part run (<sandbox>/tmp/deep-affected-crx9rh/node.log)
+  TIMED the timed list, from scripts/lanes.mjs (353): …
+  INCONCLUSIVE affected: 0 new, 0 already failing on main, 2 inconclusive or blocked, 0 listed skips, 0 passed, in 34 s at load 72; logs in <sandbox>/tmp/deep-affected-crx9rh
+  
+  stderr:
+  
+  noted processes:
+  {"role":"file","pid":56855,"at":1796206374409,"start":"Wed Dec  2 10:12:54 2026"}
+  kept beside the job's log:
+  (nothing)
+exit 1
+ 2:13  up 4 days,  3:09, 12 users, load averages: 72.44 61.97 39.11
+
+
+## suites.test.mjs alone, on the base
+
+$ node --test tests/acceptance/4279/suites.test.mjs
+(1-minute load 46.2 at its start and 54.5 at its end; only the lines of the two suites' tests and the failure kept)
+
+  ✔ #2627.0e4b51fe a vitest file whose worker spins without yielding is stopped within the bound: it reads INCONCLUSIVE, never FAIL or PASS, the file beside it keeps its pass, none of its processes is left, the run reads INCONCLUSIVE and its grant is released (98226.567833ms)
+  ✔ #3567.02b8eb33 a FAIL read before the bound is in the summary as FAIL, and the run exits as it does for a FAIL, with 1 (36064.07975ms)
+  ✔ #3567.3092e5a6 on a scratch tree whose one selected file never ends, with the bound at 30 s, the run ends within the bound and 15 s more, reads INCONCLUSIVE naming the file, and leaves no process it started (36193.381584ms)
+  ✔ #3567.3092e5a6 the bound counts from the run's start, its wait for a grant included: a run that waited 10 s for its test grant before its one file, which never ends, could start still ends within the bound and 15 s more of its start (38908.494125ms)
+  ✔ #3567.415647ec a file not yet started at the bound is named as not started, never starts, and no test of it reads PASS (36085.467625ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a canvas crate: the run ends inside the bound and prints the lines it prints today, but for times (7550.051208ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a design doc: the run ends inside the bound and prints the lines it prints today, but for times (7004.004208ms)
+  ✔ #3567.4cd7e4a4 a one-line change to a hub source file: the run ends inside the bound and prints the lines it prints today, but for times (23268.384958ms)
+  ✔ #3567.4cd7e4a4 the hub change again with DEEP_AFFECTED_MIN at 10 minutes: the run ends inside that bound and prints the same lines (7806.374042ms)
+  ✔ #3567.58cd929d a file that ran over 10 minutes by the run's clocks is named on one line with its minutes, and the file beside it that ran under 10 is not (69539.140583ms)
+  ✔ #3567.f4411929 a run still waiting for its test grant at the bound ends INCONCLUSIVE naming the test class, and holds no request in the throttle's table afterwards (31381.158583ms)
+  ✖ #3567.f4411929 a run still waiting for the build grant of its binaries at the bound ends INCONCLUSIVE naming the build class, and holds no request in the throttle's table afterwards (3860.926375ms)
+
+    AssertionError [ERR_ASSERTION]: the run's summary doesn't read INCONCLUSIVE, waiting for its build grant, the first it asks for
+    affected.mjs: exit 3 3.4 s after its start
+    stdout:
+    parallel node: tests/fixture-3567-waits.test.mjs
+    SETTLED no list: <sandbox>/user/.deepbuild/main-watch/settled.json is missing, so every suite the change reaches runs
+    BLOCKED test binaries: cargo reported no successful build
+    BLOCKED tests/fixture-3567-waits.test.mjs: not run, for want of its binaries
+    BLOCKED affected: 0 new, 0 already failing on main, 1 inconclusive or blocked, 0 listed skips, 0 passed, in 3 s at load 74; no job started
+    
+    stderr:
+    
+    noted processes:
+    {"role":"holder","pid":26198,"at":1796206488437}
+    {"role":"holder","pid":27382,"at":1796206489474}
+    throttle table:
+    {"grants":[{"id":"06f2fc626a85ddc6","class":"build","pid":26108,"start":"Wed Dec  2 10:14:48 2026","nested":false,"window":false,"index":1,"at":1796206488399,"run":true,"used":0,"one":true},{"id":"9571978287a88faf","class":"turn","run":"06f2fc626a85ddc6","pid":26108,"start":"Wed Dec  2 10:14:48 2026","nested":true,"at":1796206488401,"lent":0},{"id":"47a84af2c788982a","class":"build","pid":26109,"start":"Wed Dec  2 10:14:48 2026","nested":false,"window":false,"index":2,"at":1796206488415,"run":true,"used":0,"one":true},{"id":"b9cff6bec7da068b","class":"turn","run":"47a84af2c788982a","pid":26109,"start":"Wed Dec  2 10:14:48 2026","nested":true,"at":1796206489432,"lent":0}],"requests":[],"seq":6}
+    throttle log, turns apart:
+    {"at":"2026-12-02T10:14:48.399Z","event":"granted","class":"build","grant":"top-level","id":"06f2fc626a85ddc6","pid":26108,"index":1,"load":71.1298828125,"cores":18,"wait":30,"waited":3,"run":true}
+    {"at":"2026-12-02T10:14:48.415Z","event":"granted","class":"build","grant":"top-level","id":"47a84af2c788982a","pid":26109,"index":2,"load":71.1298828125,"cores":18,"wait":30,"waited":19,"run":true}
+    {"at":"2026-12-02T10:14:50.481Z","event":"granted","class":"build","grant":"top-level","id":"fa8a8811863583bf","pid":26228,"index":3,"load":73.76171875,"cores":18,"wait":0.49,"waited":3,"run":true}
+    {"at":"2026-12-02T10:14:51.826Z","event":"released","class":"build","id":"fa8a8811863583bf","pid":26228,"run":true}
+  
+  
+  1 !== 0
+  
+exit 1
+ 2:15  up 4 days,  3:11, 12 users, load averages: 54.51 59.97 42.01
+✖ #4279.caf2a27b #2627's and #3567's suites pass unchanged (99720.133042ms)
+✖ failing tests:
+✖ #4279.caf2a27b #2627's and #3567's suites pass unchanged (99720.133042ms)

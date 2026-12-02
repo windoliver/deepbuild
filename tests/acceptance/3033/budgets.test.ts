@@ -32,6 +32,7 @@ import {
   AC, FILMIC, type JsonObject, type Load, REPO, type Sea, type Size, type Wind, camera, depthOf, fourWaves, frameAt, framesOf, gpuMs, inconclusive, judge, lane,
   loadNow, median, requireGpu, runGpu, sea, seaDoc, timingProblem, useGpu, useOut, view3d, waveTable, writeJson,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[6];
 const bin = useGpu();
@@ -47,10 +48,10 @@ const side = (name: string, waves: Sea | Wind): JsonObject =>
 
 describe(`${ID} the sea's budget`, () => {
   it(`${ID} budgets.json holds the task canvas-water-sea with the issue's number, compared with the merge base at the lane's margin, and passes the lane's validator`, () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     expect(lane('b.validateBudgets(input.current, input.base); return "valid";', { current: current as unknown as JsonObject, base: JSON.parse(base.stdout) as JsonObject }), 'the lane\'s validator accepts budgets.json against the merge base\'s').toBe('valid');
     const entry = current.tasks.find((t) => t['id'] === TASK.id);

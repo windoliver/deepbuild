@@ -10,6 +10,8 @@ export const VERSION = 1;
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
+  'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'views.installed', 'command.run', 'agents.read',
+  'session.pause', 'session.rename', 'signin.open', 'box.say', 'doctor.fix', 'card.used',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];
@@ -75,6 +77,10 @@ export const line = (o: object): string => `${JSON.stringify({ v: VERSION, ...o 
  */
 export const startOf = (pid: number): Promise<string | undefined> => new Promise((done) => {
   try {
+    if (process.platform === 'win32') {
+      void import('@deepbuild/supervisor').then(({ HELPER }) => execFile(HELPER, ['procs', String(pid)], { windowsHide: true }, (error, stdout) => done(error ? undefined : stdout.trim().split(/\s+/)[3])), () => done(undefined));
+      return;
+    }
     execFile('ps', ['-o', 'lstart=', '-p', String(pid)], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout) => done(error ? undefined : stdout.trim() || undefined));
   } catch {
     done(undefined);
@@ -133,6 +139,7 @@ export interface HookMeta {
   payloadActor?: string;
   /** The host whose forwarded socket the hook came over (#999), set by the event loop alone; none for this machine. */
   host?: string;
+  machine?: string;
   /** Why the adapter can't read this patch's paths, so its PreToolUse is denied before it runs (#39). */
   denied?: string;
   /** Set by the server on a PreToolUse its guard entries blocked: the entries, by name, for a PostToolUse that shows it ran anyway (#1033). */
@@ -222,7 +229,7 @@ export interface StageReach {
 export interface Gated {
   label: string; classes: string[]; mcp?: { server: string; tool: string; source?: string }; decided?: string[]; command?: string;
   /** The push, PR and merge defaults this call meets (#84), each with what it does; `merge` is what a merge names. */
-  named?: { rule: string; effect: 'push' | 'pr' | 'merge' }[];
+  named?: { rule: string; effect: 'push' | 'pr' | 'merge' | 'commit' | 'split' | 'send' | 'delete' | 'close' }[];
   merge?: { head?: string; pr?: string; auto?: boolean; disable?: boolean; blind?: boolean };
   /** A question card's questions (#84), sorted as a stop's question is. */
   card?: Record<string, unknown>[];
@@ -235,6 +242,8 @@ export interface Gated {
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
   writes?: { writes: string[]; known: boolean };
+  forced?: string[];
+  asks?: { rule: string; words: string; source: 'effect.dispatch' | 'production.write' | 'workflow.cost'; target: string; question: string; local?: { command: string; words: string } }[];
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,
@@ -295,12 +304,14 @@ export interface CoreOptions {
   host?: string;
   /** The term of every lease the hub grants, from DEEP_HUB_TEST_LEASE_MS; only tests set it. */
   leaseMs?: number;
+  triple?: string;
   /** Where the hub kills itself in a stack process's start, from DEEP_HUB_TEST_CRASH; only tests set it. */
   crash?: 'start-recorded' | 'spawned';
   /** The file that stands for the OS confirming you, from DEEP_HUB_TEST_CONFIRM; only tests set it. */
   confirm?: string;
   /** The program run in pkcheck's place, from DEEP_HUB_TEST_POLKIT; only tests set it. */
   polkit?: string;
+  hello?: string;
   /** A module whose default export returns the index@1 fill deep_search reads the wiki through, from DEEP_HUB_TEST_INDEX; only tests set it. */
   index?: string;
   /** The forge's REST API the archive copies CI runs from, from DEEP_HUB_TEST_FORGE; only tests set it. */

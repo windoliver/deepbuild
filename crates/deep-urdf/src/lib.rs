@@ -358,6 +358,61 @@ mod tests {
         assert_eq!(document["items"]["probe"]["parent"], "sled");
     }
 
+    #[test]
+    fn a_joint_whose_range_leaves_out_0_starts_inside_it() {
+        let (document, report) = converted(&format!(
+            r#"<robot name="r">
+              <link name="world"/>
+              <link name="upper">{BLOCK}</link>
+              <link name="fore">{BLOCK}</link>
+              <link name="sled">{BLOCK}</link>
+              <joint name="elbow" type="revolute"><parent link="world"/><child link="upper"/>
+                <axis xyz="0 0 1"/><limit lower="-3.0718" upper="-0.0698"/></joint>
+              <joint name="wrist" type="revolute"><parent link="upper"/><child link="fore"/><origin xyz="0.5 0 0"/>
+                <axis xyz="0 0 1"/><limit lower="-1" upper="1"/></joint>
+              <joint name="lift" type="prismatic"><parent link="world"/><child link="sled"/>
+                <axis xyz="0 0 1"/><limit lower="0.02" upper="0.10"/></joint>
+            </robot>"#
+        ));
+        let q = -0.0698_f64;
+        assert_eq!(
+            report["placed"],
+            json!([{"joint": "elbow", "at": deep_canvas::ops::deg(q)}, {"joint": "lift", "at": 0.02}])
+        );
+        let bodies = &document["worlds"]["r"]["bodies"];
+        let (s, c) = (
+            deep_canvas::ops::sin(q / 2.0),
+            deep_canvas::ops::cos(q / 2.0),
+        );
+        assert!(near(&bodies["upper"]["pose"]["rot"], &[0.0, s, 0.0, c]));
+        assert!(near(&bodies["fore"]["pose"]["rot"], &[0.0, s, 0.0, c]));
+        assert!(near(
+            &bodies["fore"]["pose"]["pos"],
+            &[
+                0.5 * deep_canvas::ops::cos(q),
+                0.0,
+                -0.5 * deep_canvas::ops::sin(q)
+            ]
+        ));
+        assert!(near(&bodies["sled"]["pose"]["pos"], &[0.0, 0.02, 0.0]));
+        assert!(near(
+            &document["items"]["fore"]["at"]["pos"],
+            &[
+                0.5 * deep_canvas::ops::cos(q),
+                0.0,
+                -0.5 * deep_canvas::ops::sin(q)
+            ]
+        ));
+        let refused = import(
+            br#"<robot name="r"><link name="a"/><link name="b"/><joint name="j" type="revolute"><parent link="a"/><child link="b"/><limit lower="1" upper="0"/></joint></robot>"#,
+            &json!({"from": "urdf"}),
+        );
+        assert!(refused
+            .err()
+            .unwrap_or_default()
+            .contains("joint j's <limit>"));
+    }
+
     /// A file is refused naming what in it can't be read as written, and the tool takes its own format alone.
     #[test]
     fn refusals_name_what_they_refuse() {

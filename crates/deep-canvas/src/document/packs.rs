@@ -1154,6 +1154,19 @@ fn check_recipe(
                             (Some(c), Some(a)) if well_named(a) => {
                                 Some((Template::of(&c), a.to_string()))
                             }
+                            (Some(_), _) => {
+                                let what = if member(r, "as").is_some() {
+                                    "is no name"
+                                } else {
+                                    "is missing"
+                                };
+                                issues.push(bad(
+                                    &format!("{at}/repeat"),
+                                    r.clone(),
+                                    &format!("step `{step_id}`'s repeat is `{{count, as}}`: `as` names its index, and {what}"),
+                                ));
+                                continue;
+                            }
                             _ => {
                                 issues.push(bad(
                                     &format!("{at}/repeat"),
@@ -1851,6 +1864,7 @@ pub struct Expansion {
     pub placed: Vec<String>,
     /// What a module kind's expansion reports beside what it wrote (#1518).
     pub report: Map<String, Value>,
+    pub passed: Vec<(String, String, String)>,
 }
 
 impl Expansion {
@@ -1943,11 +1957,23 @@ pub fn driven_counts(
         let Some((_, recipe)) = super::kind_text(item).and_then(|k| resolved.recipe(k)) else {
             continue;
         };
-        let counted: BTreeSet<String> = recipe
+        let mut read: BTreeSet<String> = recipe
             .steps
             .iter()
-            .filter_map(|s| s.repeat.as_ref())
-            .flat_map(|(count, _)| count.names())
+            .flat_map(|s| {
+                let count = s.repeat.as_ref().map(|(count, _)| count);
+                let spacing = s.along.as_ref().and_then(|(_, spacing)| spacing.as_ref());
+                count.into_iter().chain(spacing)
+            })
+            .flat_map(Template::names)
+            .collect();
+        for (name, expr) in recipe.lets.iter().rev() {
+            if read.contains(name) {
+                read.extend(expr.names());
+            }
+        }
+        let counted: BTreeSet<String> = read
+            .into_iter()
             .filter(|n| recipe.inputs.contains_key(n))
             .collect();
         for section in ["channels", "drivers"] {
@@ -1976,42 +2002,6 @@ pub fn driven_counts(
         }
     }
     out
-}
-
-/// The derived items one instance expands to, without writing them: what a break-out copies.
-pub fn derived_of(
-    items: &Map<String, Value>,
-    instance: &str,
-    resolved: &Resolved<'_>,
-) -> Option<Map<String, Value>> {
-    let item = items.get(instance)?;
-    let kind = super::kind_text(item)?;
-    let (pack, recipe) = resolved.recipe(kind)?;
-    let mut scratch = Map::new();
-    scratch.insert(instance.to_string(), item.clone());
-    // The items it broke out before, which its `broken_out` must find.
-    for broken in member(item, "broken_out")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-    {
-        if let Some(held) = items.get(broken) {
-            scratch.insert(broken.to_string(), held.clone());
-        }
-    }
-    expand_counted(
-        &mut scratch,
-        instance,
-        (pack, recipe),
-        resolved,
-        Planted::default(),
-        &mut 0,
-        &mut Spent::default(),
-        &mut Vec::new(),
-    )?;
-    scratch.shift_remove(instance);
-    Some(scratch)
 }
 
 /// True when `id` is `<instance>.<step>[.<index>]` of a recipe instance in `items`: a derived
@@ -2063,10 +2053,14 @@ fn truthy(v: &Value) -> bool {
 }
 
 mod cap;
+mod could_be_expression;
 mod curve;
+mod derived_of;
 mod expand;
 use cap::{expand_counted, Spent};
+use could_be_expression::could_be_expression;
 use curve::{along_at, curve_points, polyline_length};
+pub use derived_of::derived_of;
 
 fn at_path(id: &str, step: &str) -> String {
     format!("items/{id}/steps/{step}/at")
@@ -2359,7 +2353,7 @@ enum Expr {
 }
 
 /// The most terms a bounded sum adds (The closed function list: bounded sums).
-const MAX_SUM: f64 = 256.0;
+const MAX_SUM: f64 = 1024.0;
 
 impl Expr {
     fn parse(text: &str) -> Result<Expr, String> {
@@ -2419,6 +2413,9 @@ impl Expr {
             // `has(record, name)`: its name is a field's, never a read (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
                 args[0].free(bound, out, words);
+                if !matches!(&args[1], Expr::Name(_)) {
+                    args[1].free(bound, out, words);
+                }
             }
             // `find(list, name, value)`: its name is a field's, and its value may be a word.
             Expr::Call(name, args) if name == "find" && args.len() == 3 => {
@@ -2491,6 +2488,15 @@ impl Expr {
                         &owned
                     }
                 };
+                if let Value::Object(record) = list {
+                    return match i.value(scope)? {
+                        Value::String(key) => record
+                            .get(&key)
+                            .cloned()
+                            .ok_or_else(|| format!("no `{key}` in `{}`", shown(list))),
+                        other => Err(format!("`{}` names no field", shown(&other))),
+                    };
+                }
                 let k = i.eval(scope)?;
                 let item = list
                     .as_array()
@@ -2680,12 +2686,16 @@ impl Expr {
             }
             // Whether a record holds a field, such as a cue's `sub` (#142).
             Expr::Call(name, args) if name == "has" && args.len() == 2 => {
-                let Expr::Name(field) = &args[1] else {
-                    return Err("has(record, name) names a field".into());
+                let field = match &args[1] {
+                    Expr::Name(field) => field.clone(),
+                    e => match e.value(scope)? {
+                        Value::String(key) => key,
+                        other => return Err(format!("`{}` names no field", shown(&other))),
+                    },
                 };
                 let record = args[0].value(scope)?;
                 n(f64::from(u8::from(
-                    record.get(field).is_some_and(|v| !v.is_null()),
+                    record.get(&field).is_some_and(|v| !v.is_null()),
                 )))
             }
             Expr::Call(name, args) if name == "len" && args.len() == 1 => {
@@ -2803,102 +2813,6 @@ impl Tokens {
             i: 0,
         }
     }
-}
-
-/// Whether `text` could be an expression, read flat in one pass: an operand after each
-/// operator, open brackets closed in order, a comma only between a call's arguments, a `:` for
-/// each `?`, at most one comparison between them, nothing left over. It reads more than the
-/// grammar does, never less, so text a cap stops is refused only when the grammar might read it.
-fn could_be_expression(text: &str) -> bool {
-    /// One open bracket (or the whole text): its closer, whether it is a call's, its `?`s
-    /// waiting for their `:` and whether its current operand has compared already.
-    struct Open {
-        close: Option<char>,
-        call: bool,
-        asks: usize,
-        compared: bool,
-    }
-    let open = |close, call| Open {
-        close: Some(close),
-        call,
-        asks: 0,
-        compared: false,
-    };
-    let mut stack = vec![Open {
-        close: None,
-        call: false,
-        asks: 0,
-        compared: false,
-    }];
-    // Whether the next token must be an operand.
-    let mut operand = true;
-    let mut tokens = Tokens::of(text).peekable();
-    while let Some(t) = tokens.next() {
-        let Ok(t) = t else { return false };
-        let Some(top) = stack.last_mut() else {
-            return false;
-        };
-        operand = match (operand, t.as_str()) {
-            (true, "-" | "!") => true,
-            (true, "(") => {
-                stack.push(open(')', false));
-                true
-            }
-            // A number's name (`pi`, `inf`) is read as the number, as atom reads it.
-            (true, _) if t.parse::<f64>().is_ok() || t == "pi" || t == "tau" => false,
-            (true, _) if well_named_member(&t) => {
-                if matches!(tokens.peek(), Some(Ok(p)) if p == "(") {
-                    tokens.next();
-                    if matches!(tokens.peek(), Some(Ok(p)) if p == ")") {
-                        tokens.next();
-                        false
-                    } else {
-                        stack.push(open(')', true));
-                        true
-                    }
-                } else {
-                    false
-                }
-            }
-            (true, _) => return false,
-            (false, ")" | "]") => {
-                if top.close != t.chars().next() || top.asks > 0 {
-                    return false;
-                }
-                stack.pop();
-                false
-            }
-            (false, "[") => {
-                stack.push(open(']', false));
-                true
-            }
-            (false, ".") => match tokens.next() {
-                Some(Ok(m)) if well_named_member(&m) => false,
-                _ => return false,
-            },
-            (false, "+" | "-" | "*" | "/" | "%") => true,
-            (false, "==" | "!=" | "<" | "<=" | ">" | ">=") => {
-                if top.compared {
-                    return false;
-                }
-                top.compared = true;
-                true
-            }
-            (false, "&&" | "||" | "?" | ":" | ",") => {
-                match t.as_str() {
-                    "?" => top.asks += 1,
-                    ":" if top.asks == 0 => return false,
-                    ":" => top.asks -= 1,
-                    "," if !top.call || top.asks > 0 => return false,
-                    _ => {}
-                }
-                top.compared = false;
-                true
-            }
-            _ => return false,
-        };
-    }
-    !operand && stack.len() == 1 && stack[0].asks == 0
 }
 
 /// A name token: a letter or `_` first.

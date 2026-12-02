@@ -81,7 +81,7 @@
   "crates/deep-gpu-layer/src/trails.rs": 34,
   "crates/deep-gpu-layer/src/validation.rs": 30,
   "crates/deep-gpu-layer/src/video.rs": 44,
-  "crates/deep-gpu-layer/src/view3d.rs": 192,
+  "crates/deep-gpu-layer/src/view3d.rs": 189,
   "crates/deep-gpu-layer/src/view3d/captured.rs": 21,
   "crates/deep-gpu-layer/src/view3d/history.rs": 47,
   "crates/deep-gpu-layer/src/view3d/parse.rs": 111,
@@ -89,7 +89,7 @@
   "crates/deep-gpu-layer/src/view3d/views.rs": 16,
   "crates/deep-gpu-layer/src/warm.rs": 26,
   "crates/deep-gpu-layer/src/window.rs": 33,
-  "crates/deep-gpu-layer/src/worker.rs": 20,
+  "crates/deep-gpu-layer/src/worker.rs": 18,
   "crates/deep-gpu-layer/tests/ambient_class.rs": 9,
   "crates/deep-gpu-layer/tests/drawn_live.rs": 18
 }

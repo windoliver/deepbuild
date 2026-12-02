@@ -12,6 +12,7 @@ publish = false
 # `decode-worker` or `encode-tool` and hands that process to `serve`.
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
@@ -36,3 +37,12 @@ deep-catalog = { path = "../deep-catalog" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_helper_reply"
+path = "../../tests/acceptance/1414/helper_reply.rs"
+
+[[test]]
+name = "acceptance_1414_helper_waits"
+path = "../../tests/acceptance/1414/helper_waits.rs"

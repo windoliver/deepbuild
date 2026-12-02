@@ -17,7 +17,7 @@ import { worlds } from './urdf/urdf.mjs';
 import { tableProbe } from './table/probe.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
-const URDF_TOOL = 'urdf-import@1.0.0';
+const URDF_TOOL = 'urdf-import@1.1.0';
 const TABLE_TOOL = 'table-import@1.0.0';
 
 const TABLE_FIELDS = {

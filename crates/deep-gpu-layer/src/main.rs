@@ -201,10 +201,12 @@ pub enum Planted {
     EncodesEveryFrame,
     ReplaysAfterAdd,
     PairsNewestSlot,
-    /// #2516: wrong ambient-occlusion estimators (tests/acceptance/2516).
+    /// #2516's wrong occlusion estimators and #2704's wrong patterns (tests/acceptance/2516, 2704).
     AoMainLoop,
     AoUniformHemisphere,
     AoFullRadius,
+    AoMainPattern,
+    AoNoSampleIndex,
     /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
     HostUnclipped,
     SlowGlow,
@@ -761,6 +763,8 @@ impl Planted {
             "ao_main_loop" => Planted::AoMainLoop,
             "ao_uniform_hemisphere" => Planted::AoUniformHemisphere,
             "ao_full_radius" | "ao_points_at_radius" => Planted::AoFullRadius,
+            "ao_main_pattern" => Planted::AoMainPattern,
+            "ao_no_sample_index" => Planted::AoNoSampleIndex,
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -1072,9 +1076,11 @@ impl Planted {
                         .chain(particles::PLANTED)
                         .chain(frames::PLANTED)
                         .chain(passes::planted_names())
+                        .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
+                        .chain(worker::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1165,7 +1171,7 @@ impl App {
         let backend = self.backend_name();
         let (fps_cap, internal_scale) = (self.decision.fps_cap, self.decision.internal_scale);
         let decided = self.decision.path;
-        self.worker.call(move |state| {
+        self.worker.run(move |state| {
             let device = json!({"backend": backend, "count": Gpu::count()});
             let Some(s) = state.current() else {
                 return json!({"device": device, "path": decided.name(), "size_px": [0, 0], "scale": 1, "internal_scale": internal_scale,
@@ -1193,7 +1199,7 @@ impl App {
     #[cfg(feature = "test-faults")]
     fn raise_errors(&mut self, call: &Value) -> Value {
         let count = call["count"].as_u64().unwrap_or(0);
-        self.worker.call(move |state| {
+        self.worker.run(move |state| {
             let device = match state.gpu.recover() {
                 Ok(d) => d,
                 Err(e) => return refused("no_device", e),
@@ -1216,7 +1222,7 @@ impl App {
     }
 
     fn resources(&mut self) -> Value {
-        self.worker.call(|state| {
+        self.worker.run(|state| {
             let epoch = state.gpu.device().epoch;
             let mut out = Vec::new();
             for s in state.sessions.values() {
@@ -1252,7 +1258,7 @@ impl App {
                     .collect()
             })
             .unwrap_or_default();
-        self.worker.call(move |state| {
+        self.worker.run(move |state| {
             let device = match state.gpu.recover() {
                 Ok(d) => d,
                 Err(e) => return refused("no_device", e),
@@ -1280,8 +1286,8 @@ impl App {
             staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
                 let _ = tx.send(r);
             });
-            let _ = d.poll(wgpu::PollType::wait_indefinitely());
-            if !matches!(rx.recv(), Ok(Ok(()))) {
+            let _ = deep_gpu::wait::poll(d, "deep-gpu-layer::buffer");
+            if !matches!(rx.try_recv(), Ok(Ok(()))) {
                 return refused("no_read_back", "the buffer didn't map");
             }
             let read: Vec<u8> = match staging.slice(..).get_mapped_range() {
@@ -1420,13 +1426,23 @@ fn main() {
         }
     };
     if let Some(n) = fail_reopen {
-        worker.call(move |state| state.gpu.fail_reopens(n));
+        worker.run(move |state| state.gpu.fail_reopens(n));
+    }
+    if let Some(Planted::Named(name)) = planted {
+        worker.plant(name);
     }
     if headless {
         // The headless canvas worker opens no window and holds no app: no GPUI context, the GPU
         // layer drawn into its offscreen slots (#140).
         serve(|out, call| match call["call"].as_str() {
-            Some("snapshot") => parity::snapshot(&worker, backend, out, call),
+            Some("snapshot") => {
+                worker.serve("snapshot");
+                if let Some(stopped) = calls::stopped(&worker) {
+                    return stopped;
+                }
+                let reply = parity::snapshot(&worker, backend, out, call);
+                calls::stopped(&worker).unwrap_or(reply)
+            }
             _ => refused("bad_input", "the headless worker answers snapshot alone"),
         });
         return;

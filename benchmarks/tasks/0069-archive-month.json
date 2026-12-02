@@ -1,0 +1,11 @@
+{
+  "id": "archive-month",
+  "command": [
+    "node",
+    "benchmarks/archive.mjs",
+    "month"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #20 first measurement: the merge base has no transcript archive. One process archives four 5 MB transcripts at half and at full size, as a heavy day leaves them, failing unless each newest copy reads back as its transcript, redacted. The issue's 2 GB for 30 days stays in tests/acceptance/20/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}
