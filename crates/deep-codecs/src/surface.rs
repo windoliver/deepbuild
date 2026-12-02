@@ -326,7 +326,7 @@ pub unsafe fn write(s: Surface, bgra: &[u8], [w, h]: [usize; 2]) {
     IOSurfaceUnlock(s, 0, std::ptr::null_mut());
 }
 
-pub unsafe fn planes(s: Surface) -> Vec<u8> {
+pub(crate) unsafe fn planes(s: Surface) -> Vec<u8> {
     IOSurfaceLock(s, 1, std::ptr::null_mut());
     let width = IOSurfaceGetWidth(s);
     let mut out = Vec::with_capacity(width * IOSurfaceGetHeight(s) * 3 / 2);
