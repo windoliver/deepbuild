@@ -1,12 +1,12 @@
 // What a case run must never pass (#1605, invariant 2): an edit no case checks, a guard the change deletes while
 // breaking what it guards, a merged bad case deleted the same way, a case naming a tool the text doesn't list or a check
-// naming none of its tools, and a skill edit that adds or takes away no distinct line.
+// leaving out one of its tools, and a skill edit that reaches only some cases.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import type { CaseAgent } from '../src/cases.js';
+import type { CaseAgent } from '../src/launcher.js';
 import { runToolCases } from '../src/index.js';
 
 const dirs: string[] = [];
@@ -69,13 +69,17 @@ it('a merged bad case deleted by the change that breaks its fix still runs as th
   expect(report.regressed).toMatchObject({ case: 'fixed (as at the merge base)', missing: ['deep_claim'] });
 });
 
-it('a case whose check names none of its tools is refused: it would pass whatever the agent does', async () => {
+it('a case whose check leaves out one of its tools is refused: it would pass whatever the agent does with it', async () => {
   const r = repo({ 'packages/hub/tools.json': TOOLS });
   const base = r.commit();
   r.write({ 'packages/hub/tools.json': { ...TOOLS, deep_claim: 'Say what you did.' }, 'packages/hub/evals/empty.json': { ...GUARD, expect: { called: [], not_called: [] } } });
   const report = await runToolCases({ root: r.dir, base, env: {}, agent });
   expect(report.outcome).toBe('refused');
   expect(report.reason).toContain('empty');
+  r.write({ 'packages/hub/evals/empty.json': { ...GUARD, tools: ['deep_claim', 'deep_status'] } });
+  const wider = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(wider.outcome).toBe('refused');
+  expect(wider.reason).toContain('deep_status');
 });
 
 it('a skill edit that only drops a repeated line still runs the cases', async () => {
@@ -97,4 +101,13 @@ it('a change that deletes a merged guard and edits no text still runs it, and ne
   expect(runs).toBeGreaterThan(0);
   expect(report.outcome).toBe('INCONCLUSIVE');
   expect(report.reason).toContain('claims');
+});
+
+it('a skill line naming one tool runs the cases of every tool', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD, 'skills/deepbuild/SKILL.md': 'Call deep_status first.\n' });
+  const base = r.commit();
+  r.write({ 'skills/deepbuild/SKILL.md': 'Call deep_status first, and never claim.\n' });
+  let runs = 0;
+  await runToolCases({ root: r.dir, base, env: {}, agent: { run: async (world, call) => { runs++; return agent.run(world, call); } } });
+  expect(runs).toBeGreaterThan(0);
 });

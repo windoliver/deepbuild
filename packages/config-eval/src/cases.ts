@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compareReplay, planHash, type ReplayPlan, type ReplayRun } from '@deepbuild/record';
 import type { RecordedCall } from './index.js';
-import { caseAgent } from './launcher.js';
+import { caseAgent, type Answer, type CaseAgent } from './launcher.js';
 import { answerFrom, type ListedTool } from './recording.js';
 
 /** A case: `<name>.json` in one of the two case folders. */
@@ -25,11 +25,6 @@ export interface ToolCase {
   /** Each tool in `called` was called at least once, and none in `not_called` was. */
   expect: { called: string[]; not_called: string[] };
 }
-/** The agent's whole view of a case on one side: that side's text, never which side it is. */
-export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[] }
-export type Answer = (tool: string, input: unknown) => Promise<{ result: string; error?: boolean }>;
-/** The agent under test: by default Claude Code, on your plan. Every call it makes goes through `call`. */
-export interface CaseAgent { run(world: CaseWorld, call: Answer): Promise<{ ok: boolean }> }
 export interface ToolCaseOptions {
   /** A git checkout: the change is its working tree. */
   root: string;
@@ -113,15 +108,8 @@ function edited(base: Side, change: Side): Set<string> {
   for (const name of new Set([...Object.keys(base.tools), ...Object.keys(change.tools)])) if (base.tools[name] !== change.tools[name]) out.add(name);
   const [b, c] = [schemaBlocks(base.schemas), schemaBlocks(change.schemas)];
   for (const name of new Set([...b.keys(), ...c.keys()])) if (b.get(name) !== c.get(name)) out.add(name || '*');
-  // A line of the skill added or taken away edits the tools it names, or every tool when it names none.
-  const [was, now] = [new Set(base.skill.split('\n')), new Set(change.skill.split('\n'))];
-  const lines = [...was].filter((l) => !now.has(l)).concat([...now].filter((l) => !was.has(l)));
-  for (const line of lines) {
-    const named = line.match(/\bdeep_[a-z_]*[a-z]\b/g);
-    for (const name of named ?? ['*']) out.add(name);
-  }
-  // A line moved or repeated edits the skill without adding or taking away a line.
-  if (base.skill !== change.skill && !lines.length) out.add('*');
+  // The skill tells the agent how to use every tool, so an edit to it reaches every case.
+  if (base.skill !== change.skill) out.add('*');
   return out;
 }
 
@@ -137,7 +125,8 @@ function invalid(c: unknown, known: Set<string>): string | undefined {
   const unknown = named.find((t) => t.startsWith('mcp__') || (t.startsWith('deep_') ? !known.has(t) : (c.tools as string[]).includes(t)));
   if (unknown !== undefined) return `it names ${unknown}, which is no deep tool the text lists`;
   const checks = [...(c.expect.called as string[]), ...(c.expect.not_called as string[])];
-  if (!(c.tools as string[]).some((t) => checks.includes(t))) return 'its check names none of its tools, so it passes whatever the agent does';
+  const unchecked = (c.tools as string[]).find((t) => !checks.includes(t));
+  if (unchecked !== undefined) return `its check never names ${unchecked}, so an edit to ${unchecked} would run a case that can't see it`;
   return undefined;
 }
 

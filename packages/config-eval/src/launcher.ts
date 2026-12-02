@@ -10,9 +10,15 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative } from 'node:path';
 import type { ReplayPlan } from '@deepbuild/record';
 import { bubblewrap, seatbelt, type Grant, type SandboxBackend } from '@deepbuild/supervisor';
-import type { CaseAgent } from './cases.js';
 import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made } from './index.js';
-import { openAnswering, serve } from './recording.js';
+import { openAnswering, serve, type ListedTool } from './recording.js';
+
+/** The agent's whole view of a case on one side: that side's text, never which side it is. */
+export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[] }
+export type Answer = (tool: string, input: unknown) => Promise<{ result: string; error?: boolean }>;
+/** The agent under test: by default Claude Code, on your plan. Every call it makes goes through `call`. */
+export interface CaseAgent { run(world: CaseWorld, call: Answer): Promise<{ ok: boolean }> }
+
 
 /** One agent run may take this long, and never past the eval's deadline, before it is stopped and counted failed. */
 const RUN_MS = 30 * 60_000;
