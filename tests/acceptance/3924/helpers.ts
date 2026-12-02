@@ -190,7 +190,7 @@ function resultOf(reply: Line, what: string): Line {
 }
 export async function openAs(hub: Hub, role: 'app' | 'cli'): Promise<Conn> {
   const conn = await Conn.open(hub.socket);
-  conn.send({ v: 1, hello: role, token: readFileSync(join(hub.root, 'control.token'), 'utf8').trim() });
+  conn.send({ v: 1, hello: role, token: readFileSync(role === 'app' ? join(hub.root, 'app', 'hub.token') : join(hub.root, 'control.token'), 'utf8').trim() });
   const line = await conn.seek((l) => 'role' in l || 'error' in l, 1);
   if (line?.role !== role) throw Error(`BLOCKED: the hub refused the ${role} hello: ${JSON.stringify(line)}`);
   return conn;

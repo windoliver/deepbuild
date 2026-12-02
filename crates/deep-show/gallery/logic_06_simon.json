@@ -1,0 +1,29 @@
+{
+  "format": 1, "profile": "figure", "title": "Simon: repeat the four lights",
+  "description": "State a program keeps for itself: init draws a sequence of four pads from the seed into memory no array shows, the first 240 steps light it one pad at a time, and then pressing the pads in that order wins. A wrong pad starts the count again.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {
+    "a": {"kind": "press", "class": "document", "label": "Pad A", "role": "button", "keys": {"a": 1}},
+    "b": {"kind": "press", "class": "document", "label": "Pad B", "role": "button", "keys": {"b": 1}},
+    "c": {"kind": "press", "class": "document", "label": "Pad C", "role": "button", "keys": {"c": 1}},
+    "d": {"kind": "press", "class": "document", "label": "Pad D", "role": "button", "keys": {"d": 1}}
+  },
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Repeat the pads in the order they lit."}},
+    "pad_a": {"id": "pad_a", "kind": "rect@1", "name": "Pad A", "order": "a1", "params": {"box": [22, 60, 60, 60], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.25}},
+    "pad_b": {"id": "pad_b", "kind": "rect@1", "name": "Pad B", "order": "a2", "params": {"box": [94, 60, 60, 60], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.25}},
+    "pad_c": {"id": "pad_c", "kind": "rect@1", "name": "Pad C", "order": "a3", "params": {"box": [166, 60, 60, 60], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.25}},
+    "pad_d": {"id": "pad_d", "kind": "rect@1", "name": "Pad D", "order": "a4", "params": {"box": [238, 60, 60, 60], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.25}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {"program": "fc20bc8e3ca398e36ee6ccaddf4bb130addbd79eb79b5d5140e130e9870deee9", "reads": ["a", "b", "c", "d"], "writes": {"lit": {"type": "i32"}, "progress": {"type": "i32"}, "won": {"type": "i32"}}}}
+  },
+  "drivers": {
+    "pad_a_lit": {"target": "items/pad_a/adjust/opacity", "expr": "0.25 + 0.75 * max(0, 1 - abs(l - 0))", "vars": {"l": "game.lit[0]"}},
+    "pad_b_lit": {"target": "items/pad_b/adjust/opacity", "expr": "0.25 + 0.75 * max(0, 1 - abs(l - 1))", "vars": {"l": "game.lit[0]"}},
+    "pad_c_lit": {"target": "items/pad_c/adjust/opacity", "expr": "0.25 + 0.75 * max(0, 1 - abs(l - 2))", "vars": {"l": "game.lit[0]"}},
+    "pad_d_lit": {"target": "items/pad_d/adjust/opacity", "expr": "0.25 + 0.75 * max(0, 1 - abs(l - 3))", "vars": {"l": "game.lit[0]"}}
+  },
+  "assets": {"game_program": {"sha256": "fc20bc8e3ca398e36ee6ccaddf4bb130addbd79eb79b5d5140e130e9870deee9", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}

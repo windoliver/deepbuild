@@ -1,0 +1,39 @@
+{
+  "name": "forward_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "8524d84e2f3b84274ab7ea5accd8e663c9c765c20175e1e2229c6d750936e5aa",
+      "writes": {
+        "out": {
+          "type": "f64",
+          "count": 2
+        }
+      },
+      "assets": [
+        "7843fc844787ff3e7ce3d2384987daa46b660405709f10981e98665e7bd7e53f",
+        "78a9686f03da4c840d6fa7e21047af12c3bc99bc977e4486a76e1a3ea190e294"
+      ],
+      "links": [
+        {
+          "name": "mlp_ref@1.0.0",
+          "asset": "ad2235b379030a7d8c4c79e43dadabc2c48aa9ead0e984b3e99f30d27b55c8e3"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "out": [
+          -0.10192935168743134,
+          0.3919026851654053
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "nn.mlp@1's table for its 4-8-2 network and input, worked by hand in binary32 in scripts/interfaces-pack.mjs, importing mlp_ref by its own name."
+}

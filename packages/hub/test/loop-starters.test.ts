@@ -14,7 +14,7 @@ afterEach(cleanup, 60_000);
 
 /** One request on an `app` connection with the control token, as the app sends it. */
 function asApp(hub: Hub, method: string, params: Line): Promise<Line> {
-  const token = readFileSync(join(hub.root, 'control.token'), 'utf8').trim();
+  const token = readFileSync(join(hub.root, 'app', 'hub.token'), 'utf8').trim();
   return new Promise((resolve, reject) => {
     const sock = net.connect(hub.socket);
     let buffer = '';

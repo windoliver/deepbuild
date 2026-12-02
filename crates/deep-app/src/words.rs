@@ -276,6 +276,7 @@ impl Render for WordsBox {
         };
         let card = answering(cx);
         let draft = self.input.read(cx).value().to_string();
+        let wordless = draft.trim().is_empty();
         // On an ask's page the box is the card's words, and its control says what the press does (#1461).
         let (send, lines) = match &card {
             Some(card) => card.read(cx).words_send(),
@@ -399,7 +400,7 @@ impl Render for WordsBox {
                             .when(on_page, |d| d.aria_label(copy::text("words.your_words")))
                             .child(Textarea::new(&self.input)),
                     )
-                    .child(send_control),
+                    .when(!(on_page && wordless), |row| row.child(send_control)),
             )
             .children(said)
     }

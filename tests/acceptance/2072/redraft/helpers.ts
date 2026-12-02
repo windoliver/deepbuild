@@ -8,7 +8,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { canonicalize, type JsonValue } from '../../../../packages/contracts/src/index.ts';
-import { openAs, tokenOf } from '../../16/helpers.ts';
+import { openAs, appTokenOf, tokenOf } from '../../16/helpers.ts';
 import { sleep, requestId } from '../../363/helpers.ts';
 import type { HubWorld, Line, Outcome } from '../../363/hub.ts';
 
@@ -94,7 +94,7 @@ export async function sayYes(w: HubWorld, held: { ask: string; card: Line | unde
   const params: Line = { ask: held.ask, option: String(allow.id), plan_hash: card?.plan?.hash ?? null, token: `click-${randomBytes(8).toString('hex')}` };
   const signed = { device: device.id, method: 'ask.answer', hub: device.hub, at: Date.now(), once: randomBytes(18).toString('base64url'), params: createHash('sha256').update(canonicalize(params as JsonValue)).digest('hex') };
   const sig = sign(null, canonicalize(signed as JsonValue), device.key).toString('base64url');
-  const conn = await openAs(w.hub.socket, 'app', tokenOf(join(w.hub.home, '.deepbuild')));
+  const conn = await openAs(w.hub.socket, 'app', appTokenOf(join(w.hub.home, '.deepbuild')));
   try {
     const reply = await conn.call('ask.answer', { ...params, signature: { signed, sig } }, 180_000);
     if (reply.error) throw Error(`BLOCKED: the answer to ${held.ask} was refused: ${JSON.stringify(reply.error)}`);
