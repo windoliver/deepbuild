@@ -1,0 +1,5 @@
+{
+  "name": "corpus",
+  "version": "1.0.0",
+  "description": "The corpus recorder's fixture plugin (#3458): one stdio MCP server, probe, with one read-only tool."
+}
