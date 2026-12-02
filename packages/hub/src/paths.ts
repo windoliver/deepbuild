@@ -129,6 +129,7 @@ export interface Root {
   ledger: string;
   evidence: string;
   token: string;
+  appToken: string;
   spool: string;
   lock: string;
   /** The runs the supervisor started and hasn't seen finish durably, so a restart can stop and rerun them. */
@@ -149,6 +150,18 @@ export interface Root {
   kept: string;
   keeping: string;
 }
+export function runGuards(root: Root, composed: readonly string[], writable: readonly string[]): { guarded: (string | { path: string; except: string[] })[]; unread: string[] } {
+  return {
+    guarded: [
+      { path: root.dir, except: [join(root.dir, 'jobs'), join(root.dir, 'checkouts'), join(root.dir, 'products', '.building'), join(root.dir, 'jobserver'), ...writable] }, join(homedir(), '.claude'), join(homedir(), '.codex'), realpathSync(resolve(fileURLToPath(import.meta.url), '../../..')),
+      join(homedir(), 'Library', 'LaunchAgents'),
+      process.execPath, resolve(process.execPath, '../../lib/node_modules'),
+      ...[process.env.CLAUDE_CONFIG_DIR, process.env.CODEX_HOME].filter((p): p is string => !!p && isAbsolute(p)),
+      ...composed,
+    ],
+    unread: [root.appToken],
+  };
+}
 export function rootOf(dir: string): Root {
   const at = resolve(dir);
   return {
@@ -157,6 +170,7 @@ export function rootOf(dir: string): Root {
     ledger: join(at, 'ledger.db'),
     evidence: join(at, 'evidence'),
     token: join(at, 'control.token'),
+    appToken: join(at, 'app', 'hub.token'),
     spool: join(at, 'spool'),
     lock: join(at, 'hub-lock.sqlite'),
     runs: join(at, 'runs.json'),

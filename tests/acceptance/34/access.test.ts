@@ -6,7 +6,7 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  asApp, cleanup, Confirmer, confirmEnv, Conn, makeHome, newDevice, result, sleep, startHub, stopHub, tokenOf, ulid, type Hub, type Line,
+  asApp, cleanup, Confirmer, confirmEnv, Conn, makeHome, newDevice, result, sleep, startHub, stopHub, appTokenOf, tokenOf, ulid, type Hub, type Line,
 } from './helpers.ts';
 
 afterEach(cleanup, 60_000);
@@ -102,7 +102,7 @@ describe('AC3 #34.e685e92c a request carrying a browser Origin is refused, so no
     const hub = await start();
     for (const key of ['origin', 'Origin']) {
       const conn = await Conn.open(hub.socket);
-      conn.send({ v: 1, hello: 'app', token: tokenOf(hub.root), [key]: origin });
+      conn.send({ v: 1, hello: 'app', token: appTokenOf(hub.root), [key]: origin });
       conn.send({ v: 1, id: 'r', method: 'inbox.read', params: {} });
       await answered(conn, 'r');
       expect(served(conn), `a hello carrying "${key}": "${origin}" serves nothing`).toEqual([]);
@@ -126,7 +126,7 @@ describe('AC3 #34.e685e92c a request carrying a browser Origin is refused, so no
 
   it('AC3 an HTTP request or a WebSocket upgrade from a page, with an Origin and the token, is refused and changes nothing', async () => {
     const hub = await start();
-    const token = tokenOf(hub.root);
+    const token = appTokenOf(hub.root);
     const before = result(await (await asApp(hub)).call('events.read', { after: 0, limit: 1000 })).events.length as number;
     const body = `${JSON.stringify({ v: 1, hello: 'app', token })}\n${JSON.stringify({ v: 1, id: 'h', method: 'inbox.read', params: {} })}\n`;
     const requests = [

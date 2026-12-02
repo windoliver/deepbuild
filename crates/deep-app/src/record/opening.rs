@@ -59,9 +59,10 @@ mod tests {
 
         let beside = dir.join(
             crate::hub::token(&crate::hub::root().join("hub.sock"))
-                .file_name()
+                .strip_prefix(crate::hub::root())
                 .unwrap(),
         );
+        std::fs::create_dir_all(beside.parent().unwrap()).unwrap();
         std::fs::write(&beside, "later-hub-token\n").unwrap();
         let listener = UnixListener::bind(&socket).unwrap();
         let (said, heard) = std::sync::mpsc::channel();

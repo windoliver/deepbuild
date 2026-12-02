@@ -8812,6 +8812,27 @@ export interface CardTakenOver {
   evidence?: Array<string>;
 }
 
+/** card.used@1 */
+export interface CardUsed {
+  v: 1;
+  id: string;
+  kind: "card.used";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    row: "presented" | "armed" | "answered" | "undone" | "changed" | "refused";
+    seq: number;
+    kind: string;
+    at: number;
+  };
+  evidence?: Array<string>;
+}
+
 /** card_rule.set@1 */
 export interface CardRuleSet {
   v: 1;

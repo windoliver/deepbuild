@@ -12,10 +12,10 @@ import { canonicalize, type JsonValue } from '../../../packages/contracts/src/in
 import { openRecord } from '../../../packages/record/src/index.ts';
 import { askSources, openAsks } from '../../../packages/asks/src/index.ts';
 import { shownPlanHash, withPlans } from '../plans.ts';
-import { Conn, fromHere, hookRequest, newSession, openAs, result, sendHook, sleep, tempDir, tokenOf, type Line, type Session } from '../16/helpers.ts';
+import { Conn, fromHere, hookRequest, newSession, openAs, result, sendHook, sleep, tempDir, appTokenOf, tokenOf, type Line, type Session } from '../16/helpers.ts';
 
 export {
-  alive, allEvents, cleanup, CLI, Conn, control, DAY, deep, fromHere, judge, hookRequest, installedRoot, makeHome, newSession, NODE,
+  alive, allEvents, appTokenOf, cleanup, CLI, Conn, control, DAY, deep, fromHere, judge, hookRequest, installedRoot, makeHome, newSession, NODE,
   openAs, own, p95, REPO, result, run, sendHook, sleep, spawnHub, startHub, stopHub, tempDir, tokenOf, ulid, waitFor, walk,
   type Ev, type Hub, type HubOptions, type Line, type Session,
 } from '../16/helpers.ts';
@@ -273,7 +273,7 @@ function planted(dir: string, name: string, target: string, down: Pass, up: Pass
 }
 
 // ---- A connection as the app or the CLI, by the hub's current token.
-export const asApp = (hub: { socket: string; root: string }) => openAs(hub.socket, 'app', tokenOf(hub.root));
+export const asApp = (hub: { socket: string; root: string }) => openAs(hub.socket, 'app', appTokenOf(hub.root));
 export const asCli = (hub: { socket: string; root: string }) => openAs(hub.socket, 'cli', tokenOf(hub.root));
 
 // ---- The reference Mac. Budgets count only there; elsewhere a reading is INCONCLUSIVE. Power isn't gated on.
