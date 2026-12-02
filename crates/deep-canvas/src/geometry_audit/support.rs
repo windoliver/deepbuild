@@ -6,7 +6,6 @@ use crate::ops::{cos, sin, sqrt};
 type P2 = [f64; 2];
 
 const NUDGE: f64 = 1e-4;
-const LEVEL: f64 = 1e-7;
 const ROUND: usize = 64;
 pub(super) const INSIDE: f64 = 1e-9;
 
@@ -132,7 +131,7 @@ impl Plane {
         }
     }
 
-    fn lowest(&self, s: &Shape) -> Vec<V3> {
+    fn lowest(&self, s: &Shape, level: f64) -> Vec<V3> {
         let pts = match s {
             Shape::Obb { c, axes, half } => box_corners(*c, axes, *half),
             Shape::Ball { c, r } => vec![add(*c, scale(self.up, -r))],
@@ -146,17 +145,22 @@ impl Plane {
         };
         let (low, _) = heights_of(&pts, self.up);
         pts.into_iter()
-            .filter(|p| dot(*p, self.up) <= low + LEVEL)
+            .filter(|p| dot(*p, self.up) <= low + level)
             .collect()
+    }
+}
+
+fn depth_after(x: &Shape, y: &Shape, v: V3) -> f64 {
+    match x {
+        Shape::Heights(_) => depth(x, &moved_by(y, scale(v, -1.0))),
+        _ => depth(&moved_by(x, v), y),
     }
 }
 
 pub(super) fn rests(x: &Shape, y: &Shape, down: V3, tolerance: f64) -> bool {
     let d0 = depth(x, y);
-    if d0 >= 0.0 {
-        return depth(&moved_by(x, scale(down, NUDGE)), y) > d0 + NUDGE / 2.0;
-    }
-    depth(&moved_by(x, scale(down, tolerance)), y) >= 0.0
+    let gap = (-d0).max(0.0);
+    gap <= tolerance && depth_after(x, y, scale(down, gap + NUDGE)) > d0.max(0.0) + NUDGE / 2.0
 }
 
 fn near_boxes(a: &Shape, b: &Shape, margin: f64) -> bool {
@@ -172,7 +176,7 @@ pub(super) fn rests_on(x: &Solid, y: &Solid, down: V3, tolerance: f64) -> bool {
     })
 }
 
-pub(super) fn gap_along(solids: &[Solid], i: usize, down: V3) -> Option<f64> {
+pub(super) fn gap_along(solids: &[Solid], i: usize, down: V3, from_under: bool) -> Option<f64> {
     let plane = Plane::across(down);
     let up = plane.up;
     let mut least: Option<f64> = None;
@@ -182,7 +186,11 @@ pub(super) fn gap_along(solids: &[Solid], i: usize, down: V3) -> Option<f64> {
             .iter()
             .flat_map(|x| o.shapes.iter().map(move |y| (x, y)))
         {
-            let (xo, yo) = (plane.outline(x), plane.outline(y));
+            let around = |s: &Shape| {
+                let [lo, hi] = s.aabb();
+                corners_of(lo, hi)
+            };
+            let (xo, yo) = (around(x), around(y));
             let (xl, _) = heights_of(&xo, up);
             let (yl, _) = heights_of(&yo, up);
             let (xf, yf): (Vec<P2>, Vec<P2>) = (
@@ -202,9 +210,9 @@ pub(super) fn gap_along(solids: &[Solid], i: usize, down: V3) -> Option<f64> {
             if apart || yl >= xl {
                 continue;
             }
-            let gap = |t: f64| -depth(&moved_by(x, scale(down, t)), y);
+            let gap = |t: f64| -depth_after(x, y, scale(down, t));
             if gap(0.0) <= 0.0 {
-                if rests(x, y, down, 0.0) {
+                if !from_under || rests(x, y, down, 0.0) {
                     return Some(0.0);
                 }
                 continue;
@@ -347,19 +355,19 @@ pub(super) fn centre(s: &Solid) -> Centre {
     }
 }
 
-fn extreme(pts: &[V3], toward: V3) -> Vec<V3> {
+fn extreme(pts: &[V3], toward: V3, level: f64) -> Vec<V3> {
     let (_, top) = heights_of(pts, toward);
     pts.iter()
         .copied()
-        .filter(|p| dot(*p, toward) >= top - LEVEL)
+        .filter(|p| dot(*p, toward) >= top - level)
         .collect()
 }
 
-fn faces_met(x: V3, ax: &[V3; 3], hx: V3, y: V3, ay: &[V3; 3], hy: V3) -> Vec<V3> {
+fn faces_met(x: V3, ax: &[V3; 3], hx: V3, y: V3, ay: &[V3; 3], hy: V3, level: f64) -> Vec<V3> {
     let (_, n) = boxes(x, ax, hx, y, ay, hy);
     let plane = Plane::across(n);
-    let mine = extreme(&box_corners(x, ax, hx), n);
-    let theirs = extreme(&box_corners(y, ay, hy), scale(n, -1.0));
+    let mine = extreme(&box_corners(x, ax, hx), n, level);
+    let theirs = extreme(&box_corners(y, ay, hy), scale(n, -1.0), level);
     let level = dot(mine[0], plane.up);
     let flat = |pts: &[V3]| hull(pts.iter().map(|p| plane.flat(*p)).collect());
     let (a, b) = (flat(&mine), flat(&theirs));
@@ -375,7 +383,7 @@ fn faces_met(x: V3, ax: &[V3; 3], hx: V3, y: V3, ay: &[V3; 3], hy: V3) -> Vec<V3
 
 fn near(s: &Shape, y: &Shape, plane: &Plane, tolerance: f64) -> Vec<V3> {
     let points = match s {
-        Shape::Ball { .. } | Shape::Capsule { .. } => return plane.lowest(s),
+        Shape::Ball { .. } | Shape::Capsule { .. } => return plane.lowest(s, tolerance),
         _ => plane.outline(s),
     };
     let touching: Vec<V3> = points
@@ -383,7 +391,7 @@ fn near(s: &Shape, y: &Shape, plane: &Plane, tolerance: f64) -> Vec<V3> {
         .filter(|p| depth(&Shape::Ball { c: *p, r: 0.0 }, y) >= -tolerance)
         .collect();
     match touching.is_empty() {
-        true => plane.lowest(s),
+        true => plane.lowest(s, tolerance),
         false => touching,
     }
 }
@@ -398,7 +406,7 @@ fn touching(a: &Shape, b: &Shape, plane: &Plane, tolerance: f64) -> Vec<P2> {
         },
     ) = (a, b)
     {
-        let met = faces_met(*c, axes, *half, *cy, ay, *hy);
+        let met = faces_met(*c, axes, *half, *cy, ay, *hy, tolerance);
         return met.iter().map(|p| plane.flat(*p)).collect();
     }
     let feature = hull(
@@ -412,6 +420,10 @@ fn touching(a: &Shape, b: &Shape, plane: &Plane, tolerance: f64) -> Vec<P2> {
 }
 
 pub(super) fn overhang(x: &Solid, under: &[&Solid], down: V3, tolerance: f64) -> Option<(f64, V3)> {
+    let sloped = |y: &&Solid| y.shapes.iter().any(|b| matches!(b, Shape::Heights(_)));
+    if under.iter().any(sloped) {
+        return None;
+    }
     let plane = Plane::across(down);
     let mut patch: Vec<P2> = Vec::new();
     for y in under {

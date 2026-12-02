@@ -447,15 +447,15 @@ fn apart(a: &Solid, b: &Solid) -> Option<V3> {
 /// How far part `i` falls along `down` before one of its pieces first meets a piece of another
 /// part under it; none where nothing is under it. Two convex pieces close steadily until they meet,
 /// so each pair's first meeting is found by halving.
-fn fall(solids: &[Solid], i: usize, down: V3) -> Option<f64> {
-    support::gap_along(solids, i, down).filter(|g| *g > 0.0)
+fn fall(solids: &[Solid], i: usize, down: V3, from_under: bool) -> Option<f64> {
+    support::gap_along(solids, i, down, from_under).filter(|g| *g > 0.0)
 }
 
 /// Part `i`'s resting gap (#1725; Geometry audit: scenes, `support`): how far it falls along -Y
-/// before it first meets a part under it, 0 when it already rests on one; none where
+/// before it first meets a part under it, 0 when it already rests on or in one; none where
 /// nothing is under it.
 pub fn gap_below(solids: &[Solid], i: usize) -> Option<f64> {
-    support::gap_along(solids, i, [0.0, -1.0, 0.0])
+    support::gap_along(solids, i, [0.0, -1.0, 0.0], false)
 }
 
 /// How far part `a` passes into part `b`: the deepest of their pieces' pairs.
@@ -683,7 +683,10 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
         .max(cfg.land)
         .max(if cfg.scene { cfg.rest } else { 0.0 })
         .max(if cfg.seams.is_some() { NEAR } else { 0.0 });
-    let down = support::unit(cfg.gravity);
+    let down = match cfg.scene {
+        true => support::unit(cfg.gravity),
+        false => [0.0, -1.0, 0.0],
+    };
     let pairs = near_pairs(solids, margin);
     let mut out = Vec::new();
     // A scene's coincident items, before the overlap pass, which then leaves the pair alone: one
@@ -818,11 +821,18 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
         }
     }
     let mut of_item: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
-    for (i, s) in solids.iter().enumerate() {
+    let related: BTreeSet<&String> = cfg.relations.iter().flat_map(|(x, y)| [x, y]).collect();
+    for (i, s) in solids.iter().enumerate().filter(|_| cfg.scene) {
         of_item.entry(item_of(s)).or_default().push(i);
-        stated[i] |= cfg.relations.iter().any(|(x, y)| *x == s.id || *y == s.id);
+        stated[i] |= related.contains(&s.id);
     }
-    for (child, parent) in cfg.parents.iter().filter(|_| cfg.scene) {
+    for solids_of_one in of_item.values() {
+        for pair in solids_of_one.windows(2) {
+            contact[pair[0]].push(pair[1]);
+            contact[pair[1]].push(pair[0]);
+        }
+    }
+    for (child, parent) in &cfg.parents {
         let (Some(c), Some(p)) = (of_item.get(child), of_item.get(parent)) else {
             continue;
         };
@@ -851,7 +861,7 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
     }
     for (i, s) in solids.iter().enumerate() {
         if !held[i] {
-            let drop = fall(solids, i, down);
+            let drop = fall(solids, i, down, cfg.scene);
             out.push(Fault {
                 code: FLOATING,
                 ids: vec![s.id.clone()],
@@ -1462,5 +1472,16 @@ mod tests {
             (UNBALANCED, vec!["plank".to_string(), "a".to_string()])
         );
         assert!((f[0].by - 0.3).abs() < 1e-9, "{}", f[0].by);
+    }
+
+    #[test]
+    fn a_thin_sheet_2_mm_over_a_thin_plate_rests_on_it() {
+        let (_, cfg) = room();
+        let parts = vec![
+            cube("floor", [0.0, -0.05, 0.0], [5.0, 0.05, 5.0]),
+            cube("plate", [0.0, 0.0005, 0.0], [0.5, 0.0005, 0.5]),
+            cube("sheet", [0.0, 0.0035, 0.0], [0.2, 0.0005, 0.2]),
+        ];
+        assert_eq!(audit(&parts, &cfg), vec![]);
     }
 }
