@@ -16,7 +16,7 @@
   "crates/deep-marks-render/src/main.rs": 5,
   "crates/deep-marks-render/src/neon.rs": 4,
   "crates/deep-marks-render/src/place.rs": 18,
-  "crates/deep-marks-render/src/raster.rs": 131,
+  "crates/deep-marks-render/src/raster.rs": 129,
   "crates/deep-marks-render/src/raster/composite.rs": 25,
   "crates/deep-marks-render/src/raster/glyphs.rs": 9,
   "crates/deep-marks-render/src/raster/path_answer.rs": 15,
