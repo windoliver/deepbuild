@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: cache.rs times 400 retires of a 1-item revision on a 10,000-entry cache against a planted scan, judged at 5 us p95 with the run's load; uploads.rs installs a counting global allocator; both run through cargo as the README says, and tla.test.mjs runs TLC on Java", "timed": [], "slow": [] }
