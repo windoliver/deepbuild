@@ -27,10 +27,11 @@ const PRESENT_MS = 2000;
  * reaches a checkout.
  */
 function canvasCore(): string {
-  const shipped = fileURLToPath(new URL('./deep-show', import.meta.url));
+  const core = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
+  const shipped = fileURLToPath(new URL(`./${core}`, import.meta.url));
   if (existsSync(shipped)) return shipped;
   const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, 'deep-show')).filter((p) => existsSync(p));
+  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, core)).filter((p) => existsSync(p));
   if (!built.length) throw refuse('unavailable', '', `No canvas core is built under ${join(repo, 'target')}; run cargo build --bin deep-show first.`, 'deep-show', true);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }

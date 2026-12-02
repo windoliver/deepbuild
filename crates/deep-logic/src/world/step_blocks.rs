@@ -13,6 +13,7 @@ use super::Names;
 use crate::piece::{global_at, refusal, Item, PAGE};
 
 #[cfg(not(target_arch = "wasm32"))]
+#[cfg_attr(windows, path = "step_blocks/unmapped.rs")]
 mod mapped;
 mod run;
 mod stepping;

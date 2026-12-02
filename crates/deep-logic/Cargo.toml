@@ -9,7 +9,7 @@ publish = false
 # steps at a fixed rate on sandbox@1's rewritten bytes (#238), its regions, seeds, checkpoints,
 # restores, traps by source line and logic.budget, and the web player's runtime for the same
 # bytes; #532 adds bakes, goldens, logic.determinism, data assets and live seeks across frames
-# (`wat` assembles logic.budget's calibration programs; `libc` reads thread CPU time). It runs the program in wasmtime, so like deep-sandbox-wasmtime it stays outside the
+# (`wat` assembles logic.budget's calibration programs; `libc` maps the copy-on-write step blocks' file). It runs the program in wasmtime, so like deep-sandbox-wasmtime it stays outside the
 # canvas lint's scope: every value a check reads is what the rewritten program computes.
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
@@ -31,6 +31,7 @@ web-time = "=1.1.0"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "=49.0.5", default-features = false, features = ["cranelift", "runtime", "std", "addr2line"] }
 libc = "0.2"
+deep-cpu-time = { path = "../deep-cpu-time" }
 
 # Issue #2662: check_allocations.rs builds its programs with the encoder deep-canvas-sandbox writes with.
 [dev-dependencies]

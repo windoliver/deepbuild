@@ -20,32 +20,7 @@ use super::*;
 const FRAME_NS: u64 = 4_000_000;
 const SLICE: f64 = 0.85;
 
-#[cfg(target_os = "macos")]
-const CLOCK_THREAD_CPUTIME_ID: std::ffi::c_int = 16;
-#[cfg(not(target_os = "macos"))]
-const CLOCK_THREAD_CPUTIME_ID: std::ffi::c_int = 3;
-
-#[repr(C)]
-struct Timespec {
-    tv_sec: i64,
-    tv_nsec: i64,
-}
-
-extern "C" {
-    fn clock_gettime(clock: std::ffi::c_int, tp: *mut Timespec) -> std::ffi::c_int;
-}
-
-/// This thread's CPU time, ns.
-fn cpu_ns() -> u64 {
-    let mut t = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `t` is a valid, writable timespec for the call to fill; the clock ID is the
-    // platform's thread CPU clock.
-    unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut t) };
-    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
-}
+use deep_cpu_time::thread_ns as cpu_ns;
 
 /// A view open on this runner: the channels to its render worker.
 pub(super) struct View {

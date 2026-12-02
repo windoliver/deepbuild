@@ -58,7 +58,7 @@ const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.e
 run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook'], cargoEnv);
 // The canvas core, which `deep export` draws a still with (#1495: the app download exports one from its own folder),
 // for this host's package only: it links the platform's graphics stack, which zig can't link for Linux.
-if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
+run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
 // The release's platforms: this host's, and Linux on both architectures, whose deep-hook is a static musl build
 // linked by zig from any host. Each needs its rustup target (`rustup target add <triple>`) and zig.
@@ -173,7 +173,7 @@ for (const [platform, hook] of builds) {
   const built = join(out, `built-${platform}`);
   const sources = {
     [platform === HOST ? program('deep-hook') : 'deep-hook']: hook, 'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
-    ...(platform === HOST && !WINDOWS && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
+    ...(platform === HOST && { [program('deep-show')]: join(REPO, 'target', 'release', program('deep-show')) }),
   };
   for (const [name, from] of Object.entries(sources)) {
     if (!existsSync(from)) fail(`${from} is not built for ${platform}`);

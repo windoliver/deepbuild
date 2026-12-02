@@ -36,7 +36,8 @@ for (const dir of readdirSync(join(root, 'packages'))) {
 const sqlite = join(root, 'node_modules', 'better-sqlite3', 'prebuilds', `${process.platform}-${process.arch}.node`);
 // The canvas core `deep export` draws with, beside the hub's module where the hub looks for it (#1495); only a host's
 // own platform package carries one.
-const core = join(root, 'packages', 'hub', 'dist', 'deep-show');
+const coreName = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
+const core = join(root, 'packages', 'hub', 'dist', coreName);
 if (!existsSync(sqlite) || !existsSync(core)) {
   let platform;
   try {
@@ -46,7 +47,7 @@ if (!existsSync(sqlite) || !existsSync(core)) {
     process.exit(1);
   }
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
-  if (existsSync(join(platform, 'bin', 'deep-show'))) link(join(platform, 'bin', 'deep-show'), core);
+  if (existsSync(join(platform, 'bin', coreName))) link(join(platform, 'bin', coreName), core);
 }
 const git = join(root, 'git', 'cmd');
 if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;
