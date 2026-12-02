@@ -18,6 +18,7 @@ use crate::operators::classify;
 pub const MAX_PROGRAM: u64 = 4 * 1024 * 1024;
 /// A table's most entries.
 pub const MAX_TABLE: u64 = 65_536;
+pub const MAX_BR_TABLE: u64 = 65_520;
 /// A memory page.
 pub const PAGE: u64 = 65_536;
 /// The export names the rewrite adds; a program may not take one.
@@ -50,6 +51,7 @@ pub struct Refusal {
     pub instruction: Option<String>,
     /// The function the instruction is in, by index.
     pub function: Option<u32>,
+    pub offset: Option<u64>,
     /// `data` or `elem`, and the segment's index.
     pub segment: Option<(&'static str, u32)>,
     pub global: Option<u32>,
@@ -80,6 +82,9 @@ impl Refusal {
         }
         if let Some(f) = self.function {
             out["function"] = json!(f);
+        }
+        if let Some(o) = self.offset {
+            out["offset"] = json!(o);
         }
         if let Some((kind, index)) = self.segment {
             out["segment"] = json!({"kind": kind, "index": index});
@@ -642,15 +647,26 @@ fn code(
     }
     let mut ops = body.get_operators_reader()?;
     while !ops.eof() {
+        let offset = ops.original_position();
         let op = ops.read()?;
         let (p, name) = operator(&op);
         let named = |w: &mut Walk<'_>, r: Refusal| {
             w.out.push(Refusal {
                 instruction: Some(name.clone()),
                 function: Some(function),
+                offset: Some(offset),
                 ..r
             })
         };
+        if let Operator::BrTable { targets } = &op {
+            let count = u64::from(targets.len());
+            if count > MAX_BR_TABLE {
+                let what = format!(
+                    "{at} has a {name} at offset {offset} with {count} targets, past the subset's {MAX_BR_TABLE}"
+                );
+                named(w, limit("br_table", Some(MAX_BR_TABLE), Some(count), what));
+            }
+        }
         if !w.has(feature(p)) {
             let kind = match p {
                 "simd" | "relaxed_simd" => "a vector instruction",
@@ -767,5 +783,60 @@ pub fn check_role(bytes: &[u8], role: &str) -> Result<(), Vec<Refusal>> {
         Ok(())
     } else {
         Err(lacking)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wasm_encoder::{
+        BlockType, CodeSection, Function, FunctionSection, Instruction, Module, TypeSection,
+        ValType,
+    };
+
+    fn branch_table(targets: u32) -> Vec<u8> {
+        let mut types = TypeSection::new();
+        types.ty().function([ValType::I32], [ValType::I32]);
+        let mut functions = FunctionSection::new();
+        functions.function(0);
+        let mut f = Function::new([] as [(u32, ValType); 0]);
+        f.instruction(&Instruction::Block(BlockType::Empty));
+        f.instruction(&Instruction::LocalGet(0));
+        f.instruction(&Instruction::BrTable(vec![0; targets as usize].into(), 0));
+        f.instruction(&Instruction::End);
+        f.instruction(&Instruction::I32Const(7));
+        f.instruction(&Instruction::End);
+        let mut code = CodeSection::new();
+        code.function(&f);
+        let mut m = Module::new();
+        m.section(&types).section(&functions).section(&code);
+        m.finish()
+    }
+
+    #[test]
+    fn a_branch_table_is_refused_exactly_when_its_targets_pass_the_browsers_limit() {
+        let mut seed = 0x2325_u64;
+        let mut counts: Vec<u32> = vec![0, 1, 65_519, 65_520, 65_521, 65_522, 300_000];
+        for _ in 0..24 {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            counts.push((seed >> 33) as u32 % 400_000);
+        }
+        for n in counts {
+            let got = check(&branch_table(n), &Limits::default());
+            if u64::from(n) <= MAX_BR_TABLE {
+                assert_eq!(got, Ok(()), "{n} targets");
+                continue;
+            }
+            let refusals = got.expect_err("past the limit");
+            assert_eq!(refusals.len(), 1, "{n} targets");
+            let r = &refusals[0];
+            assert_eq!(r.rule, "limit");
+            assert_eq!(r.function, Some(0));
+            let leb = (32 - n.leading_zeros()).max(1).div_ceil(7) as usize;
+            let after = 1 + leb + n as usize + 1 + 1 + 2 + 1;
+            assert_eq!(r.offset, Some((branch_table(n).len() - after) as u64));
+            let l = r.limit.as_ref().unwrap();
+            assert_eq!((l.max, l.actual), (Some(MAX_BR_TABLE), Some(u64::from(n))));
+        }
     }
 }
