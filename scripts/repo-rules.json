@@ -1046,6 +1046,18 @@
         }
       }
     },
+    "crates/deep-journey-cdp/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4373: the pipe pair Chromium is controlled over, placed at its descriptors 3 and 4 between fork and exec; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4373: the DevTools Protocol messages, one JSON value each; already in the lockfile."
+        }
+      }
+    },
     "crates/deep-text-render/Cargo.toml": {
       "dependencies": {
         "deep-replica": {
