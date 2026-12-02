@@ -105,18 +105,20 @@ describe('a task\'s outside check', () => {
     } });
     now += 1000;
   };
-  it('a try from before the task never closes it', async () => {
+  it('an offline stop raises no task, and continues once, on a try since the stop', async () => {
     await record.close();
     record = await openRecord({ path: join(dir, 'record.db'), now: () => now });
     asks = await openAsks({ record, now: () => now, deliver: () => undefined, home: dir, network });
     await stoppedOnNetwork();
     await asks.tick();
+    expect((await open()).length, 'no task while the Mac is offline').toBe(0);
     network.result = { host: 'h:443', reached: true, at: T0 - 3_600_000 };
     await asks.tick();
-    expect((await open()).length, 'an hour-old success leaves it open').toBe(1);
+    expect(await continued(), 'an hour-old success spends no attempt').toEqual([]);
     network.result = { host: 'h:443', reached: true, at: now };
     await asks.tick();
-    expect((await open()).length, 'a try since the task closes it').toBe(0);
+    expect((await continued()).map((c) => c.because), 'a try since the stop continues it once').toEqual(['transient']);
+    expect((await open()).length, 'and no task was raised').toBe(0);
   });
   it('a thread task counts only your post since it was raised, and a good read clears a failed one', async () => {
     const link = 'https://acme.slack.com/archives/C0TEST/p1700000000000100';

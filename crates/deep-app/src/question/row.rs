@@ -23,6 +23,7 @@ pub enum Row {
         armed: bool,
     },
     SignIn,
+    Fix,
     Page(String),
     Fold {
         hidden: usize,
@@ -46,6 +47,7 @@ impl Row {
             Row::Send => copy::text("question.send"),
             Row::Undo => copy::text("question.undo"),
             Row::SignIn => copy::text("question.sign_in"),
+            Row::Fix => copy::text("question.fix"),
         }
     }
 

@@ -152,6 +152,23 @@
       "held_by": "document.determinism"
     }
   },
+  "inset@1": {
+    "section": "Inset",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "instance@1": {
     "section": "Instance `instance@1`",
     "rays": {

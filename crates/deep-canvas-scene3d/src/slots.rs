@@ -512,7 +512,7 @@ pub(crate) fn place<'a>(
             path: format!("items/{id}/params/parts/{node}"),
         });
     }
-    let seed = map.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(map);
     let cycle = crate::cycle::Spec::read(id, params, seed)?;
     let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
     for p in of {
@@ -607,7 +607,7 @@ pub fn reading(
     let (n, mut units) = units(map, id, params, t)?;
     units.retain(|(u, _)| !u.unseen);
     if field == "elements" {
-        let doc_seed = map.get("seed").and_then(Value::as_u64).unwrap_or(0);
+        let doc_seed = deep_canvas::document::seed(map);
         let alone = planted == Some(SLOT_ALONE);
         let rows: Vec<Value> = units
             .iter()

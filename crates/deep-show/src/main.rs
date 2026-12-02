@@ -240,7 +240,7 @@ fn query_call(c: &Map<String, Value>) -> Option<query::Query> {
         Some(Some("why")) => query::What::Why,
         Some(Some("logic")) => query::What::Logic,
         Some(Some("refs_to")) => query::What::RefsTo,
-        Some(Some("cost")) => query::What::Cost,
+        Some(Some(w)) if query::What::named(w).is_some() => query::What::named(w)?,
         _ => return None,
     };
     // #1801: what `refs_to` names: an asset by its SHA-256, a keyed copy's table row as
@@ -1625,7 +1625,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
     };
     Some(Scenario {
         quiet_hours,
-        evidence: PathBuf::from(input.get("evidence")?.as_str()?),
+        evidence: query::evidence(input.get("evidence")?.as_str()?),
         packs,
         pack_checks: packs::checked::given(input)?,
         job_tools: export::tools::parse(input)?,

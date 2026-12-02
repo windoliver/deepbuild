@@ -298,7 +298,7 @@ impl Motifs {
             bound,
             holds,
             tempo,
-            doc_seed: doc.get("seed").and_then(Value::as_u64).unwrap_or(0),
+            doc_seed: deep_canvas::document::seed(doc),
             first_tempo: program.options.planted == crate::program::Planted::MotifBeatsAtFirstTempo,
         }))
     }
