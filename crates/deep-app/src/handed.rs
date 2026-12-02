@@ -198,6 +198,11 @@ mod tests {
         );
         events.push(json!({"kind": "ask.defaulted", "id": "D", "writer": "core", "subject": "ask:H", "session": "S", "log_pos": 4, "data": {"answer": "yes"}}));
         assert!(!crate::question::by_default(&events, "ask:H"));
+        let mut late = self::card(&events[..1]);
+        late.follow(&events, NOW + 2_000);
+        let lines = late.lines();
+        assert!(lines.contains(&"Handed to maya.".to_owned()), "{lines:?}");
+        assert!(!lines.iter().any(|line| line == "Undo"), "{lines:?}");
         assert_eq!(
             super::page(&events, "ask:H", "Keep the draft state?").as_deref(),
             Some("Keep the draft state? Handed to maya. Nothing is left to answer.")
@@ -266,9 +271,27 @@ mod tests {
             card.press(up(Source::Hardware, Target::HandOn(1)), &events, NOW + 10),
             Did::Nothing
         );
-        assert!(card
-            .lines()
-            .contains(&"Say why in one line first, in the box below.".to_owned()));
+        let hint = "Say why in one line first, in the box below.".to_owned();
+        assert!(card.lines().contains(&hint));
+        card.type_words("ok");
+        assert!(!card.lines().contains(&hint));
+        card.type_words(&"\u{1d49c}".repeat(251));
+        assert_eq!(
+            card.press(up(Source::Hardware, Target::HandOn(1)), &events, NOW + 10),
+            Did::Nothing
+        );
+        assert!(card.lines().contains(&hint));
+        card.offer_hand_on(Offer::read(
+            &offered(&["ma\u{202e}ya"], None),
+            &events,
+            "ask:H",
+        ));
+        assert!(
+            card.lines()
+                .contains(&"Hand on to ma\\u{202e}ya".to_owned()),
+            "{:?}",
+            card.lines()
+        );
     }
 
     #[test]
