@@ -364,8 +364,9 @@ export class HumanAnswers {
     const texts = new Map(rows.map((r) => [`ask:${r.id}`, r]));
     const cards = await this.cards();
     const holds = new Map<string, { seconds: number; ran: boolean }>();
-    for (const h of (await this.options.services.record.raw(`SELECT kind, subject, ts, json_extract(data, '$.until') AS until FROM events WHERE kind IN ('approval.held', 'approval.started') AND writer = 'core' ORDER BY log_pos`)) as { kind: string; subject: string; ts: number; until: number | null }[]) {
+    for (const h of (await this.options.services.record.raw(`SELECT kind, subject, ts, json_extract(data, '$.until') AS until FROM events WHERE kind IN ('approval.held', 'approval.started', 'approval.withdrawn') AND writer = 'core' ORDER BY log_pos`)) as { kind: string; subject: string; ts: number; until: number | null }[]) {
       if (h.kind === 'approval.held') holds.set(h.subject, { seconds: Math.round((h.until! - h.ts) / 1000), ran: false });
+      else if (h.kind === 'approval.withdrawn') holds.delete(h.subject);
       else if (holds.has(h.subject)) holds.get(h.subject)!.ran = true;
     }
     return (await this.options.services.asks.inbox()).map((row) => {

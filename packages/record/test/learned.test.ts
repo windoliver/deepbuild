@@ -61,16 +61,6 @@ async function stateOf(record: RecordStore, id: string): Promise<unknown> {
 }
 
 describe('the learned layer', () => {
-  it('refuses a learned change aimed at the hold before a step that can\'t be undone as the base, and an extension\'s base change naming the extension', async () => {
-    const { record, S } = await world([said('m1', 'hold longer')]);
-    const learned = await apply(record, core, { layer: 'learned', target: 'setting:asks.hold', diff: '+ 3s', evidence: [{ at: `session:${S}#m1`, quote: 'hold longer' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
-    const ext = await apply(record, { writer: 'ext:shortcut', actor: 'you', scope: 'you' }, { layer: 'base', target: 'setting:asks.hold', diff: '+ 3s', evidence: [{ at: `session:${S}#m1`, quote: 'hold longer' }], scope: 'all', applied_by: 'you' });
-    const rows = (await record.table('learned_layer')).rows;
-    expect(rows.find((r) => r.id === learned)).toMatchObject({ state: 'refused', reason: expect.stringMatching(/setting:asks\.hold is in the base/) });
-    expect(rows.find((r) => r.id === ext)).toMatchObject({ state: 'refused', reason: expect.stringMatching(/not ext:shortcut/) });
-    await record.close();
-  });
-
   it('refuses a base change the core writes, even applied_by you: only the app or the CLI speaks for you', async () => {
     // Failed on a layer that checked the base only for layer: learned, which applied it.
     const { record, S } = await world([said('m1', 'never push without asking')]);

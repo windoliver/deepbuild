@@ -41,8 +41,8 @@ export async function draftAskSettings(home: string): Promise<void> {
   renameSync(next, file);
 }
 
-export const holdSeconds = (value: JsonValue | undefined): number | undefined => {
-  const m = typeof value === 'string' ? /^(\d+)s$/.exec(value) : null;
+const holdSeconds = (value: JsonValue | undefined): number | undefined => {
+  const m = typeof value === 'string' ? /^(\d+) ?s$/.exec(value) : null;
   return m ? Number(m[1]) : undefined;
 };
 
@@ -50,6 +50,12 @@ export function yourHoldMs(home: string | undefined): number {
   const asks = home === undefined ? undefined : readJson(join(home, 'config.json')).asks;
   const seconds = holdSeconds(isObj(asks) ? asks.hold : undefined);
   return seconds === undefined ? HOLD_MS : Math.min(HOLD_MAX_MS, Math.max(HOLD_MS, seconds * 1000));
+}
+
+export function holdMsFor(home: string | undefined, plant: string | undefined, repos: () => JsonValue | undefined): number {
+  const raw = plant === 'hold-reads-repo-file' ? holdSeconds(repos())
+    : plant === 'hold-takes-five' || plant === 'hold-applies-learned' ? holdSeconds(home === undefined ? undefined : (readJson(join(home, 'config.json')).asks as Obj | undefined)?.hold) : undefined;
+  return raw === undefined ? yourHoldMs(home) : raw * 1000;
 }
 
 /** b over a, key by key, one level into each map: how a repo's done.yaml overrides your settings. */

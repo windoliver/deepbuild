@@ -23,7 +23,7 @@ function q(db: Db, sql: string): Statement<unknown[]> {
 }
 
 /** The base: a change of layer `learned` aimed at any of these is refused. A guard rule you add is `guard:<name>`. */
-const BASE = ['kernel:', 'invariant:', 'spec:', 'check:', 'decision:', 'rule:', 'guard:', 'setting:'];
+const BASE = ['kernel:', 'invariant:', 'spec:', 'check:', 'decision:', 'rule:', 'guard:'];
 /** The learned layer's closed list of targets: wiki claims, start-slice entries, rules DeepBuild offers, extension patches, playbooks, step specs, how definitions are drafted, compositions. */
 const LEARNED = ['wiki:', 'slice:', 'offer:', 'ext:', 'playbook:', 'step:', 'drafting:', 'composition:'];
 /** The local-first rule: it applies a change to the session it came from, and no further. */

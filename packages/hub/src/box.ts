@@ -21,7 +21,7 @@ const SPEC = join('.deepbuild', 'done.yaml');
 const WEEK = 7 * 86_400_000;
 /** What the box reads, said back when it reads nothing. */
 const READS = 'The box reads: remove DeepBuild from Codex, stop checking <check> in <repo>, forget <lesson>, learn again, mute or unmute, use <language>, hold for <n> s.';
-const HOLD = /^(?:(?:set |make |change )?(?:the )?hold(?: before (?:a |each )?steps? that can(?:'|’)t be undone| for steps that can(?:'|’)t be undone| steps that can(?:'|’)t be undone)?(?: to| for| at)?|wait) (\d+(?:\.\d+)?) ?(?:s|secs?|seconds?)(?: before (?:a |each )?steps? that can(?:'|’)t be undone)?$/;
+const HOLD = /^(?:(?:set |make |change )?(?:the )?hold(?: before (?:a |each )?steps? that can(?:'|’)t be undone| for steps that can(?:'|’)t be undone| steps that can(?:'|’)t be undone)?(?: to| for| at)?) (\d+(?:\.\d+)?) ?(?:s|secs?|seconds?)(?: before (?:a |each )?steps? that can(?:'|’)t be undone)?$/;
 /** The languages the app draws in (#2403: crates/deep-app/copy), by the names the box reads; `system` follows macOS. */
 const LANGUAGES: Record<string, { tag: string | null; name: string }> = {
   english: { tag: 'en', name: 'English' }, en: { tag: 'en', name: 'English' }, 英文: { tag: 'en', name: 'English' }, 英语: { tag: 'en', name: 'English' },

@@ -17,7 +17,7 @@ export const CANT_UNDO = "can't undo";
 /** How long an approved step that can't be undone waits before it starts, in the hub, with Undo on its receipt (#1101). */
 export const HOLD_MS = 10_000;
 export const HOLD_MAX_MS = 120_000;
-export const HOLD_CHANGE = /\bhold\b[^\n]*\b(?:can['’]?t be undone|cannot be undone|undo)\b|\basks\.hold\b/i;
+export const HOLD_CHANGE = /\bhold\b(?=[^\n]*\b\d+\s?(?:s|secs?|seconds?)\b)(?=[^\n]*\bcan(?:['’]t|not) be undone\b)|\basks\.hold\b/i;
 /**
  * A step that can't be undone, by its plan's own words, as its card reads them: no undo, or one that says there is none
  * ("can't…", "cannot…", "not…", "none", "no", "irreversible…").
@@ -69,11 +69,11 @@ export type AsksPlant = 'decision-exists-only'
   | 'origin-from-agent-message' | 'first-recipient-origin' | 'rule-by-recipient-kind' | 'push-target-as-repo' | 'wider-scope-offered'
   | 'asks-without-tool-before' | 'route-by-words' | 'continues-before-reset' | 'offline-spends-attempts' | HoldPlant;
 /**
- * #1101's planted wrong programs of the hold, which the hub passes on: a yes that starts its step at the click, an Undo
- * that lets the step run anyway or closes the ask as declined, a hub that runs held steps when it starts again, a batch
- * that holds every step, and an Undo that withdraws a step that already ran.
+ * #1101's and #3252's planted wrong programs of the hold, which the hub passes on: a yes that starts at the click, an Undo
+ * that runs the step anyway or closes the ask declined, held steps run at a restart, a batch that holds every step, an Undo
+ * that withdraws a step that ran, and a hold read from the repo's file, below 10 s, or from an agent's learned change.
  */
-export const HOLD_PLANTS = ['hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran', 'hold-reads-repo-file', 'hold-takes-five'] as const;
+export const HOLD_PLANTS = ['hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran', 'hold-reads-repo-file', 'hold-takes-five', 'hold-applies-learned'] as const;
 type HoldPlant = typeof HOLD_PLANTS[number];
 
 /** What the question card shows for one ask. */
