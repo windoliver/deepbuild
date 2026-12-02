@@ -930,6 +930,8 @@ Object.assign(redrafted, { 'tests/acceptance/1328/dispute.test.ts': 'tests/accep
 byHand.push('tests/acceptance/1328/dispute.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/2122/canvas.test.ts': 'tests/acceptance/2122-redraft-3824/' });
 byHand.push('tests/acceptance/2122/canvas.test.ts');
+Object.assign(redrafted, { 'tests/acceptance/1349/plants.test.ts': 'tests/acceptance/1349-redraft-2137/' });
+byHand.push('tests/acceptance/1349/plants.test.ts');
 
 const redrafted3289 = ['routes/wake', 'routes/session-end', 'fallbacks/flags'].map((name) => `tests/acceptance/25/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3289.map((path) => [path, 'tests/acceptance/25-redraft-3289/'])));
@@ -1116,6 +1118,8 @@ redrafted['tests/acceptance/1359/lasting-node.test.ts'] = 'tests/acceptance/1359
 byHand.push('tests/acceptance/1359/lasting-node.test.ts');
 Object.assign(redrafted, Object.fromEntries(['relief', 'coat-normal'].map((name) => [`tests/acceptance/486/${name}.test.ts`, 'tests/acceptance/486-redraft-2142/'])));
 byHand.push('tests/acceptance/486/relief.test.ts', 'tests/acceptance/486/coat-normal.test.ts');
+redrafted['tests/acceptance/1821/bell.test.ts'] = 'tests/acceptance/1821-redraft-ac2/';
+byHand.push('tests/acceptance/1821/bell.test.ts');
 Object.assign(redrafted, { 'tests/acceptance/85/hub/network.test.ts': 'tests/acceptance/85-redraft-1531/' });
 byHand.push('tests/acceptance/85/hub/network.test.ts');
 redrafted['tests/acceptance/945/cross-machine.test.ts'] = 'tests/acceptance/945/redraft-floor-paths/';
@@ -1135,3 +1139,4 @@ byHand.push(...premises3975);
 const redrafted3976 = ['ac1-form', 'ac3-stray-writes'].map((name) => `tests/acceptance/212-redraft-3975/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3976.map((path) => [path, 'tests/acceptance/212-redraft-3976/'])));
 byHand.push(...redrafted3976);
+alone.push('packages/hub/test/codex-hub.test.ts', 'packages/hub/test/waiter-bound.test.ts', 'packages/hub/test/mcp-tool-digests.test.ts', 'packages/hub/test/claim-numbers.test.ts');

@@ -16,7 +16,7 @@ const SHELL_LINES = fileURLToPath(new URL('./shell-lines.mjs', import.meta.url))
 const WINDOWS_NEEDS = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'];
 
 export const readsShellLines = (argv: readonly string[]): boolean => WINDOWS && argv[0] === '/bin/sh';
-export const NODE_OPTIONS_OF_WHAT_THE_SHELL_STARTS = 'DEEP_SHELL_NODE_OPTIONS';
+const NODE_OPTIONS_OF_WHAT_THE_SHELL_STARTS = 'DEEP_SHELL_NODE_OPTIONS';
 export function withShell(launch: Launch): Launch {
   if (!readsShellLines(launch.argv)) return launch;
   const { NODE_OPTIONS: options, ...env } = launch.env;

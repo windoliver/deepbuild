@@ -1,0 +1,4 @@
+{
+  "alone": true,
+  "why": "binary: Builds deep-show's full set with cargo and runs the canvas kit over the media module, minutes of CPU that must not share the machine with other cargo builds or a suite reading the same target/."
+}
