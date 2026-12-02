@@ -35,6 +35,7 @@ import {
   orbitDoc, payload, requireMetal, requireReferenceMac, runGpu, shown, str, useDir, useGpu, validateBudgets, view3dCall, writeJson, median,
   type JsonObject, type Judged, type Run,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[9];
 const bin = useGpu();
@@ -117,7 +118,7 @@ function jumpRun(): number {
 describe(`${ID} frame history's budgets`, () => {
   it(`${ID} the perf lane compares ${TASK} with the merge base; a still scene draws nothing; the 1080p window holds under 100 MB; the resolve adds under 1 ms at 1080p; a jump renders the castle's window in under 50 ms`, async () => {
     // Compared with the merge base: the perf lane's task.
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
     const task = current.tasks.find((t) => t.id === TASK);
     expect(task, `budgets.json has a task ${TASK}`).toBeDefined();
     expect(task!.command, `${TASK} runs frame history's bench`).toEqual(['node', 'benchmarks/canvas.mjs', 'history']);
@@ -128,7 +129,7 @@ describe(`${ID} frame history's budgets`, () => {
       return r.stdout;
     };
     const base = git('merge-base', 'HEAD', 'origin/main').trim();
-    await validateBudgets(current, JSON.parse(git('show', `${base}:benchmarks/budgets.json`)));
+    await validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
 
     // A still scene draws nothing (a count, judged on any Mac's Metal device).
     requireMetal();

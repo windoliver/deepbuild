@@ -31,6 +31,7 @@ pub enum Render {
     Blocked(&'static str),
     /// The frame can't be drawn: its code.
     Unfit(String),
+    Inconclusive(String),
 }
 
 /// The kinds whose items only a GPU pass fills, with the pass's shader.
@@ -72,6 +73,11 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
         "vello_cpu" if gpu_only => return Render::Blocked("gpu pixels"),
         // #2133, #3219: with no GPU lease held once the wait ended, a GPU case draws nothing.
         "gpu" if super::lease::unleased() => return Render::Blocked("gpu lease"),
+        "gpu" => {
+            if let Some(why) = super::waits::ended(hub.scenario.module_planted.as_deref()) {
+                return Render::Inconclusive(why);
+            }
+        }
         _ => {}
     }
     let sealed = &hub.startup.sealed;
@@ -141,7 +147,10 @@ pub fn render(hub: &Hub<'_>, doc: &Value, backend: &str, t: i64) -> Render {
         }
         match gpu::draw(size, ground, drawing.frame.size, &quads) {
             Ok(rgba) => Render::Pixels { rgba },
-            Err(_) => Render::Blocked("gpu pixels"),
+            Err(_) => match deep_gpu::wait::first_expired() {
+                Some(expired) => Render::Inconclusive(expired.to_string()),
+                None => Render::Blocked("gpu pixels"),
+            },
         }
     })
 }
@@ -281,6 +290,14 @@ impl<'a> Hub<'a> {
                 reply["reason"] = json!(code);
                 return Judged {
                     verdict: "FAIL",
+                    reply,
+                };
+            }
+            Render::Inconclusive(why) => {
+                reply["verdict"] = json!("INCONCLUSIVE");
+                reply["reason"] = json!(why);
+                return Judged {
+                    verdict: "INCONCLUSIVE",
                     reply,
                 };
             }

@@ -17,6 +17,7 @@ import {
   B, Driver, FLICKS, LEAD, MS, PERIOD_A, REPO, SEC, SLOTS, arr, at, click, drawnOf, obj, plainTree, popOut, runShow, scenario, serialOf, useOut, useShow,
   type Bind, type JsonObject, type Manifest, type Planted, type World,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const show = useShow();
 const out = useOut();
@@ -83,9 +84,9 @@ const TASKS = ['panel-bound-value', 'panel-pop-out'] as const;
 describe('AC8 budgets in the local preflight, compared with the merge base', () => {
   it('AC8 the perf lane has a task for each budget, each a #401 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const id of TASKS) {
       const task = current.tasks.find((t) => t.id === id);
       expect(task, `budgets.json has a task ${id}`).toBeDefined();

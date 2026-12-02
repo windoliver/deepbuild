@@ -143,7 +143,7 @@ pub(super) fn captured(
         // set's points in its item's space (#503).
         let (keys, fx2, dir) = (args.read.clone(), fx.clone(), out.to_string());
         let models = crate::video::models(evaluated);
-        let read = app.worker.call(move |state| -> Result<Value, Value> {
+        let read = app.worker.run(move |state| -> Result<Value, Value> {
             let device = state.gpu.device();
             let fx = lock(&fx2);
             let ops = fx.docops.as_ref().ok_or_else(|| {
@@ -179,7 +179,7 @@ pub(super) fn captured(
         let fx2 = fx.clone();
         let color = app
             .worker
-            .call(move |state| lock(&fx2).read_checks(&state.gpu.device()));
+            .run(move |state| lock(&fx2).read_checks(&state.gpu.device()));
         let mut checks = Map::new();
         let parts = [
             ("color", color.as_deref()),

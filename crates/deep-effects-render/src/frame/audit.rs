@@ -59,7 +59,7 @@ pub fn pass_ms(device: &Device, p: &Profiler) -> BTreeMap<String, f64> {
     if p.end_frame().is_err() {
         return BTreeMap::new();
     }
-    let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(&device.device, "audit::pass_ms");
     let period = device.queue.get_timestamp_period();
     let mut out = BTreeMap::new();
     while let Some(results) = p.process_finished_frame(period) {

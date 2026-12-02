@@ -481,6 +481,43 @@
     }
   },
   {
+    "source": "workflow.cost",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Make this Edit of `.github/workflows/ci.yml`? This workflow change adds the hosted runner macos-latest, billed by the minute per run.",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Make the change",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't make it",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760099851123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "ee877b0bf5020cc57e3c583b99efe9a9bbcca451c35118cd618995d03933bcd3",
+        "pinned_to": {
+          "kind": "commit",
+          "ref": "0c5e145756bbdaef4d9b8bdaca2d0bd0f900ed46"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "host.root_plan",
     "kind": "authority",
     "fixture": {

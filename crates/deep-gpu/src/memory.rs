@@ -260,6 +260,6 @@ pub fn across<T>(device: &Device, f: impl FnOnce() -> T) -> (T, Option<u64>) {
 /// Waits until the device has finished everything submitted, so what was released is freed.
 pub fn drain(device: &Device) {
     crate::alloc::outside(|| {
-        let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(&device.device, "memory::drain");
     });
 }

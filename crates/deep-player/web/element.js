@@ -213,6 +213,7 @@ class DeepPlayer extends HTMLElement {
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
   #down = null;
+  #lock = null;
   #sound = null;
   #heard = null;
 
@@ -226,7 +227,18 @@ class DeepPlayer extends HTMLElement {
     this.#canvas.width = bundle.size[0];
     this.#canvas.height = bundle.size[1];
     this.appendChild(this.#canvas);
-    this.#canvas.addEventListener('pointerdown', (e) => { this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null; });
+    this.#canvas.addEventListener('pointerdown', (e) => {
+      this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null;
+      const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
+      if (look && typeof this.#canvas.requestPointerLock === 'function') Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+    });
+    document.addEventListener('pointerlockchange', () => {
+      this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
+      this.#player.look(e.movementX, e.movementY);
+    });
     this.#canvas.addEventListener('pointerup', (e) => {
       const down = this.#down;
       this.#down = null;
@@ -357,6 +369,7 @@ class DeepPlayer extends HTMLElement {
       p = { step: this.#stopped.step };
     }
     p.stopped = this.#stopped;
+    p.pointer_lock = this.#lock;
     p.raised = [...this.#raised];
     p.backend = this.#backend;
     p.adapter = this.#adapter;

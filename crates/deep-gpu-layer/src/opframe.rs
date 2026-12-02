@@ -72,7 +72,7 @@ pub(crate) fn read_buffer(device: &Device, b: &wgpu::Buffer, words: u64) -> Vec<
     enc.copy_buffer_to_buffer(b, 0, &back, 0, size);
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "opframe::read_buffer");
     let v = back
         .slice(..)
         .get_mapped_range()
@@ -346,7 +346,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         })
         .collect();
     let out = out.to_string();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let d = &device.device;
         let mut core = BTreeMap::new();
@@ -464,7 +464,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                 ..Default::default()
             }));
             device.queue.submit([enc.finish()]);
-            let _ = d.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(d, "opframe::call");
             // The stamps are resolved once the frame's work is done, in a submission of their own:
             // resolved in the frame's own encoder, Metal reads the last pass's end as 0.
             let resolved = set.as_ref().map(|s| {
