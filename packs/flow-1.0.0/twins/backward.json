@@ -1,0 +1,101 @@
+{
+  "format": 1,
+  "profile": "film",
+  "seed": 915,
+  "title": "A light that flows back",
+  "description": "The light edge reads -6 W.",
+  "size": [
+    640,
+    360
+  ],
+  "camera": "cam",
+  "transport": {
+    "span": "3s",
+    "frame_rate": [
+      30,
+      1
+    ]
+  },
+  "requires": {
+    "modules": {
+      "graph": "^1"
+    }
+  },
+  "packs": [
+    "deepbuild/flow@1.0.0"
+  ],
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a0",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          320,
+          180,
+          0
+        ],
+        "view_width": 640
+      }
+    },
+    "flows": {
+      "id": "flows",
+      "kind": "flow.sankey@1",
+      "name": "Flows",
+      "order": "b0",
+      "at": {
+        "pos": [
+          160,
+          60,
+          0
+        ]
+      },
+      "params": {
+        "graph": {
+          "nodes": [
+            {
+              "id": "lamp",
+              "w": 12,
+              "h": 12,
+              "value": 60
+            },
+            {
+              "id": "light",
+              "w": 12,
+              "h": 12
+            },
+            {
+              "id": "thermal",
+              "w": 12,
+              "h": 12
+            }
+          ],
+          "edges": [
+            {
+              "id": "shine",
+              "a": "lamp",
+              "b": "light",
+              "value": -6
+            },
+            {
+              "id": "heat",
+              "a": "lamp",
+              "b": "thermal",
+              "value": 66
+            }
+          ]
+        },
+        "flow": {
+          "unit": "W",
+          "scale": 2
+        },
+        "layout": {
+          "algo": "sankey",
+          "seed": 915
+        }
+      }
+    }
+  }
+}
