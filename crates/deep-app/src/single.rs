@@ -2,9 +2,9 @@
 //! crash frees it, and listens beside it; a later launch can't take the lock, calls the first forward and exits, so
 //! only one notifier ever runs.
 
+use deep_local_socket::{Listener, Local};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, BufRead as _, BufReader, Write as _};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ pub const FILES: [&str; 2] = ["app.lock", "app.sock"];
 /// The first app's hold on the lock, and where a later launch calls it.
 pub struct Held {
     _lock: File,
-    listener: UnixListener,
+    listener: Listener,
 }
 
 pub enum Claim {
@@ -36,7 +36,7 @@ pub fn claim(root: &Path) -> io::Result<Claim> {
         Ok(()) => {
             // A socket left by a crash answers no one.
             let _ = fs::remove_file(&socket);
-            let listener = UnixListener::bind(&socket)?;
+            let listener = Listener::bind(&socket)?;
             listener.set_nonblocking(true)?;
             Ok(Claim::First(Held {
                 _lock: lock,
@@ -46,7 +46,7 @@ pub fn claim(root: &Path) -> io::Result<Claim> {
         Err(TryLockError::WouldBlock) => {
             // The first may hold the lock and not listen yet.
             for _ in 0..20 {
-                if UnixStream::connect(&socket).is_ok() {
+                if Local::connect(&socket).is_ok() {
                     break;
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -63,7 +63,7 @@ const LINE: Duration = Duration::from_millis(100);
 /// A call to the first app: a later launch, which brings it forward, or `deep open`, which names an address (#1460).
 pub struct Call {
     pub address: Option<String>,
-    stream: UnixStream,
+    stream: Local,
 }
 
 impl Call {

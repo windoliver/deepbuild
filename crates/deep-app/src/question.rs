@@ -25,9 +25,13 @@ use crate::{
     states,
 };
 
+mod closed;
 mod escapes;
+mod reads;
+pub use closed::by_default;
 mod faults;
 pub use faults::Faults;
+mod fix;
 mod look;
 mod row;
 pub use row::Row;
@@ -66,6 +70,7 @@ pub enum Target {
     Step(usize),
     /// A sign-in task's one button (#1349).
     SignIn,
+    Fix,
     /// A sign-in task's plan line, which opens the maker's price page (#1349).
     Page,
     /// The count the options past the ninth fold behind, which shows them (#1808).
@@ -107,6 +112,7 @@ pub enum Did {
     /// Sign in was pressed on an agent's sign-in task (#1349), named by its handle: the shell starts that agent's sign-in,
     /// which answers nothing.
     SignIn(String),
+    Fix(String, String),
     /// The plan line was pressed (#1349): the shell opens the maker's price page, from the app's own facts.
     Page(String),
 }
@@ -151,6 +157,7 @@ struct Receipt {
     also: Vec<(String, String)>,
     /// A yes to steps that can't be undone, which the hub holds before they start (#1101).
     held: Option<Held>,
+    closed: Option<closed::Closed>,
 }
 
 /// The hub's hold on a yes, as the receipt counts it down (#1101): the asks whose steps wait, when they start, and
@@ -173,6 +180,7 @@ struct SendWaiting {
 enum SwitchWaiting {
     Step(usize),
     Undo,
+    Fix,
 }
 
 pub struct Controller {
@@ -225,15 +233,30 @@ impl Controller {
         slot: Slot,
         faults: Faults,
     ) -> Option<Controller> {
+        (!by_default(events, ask)).then(|| Self::present_page(events, ask, now, slot, faults))?
+    }
+
+    pub fn present_page(
+        events: &[Value],
+        ask: &str,
+        now: u64,
+        slot: Slot,
+        faults: Faults,
+    ) -> Option<Controller> {
         // An answered yes whose steps the hub still holds shows its receipt, counting down with Undo (#1101).
         let held = match kinds::hold(events, ask) {
             Some(Hold::Waiting(until)) if !states::is_open(events, ask) => Some(until),
             _ => None,
         };
-        if !states::is_open(events, ask) && held.is_none() {
+        let defaulted = by_default(events, ask);
+        if !states::is_open(events, ask) && held.is_none() && !defaulted {
             return None;
         }
-        let model = Model::read(events, ask, now)?;
+        let mut model = Model::read(events, ask, now)?;
+        if crate::plain::planted("default-in-hours") {
+            let hours = model.deadline.saturating_sub(now) / 3_600_000;
+            model.applies = format!("in {hours} h"); // copy-exception: planted wrong program
+        }
         let mut machine = Machine::numbered(CARD_SIZE, NEXT_SEQ.fetch_add(1, Ordering::SeqCst));
         machine.present(now, slot);
         let mut controller = Controller {
@@ -272,25 +295,13 @@ impl Controller {
                     until,
                     ran: false,
                 }),
+                closed: None,
             });
         }
+        if defaulted {
+            controller.follow(events, now);
+        }
         Some(controller)
-    }
-
-    pub fn model(&self) -> &Model {
-        &self.model
-    }
-
-    pub fn seq(&self) -> u64 {
-        self.machine.seq()
-    }
-
-    pub fn slot(&self) -> Slot {
-        self.slot
-    }
-
-    pub fn focused(&self) -> Option<usize> {
-        self.focused
     }
 
     /// The card's state as the surfaces name it.
@@ -306,11 +317,12 @@ impl Controller {
     /// Time passed to `now`: the card arms once its interval ran, and stops saying to hold still. Whether that
     /// changed what the card shows (#1482): a tick that arms nothing draws nothing.
     pub fn tick(&mut self, now: u64) -> bool {
-        let (state, holding, counted, left) = (
+        let (state, holding, counted, left, default) = (
             self.machine.state(),
             self.holding,
             self.counted(),
             self.lefts(),
+            self.default_line(),
         );
         self.now = now;
         self.machine.tick(now);
@@ -323,7 +335,8 @@ impl Controller {
             self.holding,
             self.counted(),
             self.lefts(),
-        ) != (state, holding, counted, left)
+            self.default_line(),
+        ) != (state, holding, counted, left, default)
     }
 
     /// The asks whose pictures the card judges (#3234): its own, then each batched row's.
@@ -556,14 +569,6 @@ impl Controller {
         }
     }
 
-    pub fn undo_live(&self) -> bool {
-        self.undoable()
-    }
-
-    pub fn has_receipt(&self) -> bool {
-        self.receipt.is_some()
-    }
-
     /// Whether the receipt counts down a yes the hub holds, whose end the record will say (#1101).
     pub fn counting_down(&self) -> bool {
         self.counted().is_some()
@@ -648,15 +653,19 @@ impl Controller {
         }
         if let Some(receipt) = &self.receipt {
             // A yes the hub holds counts down with Undo; once its steps ran, they can't be taken back (#1101).
-            match (&receipt.held, self.counted()) {
-                (Some(held), _) if held.ran => {
+            match (&receipt.closed, &receipt.held, self.counted()) {
+                (Some(closed), ..) => {
+                    rows.push(Row::Text(closed.words.clone()));
+                    rows.extend(closed.undo.then_some(Row::Undo));
+                }
+                (_, Some(held), _) if held.ran => {
                     rows.push(Row::Text(copy::text("question.ran_for_good").to_owned()));
                     // #1101's planted receipt still offers Undo once its steps ran.
                     if crate::plain::planted("receipt-keeps-undo") {
                         rows.push(Row::Undo);
                     }
                 }
-                (Some(_), Some(seconds)) => {
+                (_, Some(_), Some(seconds)) => {
                     rows.push(Row::Text(copy::count("question.starts_in", seconds, &[])));
                     rows.push(Row::Undo);
                 }
@@ -672,56 +681,9 @@ impl Controller {
         }
         // An agent's sign-in task (#1349): one button, Sign in, then its steps, the plan line among them. Nothing on it
         // answers the task: only the agent's probe closes it.
-        if let Some(steps) = &self.model.sign_in {
-            rows.push(Row::SignIn);
-            // The step naming the price page's host is the plan line, and opens that page: the address is the app's own,
-            // from the facts it ships, never one the record carries.
-            let host = self
-                .model
-                .price_page
-                .as_deref()
-                .and_then(|page| page.strip_prefix("https://"))
-                .and_then(|rest| rest.split('/').next());
-            rows.extend(steps.iter().cloned().map(|step| match host {
-                Some(host) if step.contains(host) => Row::Page(step),
-                _ => Row::Text(step),
-            }));
+        if let Some(task) = self.task_rows() {
+            rows.extend(task);
             return rows;
-        }
-        let folded = self.folded();
-        for (index, option) in self.model.options.iter().enumerate() {
-            if folded > 0 && index >= SHOWN_OPTIONS {
-                break;
-            }
-            let mut label = match (option.recommended, &option.cost) {
-                (true, Some(cost)) => {
-                    copy::fill("question.recommended_cost", &[&option.label, cost])
-                }
-                (true, None) => copy::fill("question.recommended", &[&option.label]),
-                (false, Some(cost)) => format!("{} · {cost}", option.label),
-                (false, None) => option.label.clone(),
-            };
-            // Until its pictures were shown it says how many are left, as a folded option does (#3234).
-            if let Some((left, all)) = self.picture_held(index) {
-                label = copy::fill("question.option_left", &[&label, &left, &all]);
-            }
-            rows.push(Row::Option {
-                index,
-                label,
-                focused: self.focused == Some(index),
-            });
-        }
-        if folded > 0 {
-            rows.push(Row::Fold {
-                hidden: folded,
-                label: copy::count("question.more_options", folded as u64, &[]),
-            });
-        }
-        if !self.faults.no_default {
-            rows.push(Row::Text(copy::fill(
-                "question.default_at",
-                &[&self.model.default, &self.model.applies],
-            )));
         }
         for (name, value) in &self.model.fields {
             if self.faults.diff_after_answer && crate::kinds::is_moved(name) {
@@ -768,8 +730,10 @@ impl Controller {
                 });
             }
         }
-        if let Some(label) = self.model.approve_label() {
-            rows.push(Row::Text(label));
+        let approve = self.model.approve_label().map(Row::Text);
+        let undone_after = crate::plain::planted("undone-row-after-allow");
+        if !undone_after {
+            rows.extend(approve.clone());
         }
         // The batched taste card's rows (#1345): one per call, with its two answers, what Send back does here before
         // it's pressed, and when its recommended answer applies. Its two planted twins leave the words off the first
@@ -795,7 +759,7 @@ impl Controller {
             } else {
                 lines.push(copy::fill(
                     "question.applies_at",
-                    &[&call.yes, &call.applies],
+                    &[&call.yes, &self.applies_at(call.deadline, &call.applies)],
                 ));
             }
             let left = self.pictures.left(&call.pictures);
@@ -825,6 +789,41 @@ impl Controller {
                 )));
             }
         }
+        let folded = self.folded();
+        for (index, option) in self.model.options.iter().enumerate() {
+            if folded > 0 && index >= SHOWN_OPTIONS {
+                break;
+            }
+            let mut label = match (option.recommended, &option.cost) {
+                (true, Some(cost)) => {
+                    copy::fill("question.recommended_cost", &[&option.label, cost])
+                }
+                (true, None) => copy::fill("question.recommended", &[&option.label]),
+                (false, Some(cost)) => format!("{} · {cost}", option.label),
+                (false, None) => option.label.clone(),
+            };
+            // Until its pictures were shown it says how many are left, as a folded option does (#3234).
+            if let Some((left, all)) = self.picture_held(index) {
+                label = copy::fill("question.option_left", &[&label, &left, &all]);
+            }
+            rows.push(Row::Option {
+                index,
+                label,
+                focused: self.focused == Some(index),
+            });
+        }
+        if folded > 0 {
+            rows.push(Row::Fold {
+                hidden: folded,
+                label: copy::count("question.more_options", folded as u64, &[]),
+            });
+        }
+        if undone_after {
+            rows.extend(approve);
+        }
+        if !self.faults.no_default {
+            rows.push(Row::Text(self.default_line()));
+        }
         if !self.words.is_empty() {
             rows.push(Row::Text(copy::fill("question.your_words", &[&self.words])));
         }
@@ -844,7 +843,9 @@ impl Controller {
                 .to_owned(),
             ));
         }
-        rows.push(Row::Send);
+        if !self.words.is_empty() || self.image.is_some() {
+            rows.push(Row::Send);
+        }
         if self.switch_first && !self.model.own_on() {
             rows.push(Row::Text(copy::text(SWITCH_FIRST).to_owned()));
         }
@@ -880,12 +881,7 @@ impl Controller {
     pub fn page_parts(&self) -> (Vec<Row>, Vec<Row>) {
         let scope = self.model.scope.as_ref().filter(|_| !self.faults.no_scope);
         let last: Vec<String> = [
-            (!self.faults.no_default).then(|| {
-                copy::fill(
-                    "question.default_at",
-                    &[&self.model.default, &self.model.applies],
-                )
-            }),
+            (!self.faults.no_default).then(|| self.default_line()),
             scope.map(|scope| scope.words.clone()),
             scope
                 .filter(|scope| scope.also > 0)
@@ -900,7 +896,7 @@ impl Controller {
         .map(|text| visible(&text))
         .collect();
         self.page_rows().into_iter().partition(|row| match row {
-            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn => false,
+            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn | Row::Fix => false,
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
@@ -991,6 +987,7 @@ impl Controller {
                 (Some(_), Phase::Up) if shown => Did::SignIn(self.model.ask.clone()),
                 _ => Did::Nothing,
             },
+            Target::Fix => self.fix_press(phase, shown, source),
             Target::Page => match (&self.model.price_page, phase) {
                 (Some(page), Phase::Up) if shown => Did::Page(page.clone()),
                 _ => Did::Nothing,
@@ -1194,6 +1191,7 @@ impl Controller {
                 }
                 (true, SwitchWaiting::Undo) if self.undoable() => self.undo_answer(now, now),
                 (true, SwitchWaiting::Undo) => Did::Nothing,
+                (true, SwitchWaiting::Fix) => self.fix_did().unwrap_or(Did::Nothing),
             };
         }
         // The ask's own steps were switched off while the OS asked: the approval waits for its switch again.
@@ -1222,14 +1220,22 @@ impl Controller {
 
     /// Whether the receipt offers Undo: it shows, and no step it held has started (#1101).
     fn undoable(&self) -> bool {
-        self.receipt.as_ref().is_some_and(|receipt| {
-            !receipt.held.as_ref().is_some_and(|held| held.ran)
-                || crate::plain::planted("receipt-keeps-undo")
-        })
+        self.receipt
+            .as_ref()
+            .is_some_and(|receipt| match &receipt.closed {
+                Some(closed) => closed.undo,
+                None => {
+                    !receipt.held.as_ref().is_some_and(|held| held.ran)
+                        || crate::plain::planted("receipt-keeps-undo")
+                }
+            })
     }
 
     /// Takes back the answer the receipt shows. Inside the hub's hold it asks the hub to withdraw the yes (#1101).
     fn undo_answer(&mut self, t: u64, now: u64) -> Did {
+        if self.undo_default(now) {
+            return Did::Undone;
+        }
         if self
             .receipt
             .as_ref()
@@ -1359,6 +1365,7 @@ impl Controller {
                 until: now + crate::kinds::HOLD_MS,
                 ran: false,
             }),
+            closed: None,
         });
     }
 
@@ -1432,6 +1439,7 @@ impl Controller {
             says,
             also: Vec::new(),
             held: None,
+            closed: None,
         });
     }
 

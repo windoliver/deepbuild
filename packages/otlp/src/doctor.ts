@@ -72,7 +72,7 @@ export function exportsToReceiver(env: NodeJS.ProcessEnv): boolean {
 }
 
 /** The OTLP receiver's item for Claude Code, from `env` (the shell Claude Code starts from) and its settings files. */
-export async function doctor(env: NodeJS.ProcessEnv): Promise<DoctorItem[]> {
+export async function doctor(env: NodeJS.ProcessEnv, ask?: () => Promise<{ receiver: 'running' | 'off'; why?: string } | undefined>): Promise<DoctorItem[]> {
   const port = 4318;
   const settings = telemetrySettings(env);
   const shown = (name: string): string => {
@@ -113,10 +113,13 @@ export async function doctor(env: NodeJS.ProcessEnv): Promise<DoctorItem[]> {
     return item('telemetry_unreadable', 'fail', problems.join('; '),
       `In Claude Code's settings.json env, set OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf and OTEL_EXPORTER_OTLP_ENDPOINT=${receiver}, and remove any per-signal protocol or endpoint that differs.`);
   }
-  const answer = await probe(`${receiver}/v1/logs`);
+  let answer = await probe(`${receiver}/v1/logs`);
+  const asked = answer === null ? await ask?.() : undefined;
+  if (asked?.receiver === 'running') answer = await probe(`${receiver}/v1/logs`);
   if (answer === null) {
-    return item('hub_unreachable', 'fail', `${read.join('; ')}; nothing answers at ${HOST}:${port}, so no tool span or request cost reaches the record`,
-      `Start the hub with deep hub start, not in safe mode, or restart it (deep hub stop, deep hub start) if it started before these settings: it runs the receiver at ${receiver} when Claude Code's settings export to it.`);
+    const hub = asked ? `; the hub was asked for its receiver and didn't open it: ${asked.why ?? 'no reason given'}` : '; no hub answered to open it';
+    return item('hub_unreachable', 'fail', `${read.join('; ')}; nothing answers at ${HOST}:${port}${hub}, so no tool span or request cost reaches the record`,
+      `Start the hub with deep hub start, not in safe mode, then run deep doctor again from this shell: it asks the hub for the receiver at ${receiver}, which the hub also opens at start when Claude Code's settings.json exports to it.`);
   }
   if (answer !== 200) {
     const said = answer === 0 ? `gave no HTTP answer to an empty export within ${PROBE_MS} ms` : `answered an empty export with HTTP ${answer}`;

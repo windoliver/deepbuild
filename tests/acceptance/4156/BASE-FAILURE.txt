@@ -1,0 +1,40 @@
+The base run of tests/acceptance/4156 at eda3e695e47343bffa209d39f0bc515b358f562e, on the reference Windows machine
+(Windows 11, ARM64), Node 24.22.3 (portable, first on PATH), rustc 1.99.1, after `npm ci --no-audit --no-fund`,
+`npm run build --workspaces` and `cargo build --locked -p deep-hook` (with ~/.cargo/bin and Visual Studio Build Tools'
+Llvm/ARM64/bin on PATH, since ring's build needs clang), with the suite's files untracked beside the commit.
+
+  node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/4156     (exit 1, 13 s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4156/tsconfig.json             (exit 0)
+  node scripts/wait-ratchet.mjs                                                            (names no file of this suite)
+
+Result: 7 failed (7 tests, 3 files). Home folders are written as ~.
+
+| Criterion | Test | Read | Why |
+|---|---|---|---|
+| AC1 #4156.a368658c | nothing new | FAIL | the run ends FAIL: "The wake test .deepbuild/wake.sh failed: it can't run: no sandbox runs it on win32" (intake.ts `confined`) |
+| AC1 #4156.a368658c | script and checks decide | FAIL | the job that should PASS ends FAIL with the same cause |
+| AC1 #4156.a368658c | wrong program, job-exits-read-as-zero | BLOCKED | the hub refuses the plant: it names no planted program yet |
+| AC2 #4156.372873fb | one pool | FAIL | the hub starts, and the base's `deep lease` refuses to start the build: heavy.ts `unstartable` takes a command as a path only when it holds `/` and splits PATH on `:`, so a Windows path reads ENOENT and no build gets a jobserver |
+| AC2 #4156.372873fb | wrong program, jobserver-per-build | BLOCKED | the right program fails first, so the plant proves nothing |
+| AC3 #4156.40d4015d | unread at low integrity | FAIL | the low-integrity run read the file the unread list names: job-object.ts holds no list |
+| AC3 #4156.40d4015d | wrong program, unread-unheld-at-low-integrity | BLOCKED | the right program fails first |
+
+The run's lines, colours stripped:
+
+     × AC1 #4156.a368658c a repeat job whose wake test answers nothing new ends its run as nothing new, running no script and waking no model 2343ms
+     × AC1 #4156.a368658c a repeat job whose wake test answers new runs its own script, and its checks decide the run: PASS with the script's report landed, FAIL naming a check that exits 1, FAIL naming a script that exits 4 2ms
+     × AC1 #4156.a368658c (wrong program) a hub that reads every exit of a repeat job's script and checks on Windows as 0 (job-exits-read-as-zero) fails, naming the check that exits 1 1607ms
+     × AC2 #4156.372873fb two builds run by deep lease at once join one jobserver, a named semaphore in MAKEFLAGS and CARGO_MAKEFLAGS, and together never hold more jobs than its tokens 2388ms
+     × AC2 #4156.372873fb (wrong program) a hub that gives each build a jobserver of its own (jobserver-per-build) fails, naming the two jobservers 2394ms
+     × AC3 #4156.40d4015d a check's shell line, which the supervisor runs at low integrity, is refused the file its unread list names and reads the unlisted file beside it 877ms
+     × AC3 #4156.40d4015d (wrong program) a supervisor whose Windows backend holds the unread list only in an AppContainer (unread-unheld-at-low-integrity) fails, naming the listed file it read 593ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+Error: AC2 #4156.372873fb the first build never started under deep lease before deep lease ended; deep lease said "BLOCKED deep lease: ~\\AppData\\Local\\Temp\\dh4156-3BChWm\\bin\\holder.exe could not start: spawn ~\\AppData\\Local\\Temp\\dh4156-3BChWm\\bin\\holder.exe ENOENT\n"
+Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC2 #4156.372873fb the first build never started under deep lease before deep lease ended; deep lease said "BLOCKED deep lease: ~\\AppData\\Local\\Temp\\dh4156-Tlp07A\\bin\\holder.exe could not start: spawn ~\\AppData\\Local\\Temp\\dh4156-Tlp07A\\bin\\holder.exe ENOENT\n"
+AssertionError: AC1 #4156.a368658c the job whose wake test answers nothing new ends its run as nothing new, with no model woken: {"run":"run:01M8TJYZD3XRCJH9QNA696KRKV","schedule":"ext.briefs.job_5af985acc983","plugin":"deepbuild/briefs","phase":"ended","due":1796188634531,"verdict":"FAIL","cause":"The wake test .deepbuild/wake.sh failed: it can't run: no sandbox runs it on win32"}: expected undefined to be true // Object.is equality
+AssertionError: AC1 #4156.a368658c the job whose wake test answers new, whose script makes its report and whose check finds it, reads PASS: {"run":"run:01M8TJYZD3N938S8SQBK9Q8BQ5","schedule":"ext.briefs.job_238cb657c2a2","plugin":"deepbuild/briefs","phase":"ended","due":1796188634531,"verdict":"FAIL","cause":"The wake test .deepbuild/wake.sh failed: it can't run: no sandbox runs it on win32"}: expected 'FAIL' to be 'PASS' // Object.is equality
+Error: BLOCKED: no hub starts here with DEEP_HUB_PLANT=job-exits-read-as-zero: deep hub run said "Error: DEEP_HUB_PLANT=job-exits-read-as-zero names no planted program"
+AssertionError: AC3 #4156.40d4015d the low-integrity run read ~\AppData\Local\Temp\dh4156-HijYVy\beside\hub.token, which the supervisor's unread list names; its tries: [["read","~/AppData/Local/Temp/dh4156-HijYVy/beside/notes.txt","not listed"],["read","~/AppData/Local/Temp/dh4156-HijYVy/beside/hub.token","the app token"],[""]]: expected 'read' to be 'refused' // Object.is equality
+Error: BLOCKED: the right program fails this criterion itself, so its wrong program proves nothing: AC3 #4156.40d4015d the low-integrity run read ~\AppData\Local\Temp\dh4156-gC5x2X\beside\hub.token, which the supervisor's unread list names; its tries: [["read","~/AppData/Local/Temp/dh4156-gC5x2X/beside/notes.txt","not listed"],["read","~/AppData/Local/Temp/dh4156-gC5x2X/beside/hub.token","the app token"],[""]]: expected 'read' to be 'refused' // Object.is equality
+ Test Files  3 failed (3)
+      Tests  7 failed (7)

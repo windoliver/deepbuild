@@ -81,6 +81,7 @@ pub enum Call {
     /// #2014: rays met by a terrain plate's drawn triangles, its physics shape and a pick.
     TerrainRays(Box<crate::terrain::TerrainRays>),
     PhysicsBake(Box<crate::physics::Bake>),
+    Steps(Box<crate::steps::Steps>),
     /// #306: the pack store's rows.
     Packs,
     /// #306: one pack version installed mid-run; #200: through a session, which wrote it.

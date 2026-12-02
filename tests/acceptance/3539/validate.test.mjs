@@ -27,7 +27,7 @@ const NEVER = `${SPIKE}/scripts/never-stops.json`;
 let simulate;
 let example;
 before(async () => {
-  const main = git(['rev-parse', 'HEAD']).stdout.trim();
+  const main = git(['rev-parse', 'c4b1785966dbfad4bbc0e4b4007acab03d7bebe5^{commit}']).stdout.trim();
   simulate = await simulateAt(main);
   example = buildExample({ main, simulate });
 });

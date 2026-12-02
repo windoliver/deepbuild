@@ -477,7 +477,7 @@ pub fn strokes_medium(
         color: [1.0; 3],
         pressure: None,
         dry: s.dry,
-        seed: seed_of(id, d.doc.get("seed").and_then(Value::as_u64).unwrap_or(0)),
+        seed: seed_of(id, deep_canvas::document::seed(d.doc)),
         bounds,
         resist: Vec::new(),
     }))
@@ -492,7 +492,7 @@ fn fill_medium(
     bounds: [f64; 4],
     path: &str,
 ) -> Result<(Medium, Option<spec::Fill>), Refused> {
-    let seed = seed_of(id, d.doc.get("seed").and_then(Value::as_u64).unwrap_or(0));
+    let seed = seed_of(id, deep_canvas::document::seed(d.doc));
     let named = fill.and_then(|f| f.get("fill")).and_then(Value::as_str);
     let def = match named {
         Some(name) => Some(d.look.fill(name).map_err(refused)?.ok_or(Refused {
@@ -895,7 +895,10 @@ fn stroked(
             ));
         }
     }
-    let profile = def.as_ref().and_then(|l| l.profile.as_ref());
+    let profile = def.as_ref().and_then(|l| l.profile.clone()).map(|mut p| {
+        p.seed ^= deep_canvas::document::seed(d.doc);
+        p
+    });
     let mut out = Vec::new();
     if profile.is_none() && weight == 0.0 {
         let verbs: Vec<Verb> = parts.iter().flat_map(polyline).collect();
@@ -915,7 +918,7 @@ fn stroked(
         return Ok(out);
     }
     for part in parts {
-        let runs = match profile {
+        let runs = match &profile {
             Some(p) => geometry::profiled(part, p, id),
             None => geometry::evenly(part),
         };

@@ -1,5 +1,5 @@
 {
-  "crates/deep-canvas-cells/src/emulator.rs": 103,
+  "crates/deep-canvas-cells/src/emulator.rs": 88,
   "crates/deep-canvas-cells/src/keys.rs": 17,
   "crates/deep-canvas-cells/src/lib.rs": 8,
   "crates/deep-canvas-cells/src/logic_grid.rs": 28,

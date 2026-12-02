@@ -1,0 +1,5 @@
+{
+ "asset": "{\"sha256\":\"ba58a727fd36f9575ea317b8908a1e4cdb0fbd3f603310396b2c349f6a44eb4c\",\"kind\":\"audio\",\"probe\":{\"streams\":[{\"index\":0,\"type\":\"audio\",\"codec\":\"opus\",\"time_base\":[1,48000],\"sample_rate\":48000,\"channels\":1,\"duration\":[48384,48000]}]},\"decoder\":{\"name\":\"deep-codecs audio\",\"version\":\"0.0.0\"}}",
+ "decoded": "{\"streams\":[{\"index\":0,\"type\":\"audio\",\"sample_rate\":48000,\"channels\":1,\"first\":[0,48000],\"samples\":48000,\"file\":\"0.f32\"}],\"worker\":null}",
+ "pcm": "ae6e10779f5fcf1c608d3f1c841f4b19b5f3062b1c5bbc5e6535106ec5cbb565"
+}

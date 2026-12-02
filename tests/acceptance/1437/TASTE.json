@@ -3,6 +3,12 @@
   "criterion": "#1437.50829726",
   "verdict": "looks_right",
   "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery: a taste criterion is delegated)",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "when": "2026-12-01T08:06:24+00:00",
   "screenshots": {
     "lit-recording.mp4": "56cd2b5cbb5b1b7f161ede7c481a19ba169516622f6e5c195df90950e622ebb8",
