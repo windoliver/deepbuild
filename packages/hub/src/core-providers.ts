@@ -14,5 +14,30 @@ export interface CoreProviders {
   knowledge: KnowledgeProvider;
   forge: ForgeProvider;
   workspaces: WorkspacesProvider;
-  telemetry: (o: { record: RecordStore; connection: Connection }) => Promise<{ close(): Promise<void> } | undefined>;
+  telemetry: (o: { record: RecordStore; connection: Connection }, asked: boolean) => Promise<{ close(): Promise<void> } | undefined>;
+}
+
+type Opened = { close(): Promise<void> } | void;
+
+export interface ReceiverState { receiver: 'running' | 'off'; why?: string }
+
+export class Receiver {
+  private opened?: Promise<Opened>;
+
+  constructor(private readonly open: (asked: boolean) => Promise<Opened>, private readonly refused: () => string | undefined) {}
+
+  atStart(): void {
+    if (this.refused() === undefined) this.opened = this.open(false);
+  }
+
+  async asked(): Promise<ReceiverState> {
+    const why = this.refused();
+    if (why !== undefined) return { receiver: 'off', why };
+    this.opened = (this.opened ?? Promise.resolve()).then((running) => running ?? this.open(true));
+    return (await this.opened) ? { receiver: 'running' } : { receiver: 'off', why: "the receiver didn't start; the hub's log says why" };
+  }
+
+  async close(): Promise<void> {
+    await (await this.opened)?.close();
+  }
 }

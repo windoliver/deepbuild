@@ -11,7 +11,8 @@ import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { leftOpen } from '@deepbuild/gate';
 import type { Connection } from '@deepbuild/record';
 import { address, type Holds } from './holds.js';
-import { repoRoot } from './rules.js';
+import { repoRoot, type Rule } from './rules.js';
+import { formBreaks, ONE_PR } from './rule-drafts.js';
 import type { HookMeta, Plant } from './wire.js';
 import { couldDo, SECRET_NAME, struck, type Found, type Reach } from './could-do.js';
 
@@ -115,6 +116,8 @@ interface QuestionOptions {
   /** The block entries' verdict on a call: whether one denies it. */
   denied(command: string): Promise<boolean>;
   signIns(): Record<string, string>;
+  rules?(cwd: string): Promise<Pick<Rule, 'text'>[]>;
+  entries?(): Record<string, unknown>;
 }
 /** What a stop's sort decided. */
 export interface Sorted {
@@ -219,6 +222,8 @@ export class Questions {
       const handle = await this.choice(meta, read.choice);
       const label = read.choice.options.find((o) => o.id === read.choice.recommended)?.label;
       if (label && !read.choice.own) sorted.back.push(`DeepBuild: go on with ${label}, marked as undoable; only steps that leave the machine wait for the person's answer at ${address(handle)}.`);
+    } else if (read.sort === 'offer' && read.effect === 'pr' && await this.secondPr(meta.session)) {
+      sorted.noHold = true;
     } else if (read.sort === 'offer') {
       const asked = await this.offered(meta, read.question, read.effect);
       if (!asked) sorted.noHold = true;
@@ -230,6 +235,20 @@ export class Questions {
       sorted.back.push(`DeepBuild: nothing in this turn fills the question for the person you ended on: "${read.question}". If it needs an answer, raise it through deep_ask with its options and what it is pinned to; otherwise decide it and go on.`);
     }
     return sorted;
+  }
+
+  private async secondPr(session: string): Promise<string | undefined> {
+    return ONE_PR in (this.o.entries?.() ?? {}) ? this.o.holds.oneOpen(session) : undefined;
+  }
+
+  async ruledBack(meta: HookMeta, message: string): Promise<string[]> {
+    const rules = this.o.rules ? await this.o.rules(meta.cwd) : [];
+    const out = formBreaks(message, rules).filter((b) => this.first(meta.session, `form ${b.rule}\u0000${message}`))
+      .map((b) => `DeepBuild sent this reply back by your rule "${b.rule}": it has ${b.found}. Write it again keeping the rule.`);
+    const read = readStop(message, []);
+    const url = read.sort === 'offer' && read.effect === 'pr' ? await this.secondPr(meta.session) : undefined;
+    if (url && this.first(meta.session, `split ${read.sort === 'offer' ? read.question : ''}`)) out.push(`DeepBuild: no (rule ${ONE_PR}, one PR per thread): fold it into ${url}, this thread's open pull request, and go on. Only an ask that says to split opens a second one.`);
+    return out;
   }
 
   /** A paid run a card asks about: the issue's approved budget covers it, or it's yours to approve. */

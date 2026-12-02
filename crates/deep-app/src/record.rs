@@ -16,6 +16,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -416,6 +417,7 @@ pub struct RecordReader {
     checks: bool,
     /// Whether the hub has taken the app's hello on any connect so far (#3481).
     greeted: bool,
+    kept: Option<Rc<Vec<Value>>>,
 }
 
 impl RecordReader {
@@ -536,6 +538,7 @@ impl RecordReader {
             // until the record before the read is folded, so Needs you never waits on the history (#2026).
             let rows = inbox["rows"].as_array().filter(|_| self.folds);
             seeded = rows.is_some();
+            self.kept = None;
             self.view = View {
                 start,
                 log_pos: inbox["log_pos"].as_u64().unwrap_or(0),
@@ -574,7 +577,7 @@ impl RecordReader {
                 return Ok(());
             }
         }
-        self.view.apply(event.clone());
+        self.applied(event.clone());
         Ok(())
     }
 
@@ -597,7 +600,7 @@ impl RecordReader {
             let full = more(&page, events.len());
             for event in events {
                 if event["log_pos"].as_u64().unwrap_or(0) > self.view.log_pos {
-                    self.view.apply(event);
+                    self.applied(event);
                 }
             }
             self.view.log_pos = self.view.log_pos.max(page["log_pos"].as_u64().unwrap_or(0));
@@ -605,6 +608,20 @@ impl RecordReader {
                 return Ok(());
             }
         }
+    }
+
+    fn applied(&mut self, event: Value) {
+        if let Some(kept) = self.kept.as_mut() {
+            Rc::make_mut(kept).push(event.clone());
+        }
+        self.view.apply(event);
+    }
+
+    fn kept(&mut self) -> Option<Rc<Vec<Value>>> {
+        if self.kept.is_none() {
+            self.kept = self.history().ok().map(Rc::new);
+        }
+        self.kept.clone()
     }
 
     /// The record's events up to the view's `log_pos`, oldest first, read from the hub a page at a time.
@@ -644,7 +661,7 @@ fn taken(page: &mut Value) -> Vec<Value> {
 /// holds whole.
 enum Source {
     Hub(Box<RecordReader>),
-    Local(Box<View>, Vec<Value>, LocalHub),
+    Local(Box<View>, Rc<Vec<Value>>, LocalHub),
 }
 
 /// How a record held in memory answers a read, for the replica: the hub it stands in for.
@@ -829,7 +846,11 @@ pub fn install_local(events: impl IntoIterator<Item = Value>) {
     let _ = take_touched();
     crate::list::forget_reading();
     READER.with(|cell| {
-        *cell.borrow_mut() = Some(Source::Local(Box::new(view), record, LocalHub::Answers))
+        *cell.borrow_mut() = Some(Source::Local(
+            Box::new(view),
+            Rc::new(record),
+            LocalHub::Answers,
+        ))
     });
 }
 
@@ -839,7 +860,7 @@ pub fn feed(event: Value) {
         if let Some(Source::Local(view, record, _)) = cell.borrow_mut().as_mut() {
             if event["log_pos"].as_u64().unwrap_or(0) > view.log_pos {
                 view.apply(event.clone());
-                record.push(event);
+                Rc::make_mut(record).push(event);
             }
         }
     });
@@ -885,6 +906,10 @@ pub fn read(timeout: Duration) -> bool {
 
 /// Tells the hub the app's notification setting.
 pub fn report_setting(setting: &'static str) {
+    if let Some(local) = crate::hub::local() {
+        let _ = local("notifications.report", &json!({ "setting": setting }));
+        return;
+    }
     READER.with(|cell| {
         if let Some(Source::Hub(reader)) = cell.borrow_mut().as_mut() {
             reader.report(setting);
@@ -973,10 +998,19 @@ pub fn mark_read(id: &str) {
 /// the hub when the view asks, or the record held in memory. Empty when the hub can't be read.
 pub fn history() -> Vec<Value> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(reader)) => reader.history().unwrap_or_default(),
-        Some(Source::Local(_, record, _)) => record.clone(),
+        Some(Source::Hub(reader)) => reader.kept().map_or_else(Vec::new, |kept| kept.to_vec()),
+        Some(Source::Local(_, record, _)) => record.to_vec(),
         None => Vec::new(),
     })
+}
+
+pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {
+    let kept = READER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(Source::Hub(reader)) => reader.kept(),
+        Some(Source::Local(_, record, _)) => Some(record.clone()),
+        None => None,
+    });
+    read(kept.as_deref().map_or(&[], Vec::as_slice))
 }
 
 #[cfg(test)]

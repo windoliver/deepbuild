@@ -183,3 +183,10 @@ fn source(server: &str, cwd: &Path, home: &Path) -> Option<(&'static str, Value)
     }
     user.as_ref().and_then(entry).map(|mine| ("user", mine))
 }
+
+pub(crate) fn content(tool: &str, input: Option<&Value>) -> Option<String> {
+    match input.and_then(|i| member(i, "content")) {
+        Some(Value::String(text)) if tool == "Write" => Some(text.clone()),
+        _ => None,
+    }
+}

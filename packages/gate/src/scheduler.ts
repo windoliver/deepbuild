@@ -93,6 +93,7 @@ interface RSet {
   attempt: number; keptProduct: boolean;
   delivered: Set<Claim>; lateNoted: boolean;
   never: NeverStarted | null;
+  person: boolean;
 }
 interface Place { set: RSet; at: number; held: HeldRecord | null; grace: boolean; starter: StartedBy }
 interface Entry { set: RSet | null; carried: boolean; late: CheckOnClaim['late'] }
@@ -112,6 +113,7 @@ interface Sess {
 const RANK: Record<Result, number> = { FAIL: 5, INVALID: 4, BLOCKED: 3, INCONCLUSIVE: 2, pending: 1, PASS: 0 };
 const worst = (rs: Result[]): Result => rs.reduce<Result>((a, b) => (RANK[b] > RANK[a] ? b : a), 'PASS');
 const AUTOMATIC = new Set<Origin>(['continuation', 'scheduled', 'subagent', 'session', 'unknown']);
+const PERSON_ORIGINS = new Set<Origin>(['human', 'app', 'answer']);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const minutes = (ms: number) => `about ${Math.max(1, Math.round(ms / 60_000))} min`;
 
@@ -336,7 +338,7 @@ class Sim {
   private newSet(s: Sess, def: CheckDef, snapshot: string, claim: Claim, changed: string[], lane: 'fast' | 'slow'): RSet {
     return {
       n: ++this.seq, sess: s, def, snapshot, claim, changed, runs: [], running: null, lane, kept: true, cancelled: null, fastWaiting: false, place: null, startedBy: null,
-      attempt: 1, keptProduct: true, delivered: new Set(), lateNoted: false, never: null,
+      attempt: 1, keptProduct: true, delivered: new Set(), lateNoted: false, never: null, person: s.origin !== null && PERSON_ORIGINS.has(s.origin),
     };
   }
   /** A newer claim changed the check's inputs: the older snapshot starts nothing more, and its place is given up. */
@@ -376,7 +378,7 @@ class Sim {
       }
       freeSlots -= this.fastQueue.filter((set) => set.claim.stop.R > this.now || blocked(set)).length;
       if (freeSlots <= 0) return did;
-      const ready = this.places.filter((p) => !p.held && !blocked(p.set)).sort((a, b) => (a.set.def.on_base === 'fails' ? 0 : 1) - (b.set.def.on_base === 'fails' ? 0 : 1) || a.at - b.at || a.set.n - b.set.n);
+      const ready = this.places.filter((p) => !p.held && !blocked(p.set)).sort((a, b) => Number(b.set.person) - Number(a.set.person) || (a.set.def.on_base === 'fails' ? 0 : 1) - (b.set.def.on_base === 'fails' ? 0 : 1) || a.at - b.at || a.set.n - b.set.n);
       const p = ready[0];
       if (!p) return did;
       this.dropPlace(p);

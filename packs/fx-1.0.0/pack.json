@@ -12,7 +12,7 @@
   "operators": {
     "fx.levels@1": {
       "id": "fx.levels@1", "kind": "pass", "origin": "pack", "grow": 0,
-      "about": "Levels: each of rgb through the monotone cubic from (in_black, out_black) to (in_white, out_white), the line between them, held at its ends past either; alpha kept. The four are fixed when the pass is checked.",
+      "about": "Levels: each of rgb mapped from [in_black, in_white] to [out_black, out_white] along the line between them, held at its ends past either; alpha kept.",
       "inputs": {
         "src": {"type": "texture", "from": {"texture": {"target": {"op": "core", "output": "color"}}}, "range": [-65504.0, 65504.0]},
         "in_black": {"type": "f32", "unit": "level", "from": {"param": "in_black"}, "range": [0.0, 1.0], "default": 0.1},
@@ -27,17 +27,19 @@
         "s4_split": {"op": "split@1", "args": {"x": "s2_sample", "pick": "rgb"}},
         "s5_max": {"op": "max@1", "args": {"a": "s3_split", "b": 1e-06}},
         "s6_div": {"op": "div@1", "args": {"a": "s4_split", "b": "s5_max"}},
-        "s7_split": {"op": "split@1", "args": {"x": "s6_div", "pick": "x"}},
-        "s8_split": {"op": "split@1", "args": {"x": "s6_div", "pick": "y"}},
-        "s9_split": {"op": "split@1", "args": {"x": "s6_div", "pick": "z"}},
-        "s10_spline": {"op": "spline@1", "args": {"x": "s7_split", "points": [[0.1, 0.0], [0.9, 1.0]]}, "params": {"points": [["in_black", "out_black"], ["in_white", "out_white"]]}},
-        "s11_spline": {"op": "spline@1", "args": {"x": "s8_split", "points": [[0.1, 0.0], [0.9, 1.0]]}, "params": {"points": [["in_black", "out_black"], ["in_white", "out_white"]]}},
-        "s12_spline": {"op": "spline@1", "args": {"x": "s9_split", "points": [[0.1, 0.0], [0.9, 1.0]]}, "params": {"points": [["in_black", "out_black"], ["in_white", "out_white"]]}},
-        "s13_compose": {"op": "compose@1", "args": {"x": "s10_spline", "y": "s11_spline", "z": "s12_spline"}},
-        "s14_mul": {"op": "mul@1", "args": {"a": "s13_compose", "b": "s3_split"}},
-        "s15_compose": {"op": "compose@1", "args": {"x": "s14_mul", "y": "s3_split"}}
+        "s7_sub": {"op": "sub@1", "args": {"a": "in_white", "b": "in_black"}},
+        "s8_max": {"op": "max@1", "args": {"a": "s7_sub", "b": 1e-06}},
+        "s9_compose": {"op": "compose@1", "args": {"x": "in_black", "y": "in_black", "z": "in_black"}},
+        "s10_sub": {"op": "sub@1", "args": {"a": "s6_div", "b": "s9_compose"}},
+        "s11_div": {"op": "div@1", "args": {"a": "s10_sub", "b": "s8_max"}},
+        "s12_clamp": {"op": "clamp@1", "args": {"x": "s11_div", "lo": [0.0, 0.0, 0.0], "hi": [1.0, 1.0, 1.0]}},
+        "s13_compose": {"op": "compose@1", "args": {"x": "out_black", "y": "out_black", "z": "out_black"}},
+        "s14_compose": {"op": "compose@1", "args": {"x": "out_white", "y": "out_white", "z": "out_white"}},
+        "s15_mix": {"op": "mix@1", "args": {"a": "s13_compose", "b": "s14_compose", "t": "s12_clamp"}},
+        "s16_mul": {"op": "mul@1", "args": {"a": "s15_mix", "b": "s3_split"}},
+        "s17_compose": {"op": "compose@1", "args": {"x": "s16_mul", "y": "s3_split"}}
       },
-      "outputs": {"color": "s15_compose", "blend": "replace"},
+      "outputs": {"color": "s17_compose", "blend": "replace"},
       "cost": {"ns_per_px": 0.0334}, "resolution": "full"
     },
     "fx.curves@1": {

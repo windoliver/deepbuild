@@ -174,7 +174,7 @@ export interface Asks {
   /** Every ask in the record, open or closed, with its status, owner and age. */
   inbox(): Promise<InboxRow[]>;
   /** A task's check, run again on your "I did it", still fails (#323): each open task it proves says what's missing. */
-  stillFails(check: string, reasons: string[]): Promise<void>;
+  stillFails(check: string, reasons: string[], cleared?: string): Promise<void>;
   /**
    * The agent's one sign-in task (#1349), for work that needs the agent while its probe reads not signed in: the one
    * open, which every session, job and folder stopped on that agent's sign-in shares, or a new one the core raises,

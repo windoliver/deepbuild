@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds the probe (tests/acceptance/1858/probe) with cargo into target/acceptance-1858 before it spawns it, and the twins rebuild the canvas crates under it" }
