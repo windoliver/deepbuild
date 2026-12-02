@@ -645,8 +645,14 @@ impl Hub<'_> {
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             let placed = self.scenario.module_planted.as_deref()
                 != Some(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
-            let rows = drawn.map(|d| self.row_boxes(&d, t)).unwrap_or_default();
-            for (place, (row, b, hull)) in rows.into_iter().enumerate() {
+            let at = self.scopes.get(panel).and_then(|s| {
+                let Event::Down { pos, .. } = event else {
+                    return None;
+                };
+                s.scope.page_point(*pos)
+            });
+            let rows = drawn.map(|d| self.rows_at(&d, t, at)).unwrap_or_default();
+            for (place, (row, b, hull)) in rows {
                 let set = row.split('#').next().unwrap_or_default();
                 if picked.iter().any(|s| s == set) {
                     continue;

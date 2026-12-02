@@ -105,16 +105,27 @@ pub(crate) fn target(
     target
 }
 
+pub(crate) type RowBox = (String, [f64; 4], Option<Value>);
+
 impl Hub<'_> {
     /// #535: each mark set row `doc` draws at `t`, `<set>#<key>` with its box in page u, in draw
     /// order, from a fresh session's frame. The planted set keeps its dead rows: its boxes come
     /// from the document with every set's `alive` left out. #536, #2386: a grid row also gives
     /// its cell's outline, `{points, owns, box}` in page u, its hit area.
-    pub(crate) fn row_boxes(
+    pub(crate) fn row_boxes(&mut self, doc: &Value, t: i64) -> Vec<RowBox> {
+        let rows = self.rows_at(doc, t, None).into_iter();
+        rows.map(|(_, row)| row).collect()
+    }
+
+    pub(crate) fn rows_at(
         &mut self,
         doc: &Value,
         t: i64,
-    ) -> Vec<(String, [f64; 4], Option<Value>)> {
+        at: Option<[f64; 2]>,
+    ) -> Vec<(usize, RowBox)> {
+        let holds = |[x, y, w, h]: [f64; 4]| {
+            at.is_none_or(|[u, v]| u >= x && v >= y && u <= x + w && v <= y + h)
+        };
         let mut doc = doc.clone();
         if self.scenario.module_planted.as_deref() == Some("dead_rows_hidden_from_drawing_only") {
             for item in doc["items"]
@@ -134,8 +145,11 @@ impl Hub<'_> {
             .filter(|(_, i)| i["kind"] == "marks@1")
             .map(|(id, _)| id.clone())
             .collect();
-        let view = deep_canvas::schedule::default_view(&doc);
-        let Ok((painted, ..)) = self.evaluate(&doc, &view, &[t], false) else {
+        if self.scenario.planted == Some(Planted::StartOnAtFirstFrame) {
+            crate::logic::from_first_frame(&mut doc, t);
+        }
+        let session = self.evaluated(&doc, t);
+        let Some(painted) = crate::frames::drawing_of(&self.sched, &session) else {
             return Vec::new();
         };
         let marks = painted
@@ -149,8 +163,9 @@ impl Hub<'_> {
                     .split_once('#')
                     .is_some_and(|(set, _)| sets.iter().any(|s| s == set))
             })
-            .map(|d| {
-                let hull = match &d.mark {
+            .enumerate()
+            .filter_map(|(place, d)| {
+                let outline = match &d.mark {
                     Mark::Image {
                         bounds: [x, y, w, h],
                         tile:
@@ -158,17 +173,22 @@ impl Hub<'_> {
                                 hit: Some(area), ..
                             }),
                         ..
-                    } => {
-                        let points: Vec<[f64; 2]> = (area.outline().iter())
+                    } => Some((
+                        (area.outline().iter())
                             .map(|[u, v]| [x + u * w, y + v * h])
-                            .collect();
-                        Some(
-                            json!({"points": points, "owns": area.owns(), "box": outline_box(&points)}),
-                        )
-                    }
+                            .collect::<Vec<[f64; 2]>>(),
+                        area,
+                    )),
                     _ => None,
                 };
-                (d.mark.item().to_string(), d.extent(), hull)
+                let hit = outline.as_ref().map(|(points, _)| outline_box(points));
+                if !holds(d.extent()) && !hit.is_some_and(holds) {
+                    return None;
+                }
+                let hull = outline.zip(hit).map(|((points, area), hit)| {
+                    json!({"points": points, "owns": area.owns(), "box": hit})
+                });
+                Some((place, (d.mark.item().to_string(), d.extent(), hull)))
             })
             .collect()
     }
