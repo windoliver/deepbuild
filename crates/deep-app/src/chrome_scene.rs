@@ -74,9 +74,9 @@ pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<image::RgbaIma
     });
     lock(&fx).stage(&frame);
     let next = (Arc::new(frame.scene), drawn_in);
-    let mut waits = 0;
     let slot = loop {
         lock(&shared).next = Some(next.clone());
+        let mut waits = 0;
         let drawn = loop {
             if let Some(d) = view.render(0)? {
                 break d;
