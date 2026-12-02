@@ -311,7 +311,9 @@ fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
         ["question"]
         .as_str()
         .unwrap_or_default();
-    let [how, answer, at, through, receipt] = how_closed(events, handle)?;
+    let Some([how, answer, at, through, receipt]) = how_closed(events, handle) else {
+        return crate::handed::page(events, handle, question);
+    };
     Some(copy::fill(
         "open.closed",
         &[&question, &how, &answer, &at, &through, &receipt],

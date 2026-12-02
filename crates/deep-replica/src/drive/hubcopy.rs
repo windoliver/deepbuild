@@ -313,6 +313,18 @@ impl HubCopy {
                 );
                 Ok(json!({"answered": true}))
             }
+            "ask.card" => Ok(json!({"hand_on": {"to": ["maya", "bob"], "refused": null}})),
+            "ask.hand_on" => {
+                let ask = params["ask"].as_str().unwrap_or_default().to_owned();
+                let Some((session, _)) = lock(&self.asks).get(&ask).cloned() else {
+                    return refused("/params/ask", format!("{ask} is no ask"));
+                };
+                self.record(
+                    &session,
+                    json!({"kind": "ask.handed", "subject": ask, "data": {"from": "you", "to": params["to"], "why": params["why"]}}),
+                );
+                Ok(json!({"handed": true}))
+            }
             // A row read: the row as the record holds it, no longer unread (#1461).
             "row.read" => {
                 let id = params["id"].as_str().unwrap_or_default().to_owned();

@@ -20,7 +20,8 @@ pub fn by_default(events: &[Value], handle: &str) -> bool {
 
 fn words(events: &[Value], handle: &str) -> String {
     let Some([how, answer, at, through, receipt]) = crate::open::how_closed(events, handle) else {
-        return copy::text("question.closed_elsewhere").to_owned();
+        return crate::handed::words(events, handle)
+            .unwrap_or_else(|| copy::text("question.closed_elsewhere").to_owned());
     };
     if crate::plain::planted("closed-card-reads-only-closed") {
         return how;

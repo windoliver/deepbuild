@@ -260,6 +260,7 @@
   "kinds.field_effect": "effect",
   "kinds.field_element": "element",
   "kinds.field_first": "had it first",
+  "kinds.field_handed": "handed on by",
   "kinds.field_live": "live",
   "kinds.field_look_at": "look at",
   "kinds.field_moved": "moved",
@@ -281,6 +282,7 @@
   "kinds.field_where": "where",
   "kinds.field_why": "why",
   "kinds.goes_next": "{0} · {1}, if it's still unanswered",
+  "kinds.handed_by": "{0}: {1}",
   "kinds.no": "no",
   "kinds.none_ran": "none ran",
   "kinds.passed_of_ran": {
@@ -335,6 +337,7 @@
   "open.closed": "{0} {1}{2}{3}{4}.{5} Nothing is left to answer.",
   "open.from_inbox": " from deep inbox",
   "open.from_inbox_unseen": " from deep inbox, answered unseen",
+  "open.handed": "{0} Handed to {1}. Nothing is left to answer.",
   "open.in_the_app": " in the app",
   "open.in_the_app_unseen": " in the app, answered unseen",
   "open.message": "Message {0}",
@@ -366,6 +369,9 @@
   "question.field": "{0}: {1}",
   "question.fix": "Fix",
   "question.fix_failed": "The fix didn't work: {0} still fails.",
+  "question.hand_on": "Hand on to {0}",
+  "question.hand_on_why": "Say why in one line first, in the box below.",
+  "question.handed_to": "Handed to {0}.",
   "question.holds_escapes": "This holds characters you can't see, each drawn as its escape",
   "question.look_first": "Look at each picture first",
   "question.more_options": {

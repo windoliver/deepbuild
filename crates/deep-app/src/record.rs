@@ -338,6 +338,7 @@ impl View {
                 // When it comes back, which the list reads by its clock (#1462).
                 row["until"] = event["data"]["until"].clone();
             }
+        } else if crate::handed::close(&mut self.inbox, &event) {
         } else if crate::states::closing().iter().any(|k| k == kind) {
             // The contract's close rule, and the first close to append decides, as in the core; the outcome is the
             // inbox's word for the kind, as the asks core names it.
@@ -949,7 +950,7 @@ pub fn take_unseen() -> Vec<Value> {
 pub fn call(method: &str, params: Value) -> Option<Value> {
     // #1498: a replica's copy of the hub hosts the canvas core a session's page reads, in place of a socket.
     if let Some(local) =
-        crate::hub::local().filter(|_| matches!(method, "canvas.user" | "agents.read"))
+        crate::hub::local().filter(|_| matches!(method, "canvas.user" | "agents.read" | "ask.card"))
     {
         return local(method, &params).ok();
     }

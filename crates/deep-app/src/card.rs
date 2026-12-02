@@ -26,6 +26,7 @@ use crate::trusted_input::{delivered, PressEdge};
 /// The record moved while the card shows (#1806): the card follows every change, as the replica's does, so a finished
 /// check, a moved pin or a replaced picture (#3234) presents it again unarmed, and a close shows how it closed.
 mod catch_up;
+mod hand_on;
 mod look;
 pub(crate) use look::look;
 mod ask_page;
@@ -191,6 +192,7 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let Some((mut controller, open)) = presented else {
         return;
     };
+    hand_on::offer(ask, &mut controller);
     if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
         if let Some(files) = sync_diff(ask) {
             controller.diff_read(files, now);
@@ -488,6 +490,7 @@ impl Card {
             Target::Undo => "card-undo".to_owned(),
             Target::SignIn => "card-sign-in".to_owned(),
             Target::Fix => "card-fix".to_owned(),
+            Target::HandOn(index) => format!("card-hand-on:{index}"),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
             Target::Lines(file) => format!("card-lines:{file}"),
@@ -512,6 +515,7 @@ impl Card {
                         Row::Undo => Some(Target::Undo),
                         Row::SignIn => Some(Target::SignIn),
                         Row::Fix => Some(Target::Fix),
+                        Row::HandOn { index, .. } => Some(Target::HandOn(*index)),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
                         Row::Lines { file, .. } => Some(Target::Lines(*file)),
@@ -678,6 +682,7 @@ impl Card {
                 crate::opened::settings(cx, "notifications")
             }
             Did::Fix(ask, _) => self.fix(ask, cx),
+            Did::HandOn(params) => self.hand_on(params, cx),
             // The maker's own price page, in your browser (#1349): it answers nothing.
             Did::Page(page) => cx.open_url(&page),
             _ => {}
@@ -709,6 +714,7 @@ impl Card {
                         crate::opened::settings(cx, "notifications")
                     }
                     Some(Did::Fix(ask, _)) => card.fix(ask, cx),
+                    Some(Did::HandOn(params)) => card.hand_on(params, cx),
                     _ => {}
                 }
                 card.failed = said.err().map(|error| why(&error).into());
@@ -850,6 +856,7 @@ impl Card {
             Row::Undo => (Some(Control::Plain), Some(Target::Undo)),
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
             Row::Fix => (Some(Control::Main), Some(Target::Fix)),
+            Row::HandOn { index, .. } => (Some(Control::Plain), Some(Target::HandOn(*index))),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
             Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),

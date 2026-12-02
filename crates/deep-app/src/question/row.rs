@@ -24,6 +24,10 @@ pub enum Row {
     },
     SignIn,
     Fix,
+    HandOn {
+        index: usize,
+        label: String,
+    },
     Page(String),
     Fold {
         hidden: usize,
@@ -42,6 +46,7 @@ impl Row {
             Row::Option { label, .. }
             | Row::Step { label, .. }
             | Row::Call { label, .. }
+            | Row::HandOn { label, .. }
             | Row::Fold { label, .. }
             | Row::Lines { label, .. } => label,
             Row::Send => copy::text("question.send"),
