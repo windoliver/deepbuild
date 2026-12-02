@@ -510,7 +510,10 @@ pub(crate) fn started(mut args: Vec<String>) -> Vec<String> {
             deep_logic::world::step_blocks::answer_as(verdict);
         } else if flag == "--metering" {
             let read = std::fs::read_to_string(value).map_err(|e| e.to_string());
-            if read.and_then(|t| deep_logic::budget::record_from(&t)).is_err() {
+            if read
+                .and_then(|t| deep_logic::budget::record_from(&t))
+                .is_err()
+            {
                 println!("{}", crate::bad_input());
                 std::process::exit(2);
             }
