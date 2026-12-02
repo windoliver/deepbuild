@@ -164,3 +164,19 @@ Windows machine) fails with a message that starts with `BLOCKED`. Nothing skips.
   checkout.
 - The rest of each script's work past the invocation named above, and the four job tools' own behavior.
 - Whether the real repository passes the new lint (the lint lane's own run proves that).
+
+## Twins
+
+Added after the suite was written, for the proof lane (`node scripts/proof.mjs before`), for the two criteria the base
+can't prove: AC3's lint doesn't exist on the base, so its test throws before an assertion, and AC4 passes on the base,
+whose guard already keeps an import from running the body. Each twin is a `lines.json` laid over the change's file, its
+`find` lines matched once in the change as it was read (`fix/4288-linked-path-guard`).
+
+| Criterion | Twin | What it plants | Fails at the assertion of |
+|---|---|---|---|
+| `#4288.cd239147` | `guard-lint-misses-file-url` | `scripts/main-guard-lint.mjs` reads a comparison only as `argv === own`, never `own === argv`, so it misses ``import.meta.url === `file://${process.argv[1]}` `` | the lint test: it names no `scripts/dh4288-file-url.mjs:2` |
+| `#4288.39612417` | `throttle-body-on-import` | `scripts/throttle.mjs` with `import.meta.main &&` dropped from both guards, the issue's "planted fix that drops the guard" | the test-program test: `BODY` printed. The in-process test fails here at `process.exit`, inside throttle.mjs, which is no assertion |
+| `#4288.39612417` | `throttle-exit-code-on-import` | `scripts/throttle.mjs` that sets `process.exitCode = 2` when imported | the in-process test (exit code set) and the test-program test (exit 2) |
+
+The three in-test wrong-program tests, AC3's and AC4's here and AC1's and AC2's on the base, read `BLOCKED` on every
+twin, since the right-program run they check first fails there too. No twin proves them.
