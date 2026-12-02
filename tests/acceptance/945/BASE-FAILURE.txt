@@ -1,0 +1,139 @@
+Base run of tests/acceptance/945 at e98333d0d302d0bb5bbd75acdf27f62df652047d (the merge base: no ladder exists there)
+Mac17,10, macOS arm64, 18 cores, one-minute load about 43, 2026-11-30 (Pacific), Node 24.22.0, vitest 5.0.5.
+
+What ran
+
+  The caller built the base's binaries in <checkout>: cargo build --locked --bin deep-show --bin deep-logic, then
+  deep-drive, then the workspace packages (the build log ends "done"). Each file below was run once, through the
+  machine's throttle, one file at a time:
+
+    export PATH="/opt/homebrew/opt/rustup/bin:~/.local/share/fnm/node-versions/v24.22.0/installation/bin:$PATH"
+    CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+      node node_modules/vitest/vitest.mjs run --root tests/acceptance/945 --no-file-parallelism \
+      --testTimeout=3600000 --hookTimeout=3600000 <file>
+
+  Each file's own cargo build found deep-show and deep-logic fresh; cargo compiled no crate in any run.
+  proof.test.ts was run a second time after two assertions were added to it (the corpus run's digest held to
+  deep_kinds list's, and a run's exit status); the result below is that second run, and the first read the same.
+
+Counts
+
+  5 files run, 22 tests: 22 failed, 0 passed, none skipped. Every one fails at an assertion of its own, none at
+  load and none by a thrown helper. No test passes at the base.
+  2 slow files (4 tests) not run at the base: where each fails there is read from the base's code, below.
+
+  ladder.test.ts          6 failed    7.7 s
+  proof.test.ts          10 failed    7.8 s
+  coverage.test.ts        4 failed   10.1 s
+  coverage-kind.test.ts   1 failed    6.9 s
+  taste.test.ts           1 failed    6.5 s
+
+Why they fail there
+
+  The base's gallery lists five examples, none with a name (crates/deep-show/src/kinds/replies.rs, kinds_gallery:
+  each row is hash, title, steps, status, played). So every test that needs a ladder example fails where it asks
+  for one. deep-show run answers a scenario holding the call corpus_run with {"ok":false,"code":"bad_input"}, the
+  op coverage with error@2 "enum" at /op, and a startup --planted name it doesn't know with exit 2.
+
+ladder.test.ts
+
+  x AC1 #945.f842afe9 the installed gallery's ladder holds at least 12 examples, 6 in logic and 6 in marks2d,
+    numbered 01 to 06
+      AssertionError: the installed gallery: the gallery lists ladder examples, each named
+      <module>_<number>_<idea>: expected 0 to be greater than 0
+      (after firstTwelveFailures failed three planted ladders: empty, eleven, no marks2d_06)
+  x AC1 #945.f842afe9 each example is one document plus at most one logic source, 200 lines or fewer together on
+    their canonical text, counted from its stored bytes
+      AssertionError: the installed gallery: the gallery lists ladder examples ...: expected 0 to be greater than 0
+  x AC1 #945.f842afe9 a planted 260-line example is refused from the gallery, naming it and 260, while its
+    200-line neighbour is listed
+      AssertionError: the 260-line example is no row of the gallery: expected [ Array(1) ] to deeply equal []
+      (the base lists the 260-line example like any other; the suite counted 260 and 200 lines in its two files)
+  x AC1 #945.f842afe9 a planted listing that serves a hand-written grade 1 for an example of 8 distinct kinds
+    (grade 3) fails the grade fixture, naming the example
+      AssertionError: the grade fixture: the gallery lists ladder examples ...: expected 0 to be greater than 0
+  x Scope: a grade from 1 to 4, computed from the distinct kinds and library exports it uses ...; deep_kinds
+    lists the ladder by module in number order, each with its grade, line count and hash
+      AssertionError: the installed gallery: the gallery lists ladder examples ...: expected 0 to be greater than 0
+  x Scope: each declares its span in steps, its golden step, its end state as a playtest goal over its own names
+    and a first-party bot from its own brief ...
+      AssertionError: the declaration fixture: the gallery lists ladder examples ...: expected 0 to be greater
+      than 0
+
+proof.test.ts
+
+  x AC2 #945.1fc7c892 every example's seeks to steps 150, 300 and 600 equal play by full-state hash ...
+  x AC2 #945.1fc7c892 every example's golden at its golden step matches as evaluated data ...
+  x AC2 #945.1fc7c892 every example's bot reaches its end state ...
+  x AC3 #945.670b0e0d a planted corpus runner that plays 0 of 600 declared steps and reports success leaves
+    logic_01_<idea> listed unverified with "0 of 600 steps"
+  x AC3 #945.670b0e0d a planted listing that marks it verified fails, naming the example
+  x Scope: of logic.determinism's modes, cross_machine is BLOCKED with one unblock ask naming #1090 and web is
+    BLOCKED with one ask naming the #172 core slice until they run ...
+      each: AssertionError: the installed gallery: the gallery lists ladder examples, each named
+      <module>_<number>_<idea>: expected 0 to be greater than 0
+      (each after its judge failed its planted numbers)
+  x AC2 #945.1fc7c892 a golden is matched on both of its values and never as a picture ...
+  x AC2 #945.1fc7c892 a planted example whose logic reads a host clock fails logic.determinism, naming the
+    example and the first step that differs, and is listed unverified
+  x AC3 #945.670b0e0d an example whose last corpus run played fewer steps than it declares is INCONCLUSIVE and
+    listed unverified, naming the example and its count
+  x Scope: verified means its last corpus run on this digest played at least the steps it declares and passed
+    every part above ...
+      each: AssertionError: the fixture example, its golden not yet set: the corpus run (corpus_run): deep-show
+      run takes the scenario and every call in it (corpus_run): {"ok":false,"code":"bad_input"}: expected false
+      to be true
+
+coverage.test.ts
+
+  x AC4 #945.95666b27 every available kind of the modules on this core's digest that have a closed batch issue,
+    no ladder part of their own and a place in the ladder, and every export of a first-party library interface,
+    is used by at least one example, by the examples' own stored bytes
+  x AC4 #945.95666b27 deep_kinds names each entry's smallest example, by line count and then by number
+      each: AssertionError: the installed gallery: the gallery lists ladder examples ...: expected 0 to be
+      greater than 0
+  x AC4 #945.95666b27 a planted listing that names an entry's lowest-numbered example in place of its smallest
+    fails, naming the entry
+      AssertionError: the two fixture examples: the gallery lists ladder examples ...: expected 0 to be greater
+      than 0
+  x Scope: a module with no batch issue closed yet is listed as "no examples" and is never covered ...
+      AssertionError: the fixture gallery whose index says marks2d's batch issue is open: the coverage report is
+      answered, not refused: {"error":{"code":"enum","retryable":false,"remediation":"Give op as one of list,
+      word, search, read, gallery, sheet, step_ceilings, field, closure or bindings.","path":"/op","actual":
+      "coverage","evidence":[]}, ...}: expected { Object (code, retryable, ...) } to be undefined
+
+coverage-kind.test.ts
+
+  x AC4 #945.95666b27 a planted kind added to the logic module with no example fails coverage, naming the kind
+      AssertionError: the installed gallery: the gallery lists ladder examples ...: expected 0 to be greater than 0
+      (it fails before it asks cargo for the feature test-ladder-kind, which the base's Cargo.toml doesn't hold)
+
+taste.test.ts
+
+  x AC6 #945.0ce0018c the check run takes a screenshot of each of the first twelve examples' golden frame from
+    the canvas's own frames, and the call recorded on exactly those pictures says they look right; without it the
+    run is INCONCLUSIVE, never PASS
+      AssertionError: the installed gallery: the gallery lists ladder examples ...: expected 0 to be greater than 0
+      (after it found no other file of the suite that draws a picture or reads the taste call)
+
+Not run at the base: the two slow files, read from the base's code
+
+  web.test.ts (3 tests: AC5 twice, Scope once). Each awaits webRuns(), which first asks the installed gallery for
+  its ladder examples and fails as above, "the installed gallery: the gallery lists ladder examples ...: expected
+  0 to be greater than 0", before a bundle is exported or a browser opened. The first AC5 test runs its judge on
+  planted hashes before that.
+  cross-machine.test.ts (1 test: Scope). It asks the installed gallery for its ladder examples first and fails
+  the same way, before docker is asked anything.
+
+What a probe of the base showed, which the suite relies on
+
+  This suite's helpers were run once against the base in a throwaway test file, since removed: deep_kinds list
+  pages with a cursor and names 21 modules and 83 kinds, 9 of marks2d and 1 of logic; a gallery folder of this
+  suite's is listed and read; its fixture document is presented with no issue; the logic call steps it 660 steps
+  on a track of three entries written by "bot", with checkpoints every 60 steps, the goal's array non-zero from
+  step 60 and never without the track, and seeks to 149, 299 and 599 that reach the play's full-state hashes at
+  checkpoints 180, 300 and 600; deep-logic's logic.determinism passes the fixture's piece and, started with
+  --planted logic_reads_wall_clock, fails it from step 0; first_party lists 10 interfaces with 68 exports;
+  export writes a still (one PNG, 320 x 180) and, for a track written by "you", a web bundle of the game2d set.
+  The base's web export refuses a track whose entries are written by "bot" ("track: each entry is {t, control,
+  value, writer}"), so web.test.ts hands the track over as a viewer's.

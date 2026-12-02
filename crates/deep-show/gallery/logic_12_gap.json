@@ -1,0 +1,34 @@
+{
+  "format": 1, "profile": "figure", "title": "Gap: slow the follower down",
+  "description": "separation@1 finds where two movers on one approach come under their minimum: a light follower 8,000 m behind a heavy leader at the threshold, where the pair's row asks 10,000 m. Asking the follower for a 50 s delay and applying the speed it gives leaves no conflict, which wins.",
+  "size": [320, 180], "seed": 7, "camera": "cam", "transport": {"span": "12s", "frame_rate": [60, 1]},
+  "requires": {"modules": {"input": "^1", "logic": "^1", "marks2d": "^1"}},
+  "controls": {"delay": {"kind": "press", "class": "document", "label": "Delay the follower", "role": "button", "keys": {"d": 1}}},
+  "items": {
+    "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
+    "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Delay the follower to clear the warning."}},
+    "warning": {"id": "warning", "kind": "rect@1", "name": "Conflict warning", "order": "a1", "params": {"box": [120, 50, 80, 80], "paint": {"fill": {"role": "accent"}}}},
+    "game": {"id": "game", "kind": "logic@1", "name": "Game", "order": "a9", "params": {
+      "program": "a8a5e46e03510ec7bf30607361bc809ee9ac366a2639a66f3486304dcd047693", "links": [{"name": "separation_ref@1.0.0", "asset": "637ab484574f218353c9b28ecde7763c9f610976f9df0d30501a79ed48132f14"}], "reads": ["delay"],
+      "writes": {
+        "fix_count": {"type": "i32", "count": 2}, "fix_ref": {"type": "i32", "count": 16}, "fix_pos": {"type": "vec3", "count": 16},
+        "fix_speed": {"type": "f64", "count": 16}, "fix_time": {"type": "f64", "count": 16}, "delay_s": {"type": "f64", "count": 2},
+        "delay_fix": {"type": "i32", "count": 2}, "win_count": {"type": "i32"}, "win_a": {"type": "i32", "count": 64}, "win_b": {"type": "i32", "count": 64}, "win_from": {"type": "f64", "count": 64},
+        "win_to": {"type": "f64", "count": 64}, "win_min": {"type": "f64", "count": 64}, "win_row": {"type": "i32", "count": 64}, "win_basis": {"type": "i32", "count": 64}, "closest_a": {"type": "i32"}, "closest_b": {"type": "i32"},
+        "closest_dist": {"type": "f64"}, "closest_time": {"type": "f64"}, "given_kind": {"type": "i32"}, "given_mover": {"type": "i32"},
+        "given_from": {"type": "i32"}, "given_to": {"type": "i32"}, "given_value": {"type": "f64"}, "given_why": {"type": "i32"}, "given_ret": {"type": "i32"},
+        "given_did": {"type": "i32"}, "won": {"type": "i32"}, "next": {"type": "i32"}, "step": {"type": "i32"}
+      },
+      "separation": {
+        "movers": [
+          {"id": "leader", "class": "heavy", "route": [{"fix": "entry", "at": [-40000, 900, 0]}, {"fix": "gate", "at": [-20000, 900, 0]}, {"fix": "threshold", "at": [0, 900, 0]}], "speed": [{"from_fix": "entry", "speed": 80}, {"from_fix": "gate", "speed": 80}], "band": [{"fix": "entry", "min": 50, "max": 90}, {"fix": "gate", "min": 50, "max": 90}, {"fix": "threshold", "min": 50, "max": 90}], "start": 0},
+          {"id": "follower", "class": "light", "route": [{"fix": "entry", "at": [-40000, 900, 0]}, {"fix": "gate", "at": [-20000, 900, 0]}, {"fix": "threshold", "at": [0, 900, 0]}], "speed": [{"from_fix": "entry", "speed": 80}, {"from_fix": "gate", "speed": 80}], "band": [{"fix": "entry", "min": 50, "max": 90}, {"fix": "gate", "min": 50, "max": 90}, {"fix": "threshold", "min": 50, "max": 90}], "start": 100}
+        ],
+        "minima": {"lateral": 5556, "vertical": 300, "by_pair": [{"leader": "heavy", "follower": "light", "min": 10000, "at": "threshold", "basis": "invented"}]}
+      }
+    }}
+  },
+  "drivers": {"warning_shown": {"target": "items/warning/adjust/opacity", "expr": "0.2 + 0.8 * w", "vars": {"w": "game.win_count[0]"}}},
+  "assets": {"game_program": {"sha256": "a8a5e46e03510ec7bf30607361bc809ee9ac366a2639a66f3486304dcd047693", "license": {"id": "CC0-1.0", "terms": "Public domain dedication.", "shareable": true, "credit": "The example ladder."}}}
+}
