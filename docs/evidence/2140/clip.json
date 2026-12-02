@@ -1,0 +1,40 @@
+{
+ "at": "2026-12-02T19:56:20.200Z",
+ "load": [
+  4.7,
+  15.7,
+  20.6
+ ],
+ "binaries": {
+  "base": "8435e3cf5b944c265760c6629084de897d86f6954b20eec136dc286987fbb4a8",
+  "change": "1ca32abff6373a1c8c291e2c9c1ca979c2d404c7a24bdde4833dfb65e5a0efc8"
+ },
+ "movies": {
+  "named": "d51fce8bebadb26cc68e88aa660664b3cb5cf0bfc33de089f3887b86e0bc508c",
+  "named but other bytes": "f8919f23bdc2c6eae3a83f1b52a79477c592788f11721cd38cb515908216448b"
+ },
+ "answers": {
+  "base-named": [
+   "drawn"
+  ],
+  "base-wrong": [
+   "drawn"
+  ],
+  "change-named": [
+   "drawn"
+  ],
+  "change-wrong": [
+   "asset_mismatch at items/v/params/asset: f8919f23bdc2c6eae3a83f1b52a79477c592788f11721cd38cb515908216448b"
+  ]
+ },
+ "clip": {
+  "file": "hash-named-and-mismatched.mp4",
+  "sha256": "4b0c44f2314891824f4b55065b4e85203a8db91c131db7f8b7a917201892223c",
+  "frames": 30,
+  "fps": 10
+ },
+ "still": {
+  "file": "at-1.5s.png",
+  "sha256": "1ceb11d20bf3cf5e9a1922bdf4b6504a190b42d3de12c94b1df6991d2d1cb053"
+ }
+}
