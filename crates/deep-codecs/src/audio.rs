@@ -725,12 +725,20 @@ pub fn mp4_track(
     let first_cts = t.samples.first().map_or(0, |s| s.cts);
     let (media, at) = t.first_edit(timescale);
     // Ticks of the track's timescale in samples at the stream's rate.
-    let to_samples = |ticks: i64| ticks * rate as i64 / t.timescale.max(1) as i64;
+    let to_samples = |ticks: i64| {
+        let n = i128::from(ticks) * i128::from(rate) / i128::from(t.timescale.max(1));
+        n.clamp(i64::MIN.into(), i64::MAX.into()) as i64
+    };
     if planted.is("keeps_priming") || t.edits.is_empty() {
-        let first = first_cts - if t.edits.is_empty() { 0 } else { media - at };
+        let first = first_cts.saturating_sub(if t.edits.is_empty() {
+            0
+        } else {
+            media.saturating_sub(at)
+        });
         return Ok((samples, json!([to_samples(first), rate]), rate, channels));
     }
-    let skip = to_samples((media - first_cts).max(0)) as usize * channels as usize;
+    let skip = (to_samples(media.saturating_sub(first_cts).max(0)) as usize)
+        .saturating_mul(channels as usize);
     samples.drain(..skip.min(samples.len()));
     let mut span = to_samples(t.span(timescale)) as usize;
     // #157: the planted reader rounds the edit's end up to a whole 1,024-sample packet.
@@ -738,8 +746,8 @@ pub fn mp4_track(
         let start = skip / channels as usize;
         span = (start + span).div_ceil(1024) * 1024 - start;
     }
-    samples.truncate(span * channels as usize);
-    let first = at + (first_cts - media).max(0);
+    samples.truncate(span.saturating_mul(channels as usize));
+    let first = at.saturating_add(first_cts.saturating_sub(media).max(0));
     Ok((samples, json!([to_samples(first), rate]), rate, channels))
 }
 

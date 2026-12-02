@@ -1425,6 +1425,47 @@ mod tests {
     }
 
     #[test]
+    fn an_audio_track_whose_edits_span_past_i64_is_trimmed_with_no_overflow() {
+        let data: Vec<u8> = [1i16, -1, 2, -2]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let edit = |media_time| mp4::Edit {
+            duration: i64::MAX as u64,
+            media_time,
+            rate: 1 << 16,
+        };
+        for edits in [vec![edit(0), edit(0)], vec![edit(-1), edit(0)]] {
+            let track = mp4::Track {
+                kind: mp4::Kind::Audio,
+                rotation: 0,
+                timescale: 48_000,
+                duration: 2,
+                edits,
+                entry: mp4::Entry {
+                    fourcc: *b"sowt",
+                    channels: 2,
+                    bits: 16,
+                    sample_rate: 48_000,
+                    ..Default::default()
+                },
+                samples: (0..2)
+                    .map(|k| mp4::Sample {
+                        offset: k,
+                        size: 1,
+                        dts: k as i64,
+                        cts: k as i64,
+                        key: true,
+                    })
+                    .collect(),
+            };
+            let (got, _, _, _) =
+                audio::mp4_track(&track, 1_000, &data, &Planted::default()).unwrap();
+            assert_eq!(got.len(), 4);
+        }
+    }
+
+    #[test]
     fn a_stream_of_a_movie_whose_file_cannot_back_a_count_is_refused_naming_the_box() {
         let be =
             |words: &[u32]| -> Vec<u8> { words.iter().flat_map(|w| w.to_be_bytes()).collect() };

@@ -626,7 +626,7 @@ fn scale(v: u64, from: u32, to: u32) -> i64 {
     if from == 0 {
         return 0;
     }
-    (v as u128 * to as u128 / from as u128) as i64
+    (v as u128 * to as u128 / from as u128).min(i64::MAX as u128) as i64
 }
 
 #[cfg(test)]
