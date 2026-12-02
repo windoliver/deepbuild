@@ -177,6 +177,104 @@ const ELEMENTS = `(() => {
   }
   return out;
 })()`;
+const LAYOUT_IN_PAGE = `
+  ${IN_PAGE}
+  const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const color = (v) => {
+    const m = /^rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)$/.exec(v);
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    if (!v || !CSS.supports('color', v)) return null;
+    pen.clearRect(0, 0, 1, 1); pen.fillStyle = v; pen.fillRect(0, 0, 1, 1);
+    const d = pen.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+  const clamp = (v) => Math.max(-1e7, Math.min(1e7, v));
+  const boxOf = (r) => ({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.right) - Math.round(r.left), height: Math.round(r.bottom) - Math.round(r.top) });
+  const locked = (v) => v === 'hidden' || v === 'clip';
+  const reachable = (el) => {
+    const r = el.getBoundingClientRect();
+    const box = { X: [r.left, r.right], Y: [r.top, r.bottom] };
+    let fixed = getComputedStyle(el).position === 'fixed';
+    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const cs = getComputedStyle(a), ar = a.getBoundingClientRect();
+      if (cs.position === 'fixed') fixed = true;
+      for (const [axis, overflow, lo, hi, scrolled, size] of [['X', cs.overflowX, ar.left, ar.right, a.scrollLeft, a.scrollWidth], ['Y', cs.overflowY, ar.top, ar.bottom, a.scrollTop, a.scrollHeight]]) {
+        const [from, to] = box[axis];
+        if (locked(overflow)) { if (from < lo - 1 || to > hi + 1) return false; }
+        else if (overflow === 'auto' || overflow === 'scroll') {
+          if (from < lo - scrolled - 1 || to > lo - scrolled + size + 1) return false;
+          box[axis] = [lo, lo + Math.min(to - from, hi - lo)];
+        }
+      }
+    }
+    const root = document.scrollingElement || document.documentElement;
+    const h = getComputedStyle(document.documentElement), b = getComputedStyle(document.body);
+    const lockX = fixed || locked(h.overflowX) || locked(b.overflowX), lockY = fixed || locked(h.overflowY) || locked(b.overflowY);
+    const [minX, maxX] = lockX ? [0, document.documentElement.clientWidth] : [-scrollX, root.scrollWidth - scrollX];
+    const [minY, maxY] = lockY ? [0, document.documentElement.clientHeight] : [-scrollY, root.scrollHeight - scrollY];
+    return box.X[0] >= minX - 1 && box.X[1] <= maxX + 1 && box.Y[0] >= minY - 1 && box.Y[1] <= maxY + 1;
+  };
+  const shown = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0; };
+  const squash = (s) => (s || '').trim().replace(/\\s+/g, ' ');
+  const explicitName = (el) => squash((el.getAttribute('aria-labelledby') || '').split(/\\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' ') || el.getAttribute('aria-label') || el.getAttribute('title'));
+  const buttonValue = (el) => (el.tagName === 'INPUT' ? (['submit', 'button', 'reset'].includes(el.type) ? el.value || ({ submit: 'Submit', reset: 'Reset' })[el.type] || '' : el.type === 'image' ? el.alt : '') : '');
+  const content = (el) => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n.nodeType === 1 ? (n.tagName === 'IMG' ? n.alt || '' : n.tagName.toLowerCase() === 'svg' ? n.querySelector('title')?.textContent || '' : content(n)) : '')).join(' ');
+  const accName = (el) => squash(explicitName(el) || buttonValue(el) || (el.labels && [...el.labels].map((l) => l.textContent).join(' ')) || el.getAttribute('alt') || (['SELECT', 'TEXTAREA', 'INPUT'].includes(el.tagName) ? '' : content(el)) || el.getAttribute('placeholder'));
+  const CONTROL = 'a[href],button,input:not([type=hidden]),textarea,select,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=textbox],[role=combobox],[role=slider]';
+  const fillsOf = (el) => {
+    const fills = [];
+    for (let a = el; a; a = a.parentElement) {
+      const cs = getComputedStyle(a);
+      if (cs.backgroundImage && cs.backgroundImage !== 'none') { fills.push('picture'); return fills; }
+      const c = color(cs.backgroundColor);
+      if (!c) { fills.push('picture'); return fills; }
+      if (c[3] > 0) fills.push(c);
+      if (c[3] >= 1) return fills;
+    }
+    const dark = (getComputedStyle(document.documentElement).colorScheme + ' ' + (document.querySelector('meta[name=color-scheme]')?.content || '')).includes('dark') && matchMedia('(prefers-color-scheme: dark)').matches;
+    fills.push(dark ? [18, 18, 18, 1] : [255, 255, 255, 1]);
+    return fills;
+  };
+`;
+const LAYOUT = `(() => {
+  ${LAYOUT_IN_PAGE}
+  const controls = [];
+  const all = [...document.querySelectorAll(CONTROL)].filter(shown);
+  for (const el of all) controls.push({ role: roleOf(el), testId: el.getAttribute('data-testid'), name: accName(el).slice(0, 80), box: boxOf(el.getBoundingClientRect()), rects: [...el.getClientRects()].map(boxOf), inside: all.filter((o) => o !== el && o.contains(el)).map((o) => all.indexOf(o)) });
+  const texts = [];
+  for (const el of document.body.querySelectorAll('*')) {
+    if (['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) || !shown(el)) continue;
+    const own = squash([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(' '));
+    if (!own) continue;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    const clipped = r.width > 1 && r.height > 1 && ((locked(cs.overflowX) && el.scrollWidth > el.clientWidth + 1) || (locked(cs.overflowY) && el.scrollHeight > el.clientHeight + 1));
+    const owner = el.closest(CONTROL);
+    texts.push({ role: roleOf(el), testId: el.getAttribute('data-testid'), name: nameOf(el), text: squash(el.textContent).slice(0, 500), label: squash(explicitName(el) + ' ' + (owner ? accName(owner) : '')), box: boxOf(r), clipped, ink: color(cs.color), fills: fillsOf(el) });
+    if (texts.length >= 2000) break;
+  }
+  return { viewport: { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight }, controls, texts };
+})()`;
+const reachableIn = new Function('el', `${LAYOUT_IN_PAGE} return reachable(el);`);
+const locatorOf = (e) => (e.testId ? { testId: e.testId } : { role: e.role, ...(e.name ? { name: e.name } : {}) });
+async function usedFact(l, timeout) {
+  const one = locate(page, l).first();
+  try {
+    await one.waitFor({ state: 'attached', timeout });
+    const count = await locate(page, l).count();
+    const box = await one.boundingBox({ timeout: 1000 }).then((r) => (r ? round(r) : null), () => null);
+    return { locator: l, box, reachable: box ? await one.evaluate(reachableIn, undefined, { timeout: 1000 }).catch(() => null) : null, count: box ? count : 0 };
+  } catch { return { locator: l, box: null, reachable: null, count: 0 }; }
+}
+async function layoutFacts(used) {
+  const read = await evaluate(LAYOUT, null);
+  if (!read) return null;
+  return {
+    viewport: read.viewport, used,
+    controls: read.controls.map((c) => ({ locator: locatorOf(c), name: c.name, box: c.box, rects: c.rects, inside: c.inside })),
+    texts: read.texts.filter((t) => t.ink).map((t) => ({ locator: locatorOf(t), box: t.box, text: t.text, name: t.label, clipped: t.clipped, ink: t.ink, fills: t.fills })),
+  };
+}
 const evaluate = async (script, fallback) => { try { return await page.evaluate(script); } catch { return fallback; } };
 /** Each element's box over several frames: the union of where it was, so a box covers an element whose size changes (a clock's text). */
 function spanning(frames) {
@@ -311,7 +409,7 @@ async function runStep(step, index) {
   const { controls: before, now: mark } = carried ?? await evaluate(`({ controls: ${CONTROLS}, now: performance.now() })`, { controls: [], now: 0 });
   carried = null;
   const timeout = step.timeoutMs;
-  const entry = { id: step.id, index, startMs: now(), endMs: null, outcome: 'passed', failure: null, route: null, controls: null, screenshot: null, snapshot: '', dom: [], animations: [], firstFrame: null, masks: [], still: true, unstable: null, expects: [], elements: [] };
+  const entry = { id: step.id, index, startMs: now(), endMs: null, outcome: 'passed', failure: null, route: null, controls: null, screenshot: null, snapshot: '', dom: [], animations: [], firstFrame: null, masks: [], still: true, unstable: null, expects: [], elements: [], reached: true, used: [], layout: null };
   report.steps.push(entry);
   let timer;
   const overran = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(Error(`step ${step.id} overran its deadline of ${step.deadlineMs} ms`), { overran: true })), step.deadlineMs); });
@@ -324,6 +422,7 @@ async function runStep(step, index) {
     await Promise.race([body, overran]);
   } catch (e) {
     if (e?.overran) { entry.outcome = 'overran'; entry.failure = failure(step, null, false, e.message); }
+    else if (e?.unreached) { entry.outcome = 'failed'; entry.reached = false; entry.failure = failure(step, e.line, false, e.message); }
     else { entry.outcome = 'failed'; entry.failure = e?.failure ?? failure(step, null, false, e?.message ?? e); }
     body.catch(() => undefined);
   } finally {
@@ -359,6 +458,7 @@ async function runStep(step, index) {
     entry.animations = since(now.animations, mark);
     carried = { controls: now.controls, now: now.now };
   } else entry.screenshot = file;
+  if (job.layout && entry.reached) entry.layout = await layoutFacts(entry.used);
   flush();
   return entry.outcome === 'passed';
 }
@@ -378,6 +478,11 @@ async function watchFirstFrame(l) {
 async function act(step, a, timeout, entry) {
   const line = a.line;
   const target = a.click ?? a.fill ?? a.hover ?? a.scrollIntoView;
+  if (job.layout && target) {
+    const fact = await aside(() => usedFact(target, timeout));
+    entry.used.push(fact);
+    if (!fact.count) throw Object.assign(Error(`${describe(target)} isn't on the page`), { unreached: true, line });
+  }
   try {
     // A navigation waits on the server, so only the step's deadline bounds it; a wait on an element is bounded under the deadline, as an expect is.
     if (a.goto !== undefined) { await page.goto(new URL(a.goto, job.url).href, { timeout: step.deadlineMs, waitUntil: 'load' }); return; }
