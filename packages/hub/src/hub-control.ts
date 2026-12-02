@@ -70,6 +70,7 @@ import { Libraries } from './libraries.js';
 
 import { type Durable } from './vfs.js';
 import { refuse, Refused, refusal, type CoreOptions } from './wire.js';
+import type { ReceiverState } from './core-providers.js';
 import { reported } from './setup-steps.js';
 import { openSignIn, probeOnPath } from './sign-in.js';
 import type { CallContext } from './session-types.js';
@@ -131,6 +132,7 @@ interface HubControlOptions {
   state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
+  telemetry: () => Promise<ReceiverState>;
   events: Pick<HubEvents, "append" | "appendCore" | "appendReading" | "connection">;
 kernel: Pick<HubRuntime, "blocked" | "jobs" | "ready">;
 schedule: Pick<HookSchedule, "queue" | "replayLate" | "replaying" | "testClock">;
@@ -174,6 +176,7 @@ export class HubControl {
       case 'session.note': return this.options.delivery().note(params, personOf(context.role));
       case 'test.send_back': return this.options.delivery().sendBack(params);
       case 'test.verdict': return this.options.judging().testVerdict(params);
+      case 'telemetry.start': return this.options.telemetry();
       case 'test.clock': return this.options.schedule.testClock(params);
       case 'events.read': return this.options.services.log.read(params, this.options.state().seenBy(context.role));
       // A session's page reads a window of it, older ones by page (#1576).

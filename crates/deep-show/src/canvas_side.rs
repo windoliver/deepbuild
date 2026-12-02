@@ -14,6 +14,13 @@ use super::*;
 const CANVAS_CLOCK: (i64, i64, i64) = (120, 1_411_200, 352_800);
 const CANVAS_SPACING: i64 = 10 * (shared::FLICKS / 120);
 
+const LIVE_QUOTA: shared::Quota = shared::Quota {
+    patches_per_s: None,
+    items: Some(100_000),
+    msg_bytes: Some(4 << 20),
+    docs: Some(256),
+};
+
 /// #2694: calls that change no document, session, window or terminal state. Each is answered at
 /// its time and not kept: playing it again would change no later reply. deep_query is one (#2896):
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
@@ -147,6 +154,9 @@ impl CanvasSide {
         let mut scenario = scenario(&input)?;
         scenario.record = self.record.clone();
         scenario.recorded = self.recorded.clone();
+        for session in scenario.sessions.keys() {
+            scenario.quotas.entry(session.clone()).or_insert(LIVE_QUOTA);
+        }
         Some(scenario)
     }
 

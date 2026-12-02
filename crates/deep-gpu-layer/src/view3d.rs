@@ -229,7 +229,7 @@ fn run_view(
     let mut text = status::Text::default();
     let mut report = (Value::Array(Vec::new()), Value::Array(Vec::new()));
     let mut moved: Option<u32> = None;
-    let doc_seed = args.doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(&args.doc);
     if let Some(w) = &args.window {
         crate::window::watch(&ui);
         app.window(w.size)?;

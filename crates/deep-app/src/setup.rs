@@ -10,15 +10,13 @@
 
 use std::{
     cell::Cell,
-    io::Read,
-    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
     sync::{
         mpsc::{self, Receiver},
         OnceLock,
     },
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, SystemTime},
 };
 
 use serde_json::Value;
@@ -164,7 +162,7 @@ fn search_path() -> String {
 
 /// The rows setup will run in this home, each with whether its step is done, as the stop record keeps them.
 fn read_plan() -> Vec<(Step, bool)> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let home = home();
     let path = search_path();
     let done: Vec<String> = std::fs::read_to_string(crate::hub::root().join("setup-stopped.json"))
         .ok()
@@ -363,6 +361,7 @@ fn written(plan: &[(Step, bool)]) -> Vec<(Step, bool)> {
 }
 
 /// How long the login shell has to print its PATH, as packages/hub/src/setup.ts gives it.
+#[cfg(not(windows))]
 const LOGIN_SHELL_WAIT: Duration = Duration::from_secs(5);
 
 #[cfg(feature = "fixtures")]
@@ -498,7 +497,7 @@ pub fn reason() -> Option<String> {
 fn read_reason() -> Option<String> {
     let (reason, fix) = stopped()?;
     let line = copy::fill("setup.reason", &[&reason.trim_end_matches('.'), &fix]);
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let home = home();
     // macOS resolves /tmp and /var to /private, so setup may have named either form of the same home.
     let homes = [std::fs::canonicalize(&home).unwrap_or_default(), home];
     Some(
@@ -511,9 +510,16 @@ fn read_reason() -> Option<String> {
     )
 }
 
+#[cfg(windows)]
+pub fn login_path() -> Result<String, String> {
+    Ok(std::env::var("PATH").unwrap_or_default())
+}
+
 /// Your login shell's PATH, read as packages/hub/src/setup.ts reads it (`$SHELL -l -c 'printf %s "$PATH"'`, within
 /// [`LOGIN_SHELL_WAIT`]); a shell missing, failing or not answering is named.
+#[cfg(not(windows))]
 pub fn login_path() -> Result<String, String> {
+    use std::{io::Read, time::Instant};
     let shell = std::env::var("SHELL")
         .ok()
         .filter(|shell| !shell.is_empty())
@@ -556,19 +562,46 @@ pub fn login_path() -> Result<String, String> {
 
 /// The first executable `name` in `path`'s folders.
 fn find(path: &str, name: &str) -> Option<PathBuf> {
-    path.split(':')
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| Path::new(dir).join(name))
-        .find(|file| {
-            file.metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
+    std::env::split_paths(path)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .flat_map(|dir| PROGRAM_ENDINGS.map(|ending| dir.join(format!("{name}{ending}"))))
+        .find(|file| file.metadata().is_ok_and(|m| m.is_file() && runs(&m)))
+}
+
+#[cfg(unix)]
+const PROGRAM_ENDINGS: [&str; 1] = [""];
+#[cfg(windows)]
+const PROGRAM_ENDINGS: [&str; 2] = [".exe", ".cmd"];
+
+fn home() -> PathBuf {
+    #[cfg(windows)]
+    let named = std::env::var_os("USERPROFILE");
+    #[cfg(not(windows))]
+    let named = std::env::var_os("HOME");
+    PathBuf::from(named.unwrap_or_default())
+}
+
+#[cfg(unix)]
+fn runs(file: &std::fs::Metadata) -> bool {
+    std::os::unix::fs::PermissionsExt::mode(&file.permissions()) & 0o111 != 0
+}
+
+#[cfg(windows)]
+fn runs(_file: &std::fs::Metadata) -> bool {
+    true
 }
 
 /// The app's own runtime folder's `deep` (#1349), beside its program in the bundle: `Contents/MacOS/deep-app` ships
 /// with `Contents/Resources/runtime/bin/deep`.
+#[cfg(not(windows))]
 fn shipped(exe: &Path) -> Option<PathBuf> {
     let deep = exe.parent()?.parent()?.join("Resources/runtime/bin/deep"); // copy-exception: a path in the bundle
+    deep.is_file().then_some(deep)
+}
+
+#[cfg(windows)]
+fn shipped(exe: &Path) -> Option<PathBuf> {
+    let deep = exe.parent()?.join("runtime").join("bin").join("deep.cmd");
     deep.is_file().then_some(deep)
 }
 
@@ -634,6 +667,8 @@ pub fn set_up() -> Result<String, Stopped> {
         line: Some(copy::fill("setup.set_up_error", &[&error])),
         output: String::new(),
     })?;
+    #[cfg(windows)]
+    keep_own_output_from_what_setup_starts();
     let mut setup = deep(&path);
     // blocking call: off the UI thread, on start's thread or in the headless `deep-app --set-up`.
     let output = setup.arg("setup").output();
@@ -678,6 +713,20 @@ pub fn set_up() -> Result<String, Stopped> {
         }),
         output: format!("{stdout}{stderr}"),
     })
+}
+
+#[cfg(windows)]
+fn keep_own_output_from_what_setup_starts() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetStdHandle(which: u32) -> *mut std::ffi::c_void;
+        fn SetHandleInformation(handle: *mut std::ffi::c_void, mask: u32, flags: u32) -> i32;
+    }
+    const INHERITED_BY_CHILDREN: u32 = 1;
+    const INPUT_OUTPUT_AND_ERROR: [i32; 3] = [-10, -11, -12];
+    for which in INPUT_OUTPUT_AND_ERROR {
+        unsafe { SetHandleInformation(GetStdHandle(which as u32), INHERITED_BY_CHILDREN, 0) };
+    }
 }
 
 /// Whether `file` was written at or after `since`.

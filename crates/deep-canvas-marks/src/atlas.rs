@@ -877,7 +877,7 @@ pub fn apply(
     if !items.values().any(|i| animated(i) || terrain(i)) {
         return Ok(None);
     }
-    let seed = doc.get("seed").and_then(Value::as_u64).unwrap_or(0);
+    let seed = deep_canvas::document::seed(doc);
     let mut out = Map::new();
     for (id, item) in items {
         if terrain(item) {

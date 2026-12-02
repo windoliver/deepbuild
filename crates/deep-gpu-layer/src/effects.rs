@@ -176,7 +176,7 @@ fn frame_inputs(
 ) -> Result<Inputs, Value> {
     let mut labels = Labels::new();
     let scene = evaluate(doc, 0, look, &mut labels).map_err(|r| refused(r.code, r.path))?;
-    let doc_seed = doc["seed"].as_u64().unwrap_or(0);
+    let doc_seed = deep_canvas::document::seed(doc);
     let settings = settings(
         &scene,
         look_json,

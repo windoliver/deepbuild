@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { endpoint, installedRoot } from '@deepbuild/hub/paths';
 import type { Verdict } from '@deepbuild/conformance';
 // The conformance table, the contracts and the telemetry doctor load only in the commands that use them, so
 // `deep inbox` starts without them (#24's budget).
@@ -120,8 +120,8 @@ async function doctorItems(prompt: boolean) {
   return [...(await items(process.env, { prompt, cwd: process.cwd() })), ...(await telemetryItems())];
 }
 async function telemetryItems() {
-  const { doctor: telemetryDoctor } = await import('@deepbuild/otlp');
-  return telemetryDoctor(process.env);
+  const [{ doctor: telemetryDoctor }, { askReceiver }] = await Promise.all([import('@deepbuild/otlp'), import('@deepbuild/hub')]);
+  return telemetryDoctor(process.env, () => askReceiver(process.cwd()));
 }
 
 /** What the bundle reads of a log at most, in bytes, from its end (#3548). */
@@ -165,7 +165,7 @@ const claudeEnv = (): Record<string, string> => {
 async function debugBundle(): Promise<number> {
   const { scrubText } = await import('@deepbuild/evidence');
   const { activePlant, rootOf, rootToken } = await import('@deepbuild/hub');
-  const root = join(homedir(), '.deepbuild');
+  const root = installedRoot();
   let token = '';
   try { token = rootToken(rootOf(root)); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   // The values the hub holds by handle, as a test names them (DEEP_HUB_TEST_HELD), are scrubbed here too.
@@ -211,7 +211,7 @@ async function updateCheck(): Promise<number> {
       return (await answer.json()) as { version: string };
     },
     current: version(),
-    statePath: join(homedir(), '.deepbuild', 'update-check.json'),
+    statePath: join(installedRoot(), 'update-check.json'),
     now: () => new Date(),
   });
   console.log(check.line);
@@ -399,7 +399,7 @@ function unsupported(word: string): void {
 // setup's steps without asking. The hub's modules load only then, so a set-up home starts as fast as before (#24's
 // budget). Setup runs only for a command whose arguments read (#2200): each of these runs it after its own usage check,
 // so a command that can't run sets nothing up. Its exit code, 0 to go on, else the command's.
-const installed = join(homedir(), '.deepbuild');
+const installed = installedRoot();
 const overHooks = process.env.DEEP_HUB_PLANT === 'first-command-sets-up-over-hooks';
 const unfinished = !existsSync(join(installed, 'setup-finished.json')) && (existsSync(join(installed, 'setup-stopped.json')) || overHooks || !existsSync(join(installed, 'claude-hooks.json')));
 const setUp = async (): Promise<number> => (unfinished ? (await import('@deepbuild/hub')).setUpFirst(fileURLToPath(import.meta.url)) : 0);
@@ -488,7 +488,7 @@ if (help) {
   }
   const { connect } = await import('node:net');
   process.exitCode = address === undefined ? 1 : await new Promise<number>((done) => {
-    const app = connect(join(homedir(), '.deepbuild', 'app.sock'));
+    const app = connect(endpoint(join(installedRoot(), 'app.sock')));
     let reply = '';
     app.setTimeout(5000, () => app.destroy(Error('timed out')));
     app.on('connect', () => app.write(`${address}\n`));

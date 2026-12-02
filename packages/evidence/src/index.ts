@@ -270,7 +270,7 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
   }
   /** Syncs what is at the path now, and says which file that was; nothing when it is gone. */
   async function syncOne(path: string): Promise<Stamp | undefined> {
-    const handle = await open(path, 'r').catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
+    const handle = await open(path, process.platform === 'win32' ? 'r+' : 'r').catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; });
     if (!handle) return undefined;
     try {
       const { ino, ctimeNs } = await handle.stat({ bigint: true });

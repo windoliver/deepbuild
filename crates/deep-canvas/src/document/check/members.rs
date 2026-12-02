@@ -179,3 +179,14 @@ pub(super) fn check_ports(envelope: &Map<String, Value>, ports: &Value, issues: 
         }
     }
 }
+
+pub(super) fn check_seed(envelope: &Map<String, Value>, issues: &mut Vec<Issue>) {
+    if let Some(seed) = envelope.get("seed").filter(|s| s.as_u64().is_none()) {
+        issues.push(Issue::envelope(
+            "out_of_range",
+            "seed".into(),
+            seed.clone(),
+            "not a whole number from 0 to 2^64 - 1",
+        ));
+    }
+}
