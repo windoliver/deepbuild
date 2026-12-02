@@ -2017,7 +2017,10 @@ fn build_path(
     place: Place,
 ) -> Result<PathBuilt, Refused> {
     let ops_path = format!("items/{id}/params/ops");
-    let ops = pathops::read(params.get("ops"), &ops_path)?;
+    let mut ops = pathops::read(params.get("ops"), &ops_path)?;
+    if ctx.planted == Planted::TrimKeepsLastFrameLength {
+        pathops::keep_last_trims(id, &mut ops);
+    }
     let (widths, alphas) = columns(ctx, id, params, &verbs)?;
     let ends = ends::Ends::read(params.get("ends"), &format!("items/{id}/params/ends"))?;
     let (declared, over) = pathops::declared(&ops, &verbs);
@@ -4183,6 +4186,7 @@ pub enum Planted {
     NormalUnturned,
     /// #2053's `path` twin: each light's height kept from the frame before.
     LightStaleHeight,
+    TrimKeepsLastFrameLength,
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
