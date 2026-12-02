@@ -72,7 +72,7 @@ export function createCore(
       wiki: (o) => {
         let wiki: Promise<WikiBuild> | undefined;
         const load = () => (wiki ??= import('./wiki-build.js').then(({ openWikiBuild }) => openWikiBuild(o)));
-        return { build: async () => (await load()).build(), forget: async (claim) => (await load()).forget(claim), writeRules: async () => (await load()).writeRules() };
+        return { build: async () => (await load()).build(), forget: async (claim) => (await load()).forget(claim), writeRules: async () => (await load()).writeRules(), ended: async () => (await load()).ended() };
       },
       cwdOf, writtenOf,
       index: async (wiki, module) => {
@@ -84,8 +84,10 @@ export function createCore(
     },
     forge: { open: openGitHub, gateTokens, repoOf, revoke, sessionToken },
     workspaces: { create: (o) => new Workspaces(o), renamedSince, intake: (o) => new Intake(o) },
-    telemetry: async (o) => {
-      const receiver = await (await import('@deepbuild/otlp')).startReceiver(o);
+    telemetry: async (o, asked) => {
+      const otlp = await import('@deepbuild/otlp');
+      if (!asked && !otlp.exportsToReceiver(process.env)) return undefined;
+      const receiver = await otlp.startReceiver(o);
       return { close: () => Promise.race([receiver.close(), new Promise<void>((done) => { setTimeout(done, RECEIVER_CLOSE_MS).unref(); })]) };
     },
   };

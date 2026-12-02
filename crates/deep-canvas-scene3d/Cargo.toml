@@ -26,3 +26,19 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #419: a fixture world's step hashes.
 sha2 = "0.10"
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline"] }
+
+# Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
+[[test]]
+name = "acceptance_2142_fast_path_print"
+path = "../../tests/acceptance/2142/fast_path_print.rs"
+
+[[test]]
+name = "acceptance_2142_range_auto"
+path = "../../tests/acceptance/2142/range_auto.rs"
+
+[[test]]
+name = "acceptance_2142_glb_borrow"
+path = "../../tests/acceptance/2142/glb_borrow.rs"
+
+[dev-dependencies]
+deep-canvas-media = { path = "../deep-canvas-media" }

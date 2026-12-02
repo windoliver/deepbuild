@@ -122,6 +122,7 @@ serde_json = "1"
 # through the GPUI patch's mask sprite. The chrome keeps GPUI's own text, and the screens harness
 # builds its headless context on the platform's text system, so this crate stays outside the
 # canvas text lint's scope: its canvas text goes through deep-text-gpui, which is in it.
+deep-local-socket = { path = "../deep-local-socket" }
 deep-text-gpui = { path = "../deep-text-gpui" }
 # Issue #1458: the chrome's code face is a bundled one, so GPUI's text system is given its bytes.
 deep-text = { path = "../deep-text" }
@@ -286,3 +287,11 @@ harness = false
 [[test]]
 name = "acceptance_2661"
 path = "../../tests/acceptance/2661/app/main.rs"
+
+# Issue #4157: the setup screen finds an agent's installer row by install.json's platform name, written blind in
+# tests/acceptance/4157. Each reading of the screen runs in a process of its own, with its own HOME, so no libtest
+# harness.
+[[test]]
+name = "acceptance_4157"
+path = "../../tests/acceptance/4157/app/setup.rs"
+harness = false

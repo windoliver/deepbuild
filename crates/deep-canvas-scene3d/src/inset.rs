@@ -18,8 +18,12 @@ use serde_json::{json, Map, Value};
 
 use crate::geom::Mesh;
 use crate::light::{InsetMap, MapSlot, Maps, Wrap};
+use crate::recess::Recess;
 use crate::scene::{Affine3, Camera, Layer3, Refused, Shape};
 use crate::views::{Eye, View};
+
+mod schema;
+pub use schema::schema;
 
 /// The kind.
 pub const KIND: &str = "inset@1";
@@ -147,6 +151,26 @@ fn pair(v: Option<&Value>) -> Option<[f64; 2]> {
 
 fn mul(a: &Affine3, b: &Affine3) -> Affine3 {
     crate::scene::matmul(a, b)
+}
+
+fn drawn_density(camera: &Camera, at: Vec3) -> Option<f64> {
+    let drawn = camera.px_per_m(camera.to_view(at)[2]);
+    if !(drawn.is_finite() && drawn > 0.0 && camera.project(at).is_some()) {
+        return None;
+    }
+    let mut level = 1.0;
+    while level < drawn && level < 65536.0 {
+        level *= 2.0;
+    }
+    while level / 2.0 >= drawn && level > 1.0 / 65536.0 {
+        level /= 2.0;
+    }
+    Some(level)
+}
+
+fn proxy_auto(v: &Value) -> bool {
+    v.as_object()
+        .is_some_and(|o| o.len() == 1 && o.get("proxy").and_then(Value::as_str) == Some("auto"))
 }
 
 fn apply(m: &Affine3, p: Vec3) -> Vec3 {
@@ -454,6 +478,7 @@ pub(crate) fn evaluate(
     layers: &mut [Layer3],
 ) -> Result<Insets, Refused> {
     let mut out = Insets::default();
+    let mut recessed: Vec<(String, Affine3, [f64; 2], Recess, String)> = Vec::new();
     let items = ctx.doc.get("items").and_then(Value::as_object);
     for (id, _) in items.into_iter().flatten() {
         let Some(item) =
@@ -473,13 +498,33 @@ pub(crate) fn evaluate(
         let Some(size) = pair(p.get("size")).filter(|s| s[0] > 0.0 && s[1] > 0.0) else {
             return refused("out_of_range", format!("{path}/size"));
         };
+        let unset = DEFAULT_TEXELS / size[0].max(size[1]);
         let ppu = match p.get("px_per_unit") {
-            None => DEFAULT_TEXELS / size[0].max(size[1]),
+            None => unset,
+            Some(v) if proxy_auto(v) => {
+                let on_face = p
+                    .get("face")
+                    .and_then(Value::as_str)
+                    .filter(|_| p.get("project").is_none());
+                let place = match on_face {
+                    Some(face) => named_frame(ctx, layers, face).map(|(at, _)| at),
+                    None => Some((ctx.world)(id)),
+                };
+                place
+                    .and_then(|m| drawn_density(ctx.camera, [m[0][3], m[1][3], m[2][3]]))
+                    .unwrap_or(unset)
+            }
             v => num(v).filter(|v| *v > 0.0).ok_or_else(|| Refused {
                 code: "out_of_range",
                 path: format!("{path}/px_per_unit"),
             })?,
         };
+        if p.get("overflow")
+            .is_some_and(|o| !o.is_null() && o != "mask")
+        {
+            return refused("out_of_range", format!("{path}/overflow"));
+        }
+        let recess = Recess::read(p.get("recess"), &path)?;
         let texels = size.map(|s| (s * ppu).round().clamp(1.0, 8192.0) as u32);
         let picture = match p.get("content").and_then(Value::as_object) {
             Some(content) => {
@@ -515,9 +560,19 @@ pub(crate) fn evaluate(
         if !drawn && (ctx.get)(owner).is_some() {
             continue;
         }
-        let Some((at, layer)) = named_frame(ctx, layers, face) else {
+        let Some((face_at, layer)) = named_frame(ctx, layers, face) else {
             return refused("ref_unresolved", format!("{path}/face"));
         };
+        let at = recess.map_or(face_at, |r| crate::recess::floor(&face_at, r));
+        if let Some(r) = recess {
+            recessed.push((
+                owner.to_string(),
+                face_at,
+                size,
+                r,
+                format!("{path}/recess"),
+            ));
+        }
         let parent = layers
             .iter()
             .flat_map(|l| &l.solids)
@@ -619,6 +674,15 @@ pub(crate) fn evaluate(
         let k = layer.unwrap_or(0).min(layers.len().saturating_sub(1));
         if let Some(l) = layers.get_mut(k) {
             l.solids.push(window);
+        }
+    }
+    for (owner, at, size, recess, path) in recessed {
+        let part = layers
+            .iter_mut()
+            .flat_map(|l| &mut l.solids)
+            .find(|s| s.id == owner);
+        if !part.is_some_and(|s| crate::recess::cut(s, &at, size, recess)) {
+            return refused("out_of_range", path);
         }
     }
     Ok(out)

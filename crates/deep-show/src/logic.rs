@@ -153,6 +153,7 @@ impl Hub<'_> {
         let toured = (unattended && crate::physics::derives_inputs(form))
             .then(|| crate::tour::entries(form));
         let track = toured.as_deref().unwrap_or(track);
+        self.plant_colliders(form, track)?;
         // #194: what the items fire, baked before the worlds that take it.
         let mut rows = Vec::new();
         for _ in 0..TURNS_MOST {
@@ -180,7 +181,8 @@ impl Hub<'_> {
             track.extend(read);
         }
         track.extend(rows);
-        let compares = deep_play::logic::inline_logic(form, piece, &track, drops)?;
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        let compares = deep_play::logic::inline_logic(form, piece, &track, drops, planted)?;
         self.compares.borrow_mut().extend(compares);
         Ok(())
     }
@@ -210,7 +212,10 @@ impl Hub<'_> {
             &self.startup.sealed,
             form,
             track,
-            &|sha| crate::evidence::read(root, sha),
+            &|sha| {
+                crate::evidence::read(root, sha)
+                    .or_else(|| deep_logic::first_party::asset(sha).map(<[u8]>::to_vec))
+            },
             late,
             planted,
         )
@@ -397,7 +402,9 @@ impl Hub<'_> {
             // #1164: `hash`, the SHA-256 of the bytes the engine runs (sandbox@1's rewrite); #194:
             // `bake_key`, which covers its data assets' hashes too.
             let key = deep_logic::bake_key(&piece, i, &entries);
-            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key}));
+            let source = form["items"][id]["params"]["source"].clone();
+            let receipts = deep_logic::provenance::receipts_of(&piece.items[i].program);
+            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key, "source": source, "receipts": receipts}));
         }
         json!({"logic": out})
     }
@@ -450,7 +457,8 @@ impl Hub<'_> {
 }
 
 /// #1164: the logic twins a scenario's `planted` may name, alone or as a list applied together.
-const PLANTED: [&str; 4] = [
+const PLANTED: [&str; 5] = [
+    "occurrences_drop_offset",
     "restore_zeroes_move_count",
     "check_compares_step_hashes",
     // #1250: the planted piece that reads the wall clock, in the live play and its clip's replica.

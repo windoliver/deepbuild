@@ -226,7 +226,7 @@ pub(super) fn expand_one(
                 issues.push(Issue::error(
                     "out_of_range",
                     id,
-                    at(&format!("params/{name}")),
+                    at(&format!("let/{name}")),
                     expr.source().clone(),
                     &format!("let `{name}`: {what}"),
                 ));
@@ -236,6 +236,7 @@ pub(super) fn expand_one(
     }
     let mut derived = Vec::new();
     let mut placed = Vec::new();
+    let mut passed = Vec::new();
     let mut derived_items = Map::new();
     // Each step's derived IDs, which the recipe's channels target, and the channels.
     let mut ids_of: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -247,6 +248,39 @@ pub(super) fn expand_one(
     let base = env.len();
     let mut scope = env;
     for step in recipe.steps.iter().filter(|s| s.op != "cue") {
+        // A recipe kind is expanded only by the `recipe` op: under another its item would keep
+        // the recipe's kind and draw nothing (#2131).
+        if step.op != "recipe" && resolved.recipe(&step.kind).is_some() {
+            issues.push(Issue::error(
+                "out_of_range",
+                id,
+                at(&format!("steps/{}/op", step.id)),
+                json!(step.op),
+                &format!(
+                    "step `{}` names the recipe `{}`, which only the `recipe` op makes",
+                    step.id, step.kind
+                ),
+            ));
+            return None;
+        }
+        // A condition false at check leaves the step out before its curve, spacing and count are
+        // read: it derives nothing. Over a list, it is read once per element instead.
+        if let Some(when) = step.when.as_ref().filter(|_| step.over.is_none()) {
+            match when.eval_in(&scope[..base], spent) {
+                Ok(v) if !truthy(&v) => continue,
+                Ok(_) => {}
+                Err(what) => {
+                    issues.push(Issue::error(
+                        "out_of_range",
+                        id,
+                        at(&format!("steps/{}/when", step.id)),
+                        when.source().clone(),
+                        &what,
+                    ));
+                    return None;
+                }
+            }
+        }
         // A repeat along a curve: its points, and its count from the spacing when it has one.
         let curve = match &step.along {
             None => None,
@@ -433,24 +467,6 @@ pub(super) fn expand_one(
                 }
             },
         };
-        // A condition false at check leaves the step out: it derives nothing. Over a list, it is
-        // read once per element instead.
-        if let Some(when) = step.when.as_ref().filter(|_| listed.is_none()) {
-            match when.eval_in(&scope[..base], spent) {
-                Ok(v) if !truthy(&v) => continue,
-                Ok(_) => {}
-                Err(what) => {
-                    issues.push(Issue::error(
-                        "out_of_range",
-                        id,
-                        at(&format!("steps/{}/when", step.id)),
-                        when.source().clone(),
-                        &what,
-                    ));
-                    return None;
-                }
-            }
-        }
         let n = count.unwrap_or(1);
         // Counted before the step makes anything (Recipe: cost).
         if let Err(what) = spent.step(recipe, step, n) {
@@ -615,6 +631,17 @@ pub(super) fn expand_one(
                 }
             }
             fields.insert("params".into(), Value::Object(params));
+            if count.is_none() {
+                for (k, v) in &step.params {
+                    if let Some(input) = v
+                        .source()
+                        .as_str()
+                        .filter(|n| recipe.inputs.contains_key(*n))
+                    {
+                        passed.push((input.to_string(), derived_id.clone(), k.clone()));
+                    }
+                }
+            }
             // Its own parent and adjustments over the instance's (#142).
             for (key, t) in [("parent", &step.parent), ("adjust", &step.adjust)] {
                 let Some(t) = t else { continue };
@@ -648,6 +675,16 @@ pub(super) fn expand_one(
             if let Some(at) = &step.at {
                 match at.eval_in(&scope, spent) {
                     Ok(mut v) => {
+                        // With no `pos` of its own it stands at the origin, as with no `at`; not
+                        // one that hangs from a parent of its step's, nor one an anchor or a
+                        // relation places, which `pos` offsets from.
+                        let placed = ["pos", "anchor", "place", "align", "fit"];
+                        if let (Some(o), Some(a), None) = (origin, v.as_object_mut(), &step.parent)
+                        {
+                            if !placed.iter().any(|k| a.contains_key(*k)) {
+                                a.insert("pos".into(), json!(vec![0.0; o.len()]));
+                            }
+                        }
                         if let (Some(origin), Some(pos)) = (
                             origin,
                             v.as_object_mut()
@@ -920,5 +957,6 @@ pub(super) fn expand_one(
         sections,
         placed,
         report: Map::new(),
+        passed,
     })
 }

@@ -3,12 +3,36 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Launch } from './types.js';
 
 /** The native helper (native/helper.c), built beside the package's JavaScript. */
 export const HELPER = fileURLToPath(new URL('../dist/helper', import.meta.url));
 
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+const WINDOWS = process.platform === 'win32';
+const SHELL_LINES = fileURLToPath(new URL('./shell-lines.mjs', import.meta.url));
+const WINDOWS_NEEDS = ['SystemRoot', 'SystemDrive', 'windir', 'ComSpec', 'PATHEXT', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE'];
+
+export const readsShellLines = (argv: readonly string[]): boolean => WINDOWS && argv[0] === '/bin/sh';
+const NODE_OPTIONS_OF_WHAT_THE_SHELL_STARTS = 'DEEP_SHELL_NODE_OPTIONS';
+export function withShell(launch: Launch): Launch {
+  if (!readsShellLines(launch.argv)) return launch;
+  const { NODE_OPTIONS: options, ...env } = launch.env;
+  return { ...launch, argv: [process.execPath, '--preserve-symlinks', '--preserve-symlinks-main', SHELL_LINES, ...launch.argv.slice(1)], env: options === undefined ? env : { ...env, [NODE_OPTIONS_OF_WHAT_THE_SHELL_STARTS]: options } };
+}
+
+export const whatWindowsNeeds = (): Record<string, string> => (WINDOWS ? Object.fromEntries(WINDOWS_NEEDS.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]]))) : {});
+
+export async function sameCommandLine(argv: readonly string[]): Promise<number[]> {
+  const listed = await run(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.CommandLine }"]);
+  return listed.split(/\r?\n/).filter((line) => line.slice(line.indexOf(' ') + 1).replaceAll('"', '').trim() === argv.join(' ')).map((line) => Number(line.slice(0, line.indexOf(' '))));
+}
+
+export const ownPipe = (pipe: string): Promise<void> => new Promise((done, fail) => {
+  execFile(HELPER, ['own-pipe', pipe], { windowsHide: true }, (error, _stdout, stderr) => (error ? fail(Error(stderr.trim() || error.message)) : done()));
+});
 
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -21,7 +45,15 @@ function run(file: string, args: string[]): Promise<string> {
 }
 
 /** The PIDs that listen on the TCP port, as lsof shows them; a failed lsof rejects, since it proves nothing. */
-export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
+export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => (process.platform === 'win32' ? listeningOnWindows(port) : listeningByLsof(port));
+const listeningOnWindows = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
+  execFile(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'netstat.exe'), ['-ano', '-p', 'TCP'], { windowsHide: true, maxBuffer: 16 << 20 }, (error, stdout) => {
+    if (error) return fail(Error(`netstat can't list port ${port}'s listeners: ${error.message}`));
+    const pids = String(stdout).split('\n').map((line) => line.trim().split(/\s+/)).filter(([protocol, local, , state]) => protocol === 'TCP' && state === 'LISTENING' && local?.endsWith(`:${port}`)).map((words) => Number(words[4]));
+    done({ pids: [...new Set(pids)], empty: pids.length === 0 });
+  });
+});
+const listeningByLsof = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
   // Where the system keeps it: Debian and Ubuntu have no /usr/sbin/lsof. -w drops the warning lsof prints on every
   // call about a mount it can't stat (#2584), which would otherwise read as a failure; its errors still print.
   execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
@@ -67,6 +99,7 @@ export async function groupCpu(pgid: number): Promise<string | null> {
  */
 export function startNow(pid: number): string {
   try {
+    if (WINDOWS) return execFileSync(HELPER, ['procs', String(pid)], { encoding: 'utf8', windowsHide: true }).trim().split(/\s+/)[3] ?? '';
     return execFileSync('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim();
   } catch {
     return '';
@@ -76,7 +109,7 @@ export function startNow(pid: number): string {
 export async function table(pids?: readonly number[]): Promise<Map<number, Proc>> {
   if (pids && !pids.length) return new Map();
   const which = pids ? ['-p', pids.join(',')] : ['-A'];
-  const out = await run('/bin/ps', [...which, '-o', 'pid=,ppid=,pgid=,lstart=']);
+  const out = WINDOWS ? await run(HELPER, ['procs', ...(pids ?? []).map(String)]) : await run('/bin/ps', [...which, '-o', 'pid=,ppid=,pgid=,lstart=']);
   const procs = new Map<number, Proc>();
   for (const line of out.split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
@@ -87,6 +120,7 @@ export async function table(pids?: readonly number[]): Promise<Map<number, Proc>
 
 /** The SHA-256 of the run token in a process's environment: null when it has none, undefined when it can't be read. */
 export async function tokenOf(pid: number): Promise<string | null | undefined> {
+  if (WINDOWS) return null;
   try {
     if (process.platform === 'linux') {
       // The environment as the kernel keeps it, NUL between variables; `ps` on Linux shows none of it.

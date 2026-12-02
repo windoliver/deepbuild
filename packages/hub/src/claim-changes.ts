@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { lstat, readFile, readlink } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, normalize, relative } from 'node:path';
 import { namedByConfig, OWN_BY_NAME, runnerConfig } from '@deepbuild/gate';
 
 /** What a claim's worktree changed against its merge base when its snapshot was taken, and the test runners' configs it held, each with its text (#33). */
@@ -38,7 +38,8 @@ export async function changesOf(cwd: string, base: string, ms: number): Promise<
   };
   const [diff, others, tracked, ignored, entries, format, top] = await Promise.all([paths(['diff', '-z', '--name-only', '--no-renames', base]), paths(['ls-files', '-z', '--others', '--exclude-standard']), paths(['ls-files', '-z']),
     paths(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']), paths(['ls-tree', '-r', '-z', '--full-tree', base]), git(['rev-parse', '--show-object-format']), git(['rev-parse', '--show-toplevel'])]);
-  const workTree = top.toString('utf8').trim();
+  const named = top.toString('utf8').trim();
+  const workTree = named && process.platform === 'win32' ? normalize(named) : named;
   const here = ((): string => { try { return realpathSync(cwd); } catch { return cwd; } })();
   const nested = (): boolean => { for (let d = here; d !== workTree && d !== dirname(d); d = dirname(d)) if (existsSync(join(d, '.git'))) return true; return false; };
   if (workTree && (relative(workTree, here).startsWith('..') || !existsSync(join(workTree, '.git')) || nested())) unread.push(`git takes ${workTree} for the work tree of ${here}`);

@@ -495,7 +495,7 @@ export async function pressSetUp(d: Drive, ms = 10 * MIN): Promise<SetUp> {
 
 export function hubCall(w: World, method: string, params: Line = {}, role: 'app' | 'cli' = 'cli', timeoutMs = 60_000): Promise<{ result?: Line; error?: Line }> {
   const socket = join(w.root, 'hub.sock');
-  const token = readFileSync(join(w.root, 'control.token'), 'utf8').trim();
+  const token = readFileSync(role === 'app' ? join(w.root, 'app', 'hub.token') : join(w.root, 'control.token'), 'utf8').trim();
   return new Promise((resolve, reject) => {
     const sock = net.connect(socket);
     let buffer = '';

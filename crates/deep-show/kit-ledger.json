@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "ccb0c6050e5a3b948d3274498334fc052a4866e9afb45fbd72625463143a379e",
+    "digest": "ef47df9a498bdf4bcf356b5a34e7336ef13d832b845908198bb8bec6a2a50896",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -52,7 +52,7 @@
   },
   "data": {
     "version": "1.0.0",
-    "digest": "2142cd1c512dd10e5b453dab41ba1e5ef47ce50d06b00be35d1009ef26d0fb29",
+    "digest": "58d7d07a222a1ab1a8c09dd5cc69c7595894ecb75b8080736e7c689791d6a164",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -101,7 +101,7 @@
   },
   "graph": {
     "version": "1.0.0",
-    "digest": "300396250fcabd9f378ee72575873fee3cbd660498381a6e48b6a6725f0f47dd",
+    "digest": "8f171c5908aca109d31fcc934fdc67381853e0fbe7e9780d3e04139048d90621",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -119,7 +119,7 @@
   },
   "input": {
     "version": "1.0.0",
-    "digest": "c5029a328914b5d10a5d4381cc3be730e0d0b35704f439eecf13d3506aed686b",
+    "digest": "f10079f4473a99a41d7548e387a6fd1cd88eade47812a7d7aef16558196068c6",
     "verdict": "PASS",
     "parts": {
       "clean_rebuild": "PASS",
@@ -135,7 +135,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "d689ffe4a0c148efe7620d8a9338cf7e4bb541f0a2f3ae5721fa9ea4e308c15e",
+    "digest": "995128fc2b7eeb37469b9f1f95fe4daad47aceb10bb94854907cf14f9faa0d38",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -203,7 +203,7 @@
   },
   "media": {
     "version": "1.0.0",
-    "digest": "7b2b348b50753051af6074133fc569279332b92d7d01eb8acd12fa55995f9a1f",
+    "digest": "b5a34b2c9792f797f2f125212e9cb8ef747bd5499af536d4e7b3c5aaaf856103",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -322,7 +322,7 @@
   },
   "scene3d": {
     "version": "1.0.0",
-    "digest": "685202408aad1ddca3654ec369cddfd207137dbf8b2bc1877e79f2669522efec",
+    "digest": "87922ae4f40529f905eafd415b197e6a98900b4cbade26f4031b6d8c487e1b6f",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",

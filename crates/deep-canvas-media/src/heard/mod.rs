@@ -8,12 +8,13 @@
 
 pub mod align;
 pub mod normalizer;
+pub mod tags;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
 
 use align::{align, Op};
 pub use normalizer::{normalize, Kind, Tok};
+pub use tags::without_tags;
 
 /// `zh.polyphonic@1`: the characters whose common readings differ without their tones; in a
 /// Chinese line each needs its reading in `say`.
@@ -33,17 +34,35 @@ pub const HOMOGRAPHS: [(&str, &[&str]); 8] = [
 ];
 
 /// `zh.readings@1`: a character's toneless readings.
-pub fn readings(c: &str) -> &'static [&'static str] {
-    static TABLE: OnceLock<BTreeMap<&'static str, Vec<&'static str>>> = OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        include_str!("zh_readings.tsv")
-            .lines()
-            .filter(|l| !l.starts_with('#'))
-            .filter_map(|l| l.split_once('\t'))
-            .map(|(c, r)| (c, r.split(',').collect()))
-            .collect()
-    });
-    table.get(c).map_or(&[], Vec::as_slice)
+pub fn readings(c: &str) -> Vec<&'static str> {
+    row(include_str!("zh_readings.tsv"), c).map_or_else(Vec::new, |r| r.split(',').collect())
+}
+
+pub(crate) fn row(table: &'static str, key: &str) -> Option<&'static str> {
+    let mut rows = table;
+    while rows.starts_with('#') {
+        rows = &rows[rows.find('\n')? + 1..];
+    }
+    let bytes = rows.as_bytes();
+    let (mut low, mut high) = (0, bytes.len());
+    while low < high {
+        let mid = low + (high - low) / 2;
+        let start = bytes[..mid]
+            .iter()
+            .rposition(|b| *b == b'\n')
+            .map_or(0, |i| i + 1);
+        let end = bytes[mid..]
+            .iter()
+            .position(|b| *b == b'\n')
+            .map_or(bytes.len(), |i| mid + i);
+        let (k, v) = rows[start..end].split_once('\t')?;
+        match k.cmp(key) {
+            std::cmp::Ordering::Equal => return Some(v),
+            std::cmp::Ordering::Less => low = end + 1,
+            std::cmp::Ordering::Greater => high = start,
+        }
+    }
+    None
 }
 
 /// Whether a BCP 47 locale is Chinese.
@@ -394,6 +413,24 @@ pub fn compare(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_row_of_both_tables_is_found_by_its_key() {
+        for table in [include_str!("zh_readings.tsv"), include_str!("british.tsv")] {
+            let rows: Vec<(&str, &str)> = table
+                .lines()
+                .filter(|l| !l.starts_with('#'))
+                .filter_map(|l| l.split_once('\t'))
+                .collect();
+            assert!(rows.len() > 1000, "{} rows", rows.len());
+            for (key, value) in &rows {
+                assert_eq!(super::row(table, key), Some(*value), "{key}");
+            }
+            assert_eq!(super::row(table, "no such key"), None);
+            assert_eq!(super::row(table, ""), None);
+        }
+        assert_eq!(super::readings("\u{4e2d}").first(), Some(&"zhong"));
+    }
 
     fn check(text: &str, say: Option<&str>, names: &[&str], heard: &str) -> Compared {
         let names: Vec<String> = names.iter().map(|s| s.to_string()).collect();

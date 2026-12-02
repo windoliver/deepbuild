@@ -87,10 +87,14 @@ pub fn registry() -> RegistryDef {
 /// The pack field `presets: {<name>@<major> → preset}`: each preset's rules, then its sweep, once
 /// per pack version. A refusal is at the preset's key and names the preset as `<pack>.<key>`.
 pub fn presets_field(manifest: &Value) -> Vec<(String, String)> {
-    presets_field_with(manifest, Twists::default())
+    presets_field_with(manifest, Twists::default(), None)
 }
 
-pub fn presets_field_with(manifest: &Value, twists: Twists) -> Vec<(String, String)> {
+pub fn presets_field_with(
+    manifest: &Value,
+    twists: Twists,
+    pool: Option<&dyn deep_canvas::schedule::Pool>,
+) -> Vec<(String, String)> {
     let pack = manifest["name"].as_str().unwrap_or("pack");
     let Some(presets) = manifest["presets"].as_object() else {
         return vec![(String::new(), "presets is {<name>@<major> → preset}".into())];
@@ -106,7 +110,7 @@ pub fn presets_field_with(manifest: &Value, twists: Twists) -> Vec<(String, Stri
         .collect();
     let swept: Vec<OnceLock<Option<check::Refusal>>> =
         compiled.iter().map(|_| OnceLock::new()).collect();
-    deep_canvas::document::each_index(compiled.len(), &|i| {
+    deep_canvas::document::each_index(pool, compiled.len(), &|i| {
         if let (named, Some(Ok(p))) = &compiled[i] {
             let _ = swept[i].set(check::sweep(p, named, twists));
         }

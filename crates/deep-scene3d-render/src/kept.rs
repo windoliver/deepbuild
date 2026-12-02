@@ -252,6 +252,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         distributions,
         shadowing,
         sample_turn,
+        light_sample,
         print,
         mirror,
         flare,
@@ -297,6 +298,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && (distributions.iter().zip(&b.distributions)).all(|(a, b)| same(a, b))
         && *shadowing == b.shadowing
         && *sample_turn == b.sample_turn
+        && *light_sample == b.light_sample
         && *print == b.print
         && *mirror == b.mirror
         && arc(flare, &b.flare)

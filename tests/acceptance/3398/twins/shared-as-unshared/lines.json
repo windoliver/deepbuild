@@ -1,0 +1,15 @@
+{
+  "packages/wiki/src/index.ts": [
+    {
+      "find": [
+        "      const parsed = parseClaimLine(row.diff.slice(2));",
+        "      if (!parsed) continue;"
+      ],
+      "wrong": [
+        "      const parsed = parseClaimLine(row.diff.slice(2));",
+        "      if (!parsed) continue;",
+        "      if (row.page.startsWith('repos/') && (parsed.record.sources as { at?: unknown }[]).every((x) => typeof x.at === 'string' && x.at.startsWith('session:'))) continue;"
+      ]
+    }
+  ]
+}

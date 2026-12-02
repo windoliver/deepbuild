@@ -47,7 +47,7 @@ describe('#994 the real window\'s count says the hub isn\'t answering', () => {
 
   it('#994 scope: a refused read is shown the same way: with a hub up that refuses the app\'s token, the count says the hub isn\'t answering', async () => {
     const { home, hub } = await setUpWorld();
-    writeFileSync(join(rootOf(home), 'control.token'), 'a token this hub never wrote\n');
+    writeFileSync(join(rootOf(home), 'app', 'hub.token'), 'a token this hub never wrote\n');
     const app = await open(home, 'allowed');
     holds((await atBothSizes(app, hubCountFailures)).failures);
     await app.stop();

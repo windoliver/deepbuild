@@ -12,11 +12,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::document::{check_packed, Issue, Notice, CHECK};
 use deep_canvas::registry::{Raised, CORE_CHECK_KINDS};
+use deep_canvas_media::profiles::MIX_LOUDNESS;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Hub, Planted, Requirement, Show};
 use crate::kit::catalog::fix_of;
 use crate::shared::knows;
+
+mod changes;
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -292,11 +295,13 @@ impl<'a> Hub<'a> {
         let pixels = self.pixel_runs(c);
         let determinism = self.determinism_runs(c);
         let layout = self.film_layout_runs(c);
+        self.media.mix_read = self.mix_runs(c);
         let audits = self.geometry_audit_runs(claim, c);
         let mut shapes = self.geometry_shape_runs(c);
         // #1781: each attribute table read back.
         shapes.extend(self.geometry_attributes_runs(c));
         shapes.extend(self.scene_relations_runs(c));
+        shapes.extend(self.document_changes_runs(c));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
         // #407: the film audit and the flicker check on every deliverable, the brief's own checks,
@@ -1029,6 +1034,9 @@ impl<'a> Hub<'a> {
             }
             if let Some((m, check)) = registered {
                 let mut input = r.check.clone();
+                if let (true, Some(map)) = (kind == MIX_LOUDNESS, input.as_object_mut()) {
+                    map.retain(|k, _| !["resolved", "loudness", "unmixed"].contains(&k.as_str()));
+                }
                 if let (Some(map), Some(values)) = (input.as_object_mut(), read.get(doc)) {
                     map.insert("read".into(), values.clone());
                 }
@@ -1048,8 +1056,9 @@ impl<'a> Hub<'a> {
                         // claims: it can't make this claim's PASS.
                         let by_author = e.origin == "agent"
                             && self.pack_authors.get(&e.pack).is_some_and(|s| s == author);
-                        if reg.def.binds == "author" && by_author {
-                            own.push((reg.def.name.clone(), e.name.clone()));
+                        let cover = (reg.def.name.clone(), e.name.clone());
+                        if reg.def.binds == "author" && by_author && !own.contains(&cover) {
+                            own.push(cover);
                         }
                         if let Some(map) = input.as_object_mut() {
                             map.insert("resolved".into(), e.to_json());
@@ -1065,6 +1074,13 @@ impl<'a> Hub<'a> {
                         map.remove("planted");
                         if let Some(p) = &self.scenario.module_planted {
                             map.insert("planted".into(), json!(p));
+                        }
+                    }
+                    if kind == MIX_LOUDNESS {
+                        match self.media.mix_read.get(doc) {
+                            Some(Ok(read)) => input["loudness"] = read.clone(),
+                            Some(Err(why)) => input["unmixed"] = why.clone(),
+                            None => {}
                         }
                     }
                     let in_doc = |mut v: Value| {
@@ -1133,10 +1149,9 @@ impl<'a> Hub<'a> {
                         (None, _) => check
                             .report
                             .map(|run| {
-                                let played = crate::played::with_track(
-                                    &checked.lowered,
-                                    &self.track_json(doc),
-                                );
+                                let track = self.track_json(doc);
+                                let played = crate::played::with_track(&checked.lowered, &track);
+                                let played = self.with_mesh_arrays(played, &track);
                                 // #457: camera.framing times its occluded share and its camera
                                 // paths through this clock; the loop reads none of its own.
                                 if kind == deep_canvas_loop::framing::KIND {
@@ -1306,7 +1321,8 @@ impl<'a> Hub<'a> {
                 .media
                 .recordings
                 .get(&format!("terminal:{sha}"))
-                .map(|converted| deep_canvas_cells::recording::digits(converted))
+                .and_then(|c| c.downcast_ref::<deep_canvas_cells::recording::Converted>())
+                .map(deep_canvas_cells::recording::digits)
                 .unwrap_or_default()
             {
                 numbers.push(json!({"item": id, "text": d["text"],

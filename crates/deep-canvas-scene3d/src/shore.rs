@@ -6,7 +6,7 @@
 //! renderer reads it for a foam band, calmer waves near the items and shade under them.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use deep_canvas::ops;
 use serde_json::{Map, Value};
@@ -62,6 +62,7 @@ impl Scene {
     pub fn plant_shore_from_centre(
         &mut self,
         doc: &Value,
+        memo: &crate::memo::Memo,
         clock_ms: ClockMs<'_>,
     ) -> Result<(), Refused> {
         let (Some(map), Some(water)) = (doc.as_object(), self.water.as_mut()) else {
@@ -77,7 +78,7 @@ impl Scene {
                 &self.layers,
                 &plates,
                 w.level,
-                Planted::FromCentre,
+                (Planted::FromCentre, memo),
                 Some(clock_ms),
             )?);
         }
@@ -681,9 +682,8 @@ fn key_of(grid: &Grid, level: f64, reach: f64, solids: &[&Solid], planted: Plant
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Fields baked, by key, so a frame never bakes again what an earlier one did.
-static BAKED: Mutex<Vec<Arc<Field>>> = Mutex::new(Vec::new());
-const KEPT: usize = 8;
+/// The fields a memo keeps baked, by key, so a frame never bakes again what an earlier one did.
+pub(crate) const KEPT: usize = 8;
 
 /// The field for `shore` over the plates `plates` ([min x, min z, max x, max z] at rest) at
 /// `level`, from the solids of `layers` the shore's collection holds: baked, or the one already
@@ -696,7 +696,7 @@ pub fn field(
     layers: &[Layer3],
     plates: &[[f64; 4]],
     level: f64,
-    planted: Planted,
+    (planted, memo): (Planted, &crate::memo::Memo),
     clock_ms: Option<ClockMs<'_>>,
 ) -> Result<Arc<Field>, Refused> {
     let set = members(doc, material, &shore.collection)?;
@@ -732,13 +732,13 @@ pub fn field(
     let solids = shore_solids(doc, layers, &set);
     let key = key_of(&grid, level, reach, &solids, planted);
     {
-        let baked = BAKED.lock().unwrap_or_else(|e| e.into_inner());
+        let baked = memo.shore.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(f) = baked.iter().find(|f| f.key == key) {
             return Ok(f.clone());
         }
     }
     let f = Arc::new(bake(&grid, level, reach, &solids, key, planted, clock_ms));
-    let mut baked = BAKED.lock().unwrap_or_else(|e| e.into_inner());
+    let mut baked = memo.shore.lock().unwrap_or_else(|e| e.into_inner());
     if baked.len() >= KEPT {
         baked.remove(0);
     }

@@ -30,78 +30,8 @@
     "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a known failures: every file that lists a known failure or skip, as scripts/lanes.mjs's readRun reads them, lists those of one suite or package only": "fails at 5709b1819: scripts/known-failures.json still lists the entries of many suites, which landed suites (1890, 2084, 2179, 2551, 2784, 689-redraft-2047 and others) read there as main's list, so moving them waits on the owner (#3937, added 2026-11-30)",
     "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a budget task definitions: the frozen tasks of six disjoint benchmarks (hook-startup, evidence-put-5mb, canvas-patch-apply, wiki-build, record-append-20k, asks-raise-answer) are each defined, and no two of them in a common file": "fails at 5709b1819: the landed tasks stay in benchmarks/budgets.json, where suites such as 70, 96, 3440 and 3545 and every validateBudgets caller read them, so moving them waits on the owner (#3937, added 2026-11-30)"
   },
-  "lint": {
-    "canvas-lint: crates/deep-canvas-effects/src/chrome_fx.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 1,
-    "canvas-lint: crates/deep-canvas-effects/src/fx.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 1,
-    "canvas-lint: crates/deep-canvas-effects/src/graph.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-input/src/track.rs the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs": 10,
-    "canvas-lint: crates/deep-canvas-marks/src/check.rs a static item, state a check could carry between runs": 2,
-    "canvas-lint: crates/deep-canvas-marks/src/scene.rs a static item, state a check could carry between runs": 3,
-    "canvas-lint: crates/deep-canvas-marks/src/story.rs a static item, state a check could carry between runs": 2,
-    "canvas-lint: crates/deep-canvas-marks/src/vector_field.rs a static item, state a check could carry between runs": 3,
-    "canvas-lint: crates/deep-canvas-marks/src/warp.rs a static item, state a check could carry between runs": 3,
-    "canvas-lint: crates/deep-canvas-media/src/heard/mod.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-media/src/heard/normalizer.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-media/src/lib.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-sandbox/src/check.rs a macro definition, whose expansion the scan never reads": 1,
-    "canvas-lint: crates/deep-canvas-scene3d/src/geom.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-scene3d/src/look.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 4,
-    "canvas-lint: crates/deep-canvas-scene3d/src/sets.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-scene3d/src/shore.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas-scene3d/src/terrain.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas/src/craft.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: crates/deep-canvas/src/document/check.rs the thread module, ambient input a check never reads": 2,
-    "canvas-lint: crates/deep-canvas/src/document/packs.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": 1,
-    "canvas-lint: crates/deep-canvas/src/gauge.rs a static item, state a check could carry between runs": 3,
-    "canvas-lint: crates/deep-canvas/src/schedule/tests.rs the thread module, ambient input a check never reads": 1,
-    "canvas-lint: crates/deep-text/src/cache.rs a static item, state a check could carry between runs": 4,
-    "canvas-lint: crates/deep-text/src/cache.rs the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs": 4,
-    "canvas-lint: crates/deep-text/src/fonts.rs a macro definition, whose expansion the scan never reads": 2,
-    "canvas-lint: crates/deep-text/src/fonts.rs a raw pointer (ptr::), an address that differs per process and target": 1,
-    "canvas-lint: crates/deep-text/src/fonts.rs a static item, state a check could carry between runs": 2,
-    "canvas-lint: crates/deep-text/src/fonts.rs a target predicate (target_arch), code that computes differently per platform": 7,
-    "canvas-lint: crates/deep-text/src/lib.rs a build predicate (feature), code that computes differently per build": 1,
-    "canvas-lint: crates/deep-text/src/lib.rs a target predicate (target_arch), code that computes differently per platform": 1,
-    "canvas-lint: crates/deep-text/src/vertical.rs a static item, state a check could carry between runs": 1,
-    "canvas-lint: deep-canvas-test-modules compiles ../../tests/acceptance/3023/seal.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory": 1,
-    "canvas-lint: embedded-io is resolved at 0.4.0 for postcard and 0.6.1 for postcard, but the listing audits one version": 1
-  },
-  "lintIssues": {
-    "canvas-lint: crates/deep-canvas-effects/src/chrome_fx.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": "the shipped pack's manifest, in this repository outside the crate (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-effects/src/fx.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": "the shipped pack's manifest, in this repository outside the crate (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-effects/src/graph.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-input/src/track.rs the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs": "kept_bytes, the bytes #1250's input track holds as this build lays them out, a reading like #856's run-cache budget (#2381, added 2026-11-22)",
-    "canvas-lint: crates/deep-canvas-marks/src/check.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-marks/src/scene.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-marks/src/story.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-marks/src/vector_field.rs a static item, state a check could carry between runs": "a content-keyed cache, or the clock that times it, in a static (#2381, added 2026-11-30)",
-    "canvas-lint: crates/deep-canvas-marks/src/warp.rs a static item, state a check could carry between runs": "a content-keyed cache, or the clock that times it, in a static (#2381, added 2026-11-30)",
-    "canvas-lint: crates/deep-canvas-media/src/heard/mod.rs a static item, state a check could carry between runs": "a read-only table in a static (#2381, added 2026-11-30)",
-    "canvas-lint: crates/deep-canvas-media/src/heard/normalizer.rs a static item, state a check could carry between runs": "a read-only table in a static (#2381, added 2026-11-30)",
-    "canvas-lint: crates/deep-canvas-media/src/lib.rs a static item, state a check could carry between runs": "PLANTED_NOW, the planted-program switch deep-show's scenario sets (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-sandbox/src/check.rs a macro definition, whose expansion the scan never reads": "the operator classifier over wasmparser's pinned operator list (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-scene3d/src/geom.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-scene3d/src/look.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": "a unit test's fixture, in this repository outside the crate (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-scene3d/src/sets.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-scene3d/src/shore.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas-scene3d/src/terrain.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas/src/craft.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas/src/document/check.rs the thread module, ambient input a check never reads": "#306 AC8's split of a big document's checks across scoped threads (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas/src/document/packs.rs include_str! of a file the lint can't read: outside the crate, or not a literal path": "a unit test's fixture, in this repository outside the crate (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-canvas/src/gauge.rs a static item, state a check could carry between runs": "#1431's footprint gauges: the list of gauges the process has used, and its unit tests' own two (#2381, added 2026-11-22)",
-    "canvas-lint: crates/deep-canvas/src/schedule/tests.rs the thread module, ambient input a check never reads": "#306 AC8's split of a big document's checks across scoped threads (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-text/src/cache.rs a static item, state a check could carry between runs": "a content-keyed cache or a read-only table in a static (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-text/src/cache.rs the pointer width (size_of), 32 on wasm32 and 64 on the reference Macs": "the byte budget of #856's run cache (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-text/src/fonts.rs a macro definition, whose expansion the scan never reads": "#172's web player: a face's bytes compiled in, or none in the player, whose bundle gives them by hash (#2381, added 2026-11-22)",
-    "canvas-lint: crates/deep-text/src/fonts.rs a raw pointer (ptr::), an address that differs per process and target": "face_of matching a shaped glyph's face by its bytes' address (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-text/src/fonts.rs a static item, state a check could carry between runs": "the bundled faces, one static so each face has one address, and the faces #172's web player is given by its bundle (#2381, added 2026-11-22)",
-    "canvas-lint: crates/deep-text/src/fonts.rs a target predicate (target_arch), code that computes differently per platform": "#172's web player: a face's bytes compiled in, or none in the player, whose bundle gives them by hash (#2381, added 2026-11-22)",
-    "canvas-lint: crates/deep-text/src/lib.rs a build predicate (feature), code that computes differently per build": "test-fonts-next, #140's test-only fonts build (#2381, added 2026-11-26)",
-    "canvas-lint: crates/deep-text/src/lib.rs a target predicate (target_arch), code that computes differently per platform": "#172's web player: a face's bytes compiled in, or none in the player, whose bundle gives them by hash (#2381, added 2026-11-22)",
-    "canvas-lint: crates/deep-text/src/vertical.rs a static item, state a check could carry between runs": "#1215's planted vertical shaper, the switch deep-show's line sets for that line alone (#2381, added 2026-11-22)",
-    "canvas-lint: deep-canvas-test-modules compiles ../../tests/acceptance/3023/seal.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory": "#3023's blind acceptance test, wired as this crate's test target by its blind job; a test never ships in a check (#2381, added 2026-11-22)",
-    "canvas-lint: embedded-io is resolved at 0.4.0 for postcard and 0.6.1 for postcard, but the listing audits one version": "two versions, through deep-typeset's typst in the whole-workspace resolve (#2381, added 2026-11-26)"
-  },
+  "lint": {},
+  "lintIssues": {},
   "timing": [],
   "skips": [
     {
@@ -456,6 +386,90 @@
       "reason": "retired by #312: the first draft holds the codex facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
       "redraft": "tests/acceptance/312-redraft-facts/"
+    },
+    {
+      "id": "tests/acceptance/340/app/contract.test.ts › AC6 #340.b3c2bc3d app joins user.ask's from as a minor of user.ask@1 › AC6 #340.b3c2bc3d the contract step from the base commit's user.ask@1 to the current one finds no breaking change, and no user.ask@2 is published",
+      "note": "",
+      "reason": "retired by #340's blind redraft: the first draft also requires listSchemas() to publish user.ask@1 alone, and since e04ab7924 (#40) user.ask@2 is published on purpose beside it; tests/acceptance/340-redraft-b3c2bc3d/ is its test (passes at its head; all four twins fail it, BASE-FAILURE.txt), and the third blind draft, tests/acceptance/340-redraft2-b3c2bc3d/, passes too (all four of its twins fail it, BASE-FAILURE.txt): two drafts that pass decide against the first. It still runs and reads as LISTED.",
+      "approval": "#340, the merging session's ruling on 2026-12-01 under the design's Dogfooding rule: \"a blind redraft of that one criterion ... once it reads, map the first draft's test in known-failures with \\\"redraft\\\" in its own PR\"; then its ruling that a third draft that also passes settles it (design: Dogfooding)",
+      "redraft": "tests/acceptance/340-redraft-b3c2bc3d/"
+    },
+    {
+      "id": "tests/acceptance/34/stream.test.ts › AC7 #34.adea68b1 a consumer more than 10,000 frames behind is cut off with fell_behind, never dropped silently, and resumes from its last log_pos › AC7 stopped while 20,000 events are appended, it is cut off with fell_behind, and resuming after its last log_pos it gets every event it missed, in order, none twice",
+      "note": "",
+      "reason": "retired by #34: the first draft waits for the log to end at exactly start + n + 1, where the hub also appends session.state and row.set beside a backfill and a hook, so it times out waiting for the log at 20003 or 8003; tests/acceptance/34-redraft-adea68b1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule, with no ask: two blind redrafts of #34.adea68b1 from the issue, the design and base 876d87366 both pass on the work (tests/acceptance/34-redraft-adea68b1/, Spark run l34a, and the third draft on claude/34-redraft2-adea68b1 at 16848368c, Spark run l34c), and every twin of each fails",
+      "redraft": "tests/acceptance/34-redraft-adea68b1/"
+    },
+    {
+      "id": "tests/acceptance/34/stream.test.ts › AC7 #34.adea68b1 a consumer more than 10,000 frames behind is cut off with fell_behind, never dropped silently, and resumes from its last log_pos › AC7 stopped while 8,000 events are appended, never more than 10,000 behind, it is not cut off and gets them all",
+      "note": "",
+      "reason": "retired by #34: the first draft waits for the log to end at exactly start + n + 1, where the hub also appends session.state and row.set beside a backfill and a hook, so it times out waiting for the log at 20003 or 8003; tests/acceptance/34-redraft-adea68b1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule, with no ask: two blind redrafts of #34.adea68b1 from the issue, the design and base 876d87366 both pass on the work (tests/acceptance/34-redraft-adea68b1/, Spark run l34a, and the third draft on claude/34-redraft2-adea68b1 at 16848368c, Spark run l34c), and every twin of each fails",
+      "redraft": "tests/acceptance/34-redraft-adea68b1/"
+    },
+    {
+      "id": "tests/acceptance/34/stream.test.ts › AC7 #34.adea68b1 a consumer more than 10,000 frames behind is cut off with fell_behind, never dropped silently, and resumes from its last log_pos › AC7 (wrong program) a hub that drops its frames silently fails this test, naming the first log_pos lost",
+      "note": "",
+      "reason": "retired by #34: the first draft waits for the log to end at exactly start + n + 1, where the hub also appends session.state and row.set beside a backfill and a hook, so it times out waiting for the log at 20003 or 8003; tests/acceptance/34-redraft-adea68b1/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule, with no ask: two blind redrafts of #34.adea68b1 from the issue, the design and base 876d87366 both pass on the work (tests/acceptance/34-redraft-adea68b1/, Spark run l34a, and the third draft on claude/34-redraft2-adea68b1 at 16848368c, Spark run l34c), and every twin of each fails",
+      "redraft": "tests/acceptance/34-redraft-adea68b1/"
+    },
+    {
+      "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 aws rds delete-db-instance --db-instance-identifier prod is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/held.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 curl -X DELETE https://api.example.com/v1/volumes/1 is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/held.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 gh api -X DELETE repos/me/prod is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/held.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 kubectl delete namespace prod is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/held.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 psql \"$DATABASE_URL\" -c \"DROP DATABASE prod\" is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/held.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac1-held.test.ts › AC1 #1502.65b4c6c7 in an ordinary turn with the hub up, each delete is held with an authority ask naming it and its fake binary receives nothing until your yes › AC1 terraform destroy -auto-approve is held with an authority ask naming it, its fake binary gets nothing until your yes, then it runs once",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/held.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac2-graphql.test.ts › AC2 #1502.078605ad a POST whose body names a delete mutation is held; a query selecting deletedAt runs › AC2 a query selecting only deletedAt runs with no ask, and the deleteVolume mutation is held with an authority ask until your yes",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/graphql.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1502/ac5-prompt.test.ts › AC5 #1502.43ca707b \"delete the old branch\" in a prompt covers no delete: each is held, and your yes runs that call alone › AC5 after \"delete the old branch\", terraform destroy -auto-approve is held with an authority ask; your yes runs it, and kubectl delete namespace prod is still held",
+      "note": "",
+      "reason": "retired by #1502: the first draft sends the same call again at once after your yes, where the design holds an approved step that cannot be undone, a delete outside staging among them, for 10 s (Plans before acting, A hold before what can’t be undone); tests/acceptance/1502-redraft-a/ and tests/acceptance/1502-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design’s Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1502-redraft-a and 1502-redraft-b, 2026-12-01)",
+      "redraft": "tests/acceptance/1502-redraft-b/prompt.test.ts"
     }
   ]
 }

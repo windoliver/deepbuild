@@ -81,6 +81,7 @@ pub enum Call {
     /// #2014: rays met by a terrain plate's drawn triangles, its physics shape and a pick.
     TerrainRays(Box<crate::terrain::TerrainRays>),
     PhysicsBake(Box<crate::physics::Bake>),
+    Steps(Box<crate::steps::Steps>),
     /// #306: the pack store's rows.
     Packs,
     /// #306: one pack version installed mid-run; #200: through a session, which wrote it.
@@ -154,6 +155,7 @@ pub enum Call {
     Export(crate::time::Export),
     /// #501: an export through a sealed `export.target@1` entry.
     ExportRun(Box<crate::export::Job>),
+    Receipt(String),
     /// #501: a document's session state, read or set.
     Session {
         doc: String,
@@ -282,6 +284,7 @@ pub enum Call {
     Layout,
     /// The question card as it stands now (#400).
     CardState,
+    PointerLock,
     /// A press on the card's option, stamped by its platform at `t` and delivered now (#327).
     Press {
         t: i64,
@@ -423,6 +426,7 @@ pub struct Eval {
     pub carried: bool,
     /// #903: the tour pointer as the frame draws it.
     pub tour_pointer: bool,
+    pub rows: BTreeMap<String, Vec<String>>,
 }
 
 pub struct Scenario {
@@ -509,7 +513,7 @@ pub struct Scenario {
     pub packs: Vec<(String, PathBuf)>,
     pub pack_checks: Option<crate::packs::checked::Store>,
     /// #518: the encode tools the hub holds from installed plug-ins, in registration order.
-    pub job_tools: Vec<crate::export::tools::Tool>,
+    pub job_tools: crate::export::tools::Registered,
     /// #1961: your notes the hub holds when the run starts, each `{note, doc, item, …}`.
     pub notes: Vec<Value>,
     /// #200: the hub's installed slot fills, each `{slot, fill, kit}` with the kit result the hub
@@ -529,4 +533,13 @@ pub struct Scenario {
     pub background: Vec<Job>,
     /// #456: the stub model render.review asks, `{name, replies}`, each call the next reply.
     pub review_model: Option<Value>,
+}
+
+impl Call {
+    pub fn held(name: &str) -> Call {
+        match name {
+            "pointer_lock" => Call::PointerLock,
+            _ => Call::CardState,
+        }
+    }
 }

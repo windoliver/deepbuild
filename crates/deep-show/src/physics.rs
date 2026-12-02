@@ -318,8 +318,51 @@ impl Hub<'_> {
             modules_first: derive::MODULES_FIRST,
             whole_transform: self.planted(crate::hub::Planted::Physics(Planted::WholeTransform)),
             assets: Some(&|sha| crate::evidence::read(root, sha)),
+            pool: self.sched.options.pool.as_deref().map(|p| {
+                let threads = self.sched.options.threads;
+                (p, threads.unwrap_or_else(|| p.performance_cores()))
+            }),
         };
         deep_play::worlds::inline(&self.startup.sealed, form, track, &host)
+    }
+
+    pub(crate) fn with_mesh_arrays(&self, mut form: Value, track: &[Value]) -> Value {
+        if !deep_canvas_scene3d::logic_mesh::forms(&form).is_empty() {
+            let _ = self.inline_occurrences(&mut form, track);
+        }
+        form
+    }
+
+    pub(crate) fn plant_colliders(
+        &self,
+        form: &mut Value,
+        track: &[Value],
+    ) -> Result<(), Box<Issue>> {
+        let planted = deep_canvas_scene3d::logic_mesh::REGISTERS_COLLIDER;
+        if self.scenario.module_planted.as_deref() != Some(planted) || form.get("worlds").is_none()
+        {
+            return Ok(());
+        }
+        let mut alone = form.clone();
+        if let Some(fields) = alone.as_object_mut() {
+            fields.remove("worlds");
+        }
+        let piece = self.logic_piece(&alone, track)?;
+        let planted = self.scenario.logic_planted.unwrap_or_default();
+        deep_play::logic::inline_logic(&mut alone, piece, track, false, planted)?;
+        let shapes = deep_canvas_scene3d::logic_mesh::colliders(&alone);
+        let worlds = form["worlds"].as_object_mut().into_iter().flatten();
+        for (_, world) in worlds {
+            for (name, shape) in &shapes {
+                world["shapes"][name] = shape.clone();
+                world["bodies"][name] = json!({"kind": "static", "shapes": [{"shape": name}]});
+            }
+            for held in ["bodies", "shapes"] {
+                let room = world["capacity"][held].as_u64().unwrap_or(0);
+                world["capacity"][held] = json!(room + shapes.len() as u64);
+            }
+        }
+        Ok(())
     }
 
     /// #2457: `form` as the physics module reads it, which reads no store: with the mesh assets

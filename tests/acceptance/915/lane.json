@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show (full) with cargo and runs it from target/, installing packs/flow-1.0.0 in each process; budgets.test.ts times the sankey layout with judgeLimit and each run's load, and kit.test.ts pages deep_kinds one process a page and builds every example twice", "timed": ["budgets.test.ts"], "slow": ["kit.test.ts"] }

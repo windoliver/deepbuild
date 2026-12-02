@@ -369,8 +369,9 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         const server = str(call.server) || 'unknown';
         // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
         const named = str(call.name) || str(call.tool) || tool || 'unknown';
-        Object.assign(data, { server, tool: named });
-        if (kind === 'tool.before') Object.assign(data, countMcp(server, named, meta.cwd, plant === 'unknown-tool-read' ? 'read' : 'change', plant === 'trusts-hints'));
+        const source = kind === 'tool.before' && typeof call.source === 'string' && call.source ? call.source.slice(0, 8192) : undefined;
+        Object.assign(data, { server, tool: named, ...(source === undefined ? {} : { source }) });
+        if (kind === 'tool.before') Object.assign(data, countMcp(server, named, meta.cwd, plant === 'unknown-tool-read' ? 'read' : 'change', plant === 'trusts-hints', source));
       }
       if (kind === 'tool.before') {
         // A call names the guard entries deep-hook matched, so a watched match is recorded; one deep-hook let
@@ -382,7 +383,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         const host = url && URL.canParse(url) ? scrub(new URL(url).hostname) : '';
         if (host) data.host = host.slice(0, 253);
         // Only a fetch that names its host needs the version that has the field.
-        v = host ? 4 : 3;
+        v = data.source !== undefined ? 5 : host ? 4 : 3;
       } else {
         Object.assign(data, failure(mapped.outcome === 'failed', payload, callKind, meta.cwd));
         v = 2;

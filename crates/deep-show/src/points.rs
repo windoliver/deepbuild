@@ -10,8 +10,10 @@
 //! of a lockstep match on it.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use deep_canvas::camera::{Pose, Projector, FLICKS_PER_SECOND};
+use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
 use deep_canvas_marks::atlas;
@@ -34,6 +36,18 @@ pub struct Gesture {
     /// serial.
     pub synthetic: bool,
     pub action: crate::input::actions::Raw,
+    pub timings: bool,
+}
+
+type Plate = (String, [f64; 3], Arc<Heights>);
+static PLATE: Mutex<Option<Plate>> = Mutex::new(None);
+
+pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {
+    let timings = crate::optional(call.get("timings"), Value::as_bool)?;
+    Some(Gesture {
+        timings: timings.unwrap_or(false),
+        ..gesture(call.get("event")?)
+    })
 }
 
 pub fn gesture(v: &Value) -> Gesture {
@@ -57,6 +71,7 @@ pub fn gesture(v: &Value) -> Gesture {
         momentum: v.get("momentum").and_then(Value::as_bool) == Some(true),
         synthetic: v.get("source").and_then(Value::as_str) == Some("synthetic"),
         action: crate::input::actions::raw(v),
+        timings: false,
     }
 }
 
@@ -212,7 +227,8 @@ impl Hub<'_> {
         let held = self.scopes.get(panel).and_then(|s| s.points.press.clone());
         let now = self.now;
         let find = |name: &str| controls.iter().find(|c| c.id == name).cloned();
-        match (event, held) {
+        let aimed = self.look_aimed(panel, event);
+        match (aimed.as_ref().unwrap_or(event), held) {
             (Event::Down { pos, .. }, None) => {
                 let button = g.button.clone().unwrap_or_else(|| "primary".into());
                 let Some(c) = controls.iter().find(|c| c.takes(&button)).cloned() else {
@@ -354,8 +370,9 @@ impl Hub<'_> {
         let px = self.frame_px(panel, &scene, pos);
         let ray = pointer::ray(&scene.camera, px);
         v["ray"] = json!({"origin": ray.origin, "dir": ray.dir});
+        let started = std::time::Instant::now();
         let heights = match &c.on {
-            On::Plate(plate) => self.heights(doc, plate, t),
+            On::Plate(plate) => self.heights(doc, plate, t, Some(&scene)),
             _ => None,
         };
         let ground = match (&c.on, &heights) {
@@ -364,7 +381,9 @@ impl Hub<'_> {
             _ => None,
         };
         if let Some(g) = &ground {
-            if let Some(p) = pointer::ground(g, &ray, planted) {
+            let met = pointer::ground(g, &ray, planted);
+            self.timed(panel, "point_ns", started);
+            if let Some(p) = met {
                 v["ground"] = json!(p);
             }
         }
@@ -435,6 +454,9 @@ impl Hub<'_> {
         press: [f64; 2],
         serial: u64,
     ) -> Result<Vec<Value>, Value> {
+        if self.point_jumps(panel, doc, &c.id, &value) {
+            return Ok(Vec::new());
+        }
         let t = self.presented_doc(doc).map_or(t, |f| stamp(&f, t));
         if self
             .planted_name()
@@ -534,16 +556,54 @@ impl Hub<'_> {
     }
 
     /// The terrain plate `plate`'s height samples where it stands at `t`.
-    fn heights(&self, doc: &str, plate: &str, t: i64) -> Option<deep_canvas::heights::Heights> {
+    fn heights(
+        &self,
+        doc: &str,
+        plate: &str,
+        t: i64,
+        seen: Option<&Scene>,
+    ) -> Option<Arc<Heights>> {
         let form = self.forms.get(doc)?;
         let params = form.pointer(&format!("/items/{plate}/params"))?;
+        let drawn = seen.into_iter().flat_map(|scene| &scene.layers);
+        let solid = drawn
+            .flat_map(|layer| &layer.solids)
+            .find(|s| s.id == plate);
+        let m = match solid {
+            Some(solid) => solid.model,
+            None => placed_at(form, t)
+                .ok()?
+                .into_iter()
+                .find(|(id, ..)| id == plate)
+                .map(|(.., m)| m)?,
+        };
+        let (shape, centre) = (params.to_string(), [m[0][3], m[1][3], m[2][3]]);
+        let mut kept = PLATE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((_, _, heights)) = kept
+            .as_ref()
+            .filter(|(s, c, _)| *s == shape && *c == centre)
+        {
+            return Some(heights.clone());
+        }
         let terrain = deep_canvas_scene3d::terrain::build(params, false).ok()?;
-        let m = placed_at(form, t)
-            .ok()?
-            .into_iter()
-            .find(|(id, ..)| id == plate)
-            .map(|(.., m)| m)?;
-        Some(terrain.heights([m[0][3], m[1][3], m[2][3]]))
+        let heights = Arc::new(terrain.heights(centre));
+        *kept = Some((shape, centre, heights.clone()));
+        Some(heights)
+    }
+
+    pub(crate) fn warm_plates(&self, doc: &str) {
+        let controls = self
+            .forms
+            .get(doc)
+            .map(control::controls)
+            .unwrap_or_default();
+        for c in &controls {
+            if let On::Plate(plate) = &c.on {
+                self.heights(doc, plate, self.now, None);
+            }
+        }
     }
 
     /// The target of `c` the object-ID target names at frame px `px` within its margin; none
@@ -649,7 +709,7 @@ impl Hub<'_> {
                 "box_corners_on_replay" if e["value"]["corners"].is_array() => {
                     let from = self.frame_px(&panel, &scene, k.press);
                     let heights = match &c.on {
-                        On::Plate(plate) => self.heights(doc, plate, t),
+                        On::Plate(plate) => self.heights(doc, plate, t, Some(&scene)),
                         _ => None,
                     };
                     let g = match (&c.on, &heights) {

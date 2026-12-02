@@ -30,7 +30,7 @@ const said = (v: unknown, n = 300): string => (JSON.stringify(v) ?? String(v)).s
 type Line = Record<string, any>;
 
 /** The criteria, by `#1843.<first 8 hex of SHA-256(text, whitespace collapsed)>` (scripts/proof-change.mjs, criterionId). */
-export const ID = { clock: '#1843.5a8eb94d', resized: '#1843.3a7ab2f8', raised: '#1843.0a3b77c9' } as const;
+export const ID = { clock: '#1843.5a8eb94d', resized: '#1843.34ae415f', raised: '#1843.0a3b77c9' } as const;
 
 /** The design's `rearm_on` triggers this issue's table takes (Question card; `content` is #327's). */
 export const TRIGGERS = ['move', 'resize', 'occluded', 'display', 'activation'] as const;
