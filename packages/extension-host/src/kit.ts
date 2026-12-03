@@ -10,7 +10,8 @@ import { fixtures } from '@deepbuild/contracts';
 import type { CheckSpec } from '@deepbuild/conformance';
 import { ulid, type RecordStore } from '@deepbuild/record';
 import { packageDigest } from './digest.js';
-import type { ExtensionHost, ReleaseEntry } from './host.js';
+import type { ReleaseEntry } from './host.js';
+import type { ExtensionHost } from './host-api.js';
 
 export interface HostKitCase { id: string; rule: string; firstParty: boolean; extension: string }
 export interface HostKit { cases: HostKitCase[] }
