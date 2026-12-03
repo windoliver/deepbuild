@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": ["    slowest(host)[\"ns_per_fuel\"][host]"],
+      "wrong": ["    json!(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos()) as f64 / 1e9 + 0.1 + 0.0 * host.len() as f64)"]
+    }
+  ]
+}
