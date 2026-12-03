@@ -222,6 +222,7 @@ export interface Verdict {
   reasons: string[];
   /** The reasons the core gave it of its own, each by its code (verdict.reason@1) with its sentence among `reasons` (#2029). */
   why?: { reason: string; text: string }[];
+  directives?: { file: string; line: number; directive: string; hid: string[] }[];
   checks: CheckResult[];
   requirements: RequirementOutcome[];
   smallest: string | null;

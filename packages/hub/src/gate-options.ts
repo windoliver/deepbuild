@@ -1,12 +1,13 @@
 // What the hub gives its gate runner, and what a run's key and a check's surface are (#29, #1018, #874): moved out of
 // gate-runner.ts whole (#3562), which re-exports each, so that file stays within its size.
-import type { Checkouts } from '@deepbuild/gate';
+import type { Added, Checkouts } from '@deepbuild/gate';
 import type { Connection, EventInput } from '@deepbuild/record';
 import type { Admission } from './admission.js';
 import type { Changes } from './claim-changes.js';
 import type { Plant } from './plant.js';
 import type { StackWant } from './stacks.js';
 import type { Spent, Variant } from './variants.js';
+import type { Waiver } from '@deepbuild/verdicts';
 
 /** The surface a drafted check declares it enters through (#874): #31's shape, its check the requirement's own. */
 export type Surface = { kind: string } & Record<string, unknown>;
@@ -61,5 +62,7 @@ export interface GateOptions {
   kept?(evidence: string[]): Promise<boolean>;
   /** The machine's 1-minute load and the cores it is read against, for a timing check's failed run (#352); a runner without it reruns nothing. */
   load?(): { load: number; cores: number };
+  known?(task: string): Promise<Waiver[]>;
+  silencers?: { added(r: { worktree: string; onto: string; commit: string; dir: string }): Promise<(runner: string) => Added[]>; bare(dir: string, directives: Added[]): Promise<unknown> };
   plant?: Plant | undefined;
 }

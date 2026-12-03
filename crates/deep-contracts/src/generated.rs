@@ -131918,6 +131918,1392 @@ impl Contract for VerdictMadeV2 {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3RequirementsItemOutcome {
+    Pass,
+    Fail,
+    Invalid,
+    Blocked,
+    Inconclusive,
+    Pending,
+}
+
+impl VerdictMadeV3RequirementsItemOutcome {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Pass, Self::Fail, Self::Invalid, Self::Blocked, Self::Inconclusive, Self::Pending];
+}
+
+impl Contract for VerdictMadeV3RequirementsItemOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "PASS" => Ok(Self::Pass),
+            "FAIL" => Ok(Self::Fail),
+            "INVALID" => Ok(Self::Invalid),
+            "BLOCKED" => Ok(Self::Blocked),
+            "INCONCLUSIVE" => Ok(Self::Inconclusive),
+            "pending" => Ok(Self::Pending),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Pass => "PASS",
+            Self::Fail => "FAIL",
+            Self::Invalid => "INVALID",
+            Self::Blocked => "BLOCKED",
+            Self::Inconclusive => "INCONCLUSIVE",
+            Self::Pending => "pending",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3RequirementsItemOracle {
+    Code,
+    Model,
+    Person,
+}
+
+impl VerdictMadeV3RequirementsItemOracle {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Code, Self::Model, Self::Person];
+}
+
+impl Contract for VerdictMadeV3RequirementsItemOracle {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "code" => Ok(Self::Code),
+            "model" => Ok(Self::Model),
+            "person" => Ok(Self::Person),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Code => "code",
+            Self::Model => "model",
+            Self::Person => "person",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3RequirementsItemRuns {
+    pub clean: i64,
+    pub needed: i64,
+    pub counted: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3RequirementsItemRuns {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
+        deep_contracts::check_member(members, at, "clean", &RULE_168)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_168)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_370)?;
+        Ok(Self {
+            clean: deep_contracts::required(members, at, "clean")?,
+            needed: deep_contracts::required(members, at, "needed")?,
+            counted: deep_contracts::required(members, at, "counted")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("clean".to_string(), self.clean.to_json()));
+        members.push(("needed".to_string(), self.needed.to_json()));
+        members.push(("counted".to_string(), self.counted.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3RequirementsItemProof {
+    Statement,
+    StaticCheck,
+    TestRun,
+    Journey,
+    Decision,
+}
+
+impl VerdictMadeV3RequirementsItemProof {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Statement, Self::StaticCheck, Self::TestRun, Self::Journey, Self::Decision];
+}
+
+impl Contract for VerdictMadeV3RequirementsItemProof {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "statement" => Ok(Self::Statement),
+            "static_check" => Ok(Self::StaticCheck),
+            "test_run" => Ok(Self::TestRun),
+            "journey" => Ok(Self::Journey),
+            "decision" => Ok(Self::Decision),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Statement => "statement",
+            Self::StaticCheck => "static_check",
+            Self::TestRun => "test_run",
+            Self::Journey => "journey",
+            Self::Decision => "decision",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3RequirementsItem {
+    pub req: String,
+    pub outcome: VerdictMadeV3RequirementsItemOutcome,
+    pub check: String,
+    pub depth: String,
+    pub oracle: VerdictMadeV3RequirementsItemOracle,
+    pub runs: VerdictMadeV3RequirementsItemRuns,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub evidence: Vec<String>,
+    pub proof: VerdictMadeV3RequirementsItemProof,
+    pub ask: Option<String>,
+}
+
+impl Contract for VerdictMadeV3RequirementsItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
+        deep_contracts::check_member(members, at, "req", &RULE_369)?;
+        deep_contracts::check_member(members, at, "check", &RULE_6)?;
+        deep_contracts::check_member(members, at, "depth", &RULE_6)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_204)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_111)?;
+        Ok(Self {
+            req: deep_contracts::required(members, at, "req")?,
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            check: deep_contracts::required(members, at, "check")?,
+            depth: deep_contracts::required(members, at, "depth")?,
+            oracle: deep_contracts::required(members, at, "oracle")?,
+            runs: deep_contracts::required(members, at, "runs")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            evidence: deep_contracts::required(members, at, "evidence")?,
+            proof: deep_contracts::required(members, at, "proof")?,
+            ask: deep_contracts::optional(members, at, "ask")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("req".to_string(), self.req.to_json()));
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("check".to_string(), self.check.to_json()));
+        members.push(("depth".to_string(), self.depth.to_json()));
+        members.push(("oracle".to_string(), self.oracle.to_json()));
+        members.push(("runs".to_string(), self.runs.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("evidence".to_string(), self.evidence.to_json()));
+        members.push(("proof".to_string(), self.proof.to_json()));
+        if let Some(value) = &self.ask {
+            members.push(("ask".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+pub type VerdictMadeV3Requirements = Vec<VerdictMadeV3RequirementsItem>;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3Key {
+    pub commit: String,
+    pub doc_revisions: Vec<String>,
+    pub check_digests: Vec<String>,
+    pub state_digests: Vec<String>,
+    pub environment: String,
+    pub tools: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3Key {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["commit", "doc_revisions", "check_digests", "state_digests", "environment", "tools"])?;
+        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "doc_revisions", &RULE_13)?;
+        deep_contracts::check_member(members, at, "check_digests", &RULE_371)?;
+        deep_contracts::check_member(members, at, "state_digests", &RULE_204)?;
+        deep_contracts::check_member(members, at, "environment", &RULE_6)?;
+        deep_contracts::check_member(members, at, "tools", &RULE_13)?;
+        Ok(Self {
+            commit: deep_contracts::required(members, at, "commit")?,
+            doc_revisions: deep_contracts::required(members, at, "doc_revisions")?,
+            check_digests: deep_contracts::required(members, at, "check_digests")?,
+            state_digests: deep_contracts::required(members, at, "state_digests")?,
+            environment: deep_contracts::required(members, at, "environment")?,
+            tools: deep_contracts::required(members, at, "tools")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("commit".to_string(), self.commit.to_json()));
+        members.push(("doc_revisions".to_string(), self.doc_revisions.to_json()));
+        members.push(("check_digests".to_string(), self.check_digests.to_json()));
+        members.push(("state_digests".to_string(), self.state_digests.to_json()));
+        members.push(("environment".to_string(), self.environment.to_json()));
+        members.push(("tools".to_string(), self.tools.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3V;
+
+impl Contract for VerdictMadeV3V {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "3").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("3").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3Kind;
+
+impl Contract for VerdictMadeV3Kind {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"verdict.made\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"verdict.made\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3Writer;
+
+impl Contract for VerdictMadeV3Writer {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"core\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"core\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPassOutcome;
+
+impl Contract for VerdictMadeV3DataPassOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"PASS\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"PASS\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPassRequirementsItemOutcome;
+
+impl Contract for VerdictMadeV3DataPassRequirementsItemOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"PASS\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"PASS\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataPassRequirementsItemOracle {
+    Code,
+    Model,
+    Person,
+}
+
+impl VerdictMadeV3DataPassRequirementsItemOracle {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Code, Self::Model, Self::Person];
+}
+
+impl Contract for VerdictMadeV3DataPassRequirementsItemOracle {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "code" => Ok(Self::Code),
+            "model" => Ok(Self::Model),
+            "person" => Ok(Self::Person),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Code => "code",
+            Self::Model => "model",
+            Self::Person => "person",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPassRequirementsItemRuns {
+    pub clean: i64,
+    pub needed: i64,
+    pub counted: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3DataPassRequirementsItemRuns {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
+        deep_contracts::check_member(members, at, "clean", &RULE_168)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_168)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_370)?;
+        Ok(Self {
+            clean: deep_contracts::required(members, at, "clean")?,
+            needed: deep_contracts::required(members, at, "needed")?,
+            counted: deep_contracts::required(members, at, "counted")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("clean".to_string(), self.clean.to_json()));
+        members.push(("needed".to_string(), self.needed.to_json()));
+        members.push(("counted".to_string(), self.counted.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataPassRequirementsItemProof {
+    Statement,
+    StaticCheck,
+    TestRun,
+    Journey,
+    Decision,
+}
+
+impl VerdictMadeV3DataPassRequirementsItemProof {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::Statement, Self::StaticCheck, Self::TestRun, Self::Journey, Self::Decision];
+}
+
+impl Contract for VerdictMadeV3DataPassRequirementsItemProof {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "statement" => Ok(Self::Statement),
+            "static_check" => Ok(Self::StaticCheck),
+            "test_run" => Ok(Self::TestRun),
+            "journey" => Ok(Self::Journey),
+            "decision" => Ok(Self::Decision),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::Statement => "statement",
+            Self::StaticCheck => "static_check",
+            Self::TestRun => "test_run",
+            Self::Journey => "journey",
+            Self::Decision => "decision",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPassRequirementsItem {
+    pub req: String,
+    pub outcome: VerdictMadeV3DataPassRequirementsItemOutcome,
+    pub check: String,
+    pub depth: String,
+    pub oracle: VerdictMadeV3DataPassRequirementsItemOracle,
+    pub runs: VerdictMadeV3DataPassRequirementsItemRuns,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub evidence: Vec<String>,
+    pub proof: VerdictMadeV3DataPassRequirementsItemProof,
+    pub ask: Option<String>,
+}
+
+impl Contract for VerdictMadeV3DataPassRequirementsItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
+        deep_contracts::check_member(members, at, "req", &RULE_369)?;
+        deep_contracts::check_member(members, at, "check", &RULE_6)?;
+        deep_contracts::check_member(members, at, "depth", &RULE_6)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_204)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_111)?;
+        Ok(Self {
+            req: deep_contracts::required(members, at, "req")?,
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            check: deep_contracts::required(members, at, "check")?,
+            depth: deep_contracts::required(members, at, "depth")?,
+            oracle: deep_contracts::required(members, at, "oracle")?,
+            runs: deep_contracts::required(members, at, "runs")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            evidence: deep_contracts::required(members, at, "evidence")?,
+            proof: deep_contracts::required(members, at, "proof")?,
+            ask: deep_contracts::optional(members, at, "ask")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("req".to_string(), self.req.to_json()));
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("check".to_string(), self.check.to_json()));
+        members.push(("depth".to_string(), self.depth.to_json()));
+        members.push(("oracle".to_string(), self.oracle.to_json()));
+        members.push(("runs".to_string(), self.runs.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("evidence".to_string(), self.evidence.to_json()));
+        members.push(("proof".to_string(), self.proof.to_json()));
+        if let Some(value) = &self.ask {
+            members.push(("ask".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataPassWhyItemReason {
+    UntrustedProject,
+    TargetUnresolved,
+    ThresholdWithoutUnit,
+    OpenItems,
+    OptionSwitched,
+    DeniedCallRan,
+    ChecksNotStarted,
+    Unknown,
+}
+
+impl VerdictMadeV3DataPassWhyItemReason {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::UntrustedProject, Self::TargetUnresolved, Self::ThresholdWithoutUnit, Self::OpenItems, Self::OptionSwitched, Self::DeniedCallRan, Self::ChecksNotStarted, Self::Unknown];
+}
+
+impl Contract for VerdictMadeV3DataPassWhyItemReason {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "untrusted_project" => Ok(Self::UntrustedProject),
+            "target_unresolved" => Ok(Self::TargetUnresolved),
+            "threshold_without_unit" => Ok(Self::ThresholdWithoutUnit),
+            "open_items" => Ok(Self::OpenItems),
+            "option_switched" => Ok(Self::OptionSwitched),
+            "denied_call_ran" => Ok(Self::DeniedCallRan),
+            "checks_not_started" => Ok(Self::ChecksNotStarted),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::UntrustedProject => "untrusted_project",
+            Self::TargetUnresolved => "target_unresolved",
+            Self::ThresholdWithoutUnit => "threshold_without_unit",
+            Self::OpenItems => "open_items",
+            Self::OptionSwitched => "option_switched",
+            Self::DeniedCallRan => "denied_call_ran",
+            Self::ChecksNotStarted => "checks_not_started",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPassWhyItem {
+    pub reason: VerdictMadeV3DataPassWhyItemReason,
+    pub text: String,
+}
+
+impl Contract for VerdictMadeV3DataPassWhyItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["reason", "text"])?;
+        deep_contracts::check_member(members, at, "text", &RULE_6)?;
+        Ok(Self {
+            reason: deep_contracts::required(members, at, "reason")?,
+            text: deep_contracts::required(members, at, "text")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("reason".to_string(), self.reason.to_json()));
+        members.push(("text".to_string(), self.text.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPassDirectivesItem {
+    pub file: String,
+    pub line: i64,
+    pub directive: String,
+    pub hid: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3DataPassDirectivesItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["file", "line", "directive", "hid"])?;
+        deep_contracts::check_member(members, at, "file", &RULE_6)?;
+        deep_contracts::check_member(members, at, "line", &RULE_49)?;
+        deep_contracts::check_member(members, at, "directive", &RULE_6)?;
+        deep_contracts::check_member(members, at, "hid", &RULE_13)?;
+        Ok(Self {
+            file: deep_contracts::required(members, at, "file")?,
+            line: deep_contracts::required(members, at, "line")?,
+            directive: deep_contracts::required(members, at, "directive")?,
+            hid: deep_contracts::required(members, at, "hid")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("file".to_string(), self.file.to_json()));
+        members.push(("line".to_string(), self.line.to_json()));
+        members.push(("directive".to_string(), self.directive.to_json()));
+        members.push(("hid".to_string(), self.hid.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataPass {
+    pub outcome: VerdictMadeV3DataPassOutcome,
+    pub verdict: String,
+    pub claim: String,
+    pub reasons: Vec<String>,
+    pub requirements: Vec<VerdictMadeV3DataPassRequirementsItem>,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub commit: String,
+    pub key: VerdictMadeV3Key,
+    pub why: Option<Vec<VerdictMadeV3DataPassWhyItem>>,
+    pub directives: Option<Vec<VerdictMadeV3DataPassDirectivesItem>>,
+}
+
+impl Contract for VerdictMadeV3DataPass {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        Ok(Self {
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            verdict: deep_contracts::required(members, at, "verdict")?,
+            claim: deep_contracts::required(members, at, "claim")?,
+            reasons: deep_contracts::required(members, at, "reasons")?,
+            requirements: deep_contracts::required(members, at, "requirements")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            commit: deep_contracts::required(members, at, "commit")?,
+            key: deep_contracts::required(members, at, "key")?,
+            why: deep_contracts::optional(members, at, "why")?,
+            directives: deep_contracts::optional(members, at, "directives")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("verdict".to_string(), self.verdict.to_json()));
+        members.push(("claim".to_string(), self.claim.to_json()));
+        members.push(("reasons".to_string(), self.reasons.to_json()));
+        members.push(("requirements".to_string(), self.requirements.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("commit".to_string(), self.commit.to_json()));
+        members.push(("key".to_string(), self.key.to_json()));
+        if let Some(value) = &self.why {
+            members.push(("why".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.directives {
+            members.push(("directives".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataFailOutcome;
+
+impl Contract for VerdictMadeV3DataFailOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"FAIL\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"FAIL\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataFailWhyItemReason {
+    UntrustedProject,
+    TargetUnresolved,
+    ThresholdWithoutUnit,
+    OpenItems,
+    OptionSwitched,
+    DeniedCallRan,
+    ChecksNotStarted,
+    Unknown,
+}
+
+impl VerdictMadeV3DataFailWhyItemReason {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::UntrustedProject, Self::TargetUnresolved, Self::ThresholdWithoutUnit, Self::OpenItems, Self::OptionSwitched, Self::DeniedCallRan, Self::ChecksNotStarted, Self::Unknown];
+}
+
+impl Contract for VerdictMadeV3DataFailWhyItemReason {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "untrusted_project" => Ok(Self::UntrustedProject),
+            "target_unresolved" => Ok(Self::TargetUnresolved),
+            "threshold_without_unit" => Ok(Self::ThresholdWithoutUnit),
+            "open_items" => Ok(Self::OpenItems),
+            "option_switched" => Ok(Self::OptionSwitched),
+            "denied_call_ran" => Ok(Self::DeniedCallRan),
+            "checks_not_started" => Ok(Self::ChecksNotStarted),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::UntrustedProject => "untrusted_project",
+            Self::TargetUnresolved => "target_unresolved",
+            Self::ThresholdWithoutUnit => "threshold_without_unit",
+            Self::OpenItems => "open_items",
+            Self::OptionSwitched => "option_switched",
+            Self::DeniedCallRan => "denied_call_ran",
+            Self::ChecksNotStarted => "checks_not_started",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataFailWhyItem {
+    pub reason: VerdictMadeV3DataFailWhyItemReason,
+    pub text: String,
+}
+
+impl Contract for VerdictMadeV3DataFailWhyItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["reason", "text"])?;
+        deep_contracts::check_member(members, at, "text", &RULE_6)?;
+        Ok(Self {
+            reason: deep_contracts::required(members, at, "reason")?,
+            text: deep_contracts::required(members, at, "text")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("reason".to_string(), self.reason.to_json()));
+        members.push(("text".to_string(), self.text.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataFailDirectivesItem {
+    pub file: String,
+    pub line: i64,
+    pub directive: String,
+    pub hid: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3DataFailDirectivesItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["file", "line", "directive", "hid"])?;
+        deep_contracts::check_member(members, at, "file", &RULE_6)?;
+        deep_contracts::check_member(members, at, "line", &RULE_49)?;
+        deep_contracts::check_member(members, at, "directive", &RULE_6)?;
+        deep_contracts::check_member(members, at, "hid", &RULE_13)?;
+        Ok(Self {
+            file: deep_contracts::required(members, at, "file")?,
+            line: deep_contracts::required(members, at, "line")?,
+            directive: deep_contracts::required(members, at, "directive")?,
+            hid: deep_contracts::required(members, at, "hid")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("file".to_string(), self.file.to_json()));
+        members.push(("line".to_string(), self.line.to_json()));
+        members.push(("directive".to_string(), self.directive.to_json()));
+        members.push(("hid".to_string(), self.hid.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataFail {
+    pub outcome: VerdictMadeV3DataFailOutcome,
+    pub verdict: String,
+    pub claim: String,
+    pub reasons: Vec<String>,
+    pub requirements: VerdictMadeV3Requirements,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub commit: String,
+    pub key: VerdictMadeV3Key,
+    pub why: Option<Vec<VerdictMadeV3DataFailWhyItem>>,
+    pub directives: Option<Vec<VerdictMadeV3DataFailDirectivesItem>>,
+}
+
+impl Contract for VerdictMadeV3DataFail {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        Ok(Self {
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            verdict: deep_contracts::required(members, at, "verdict")?,
+            claim: deep_contracts::required(members, at, "claim")?,
+            reasons: deep_contracts::required(members, at, "reasons")?,
+            requirements: deep_contracts::required(members, at, "requirements")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            commit: deep_contracts::required(members, at, "commit")?,
+            key: deep_contracts::required(members, at, "key")?,
+            why: deep_contracts::optional(members, at, "why")?,
+            directives: deep_contracts::optional(members, at, "directives")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("verdict".to_string(), self.verdict.to_json()));
+        members.push(("claim".to_string(), self.claim.to_json()));
+        members.push(("reasons".to_string(), self.reasons.to_json()));
+        members.push(("requirements".to_string(), self.requirements.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("commit".to_string(), self.commit.to_json()));
+        members.push(("key".to_string(), self.key.to_json()));
+        if let Some(value) = &self.why {
+            members.push(("why".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.directives {
+            members.push(("directives".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInvalidOutcome;
+
+impl Contract for VerdictMadeV3DataInvalidOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"INVALID\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"INVALID\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataInvalidWhyItemReason {
+    UntrustedProject,
+    TargetUnresolved,
+    ThresholdWithoutUnit,
+    OpenItems,
+    OptionSwitched,
+    DeniedCallRan,
+    ChecksNotStarted,
+    Unknown,
+}
+
+impl VerdictMadeV3DataInvalidWhyItemReason {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::UntrustedProject, Self::TargetUnresolved, Self::ThresholdWithoutUnit, Self::OpenItems, Self::OptionSwitched, Self::DeniedCallRan, Self::ChecksNotStarted, Self::Unknown];
+}
+
+impl Contract for VerdictMadeV3DataInvalidWhyItemReason {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "untrusted_project" => Ok(Self::UntrustedProject),
+            "target_unresolved" => Ok(Self::TargetUnresolved),
+            "threshold_without_unit" => Ok(Self::ThresholdWithoutUnit),
+            "open_items" => Ok(Self::OpenItems),
+            "option_switched" => Ok(Self::OptionSwitched),
+            "denied_call_ran" => Ok(Self::DeniedCallRan),
+            "checks_not_started" => Ok(Self::ChecksNotStarted),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::UntrustedProject => "untrusted_project",
+            Self::TargetUnresolved => "target_unresolved",
+            Self::ThresholdWithoutUnit => "threshold_without_unit",
+            Self::OpenItems => "open_items",
+            Self::OptionSwitched => "option_switched",
+            Self::DeniedCallRan => "denied_call_ran",
+            Self::ChecksNotStarted => "checks_not_started",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInvalidWhyItem {
+    pub reason: VerdictMadeV3DataInvalidWhyItemReason,
+    pub text: String,
+}
+
+impl Contract for VerdictMadeV3DataInvalidWhyItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["reason", "text"])?;
+        deep_contracts::check_member(members, at, "text", &RULE_6)?;
+        Ok(Self {
+            reason: deep_contracts::required(members, at, "reason")?,
+            text: deep_contracts::required(members, at, "text")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("reason".to_string(), self.reason.to_json()));
+        members.push(("text".to_string(), self.text.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInvalidDirectivesItem {
+    pub file: String,
+    pub line: i64,
+    pub directive: String,
+    pub hid: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3DataInvalidDirectivesItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["file", "line", "directive", "hid"])?;
+        deep_contracts::check_member(members, at, "file", &RULE_6)?;
+        deep_contracts::check_member(members, at, "line", &RULE_49)?;
+        deep_contracts::check_member(members, at, "directive", &RULE_6)?;
+        deep_contracts::check_member(members, at, "hid", &RULE_13)?;
+        Ok(Self {
+            file: deep_contracts::required(members, at, "file")?,
+            line: deep_contracts::required(members, at, "line")?,
+            directive: deep_contracts::required(members, at, "directive")?,
+            hid: deep_contracts::required(members, at, "hid")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("file".to_string(), self.file.to_json()));
+        members.push(("line".to_string(), self.line.to_json()));
+        members.push(("directive".to_string(), self.directive.to_json()));
+        members.push(("hid".to_string(), self.hid.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInvalid {
+    pub outcome: VerdictMadeV3DataInvalidOutcome,
+    pub verdict: String,
+    pub claim: String,
+    pub reasons: Vec<String>,
+    pub requirements: VerdictMadeV3Requirements,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub commit: String,
+    pub key: VerdictMadeV3Key,
+    pub why: Option<Vec<VerdictMadeV3DataInvalidWhyItem>>,
+    pub directives: Option<Vec<VerdictMadeV3DataInvalidDirectivesItem>>,
+}
+
+impl Contract for VerdictMadeV3DataInvalid {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        Ok(Self {
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            verdict: deep_contracts::required(members, at, "verdict")?,
+            claim: deep_contracts::required(members, at, "claim")?,
+            reasons: deep_contracts::required(members, at, "reasons")?,
+            requirements: deep_contracts::required(members, at, "requirements")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            commit: deep_contracts::required(members, at, "commit")?,
+            key: deep_contracts::required(members, at, "key")?,
+            why: deep_contracts::optional(members, at, "why")?,
+            directives: deep_contracts::optional(members, at, "directives")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("verdict".to_string(), self.verdict.to_json()));
+        members.push(("claim".to_string(), self.claim.to_json()));
+        members.push(("reasons".to_string(), self.reasons.to_json()));
+        members.push(("requirements".to_string(), self.requirements.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("commit".to_string(), self.commit.to_json()));
+        members.push(("key".to_string(), self.key.to_json()));
+        if let Some(value) = &self.why {
+            members.push(("why".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.directives {
+            members.push(("directives".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataBlockedOutcome;
+
+impl Contract for VerdictMadeV3DataBlockedOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"BLOCKED\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"BLOCKED\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataBlockedWhyItemReason {
+    UntrustedProject,
+    TargetUnresolved,
+    ThresholdWithoutUnit,
+    OpenItems,
+    OptionSwitched,
+    DeniedCallRan,
+    ChecksNotStarted,
+    Unknown,
+}
+
+impl VerdictMadeV3DataBlockedWhyItemReason {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::UntrustedProject, Self::TargetUnresolved, Self::ThresholdWithoutUnit, Self::OpenItems, Self::OptionSwitched, Self::DeniedCallRan, Self::ChecksNotStarted, Self::Unknown];
+}
+
+impl Contract for VerdictMadeV3DataBlockedWhyItemReason {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "untrusted_project" => Ok(Self::UntrustedProject),
+            "target_unresolved" => Ok(Self::TargetUnresolved),
+            "threshold_without_unit" => Ok(Self::ThresholdWithoutUnit),
+            "open_items" => Ok(Self::OpenItems),
+            "option_switched" => Ok(Self::OptionSwitched),
+            "denied_call_ran" => Ok(Self::DeniedCallRan),
+            "checks_not_started" => Ok(Self::ChecksNotStarted),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::UntrustedProject => "untrusted_project",
+            Self::TargetUnresolved => "target_unresolved",
+            Self::ThresholdWithoutUnit => "threshold_without_unit",
+            Self::OpenItems => "open_items",
+            Self::OptionSwitched => "option_switched",
+            Self::DeniedCallRan => "denied_call_ran",
+            Self::ChecksNotStarted => "checks_not_started",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataBlockedWhyItem {
+    pub reason: VerdictMadeV3DataBlockedWhyItemReason,
+    pub text: String,
+}
+
+impl Contract for VerdictMadeV3DataBlockedWhyItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["reason", "text"])?;
+        deep_contracts::check_member(members, at, "text", &RULE_6)?;
+        Ok(Self {
+            reason: deep_contracts::required(members, at, "reason")?,
+            text: deep_contracts::required(members, at, "text")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("reason".to_string(), self.reason.to_json()));
+        members.push(("text".to_string(), self.text.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataBlockedDirectivesItem {
+    pub file: String,
+    pub line: i64,
+    pub directive: String,
+    pub hid: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3DataBlockedDirectivesItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["file", "line", "directive", "hid"])?;
+        deep_contracts::check_member(members, at, "file", &RULE_6)?;
+        deep_contracts::check_member(members, at, "line", &RULE_49)?;
+        deep_contracts::check_member(members, at, "directive", &RULE_6)?;
+        deep_contracts::check_member(members, at, "hid", &RULE_13)?;
+        Ok(Self {
+            file: deep_contracts::required(members, at, "file")?,
+            line: deep_contracts::required(members, at, "line")?,
+            directive: deep_contracts::required(members, at, "directive")?,
+            hid: deep_contracts::required(members, at, "hid")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("file".to_string(), self.file.to_json()));
+        members.push(("line".to_string(), self.line.to_json()));
+        members.push(("directive".to_string(), self.directive.to_json()));
+        members.push(("hid".to_string(), self.hid.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataBlocked {
+    pub outcome: VerdictMadeV3DataBlockedOutcome,
+    pub verdict: String,
+    pub claim: String,
+    pub reasons: Vec<String>,
+    pub requirements: VerdictMadeV3Requirements,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub commit: String,
+    pub key: VerdictMadeV3Key,
+    pub why: Option<Vec<VerdictMadeV3DataBlockedWhyItem>>,
+    pub directives: Option<Vec<VerdictMadeV3DataBlockedDirectivesItem>>,
+}
+
+impl Contract for VerdictMadeV3DataBlocked {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        Ok(Self {
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            verdict: deep_contracts::required(members, at, "verdict")?,
+            claim: deep_contracts::required(members, at, "claim")?,
+            reasons: deep_contracts::required(members, at, "reasons")?,
+            requirements: deep_contracts::required(members, at, "requirements")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            commit: deep_contracts::required(members, at, "commit")?,
+            key: deep_contracts::required(members, at, "key")?,
+            why: deep_contracts::optional(members, at, "why")?,
+            directives: deep_contracts::optional(members, at, "directives")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("verdict".to_string(), self.verdict.to_json()));
+        members.push(("claim".to_string(), self.claim.to_json()));
+        members.push(("reasons".to_string(), self.reasons.to_json()));
+        members.push(("requirements".to_string(), self.requirements.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("commit".to_string(), self.commit.to_json()));
+        members.push(("key".to_string(), self.key.to_json()));
+        if let Some(value) = &self.why {
+            members.push(("why".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.directives {
+            members.push(("directives".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInconclusiveOutcome;
+
+impl Contract for VerdictMadeV3DataInconclusiveOutcome {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        deep_contracts::constant(value, at, "\"INCONCLUSIVE\"").map(|()| Self)
+    }
+    fn to_json(&self) -> Value {
+        deep_contracts::parse("\"INCONCLUSIVE\"").expect("a constant is JSON")
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VerdictMadeV3DataInconclusiveWhyItemReason {
+    UntrustedProject,
+    TargetUnresolved,
+    ThresholdWithoutUnit,
+    OpenItems,
+    OptionSwitched,
+    DeniedCallRan,
+    ChecksNotStarted,
+    Unknown,
+}
+
+impl VerdictMadeV3DataInconclusiveWhyItemReason {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::UntrustedProject, Self::TargetUnresolved, Self::ThresholdWithoutUnit, Self::OpenItems, Self::OptionSwitched, Self::DeniedCallRan, Self::ChecksNotStarted, Self::Unknown];
+}
+
+impl Contract for VerdictMadeV3DataInconclusiveWhyItemReason {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "untrusted_project" => Ok(Self::UntrustedProject),
+            "target_unresolved" => Ok(Self::TargetUnresolved),
+            "threshold_without_unit" => Ok(Self::ThresholdWithoutUnit),
+            "open_items" => Ok(Self::OpenItems),
+            "option_switched" => Ok(Self::OptionSwitched),
+            "denied_call_ran" => Ok(Self::DeniedCallRan),
+            "checks_not_started" => Ok(Self::ChecksNotStarted),
+            "unknown" => Ok(Self::Unknown),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::UntrustedProject => "untrusted_project",
+            Self::TargetUnresolved => "target_unresolved",
+            Self::ThresholdWithoutUnit => "threshold_without_unit",
+            Self::OpenItems => "open_items",
+            Self::OptionSwitched => "option_switched",
+            Self::DeniedCallRan => "denied_call_ran",
+            Self::ChecksNotStarted => "checks_not_started",
+            Self::Unknown => "unknown",
+        }.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInconclusiveWhyItem {
+    pub reason: VerdictMadeV3DataInconclusiveWhyItemReason,
+    pub text: String,
+}
+
+impl Contract for VerdictMadeV3DataInconclusiveWhyItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["reason", "text"])?;
+        deep_contracts::check_member(members, at, "text", &RULE_6)?;
+        Ok(Self {
+            reason: deep_contracts::required(members, at, "reason")?,
+            text: deep_contracts::required(members, at, "text")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("reason".to_string(), self.reason.to_json()));
+        members.push(("text".to_string(), self.text.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInconclusiveDirectivesItem {
+    pub file: String,
+    pub line: i64,
+    pub directive: String,
+    pub hid: Vec<String>,
+}
+
+impl Contract for VerdictMadeV3DataInconclusiveDirectivesItem {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["file", "line", "directive", "hid"])?;
+        deep_contracts::check_member(members, at, "file", &RULE_6)?;
+        deep_contracts::check_member(members, at, "line", &RULE_49)?;
+        deep_contracts::check_member(members, at, "directive", &RULE_6)?;
+        deep_contracts::check_member(members, at, "hid", &RULE_13)?;
+        Ok(Self {
+            file: deep_contracts::required(members, at, "file")?,
+            line: deep_contracts::required(members, at, "line")?,
+            directive: deep_contracts::required(members, at, "directive")?,
+            hid: deep_contracts::required(members, at, "hid")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("file".to_string(), self.file.to_json()));
+        members.push(("line".to_string(), self.line.to_json()));
+        members.push(("directive".to_string(), self.directive.to_json()));
+        members.push(("hid".to_string(), self.hid.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3DataInconclusive {
+    pub outcome: VerdictMadeV3DataInconclusiveOutcome,
+    pub verdict: String,
+    pub claim: String,
+    pub reasons: Vec<String>,
+    pub requirements: VerdictMadeV3Requirements,
+    pub smallest: Option<String>,
+    pub points_to: Option<String>,
+    pub commit: String,
+    pub key: VerdictMadeV3Key,
+    pub why: Option<Vec<VerdictMadeV3DataInconclusiveWhyItem>>,
+    pub directives: Option<Vec<VerdictMadeV3DataInconclusiveDirectivesItem>>,
+}
+
+impl Contract for VerdictMadeV3DataInconclusive {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
+        deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
+        deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        Ok(Self {
+            outcome: deep_contracts::required(members, at, "outcome")?,
+            verdict: deep_contracts::required(members, at, "verdict")?,
+            claim: deep_contracts::required(members, at, "claim")?,
+            reasons: deep_contracts::required(members, at, "reasons")?,
+            requirements: deep_contracts::required(members, at, "requirements")?,
+            smallest: deep_contracts::required(members, at, "smallest")?,
+            points_to: deep_contracts::required(members, at, "points_to")?,
+            commit: deep_contracts::required(members, at, "commit")?,
+            key: deep_contracts::required(members, at, "key")?,
+            why: deep_contracts::optional(members, at, "why")?,
+            directives: deep_contracts::optional(members, at, "directives")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("outcome".to_string(), self.outcome.to_json()));
+        members.push(("verdict".to_string(), self.verdict.to_json()));
+        members.push(("claim".to_string(), self.claim.to_json()));
+        members.push(("reasons".to_string(), self.reasons.to_json()));
+        members.push(("requirements".to_string(), self.requirements.to_json()));
+        members.push(("smallest".to_string(), self.smallest.to_json()));
+        members.push(("points_to".to_string(), self.points_to.to_json()));
+        members.push(("commit".to_string(), self.commit.to_json()));
+        members.push(("key".to_string(), self.key.to_json()));
+        if let Some(value) = &self.why {
+            members.push(("why".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.directives {
+            members.push(("directives".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VerdictMadeV3Data {
+    Pass(VerdictMadeV3DataPass),
+    Fail(VerdictMadeV3DataFail),
+    Invalid(VerdictMadeV3DataInvalid),
+    Blocked(VerdictMadeV3DataBlocked),
+    Inconclusive(VerdictMadeV3DataInconclusive),
+}
+
+impl Contract for VerdictMadeV3Data {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::tag(value, at, "outcome")?.as_str() {
+            "\"PASS\"" => Ok(Self::Pass(<VerdictMadeV3DataPass as Contract>::from_json(value, at)?)),
+            "\"FAIL\"" => Ok(Self::Fail(<VerdictMadeV3DataFail as Contract>::from_json(value, at)?)),
+            "\"INVALID\"" => Ok(Self::Invalid(<VerdictMadeV3DataInvalid as Contract>::from_json(value, at)?)),
+            "\"BLOCKED\"" => Ok(Self::Blocked(<VerdictMadeV3DataBlocked as Contract>::from_json(value, at)?)),
+            "\"INCONCLUSIVE\"" => Ok(Self::Inconclusive(<VerdictMadeV3DataInconclusive as Contract>::from_json(value, at)?)),
+            other => Err(format!("{at}{}: {other} is not a listed tag", "/outcome")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        match self {
+            Self::Pass(inner) => inner.to_json(),
+            Self::Fail(inner) => inner.to_json(),
+            Self::Invalid(inner) => inner.to_json(),
+            Self::Blocked(inner) => inner.to_json(),
+            Self::Inconclusive(inner) => inner.to_json(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VerdictMadeV3 {
+    pub v: VerdictMadeV3V,
+    pub id: String,
+    pub kind: VerdictMadeV3Kind,
+    pub subject: Option<String>,
+    pub writer: VerdictMadeV3Writer,
+    pub actor: String,
+    pub scope: String,
+    pub ts: i64,
+    pub seq: Option<deep_contracts::Seq>,
+    pub log_pos: Option<i64>,
+    pub data: VerdictMadeV3Data,
+    pub evidence: Option<Vec<String>>,
+}
+
+impl Contract for VerdictMadeV3 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["v", "id", "kind", "subject", "writer", "actor", "scope", "ts", "seq", "log_pos", "data", "evidence"])?;
+        deep_contracts::check_member(members, at, "id", &RULE_0)?;
+        deep_contracts::check_member(members, at, "subject", &RULE_2)?;
+        deep_contracts::check_member(members, at, "actor", &RULE_3)?;
+        deep_contracts::check_member(members, at, "scope", &RULE_3)?;
+        deep_contracts::check_member(members, at, "ts", &RULE_4)?;
+        deep_contracts::check_member(members, at, "log_pos", &RULE_5)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_9)?;
+        Ok(Self {
+            v: deep_contracts::required(members, at, "v")?,
+            id: deep_contracts::required(members, at, "id")?,
+            kind: deep_contracts::required(members, at, "kind")?,
+            subject: deep_contracts::optional(members, at, "subject")?,
+            writer: deep_contracts::required(members, at, "writer")?,
+            actor: deep_contracts::required(members, at, "actor")?,
+            scope: deep_contracts::required(members, at, "scope")?,
+            ts: deep_contracts::required(members, at, "ts")?,
+            seq: deep_contracts::optional(members, at, "seq")?,
+            log_pos: deep_contracts::optional(members, at, "log_pos")?,
+            data: deep_contracts::required(members, at, "data")?,
+            evidence: deep_contracts::optional(members, at, "evidence")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("v".to_string(), self.v.to_json()));
+        members.push(("id".to_string(), self.id.to_json()));
+        members.push(("kind".to_string(), self.kind.to_json()));
+        if let Some(value) = &self.subject {
+            members.push(("subject".to_string(), value.to_json()));
+        }
+        members.push(("writer".to_string(), self.writer.to_json()));
+        members.push(("actor".to_string(), self.actor.to_json()));
+        members.push(("scope".to_string(), self.scope.to_json()));
+        members.push(("ts".to_string(), self.ts.to_json()));
+        if let Some(value) = &self.seq {
+            members.push(("seq".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.log_pos {
+            members.push(("log_pos".to_string(), value.to_json()));
+        }
+        members.push(("data".to_string(), self.data.to_json()));
+        if let Some(value) = &self.evidence {
+            members.push(("evidence".to_string(), value.to_json()));
+        }
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VerdictOutcome {
     Pass,
     Fail,
@@ -136256,6 +137642,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "variant.spent@1" => <VariantSpent as Contract>::from_json(&value, "")?.to_json(),
         "verdict.made@1" => <VerdictMade as Contract>::from_json(&value, "")?.to_json(),
         "verdict.made@2" => <VerdictMadeV2 as Contract>::from_json(&value, "")?.to_json(),
+        "verdict.made@3" => <VerdictMadeV3 as Contract>::from_json(&value, "")?.to_json(),
         "verdict.outcome@1" => <VerdictOutcome as Contract>::from_json(&value, "")?.to_json(),
         "verdict.reason@1" => <VerdictReason as Contract>::from_json(&value, "")?.to_json(),
         "verdict.stale@1" => <VerdictStale as Contract>::from_json(&value, "")?.to_json(),

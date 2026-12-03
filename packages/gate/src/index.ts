@@ -11,6 +11,8 @@ export { admit, memFree, executeClaim, runHeavy, runTiming, setAsideUnderLoad, s
 export type { ExecCheck, Executed } from './exec.js';
 export { baseProof, openCheckouts, OverBudget } from './checkouts.js';
 export type { BaseCheckout, CheckoutPlant, Checkouts, CheckoutsOptions, ClaimInput, ClaimRun, DeclaredSurface, Snapshot, StandIn, TempCheckout } from './checkouts.js';
+export { approvedByYou, hiddenReasons, unhidden } from './silencers.js';
+export type { Added, Silenced } from './silencers.js';
 export { claimVerdict, JUDGE_FAULTS } from './claim.js';
 export { admitKind } from './kinds.js';
 export { priceDefinition } from './price.js';
