@@ -27,7 +27,7 @@ beforeAll(async () => {
   const dir = tempDir();
   record = await openRecord({ path: join(dir, 'ledger.db'), now: Date.now });
   const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
-  sup = await openSupervisor({ record, asks, now: Date.now });
+  sup = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 60_000 } } } });
 }, 60_000);
 afterAll(async () => {
   await sup?.close();
