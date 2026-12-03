@@ -9,7 +9,7 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure } from '@deepbuild/conformance';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Supervisor } from '@deepbuild/supervisor';
-import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
+import { approvedByYou, globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
 import { gitEnv } from './env.js';
 import { addedSilencers, bared, silences, type Added } from './silencers.js';
 
@@ -516,9 +516,9 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
       for (const [file, text] of texts) await writeFile(join(dir, file), text);
     }
   };
-  const approvedByYou = (claim: ClaimInput, check: string, error: string): boolean => {
+  const waivedByYou = (claim: ClaimInput, check: string, error: string): boolean => {
     const same = (text: string): string => text.replace(/\s+/g, ' ').trim();
-    return (claim.waivers ?? []).some((w) => w.check === check && w.approved_by !== GATE && ('date' in w.ends ? w.ends.date > o.now() : !w.ends.met) && same(w.error) === same(error));
+    return (claim.waivers ?? []).some((w) => w.check === check && approvedByYou(w) && ('date' in w.ends ? w.ends.date > o.now() : !w.ends.met) && same(w.error) === same(error));
   };
 
   const runClaim: Checkouts['runClaim'] = async (claim) => {
@@ -571,7 +571,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
             const names = (t: string, file: string): boolean => new RegExp(`(?<![\\w./-])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(t);
             const hidBy = (d: Added): string[] => texts.filter((t) => names(t, d.file) || !mine.some((x) => names(t, x.file)));
             directives = mine.map((d) => ({ file: d.file, line: d.line, directive: d.directive, hid: hidBy(d) }));
-            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && texts.length && texts.every((t) => approvedByYou(claim, c.check, t)))) {
+            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && texts.length && texts.every((t) => waivedByYou(claim, c.check, t)))) {
               const named = mine.map((d) => `${d.file}:${d.line} ${d.directive}`).join(', ');
               const over = (t: string): Added => mine.find((d) => hidBy(d).includes(t)) ?? mine[0]!;
               r = { ...bare, failures: bare.failures.map((f, i) => ({ ...f, test: named, file: over(texts[i]!).file, line: over(texts[i]!).line, message: texts[i]! })) };

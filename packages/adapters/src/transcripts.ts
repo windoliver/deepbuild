@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import type { JsonValue } from '@deepbuild/contracts';
 
 type Obj = { [key: string]: JsonValue };
@@ -11,6 +12,15 @@ interface TranscriptReader { start(): (line: unknown, n: number, piece: number) 
 
 const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+const FETCHES = /(?:^|[;&|(`"'{]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:sudo|env|exec|time|nohup|xargs|command|timeout\s+\S+)\s+)*(?:\S*\/)?(?:curl|wget|gh|glab|hub|http|https|xh|aria2c|lynx|w3m|ssh|scp|sftp|rsync|nc|ncat|netcat|socat|telnet|ftp|tftp|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|npm\s+(?:view|info|show|v))(?=$|[\s;&|)`"'])|\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b)/;
+const outsideRead = (input: Obj, cwd: unknown): boolean => {
+  const path = input.file_path ?? input.path;
+  return typeof path === 'string' && typeof cwd === 'string' && path.startsWith('/') && !`${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
+};
+const unvouched = (tool: string, use: { input: unknown; cwd: unknown } | undefined): boolean =>
+  use !== undefined && isObj(use.input) && (tool === 'Bash'
+    ? typeof use.input.command === 'string' && FETCHES.test(use.input.command)
+    : tool === 'Read' && outsideRead(use.input, use.cwd));
 
 function codexCommand(p: Obj): string | undefined {
   let args: unknown = p.arguments;
@@ -32,6 +42,7 @@ const texts = (content: unknown): string[] => (Array.isArray(content) ? content 
 const codexTranscript: TranscriptReader = {
   start() {
     const calls = new Map<string, string>();
+    const fetching = new Set<string>();
     const said = new Map<string, number>();
     return (line, n, piece) => {
       if (!isObj(line) || line.type !== 'response_item' || !isObj(line.payload)) return undefined;
@@ -47,13 +58,14 @@ const codexTranscript: TranscriptReader = {
         calls.set(call, typeof p.name === 'string' ? p.name : '');
         const command = codexCommand(p);
         if (command === undefined) return undefined;
+        if (FETCHES.test(command)) fetching.add(call);
         said.set(call, piece);
         return { id: call, text: command, outside: true, role: 'assistant' };
       }
       if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
         const out = typeof p.output === 'string' ? p.output : texts(p.output).join('\n');
         const tool = calls.get(call) ?? '';
-        return { id: `${call}.out`, text: out, outside: tool === '' || OUTSIDE.test(tool), role: 'user', tool, error: codexFailed(out), ...(said.get(call) === piece ? { of: call } : {}) };
+        return { id: `${call}.out`, text: out, outside: tool === '' || OUTSIDE.test(tool) || fetching.has(call), role: 'user', tool, error: codexFailed(out), ...(said.get(call) === piece ? { of: call } : {}) };
       }
       return undefined;
     };
@@ -65,6 +77,7 @@ function messages(idOf: (line: Obj, n: number) => string | undefined): Transcrip
     start() {
       const tools = new Map<string, string>();
       const calls = new Map<string, string>();
+      const uses = new Map<string, { input: unknown; cwd: unknown }>();
       return (line, n) => {
         if (!isObj(line) || !isObj(line.message)) return undefined;
         const id = idOf(line, n);
@@ -83,11 +96,12 @@ function messages(idOf: (line: Obj, n: number) => string | undefined): Transcrip
             if (block.type === 'text' && typeof block.text === 'string') parts.push(block.text);
             if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') {
               tools.set(block.id, block.name);
+              uses.set(block.id, { input: block.input, cwd: line.cwd });
               if (block.name === 'Bash' && isObj(block.input) && typeof block.input.command === 'string') { parts.push(block.input.command); calls.set(block.id, id); }
             }
             if (block.type === 'tool_result') {
               const tool = tools.get(String(block.tool_use_id));
-              if (tool === undefined || OUTSIDE.test(tool)) outside = true;
+              if (tool === undefined || OUTSIDE.test(tool) || unvouched(tool, uses.get(String(block.tool_use_id)))) outside = true;
               called = tool ?? '';
               answers = calls.get(String(block.tool_use_id));
               failed = block.is_error === true;
