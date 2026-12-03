@@ -12,6 +12,7 @@
 //! read once, before any input, over a connection closed straight after. `DEEP_DRIVE_PLANT` lifts one guard at a
 //! time, for the checks that must catch it.
 
+mod access;
 mod arms;
 mod check;
 mod clocks;

@@ -1305,7 +1305,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -1775,6 +1775,15 @@ class Host implements ExtensionHost {
         if (reads !== undefined) {
           if (!texts(reads) || (reads as string[]).some((r) => !(ext.manifest.sources ?? []).some((x) => x.name === r))) throw Error(`deep.registerCheck: ${type} declares the readings it reads as sources its manifest lists`);
           ext.checkReads.set(type, [...(reads as string[])]);
+        }
+        const codes = (args[1] as { codes?: unknown } | undefined)?.codes;
+        if (codes !== undefined) {
+          if (!texts(codes) || (codes as string[]).some((c) => !(ext.manifest.codes ?? []).includes(c))) {
+            const refusal = `deep.registerCheck: ${type} declares the codes it reports as codes its manifest lists`;
+            ext.refusals.push(refusal);
+            throw Error(refusal);
+          }
+          ext.checkCodes.set(type, [...(codes as string[])]);
         }
         return null;
       }
@@ -2825,8 +2834,11 @@ class Host implements ExtensionHost {
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
     return (this.startedAll && !this.loading.size) || loaded >= total ? undefined : { loaded, total };
   }
-  async checks(): Promise<{ kind: string; extension: string }[]> {
-    return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => ({ kind, extension: ext.entry.id })));
+  async checks(): Promise<{ kind: string; extension: string; codes?: string[] }[]> {
+    return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => {
+      const codes = ext.checkCodes.get(kind);
+      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}) };
+    }));
   }
   async environment(name: string): Promise<RuntimeEnvironment> {
     const ext = this.environmentOwner(name);
