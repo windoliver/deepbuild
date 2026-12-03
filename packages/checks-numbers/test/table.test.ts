@@ -41,6 +41,11 @@ describe('a stated table judged as one set against its plan', () => {
     expect(named(r, 'INVALID', 'scene-1', 'ours')).toBe(true);
   });
 
+  it('is INVALID naming a measured cell that states n = 0 beside its spread', () => {
+    const r = checkTable(table({ cells: swap(table().cells, 'scene-1', 'ours', { n: 0 }) }), run());
+    expect(named(r, 'INVALID', 'scene-1', 'ours', 'n = 0')).toBe(true);
+  });
+
   it('fails a printed ratio its measured sides don\'t give, naming the cell', () => {
     const r = checkTable(table({ cells: swap(table().cells, 'scene-2', 'speedup', { printed: '5.00×' }) }), run());
     expect(r.verdict).toBe('FAIL');
