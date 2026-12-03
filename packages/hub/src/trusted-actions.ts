@@ -384,7 +384,6 @@ export class TrustedActions {
     return load.status === 'refused' ? { status: 'refused', reason: load.reason } : { status: 'restarted', id, version: load.version };
   }
 
-  /** From the CLI alone, outside any agent's process tree, once the OS confirms you with a prompt naming what changes. */
   private async you(context: CallContext, method: string, unchanged: string, what: string, handle: string, revision: string): Promise<void> {
     if (context.role !== 'cli') throw new Refused(refusal('role', '/method', `${unchanged}: this counts from the CLI, once the OS confirms you.`, method));
     const agent = await this.options.state().agentAbove(context.peer);
@@ -393,10 +392,6 @@ export class TrustedActions {
     if (why) throw new Refused(refusal('unconfirmed', '', `${unchanged}: ${why}`, method, true));
   }
 
-  /**
-   * An extension disabled from your own terminal (#2315), once the OS confirms you: its loaded fills unload and each
-   * active handle of them is stopped once. No agent disables one.
-   */
   async disableExtension(params: Obj, context: CallContext): Promise<Obj> {
     const { id } = params;
     if (typeof id !== 'string' || !id) throw new Refused(refusal('type', '/params/id', 'Name the extension by its ID, owner/name.', id));
@@ -408,10 +403,6 @@ export class TrustedActions {
     return { status: 'disabled', id };
   }
 
-  /**
-   * Your answer to whether a project is trusted (#2315), from your own terminal once the OS confirms you. Revoked, each
-   * extension loaded for that project unloads, its active handles stopped once.
-   */
   async answerTrust(params: Obj, context: CallContext): Promise<Obj> {
     const { folder, trusted } = params;
     if (typeof folder !== 'string' || !isAbsolute(folder) || !existsSync(folder)) throw new Refused(refusal('type', '/params/folder', 'Give the project folder as an absolute path that exists.', folder));

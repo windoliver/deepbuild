@@ -1005,7 +1005,6 @@ class Host implements ExtensionHost {
     this.inside.delete(real);
     for (const ext of this.packsOf(real)) await this.unload(ext);
   }
-  /** A project you no longer trust (#2315): each package loaded for it unloads, its active handles stopped once. */
   async distrusted(folder: string): Promise<void> {
     const real = realpathSync(folder);
     this.inside.delete(real);
