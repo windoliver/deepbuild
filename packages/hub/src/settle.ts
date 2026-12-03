@@ -1,10 +1,13 @@
-// Each thread's start-up leaves garbage V8 keeps while the thread idles: one collection once the thread is warm
-// returns it, so an idle hub holds only what it uses, and V8's own later collections of a small idle heap only wake it.
-import { setFlagsFromString } from 'node:v8';
-
-setFlagsFromString('--memory-reducer-gc-count=0');
-
+// Each thread's start-up leaves garbage V8 keeps while the thread idles: one collection once the thread is
+// warm returns it, so an idle hub holds only what it uses.
 export const COLLECTOR = '--expose-gc';
+
+export const NO_IDLE_COLLECTIONS = '--memory-reducer-gc-count=0';
+
+export function relaunchWithoutIdleCollections(): void {
+  if (process.execArgv.includes(NO_IDLE_COLLECTIONS) || !process.execve) return;
+  process.execve(process.execPath, [process.execPath, ...process.execArgv, NO_IDLE_COLLECTIONS, ...process.argv.slice(1)], process.env);
+}
 
 type Collect = (options: { type: 'major'; execution: 'sync'; flavor: 'last-resort' }) => void;
 export const collects = (): boolean => typeof (globalThis as { gc?: unknown }).gc === 'function';
