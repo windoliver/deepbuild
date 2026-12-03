@@ -1,4 +1,4 @@
-# 0066: The film.motion check kind
+# 0067: The film.motion check kind
 
 Status: accepted (#3266). The issue's Scope gives the check's input, its readings and its code. The suite's README, `tests/acceptance/3266/README.md`, gives the reading's JSON shape and the two planted checks. The decisions below are the ones written nowhere else.
 

@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { getSchema } from '@deepbuild/contracts/runtime';
 import { gatewayIn } from './root-config.js';
+import { GatewayStreams, kindsOf, seqOf } from './gateway-streams.js';
 import { GatewayTokens, SCOPE_TOOLS, type GatewayScope, type GatewayToken } from './gateway-tokens.js';
 import { toolList } from './tools.js';
 import { refusal, type Refusal } from './wire.js';
@@ -12,6 +13,10 @@ interface GatewayOptions {
   dir: string;
   now: () => number;
   skipsScope: boolean;
+  held: readonly string[];
+  memoryBuffer: boolean;
+  allowsLoopback: boolean;
+  read(after: number, kinds: readonly string[]): Promise<{ events: Obj[]; log_pos: number }>;
   forward(method: string, params: Obj): Promise<{ ok: true; value: unknown } | { ok: false; value: Refusal }>;
   audit(entry: GatewayAudit): Promise<void>;
 }
@@ -81,11 +86,17 @@ const parsed = (text: string): Obj | undefined => {
 
 export class McpGateway {
   readonly tokens: GatewayTokens;
+  private readonly streams: GatewayStreams;
   private server: Server | undefined;
   private readonly at: ReturnType<typeof gatewayIn>;
   constructor(private readonly o: GatewayOptions) {
     this.tokens = new GatewayTokens(o.dir, o.now);
     this.at = gatewayIn(o.dir);
+    this.streams = new GatewayStreams({
+      dir: o.dir, now: o.now, held: o.held, ring: o.memoryBuffer, allowsLoopback: o.allowsLoopback, read: o.read,
+      allowlist: () => this.at?.webhooks ?? [],
+      live: (tokenId) => { const t = this.tokens.holderOf(tokenId); return t !== undefined && t.revoked_at === undefined && t.expires_at > o.now(); },
+    });
   }
 
   get on(): boolean { return this.at !== undefined; }
@@ -100,13 +111,15 @@ export class McpGateway {
     const server = process.getBuiltinModule('node:http').createServer((req, res) => void this.serve(req, res).catch(() => send(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'The gateway failed on this request; nothing was recorded.' } })));
     server.on('error', (error) => process.stderr.write(`deep hub: the MCP gateway: ${error.message}\n`));
     this.server = server;
-    await new Promise<void>((resolve) => server.listen(at.port, at.host, () => resolve()).once('error', () => resolve()));
+    const listening = await new Promise<boolean>((resolve) => server.listen(at.port, at.host, () => resolve(true)).once('error', () => resolve(false)));
+    if (listening) this.streams.start();
   }
 
-  close(): void { this.server?.close(); this.server?.closeAllConnections(); }
+  close(): void { this.streams.close(); this.server?.close(); this.server?.closeAllConnections(); }
 
   private async serve(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const path = (req.url ?? '').split('?')[0];
+    if (path === '/events' || path === '/subscriptions') return this.streamed(req, res, path);
     if (path !== '/mcp' && path !== '/pair') return send(res, 404, { error: 'not found' });
     if (req.method !== 'POST') return send(res, 405, { error: 'POST only' }, { allow: 'POST' });
     const origin = req.headers.origin;
@@ -156,6 +169,42 @@ export class McpGateway {
       }
       default: return { outcome: 'refused', code: 'unknown_method', message: { error: { code: -32601, message: `Method ${method} not found: the gateway serves initialize, ping, tools/list and tools/call.` } } };
     }
+  }
+
+  private async streamed(req: IncomingMessage, res: ServerResponse, path: '/events' | '/subscriptions'): Promise<void> {
+    const wants = path === '/events' ? 'GET' : 'POST';
+    if (req.method !== wants) return send(res, 405, { error: `${wants} only` }, { allow: wants });
+    const method = path === '/events' ? 'events/stream' : 'events/subscribe';
+    const origin = req.headers.origin;
+    const bearer = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    const token = this.tokens.holder(bearer);
+    const deny = async (status: number, code: string, why: string): Promise<void> => {
+      if (token) await this.o.audit({ token_id: token.token_id, scope: token.scope, method, tool: null, outcome: 'refused', code }).catch(() => undefined);
+      send(res, status, { error: { code, message: `${code}: ${why}` } }, status === 401 ? { 'www-authenticate': 'Bearer' } : {});
+    };
+    if (origin !== undefined && !this.at!.origins.includes(origin)) return deny(403, 'mcp.origin_refused', `The Origin ${origin} is not on mcp.gateway.origins.`);
+    if (!token) return deny(401, 'mcp.unauthorized', 'Send a bearer token the hub\'s owner paired: Authorization: Bearer <token>.');
+    if (token.revoked_at !== undefined) return deny(401, 'mcp.token_revoked', `Token ${token.token_id} was revoked; pair a new one.`);
+    if (token.expires_at <= this.o.now()) return deny(401, 'mcp.unauthorized', `Token ${token.token_id} expired; pair a new one.`);
+    const accepted = () => this.o.audit({ token_id: token.token_id, scope: token.scope, method, tool: null, outcome: 'accepted', code: null }).catch(() => undefined);
+    if (path === '/events') {
+      const query = new URL(req.url ?? '', 'http://gateway').searchParams;
+      const kinds = kindsOf(query.get('kinds') ?? undefined);
+      if (!Array.isArray(kinds)) return deny(400, 'stream.bad_request', kinds);
+      const given = seqOf(query.get('after_seq') ?? '0');
+      const resumed = req.headers['last-event-id'] === undefined ? 0 : seqOf(req.headers['last-event-id']);
+      if (given === undefined || resumed === undefined) return deny(400, 'stream.bad_request', 'after_seq and Last-Event-ID are log positions, whole numbers from 0.');
+      const after = Math.max(given, resumed);
+      const crowded = this.streams.claim(token.token_id, res);
+      if (crowded) return deny(429, crowded.code, crowded.why);
+      await accepted();
+      return this.streams.sse(res, token.token_id, after, kinds);
+    }
+    const text = await body(req);
+    const got = await this.streams.subscribe(token.token_id, (text === undefined ? undefined : parsed(text)) ?? {});
+    if ('code' in got) return deny(got.code === 'stream.too_many' ? 429 : 400, got.code, got.why);
+    await accepted();
+    send(res, 201, got);
   }
 
   private refuse(res: ServerResponse, id: unknown, code: Code, why: string, data: Obj = {}): void {

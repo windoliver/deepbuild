@@ -103,7 +103,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0063](0063-camera-follow.md): the camera follow's shared step, the entity's sighting from its drawn boxes, the spring, the per-latch step, clearance along the view line, what ends it, and the camera-paths reading of followed frames
 - [0064](0064-glyph-atlas-uploads-eviction-and-zoom.md): a reader behind the glyph atlas's ring takes tile strips, shelves in 8 px steps, eviction by glyph with the last 2 ticks pinned, the 2D atlas tick, `raster_size`'s table, and zooming text from outlines.
 - [0065](0065-config-eval-cases.md): config-eval's tool cases: their model, repeats and runs at once, which edits run every case, a case that isn't one, a merged case the change rewrites, the case's agent and what it must have read, the answering server's tunnels, and the hosted refusal
-- [0066](0066-film-motion-readings.md): the `film.motion` check kind: what a reading samples and projects, a stretch by flicks, the net beside the sampled peak
+- [0066](0066-remote-starts-root-plan-folders-and-followers.md): a remote start and its read-back take turns on the runs folder's lock, a start with no state is read from its unit, a root plan's folder is root's alone and its run is handed back to the sudo user's own group with its shell's PID, and one follower per run is stopped by its PID and start time
+- [0067](0067-film-motion-readings.md): the `film.motion` check kind: what a reading samples and projects, a stretch by flicks, the net beside the sampled peak
 
 ## Open
 
