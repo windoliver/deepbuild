@@ -624,7 +624,8 @@ export class GateRunner {
       // A timing check's run under load counts as neither a pass nor a failure (#352).
       const r = e.loaded?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
       if (s.claim !== c.claim) carried.push(`${e.check.check} carried ${s.withheld ? "a held-out variant's verdict, " : ''}${s.run} from ${s.claim} in ${s.session}`);
-      const shown = s.withheld && !(this.o.plant === 'carry-copies-evidence' && s.claim !== c.claim) && !(this.o.plant === 'audit-shows-variant' && this.audits.runs.has(s.run)) ? withheld(r) : r;
+      const shown = s.withheld && !(this.o.plant === 'carry-copies-evidence' && s.claim !== c.claim) ? withheld(r) : r;
+      if (this.o.plant === 'audit-shows-variant' && s.withheld && this.audits.runs.has(s.run)) carried.push(`${e.check.check}'s audit ran ${s.run}: ${r.output.stdout} ${r.failures.map((f) => f.message).join('; ')}`);
       for (let i = 0; i < (on.includes(s) ? readers : 1) + (this.o.plant === 'counts-audit-twice' && this.audits.runs.has(s.run) ? 1 : 0); i++) runs.push({ run: i ? { ...shown, run: `${shown.run}x${i}` } : shown, withheld: s.withheld });
     }
     return runs;
