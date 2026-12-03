@@ -1134,7 +1134,13 @@ class LocalSupervisor implements Supervisor {
     // Until a scan finds nothing of the run's left to stop: a process forked while the others stop is found too.
     for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL'] as const) {
       await this.scanOnce().catch(() => undefined);
-      const proven = await this.provable(r);
+      let proven = await this.provable(r);
+      if (!proven.length && signal === 'SIGTERM' && r.sandboxed && r.pid !== undefined && alive(r.pid) && !this.options.plant && (await tokenOf(r.pid)) == null) {
+        for (const settle = Date.now() + 500; !proven.length && alive(r.pid) && Date.now() < settle;) {
+          await sleep(10);
+          proven = await this.provable(r);
+        }
+      }
       if (!proven.length) break;
       for (const p of proven) {
         if (r.tracked.get(p.pid)?.start !== p.start) await this.track(r, p.pid, p.start, (await tokenOf(p.pid)) ?? null);
