@@ -118,6 +118,16 @@ fn object(members: Vec<(&str, Value)>) -> Value {
             .collect(),
     )
 }
+fn without_next(value: Value) -> (Value, Option<Value>) {
+    match value {
+        Value::Object(members) => {
+            let (next, rest): (Vec<_>, Vec<_>) =
+                members.into_iter().partition(|(k, _)| k == "next");
+            (Value::Object(rest), next.into_iter().next().map(|(_, v)| v))
+        }
+        other => (other, None),
+    }
+}
 fn text(s: &str) -> Value {
     Value::String(s.to_string())
 }
@@ -908,14 +918,22 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             }
                         };
                         // A plug-in action that started and failed is an error the agent sees, with its report (#363).
+                        let (value, next) = if ok { (value, None) } else { without_next(value) };
                         let status = string(member(&value, "status"));
                         let failed = ok && ((!deep && status == "failed") || (name == "deep_env" && status == "BLOCKED"));
                         let content = object(vec![
                             ("type", text("text")),
                             ("text", Value::String(ordered(&value))),
                         ]);
+                        let mut blocks = vec![content];
+                        if let Some(next) = next {
+                            blocks.push(object(vec![
+                                ("type", text("text")),
+                                ("text", Value::String(ordered(&object(vec![("next", next)])))),
+                            ]));
+                        }
                         let mut result = vec![
-                            ("content", Value::Array(vec![content])),
+                            ("content", Value::Array(blocks)),
                             ("isError", Value::Bool(!ok || failed)),
                         ];
                         if ok {

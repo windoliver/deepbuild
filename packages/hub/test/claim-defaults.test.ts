@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ulid } from '../src/wire.js';
 import { checkArguments } from '../src/tools.js';
@@ -35,7 +36,7 @@ function repo(home: string, name: string, commit: boolean): string {
 const hintOf = (reply: Obj): Obj => JSON.parse(reply.result.content[1]?.text ?? 'null') as Obj;
 
 describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () => {
-  it('claims with no arguments on the session\'s task, the next attempt and its worktree\'s HEAD, then runs all in one call', async () => {
+  it('claims with no arguments on the session\'s task, the next attempt and its worktree\'s HEAD, then runs all in one call, never PASS on checks that counted nothing', async () => {
     await withHub(async (root, home) => {
       const work = repo(home, 'work', true);
       writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
@@ -53,10 +54,14 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect(ran.isError, JSON.stringify(ran.value)).toBe(false);
         expect(ran.value.claim).toBe(second.value.claim);
         expect(ran.value.results.map((r: Obj) => r.check).sort()).toEqual(['lint', 'unit']);
-        expect(ran.value.results.map((r: Obj) => r.outcome)).toEqual(['passed', 'passed']);
-        expect(ran.value.verdict).toBe('PASS');
+        expect(ran.value.results.map((r: Obj) => r.outcome), 'a check that counts no tests is uncounted').toEqual(['uncounted', 'uncounted']);
+        expect(ran.value.verdict, 'checks that counted nothing never make the batch PASS').toBe('INCONCLUSIVE');
         const listed = await own.call('deep_run', { check: 'unit, lint', claim: null });
         expect(listed.value.results.map((r: Obj) => r.check)).toEqual(['unit', 'lint']);
+        const fifth = await own.call('deep_claim', { attempt: 5 });
+        expect(fifth.value).toMatchObject({ attempt: 5 });
+        const after = await own.call('deep_claim', {});
+        expect(after.value, 'the next attempt follows the highest one claimed, not the count of claims').toMatchObject({ task_ref: `session:${letters(session)}#0`, attempt: 6 });
       } finally {
         own.close();
       }
@@ -90,6 +95,38 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
       }
     });
   }, 120_000);
+
+  it('refuses a batch whose one check has a deadline it can\'t read before any check of it starts', async () => {
+    await withHub(async (root, home) => {
+      const work = repo(home, 'work', true);
+      writeFileSync(join(work, '.deepbuild', 'done.yaml'), 'checks:\n  unit: { type: command, run: "true" }\n  slow: { type: command, run: "true", deadline: soon }\n');
+      git(work, 'commit', '-qam', 'deadline');
+      writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
+      const session = '8e3f5c4b-ad84-4f6b-9a8b-3c9dbe5f7a43';
+      await opened(root, home, session, work);
+      const own = mcp(home, work, false);
+      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
+      try {
+        expect((await own.call('deep_claim', {})).isError).toBe(false);
+        const ran = await own.call('deep_run', { check: 'all', claim: null });
+        expect(ran.value).toMatchObject({ code: 'pattern', path: '/checks/slow/deadline' });
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
+        try {
+          expect(db.prepare(`SELECT COUNT(*) AS n FROM events WHERE kind = 'run.started'`).get(), 'unit, listed first, never started').toEqual({ n: 0 });
+        } finally {
+          db.close();
+        }
+      } finally {
+        own.close();
+      }
+    });
+  }, 120_000);
+
+  it('names in its hint the arguments of a call to a tool it doesn\'t answer only while they are short', () => {
+    const hinted = (args: Obj): Obj | undefined => { try { checkArguments('deep_runs', args); } catch (error) { return (error as { refusal?: Obj }).refusal?.next; } return undefined; };
+    expect(hinted({ check: 'x'.repeat(2000), claim: null })).toEqual({ tool: 'deep_run', example_args: {} });
+  });
 
   it('refuses a tool the hub doesn\'t answer as not_found, naming the nearest tool to call instead', () => {
     let refused: Obj | undefined;

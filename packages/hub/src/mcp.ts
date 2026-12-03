@@ -351,8 +351,7 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
           else {
             const { next, ...error } = value as Refusal;
-            const hint = next ?? (codePage(error.code) ? { code_page: `deep://codes/${error.code}` } : { tool: 'deep_status', example_args: {} });
-            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, { type: 'text', text: JSON.stringify({ next: hint }) }], isError: true } });
+            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [{ type: 'text', text: JSON.stringify({ next }) }] : [])], isError: true } });
           }
         }));
         break;

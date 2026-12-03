@@ -306,7 +306,7 @@ export function checkArguments(tool: string, args: unknown): Obj {
   const schema = published()[tool] ?? ACTION_SCHEMAS[tool];
   if (!schema) {
     const near = nearest(tool, Object.keys(SCHEMAS));
-    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool, false, near ? { tool: near, example_args: isObj(args) ? args : {} } : { tool: 'deep_status', example_args: {} });
+    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool, false, near ? { tool: near, example_args: isObj(args) && JSON.stringify(args).length <= 1024 ? args : {} } : { tool: 'deep_status', example_args: {} });
   }
   if (tool === 'deep_kinds' && isObj(args) && args.op === 'fetch') {
     throw refuse('enum', '/params/arguments/op', 'Call deep_job with op fetch and the same library and id, or pack and asset: deep_kinds only looks things up, and bringing an asset in is deep_job\'s fetch.', args.op);

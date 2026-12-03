@@ -165,7 +165,9 @@ export class McpGateway {
         if (!tool || (!scope.has(tool) && !(this.o.skipsScope && (OWN[tool] || toolList().some((t) => t.name === tool))))) return { denied: true };
         const call = called(tool, params.arguments ?? {});
         const done = 'stray' in call ? { ok: false as const, value: refusal('unlisted_field', `/params/arguments/${call.stray}`, `Leave out ${call.stray}: ${tool} takes ${Object.keys(OWN[tool]!.properties).join(', ')}.`, call.stray) } : await this.o.forward(call.method, call.params);
-        return { outcome: done.ok ? 'accepted' : 'refused', code: done.ok ? null : done.value.code, message: { result: { content: [{ type: 'text', text: JSON.stringify(done.value) }], isError: !done.ok, ...(done.ok ? { structuredContent: done.value } : {}) } } };
+        if (done.ok) return { outcome: 'accepted', code: null, message: { result: { content: [{ type: 'text', text: JSON.stringify(done.value) }], isError: false, structuredContent: done.value } } };
+        const { next, ...error } = done.value;
+        return { outcome: 'refused', code: error.code, message: { result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [{ type: 'text', text: JSON.stringify({ next }) }] : [])], isError: true } } };
       }
       default: return { outcome: 'refused', code: 'unknown_method', message: { error: { code: -32601, message: `Method ${method} not found: the gateway serves initialize, ping, tools/list and tools/call.` } } };
     }

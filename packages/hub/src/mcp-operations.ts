@@ -317,7 +317,8 @@ export class McpOperations {
       : new Refused(refusal('unavailable', '', `${tool} failed in the hub: ${error instanceof Error ? error.message : String(error)}; nothing was recorded.`, tool, true));
     const plant = this.options.settings.plant;
     const scrub = (text: string) => (plant === 'errors-unscrubbed' ? text : scrubText(text, { held: this.options.settings.held }));
-    const next = refused.refusal.next ?? (codePage(refused.refusal.code) ? { code_page: `deep://codes/${refused.refusal.code}` } : { tool: 'deep_status', example_args: {} });
+    const hint = refused.refusal.next ?? (codePage(refused.refusal.code) ? { code_page: `deep://codes/${refused.refusal.code}` } : { tool: 'deep_status', example_args: {} });
+    const next = 'tool' in hint ? { tool: hint.tool, example_args: this.shownArgs(hint.example_args, scrub) } : hint;
     const out: Partial<Refusal> = { ...refused.refusal, remediation: scrub(refused.refusal.remediation), actual: scrub(refused.whole ?? refused.refusal.actual).slice(0, 8192), next };
     if (plant === 'errors-without-actual') delete out.actual;
     return new Refused(out as Refusal);
@@ -579,6 +580,11 @@ export class McpOperations {
 
   private checkNames(worktree: string): string[] {
     return [...this.checksOf(worktree).keys(), ...this.options.services.canvasSide.docChecksOf(worktree).keys()];
+  }
+
+  private shownArgs(args: Obj, scrub: (text: string) => string): Obj {
+    const shown = scrub(JSON.stringify(args));
+    try { return JSON.parse(shown) as Obj; } catch { return {}; }
   }
 
   private unknownCheck(names: string[], check: unknown, run = false): Refused {
@@ -854,12 +860,12 @@ export class McpOperations {
     const cwd = this.options.state().sessions.get(session)?.cwd ?? '';
     const commit = typeof args.commit === 'string' ? args.commit : (await headOf(cwd).catch(() => undefined))?.sha;
     if (!commit) throw refuse('not_found', '/params/arguments/commit', `${cwd || 'This session\'s worktree'} has no commit at HEAD to claim: commit your work there, or give commit as its full SHA.`, null, false, again('commit', '<the full 40-character SHA>'));
-    const [{ n } = { n: 0 }] = (await this.options.services.record.raw(`SELECT COUNT(*) AS n FROM events WHERE kind = 'claim.made' AND json_extract(data, '$.task_ref') = ?`, [task_ref])) as { n: number }[];
-    return { task_ref, attempt: typeof args.attempt === 'number' ? args.attempt : Number(n) + 1, commit, scope: typeof args.scope === 'string' ? args.scope : 'session' };
+    const [{ last } = { last: 0 }] = (await this.options.services.record.raw(`SELECT COALESCE(MAX(attempt), 0) AS last FROM claims WHERE subject_ref = ?`, [task_ref])) as { last: number }[];
+    return { task_ref, attempt: typeof args.attempt === 'number' ? args.attempt : Number(last) + 1, commit, scope: typeof args.scope === 'string' ? args.scope : 'session' };
   }
   private async taskOf(session: string): Promise<string | undefined> {
     const raw = this.options.services.record.raw.bind(this.options.services.record);
-    const [open] = (await raw(`SELECT task_ref FROM tasks WHERE state != 'closed' AND thread = (SELECT json_extract(data, '$.thread') FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1) ORDER BY created DESC LIMIT 1`, [session])) as { task_ref: string }[];
+    const [open] = (await raw(`SELECT task_ref FROM tasks WHERE state NOT IN ('closed', 'withdrawn') AND thread = (SELECT json_extract(data, '$.thread') FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1) ORDER BY created DESC LIMIT 1`, [session])) as { task_ref: string }[];
     if (open) return String(open.task_ref);
     const [asked] = (await raw(`SELECT json_extract(data, '$.msg') AS msg FROM events WHERE session_id = ? AND kind = 'user.ask' AND json_extract(data, '$.msg') IS NOT NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { msg: number }[];
     return asked ? `session:${letters(session)}#${String(asked.msg)}` : undefined;
@@ -876,6 +882,7 @@ export class McpOperations {
     const unknown = wanted.find((name) => !names.includes(name));
     if (asked === 'fast' && names.length && !wanted.length) throw refuse('not_found', '/params/arguments/check', `None of this repo's checks has a clean run that fits the ${FAST_LANE_MS / 1000} s fast lane yet: run all, or name one of ${names.join(', ')}.`, asked, false, { tool: 'deep_run', example_args: { check: 'all', claim: null } });
     if (unknown !== undefined || !wanted.length) throw this.unknownCheck(names, unknown ?? asked, true);
+    for (const name of wanted) this.deadlineOf(cwd, name);
     const runs = await Promise.all(wanted.map((name) => this.runOne(session, cwd, name, args.claim)));
     const results = runs.map((r) => ({ check: r.check, run: r.run, outcome: r.outcome, tests_run: r.tests_run, failures: r.failures, evidence_hash: r.evidence }));
     const outcomes = results.map((r) => r.outcome);
@@ -884,16 +891,22 @@ export class McpOperations {
     return { claim: runs[0]!.claim, ...single, results, verdict };
   }
 
+  private deadlineOf(cwd: string, name: string): number | undefined {
+    const check = this.checksOf(cwd).get(name);
+    // A deadline the hub can't read is refused before the run starts, never taken as none (#822).
+    const deadline = check?.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
+    if (check?.deadline !== undefined && !deadline) {
+      throw refuse('pattern', `/checks/${name}/deadline`, `Give the check's deadline in .deepbuild/done.yaml as a whole number above 0 of m, h or d, such as 30m, not ${String(check.deadline)}.`, String(check.deadline));
+    }
+    return deadline;
+  }
+
   /** One check the session's spec names, run for one of its claims (its newest by default) at that claim's commit, answered with its outcome. */
   private async runOne(session: string, cwd: string, name: string, claimed: unknown): Promise<{ check: string; run: unknown; claim: string; outcome: string; tests_run: number | null; failures: number | null; evidence: string[] }> {
     const args = { check: name, claim: claimed };
     const check = this.checksOf(cwd).get(name);
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
-    // A deadline the hub can't read is refused before the run starts, never taken as none (#822).
-    const deadline = check?.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
-    if (check?.deadline !== undefined && !deadline) {
-      throw refuse('pattern', `/checks/${String(args.check)}/deadline`, `Give the check's deadline in .deepbuild/done.yaml as a whole number above 0 of m, h or d, such as 30m, not ${String(check.deadline)}.`, String(check.deadline));
-    }
+    const deadline = this.deadlineOf(cwd, name);
     const which = args.claim === null ? '' : `AND id = '${sql(String(args.claim).slice(6))}'`;
     const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
     if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim, false, { tool: 'deep_claim', example_args: {} });
