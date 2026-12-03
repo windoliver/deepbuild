@@ -556,3 +556,7 @@ fn springs(w: &World) -> Vec<Refusal> {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "../../../tests/acceptance/4240/inertia.rs"]
+mod acceptance_4240;
