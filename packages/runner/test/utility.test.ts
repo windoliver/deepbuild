@@ -30,14 +30,15 @@ async function caller(o: { budgets?: number[]; answer?: string } = {}) {
     req.on('data', (c: Buffer) => { body += c.toString('utf8'); });
     req.on('end', () => {
       sent.push({ headers: req.headers, body });
-      res.end(o.answer ?? CHAT);
+      res.write(o.answer ?? CHAT);
+      res.end();
     });
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', () => done()));
   closers.push(async () => { server.closeAllConnections(); await new Promise((done) => server.close(done)); await record.close(); rmSync(dir, { recursive: true, force: true }); });
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
   const kinds = async (kind: string) => (await record.read({ after: 0, limit: 1000 })).filter((e) => e.kind === kind);
-  return { record, ledger, sent, url, budgets, kinds, call: { record, ledger, now: Date.now, env: {}, asked: new Map<string, { run: string; inputs: string; ask: string }>() } };
+  return { record, asks, ledger, sent, url, budgets, kinds, call: { record, ledger, now: Date.now, env: {}, asked: new Map<string, { run: string; inputs: string; ask: string }>() } };
 }
 
 it('sends the key its secret handle names only as the bearer, never in the text it sends', async () => {
@@ -88,4 +89,17 @@ it('raises one ask for an issue and task whose budget has no room, however many 
   expect(new Set(results.map((r) => (r as { ask?: string }).ask)).size).toBe(1);
   expect(await c.kinds('ask.created')).toHaveLength(1);
   expect(c.sent).toEqual([]);
+});
+
+it('sends once for two overlapping calls that waited on one ask you approved, and blocks the other', async () => {
+  const c = await caller({ budgets: [0.005] });
+  const model = { kind: 'http_chat', url: c.url, model: 'm' } as const;
+  const job = { task: 'title', text: 'A task', issue: 'issue:1' } as const;
+  const waiting = await callUtility({ ...c.call, model }, job) as { ask: string };
+  await c.asks.answer(card, waiting.ask, { option: 'approve', plan_hash: (await c.asks.card(waiting.ask)).plan!.hash, token: 'click' });
+  const results = await Promise.all([callUtility({ ...c.call, model }, job), callUtility({ ...c.call, model }, job)]);
+  expect(results.map((r) => r.status)).toEqual(['done', 'BLOCKED']);
+  expect(c.sent).toHaveLength(1);
+  expect(await c.kinds('utility.called')).toHaveLength(1);
+  expect(await c.ledger.budget(c.budgets[0]!)).toMatchObject({ spent_usd: 0.01, reserved_usd: 0 });
 });

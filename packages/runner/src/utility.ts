@@ -97,7 +97,15 @@ async function answerFrom(model: UtilityModel, reply: Response): Promise<ReturnT
   }
 }
 
-export async function callUtility(o: UtilityCaller, job: UtilityJob): Promise<UtilityResult> {
+const turns = new WeakMap<UtilityCaller['asked'], Promise<unknown>>();
+
+export function callUtility(o: UtilityCaller, job: UtilityJob): Promise<UtilityResult> {
+  const turn = (turns.get(o.asked) ?? Promise.resolve()).then(() => callInTurn(o, job));
+  turns.set(o.asked, turn.catch(() => undefined));
+  return turn;
+}
+
+async function callInTurn(o: UtilityCaller, job: UtilityJob): Promise<UtilityResult> {
   const model = o.model;
   if (!model) return job.task === 'title' ? { status: 'done', text: firstLine(job.text) } : { status: 'failed', why: 'no utility_model is set, so there is no summary' };
   if (!reachable(model)) return { status: 'failed', why: "utility_model's url must be https, or plain http on loopback (local_http: loopback only), with no credentials, query or fragment" };
