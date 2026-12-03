@@ -1,0 +1,9 @@
+# 0065: remote starts, root plan folders and followers
+
+Decisions in `packages/hub/src/hosts.ts`, from #4468. `formal/tla/RemoteHostAndRootPlan.tla` models each one.
+
+- **A start and its read-back take turns on the runs folder's lock.** `start` and `READ_BACK` both hold `flock` on `~/.deepbuild/runs` there. So a read-back never looks at a start still running on the host, and clearing a folder can't race a `systemd-run` that is about to queue a unit.
+- **A start with no `state` is read from its unit.** `READ_BACK`. The run's command first touches `began`, and `systemd-run` writes `exit` when it ends. A folder with neither, and no unit loaded by its name, never ran: it reads `not_started` and its folder goes, so the token isn't held forever. The hub sends that start again once.
+- **A root plan's folder is root's alone, and root hands its run back.** `ROOT_RUN`. The folder under `/var/lib/deepbuild/plans` is `0700` and its files `0600`. The output, exit, prints and pid are copied into `/var/lib/deepbuild/ran/<run>`, a root-owned folder of the sudo user's own group (`0750`, files `0640`), since sudo's user runs no ACL tools on every host. When anyone else is in that group, nothing is handed back and the run reads as not there.
+- **A root plan's run records its shell's PID, start time and boot.** `ROOT_RUN`, `RAN`. A run with no exit whose shell is still alive since the same boot is `running`, and the hub records nothing yet; otherwise it is `crashed`.
+- **Followers reconnect one at a time and stop only the follower they replace.** `FOLLOW`. A reconnect holds `flock` on the run's `follower.lock` while it reads and rewrites `follower`. `follower` holds the follower's PID and `follower.began` its start time, and it is stopped only while both match and its command line names the token, by `kill` of that PID alone, never its process group.
