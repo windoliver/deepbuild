@@ -58,32 +58,25 @@ const cargoHome = process.env.CARGO_HOME ?? join(home, '.cargo');
 const cargo = existsSync(join(cargoHome, 'bin', 'cargo')) ? join(cargoHome, 'bin', 'cargo') : 'cargo';
 // No compiler wrapper (a build cache your cargo config may name): the release compiles with rustc itself.
 const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(home, '.rustup'), RUSTC_WRAPPER: '' };
-run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list'], cargoEnv);
-// The canvas core, which `deep export` draws a still with (#1495: the app download exports one from its own folder),
-// for this host's package only: it links the platform's graphics stack, which zig can't link for Linux.
+run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
 if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
-// The release's platforms: this host's, and Linux on both architectures, whose deep-hook is a static musl build
-// linked by zig from any host. Each needs its rustup target (`rustup target add <triple>`) and zig.
 const builds = new Map([[HOST, join(REPO, 'target', 'release')]]);
 const LINUX = { x64: ['x86_64-unknown-linux-musl', 'x86_64-linux-musl'], arm64: ['aarch64-unknown-linux-musl', 'aarch64-linux-musl'] };
 const zig = [...(process.env.PATH ?? '').split(':'), '/opt/homebrew/bin', '/usr/local/bin'].map((d) => join(d, 'zig')).find((p) => existsSync(p));
 for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
   if (here || builds.has(`linux-${arch}`)) continue;
   if (!zig) fail(`no zig on PATH, /opt/homebrew/bin or /usr/local/bin to link deep-hook for linux-${arch}`);
-  // rustc's own musl start files are left out, since zig links its own; zig refuses one aarch64 linker flag it doesn't need.
   const linker = join(out, `.cc-${triple}`);
   mkdirSync(out, { recursive: true });
   writeFileSync(linker, `#!/bin/sh\nfor a in "$@"; do shift; a=$(printf '%s' "$a" | sed 's/,--fix-cortex-a53-843419//; s/^--fix-cortex-a53-843419$//'); case "$a" in ''|-Wl) ;; *) set -- "$@" "$a";; esac; done\nexec '${zig}' cc -target ${zigTarget} "$@"\n`, { mode: 0o755 });
   const key = triple.toUpperCase().replaceAll('-', '_');
-  // zig also compiles and archives the C a dependency builds for that target (cc-rs reads CC_<triple> and AR_<triple>).
-  // cc-rs names the target as rustc's triple, which zig doesn't parse; zig takes its own.
   const compiler = join(out, `.c-${triple}`);
   writeFileSync(compiler, `#!/bin/sh\nfor a in "$@"; do shift; case "$a" in --target=*) ;; *) set -- "$@" "$a";; esac; done\nexec '${zig}' cc -target ${zigTarget} "$@"\n`, { mode: 0o755 });
   const ar = join(out, `.ar-${triple}`);
   writeFileSync(ar, `#!/bin/sh\nexec '${zig}' ar "$@"\n`, { mode: 0o755 });
   const cc = triple.replaceAll('-', '_');
-  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
+  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-supervisor', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
   builds.set(`linux-${arch}`, join(REPO, 'target', triple, 'release'));
 }
 
@@ -133,7 +126,7 @@ for (const dir of workspaces) {
   const rel = relative(REPO, dir);
   const paths = new Set(files.get(meta.name) ?? fail(`npm pack listed nothing for ${meta.name}`));
   if (existsSync(join(dir, 'dist'))) for (const f of WINDOWS ? filesUnder(dir, 'dist') : spawnSync('find', ['dist', '-type', 'f'], { cwd: dir, encoding: 'utf8' }).stdout.split('\n').filter(Boolean)) paths.add(f);
-  for (const path of paths) if (path !== 'package.json' && runtime(path)) copy(join(dir, path), join(pkg, rel, path));
+  for (const path of paths) if (path !== 'package.json' && runtime(path) && !(rel === 'packages/supervisor' && path === 'dist/helper')) copy(join(dir, path), join(pkg, rel, path));
   // Each workspace's own manifest without its `files`, which would otherwise filter what npm packs of the folder.
   const { files: _files, scripts: _scripts, devDependencies: _dev, ...kept } = meta;
   writeFileSync(join(pkg, rel, 'package.json'), `${JSON.stringify(dir === cli ? { ...kept, version } : kept, null, 2)}\n`);
@@ -187,8 +180,9 @@ for (const [platform, release] of builds) {
   const [os, cpu] = platform.split('-');
   const hookPkg = join(out, `deep-hook-${platform}`);
   const built = join(out, `built-${platform}`);
+  const platformBins = os === 'win32' ? ['deep-hook', 'deep-js-list'] : ['deep-hook', 'deep-js-list', 'deep-supervisor'];
   const sources = {
-    ...Object.fromEntries(['deep-hook', 'deep-js-list'].map((name) => [platform === HOST ? program(name) : name, join(release, platform === HOST ? program(name) : name)])),
+    ...Object.fromEntries(platformBins.map((name) => [platform === HOST ? program(name) : name, join(release, platform === HOST ? program(name) : name)])),
     'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
     ...(platform === HOST && !WINDOWS && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
   };
