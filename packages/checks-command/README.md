@@ -14,9 +14,9 @@ The first-party command check kind (#30). It runs a check's shell command in its
 
 ## What it may import
 
-Extension layer. It reaches `@deepbuild/conformance`, `@deepbuild/evidence`, `@deepbuild/gate` and `@deepbuild/supervisor` through their package entries, plus `typescript` and `node:` built-ins. It builds no sandbox and spawns nothing itself: every process goes through the host it is given. It never imports the hub, the CLI or the app.
+Extension layer. It reaches `@deepbuild/conformance`, `@deepbuild/evidence`, `@deepbuild/gate` and `@deepbuild/supervisor` through their package entries, plus `node:` built-ins. It builds no sandbox, and every process of a check's run goes through the host it is given; the one process it starts itself is `deep-js-list` (`crates/deep-js-list`), the lister `src/listing.ts` asks. It never imports the hub, the CLI or the app.
 
 ## Deviations
 
 - `runtime`: plain `.mjs` and Python files, not compiled TypeScript, because they are loaded into every process of a check's run through `NODE_OPTIONS`, `PYTHONPATH` and `PYTEST_PLUGINS` (see each file's header).
-- `src/listing.ts`: loads the TypeScript compiler at runtime, which is why `typescript` is a dependency: its parser lists the tests each Vitest or Jest file holds from source, so a test left out fails the run (scripts/repo-rules.json).
+- `src/listing.ts`: starts `deep-js-list` once, outside the host, and keeps it for the process's life: it reads no checkout and runs none of a check's code, only the sources it is sent, and lists the tests each Vitest, Jest or node:test file holds, so a test left out fails the run (#4481). It runs the one in this platform's deep-hook package, else this checkout's newest build under `target/`.

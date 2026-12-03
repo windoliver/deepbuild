@@ -838,6 +838,14 @@ fn register_arrange(r: &mut Registrar) {
         relations::COUNT_FIX,
         false,
     );
+    use crate::motion_readings as readings;
+    r.check(readings::KIND, "any", &[readings::MISSED], readings::issues);
+    r.code(
+        readings::MISSED,
+        "A motion a requirement states over a span that the item's evaluated values don't make: its direction, amount or order.",
+        readings::MISSED_FIX,
+        false,
+    );
 }
 
 /// A solid: what an arrangement can place. It reads only the item, since the core keeps an

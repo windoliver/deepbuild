@@ -1092,6 +1092,7 @@ Object.assign(redrafted, { 'tests/acceptance/1156/fast.test.ts': 'tests/acceptan
 byHand.push('tests/acceptance/1156/fast.test.ts');
 byHand.push('tests/acceptance/1355/');
 byHand.push('tests/proof/1355/');
+byHand.push('tests/proof/4468/');
 
 Object.assign(redrafted, Object.fromEntries(['answer', 'canvas', 'commands', 'lint', 'panel', 'shown', 'panel-redraft/refused']
   .map((name) => [`tests/acceptance/1454/${name}.test.ts`, 'tests/acceptance/1454-redraft-2047/'])));
@@ -1167,3 +1168,11 @@ const redraftedRefMacs = [
 ];
 Object.assign(redrafted, Object.fromEntries(redraftedRefMacs));
 byHand.push(...redraftedRefMacs.map(([path]) => path));
+redrafted['tests/acceptance/344/reach.test.ts'] = 'tests/acceptance/344-redraft-reach/';
+byHand.push('tests/acceptance/344/reach.test.ts');
+const redrafted3407 = ['answered', 'kinds', 'why'].map((name) => `tests/acceptance/3407/${name}.test.ts`);
+Object.assign(redrafted, Object.fromEntries(redrafted3407.map((path) => [path, 'tests/acceptance/3407-redraft/'])));
+byHand.push(...redrafted3407);
+const redrafted4481 = ['dependency', 'identical', 'budget', 'planted'].map((name) => [`tests/acceptance/4481/ac1-${name}.test.ts`, 'tests/acceptance/4481-redraft-ac1/']);
+Object.assign(redrafted, Object.fromEntries(redrafted4481));
+byHand.push(...redrafted4481.map(([path]) => path));

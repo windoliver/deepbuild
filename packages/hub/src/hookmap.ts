@@ -2,6 +2,7 @@
 // held to hook.request@3, mapped through its agent's adapter to its event, and kept to that kind's catalogue
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
@@ -13,11 +14,6 @@ import { isPrCreate, prUrlIn } from './forge.js';
 import { countMcp } from './mcp-servers.js';
 import { derivedId, refusal, signature, type Draft, type HookMeta, type Hunk, type ModeRead, type Parsed, type Plant } from './wire.js';
 
-/** The hub's moments an agent's own event names stand for, where the agent's differ from the hook names the core reads. */
-const MOMENTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  pi: { session_start: 'SessionStart', session_shutdown: 'SessionEnd', input: 'UserPromptSubmit', tool_call: 'PreToolUse', tool_result: 'PostToolUse', agent_before_settle: 'Stop' },
-  paseo: { 'agent.turn.after': 'Stop', 'agent.permission.before': 'PermissionRequest' },
-};
 const TOOL_KINDS = ['shell', 'read', 'edit', 'write', 'search', 'fetch', 'mcp', 'unknown'];
 const FROM = ['person', 'scheduled', 'subagent', 'session', 'channel', 'continuation', 'unknown'];
 const ASKS = ['tool', 'plan', 'question', 'mode'];
@@ -33,6 +29,17 @@ const SEQ_WHY = 'seq is when the hook started, in ns since the Unix epoch, as a 
 const MAX_MS = 9_007_199_254_740_991n;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** The hub's moment for an agent's own event name: its facts' mapping entry's `moment` where the names differ, else the name. */
+const mappingOf = (name: string): Record<string, unknown> => {
+  const mapping = (registry().get(name).facts as Record<string, unknown>).mapping;
+  return isObj(mapping) ? mapping : {};
+};
+const momentOf = (name: string, event: string): string => {
+  const entry = Object.hasOwn(mappingOf(name), event) ? mappingOf(name)[event] : undefined;
+  return isObj(entry) && typeof entry.moment === 'string' ? entry.moment : event;
+};
+const ownEvent = (name: string, moment: string): string =>
+  Object.entries(mappingOf(name)).find(([, entry]) => isObj(entry) && entry.moment === moment)?.[0] ?? moment;
 
 /** Whether a kind's event must name the session it is about. */
 const aboutSession = new Map<string, boolean>();
@@ -149,6 +156,12 @@ export function versionOf(transcript: string): string | undefined {
   }
   return known?.version;
 }
+function loadEventOf(facts: JsonObject, version: string): { hook: string; file: string; reason?: string } | undefined {
+  const entries = isObj(facts.ruleLoad) && Array.isArray(facts.ruleLoad.entries) ? facts.ruleLoad.entries.filter(isObj) : [];
+  const entry = entries.find((e) => Array.isArray(e.versions) && e.versions.includes(version)) ?? entries.at(-1);
+  const ev = entry?.loadEvent;
+  return isObj(ev) && typeof ev.hook === 'string' && typeof ev.file === 'string' ? { hook: ev.hook, file: ev.file, ...(typeof ev.reason === 'string' ? { reason: ev.reason } : {}) } : undefined;
+}
 /** The newest agent version an adapter's facts cover: a live hook is read as that version. */
 function newest(name: string): string {
   const versions = ((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject;
@@ -227,8 +240,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   if (!name) return { kind: 'refused', id, error: refusal('enum', '/agent', `No adapter maps ${request.agent}; send one of ${Object.keys(ADAPTERS).join(', ')}.`, request.agent) };
   if (!isObj(request.payload)) return { kind: 'refused', id, error: refusal('type', '/payload', "Send the agent's hook JSON object as the payload.", request.payload) };
   const payload = request.payload;
-  const moments = MOMENTS[name];
-  const event = moments && Object.hasOwn(moments, request.event) ? moments[request.event]! : request.event;
+  const event = momentOf(name, request.event);
   // Who is calling: a payload that carries another tool's own fields is that tool's, whatever command or variable
   // named it; a name its fields contradict is recorded as a reading (#993), and a tool that isn't Claude Code is kept.
   const said = name === 'claude' ? payloadCaller(payload) : undefined;
@@ -294,9 +306,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
 
   const facts = registry().get(name).facts as JsonObject;
   const rule = (facts.mapping as JsonObject)[request.event];
-  let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : undefined;
+  const load = loadEventOf(facts, newest(name));
+  let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : load?.hook === request.event ? 'session.loaded' : undefined;
   if (!kind) return { kind: 'hook', drafts: [], meta };
-  const read = registry().mapHook({ ...request, agent: name }, newest(name));
+  const read = kind === 'session.loaded' ? { events: [], readings: [] } : registry().mapHook({ ...request, agent: name }, newest(name));
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
@@ -357,7 +370,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
     case 'tool.before':
     case 'tool.after': {
       // A tool's kind, command and paths are read from its call, which the facts map on PreToolUse.
-      const before = Object.entries(moments ?? {}).find(([, moment]) => moment === 'PreToolUse')?.[0] ?? 'PreToolUse';
+      const before = ownEvent(name, 'PreToolUse');
       const call = kind === 'tool.before' ? mapped : registry().mapHook({ ...request, agent: name, event: before, payload: { ...payload, hook_event_name: before } }, newest(name)).events.find((e) => e.kind === 'tool.before')?.data ?? {};
       const callKind = TOOL_KINDS.includes(str(call.kind)) ? str(call.kind) : 'unknown';
       data = {
@@ -488,6 +501,14 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       data = { state: mapped.state };
       v = 2;
       break;
+    case 'session.loaded': {
+      const path = str(at(payload, load!.file));
+      if (!isAbsolute(path)) return { kind: 'hook', drafts: [], meta };
+      const reason = load!.reason ? scrub(str(at(payload, load!.reason))).slice(0, 8192) : '';
+      data = { files: [{ path, ...(reason ? { reason } : {}) }] };
+      v = 2;
+      break;
+    }
     case 'task.completed':
       data = { agent_task: str(mapped.agent_task) || '-', title: scrub(str(mapped.title)) || '-' };
       break;

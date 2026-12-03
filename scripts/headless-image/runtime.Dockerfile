@@ -17,10 +17,11 @@ ENV PATH=/opt/deepbuild/bin:/opt/deepbuild/runtime/bin:${PATH}
 COPY js/ /opt/deepbuild/
 RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ make python3 libc6-dev linux-libc-dev \
  && cd /opt/deepbuild && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force \
- && (cd packages/supervisor && node build-helper.mjs) \
  && apt-get purge -y gcc g++ make python3 libc6-dev linux-libc-dev curl xz-utils && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache /tmp/*
 COPY bin/ /opt/deepbuild/target/debug/
-RUN printf '#!/bin/sh\nexec /opt/deepbuild/runtime/bin/node /opt/deepbuild/packages/cli/dist/main.js "$@"\n' > /opt/deepbuild/bin/deep \
+RUN cp /opt/deepbuild/target/debug/deep-supervisor /opt/deepbuild/packages/supervisor/dist/helper \
+ && chmod 0755 /opt/deepbuild/packages/supervisor/dist/helper \
+ && printf '#!/bin/sh\nexec /opt/deepbuild/runtime/bin/node /opt/deepbuild/packages/cli/dist/main.js "$@"\n' > /opt/deepbuild/bin/deep \
  && chmod 0755 /opt/deepbuild/bin/deep \
  && for b in deep-show deep-gpu deep-canvas-render; do if [ -e /opt/deepbuild/target/debug/$b ]; then ln -s ../target/debug/$b /opt/deepbuild/bin/$b; fi; done

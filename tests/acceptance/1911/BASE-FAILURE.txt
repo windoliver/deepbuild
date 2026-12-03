@@ -1,0 +1,23 @@
+Base commit: 8d10937f7, the brief's base; packages/jobs/unwrap doesn't exist there.
+Built first: npm ci; npm run build --workspaces; cargo build --locked -p deep-hook (target/debug/deep-hook).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1911 --no-file-parallelism --testTimeout=600000
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1911/tsconfig.json exits 0.
+Date: 2026-12-02  Machine: macOS (Apple silicon). Paths: <repo> is the base worktree, ~ the home.
+Result: FAIL, all 12 tests, each for the expected reason: packages/jobs/unwrap is missing, so no plug-in registers the kind unwrap, its tool or its check.
+
+     × the right tool unwraps the chest into its coplanar charts with no overlap, flip, stretch, density or padding fault, and a rerun is a cache hit on the same hashes 4ms
+     × the planted overlap-and-flip unwrap fails unwrap.charts naming charts 0 and 1 and chart 1's flipped first face, and stores nothing 0ms
+     × the planted stretched unwrap fails unwrap.charts naming chart 1 past the 0.25 stretch bound, and stores nothing 0ms
+     × the right tool gives each of the four placed copies its own set of charts, none overlapping another 4ms
+     × the planted shares-charts unwrap fails unwrap.charts with overlaps naming charts of two different items 0ms
+     × the chest at one pixel under its layout's extent fails naming the smallest resolution that fits, keeps nothing, leaves the input's hash, and passes at that resolution 4ms
+     × the right tool finishes the degenerate mesh with every face in its order, the 10 zero-area faces excluded, and every split vertex its source's attributes bit for bit 3ms
+     × the planted drops-degenerate unwrap fails unwrap.charts on the face count 0ms
+     × the right tool at padding 4 leaves every pair of the chest's charts at least 4 px apart at 1024 px 4ms
+     × the planted charts-touch unwrap fails unwrap.charts on padding, naming two of the chest's charts 1ms
+     × the right tool gives the three planes three charts whose texel densities agree within 1% 5ms
+     × the planted own-scale unwrap fails unwrap.charts naming charts 1 and 2 with the densities their own scale gives them 0ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+  12 Error: packages/jobs/unwrap is missing (no deepbuild.json there), so no plug-in registers the job kind unwrap, its tool planar-unwrap@1.0.0 or its check unwrap.charts
+ Test Files  6 failed (6)
+      Tests  12 failed (12)

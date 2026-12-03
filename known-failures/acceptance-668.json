@@ -1,11 +1,3 @@
 {
-  "skips": [
-    {
-      "id": "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back",
-      "note": "",
-      "reason": "retired by #668's AC4 redraft: the first draft wants deep doctor to exit 0 with items not checked, where #19's exit-code table and the owner's decision on #1713 (2026-11-27) answer 3; tests/acceptance/668-redraft-1713/ is its test, which passes on main (#3596's Mac round r4085q at c393e8121, 2 of 2). It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "#3596, the owner's decision on #1713 (2026-11-27): \"#668's AC4 goes through its blind redraft as: no failed item, and exit 0 or 3\"",
-      "redraft": "tests/acceptance/668-redraft-1713/"
-    }
-  ]
+  "failures": {}
 }
