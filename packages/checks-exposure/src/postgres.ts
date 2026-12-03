@@ -23,8 +23,8 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
     database = decodeURIComponent(u.pathname.slice(1) || user);
   } catch { throw new PostgresError(`${addressOf(url)} isn't a Postgres address this check can read`); }
   if (u.protocol !== 'postgres:' && u.protocol !== 'postgresql:') throw new PostgresError(`${u.protocol} isn't a Postgres address`);
-  const ssl = u.searchParams.get('sslmode');
-  if (ssl && !['disable', 'allow', 'prefer'].includes(ssl)) throw new PostgresError(`${addressOf(url)} asks for SSL (sslmode=${ssl}), which this check doesn't speak, so it doesn't connect`);
+  const ssl = u.searchParams.get('sslmode'), sslFlag = u.searchParams.get('ssl');
+  if ((ssl !== null && !['disable', 'allow', 'prefer'].includes(ssl)) || (sslFlag !== null && !['false', '0', 'off', 'no'].includes(sslFlag.toLowerCase()))) throw new PostgresError(`${addressOf(url)} asks for SSL, which this check doesn't speak, so it doesn't connect`);
   const loopback = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(u.hostname);
   const socket: Socket = connect({ host: u.hostname.replace(/^\[(.*)\]$/, '$1'), port: Number(u.port || 5432), signal });
   let buffered = Buffer.alloc(0);
@@ -101,6 +101,7 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
             let at = 2;
             for (let i = 0; i < m.body.readInt16BE(0); i++) {
               const end = m.body.indexOf(0, at);
+              if (end < 0) throw new PostgresError(`${addressOf(url)} answered a query with columns this check can't read`);
               names.push(m.body.subarray(at, end).toString('utf8'));
               at = end + 19;
             }
