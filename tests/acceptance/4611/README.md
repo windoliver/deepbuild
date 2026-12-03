@@ -14,11 +14,11 @@ Run: `node --test tests/acceptance/4611/<file>.test.mjs`. Node only; nothing bui
 - `planted.test.mjs` (criterion 2): an untracked path from the root fails naming the line; a short path two tracked
   files end in fails naming both; a short path one file ends in, and a root folder, pass.
 - `lane.test.mjs` (criterion 3): the lint lane in `scripts/lanes.mjs` runs `scripts/adr-paths.mjs`; moving a script a
-  record names fails naming the record and line; the planted lint in `twins/crates-only-lint/adr-paths.mjs` (reads
-  only paths starting `crates/`) is run through the same check and must fail it.
+  record names fails naming the record and line. The planted lint is `twins/crates-only-lint/lines.json`, in the
+  line form: one edit of `scripts/adr-paths.mjs` that reads only paths whose first part is `crates`. The proof lane
+  lays it over the real script, and the moved-script test must then fail.
 - `list.test.mjs` (criterion 4): a listed example passes unreported; an entry no record holds fails naming it; an entry
   with an empty reason fails naming it; `docs/adr` missing, or with no record, reads BLOCKED (exit 2), never PASS.
-- `twins.json` maps criterion 3 to the planted lint. It is a whole file, not a `lines.json`, because there is no base
-  file to overlay.
+- `twins.json` maps criterion 3 to the planted lint.
 - No `lane.json`: the tests only spawn node in their own temporary folders and read the checkout, so they run in the
   parallel block.
