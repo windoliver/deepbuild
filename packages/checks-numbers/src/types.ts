@@ -46,7 +46,7 @@ export interface SpeedResult extends CheckResult { timing: TimingReport; repeats
 /** Planted wrong programs; tests only. */
 export type SpeedPlant = 'library-baseline' | 'any-toolchain';
 
-export type CellKind = 'measured' | 'failed' | 'projected' | 'carried';
+type CellKind = 'measured' | 'failed' | 'projected' | 'carried';
 export interface TableColumn { name: string; kind: 'measured' | 'projected' | 'ratio'; ratio?: { over: string; under: string; tool?: string } }
 export interface StatedCell { row: string; column: string; kind: CellKind; printed: string; n?: number; spread?: { min: string; max: string }; build?: string; leavesOut?: string[] }
 export interface StatedTable {

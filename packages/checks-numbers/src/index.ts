@@ -7,7 +7,7 @@ import { numbersKit as kitFor } from './kit.js';
 import { runNumbers } from './run.js';
 import type { NumbersFill, NumbersSpec } from './types.js';
 
-export type { AddedTerm, CellKind, NumbersFill, NumbersSpec, RunCell, RunFile, Side, SpeedClaim, SpeedPlant, SpeedResult, StatedCell, StatedNumber, StatedTable, TableColumn, TableFinding, TableResult, TimingCheck, Toolchain } from './types.js';
+export type { AddedTerm, NumbersFill, NumbersSpec, RunCell, RunFile, Side, SpeedClaim, SpeedPlant, SpeedResult, StatedCell, StatedNumber, StatedTable, TableColumn, TableResult, TimingCheck, Toolchain } from './types.js';
 export { checkTable } from './table.js';
 export { checkSpeed } from './speed.js';
 

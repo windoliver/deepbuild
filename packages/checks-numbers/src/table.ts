@@ -4,8 +4,11 @@ import type { RunCell, RunFile, StatedCell, StatedTable, TableColumn, TableFindi
 const RANK: Outcome[] = ['PASS', 'INCONCLUSIVE', 'BLOCKED', 'INVALID', 'FAIL'];
 
 const factorOf = (printed: string): string | undefined => /([0-9]+(?:\.[0-9]+)?)\s*[×x]/.exec(printed)?.[1];
-const decimals = (printed: string): number => printed.split('.')[1]?.length ?? 0;
-const sameAt = (printed: string, value: number): boolean => Number(printed) === Number(value.toFixed(decimals(printed)));
+const numberIn = (printed: string): string => /[0-9]+(?:\.[0-9]+)?/.exec(printed)?.[0] ?? '';
+const sameAt = (printed: string, value: number): boolean => {
+  const stated = numberIn(printed);
+  return stated !== '' && Number(stated) === Number(value.toFixed(stated.split('.')[1]?.length ?? 0));
+};
 
 function median(repeats: number[]): number {
   const sorted = [...repeats].sort((a, b) => a - b);
@@ -20,7 +23,7 @@ export function checkTable(table: StatedTable, run: RunFile): TableResult {
   const name = (row: string, column: string): string => `the cell ${row} / ${column}`;
   const stated = (row: string, column: string): StatedCell | undefined => table.cells.find((c) => c.row === row && c.column === column);
   const ran = (row: string, column: string): RunCell | undefined => run.cells.find((c) => c.row === row && c.column === column);
-  const measuredRatios = new Map<string, { row: string; factor: string }[]>();
+  const measuredRatios = new Map<string, { row: string; value: number }[]>();
 
   for (const row of table.plan.rows) {
     for (const column of table.plan.columns) {
@@ -45,12 +48,14 @@ export function checkTable(table: StatedTable, run: RunFile): TableResult {
       flag('BLOCKED', `the run file holds no result for row ${row}: ${at} is planned`);
       return;
     }
+    if ((cell.kind === 'failed') !== (r.failed === true)) flag('FAIL', `${at} is stated ${cell.kind}, and its run ${r.failed ? 'failed' : 'did not fail'}`);
     const projected = cell.kind === 'projected' || r.projected !== undefined;
     if (projected && column.kind === 'measured') flag('FAIL', `${at} prints a projected time${r.projected ? ` (${r.projected.sampled} sampled × ${r.projected.scale})` : ''} in the measured column ${column.name}`);
     if (projected && column.kind === 'projected') {
       if (cell.leavesOut?.length) lines.push(`${at}: ${cell.printed}, a reading projected from the run, leaving out ${cell.leavesOut.join(', ')}`);
       else flag('FAIL', `${at} is projected and doesn't say what it leaves out`);
     }
+    if (cell.kind === 'measured' && (cell.n === undefined || !cell.spread)) flag('INVALID', `${at} states no ${cell.n === undefined ? 'n' : 'spread'}`);
     if (cell.n !== undefined) {
       if (!(Number.isInteger(cell.n) && cell.n > 0)) flag('INVALID', `${at} states n = ${cell.n}, so nothing is timed`);
       else if (cell.n !== r.repeats.length) flag('FAIL', `${at} states n = ${cell.n}, and the run file holds ${r.repeats.length} timed repeats`);
@@ -89,11 +94,12 @@ export function checkTable(table: StatedTable, run: RunFile): TableResult {
       flag('INCONCLUSIVE', `${at} prints ${cell.printed} across settings ${over.settings} and ${under.settings}`);
       return;
     }
-    const value = (median(over.repeats) / median(under.repeats)).toFixed(2);
+    const value = median(over.repeats) / median(under.repeats);
+    if (!sameAt(factor, value)) flag('FAIL', `${at} prints ${cell.printed}, and its measured sides give ${value.toFixed(2)}×`);
     const quality = column.ratio.tool ? run.quality?.find((q) => q.row === row && q.column === column.name) : undefined;
     const condition = !column.ratio.tool ? '' : quality ? `, quality ${quality.met ? 'met' : 'not met'} against ${quality.reference}` : `, timing only against ${column.ratio.tool}`;
-    lines.push(`${at}: ${cell.printed}, measured ${value}×${condition}`);
-    measuredRatios.set(column.name, [...(measuredRatios.get(column.name) ?? []), { row, factor }]);
+    lines.push(`${at}: ${cell.printed}, measured ${value.toFixed(2)}×${condition}`);
+    measuredRatios.set(column.name, [...(measuredRatios.get(column.name) ?? []), { row, value }]);
   }
 
   for (const summary of table.summaries ?? []) {
@@ -102,12 +108,12 @@ export function checkTable(table: StatedTable, run: RunFile): TableResult {
     const count = /\b([0-9]+) of ([0-9]+)\b/.exec(summary.printed);
     if (range) {
       const [low, high] = [range[1]!, range[2]!];
-      const lowest = ratios.reduce<typeof ratios[number] | undefined>((m, r) => (!m || Number(r.factor) < Number(m.factor) ? r : m), undefined);
-      const highest = ratios.reduce<typeof ratios[number] | undefined>((m, r) => (!m || Number(r.factor) > Number(m.factor) ? r : m), undefined);
+      const lowest = ratios.reduce<typeof ratios[number] | undefined>((m, r) => (!m || r.value < m.value ? r : m), undefined);
+      const highest = ratios.reduce<typeof ratios[number] | undefined>((m, r) => (!m || r.value > m.value ? r : m), undefined);
       if (!lowest || !highest) flag('FAIL', `the summary "${summary.printed}" has no measured ratio in ${summary.column} behind it`);
       else {
-        if (!sameAt(low, Number(lowest.factor))) flag('FAIL', `the summary "${summary.printed}" starts at ${low}×, and row ${lowest.row} measures ${lowest.factor}×`);
-        if (!sameAt(high, Number(highest.factor))) flag('FAIL', `the summary "${summary.printed}" ends at ${high}×, and row ${highest.row} measures ${highest.factor}×`);
+        if (!sameAt(low, lowest.value)) flag('FAIL', `the summary "${summary.printed}" starts at ${low}×, and row ${lowest.row} measures ${lowest.value.toFixed(2)}×`);
+        if (!sameAt(high, highest.value)) flag('FAIL', `the summary "${summary.printed}" ends at ${high}×, and row ${highest.row} measures ${highest.value.toFixed(2)}×`);
       }
     } else if (count && (Number(count[1]) !== ratios.length || Number(count[2]) !== table.plan.rows.length)) {
       flag('FAIL', `the summary "${summary.printed}" counts ${count[1]} of ${count[2]}, and ${ratios.length} of ${table.plan.rows.length} rows are measured`);
