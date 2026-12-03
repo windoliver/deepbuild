@@ -80,8 +80,38 @@ describe('isPrCreate', () => {
   it('is not a second command joined to it, or another command, however the quotes or heredocs around the join mix', () => {
     for (const c of ['gh pr create --help; echo https://github.com/acme/widgets/pull/7', 'gh pr create --fill && echo done', 'gh pr create --fill & echo done', 'gh pr create --fill | cat', 'gh pr create --body "$(echo x)"', 'gh pr create --body "`echo x`"', 'gh pr create\necho x', 'echo gh pr create', 'gh pr view 7', `gh pr create --title 'a"' ; echo https://github.com/acme/widgets/pull/9 --body '"b'`, 'gh pr create --title "a\\"; echo x', 'gh pr create --title "unterminated', 'gh pr create --title t --body-file >(echo https://github.com/acme/widgets/pull/9)', 'gh pr create --body "$(cat <<EOF\n\tx\n\tEOF\n)"', `gh pr create --body "$(cat <<'EOF'\nx\nEOF\n) " ; echo "$(cat <<'EOF'\nhttps://github.com/acme/widgets/pull/9\nEOF\n)"`, `gh pr create --body-file - <<'EOF'\nx\nEOF\necho https://github.com/acme/widgets/pull/9`, `gh pr create --body "$(cat <<'EOF'\nnever ends\n)"`]) expect(isPrCreate(c), c).toBe(false);
   });
+  it('is not an unquoted heredoc whose body the shell would expand: a $ or backtick anywhere in it, or a line-end backslash that hides the terminator', () => {
+    for (const c of [`gh pr create --body "$(cat <<EOF\nhi $(id)\nEOF\n)"`, `gh pr create --body "$(cat <<-EOF\n\tok\n\tsee \`id\`\n\tEOF\n)"`, `gh pr create --body "$(cat <<EOF\na \\\\$(id)\nEOF\n)"`, `gh pr create --body-file - <<EOF\nline\n$HOME\nEOF`, `gh pr create --body "$(cat <<EOF\nx\\\nEOF\n)" --title '\n$(id)\nEOF\n)" #'`]) expect(isPrCreate(c), c).toBe(false);
+    for (const c of [`gh pr create --body "$(cat <<EOF\ncosts \\$5, see \\\`id\\\`\nEOF\n)"`, `gh pr create --body "$(cat <<'EOF'\nx\\\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(true);
+  });
+  it('is not a command whose # comment, or a terminator with ) after it, ends what the shell reads before the reader does', () => {
+    for (const c of [`gh pr create --title t #'\necho https://github.com/a/b/pull/9 #'`, `gh pr create --body-file - <<EOF #'\n$(id)\nEOF\n#'\nEOF`, `gh pr create --body "$(cat <<EOF\nx\nEOF)" ; echo https://github.com/a/b/pull/9 ; : "\nEOF\n)"`, `gh pr create --body "$(cat <<'EOF'\nx\nEOF )" ; echo https://github.com/a/b/pull/9 ; : "\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(false);
+    for (const c of ['gh pr create --title "fix #1" --body \'see #2\'', 'gh pr create --title fix#1 --fill', `gh pr create --body "$(cat <<'EOF'\nEOFs (two)\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(true);
+  });
+  it('is not a bare heredoc whose delimiter word runs on past the tag, or an ANSI-C $\'…\' string, both of which the shell reads apart from the reader', () => {
+    for (const c of [`gh pr create --body-file - <<EOF-x\nEOF-x\necho https://github.com/a/b/pull/1\nEOF`, `gh pr create --body-file - <<'EOF'x\nEOFx\necho https://github.com/a/b/pull/1\nEOF`, `gh pr create --body-file - <<EOF'x'\nEOFx\necho https://github.com/a/b/pull/1\nEOF`, `gh pr create --title $'\\'' ; echo https://github.com/a/b/pull/1 #'`]) expect(isPrCreate(c), c).toBe(false);
+    for (const c of [`gh pr create --body-file - <<'EOF' 2>&1\nx\nEOF`, `gh pr create --title "costs $'5'" --fill`]) expect(isPrCreate(c), c).toBe(true);
+  });
 });
 
+describe('Forge.merged', () => {
+  it('reads reviews past the first page, and a reviews answer that is no list leaves the numbers unknown, not a pull request with no reviews', async () => {
+    const pulls = [{ number: 5, merged_at: '2026-10-20T00:00:00Z', created_at: '2026-10-19T00:00:00Z', body: '', user: { login: 'me' } }];
+    const review = (day: number) => ({ submitted_at: `2026-10-${day}T00:00:00Z`, state: 'APPROVED', user: { login: 'you' } });
+    serve((u) => {
+      if (u.pathname.endsWith('/pulls')) return { body: pulls };
+      if (u.pathname.endsWith('/pulls/5/reviews')) return u.searchParams.get('page') === '2' ? { body: [review(21)] } : { body: [review(20)], next: `${api}/repos/acme/widgets/pulls/5/reviews?page=2` };
+      return undefined;
+    });
+    expect((await new Forge(api, undefined).merged('acme', 'widgets'))?.[0]?.reviews.map((r) => r.at)).toEqual([Date.parse('2026-10-20T00:00:00Z'), Date.parse('2026-10-21T00:00:00Z')]);
+    serve((u) => {
+      if (u.pathname.endsWith('/pulls')) return { body: pulls };
+      if (u.pathname.endsWith('/pulls/5/reviews')) return { body: { message: 'not a list' } };
+      return undefined;
+    });
+    expect(await new Forge(api, undefined).merged('acme', 'widgets')).toBeUndefined();
+  });
+});
 describe('closesIssue', () => {
   it("names the issue a PR body closes by any of GitHub's closing keywords, and none for Part of", () => {
     for (const [body, n] of [['Closes #83', 83], ['closes #83', 83], ['Closed #4', 4], ['Fixes #12', 12], ['fixed #12', 12], ['Fix #12', 12], ['Resolves #7', 7], ['resolved #7', 7], ['Resolve: #7', 7], ['Part of #83\n- left: R2', undefined], ['Encloses #83', undefined]] as const) {

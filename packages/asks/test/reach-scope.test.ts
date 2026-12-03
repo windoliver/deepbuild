@@ -96,6 +96,29 @@ describe('an ask routed by the labels of the issue its session works on', () => 
   });
 });
 
+describe('an owners file git could not read once', () => {
+  it('is read again for the next ask at that commit, not taken as a repo with no owners (#22)', async () => {
+    const shop = repo('shop');
+    shop.commit('.deepbuild/owners.json', JSON.stringify({ v: 1, rules: [{ labels: ['area:web'], people: ['bob', 'maya'] }] }));
+    const a = await open();
+    await start('carol', 'S1', shop.path);
+    labels.set('S1', ['area:web']);
+    const path = process.env.PATH;
+    const noGit = join(dir, 'no-git-here');
+    mkdirSync(noGit);
+    process.env.PATH = noGit;
+    let unread: string;
+    try {
+      unread = await a.raise(person('carol', 'S1'), 'deep_ask.choice', choice('Should the cart button stay while git is off the path?'));
+    } finally {
+      process.env.PATH = path;
+    }
+    expect(await routed(unread), 'with git unreachable the owners file is unread, so the ask goes to its approver').toEqual([{ to: 'carol', first: null, next: null, because: 'approver' }]);
+    const read = await a.raise(person('carol', 'S1'), 'deep_ask.choice', choice('Should the orders page stay once git is back?'));
+    expect(await routed(read), 'with git back, the same commit\'s owners file is read and its rule routes the ask').toEqual([{ to: 'bob', first: null, next: 'maya', because: 'owners' }]);
+  });
+});
+
 describe('a signed approval its run needs', () => {
   it('reaches the people .deepbuild/approvers lists at the merge base, not as the change edits it', async () => {
     const shop = repo('shop');

@@ -393,6 +393,12 @@ pub fn closing() -> &'static [String] {
 }
 
 pub fn ended(events: &[Value], handle: &str) -> Option<u64> {
+    if events
+        .iter()
+        .any(|event| crate::handed::away(event, handle))
+    {
+        return None;
+    }
     let at = events.iter().position(|event| closes(event, handle))?;
     let end = &events[at];
     if end["kind"] != "ask.unanswerable" {
@@ -482,7 +488,9 @@ impl Reading {
 
     /// One event about this ask, in log order.
     fn read(&mut self, event: &Value, handle: &str) {
-        if self.closed.is_none() && closes(event, handle) {
+        if self.closed.is_none() && crate::handed::away(event, handle) {
+            self.closed = Some("ask.handed");
+        } else if self.closed.is_none() && closes(event, handle) {
             self.closed = closing()
                 .iter()
                 .find(|kind| event["kind"] == kind.as_str())
@@ -686,6 +694,9 @@ impl Table {
             if !done && reading.done() {
                 self.asks.retain(|ask| self::handle(ask) != handle);
             }
+            if reading.closed == Some("ask.handed") {
+                self.rows.remove(handle);
+            }
         }
         if let (Some(session), Some(project)) =
             (event["session"].as_str(), event["project"].as_str())
@@ -768,7 +779,8 @@ impl Table {
             let data = &event["data"];
             if let Some(id) = data["id"].as_str() {
                 self.listed = true;
-                if data["listed"] == true {
+                let handed = |reading: &Reading| reading.closed == Some("ask.handed");
+                if data["listed"] == true && !self.readings.get(id).is_some_and(handed) {
                     let order = data["order"].as_str().unwrap_or_default().to_owned();
                     self.rows.insert(id.to_owned(), (order, data.clone()));
                 } else {

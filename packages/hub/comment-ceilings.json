@@ -116,7 +116,7 @@
   "packages/hub/src/parser-pool.ts": 15,
   "packages/hub/src/parser.ts": 5,
   "packages/hub/src/paths.ts": 63,
-  "packages/hub/src/people.ts": 36,
+  "packages/hub/src/people.ts": 34,
   "packages/hub/src/plant.ts": 214,
   "packages/hub/src/pr-commands.ts": 16,
   "packages/hub/src/process-health.ts": 8,
