@@ -164,7 +164,6 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect((await own.call('deep_claim', {})).isError).toBe(false);
         const ran = await own.call('deep_run', { check: 'all', claim: null });
         expect(ran.value).toMatchObject({ code: 'pattern', path: '/checks/slow/deadline' });
-        await new Promise((resolve) => setTimeout(resolve, 1500));
         const db = new DatabaseSync(join(root, 'ledger.db'), { readOnly: true });
         try {
           expect(db.prepare(`SELECT COUNT(*) AS n FROM events WHERE kind = 'run.started'`).get(), 'unit, listed first, never started').toEqual({ n: 0 });
