@@ -143,7 +143,8 @@ export function outOfRange(values: unknown[], range: [number, number]): { step: 
   for (let k = 0; k < values.length; k++) {
     const list = Array.isArray(values[k]) ? (values[k] as unknown[]) : [values[k]];
     for (let row = 0; row < list.length; row++) {
-      for (const coordinate of Array.isArray(list[row]) ? (list[row] as unknown[]) : [list[row]]) {
+      const cells = list[row];
+      for (const coordinate of Array.isArray(cells) && cells.length > 0 ? (cells as unknown[]) : [Array.isArray(cells) ? undefined : cells]) {
         const v = Number(coordinate ?? NaN);
         if (!Number.isFinite(v) || v < range[0] || v > range[1]) return { step: k, row, value: v };
       }
