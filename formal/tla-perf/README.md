@@ -69,3 +69,24 @@ A TLA+ model of three parts of the logic module's state (#4471), with each behav
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# HostMemoryAndSoakBounds
+
+A TLA+ model of two memory bounds (#4579), with each behavior moving one of them:
+
+- The evidence store's text sink (`text()` in `packages/evidence/src/index.ts`). An input of 5 symbols reaches the sink one at a time, and two adjacent `1`s are one secret that the scrub masks. The sink scrubs in windows of 2 with a lookahead of 1. Each cut moves back so that no mask crosses it, as `scrubPrefix` does, and what follows the cut is carried into the next window. `BoundedScrubWindow`: the sink never holds more than a window plus its lookahead. `WindowedScrubEqualsWhole`: once the input has been read and closed, the output equals the scrub of the whole input.
+- The soak's hub maps. Up to 5 sessions start, at most 2 are open at once, and each is kept in a map until it ends. `BoundedSoakMaps`: the map never holds more sessions than can be open at once.
+
+`HostMemoryAndSoakBounds.cfg` is the design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `whole-buffer` | the sink holds the whole input and scrubs it at close, as main's did | `BoundedScrubWindow` |
+| `no-carry` | each window is scrubbed alone and cut at its end, with nothing carried | `WindowedScrubEqualsWhole` |
+| `unbounded-map` | an ended session stays in the map | `BoundedSoakMaps` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config HostMemoryAndSoakBounds.cfg HostMemoryAndSoakBounds.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
