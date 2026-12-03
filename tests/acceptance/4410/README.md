@@ -38,11 +38,11 @@ Each ID is `#4410.` and the first 8 hex digits of the SHA-256 of the criterion's
 
 | ID | File | What it asserts | On the base |
 |---|---|---|---|
-| `#4410.255c6a92` (initial, in place, rename) and `#4410.4f4e784b` (planted) | `watch.test.ts` (1) | One JSON line, `presented`, `created` the three items, then nothing else for 300 ms and the process still running. Two in-place writes (`writeFileSync` on the file): after each, exactly one new line within 500 ms, `presented`, `changed` `["caption"]`, a higher `rev`, still running | FAIL: exits 2 with usage, no line |
+| `#4410.255c6a92` (initial, in place, rename) and `#4410.4f4e784b` (planted) | `watch.test.ts` (1) | One JSON line, `presented`, `created` the three items, the process still running. Two in-place writes (`writeFileSync` on the file): after each, the next line within 500 ms, `presented`, `changed` `["caption"]`, a higher `rev`, still running. Stopped with `SIGTERM`, it has printed exactly three lines | FAIL: exits 2 with usage, no line |
 | same | `watch.test.ts` (2) | The same, with each save written to a sibling temporary file and `renameSync`'d over the document | FAIL: as above |
-| `#4410.753ea352` (malformed) | `malformed.test.ts` | After the initial result, a save of truncated JSON prints something on stderr, emits no result line, and the process is still running 300 ms later; the next valid save emits one `presented` result with no issues and `changed` `["caption"]` | FAIL: as above |
-| `#4410.aea1768c` (signals, `--claim`) | `signals.test.ts` (1, 2) | After the initial result, `SIGINT` (then, in its own test, `SIGTERM`) to the process's PID ends it within 500 ms with exit code 0 and no signal | FAIL: as above |
-| same | `signals.test.ts` (3) | `--watch --claim <id>` exits 2, prints nothing on stdout and prints `Usage: deep show ` on stderr; then the same command without `--claim` gives its initial result and keeps running | FAIL: the `--claim` half passes on the base (all of `--watch` is usage there), and the test fails at the second half |
+| `#4410.753ea352` (malformed) | `malformed.test.ts` | After the initial result, a save of truncated JSON prints something on stderr; the process is still running and has printed no line when the next valid save is made, and that save's line is `presented` with no issues and `changed` `["caption"]`. Stopped with `SIGTERM`, it has printed exactly two lines | FAIL: as above |
+| `#4410.aea1768c` (signals, `--claim`) | `signals.test.ts` (1, 2) | After the initial result and one save's updated result (so the process is watching), `SIGINT` (then, in its own test, `SIGTERM`) to the process's PID ends it within 500 ms with exit code 0 and no signal | FAIL: as above |
+| same | `signals.test.ts` (3) | `--watch --claim <id>` exits 2, prints nothing on stdout and prints `Usage: deep show ` on stderr; then the same command without `--claim` gives its initial result and an updated one for a save, and has printed exactly two lines when stopped | FAIL: the `--claim` half passes on the base (all of `--watch` is usage there), and the test fails at the second half |
 
 `#4410.4f4e784b`'s "existing `deep show` tests pass unchanged" is other suites' own runs; the implementer runs them and
 the edit guard holds them unchanged. The suites that run `deep show` at the base: `tests/acceptance/806/`, `1723/`,
@@ -56,9 +56,13 @@ flag`). Of these, `3461/`'s, `1812/`'s and `cli.test.ts`'s read the usage line, 
   line before's. The issue names no field; these are the canvas core's own diff and revision.
 - **"A passing result"**: `outcome` `presented` with an empty `issues`. Without `--check` the reply carries no `result`,
   so `PASS` is read as `presented`, as `show.ts`'s exit table already does.
-- **"Exactly one" result per save**: each save is followed by 300 ms with no further line. A watcher that re-runs twice
-  for one save (no debounce, or a `change` and a `rename` event each firing) fails here. The issue's "debounced ~50 ms"
-  is read through this, not timed itself.
+- **"Exactly one" result per save**: counted at the next event, with no quiet window: when the next save is made no
+  extra line may have come since the last one, and once the process is stopped with `SIGTERM` the lines must number
+  one for the initial file and one per valid save. A watcher that re-runs twice for one save (no debounce, or a
+  `change` and a `rename` event each firing) fails at one of these counts. The issue's "debounced ~50 ms" is read
+  through this, not timed itself.
+- **Watching from the initial result on**: each test saves as soon as the initial line arrives, so the watch must be
+  armed by the time that line is printed; a save just after it must not be lost.
 - **"Within 500 ms"**: from the return of the write or the rename in the test process to the line's arrival on the
   test's pipe, with no scheduling slack. A run that misses it prints its reading with the load. Both timed files are
   listed `timed` in `lane.json`. The malformed criterion names no bound, so its valid save waits up to 10 s.

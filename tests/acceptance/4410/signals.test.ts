@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { CLI, NODE, childEnv, run } from '../26/helpers.ts';
-import { AC3, BOUND_MS, DOCS, TEST_MS, WatchingShow, documentFileIn, expectInitialResult, figureCaptioned, loadReading, useLiveHub } from './helpers.ts';
+import { AC3, BOUND_MS, DOCS, EXIT_MS, TEST_MS, WatchingShow, documentFileIn, expectInitialResult, expectOneResultPerSaveOnceStopped, expectUpdatedResult, figureCaptioned, loadReading, saveInPlace, useLiveHub } from './helpers.ts';
 
 const live = useLiveHub();
 
@@ -9,9 +9,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     const { tmp, home } = live();
     const file = documentFileIn(tmp, signal.toLowerCase(), figureCaptioned('Ready for review'));
     const watch = WatchingShow.start(home, signal === 'SIGINT' ? DOCS.sigint : DOCS.sigterm, file);
-    await expectInitialResult(watch);
+    const first = await expectInitialResult(watch);
+    await expectUpdatedResult(watch, first, saveInPlace(file, figureCaptioned('Waiting on review')), 'save before the signal');
     const sentAt = watch.signal(signal);
-    const exited = await watch.exitWithin(5000);
+    const exited = await watch.exitWithin(EXIT_MS);
     expect(exited, `deep show --watch ended after ${signal}: ${watch.said()}`).toBeDefined();
     const ms = Math.round(exited!.at - sentAt);
     expect({ code: exited!.code, signal: exited!.signal }, `deep show --watch exits cleanly on ${signal}: ${watch.said()}`).toEqual({ code: 0, signal: null });
@@ -26,8 +27,7 @@ test(`${AC3} deep show --watch --claim exits 2 with its usage and prints no resu
   expect({ code: refused.code, stdout: refused.stdout }, `deep show --watch --claim exits 2 and prints nothing on stdout: stderr ${refused.stderr.slice(0, 600)}`).toEqual({ code: 2, stdout: '' });
   expect(refused.stderr, 'deep show --watch --claim prints its usage').toMatch(/Usage: deep show /);
   const watch = WatchingShow.start(home, DOCS.claim, file);
-  await expectInitialResult(watch);
-  expect(watch.exited, `deep show --watch without --claim is accepted and keeps watching: ${watch.said()}`).toBeUndefined();
-  watch.signal('SIGTERM');
-  await watch.exitWithin(5000);
+  const first = await expectInitialResult(watch);
+  await expectUpdatedResult(watch, first, saveInPlace(file, figureCaptioned('Waiting on review')), 'save to deep show --watch without --claim');
+  await expectOneResultPerSaveOnceStopped(watch, 2);
 }, TEST_MS);

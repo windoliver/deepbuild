@@ -1,6 +1,5 @@
 import { expect, test } from 'vitest';
-import { AC2, DOCS, LATE_REPLY_MS, QUIET_MS, TEST_MS, WatchingShow, documentFileIn, expectInitialResult, expectUpdatedResult, figureCaptioned, saveInPlace, useLiveHub } from './helpers.ts';
-import { sleep } from '../26/helpers.ts';
+import { AC2, DOCS, LATE_REPLY_MS, TEST_MS, WatchingShow, documentFileIn, expectInitialResult, expectOneResultPerSaveOnceStopped, expectUpdatedResult, figureCaptioned, saveInPlace, useLiveHub } from './helpers.ts';
 
 const live = useLiveHub();
 
@@ -12,9 +11,7 @@ test(`${AC2} a malformed save during deep show --watch prints an error on stderr
   const brokenAt = saveInPlace(file, '{"format": 1, "profile": "board", "items": {');
   const error = await watch.errorSince(brokenAt, LATE_REPLY_MS);
   expect(error.trim(), `the malformed save prints an error on stderr: ${watch.said()}`).not.toBe('');
-  await sleep(QUIET_MS);
-  expect(watch.exited, `deep show --watch is still running after the malformed save: ${watch.said()}`).toBeUndefined();
-  expect(watch.replies.length, `the malformed save emits no result: ${watch.said()}`).toBe(1);
   const passing = await expectUpdatedResult(watch, first, saveInPlace(file, figureCaptioned('Waiting on review')), 'valid save after the malformed one');
   expect(passing.reply['issues'], 'the passing result has no issue').toEqual([]);
+  await expectOneResultPerSaveOnceStopped(watch, 2);
 }, TEST_MS);

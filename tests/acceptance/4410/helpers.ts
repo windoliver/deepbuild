@@ -5,7 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { afterAll, beforeAll, expect } from 'vitest';
-import { CLI, NODE, childEnv, run, sleep, type Hub } from '../26/helpers.ts';
+import { CLI, NODE, childEnv, run, type Hub } from '../26/helpers.ts';
 import { PANELS, board, label, rect, sorted, type JsonObject, type JsonValue } from '../393/helpers.ts';
 import { cleanup, own, startHub } from '../806/helpers.ts';
 
@@ -16,9 +16,9 @@ export const AC4 = '#4410.4f4e784b';
 
 export const TEST_MS = 180_000;
 export const BOUND_MS = 500;
-export const QUIET_MS = 300;
 export const FIRST_REPLY_MS = 60_000;
 export const LATE_REPLY_MS = 10_000;
+export const EXIT_MS = 5000;
 
 const docId = (n: number): string => `01JB4410D${String(n).padStart(17, '0')}`;
 export const DOCS = { warm: docId(1), inPlace: docId(2), renamed: docId(3), malformed: docId(4), sigint: docId(5), sigterm: docId(6), claim: docId(7) } as const;
@@ -84,15 +84,9 @@ async function openLiveHub(): Promise<LiveHub> {
   writeFileSync(world, `${JSON.stringify({ panels: PANELS, docs: Object.fromEntries(Object.values(DOCS).map((d) => [d, { panel: 'main' }])) })}\n`);
   const hub = await startHub(home, { world });
   const warm = documentFileIn(tmp, 'warm', figureCaptioned('Ready for review'));
-  let said = '';
-  for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt > 0) await sleep(2000);
-    const ran = await run(NODE, [CLI, 'show', '--doc', DOCS.warm, '--document', warm, '--json'], { env: childEnv(home), timeoutMs: 120_000 });
-    const reply = lastJsonLine(ran.stdout);
-    if (reply?.['outcome'] === 'presented') return { tmp, home, hub };
-    said = `exit ${ran.code}; stdout: ${ran.stdout.slice(0, 600)}; stderr: ${ran.stderr.slice(0, 600)}`;
-  }
-  throw Error(`BLOCKED: a plain deep show of the fixture figure was never presented by the live hub (${said}); the hub said: ${hub.output().slice(-800)}`);
+  const ran = await run(NODE, [CLI, 'show', '--doc', DOCS.warm, '--document', warm, '--json'], { env: childEnv(home), timeoutMs: 120_000 });
+  if (lastJsonLine(ran.stdout)?.['outcome'] === 'presented') return { tmp, home, hub };
+  throw Error(`BLOCKED: a plain deep show of the fixture figure was not presented by the live hub (exit ${ran.code}; stdout: ${ran.stdout.slice(0, 600)}; stderr: ${ran.stderr.slice(0, 600)}); the hub said: ${hub.output().slice(-800)}`);
 }
 
 export function useLiveHub(): () => LiveHub {
@@ -106,10 +100,6 @@ export function useLiveHub(): () => LiveHub {
     if (!live) throw Error(error.startsWith('BLOCKED') ? error : `BLOCKED: ${error}`);
     return live;
   };
-}
-
-export function useTempHomes(): void {
-  afterAll(removeEverythingStarted, 60_000);
 }
 
 export interface Arrived { at: number; reply: JsonObject }
@@ -158,6 +148,7 @@ export class WatchingShow {
         if (done()) { finish(true); return; }
       };
       const finish = (value: boolean): void => { clearTimeout(timer); this.wakers.delete(check); resolve(value); };
+      // deadline: only bounds a wait for a line, a stderr write or the exit, so a program that never sends one fails instead of hanging
       const timer = setTimeout(() => finish(done()), ms);
       this.wakers.add(check);
       check();
@@ -197,8 +188,7 @@ export async function expectInitialResult(watch: WatchingShow): Promise<Arrived>
   expect(first, `deep show --watch --json emits one JSON result for the initial file: ${watch.said()}`).toBeDefined();
   expect(first!.reply['outcome'], `the initial result presents the figure: ${JSON.stringify(first!.reply).slice(0, 600)}`).toBe('presented');
   expect(sorted((first!.reply['created'] ?? []) as string[]), 'the initial result is the initial file\'s three items').toEqual(FIGURE_ITEMS);
-  await sleep(QUIET_MS);
-  expect(watch.replies.length, `one result for the initial file, then none until it is saved: ${watch.said()}`).toBe(1);
+  expect(watch.replies.length, `one result for the initial file: ${watch.said()}`).toBe(1);
   expect(watch.exited, `deep show --watch keeps running after the initial result: ${watch.said()}`).toBeUndefined();
   return first!;
 }
@@ -209,15 +199,23 @@ export async function expectUpdatedResultWithin(watch: WatchingShow, previous: A
 
 export async function expectUpdatedResult(watch: WatchingShow, previous: Arrived, savedAt: number, how: string, boundMs?: number): Promise<Arrived> {
   const count = watch.replies.indexOf(previous) + 1;
+  expect(watch.replies.length, `no result between the one before and the ${how}: ${watch.said()}`).toBe(count);
+  expect(watch.exited, `deep show --watch was still running at the ${how}: ${watch.said()}`).toBeUndefined();
   const next = await watch.replyAfter(count, LATE_REPLY_MS);
-  expect(next, `a ${how} emits an updated JSON result: none came within ${LATE_REPLY_MS} ms; ${watch.said()}`).toBeDefined();
+  expect(next, `a ${how} emits an updated JSON result: none came before deep show ended or within ${LATE_REPLY_MS} ms; ${watch.said()}`).toBeDefined();
   const ms = Math.round(next!.at - savedAt);
   if (boundMs !== undefined) expect(ms, `the result for the ${how} arrived ${ms} ms after the save, over ${boundMs} ms (${loadReading()})`).toBeLessThanOrEqual(boundMs);
   expect(next!.reply['outcome'], `the result for the ${how} presents the saved figure: ${JSON.stringify(next!.reply).slice(0, 600)}`).toBe('presented');
   expect(next!.reply['changed'], `the result for the ${how} is of the saved file: its caption changed`).toEqual(['caption']);
   expect(Number(next!.reply['rev']), `the result for the ${how} is a newer revision than the one before`).toBeGreaterThan(Number(previous.reply['rev']));
-  await sleep(QUIET_MS);
   expect(watch.replies.length, `one result for the ${how}: ${watch.said()}`).toBe(count + 1);
   expect(watch.exited, `deep show --watch keeps running after the ${how}: ${watch.said()}`).toBeUndefined();
   return next!;
+}
+
+export async function expectOneResultPerSaveOnceStopped(watch: WatchingShow, results: number): Promise<void> {
+  expect(watch.exited, `deep show --watch is still running when it is stopped: ${watch.said()}`).toBeUndefined();
+  watch.signal('SIGTERM');
+  await watch.exitWithin(EXIT_MS);
+  expect(watch.replies.length, `one result for the initial file and one for each save, counted once deep show --watch has ended: ${watch.said()}`).toBe(results);
 }
