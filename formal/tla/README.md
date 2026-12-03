@@ -24,3 +24,24 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 ```
 
 `TLC-RUN.txt` holds one run of each config. #4422 runs this folder in the local preflight.
+
+# LeaseKernel
+
+A TLA+ model of the lease table (`packages/leases/src/index.ts`) and the record's leases projection and lifecycle gate (`packages/record/src/{projections,lifecycle}.ts`), across two hosts, an exact key held exclusive or shared, and a pool of `PoolSize` units (#4414). Two lease tables share one record: each asks a slow free check, then decides again and appends `lease.acquired`; another writer may append `lease.acquired` with no table; a run's process goes `starting`, `tracked`, `ended` (or is cleaned up before it is tracked); a table releases its own leases.
+
+- `MutualExclusion`: no two leases the callers were told they hold, or the record holds, conflict on one host's key (two holders, either exclusive), and no pool holds more than `PoolSize` on a host.
+- `NoProjectionOverwrite`: every lease the record holds has its own row in the projection.
+- `NoEarlyRelease`: no lease is released while its run's process is starting or tracked and not proven ended.
+
+`LeaseKernel.cfg` is the fix. Each other `.cfg` plants one wrong program:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `keyed-by-key` | the projection keyed by `(kind, key)` | `NoProjectionOverwrite` |
+| `no-gate` | `lease.acquired` moves `requested -> held` with no guard | `MutualExclusion` |
+| `no-resync` | the decision after the free check reads only what the table read before it | `MutualExclusion` |
+| `release-while-starting` | `release()` reads only tracked processes, not a run whose process is starting | `NoEarlyRelease` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LeaseKernel.cfg LeaseKernel.tla
+```
