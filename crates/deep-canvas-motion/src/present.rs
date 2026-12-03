@@ -127,7 +127,7 @@ fn class_of(control: &Value) -> &str {
 
 /// A control's options in order: a choice's `options`, a stages control's stages, a toggle's
 /// `false` and `true`; none for any other kind.
-fn options_of(control: &Value) -> Vec<String> {
+pub(crate) fn options_of(control: &Value) -> Vec<String> {
     match control.get("kind").and_then(Value::as_str) {
         Some("toggle") => vec!["false".into(), "true".into()],
         Some("stages") => control
@@ -148,7 +148,7 @@ fn options_of(control: &Value) -> Vec<String> {
 }
 
 /// The option a value names, a bool naming a toggle's.
-fn option_of(options: &[String], value: &Value) -> Option<usize> {
+pub(crate) fn option_of(options: &[String], value: &Value) -> Option<usize> {
     let name = match value {
         Value::Bool(b) => b.to_string(),
         Value::String(s) => s.clone(),

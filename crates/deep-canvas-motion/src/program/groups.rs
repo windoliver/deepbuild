@@ -913,9 +913,7 @@ impl Program {
             );
         }
         let control = filter.list.strip_prefix("input.")?;
-        if !controls.is_some_and(|c| c.contains_key(control)) {
-            return None;
-        }
+        let options = crate::present::options_of(controls?.get(control)?);
         let mut entries: Vec<&Entry> = self
             .options
             .input
@@ -933,7 +931,12 @@ impl Program {
                     b: None,
                     kind: "input".into(),
                     tags: Vec::new(),
-                    payload: json!({"value": e.value, "player": e.player}),
+                    payload: match crate::present::option_of(&options, &e.value) {
+                        Some(index) => {
+                            json!({"value": e.value, "player": e.player, "index": index})
+                        }
+                        None => json!({"value": e.value, "player": e.player}),
+                    },
                 })
                 .collect(),
         )
