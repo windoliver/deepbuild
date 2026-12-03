@@ -79,12 +79,13 @@ export function profile(run: string, cwd: string, grant: Grant, extra: readonly 
       '(allow mach-register mach-lookup (global-name-regex #"^org\\.chromium\\.Chromium\\.MachPortRendezvousServer\\.[0-9]+$"))');
   }
   // Last, so no grant reaches them: the files agents read their hooks and MCP servers from, wherever they are.
-  const agents = '(deny file-write* (regex #"/\\.claude(/|$)") (regex #"/\\.mcp\\.json$") (regex #"/\\.claude\\.json$") (regex #"/\\.codex(/|$)"))';
+  const tagged = `(with message ${quote(tagOf(run))})`;
+  const agents = `(deny file-write* (regex #"/\\.claude(/|$)") (regex #"/\\.mcp\\.json$") (regex #"/\\.claude\\.json$") (regex #"/\\.codex(/|$)") ${tagged})`;
   const guarded = guardedWrites(cwd, [...kept, ...(grant.own ?? [])]);
   const regex = (glob: string) => `(regex #"${globPattern(glob)}")`;
   const denied = guarded.map(({ glob, except }) => (except.length ? `(require-all ${regex(glob)} ${except.map((e) => `(require-not ${regex(e)})`).join(' ')})` : regex(glob)));
   const folders = [...new Set(guarded.flatMap(({ glob }) => segmentPrefixes(glob)))].map((a) => `(regex #"${globPattern(a).replaceAll('.*', '[^/]*')}")`).join(' ');
-  return [...rules, ...extra, agents, `(deny file-write* ${denied.join(' ')})`, `(deny file-write-unlink ${folders})`, `(deny file-write-create (require-all (vnode-type SYMLINK) (require-any ${folders})))`].join('\n');
+  return [...rules, ...extra, agents, `(deny file-write* ${denied.join(' ')} ${tagged})`, `(deny file-write-unlink ${folders} ${tagged})`, `(deny file-write-create (require-all (vnode-type SYMLINK) (require-any ${folders})) ${tagged})`].join('\n');
 }
 
 /** A Seatbelt backend whose profiles carry `extra` rules after the grant's: Seatbelt itself, or a planted twin. */

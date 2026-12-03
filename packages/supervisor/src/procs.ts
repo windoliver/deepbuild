@@ -1,13 +1,9 @@
-// The process table as the supervisor reads it: `ps` under LC_ALL=C (start times as `ps -o lstart=` prints
-// them, as the hub does), a process's run token read back from its environment, and the native helper's scan.
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Launch } from './types.js';
 
-/** The native helper (native/helper.c), built beside the package's JavaScript. */
 export const HELPER = fileURLToPath(new URL('../dist/helper', import.meta.url));
 
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -37,14 +33,121 @@ export const ownPipe = (pipe: string): Promise<void> => new Promise((done, fail)
 function run(file: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(file, args, { env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) => {
-      // ps exits 1 when none of the PIDs it was given runs; that is an answer, not a failure.
-      if (error && !(file === '/bin/ps' && error.code === 1)) reject(error);
+      if (error) reject(error);
       else resolve(stdout);
     });
   });
 }
 
-/** The PIDs that listen on the TCP port, as lsof shows them; a failed lsof rejects, since it proves nothing. */
+interface PendingCall {
+  resolve: (lines: string[]) => void;
+  reject: (error: Error) => void;
+}
+
+interface RefHandle {
+  ref?: () => void;
+  unref?: () => void;
+}
+
+interface HelperClient {
+  child: ChildProcess;
+  ask(line: string): Promise<string[]>;
+}
+
+let helperClient: HelperClient | undefined;
+
+function startHelperClient(): HelperClient {
+  const child = spawn(HELPER, ['serve'], { stdio: ['pipe', 'pipe', 'ignore'] });
+  const stdin = child.stdin!;
+  const stdout = child.stdout!;
+  child.unref();
+  (stdin as unknown as RefHandle).unref?.();
+  (stdout as unknown as RefHandle).unref?.();
+  const pending: PendingCall[] = [];
+  let buffer = '';
+  let expectedLines: number | null = null;
+  let collected: string[] = [];
+  let dead: Error | undefined;
+
+  const updateRef = () => {
+    const handle = stdout as unknown as RefHandle;
+    if (pending.length > 0 && !dead) handle.ref?.();
+    else handle.unref?.();
+  };
+
+  const failAll = (reason: Error) => {
+    if (!dead) dead = reason;
+    if (helperClient?.child === child) helperClient = undefined;
+    for (const item of pending.splice(0)) item.reject(reason);
+    updateRef();
+  };
+
+  const drain = () => {
+    for (;;) {
+      const nl = buffer.indexOf('\n');
+      if (nl < 0) break;
+      const line = buffer.slice(0, nl);
+      buffer = buffer.slice(nl + 1);
+      if (expectedLines === null) {
+        if (line.startsWith('OK ')) {
+          const count = Number(line.slice(3));
+          if (!Number.isInteger(count) || count < 0) {
+            failAll(Error(`malformed helper response: ${line}`));
+            return;
+          }
+          if (count === 0) {
+            pending.shift()?.resolve([]);
+            updateRef();
+          } else {
+            expectedLines = count;
+            collected = [];
+          }
+        } else if (line.startsWith('ERR ')) {
+          pending.shift()?.reject(Error(line.slice(4)));
+          updateRef();
+        } else {
+          failAll(Error(`unexpected helper line: ${line}`));
+          return;
+        }
+      } else {
+        collected.push(line);
+        if (collected.length === expectedLines) {
+          const result = collected;
+          expectedLines = null;
+          collected = [];
+          pending.shift()?.resolve(result);
+          updateRef();
+        }
+      }
+    }
+  };
+
+  stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    buffer += chunk;
+    drain();
+  });
+  stdin.on('error', (err) => failAll(err instanceof Error ? err : Error(String(err))));
+  child.on('error', (err) => failAll(err instanceof Error ? err : Error(String(err))));
+  child.on('close', (code, signal) => failAll(Error(`supervisor helper closed (${code ?? signal ?? 'eof'})`)));
+
+  return {
+    child,
+    ask(line: string): Promise<string[]> {
+      if (dead) return Promise.reject(dead);
+      return new Promise<string[]>((resolve, reject) => {
+        pending.push({ resolve, reject });
+        updateRef();
+        stdin.write(`${line}\n`);
+      });
+    },
+  };
+}
+
+function askHelper(line: string): Promise<string[]> {
+  helperClient ??= startHelperClient();
+  return helperClient.ask(line);
+}
+
 export const listening = (port: number): Promise<{ pids: number[]; empty: boolean }> => (process.platform === 'win32' ? listeningOnWindows(port) : listeningByLsof(port));
 const listeningOnWindows = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
   execFile(join(process.env.SystemRoot ?? 'C:/Windows', 'System32', 'netstat.exe'), ['-ano', '-p', 'TCP'], { windowsHide: true, maxBuffer: 16 << 20 }, (error, stdout) => {
@@ -54,10 +157,7 @@ const listeningOnWindows = (port: number): Promise<{ pids: number[]; empty: bool
   });
 });
 const listeningByLsof = (port: number): Promise<{ pids: number[]; empty: boolean }> => new Promise((done, fail) => {
-  // Where the system keeps it: Debian and Ubuntu have no /usr/sbin/lsof. -w drops the warning lsof prints on every
-  // call about a mount it can't stat (#2584), which would otherwise read as a failure; its errors still print.
   execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-nP', '-w', `-iTCP:${port}`, '-sTCP:LISTEN', '-Fp'], { env: { ...process.env, LC_ALL: 'C' } }, (error, stdout, stderr) => {
-    // lsof exits 1 with no output when nothing listens.
     if (error && !((error as { code?: unknown }).code === 1 && stdout.trim() === '' && stderr.trim() === '')) return fail(Error(`lsof can't list port ${port}'s listeners: ${stderr.trim() || error.message}`));
     done({ pids: [...new Set(String(stdout ?? '').split('\n').filter((l) => l.startsWith('p')).map((l) => Number(l.slice(1))))], empty: stdout.trim() === '' });
   });
@@ -65,7 +165,6 @@ const listeningByLsof = (port: number): Promise<{ pids: number[]; empty: boolean
 
 export interface Proc { pid: number; ppid: number; pgid: number; start: string }
 
-/** The OS's liveness observation: permission proves existence, only ESRCH proves absence. */
 export function processAlive(pid: number): boolean | undefined {
   try {
     process.kill(pid, 0);
@@ -75,71 +174,72 @@ export function processAlive(pid: number): boolean | undefined {
     return code === 'EPERM' ? true : code === 'ESRCH' ? false : undefined;
   }
 }
-/** Supervised processes/groups stay live until absence is proven. */
 export const alive = (pid: number): boolean => processAlive(pid) !== false;
-/** An unreadable process table is unknown, never evidence of an empty group or an idle run. */
-const quietPs = (args: string[]): Promise<string | null> => run('/bin/ps', args).then((text) => text.trim() ? text : null, () => null);
-/** The live members of a process group, zombies left out; none for a group that is gone. */
+
 export async function groupMembers(pgid: number | undefined): Promise<number[] | null> {
   if (!pgid || !alive(-pgid)) return [];
-  const text = await quietPs(['-A', '-o', 'pid=,pgid=,stat=']);
-  if (text === null) return null;
-  return text.split('\n').map((l) => l.trim().split(/\s+/))
-    .filter((f) => f.length === 3 && Number(f[1]) === pgid && !f[2]!.startsWith('Z')).map((f) => Number(f[0]));
+  if (WINDOWS) return null;
+  try {
+    const [line = ''] = await askHelper(`members ${pgid}`);
+    return line ? line.split(' ').map(Number) : [];
+  } catch {
+    return null;
+  }
 }
-/** The CPU time a process group has used so far, as `ps` reports it; it changes only while the group works. */
+
 export async function groupCpu(pgid: number): Promise<string | null> {
-  const text = await quietPs(['-A', '-o', 'pgid=,cputime=']);
-  if (text === null) return null;
-  return text.split('\n').map((l) => l.trim().split(/\s+/)).filter((f) => Number(f[0]) === pgid).map((f) => f[1]).join(',');
+  if (WINDOWS) return null;
+  try {
+    const [line = ''] = await askHelper(`cpu ${pgid}`);
+    return line;
+  } catch {
+    return null;
+  }
 }
-/**
- * A process's start time read before the event loop turns: a child that has already exited is still in the table,
- * since nothing has reaped it yet, where an asynchronous read would find it gone (a run of `true` through bubblewrap).
- */
+
 export function startNow(pid: number): string {
   try {
     if (WINDOWS) return execFileSync(HELPER, ['procs', String(pid)], { encoding: 'utf8', windowsHide: true }).trim().split(/\s+/)[3] ?? '';
-    return execFileSync('/bin/ps', ['-p', String(pid), '-o', 'lstart='], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim();
+    return execFileSync(HELPER, ['start', String(pid)], { encoding: 'utf8' }).trim();
   } catch {
     return '';
   }
 }
-/** Every process on the machine, or only those given. */
+
 export async function table(pids?: readonly number[]): Promise<Map<number, Proc>> {
   if (pids && !pids.length) return new Map();
-  const which = pids ? ['-p', pids.join(',')] : ['-A'];
-  const out = WINDOWS ? await run(HELPER, ['procs', ...(pids ?? []).map(String)]) : await run('/bin/ps', [...which, '-o', 'pid=,ppid=,pgid=,lstart=']);
+  if (WINDOWS) {
+    const out = await run(HELPER, ['procs', ...(pids ?? []).map(String)]);
+    const procs = new Map<number, Proc>();
+    for (const line of out.split('\n')) {
+      const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
+      if (m) procs.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), start: m[4]! });
+    }
+    return procs;
+  }
+  const lines = await askHelper(pids ? `table ${pids.join(' ')}` : 'table');
   const procs = new Map<number, Proc>();
-  for (const line of out.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line);
-    if (m) procs.set(Number(m[1]), { pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), start: m[4]! });
+  for (const line of lines) {
+    const [pidStr, ppidStr, pgidStr, start] = line.split('\t');
+    if (pidStr && ppidStr && pgidStr && start !== undefined) {
+      procs.set(Number(pidStr), { pid: Number(pidStr), ppid: Number(ppidStr), pgid: Number(pgidStr), start });
+    }
   }
   return procs;
 }
 
-/** The SHA-256 of the run token in a process's environment: null when it has none, undefined when it can't be read. */
 export async function tokenOf(pid: number): Promise<string | null | undefined> {
   if (WINDOWS) return null;
   try {
-    if (process.platform === 'linux') {
-      // The environment as the kernel keeps it, NUL between variables; `ps` on Linux shows none of it.
-      const m = /(?:^|\0)DEEP_RUN_TOKEN=([^\0]+)/.exec(await readFile(`/proc/${pid}/environ`, 'latin1'));
-      return m ? sha256(m[1]!) : null;
-    }
-    const shown = await run('/bin/ps', ['-E', '-ww', '-o', 'command=', '-p', String(pid)]);
-    if (!shown.trim()) return undefined;
-    const m = / DEEP_RUN_TOKEN=(\S+)/.exec(shown);
-    return m ? sha256(m[1]!) : null;
+    const [line = 'U'] = await askHelper(`token ${pid}`);
+    if (line.startsWith('P ')) return line.slice(2);
+    if (line === 'N') return null;
+    return undefined;
   } catch {
     return undefined;
   }
 }
 
-/**
- * The processes each marker's sandbox holds, by marker; `bytes` gets each one's memory (#1409): its physical footprint
- * on macOS, its resident set on Linux; and `cpu` the nanoseconds of CPU each has used, user and system (#3220).
- */
 export async function scan(markers: readonly string[], bytes?: Map<number, number>, cpu?: Map<number, number>): Promise<Map<string, number[]>> {
   const found = new Map<string, number[]>();
   if (!markers.length) return found;
@@ -153,24 +253,50 @@ export async function scan(markers: readonly string[], bytes?: Map<number, numbe
   return found;
 }
 
-/**
- * The processes with a file open under `dir` (#1017), its working folder or a file it maps counted too, read off
- * `lsof` for every process this user can see. A read that fails names no process, so the caller can't take it for none.
- */
-export function openUnder(dir: string): Promise<{ pid: number; command: string }[]> {
-  return new Promise((resolve, reject) => {
-    execFile(process.platform === 'darwin' ? '/usr/sbin/lsof' : '/usr/bin/lsof', ['-n', '-P', '-w', '-F', 'pcn'], { env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 256 * 1024 * 1024, timeout: 30_000 }, (error, stdout) => {
-      // lsof exits 1 when a process it could not read went by; what it read is still the answer, unless it read nothing.
-      if (error && !stdout) return reject(error);
-      const found = new Map<number, string>();
-      let pid = 0;
-      let command = '';
-      for (const line of stdout.split('\n')) {
-        if (line.startsWith('p')) { pid = Number(line.slice(1)); command = ''; }
-        else if (line.startsWith('c')) command = line.slice(1);
-        else if (line.startsWith('n') && (line.slice(1) === dir || line.slice(1).startsWith(`${dir}/`)) && pid !== process.pid) found.set(pid, command);
-      }
-      resolve([...found].map(([p, c]) => ({ pid: p, command: c })));
-    });
+export async function openUnder(dir: string): Promise<{ pid: number; command: string }[]> {
+  if (WINDOWS) return [];
+  const hex = Buffer.from(dir, 'utf8').toString('hex');
+  const lines = await askHelper(`open ${process.pid} ${hex}`);
+  return lines.flatMap((line) => {
+    const tab = line.indexOf('\t');
+    if (tab < 0) return [];
+    const pid = Number(line.slice(0, tab));
+    return Number.isInteger(pid) && pid !== process.pid ? [{ pid, command: line.slice(tab + 1) }] : [];
   });
+}
+
+export async function memoryPressure(): Promise<'normal' | 'warn' | 'critical'> {
+  if (WINDOWS) return 'normal';
+  const [line = 'normal'] = await askHelper('pressure');
+  return line === 'critical' || line === 'warn' ? line : 'normal';
+}
+
+export async function availableMemoryMb(): Promise<number | undefined> {
+  if (WINDOWS) return undefined;
+  const lines = await askHelper('available');
+  if (!lines.length) return undefined;
+  const mb = Number(lines[0]);
+  return Number.isFinite(mb) && mb >= 0 ? mb : undefined;
+}
+
+export function mkfifo(path: string, mode = 0o600): void {
+  execFileSync(HELPER, ['mkfifo', mode.toString(8), path]);
+}
+
+const hexOf = (value: string): string => Buffer.from(value, 'utf8').toString('hex');
+const optHexOf = (value: string | undefined): string => (value === undefined ? '-' : hexOf(value));
+
+export async function keychainGet(service: string, account?: string, keychain?: string): Promise<string | undefined> {
+  const [line = 'N'] = await askHelper(`kc-get ${hexOf(service)} ${optHexOf(account)} ${optHexOf(keychain)}`);
+  if (line === 'N') return undefined;
+  if (line.startsWith('V ')) return Buffer.from(line.slice(2), 'hex').toString('utf8');
+  return undefined;
+}
+
+export async function keychainSet(service: string, account: string, value: string, keychain?: string): Promise<void> {
+  await askHelper(`kc-set ${hexOf(service)} ${hexOf(account)} ${hexOf(value)} ${optHexOf(keychain)}`);
+}
+
+export async function keychainDelete(service: string, account: string, keychain?: string): Promise<void> {
+  await askHelper(`kc-del ${hexOf(service)} ${hexOf(account)} ${optHexOf(keychain)}`);
 }

@@ -73,7 +73,9 @@ pub fn pixel_wise(g: &Value) -> bool {
     let steps_ok = g["steps"].as_object().is_some_and(|steps| {
         steps.values().all(|s| {
             let op = s["op"].as_str().unwrap_or("");
-            let seeded = ["noise", "fbm", "cells"].iter().any(|p| op.starts_with(p));
+            let seeded = ["noise", "fbm", "cells", "voronoi", "ridge", "brick"]
+                .iter()
+                .any(|p| op.starts_with(p));
             let neighbour = matches!(op, "ddx@1" | "ddy@1" | "fwidth@1" | "iterate@1" | "use@1");
             !seeded && !neighbour && s["args"].get("body").is_none()
         })

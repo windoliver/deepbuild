@@ -28,6 +28,7 @@ interface LoadEntry {
   memoryIndex: { file: string; maxLines: number; maxBytes: number } | null;
   stops: { cause: 'untrusted'; file: string; key: string; value: string }[];
   loadEvent: { hook: string; file: string; reason?: string; silent?: string[] } | null;
+  globCase?: { match: 'insensitive' | 'sensitive'; from: string };
 }
 /** An agent with a rule-load entry: its name as its facts file has it, the name you read, its newest version and that version's entry. */
 interface Loader { agent: string; name: string; version: string; entry: LoadEntry }
@@ -60,6 +61,24 @@ export function loaders(): Loader[] {
   });
 }
 
+function folds(l: Loader): boolean {
+  const g = l.entry.globCase;
+  if (g?.match !== 'insensitive') return false;
+  const parts = (v: string): number[] => v.split(/[.+-]/).map((n) => Number.parseInt(n, 10) || 0);
+  const [a, b] = [parts(l.version), parts(g.from)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+}
+export function foldsCase(rel: string): boolean {
+  return folding().some((l) => l.entry.sets.some((s) => s.files.some((name) => {
+    if (!name.includes('*') || dirname(name) !== dirname(rel)) return false;
+    const [head, tail] = basename(name).split('*') as [string, string];
+    return basename(rel).startsWith(head) && basename(rel).endsWith(tail);
+  })));
+}
+export const previewFolds = (): boolean => folding().length > 0;
+let folders: Loader[] | undefined;
+const folding = (): Loader[] => (folders ??= loaders().filter(folds));
 /** A path the entry writes under the agent's home (`~/.codex/…`), under the folder its variable names when that is set. */
 function expand(path: string, entry: LoadEntry): string {
   const moved = entry.home.env ? process.env[entry.home.env] : undefined;
