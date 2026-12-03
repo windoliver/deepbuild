@@ -1497,6 +1497,48 @@ mod tests {
     }
 
     #[test]
+    fn a_negative_infinity_is_refused_naming_its_row_and_accessor() {
+        let mut bin = [0f32; 6];
+        bin[4] = f32::NEG_INFINITY;
+        let bytes: Vec<u8> = bin.iter().flat_map(|x| x.to_le_bytes()).collect();
+        let doc = json!({
+            "buffers": [{"byteLength": 24}],
+            "bufferViews": [{"buffer": 0, "byteLength": 24}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 2, "type": "VEC3"}],
+        });
+        let fault = numbers(&doc, &bytes, 0, 3).unwrap_err();
+        for named in ["-inf", "row 1", "accessor 0"] {
+            assert!(fault.contains(named), "{fault}");
+        }
+    }
+
+    #[test]
+    fn a_skins_non_finite_inverse_bind_matrix_is_refused_naming_its_accessor() {
+        let mut ibm = [0f32; 16];
+        ibm[5] = f32::NAN;
+        let bin: Vec<u8> = [[0f32; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]
+            .iter()
+            .flatten()
+            .chain(&ibm)
+            .flat_map(|x| x.to_le_bytes())
+            .collect();
+        let doc = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": 100, "uri": format!("data:application/octet-stream;base64,{}", deep_canvas::base64::encode(&bin))}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36}, {"buffer": 0, "byteOffset": 36, "byteLength": 64}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                          {"bufferView": 1, "componentType": 5126, "count": 1, "type": "MAT4"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "skins": [{"joints": [1], "inverseBindMatrices": 1}],
+            "nodes": [{"mesh": 0, "skin": 0}, {}],
+        });
+        let fault = primitives(&serde_json::to_vec(&doc).unwrap(), &json!(0))
+            .err()
+            .expect("a refusal");
+        assert!(fault.contains("in accessor 1"), "{fault}");
+    }
+
+    #[test]
     fn a_node_listed_twice_is_refused_by_both_walks_naming_the_node() {
         for (file, named) in [
             (tree(&[&[1, 1], &[]]), "node 1 is reached twice"),
