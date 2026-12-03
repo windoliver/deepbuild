@@ -26,6 +26,8 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const PROGRAM = process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list';
 
 function program(): string {
+  const beside = fileURLToPath(new URL(`./${PROGRAM}`, import.meta.url));
+  if (existsSync(beside)) return beside;
   try {
     const pkg = createRequire(join(ROOT, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`);
     const shipped = join(dirname(pkg), 'bin', PROGRAM);
