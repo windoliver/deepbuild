@@ -4,8 +4,8 @@ export type ExposureStepName = 'stranger' | 'sign-in' | 'rows' | 'served' | 'dat
 export interface ExposureStep { step: ExposureStepName; outcome: 'passed' | 'failed' | 'blocked' }
 
 export interface Route { method: string; path: string }
-export interface Account { user: string; password: string }
-export interface Row { table: string; route: string; owner: string }
+interface Account { user: string; password: string }
+interface Row { table: string; route: string; owner: string }
 
 export interface ExposureSpec extends CheckSpec {
   kind: 'exposure'; runner: 'exposure';

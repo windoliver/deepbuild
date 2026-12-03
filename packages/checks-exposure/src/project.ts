@@ -18,7 +18,7 @@ export function exposureJoins(brief: Brief): { joins: boolean; because: string; 
   return { joins: false, because: local ? 'the brief says the work stays private and local, and no line says it holds other people\'s data' : 'no line of the brief says the work goes public or holds other people\'s data', ask: null };
 }
 
-export type FlowStep = { step: string; publishes: boolean } | { step: string; check: string; outcome: RunOutcome };
+type FlowStep = { step: string; publishes: boolean } | { step: string; check: string; outcome: RunOutcome };
 
 export function judgeFlow(steps: FlowStep[]): { outcome: 'passed' | 'failed'; step: string | null; message: string } {
   let last: RunOutcome | null = null;
@@ -33,7 +33,7 @@ export function judgeFlow(steps: FlowStep[]): { outcome: 'passed' | 'failed'; st
 }
 
 export interface ProjectCheck { kind: string; promise: string }
-export interface AuthorityAsk { kind: 'authority'; question: string }
+interface AuthorityAsk { kind: 'authority'; question: string }
 
 export function changeChecks(before: ProjectCheck[], after: ProjectCheck[], by: 'person' | 'agent'): { asks: AuthorityAsk[]; refused: string | null; checks: ProjectCheck[] } {
   const removed = before.filter((c) => c.kind === 'exposure' && !after.some((a) => a.kind === c.kind && a.promise === c.promise));

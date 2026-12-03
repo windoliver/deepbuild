@@ -3,7 +3,7 @@ import { kitOf } from './kit.js';
 import { runExposure } from './run.js';
 import type { ExposureFill } from './types.js';
 
-export type { AuthorityAsk, FlowStep, ProjectCheck } from './project.js';
+export type { ProjectCheck } from './project.js';
 export { changeChecks, exposureJoins, judgeFlow } from './project.js';
 export type { ExposureFill, ExposureResult, ExposureSpec, ExposureStep, ExposureStepName } from './types.js';
 
