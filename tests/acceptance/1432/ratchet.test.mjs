@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { CEILINGS, SCRIPT, assertFails, assertPasses, git, lint, ratchet, ratchetCommand, root, runsScript } from './helpers.mjs';
+import { listIn } from '../../../scripts/split-lists.mjs';
 
 const BIG = 'crates/fixture/src/big.rs';
 /** `count` lines of Rust, each one a line of code, so no counter skips one as blank or comment. */
@@ -73,7 +74,7 @@ test("on this checkout the ratchet passes without changing git status, and the c
   assertPasses(result);
 
   assert.doesNotThrow(() => git(root, 'ls-files', '--error-unmatch', '--', CEILINGS), `${CEILINGS} is not checked in`);
-  const listed = JSON.parse(readFileSync(join(root, CEILINGS), 'utf8'));
+  const listed = listIn(root, 'size-ceilings');
   // Independent of the script: each hand-written Rust file in crates/ over 1,500 lines has a ceiling
   // equal to its size, and a generated one has none.
   const wrong = [];

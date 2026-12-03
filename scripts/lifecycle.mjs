@@ -312,7 +312,7 @@ async function replay(files, tables) {
 
 // ---- Command line ------------------------------------------------------------------------------------------
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   const at = rest.indexOf('--tables');
   const versions = readVersions(at >= 0 ? rest[at + 1] : SCHEMAS);

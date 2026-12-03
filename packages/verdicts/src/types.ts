@@ -115,6 +115,7 @@ export interface Run {
   contract?: ContractResult;
   /** Why an uncounted run counts neither way (#87), e.g. 'review not independent: same model'. */
   uncounted_because?: string;
+  reading?: { sha256: string; quote: string | null };
   /** A timing check's report (#87): the speed a claim states, re-run against its named baseline. */
   timing?: TimingReport;
   /** Every attempt the tool's report lists (#30): a test that failed and passed within one run is a pass and a fail on the commit. */

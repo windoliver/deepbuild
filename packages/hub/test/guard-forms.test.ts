@@ -17,7 +17,7 @@ let dir = '';
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('the install check reads each form an entry ships', () => {
-  it.each(['push-needs-ask', 'pr-needs-ask', 'merge-needs-ask', 'merge-names-head', 'delete-needs-ask'])('%s installs with every form its proof ships', async (name) => {
+  it.each(['push-needs-ask', 'pr-needs-ask', 'merge-needs-ask', 'merge-names-head', 'delete-needs-ask', 'no-credential-read', 'no-credential-print', 'no-credential-send'])('%s installs with every form its proof ships', async (name) => {
     dir = mkdtempSync(join(tmpdir(), 'guards-'));
     expect((shipped.proofs[name] as unknown[]).length).toBeGreaterThan(1);
     expect(await install(name, shipped.proofs[name])).toEqual({ status: 'installed', names: [name] });

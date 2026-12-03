@@ -341,7 +341,7 @@ fn session_ui(app: &mut App, key: &str, path: Path, workers: usize) -> Result<Ui
     let k = key.to_string();
     let ui = app
         .worker
-        .call(move |state| state.session(&k, scene, path, workers).map(|s| s.view.ui()))
+        .run(move |state| state.session(&k, scene, path, workers).map(|s| s.view.ui()))
         .map_err(|e| refused("no_session", e))?;
     if !app.watched.get(key).is_some_and(|w| w.is(&ui)) {
         if let Some(old) = app.watched.insert(key.to_string(), ui.clone()) {
@@ -391,7 +391,7 @@ pub fn drive(
     #[cfg(feature = "test-pool")]
     {
         let finish = args.pool.unwrap_or(deep_gpu::encode::Finish::AsDone);
-        app.worker.call(move |state| {
+        app.worker.run(move |state| {
             if let Some(s) = state.current() {
                 s.view.pool_mut().finish_in(finish);
             }
@@ -430,7 +430,7 @@ pub fn drive(
             app.planted == Some(Planted::Named("sleeps_in_encode")),
             args.timings,
         );
-        app.worker.call(move |state| {
+        app.worker.run(move |state| {
             if let Some(s) = state.sessions.get_mut(&key) {
                 s.view.fail_resizes(fail);
                 s.view.record_timings(timings);
@@ -489,10 +489,11 @@ pub fn drive(
             let answer = app.worker.send(move |state| -> Result<Drawn, String> {
                 let s = state.sessions.get_mut(&key).ok_or("no session")?;
                 s.view.resize(slot_size);
+                let mut waits = 0;
                 let drawn = loop {
                     match s.view.render(n) {
                         Ok(Some(d)) => break d,
-                        Ok(None) => s.view.wait_free(),
+                        Ok(None) => s.view.wait_free(&mut waits)?,
                         Err(_) if !s.view.device().is_lost() => return Ok(Drawn::Failed),
                         Err(e) => return Err(e),
                     }
@@ -538,15 +539,15 @@ pub fn drive(
             if let Some(rx) = submitted_rx {
                 // The planted UI thread presents as soon as the frame is submitted, and its paint
                 // waits on the frame's fence.
-                let _ = rx.recv();
+                let _ = rx.recv_timeout(deep_gpu::wait::CALL_LIMIT);
                 let w = app.window.as_ref().expect("opened");
                 w.paint.borrow_mut().size = size;
                 w.present(&mut app.cx);
                 presented = true;
             }
             let answer = answer
-                .recv()
-                .map_err(|_| refused("no_render", "the render thread stopped"))?;
+                .and_then(|answer| app.worker.answer(&answer))
+                .map_err(|e| refused("no_render", e))?;
             match answer.map_err(|e| refused("render_failed", e))? {
                 Drawn::Lost => {
                     run.losses += 1;
@@ -709,7 +710,7 @@ pub fn render(app: &mut App, call: &Value) -> Value {
     let noop = app.backend == Backend::Noop;
     let path = app.decision.path;
     let key = format!("canonical:{scene_path}");
-    let answer = app.worker.call(move |state| -> Result<Value, String> {
+    let answer = app.worker.run(move |state| -> Result<Value, String> {
         let current = state.current.clone();
         let s = state.session(&key, scene, path, WORKERS)?;
         let ui = s.view.ui();

@@ -328,15 +328,8 @@ pub(crate) fn planted_source(on: bool, scene: &Scene) -> Option<(u64, &Arc<Texel
 
 /// A video frame's sRGB texels as linear radiance.
 pub(crate) fn equirect(frame: &Texels) -> Equirect {
-    let decode = |c: f64| {
-        if c <= 0.04045 {
-            c / 12.92
-        } else {
-            ((c + 0.055) / 1.055).powf(2.4)
-        }
-    };
     let linear: Vec<f32> = (0..=255u8)
-        .map(|c| decode(f64::from(c) / 255.0) as f32)
+        .map(|c| deep_canvas::color::srgb_decode(f64::from(c) / 255.0) as f32)
         .collect();
     Equirect {
         size: frame.size,

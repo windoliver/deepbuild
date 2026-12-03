@@ -8,6 +8,7 @@ import {
   useFileTemp, useShow, useTemp, type Exported, type JsonObject,
 } from './helpers.ts';
 import { isMap, pcm16Bytes, ratioFailures, receiptAudioFailures, whole } from './judges.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const show = useShow();
 const folder = useFileTemp();
@@ -35,7 +36,7 @@ function shippedFailures(exported: Exported, receipt: JsonObject, opus: Fixture,
 describe(`${AC[7]} the bundle's sound stays compressed`, () => {
   it(`${AC[7]} a task of benchmarks/budgets.json names ${CRITERION}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await import(join(REPO, 'scripts', 'benchmark.mjs')) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[] }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[] }[] };
     expect(current.tasks.filter((task) => (task.criteria ?? []).includes(CRITERION)).map((task) => task.id), `benchmarks/budgets.json has a task whose criteria name ${CRITERION}`).not.toEqual([]);
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
     const git = (args: string[]): string | null => {
@@ -47,7 +48,7 @@ describe(`${AC[7]} the bundle's sound stays compressed`, () => {
     };
     const base = (git(['merge-base', 'HEAD', 'origin/main']) ?? git(['merge-base', 'HEAD', 'main']))?.trim();
     if (!base) blocked('this checkout has no merge base with origin/main or main to hold the budgets to. Unblock: fetch origin/main into it');
-    const established = git(['show', `${base}:benchmarks/budgets.json`]);
+    const established = budgetsShownAt(REPO, base).stdout || null;
     expect(established, `the merge base ${base} holds benchmarks/budgets.json`).not.toBeNull();
     let refusal = '';
     try {

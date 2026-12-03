@@ -793,12 +793,12 @@ struct Out {
         /// Waits for the pass; its GPU time from its timestamps.
         fn pass_time(&self) -> u64 {
             let Some((_, _, read, period)) = &self.times else {
-                let _ = self.device.device.poll(wgpu::PollType::wait_indefinitely());
+                let _ = deep_gpu::wait::poll(&self.device.device, "efficiency::pass_time");
                 return 0;
             };
             let slice = read.slice(..);
             slice.map_async(wgpu::MapMode::Read, |_| {});
-            let _ = self.device.device.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(&self.device.device, "efficiency::pass_time");
             let ticks = match slice.get_mapped_range() {
                 Ok(data) => {
                     let at = |k: usize| u64::from_le_bytes(data[k..k + 8].try_into().expect("8"));

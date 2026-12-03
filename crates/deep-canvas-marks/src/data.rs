@@ -12,7 +12,9 @@
 //! (or `y2`), a path and an area as one line through the rows in order (an area down to the
 //! zero), symbols, and images from an `asset` column with its `alt`. A key is unique across rows.
 
+pub mod classes;
 pub mod holds;
+mod legend;
 mod series_rows;
 
 use series_rows::{series_box, series_len, series_numbers, series_window};
@@ -160,6 +162,10 @@ pub enum ScaleKind {
     Ordinal,
     /// A numeric domain cut into equal bands, one palette role each.
     Quantize,
+    Classes,
+    Matrix,
+    Quantile,
+    Natural,
 }
 
 /// A scale from data to u, with its domain made nice, or from data to palette roles.
@@ -181,6 +187,7 @@ pub struct Scale {
     pub from: Option<FromColumn>,
     /// A domain that follows periods.
     pub follows: Option<Follows>,
+    pub classing: Option<Box<classes::Classing>>,
 }
 
 /// A domain that follows periods: each period's, in order, and where `at` falls among them.
@@ -270,7 +277,7 @@ fn periods_through(
         else {
             continue;
         };
-        let base = || Ok(base_rows(set_id, item, &BoundRows::new())?.without_hidden());
+        let base = || Ok(base_rows(set_id, item, items, &BoundRows::new())?.without_hidden());
         if let Some(c) = story::compiled(set_id, p, &path, base)? {
             let at = story::at_of(p, &c.periods, &path)?;
             return Ok(Some((c, at, column.to_string())));
@@ -339,7 +346,7 @@ pub fn log_rows(id: &str, items: &Map<String, Value>) -> Result<Vec<String>, Ref
             let Some(name) = e.get("column").and_then(Value::as_str) else {
                 continue;
             };
-            let rows = base_rows(set_id, item, &BoundRows::new())?;
+            let rows = base_rows(set_id, item, items, &BoundRows::new())?;
             if let Some(column) = rows.columns.get(name) {
                 let low = |i: &usize| column.number(*i).is_some_and(|v| v <= 0.0);
                 let rows_low = (0..rows.keys.len()).filter(low);
@@ -366,8 +373,15 @@ impl Scale {
             Some("symlog") => ScaleKind::Symlog,
             Some("ordinal") => ScaleKind::Ordinal,
             Some("quantize") => ScaleKind::Quantize,
+            Some("classes") => ScaleKind::Classes,
+            Some("matrix") => ScaleKind::Matrix,
+            Some("quantile") => ScaleKind::Quantile,
+            Some("natural") => ScaleKind::Natural,
             Some(_) => return refuse("scale_type", format!("{path}/type")),
         };
+        if let (Some(p), true) = (p, classes::classed(item)) {
+            return classes::read(id, kind, p, items, &path);
+        }
         let strings = |k: &str| -> Result<Vec<String>, Refused> {
             match get(k).and_then(Value::as_array) {
                 Some(list) if !list.is_empty() => list
@@ -401,6 +415,7 @@ impl Scale {
                 roles: strings("range")?,
                 from: None,
                 follows: None,
+                classing: None,
             });
         }
         if kind == ScaleKind::Log {
@@ -479,6 +494,7 @@ impl Scale {
                     period,
                     fraction,
                 }),
+                classing: None,
             });
         }
         // A domain read from the columns encoded through the scale, by default.
@@ -515,6 +531,7 @@ impl Scale {
             roles,
             from,
             follows: None,
+            classing: None,
         })
     }
 
@@ -541,7 +558,9 @@ impl Scale {
 
     /// Whether the scale's range is palette roles it interpolates between.
     pub fn ramp(&self) -> bool {
-        !self.roles.is_empty() && !matches!(self.kind, ScaleKind::Ordinal | ScaleKind::Quantize)
+        !self.roles.is_empty()
+            && !matches!(self.kind, ScaleKind::Ordinal | ScaleKind::Quantize)
+            && self.classing.is_none()
     }
 
     /// A value's color through a continuous scale, unrounded: its place across the stops, in
@@ -706,7 +725,7 @@ pub(crate) fn scale_named(
     }
 }
 
-fn role(palette: &Palette, name: &str, path: &str) -> Result<[u8; 3], Refused> {
+pub(super) fn role(palette: &Palette, name: &str, path: &str) -> Result<[u8; 3], Refused> {
     palette.get(name).copied().ok_or(Refused {
         code: "role_unresolved",
         path: format!("{path}: {name}"),
@@ -755,6 +774,11 @@ enum Encoded {
         column: String,
         scale: Option<Scale>,
     },
+    Matrix {
+        x: String,
+        y: String,
+        scale: Scale,
+    },
     Const(Value),
 }
 
@@ -788,6 +812,20 @@ fn encoded(
                     scale,
                 }
             }
+            Value::Object(o) if o.contains_key("x") && o.contains_key("y") => {
+                let name = |k: &str| match o.get(k).and_then(Value::as_str) {
+                    Some(c) if rows.columns.contains_key(c) => Ok(c.to_string()),
+                    _ => refuse("ref_unresolved", format!("{epath}/{k}")),
+                };
+                let Some(s) = o.get("scale").and_then(Value::as_str) else {
+                    return refuse("bad_encode", epath);
+                };
+                Encoded::Matrix {
+                    x: name("x")?,
+                    y: name("y")?,
+                    scale: scale_named(items, s, &format!("{epath}/scale"))?,
+                }
+            }
             v => Encoded::Const(v.clone()),
         };
         props.insert(prop.clone(), enc);
@@ -803,6 +841,7 @@ fn prop_number(props: &Props, rows: &Rows, prop: &str, i: usize) -> Option<f64> 
             Some(scale.as_ref().map_or(v, |s| s.map(v)))
         }
         Encoded::Const(v) => v.as_f64(),
+        Encoded::Matrix { .. } => None,
     }
 }
 
@@ -900,6 +939,10 @@ pub fn rows_report(
             let lab = crate::paint::oklab_mix(c, c, 0.0);
             row["oklab"] = json!([lab.l, lab.a, lab.b]);
         }
+        if let Some((class, r)) = classes::row_class(&props, &rows, i) {
+            row["class"] = class;
+            row["role"] = json!(r);
+        }
         if let Some(Encoded::Column {
             column,
             scale: Some(scale),
@@ -921,6 +964,21 @@ pub fn rows_report(
 /// What `geometry` answers of a scale at t: its domain.
 pub fn domain_report(id: &str, item: &Value, items: &Map<String, Value>) -> Result<Value, Refused> {
     Ok(json!(Scale::read(id, item, items)?.domain))
+}
+
+pub fn key_report(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    palette: &Palette,
+) -> Result<Option<(Value, Value)>, Refused> {
+    let scale = Scale::read(id, item, items)?;
+    let Some(c) = scale.classing.as_deref() else {
+        return Ok(None);
+    };
+    let pos = crate::scene::item_pos(item);
+    let (_, entries) = classes::key(id, &scale, items, palette, pos)?;
+    Ok(Some((json!(c.breaks), Value::Array(entries))))
 }
 
 /// What `geometry` answers of an axis at t: every tick its scale holds at any period, with its
@@ -977,20 +1035,25 @@ pub fn rows(
             let column = column_of(c, rows.keys.len(), &format!("{path}/columns/{name}"))?;
             rows.columns.insert(name.clone(), column);
         }
-        rows.hide_missing(columns.keys(), p.get("encode"), &path)?;
+        rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
         return Ok(rows);
     }
     if p.get("transforms").is_none() {
-        return base_rows(id, item, bound);
+        return base_rows(id, item, items, bound);
     }
     story::played(id, p, &path, !bound.is_empty(), || {
-        Ok(base_rows(id, item, bound)?.without_hidden())
+        Ok(base_rows(id, item, items, bound)?.without_hidden())
     })
 }
 
 /// A mark set's own rows, before its transforms. A set whose rows come from an occurrence list
 /// has them once its document is evaluated at a time.
-pub fn base_rows(id: &str, item: &Value, bound: &BoundRows) -> Result<Rows, Refused> {
+pub fn base_rows(
+    id: &str,
+    item: &Value,
+    items: &Map<String, Value>,
+    bound: &BoundRows,
+) -> Result<Rows, Refused> {
     let path = format!("items/{id}/params");
     let p = object_or_empty(item.get("params"));
     if p.contains_key("rows") && !p.contains_key("n") {
@@ -1079,7 +1142,7 @@ pub fn base_rows(id: &str, item: &Value, bound: &BoundRows) -> Result<Rows, Refu
         hidden,
         ..Rows::default()
     };
-    rows.hide_missing(columns.keys(), p.get("encode"), &path)?;
+    rows.hide_missing(columns.keys(), p.get("encode"), items, &path)?;
     Ok(rows)
 }
 
@@ -1111,6 +1174,7 @@ pub fn mark_set(
         match props.get("text")? {
             Encoded::Column { column, .. } => rows.shown(column, i),
             Encoded::Const(v) => v.as_str().map(str::to_string),
+            Encoded::Matrix { .. } => None,
         }
     };
     let paint = p.get("paint");
@@ -1161,6 +1225,9 @@ pub fn mark_set(
         if let (None, Some(r)) = (props.get("role"), set_role(p, &rows, i)) {
             return role(palette, r, &format!("{path}/roles"));
         }
+        if let Some((_, r)) = classes::row_class(&props, &rows, i) {
+            return role(palette, &r, &rpath);
+        }
         match props.get("role") {
             None => Ok(match &row_steps {
                 Some((stops, at)) => crate::paint::sample_stops(stops, at[i]),
@@ -1205,6 +1272,7 @@ pub fn mark_set(
         match props.get(name) {
             Some(Encoded::Column { column, .. }) => decoded.get(column)?.text(i),
             Some(Encoded::Const(v)) => v.as_str().map(str::to_string),
+            Some(Encoded::Matrix { .. }) => None,
             None => decoded.get(name)?.text(i),
         }
     };
@@ -1382,7 +1450,7 @@ pub fn mark_set(
 
 /// A polyline cut into dashes (Paint: `dash: [u]`, on and off lengths repeating from its start),
 /// each dash a sub-path of its own.
-fn dashed(line: &[[f64; 2]], dash: &[f64]) -> String {
+pub(super) fn dashed(line: &[[f64; 2]], dash: &[f64]) -> String {
     let mut d = String::new();
     let (mut k, mut left, mut on) = (0, dash[0], true);
     for w in line.windows(2) {
@@ -1795,7 +1863,7 @@ pub fn numbers(id: &str, item: &Value, items: &Map<String, Value>) -> Vec<Value>
 /// The width a label's box takes so its text centers on its tick.
 const LABEL_BOX: f64 = 96.0;
 /// A label's size and the tick's length and gap, in u.
-const LABEL_SIZE: f64 = 11.0;
+pub(super) const LABEL_SIZE: f64 = 11.0;
 const TICK: f64 = 4.0;
 
 /// Which way an axis through the other scale's zero runs, and where that zero falls, clamped to
@@ -2055,15 +2123,6 @@ pub fn axis(
     Ok(Drawing { marks, fades })
 }
 
-/// A legend row's swatch length, and the gaps after a swatch and after an entry, in u.
-const SWATCH: f64 = 16.0;
-const GAP: f64 = 6.0;
-const ENTRY_GAP: f64 = 16.0;
-
-/// The automatic legend of an ordinal scale whose roles color mark sets (Scale and encode: legends
-/// are automatic): one row across the top left, an entry per category a set draws, in the
-/// domain's order, each the set's mark in the category's role (a line, dashed as the set is, or
-/// a square) and the category's name in ink. No legend for a scale no set colors by.
 pub fn legend(
     id: &str,
     item: &Value,
@@ -2071,127 +2130,11 @@ pub fn legend(
     palette: &Palette,
     pos: [f64; 2],
 ) -> Result<Vec<Mark>, Refused> {
-    let ordinal = item.get("params").and_then(|p| p.get("type")) == Some(&json!("ordinal"));
-    if !ordinal {
-        return Ok(Vec::new());
-    }
-    // Each category a set draws, with the first such set's params.
-    let mut drawn: Vec<(String, &Map<String, Value>)> = Vec::new();
-    for (set_id, set) in items {
-        if set.get("kind").and_then(Value::as_str) != Some("marks@1") {
-            continue;
-        }
-        let p = object_or_empty(set.get("params"));
-        let role = p.get("encode").and_then(|e| e.get("role"));
-        if role.and_then(|r| r.get("scale")).and_then(Value::as_str) != Some(id) {
-            continue;
-        }
-        let n = p.get("n").and_then(Value::as_u64).unwrap_or(0) as usize;
-        let Some(c) = role
-            .and_then(|r| r.get("column"))
-            .and_then(Value::as_str)
-            .and_then(|name| p.get("columns")?.get(name))
-        else {
-            continue;
-        };
-        let Ok(column) = column_of(c, n, &format!("items/{set_id}/params/columns")) else {
-            continue;
-        };
-        for i in 0..n.max(1) {
-            if let Some(category) = column.text(i) {
-                if !drawn.iter().any(|(c, _)| *c == category) {
-                    drawn.push((category, p));
-                }
-            }
-            if matches!(column, Column::Const(_)) {
-                break;
-            }
-        }
-    }
-    if drawn.is_empty() {
-        return Ok(Vec::new());
+    if !classes::classed(item) {
+        return legend::ordinal(id, item, items, palette, pos);
     }
     let scale = Scale::read(id, item, items)?;
-    let path = format!("items/{id}/params/range");
-    let ink = role(palette, "ink", &path)?;
-    let line = LABEL_SIZE * 1.3;
-    let mid = 16.0 + line / 2.0 + pos[1];
-    let mut x = 16.0 + pos[0];
-    let mut marks = Vec::new();
-    for (k, category) in scale.categories.iter().enumerate() {
-        let Some((_, set)) = drawn.iter().find(|(c, _)| c == category) else {
-            continue;
-        };
-        let Some(name) = scale.role(None, Some(category)) else {
-            continue;
-        };
-        let color = role(palette, name, &path)?;
-        let stroke = set.get("paint").and_then(|pt| pt.get("stroke"));
-        if set.get("mark").and_then(Value::as_str) == Some("path") {
-            let ends = [[x, mid], [x + SWATCH, mid]];
-            let dash = stroke
-                .and_then(|s| s.get("dash"))
-                .and_then(Value::as_array)
-                .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-                .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
-            let d = match dash {
-                Some(dash) => dashed(&ends, &dash),
-                None => format!("M {} {mid} L {} {mid}", ends[0][0], ends[1][0]),
-            };
-            let width = stroke
-                .and_then(|s| s.get("width"))
-                .and_then(Value::as_f64)
-                .unwrap_or(1.0);
-            marks.push(Mark::Path {
-                item: format!("{id}#swatch{k}"),
-                geometry: Geometry {
-                    verbs: path::parse(&d).unwrap_or_default(),
-                    stroke: Some(width),
-                    fill: false,
-                },
-                d,
-                offset: [0.0, 0.0],
-                color,
-            });
-        } else {
-            marks.push(Mark::Rect {
-                item: format!("{id}#swatch{k}"),
-                bounds: [x + 2.0, mid - 6.0, 12.0, 12.0],
-                radius: 0.0,
-                fill: Fill::Solid(color),
-            });
-        }
-        x += SWATCH + GAP;
-        let width = 0.6 * LABEL_SIZE * category.chars().count() as f64 + 4.0;
-        marks.push(Mark::Text {
-            item: format!("{id}#legend{k}"),
-            spec: TextSpec {
-                text: category.clone(),
-                font: "body".into(),
-                family: Some(deep_text::Role::Body.family()),
-                fallback: Vec::new(),
-                lang: None,
-                size: LABEL_SIZE,
-                weight: 400,
-                width: None,
-                max_lines: None,
-                mask: false,
-                align: Align::Start,
-                bound: false,
-                spans: Vec::new(),
-                gap: 0.0,
-                indent: 0.0,
-                flow: deep_text::Flow::Horizontal,
-                line_height: None,
-            },
-            origin: [x, mid - line / 2.0],
-            role: None,
-            color: ink,
-            runs: Vec::new(),
-        });
-        x += width + ENTRY_GAP;
-    }
-    Ok(marks)
+    Ok(classes::key(id, &scale, items, palette, pos)?.0)
 }
 
 #[cfg(test)]

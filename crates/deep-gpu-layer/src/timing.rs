@@ -14,7 +14,7 @@ const SIZE: u32 = 1024;
 
 pub fn adapter(app: &mut App) -> Value {
     let backend = app.backend;
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let d = state.gpu.device();
         let ts = d.timestamps;
         let mut reply = json!({
@@ -180,7 +180,7 @@ impl Spin {
         let buffer = encoder.finish();
         let started = Instant::now();
         device.queue.submit([buffer]);
-        let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(&device.device, "timing::run");
         let wall = started.elapsed().as_nanos() as u64;
         // The samples are resolved in a submission of their own, once the pass's has completed:
         // resolved in the pass's command buffer, the end-of-pass sample can land after the
@@ -189,10 +189,10 @@ impl Spin {
         encoder.resolve_query_set(&self.query, 0..2, &self.resolve, 0);
         encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, 16);
         device.queue.submit([encoder.finish()]);
-        let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(&device.device, "timing::run");
         let slice = self.read.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(&device.device, "timing::run");
         let ticks = {
             let data = slice.get_mapped_range().ok()?;
             let begin = u64::from_le_bytes(data[..8].try_into().ok()?);
@@ -252,7 +252,7 @@ pub fn tick(app: &mut App, call: &Value) -> Value {
     else {
         return refused("bad_input", "gpu_ms is a time in ms");
     };
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let Some(period) = device.timestamps.period_ns.map(f64::from) else {
             return refused("no_timestamps", "the device writes no pass timestamps");

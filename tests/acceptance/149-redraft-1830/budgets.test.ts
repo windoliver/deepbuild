@@ -33,6 +33,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AC, DIMS, FAMILIES, FAMILY_SIZE, REPO, arr, fixtureRel, inconclusive, none, num, obj, requireMetal, shown, type JsonObject, type JsonValue,
 } from '../149/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[10];
 const LANE_MARGIN = 0.5;
@@ -91,10 +92,10 @@ function timed(v: JsonValue | undefined, what: string, problems: string[]): Time
 
 describe(`${ID} the drawn looks' budgets`, () => {
   it(`${ID} budgets.json has both tasks, with the issue's numbers, the lane's margin against the merge base, and passes the lane's validator`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: JsonObject[] };
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const task of [FRAMES, PAPER]) {
       const entry = current.tasks.find((t) => t['id'] === task.id);
       expect(entry, `budgets.json has the task ${task.id}`).toBeDefined();

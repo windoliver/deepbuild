@@ -1,0 +1,25 @@
+# SchedulerFairnessAndHOL
+
+A TLA+ model of the hub's three schedulers, with each behavior moving one of them (#4430):
+
+- `gate`: the slow-lane queue (`packages/hub/src/slow-queue.ts`). Places of one tier rank 0 or 1, as `on_base: fails` does, and a place a later-queued place has started past starts next. `BoundedWorktreeWait`: a later-queued place starts past b at most 2 times.
+- `mem`: the heavy queue's memory admission (`packages/hub/src/heavy.ts`). `big` needs 12 units, `small1` and `small2` 1 each, and the reading outside DeepBuild is 10 or 14. `NoMemoryQueueHOL`: a small waiter that fits is never held by a big one that doesn't. `HeadRunsOnceItFits`: nothing starts past `big` once it fits.
+- `canvas`: the hub canvas's admission (`packages/hub/src/canvas.ts`). Session A sends 8 revisions of one doc, session B 1. `NoCanvasWriterFloodHOL`: B waits for at most 1 of A's calls. `OneWaitingPerWriter`: a session's newer revision supersedes its waiting one.
+
+`SchedulerFairnessAndHOL.cfg` is the hub's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-aging` | ranks without aging | `BoundedWorktreeWait` |
+| `no-backfill` | the first in line holds every later waiter | `NoMemoryQueueHOL` |
+| `no-reserve` | later waiters pass the first in line even once it fits | `HeadRunsOnceItFits` |
+| `arrival-turns` | lanes take turns in arrival order | `NoCanvasWriterFloodHOL` |
+| `no-coalesce` | every revision waits for its turn | `OneWaitingPerWriter` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config SchedulerFairnessAndHOL.cfg SchedulerFairnessAndHOL.tla
+```
+
+`TLC-RUN.txt` holds one run of each config. #4433 runs this folder in the release preflight.

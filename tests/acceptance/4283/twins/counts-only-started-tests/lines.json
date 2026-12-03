@@ -1,0 +1,20 @@
+{
+  "scripts/affected.mjs": [
+    {
+      "find": [
+        "    else at.tests.set(row.id, row.type === 'complete' || at.tests.get(row.id) === true);"
+      ],
+      "wrong": [
+        "    else if (row.type === 'complete') at.tests.set(row.id, true);"
+      ]
+    },
+    {
+      "find": [
+        "  return [...files].filter(([, { open, done, tests }]) => open && !done && tests.size && [...tests.values()].every(Boolean)).map(([file]) => file);"
+      ],
+      "wrong": [
+        "  return [...files].filter(([, { open, done, tests }]) => open && !done && [...tests.values()].every(Boolean)).map(([file]) => file);"
+      ]
+    }
+  ]
+}

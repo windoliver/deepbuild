@@ -151,7 +151,7 @@ function vectors(args) {
   return r.status ?? 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   process.exitCode = command === 'vectors' ? vectors(rest) : command === undefined ? lane() : (console.log(`INVALID verdict proofs: unknown command ${command}`), 1);
 }
