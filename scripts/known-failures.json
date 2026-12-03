@@ -46,6 +46,13 @@
       "reason": "retired by #1257's blind redraft: the first draft's fixture is about 98% one flat grey, so its export stops at film.blank before any hash is compared, the same on a deep-show built at base 513165b9d; tests/acceptance/1257-redraft-ac3-ac5/ac5-session-hashes.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
       "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
       "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
+      "note": "",
+      "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",
+      "approval": "#3503, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the reference-Mac reading of 2026-12-02 on #3503 found the first draft BLOCKED by its own base build",
+      "redraft": "tests/acceptance/3503-redraft-5f4bd902/"
     }
   ]
 }
