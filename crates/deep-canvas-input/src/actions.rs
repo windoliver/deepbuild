@@ -189,7 +189,7 @@ impl Spec {
             contexts,
             context: field("context"),
             bindings: field("bindings"),
-            toggle: field("toggle"),
+            toggle: field("toggle").filter(|path| path != "none"),
             sticks: STICKS.map(stick),
             triggers: TRIGGERS.map(trigger),
             look: crate::look::buttons(control),
@@ -1201,6 +1201,18 @@ mod tests {
             run(1, Some(PLANTED[3])),
             [(100, press), (110, release.clone()), (300, release)]
         );
+    }
+
+    #[test]
+    fn a_toggle_of_none_is_no_toggle_and_the_check_takes_it() {
+        let control = json!({"kind": "actions", "toggle": "none",
+            "actions": {"sprint": {"keys": ["ShiftLeft"], "release": true}}});
+        let doc = piece(control, json!({}));
+        assert_eq!(check(&doc, &[]).len(), 0);
+        let mut live = Live::of(&doc);
+        let mut out = live.key(&doc, "ShiftLeft", true, 100 * STEP, 1);
+        out.extend(live.key(&doc, "ShiftLeft", false, 110 * STEP, 2));
+        assert_eq!(out.len(), 2);
     }
 
     #[test]
