@@ -135,9 +135,13 @@ export class Channels {
   }
 
   start(): void {
-    this.timer ??= setInterval(() => this.tick(), TICK_MS);
-    this.timer.unref();
+    this.armWhenConfigured();
     void this.hold().finally(() => { this.held = true; });
+  }
+  private armWhenConfigured(): void {
+    if (this.timer || Object.keys(this.settings.channels).length === 0) return;
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+    this.timer.unref();
   }
 
   private file(): string {
@@ -147,6 +151,7 @@ export class Channels {
   async enterToken(name: string, value: string): Promise<void> {
     await enter(this.file(), (json) => { const c = (json.channels as Obj | undefined)?.[name]; return typeof c === 'object' && c !== null ? c as Obj : undefined; }, `channels/${name}`, value, this.secrets);
     this.settings = readSettings(this.file());
+    if (this.held) this.armWhenConfigured();
   }
   /** Moves a token channels.json still holds into the store, once, and reads the file with its handle (#1606). */
   private async hold(): Promise<void> {

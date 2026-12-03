@@ -1,5 +1,8 @@
-// Each thread's start-up leaves garbage V8 keeps while the thread idles: one collection once the thread is
-// warm returns it, so an idle hub holds only what it uses.
+// Each thread's start-up leaves garbage V8 keeps while the thread idles: one collection once the thread is warm
+// returns it, so an idle hub holds only what it uses, and V8's own later collections of a small idle heap only wake it.
+import { setFlagsFromString } from 'node:v8';
+
+setFlagsFromString('--memory-reducer-gc-count=0');
 
 export const COLLECTOR = '--expose-gc';
 

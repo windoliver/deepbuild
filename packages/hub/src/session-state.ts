@@ -429,7 +429,7 @@ export class SessionState {
    * its session.gone, lease or not (#992). Only a process two of its hooks named is watched. A process is checked each tick, and its start time, which tells a reused
    * ID apart, every half minute; a ps that fails proves nothing.
    */
-  async goneSessions(): Promise<void> {
+  async goneSessions(): Promise<boolean> {
     const now = Date.now();
     // An agent the last hub watched, whose session no hook has brought to this one yet.
     for (const [id, cursor] of [...this.options.transcripts().cursors]) {
@@ -470,6 +470,7 @@ export class SessionState {
       this.endedOrder.add(session.id);
       this.forgetEnded();
     }
+    return [...this.options.transcripts().cursors.values()].some((c) => c.watch) || [...this.sessions.values()].some((s) => !s.ended && s.pid && s.watched);
   }
 
   /**
@@ -505,9 +506,10 @@ export class SessionState {
    * end: the rollout is copied from there and the session ends as a SessionEnd ends it (#342). An interrupted session's Archive
    * ends it too. One whose rollout is back where it was has been unarchived, and goes on.
    */
-  async archivedThreads(): Promise<void> {
+  async archivedThreads(): Promise<boolean> {
+    const watching = [...this.sessions.values()].some((s) => !s.ended || s.interrupted);
     const open = [...this.sessions.values()].filter((s) => (!s.ended || s.interrupted) && !existsSync(s.transcript));
-    if (!open.length) return;
+    if (!open.length) return watching;
     const archived = await this.options.services.archivedSessions!();
     for (const session of open) {
       if (!archived.has(letters(session.id)) || (session.ended && !session.interrupted)) continue;
@@ -519,6 +521,7 @@ export class SessionState {
       this.endedOrder.add(session.id);
       this.forgetEnded();
     }
+    return watching;
   }
 
   /**

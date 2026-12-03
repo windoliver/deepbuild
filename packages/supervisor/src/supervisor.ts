@@ -1228,9 +1228,9 @@ class LocalSupervisor implements Supervisor {
   }
 
   /** One tick at a time: a tick asked for while one runs is that one. */
-  tick(): Promise<void> {
+  tick(): Promise<boolean> {
     this.ticking ??= this.tickOnce().finally(() => { this.ticking = undefined; });
-    return this.ticking;
+    return this.ticking.then(() => this.lingering.size > 0 || this.asked.size > 0 || this.waiters.length > 0 || [...this.keys.values()].some((k) => k.retired));
   }
   /** A scan whose failure leaves things as they are: `leftovers` runs it between finding processes gone and recording it. */
   private readonly rescan = async (): Promise<boolean> => {
