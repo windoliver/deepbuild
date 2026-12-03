@@ -63694,7 +63694,7 @@ pub struct AskUnanswerableData {
 impl Contract for AskUnanswerableData {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["because", "session", "ended_at"])?;
-        deep_contracts::check_member(members, at, "session", &RULE_122)?;
+        deep_contracts::check_member(members, at, "session", &RULE_124)?;
         deep_contracts::check_member(members, at, "ended_at", &RULE_4)?;
         Ok(Self {
             because: deep_contracts::required(members, at, "because")?,
