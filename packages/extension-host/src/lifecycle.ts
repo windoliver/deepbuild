@@ -43,28 +43,37 @@ export class Keymap {
   }
 }
 
+type Kept = Entry & { next?: string };
+
 export class Versions {
-  private readonly previous: Record<string, Entry>;
-  private readonly fresh = new Set<Entry>();
+  private readonly previous: Record<string, Kept>;
   constructor(private readonly files: HostFiles, private readonly entries: Record<string, Entry>, private readonly saved: () => void, prunes: boolean) {
-    this.previous = files.read<Entry>(KEPT);
+    this.previous = files.read<Kept>(KEPT);
     if (prunes) this.prune(false);
   }
-  keep(id: string, before: Entry | undefined, entry: Entry): void {
+  keep(id: string, before: Entry | undefined, entry: Entry): Entry | undefined {
     const stale = before && before.version !== entry.version ? this.previous[id] : before;
-    if (stale) rmSync(stale.folder, { recursive: true, force: true });
     if (before && before !== stale) {
-      this.previous[id] = before;
-      this.fresh.add(entry);
+      this.previous[id] = { ...before, next: entry.folder };
+      this.files.save(KEPT, this.previous);
     }
-    this.prune(true);
+    return stale;
   }
-  first(entry: Entry): boolean {
-    return this.fresh.delete(entry);
+  pruned(): void {
+    this.prune(false);
+  }
+  unproven(entry: Entry): boolean {
+    return this.previous[entry.id]?.next === entry.folder;
+  }
+  proven(entry: Entry): void {
+    if (!this.unproven(entry)) return;
+    delete this.previous[entry.id]!.next;
+    this.files.save(KEPT, this.previous);
   }
   takeBack(id: string): Entry | undefined {
-    const [back, gone] = [this.previous[id], this.entries[id]];
-    if (!back || !gone) return undefined;
+    const [kept, gone] = [this.previous[id], this.entries[id]];
+    if (!kept || !gone || kept.folder === gone.folder) return undefined;
+    const { next: _, ...back } = kept;
     delete this.previous[id];
     this.entries[id] = back;
     this.saved();
@@ -74,7 +83,12 @@ export class Versions {
   }
   private prune(changed: boolean): void {
     for (const [id, e] of Object.entries(this.previous)) {
-      if (this.entries[id]) continue;
+      if (this.entries[id] && this.entries[id].folder !== e.folder) continue;
+      if (this.entries[id]) {
+        delete this.previous[id];
+        changed = true;
+        continue;
+      }
       rmSync(e.folder, { recursive: true, force: true });
       delete this.previous[id];
       changed = true;
