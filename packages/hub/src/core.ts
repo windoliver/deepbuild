@@ -371,7 +371,7 @@ export class Core {
   /** How far test.clock has stepped the hub's clock past the wall clock deep-hook stamps hooks by (#965). */
   private stepped = 0;
   /** The machine's sleeps the beat saw since this start (#1520), the latest 64, each from and to on the hub's clock. */
-  private readonly sleeps: { from: number; to: number }[] = [];
+  private readonly sleeps: { from: number; to: number; ms: number }[] = [];
 
   /**
    * `asking` hears the sessions with an ask still to deliver whenever that set changes, so the event loop holds a stop
@@ -517,7 +517,7 @@ export class Core {
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
       capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad,
       // A timing check's run that spanned a sleep reruns once, alone (#1520).
-      slept: (from, to) => this.sleeps.reduce((ms, z) => ms + Math.max(0, Math.min(to, z.to) - Math.max(from, z.from)), 0), busy: () => this.runs.size,
+      slept: (from, to) => this.sleeps.filter((z) => z.from >= from && z.from < to).reduce((ms, z) => ms + z.ms, 0), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -726,9 +726,10 @@ export class Core {
     // so a backfill never feeds it. The hub takes each continue's route every beat, since an answer records them too.
     // While the Mac sleeps no beat runs: a beat that finds the wall clock far past the last one tells the asks core the
     // hub didn't run in between, which moves the deadline of each ask that hadn't shown (#908).
-    // The same gap on the hub's clock, which a test steps with test.clock, is recorded once as machine.slept (#1520):
-    // a run that spanned it says so on its page, and a timing check's run that spanned it reruns once.
-    let beat = { wall: Date.now(), at: this.now() };
+    // The hub's clock past the monotonic one, which stands still while the Mac sleeps, is recorded once as machine.slept
+    // (#1520): a test steps it with test.clock, and an event loop held up under load moves both alike, so no sleep. A run
+    // going at the beat before it says so on its page, and a timing check's run going then reruns once.
+    let beat = { wall: Date.now(), at: this.now(), mono: performance.now() };
     const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made', 'session.gone', 'session.end')`)) as { pos: number }[])[0]?.pos ?? 0);
     let ticked = await landed();
     // An ask waiting for your next visit shows at its time, though nothing else lands then (#1345): while one waits,
@@ -749,11 +750,12 @@ export class Core {
     // A hook that missed its acknowledgement under load may be the last of its turn: its stop is judged without one to follow it (#580).
     this.every('spool', 2000, async () => { this.replayLate(); });
     if (this.options.plant !== 'skip-default-at-deadline') this.every('asks', 1000, async () => {
-      const now = { wall: Date.now(), at: this.now() };
+      const now = { wall: Date.now(), at: this.now(), mono: performance.now() };
       if (now.wall - beat.wall > SLEPT) await asks.away(beat.at, now.at);
       const last = beat;
       beat = now;
-      if (now.at - last.at > SLEPT) await this.slept(last.at, now.at);
+      const slept = Math.round(now.at - last.at - (now.mono - last.mono));
+      if (slept > SLEPT) await this.slept(last.at, now.at, slept);
       if (await due()) {
         await asks.tick();
         for (const { handle, data, resource } of await this.teardowns.defaulted()) void this.control.didIt(handle, resource.session, data).catch(() => undefined);
@@ -762,11 +764,11 @@ export class Core {
     });
   }
 
-  /** A sleep of the machine the beat saw, from the last beat before it to the first after (#1520). */
-  private async slept(from: number, to: number): Promise<void> {
-    this.sleeps.push({ from, to });
+  /** A sleep of the machine the beat saw, from the last beat before it to the first after, and how long it slept (#1520). */
+  private async slept(from: number, to: number, ms: number): Promise<void> {
+    this.sleeps.push({ from, to, ms });
     if (this.sleeps.length > 64) this.sleeps.shift();
-    await this.appendCore('machine.slept', { from, to, slept_ms: to - from });
+    await this.appendCore('machine.slept', { from, to, slept_ms: ms });
   }
 
   private async openResources(): Promise<ReturnType<EnvironmentProvider['resources']> & { leases: LeaseTable }> {

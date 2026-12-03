@@ -181,6 +181,8 @@ export class Runs {
 
   /** How many runs are in flight. */
   get size(): number { return this.live.size; }
+  /** How many runs in flight are work: a kept run, a hosted terminal, waits for use (#1520). */
+  get working(): number { return [...this.live.values()].filter((r) => !r.run.keep).length; }
   /** Resolves once the run has finished and its finish is recorded; at once for a run not in flight. */
   async ended(run: string): Promise<void> { await this.live.get(run)?.done.catch(() => undefined); }
   /** Asks every run in flight to stop. */

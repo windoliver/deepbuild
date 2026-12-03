@@ -36,8 +36,9 @@ export class Awake {
   stop(): void {
     clearTimeout(this.release);
     this.release = undefined;
-    const pid = this.child?.pid;
+    const child = this.child;
     this.child = undefined;
-    if (pid !== undefined) try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ }
+    // By its own PID, and never once it has exited, so never a PID the system gave another process since.
+    child?.kill('SIGTERM');
   }
 }

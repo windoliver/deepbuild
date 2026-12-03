@@ -1010,7 +1010,7 @@ class LocalRunner implements Runner {
     // Read before its process starts, so its run covers every hook its process sends.
     const from = Date.now();
     const started = await this.o.supervisor.start({
-      run: job.rec.job, argv, cwd: job.rec.folder, env, inherit: false, grant,
+      run: job.rec.job, argv, cwd: job.rec.folder, env, inherit: false, awake: true, grant,
       // The prompt goes only to the bytes it verified: swapped during the start, its process reads nothing and is stopped.
       input: () => (this.unchanged(binary) && !job.cancelled ? Buffer.from(job.spec.prompt, 'utf8') : undefined),
       ...(job.spec.leases ? { leases: job.spec.leases } : {}),

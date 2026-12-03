@@ -170,6 +170,8 @@ export class GateRunner {
   private readonly turnEnds = new Map<string, TurnEnd>();
   /** The slow lane's queue: at most one place per session and check, the newest snapshot's. */
   private readonly queue = new SlowQueue<Entry>();
+  /** The reruns of timing runs a sleep paused, one at a time so each runs alone (#1520). */
+  private sleptReruns: Promise<unknown> = Promise.resolve();
   /** The held places, at most one per session and check; and the place each newest record stands for, until it starts. */
   private readonly holding = new Map<string, Held>();
   /** The queued places recorded as waiting for a slot (#3562), each until it starts or a newer snapshot takes it. */
@@ -607,7 +609,7 @@ export class GateRunner {
     // The run under load stays attached to the verdict, with its reading (#352).
     const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed at a load of ${e.loaded.load} on ${e.loaded.cores} cores and counts as neither a pass nor a failure; its rerun alone decides`] : []));
     // And the run a sleep paused (#1520).
-    const slept = [...c.entries.values()].flatMap((e) => (e.slept ? [`${e.check.check}'s ${e.slept.run} was paused while the machine slept ${Math.round(e.slept.ms / 60_000)} min and counts as neither a pass nor a failure; its rerun alone decides`] : []));
+    const slept = [...c.entries.values()].flatMap((e) => (e.slept ? [`${e.check.check}'s ${e.slept.run} was going when the machine slept ${e.slept.ms >= 3_600_000 ? `${+(e.slept.ms / 3_600_000).toFixed(1)} h` : `${Math.ceil(e.slept.ms / 60_000)} min`} and counts as neither a pass nor a failure; its rerun alone decides`] : []));
     const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...slept];
     return reasons.length === v.reasons.length ? v : { ...v, reasons };
   }
@@ -1380,6 +1382,7 @@ export class GateRunner {
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
     if (!e.check.timing || outcome === 'stopped') return outcome;
+    // A run going at the beat before a sleep: its handle's time on the hub's clock is at or before it.
     const asleep = e.loaded || e.slept || !this.o.slept ? 0 : this.o.slept(ulidTime(run.slice(4)), this.o.now());
     if (asleep > 0) return this.afterSleep(e, run, asleep, again);
     const machine = this.o.load;
@@ -1399,20 +1402,25 @@ export class GateRunner {
     return this.o.ended(rerun);
   }
   /**
-   * A timing check's run that spanned a sleep of the machine (#1520), from its handle's time to its end: its time is the
-   * sleep's as much as its files', so it counts as neither a pass nor a failure and is rerun once, alone, once no other
-   * run is going; that run decides. One no run ever left alone in 30 minutes leaves the check uncounted.
+   * A timing check's run going when the machine went to sleep (#1520): its time is the sleep's as much as its files', so
+   * it counts as neither a pass nor a failure and is rerun once, alone: after any other such rerun, once no other run
+   * works and the load is under the cores; that run decides. One never left alone in 30 minutes leaves the check uncounted.
    */
   private async afterSleep(e: Entry, run: string, ms: number, again: () => Promise<string>): Promise<string> {
     e.slept = { run, ms };
-    for (const until = this.o.now() + LOAD_WAIT_MS; (this.o.busy?.() ?? 0) > 0;) {
-      if (this.o.stopping()) return 'stopped';
-      if (this.o.now() >= until) return 'uncounted';
-      await new Promise((done) => setTimeout(done, LOAD_POLL_MS));
-    }
-    const rerun = await again();
-    e.runs.push(rerun);
-    return this.o.ended(rerun);
+    const alone = this.sleptReruns.then(async () => {
+      const loaded = (): boolean => { const m = this.o.load?.(); return m !== undefined && m.load > m.cores; };
+      for (const until = this.o.now() + LOAD_WAIT_MS; (this.o.busy?.() ?? 0) > 0 || loaded();) {
+        if (this.o.stopping()) return 'stopped';
+        if (this.o.now() >= until) return 'uncounted';
+        await new Promise((done) => setTimeout(done, LOAD_POLL_MS));
+      }
+      const rerun = await again();
+      e.runs.push(rerun);
+      return this.o.ended(rerun);
+    });
+    this.sleptReruns = alone.catch(() => undefined);
+    return alone;
   }
   private async staleRun(session: string, run: string, e: Entry): Promise<void> {
     const ts = this.o.now();

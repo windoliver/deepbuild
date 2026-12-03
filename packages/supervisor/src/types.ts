@@ -72,7 +72,7 @@ export interface StartSpec {
    */
   limits?: { memory_mb: number; file_mb: number };
   /**
-   * It is DeepBuild's own work, a check, a runner job or a stop's build (#1520): while any such run goes the machine is
+   * It is DeepBuild's own work, a check or a timing step, a runner job or a stop's build (#1520): while any such run goes the machine is
    * kept from idle sleep. A warm stack, a hosted terminal and the other runs that wait for use hold nothing.
    */
   awake?: true;

@@ -92,10 +92,10 @@ const labelled = (label: string, value: Value): string[] => (value === null || v
 
 /** A duration as a sleep is said: hours to a tenth, else minutes or seconds. */
 const slept = (ms: number): string => (ms >= 3_600_000 ? `${+(ms / 3_600_000).toFixed(1)} h` : ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`);
-/** A run that spanned a sleep of the machine says so (#1520): "paused, the Mac slept 2 h", the sleeps it spanned summed. */
+/** A run going when the machine went to sleep says so (#1520): "paused, the Mac slept 2 h", each such sleep summed. */
 async function paused(record: Raw, run: Row): Promise<string[]> {
   if (typeof run.started !== 'number') return [];
-  const sleeps = await rows(record, `SELECT data FROM events WHERE kind = 'machine.slept' AND json_extract(data, '$.to') > ? AND json_extract(data, '$.from') < ?`, [run.started, typeof run.ended === 'number' ? run.ended : Number.MAX_SAFE_INTEGER]);
+  const sleeps = await rows(record, `SELECT data FROM events WHERE kind = 'machine.slept' AND json_extract(data, '$.from') >= ? AND json_extract(data, '$.from') < ?`, [run.started, typeof run.ended === 'number' ? run.ended : Number.MAX_SAFE_INTEGER]);
   const ms = sleeps.reduce((sum, row) => sum + (JSON.parse(String(row.data)) as { slept_ms: number }).slept_ms, 0);
   return ms > 0 ? [`paused, the ${process.platform === 'darwin' ? 'Mac' : 'machine'} slept ${slept(ms)}`] : [];
 }
