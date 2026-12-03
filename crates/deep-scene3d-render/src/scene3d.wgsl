@@ -648,8 +648,10 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let c1 = vec3<f32>(r0.y, r1.y, r2.y);
     let c2 = vec3<f32>(r0.z, r1.z, r2.z);
     // The inverse transpose, by cofactors: right under any scale, a mirror's among them.
-    let cof = normalize(n.x * cross(c1, c2) + n.y * cross(c2, c0) + n.z * cross(c0, c1))
-        * sign(dot(c0, cross(c1, c2)));
+    let adj = n.x * cross(c1, c2) + n.y * cross(c2, c0) + n.z * cross(c0, c1);
+    let moved = vec3<f32>(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+    let kept = select(select(n, moved, dot(moved, moved) > 1e-30), adj, dot(adj, adj) > 1e-30);
+    let cof = normalize(kept) * select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
     // Coplanar opaque faces of two solids: the one whose ID ranks later is pushed back by 1/64
     // px of its face's depth slope per rank, past the rasterizer's sub-pixel snapping, so ties
     // draw the same way every frame, whatever the submission order (#421).
@@ -663,11 +665,7 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
         let k = f32(rank) * (2.384e-7 + slope / 64.0);
         out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
     }
-    if (flags & MATERIAL) != 0u {
-        out.normal = cof;
-    } else {
-        out.normal = vec3<f32>(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
-    }
+    out.normal = cof;
     out.color = color;
     out.pick = pick;
     out.world = world;

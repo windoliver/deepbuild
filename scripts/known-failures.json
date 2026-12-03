@@ -48,11 +48,32 @@
       "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     },
     {
+      "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
+      "note": "",
+      "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",
+      "approval": "#3503, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the reference-Mac reading of 2026-12-02 on #3503 found the first draft BLOCKED by its own base build",
+      "redraft": "tests/acceptance/3503-redraft-5f4bd902/"
+    },
+    {
       "id": "tests/acceptance/3389/passes.test.mjs › #3389 the state pass › #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it",
       "note": "",
       "reason": "retired by #3389's blind redraft: the first draft answers its ask through a cli hello from the process its own tool hello names as the agent's parent, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-c0c50375/ is its test (passes at its head; both twins fail it, BASE-FAILURE.txt). It still runs and reads as LISTED.",
       "approval": "#3389, the owner's words typed in the parent session on 2026-12-02 (23:31Z \"use your recommendation as my decisions\"; 23:33Z \"keep going until finish them. dont stop to wait on me\"); counting the second draft and retiring the first to it was decided by the parent session's recommendation under those words, after the two redrafts disagreed (Dogfooding: \"two that disagree, comes to you once\")",
       "redraft": "tests/acceptance/3389-redraft-c0c50375/"
+    },
+    {
+      "id": "tests/acceptance/1456-redraft-ac2-ac4/replay.test.ts › #1456.f70bc414 › #1456.f70bc414: a record the merge base wrote, replayed, gives every session the state the merge base read",
+      "note": "",
+      "reason": "retired by #1456's two blind redrafts: this test's hooks-cant-run session is a process gone mid-turn whose hooks can't run, and since 5b67bcf57 (PR 4052, #3925) the design's precedence shows a process gone mid-turn as flagged (rule gone) ahead of stuck (rule hooks), so it reads flagged where the test expects stuck; its other 7 sessions read as before. tests/acceptance/1456-redraft2-f70bc414/ and tests/acceptance/1456-redraft3-f70bc414/ are its tests (each passes at its head and each of its five twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#1456, the owner's words typed in the parent session on 2026-12-03 (about 00:55Z, after the parent listed this ask by file name: \"Apply you recommendations as my decision . You do them\"); starting a second blind redraft was decided by the parent session's recommendation under those words, and two redrafts that pass retire the test by the design's Dogfooding swap rule",
+      "redraft": "tests/acceptance/1456-redraft2-f70bc414/"
+    },
+    {
+      "id": "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back",
+      "note": "",
+      "reason": "retired by #668's two blind redrafts: this first draft expects deep doctor to exit 0 with every item OK or \"not checked\", and the design's exit-code table and the owner's decision on #1713 (2026-11-27) give 3 when an item is not checked; #3596 (closed 2026-12-02) rewords the criterion as no failed item and exit 0 or 3. tests/acceptance/668-redraft-1713/ and tests/acceptance/668-redraft2-3ee80c65/ are its tests (each passes at its head; each of the second's four twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#668, the parent session's order of 2026-12-03 03:27Z (\"go ahead with ONE second blind redraft … no third draft whatever it reads, and the retirement PR comes back to the owner through the merger's gate with the redrafts' results\"), given under the owner's words typed in the parent session on 2026-12-03 (about 00:55Z: \"Apply you recommendations as my decision . You do them\"); two redrafts that pass retire the test by the design's Dogfooding swap rule. The owner typed nothing about this test",
+      "redraft": "tests/acceptance/668-redraft-1713/"
     }
   ]
 }

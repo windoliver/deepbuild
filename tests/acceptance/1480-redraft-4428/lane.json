@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; upload.test.ts builds deep-text-render with cargo and draws every frame through GPUI's offscreen Metal renderer, as tests/acceptance/1480/upload.test.ts does", "slow": ["upload.test.ts"] }

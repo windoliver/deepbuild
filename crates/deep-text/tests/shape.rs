@@ -125,12 +125,10 @@ fn a_full_atlas_starts_over_at_a_new_generation() {
 }
 
 #[test]
-fn a_ticking_atlas_evicts_the_page_least_recently_drawn_from() {
+fn a_ticking_atlas_evicts_the_glyphs_least_recently_drawn_and_keeps_its_pages() {
     let mut shaper = Shaper::new();
     let mut atlas = Atlas::new();
     let shaped = shaper.shape(&Spec::label("WMQ@&%"));
-    // One device size a frame, each a raster of its own, so pages fill in frame order.
-    let mut size = 150.;
     let frame = |atlas: &mut Atlas, size: f32| {
         atlas.tick();
         shaped
@@ -139,17 +137,18 @@ fn a_ticking_atlas_evicts_the_page_least_recently_drawn_from() {
             .map(|g| atlas.glyph(&g.font, g.id, &g.coords, size))
             .collect::<Vec<_>>()
     };
+    let mut size = 150.;
     while atlas.pages().len() < PAGES {
         frame(&mut atlas, size);
         size += 1.;
     }
-    let first = atlas.pages()[0].generation();
-    let mut last = Vec::new();
-    while atlas.pages()[0].generation() == first {
-        assert!(size < 256., "page 0 never started over");
-        last = frame(&mut atlas, size);
+    let generations: Vec<u32> = atlas.pages().iter().map(|p| p.generation()).collect();
+    let mut drawn = Vec::new();
+    for _ in 0..40 {
+        assert!(size < 256.);
+        drawn.push((size, frame(&mut atlas, size)));
         assert!(
-            last.iter().all(Option::is_some),
+            drawn.last().unwrap().1.iter().all(Option::is_some),
             "a full atlas evicts instead of refusing"
         );
         size += 1.;
@@ -158,10 +157,36 @@ fn a_ticking_atlas_evicts_the_page_least_recently_drawn_from() {
         !atlas.make_room(),
         "nothing was refused, so nothing starts over whole"
     );
-    let again = frame(&mut atlas, size - 1.);
     assert_eq!(
-        again, last,
-        "the page this frame drew from keeps its glyphs"
+        atlas
+            .pages()
+            .iter()
+            .map(|p| p.generation())
+            .collect::<Vec<_>>(),
+        generations,
+        "eviction frees glyphs' slots; no page starts over"
+    );
+    let rasterized = atlas.rasterized();
+    let (latest, placed) = drawn.pop().unwrap();
+    atlas.tick();
+    for (g, was) in shaped.glyphs.iter().zip(&placed) {
+        assert_eq!(atlas.glyph(&g.font, g.id, &g.coords, latest), *was);
+    }
+    let (before, placed) = drawn.pop().unwrap();
+    for (g, was) in shaped.glyphs.iter().zip(&placed) {
+        assert_eq!(atlas.glyph(&g.font, g.id, &g.coords, before), *was);
+    }
+    assert_eq!(
+        atlas.rasterized(),
+        rasterized,
+        "the glyphs of the last two frames keep their slots"
+    );
+    let g = &shaped.glyphs[0];
+    atlas.glyph(&g.font, g.id, &g.coords, 150.);
+    assert_eq!(
+        atlas.rasterized(),
+        rasterized + 1,
+        "the first frame's glyph, least recently drawn, was evicted"
     );
 }
 

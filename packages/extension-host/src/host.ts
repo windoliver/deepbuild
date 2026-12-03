@@ -42,7 +42,7 @@ import type { LeaseKind, LeaseResult, LeaseTable } from '@deepbuild/leases';
 import type { Runner } from '@deepbuild/runner';
 import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { API, extensionSide } from '../runtime/deep.mjs';
-import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
+import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, feelProbe, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, unprobed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
@@ -58,6 +58,8 @@ export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
 import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { packsNamed } from './packs-named.js';
+import { schemaBreak } from './schema-break.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
 import type { Plant } from './plants.js';
@@ -69,7 +71,7 @@ import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.j
 import { Sends, Notices, type SendRow, type SendRule, type NoticeRow } from './sends.js';
 export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
-import { AnswerTooLarge, declareSource, handleOf, nodeFetch, nodeHttp, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
+import { AnswerTooLarge, declareSource, handleOf, httpClient, nodeFetch, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
 import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
 import type { ProjectTrust } from './trust.js';
@@ -108,6 +110,7 @@ export interface ExtensionHostOptions {
   browse?: (url: string) => Promise<void>;
   /** The HTTP client every source call goes through; it never follows a redirect. Default: Node's fetch. */
   http?: HttpClient;
+  loopback?: boolean;
   /** Replay: each source call is answered from this recording, never through the client, and no secret is read. */
   replay?: Recording;
   /** False: this host keeps no source call's answer, so `recording()` stays empty, as the hub opens it (#2650). */
@@ -210,29 +213,11 @@ const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** A package's manifest, as its folder holds it. */
-/** The packs a project names in `.deepbuild/packs.json` (#67): folders inside it. */
-function packsNamed(project: string): string[] {
-  const file = join(project, '.deepbuild', 'packs.json');
-  if (!existsSync(file)) return [];
-  const { packs } = JSON.parse(readFileSync(file, 'utf8')) as { packs?: unknown };
-  if (!texts(packs)) throw Error(`${file} names no list of packs`);
-  for (const pack of packs as string[]) if (isAbsolute(pack) || pack.split('/').includes('..')) throw Error(`${file} names ${pack}, which isn't a folder inside the project`);
-  return packs as string[];
-}
 const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Manifest;
 /** A piece as composition reads it (#103): its id and its manifest's rows. */
 const pieceOf = (id: string, m: Manifest): Piece => ({ id, provides: m.provides ?? [], uses: m.uses ?? [] });
 /** A use is optional when its manifest row or its `deep.use` says so. */
 const optional = (ext: Ext, use: UseRow): boolean => use.optional === true || ext.uses.get(use.interface) === true;
-/** Where a value first breaks a JSON Schema, or undefined when it holds (#103); a schema the host can't read breaks at its root. */
-function schemaBreak(name: string, schema: unknown, value: unknown): string | undefined {
-  try {
-    const held = registry([{ name, schema: schema as Schema }]).validate(name, value);
-    return held.ok ? undefined : `${held.issues[0]!.path || '/'} (${held.issues[0]!.code})`;
-  } catch (e) {
-    return `/ (its schema can't be read: ${message(e)})`;
-  }
-}
 const nothing = (outcome: CheckResult['outcome'], failure?: string): CheckResult => ({
   outcome, testsRun: 0, evidence: [], read: [], mask: null,
   failures: failure ? [{ test: 'extension host', file: '', line: 0, stack: null, assertion: false, message: failure }] : [],
@@ -339,15 +324,16 @@ class Host implements ExtensionHost {
       record: options.record, evidence: options.evidence, now: options.now, connection: CORE, ...(plant === 'churn-keeps-every-name-set' ? { keepsEvery: true } : {}),
       timeoutOf: (name) => [...this.exts.values()].map((e) => e.live ? e.sources.get(name) : undefined).find((s): s is Polled => s?.variant === 'polled')?.timeout,
     }) : undefined;
+    const http = options.http ?? httpClient({ loopback: options.loopback === true });
     this.sources = new Sources({
-      now: options.now, http: options.http ?? nodeHttp, secrets: options.secrets ?? osSecrets(), ...(options.replay ? { replay: options.replay } : {}),
+      now: options.now, http, secrets: options.secrets ?? osSecrets(), ...(options.replay ? { replay: options.replay } : {}),
       ...(plant === 'churn-keeps-every-answer' ? { recording: 'every' as const } : options.recording === false ? { recording: false } : {}),
       ...(series ? { land: (source: Polled, asOf: number, values: Map<string, number>) => series.land(source, asOf, values) } : {}),
       // Each call's cost and each new reading, as the core: the hub makes every source call.
       append: async (kind, data) => { await options.record.append(CORE, { v: 1, id: ulid(options.now()), kind, ts: options.now(), data } as EventInput); },
     });
     this.sending = new Sends({
-      record: options.record, now: options.now, http: options.http ?? nodeHttp, asks: options.asks,
+      record: options.record, now: options.now, http, asks: options.asks,
       rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules),
     });
     this.scheduler = new Schedules({
@@ -360,7 +346,7 @@ class Host implements ExtensionHost {
       saved: (name, settings) => this.save('schedules.json', { ...this.read('schedules.json'), [name]: settings }),
     });
     this.work = new WorkSources(this.workHost());
-    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
+    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.loopback ? { loopback: true } : {}), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
     this.scheduleHost = new HostSchedules({ record: options.record, exts: this.exts, sources: { holds: (id, name) => this.sources.holds(id, name), workExt: (source) => this.sourceHost.workExt(source) }, sending: this.sending }, this.scheduler);
     this.routing = new AdapterRouting({ usable: async (ext) => !(await this.revoked(ext)), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), plant: options.plant });
     this.models = new Models({ record: options.record, now: options.now, leases: options.leases, reach: options.models, key: (piece, secret) => this.sources.secret(piece, secret) });
@@ -597,7 +583,7 @@ class Host implements ExtensionHost {
   }
   /**
    * The install's type check (#103), on the pieces as they would be once it installs: each of its uses matches a
-   * provider of its interface, each use of the interfaces it provides still matches one, and no use closes a cycle.
+   * provider of its interface, each use of what it provides still matches one and the one it prefers, no cycle anywhere.
    * The first refusal throws, naming the edge and the first schema path that differs, or the cycle; nothing is wired.
    */
   private wireCheck(m: Manifest, after: Piece[]): void {
@@ -613,7 +599,7 @@ class Host implements ExtensionHost {
         if (why) throw Error(`${why}, so ${id}@${m.version} isn't installed`);
       }
     }
-    const cycle = cycleThrough(graph(after, this.namesAlone), id);
+    const cycle = cycleIn(graph(after, this.namesAlone));
     if (cycle) throw Error(`installing ${id} would close a cycle of uses, ${cycle.join(' → ')}, so it isn't installed and nothing is wired`);
   }
   /**
@@ -653,15 +639,8 @@ class Host implements ExtensionHost {
       const out = outputs.get(use.interface)!;
       let why = 'broke' in out ? out.broke : undefined;
       const ext = this.exts.get(user);
-      if (why === undefined && ext?.live && ext.ask) {
-        ext.replay = replay;
-        try {
-          const ran = await this.runTests(ext);
-          if (ran.failures.length) why = ran.failures.map((f) => `${f.test}: ${f.message}`).join('; ');
-        } finally {
-          delete ext.replay;
-        }
-      }
+      const ran = why ?? (await this.replayed(user, ext, replay));
+      why = typeof ran === 'string' ? ran : ran.failures.length ? ran.failures.map((f) => `${f.test}: ${f.message}`).join('; ') : undefined;
       const now = this.options.now();
       await this.options.record.append(CORE, {
         v: 1, id: ulid(now), kind: 'composition.tested', ts: now,
@@ -670,6 +649,19 @@ class Host implements ExtensionHost {
       if (why !== undefined) failed.push(`the edge ${user} uses ${use.interface} from ${entry.id}: its contract test against ${entry.version} failed: ${why}`);
     }
     if (failed.length) throw Error(`${failed.join('; ')}; so ${entry.id}@${entry.version} isn't installed, and the version in use stays`);
+  }
+  private async replayed(user: string, ext: Ext | undefined, replay: Map<string, unknown>): Promise<PackageTests | string> {
+    const entry = this.entries[user]!;
+    if (!ext?.live && entry.project && !(await this.options.trust.trusted(entry.project))) return `${user} comes with ${entry.project}, a project you haven't trusted, so its tests didn't run`;
+    const copy = ext?.live && ext.ask ? undefined : this.snapshot(entry);
+    const run = copy ? this.ext(entry, copy.folder, this.manifestAt(entry.folder), copy.digest, 'sandbox', 'conformance') : ext!;
+    run.replay = replay;
+    try {
+      return await (copy ? this.start(run) : Promise.resolve()).then(() => this.runTests(run), (e: unknown) => `${user} isn't loaded, and its staged copy didn't start: ${message(e)}`);
+    } finally {
+      delete run.replay;
+      if (copy) await run.stop?.().finally(() => rmSync(copy.folder, { recursive: true, force: true }));
+    }
   }
   /** Each first-party output's users, as the record keeps them (#103): one row per user, interface and provider. */
   private async firstPartyUses(): Promise<{ user: string; interface: string; provider: string }[]> {
@@ -1502,6 +1494,15 @@ class Host implements ExtensionHost {
     await this.unload(ext);
     return true;
   }
+  private async grantStillValid(ext: Ext, host: string): Promise<string | null> {
+    const id = ext.entry.id;
+    const entry = this.entries[id];
+    if (!entry) return `${id} was uninstalled while the send waited`;
+    if (await this.revoked(ext)) return `${id}'s project trust was revoked while the send waited`;
+    if (this.exts.get(id) !== ext || !ext.live) return `${id} was unloaded while the send waited`;
+    if (!(entry.grant.hosts ?? []).some((h) => h.host === host)) return `${id}'s grant no longer names ${host}`;
+    return null;
+  }
   /**
    * Every removal, a disable, a new install, a revoke, close or its connection gone: new calls stop, its users' uses
    * detach and their reads under way finish, then its handlers stop. A version replaced by a new install doesn't wait
@@ -1552,23 +1553,25 @@ class Host implements ExtensionHost {
   }
 
   /**
-   * Removing the provider of a required use that no other piece would serve asks you once, naming its users, and
-   * detaches nothing until you answer (#103): your yes goes on, anything else rejects. An optional use's provider is
-   * removed with no ask; that use then reads missing.
+   * Removing the provider of a required use that no other piece would serve, or the one a use prefers, asks you once,
+   * naming its users, and detaches nothing until you answer (#103): your yes goes on, anything else rejects. An
+   * optional use's provider no other piece serves is removed with no ask; that use then reads missing.
    */
   private async removalHeld(ext: Ext): Promise<void> {
     const id = ext.entry.id;
     const others = [...this.exts.values()].filter((p) => p !== ext && !p.detached);
     const rest = others.map((p) => pieceOf(p.entry.id, p.manifest));
-    const users = others.flatMap((u) => (u.manifest.uses ?? []).filter((use) => !optional(u, use) && this.providerOf(u, use, false) === ext && !resolve(u.entry.id, use, rest.filter((p) => p.id !== u.entry.id)))
-      .map((use) => ({ user: u.entry.id, uses: use.interface })));
+    const held = others.flatMap((u) => (u.manifest.uses ?? []).filter((use) => this.providerOf(u, use, false) === ext).flatMap((use) => {
+      const to = resolve(u.entry.id, use, rest.filter((p) => p.id !== u.entry.id))?.id;
+      return (to ? use.from === id : !optional(u, use)) ? [{ user: u.entry.id, uses: use.interface, ...(to ? { to } : {}) }] : [];
+    }));
     // AC10's wrong program detaches them with no ask.
-    if (!users.length || this.options.plant === 'detaches-silently') return;
-    const named = users.map((u) => `${u.user} uses ${u.uses}`).join('; ');
-    const yes = await this.yours('extension.remove', `Remove ${id}? ${named.replaceAll(' uses ', ' needs its ')}, and no other piece provides it.`,
-      { remove: id, users } as unknown as JsonValue, `Remove ${id}`, 'Keep it',
-      users.map((u) => ({ does: `Remove ${id}, leaving ${u.user}'s required use of ${u.uses} with no provider`, changes: [`${u.user} uses ${u.uses}`], undo: `Load ${id} again` })));
-    if (!yes) throw Error(`${id} isn't removed: you kept it, so ${named} keep${users.length > 1 ? '' : 's'} their provider`);
+    if (!held.length || this.options.plant === 'detaches-silently') return;
+    const said = held.map((u) => (u.to ? `${u.user} prefers it for ${u.uses}, and would read ${u.to}'s instead.` : `${u.user} needs its ${u.uses}, and no other piece provides it.`)).join(' ');
+    const yes = await this.yours('extension.remove', `Remove ${id}? ${said}`,
+      { remove: id, users: held } as unknown as JsonValue, `Remove ${id}`, 'Keep it',
+      held.map((u) => ({ does: u.to ? `Remove ${id}, rewiring ${u.user}'s use of ${u.uses} to ${u.to}` : `Remove ${id}, leaving ${u.user}'s required use of ${u.uses} with no provider`, changes: [`${u.user} uses ${u.uses}`], undo: `Load ${id} again` })));
+    if (!yes) throw Error(`${id} isn't removed: you kept it, so ${held.map((u) => `${u.user} uses ${u.uses}`).join('; ')} keep${held.length > 1 ? '' : 's'} their provider`);
   }
   /**
    * One authority ask of yours, raised once, waiting for your answer: true on your yes on record, false on anything
@@ -2111,13 +2114,17 @@ class Host implements ExtensionHost {
         // #348's wrong program checks nothing here, as it checks no grant but deep.record.query's.
         const planted = this.options.plant === 'grants-only-in-record-query';
         const given = (isPlain(args[0]) ? args[0] : {}) as { readings?: unknown; key?: unknown };
-        const subject = planted ? undefined : await this.noticeAllowed(ext, args[0], scope);
-        if (subject?.sent) return subject.sent;
-        const notice = `notice:${ulid(this.options.now())}`;
-        const now = this.options.now();
-        await this.options.record.append(connection, {
-          v: 1, id: ulid(now), kind: 'notice.sent', ...(subject ? { subject: subject.subject } : {}), ts: now, data: { notice, cites: Array.isArray(given.readings) ? given.readings : [] },
-        });
+        const emit = async (subject: string | undefined): Promise<string> => {
+          const notice = `notice:${ulid(this.options.now())}`;
+          const now = this.options.now();
+          await this.options.record.append(connection, {
+            v: 1, id: ulid(now), kind: 'notice.sent', ...(subject ? { subject } : {}), ts: now, data: { notice, cites: Array.isArray(given.readings) ? given.readings : [] },
+          });
+          return notice;
+        };
+        const sent = planted ? { notice: await emit(undefined), fresh: true } : await this.noticeHost.sendOnce(ext, args[0], this.scheduleHost.context(scope), emit);
+        if (!sent.fresh) return sent.notice;
+        const notice = sent.notice;
         // Sent for an action call, it is part of what that call changed (#363); in a run, of what the run changed (#365).
         const call = scope === undefined ? undefined : ext.callOf.get(scope);
         if (call !== undefined) this.notices.get(call)?.push(notice);
@@ -2132,7 +2139,7 @@ class Host implements ExtensionHost {
         return this.scheduleHost.read(scope, args[0], this.sourceHost);
       case 'deep.send': {
         quiet();
-        return this.sending.dispatch(ext, args[0], scope, this.scheduleHost.context(scope));
+        return this.sending.dispatch(ext, args[0], scope, this.scheduleHost.context(scope), (host) => this.grantStillValid(ext, host));
       }
       // A view, its pages and its ⌘K commands (#366): its panel reads only what its sources read.
       case 'deep.registerView': {
@@ -2530,14 +2537,6 @@ class Host implements ExtensionHost {
     }
   }
 
-  /**
-   * Whether a notice may go out (#365), refused naming why: a notice kind its manifest declares (and, in a run, its job
-   * declares), for a cause you subscribed to, each reading it cites one the hub recorded that is still fresh, within the
-   * plug-in's limit a minute. Its subject keys its cause, so the notice already sent for one is answered again.
-   */
-  private async noticeAllowed(ext: Ext, given: unknown, scope: string | undefined): Promise<{ subject: string; sent?: string }> {
-    return this.noticeHost.noticeAllowed(ext, given, this.scheduleHost.context(scope));
-  }
   /** What keeps a schedule's run from starting (#365): a source it reads that no loaded plug-in registers, or a secret one needs that isn't held. */
   private async blockedRun(decl: ScheduleDecl): Promise<string | null> {
     return this.scheduleHost.blockedRun(decl);
