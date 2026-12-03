@@ -61,6 +61,14 @@ export class HostFiles {
 export const installedIds = (home: string): string[] => Object.keys(new HostFiles(home).read('installed.json'));
 
 export class Overran extends Error {}
+export class Turns {
+  private last: Promise<void> = Promise.resolve();
+  take<T>(work: () => Promise<T>): Promise<T> {
+    const now = this.last.then(work);
+    this.last = now.then(() => undefined, () => undefined);
+    return now;
+  }
+}
 export async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
   return stretchable(ms, what, work).done;
 }

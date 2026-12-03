@@ -1,0 +1,13 @@
+{
+  "crates/deep-contracts/src/lib.rs": [
+    {
+      "find": [
+        "            None => return Err(format!(\"{}: field is not listed\", Path::Key(at, &key))),"
+      ],
+      "wrong": [
+        "            None if matches!(at, Path::Root(_)) => return Err(format!(\"{}: field is not listed\", Path::Key(at, &key))),",
+        "            None => {}"
+      ]
+    }
+  ]
+}

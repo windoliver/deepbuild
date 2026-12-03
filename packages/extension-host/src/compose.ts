@@ -54,16 +54,19 @@ export function resolve(user: string, use: UseRow, pool: readonly Piece[], names
   return matching.find((p) => p.id === use.from) ?? matching.sort((a, b) => (a.id < b.id ? -1 : 1))[0];
 }
 
+const rowFor = (p: Piece, use: UseRow): ProvideRow | undefined => p.provides.find((r) => r.interface === use.interface) ?? p.provides.find((r) => base(r.interface) === base(use.interface));
+
 /**
- * Why a use can't be wired among the pieces, or null: a piece provides its interface's name, at some major, and none
- * matches. Named by the edge, the provider and the first schema path that differs.
+ * Why a use can't be wired among the pieces, or null: none matches, or the one it prefers provides it and doesn't.
+ * Named by the edge, the provider and the first schema path that differs.
  */
 export function refusal(user: string, use: UseRow, pool: readonly Piece[], namesAlone = false): string | null {
-  if (resolve(user, use, pool, namesAlone)) return null;
-  for (const p of pool) {
-    if (p.id === user) continue;
-    const row = p.provides.find((r) => r.interface === use.interface) ?? p.provides.find((r) => base(r.interface) === base(use.interface));
-    if (row) return `the edge ${user} uses ${use.interface} doesn't match ${p.id}'s ${row.interface} at minor ${row.minor ?? 0}: they first differ at ${mismatch(use, row)}`;
+  const chosen = resolve(user, use, pool, namesAlone);
+  const preferred = pool.find((p) => p.id === use.from && p.id !== user && p.provides.some((r) => r.interface === use.interface));
+  if (chosen && (!preferred || chosen === preferred)) return null;
+  for (const p of preferred ? [preferred] : pool) {
+    const row = p.id === user ? undefined : rowFor(p, use);
+    if (row) return `the edge ${user} uses ${use.interface} doesn't match ${p.id}'s ${row.interface} at minor ${row.minor ?? 0}${chosen ? `, the provider it prefers, so it would read ${chosen.id}'s instead` : ''}: they first differ at ${mismatch(use, row)}`;
   }
   return null;
 }
@@ -73,20 +76,25 @@ export function graph(pool: readonly Piece[], namesAlone = false): Map<string, s
   return new Map(pool.map((p) => [p.id, [...new Set(p.uses.flatMap((u) => resolve(p.id, u, pool, namesAlone)?.id ?? []))]]));
 }
 
-/** A cycle through `start` in the graph, as its pieces from `start` back to it, or null. */
-export function cycleThrough(edges: Map<string, string[]>, start: string): string[] | null {
-  const seen = new Set<string>();
+/** A cycle anywhere in the graph, as its pieces from the first one reached back to it, or null. */
+export function cycleIn(edges: Map<string, string[]>): string[] | null {
+  const done = new Set<string>();
   const walk = (at: string, path: string[]): string[] | null => {
     for (const next of edges.get(at) ?? []) {
-      if (next === start) return [...path, start];
-      if (seen.has(next)) continue;
-      seen.add(next);
+      const back = path.indexOf(next);
+      if (back >= 0) return [...path.slice(back), next];
+      if (done.has(next)) continue;
       const found = walk(next, [...path, next]);
       if (found) return found;
     }
+    done.add(at);
     return null;
   };
-  return walk(start, [start]);
+  for (const start of edges.keys()) {
+    const found = done.has(start) ? null : walk(start, [start]);
+    if (found) return found;
+  }
+  return null;
 }
 
 /** Every piece that uses `id`, directly or through other pieces, each once. */
