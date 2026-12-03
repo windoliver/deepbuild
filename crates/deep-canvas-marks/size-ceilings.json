@@ -1,7 +1,7 @@
 {
   "crates/deep-canvas-marks/src/animator.rs": 1771,
   "crates/deep-canvas-marks/src/data.rs": 2141,
-  "crates/deep-canvas-marks/src/modules.rs": 1972,
+  "crates/deep-canvas-marks/src/modules.rs": 1970,
   "crates/deep-canvas-marks/src/pathops.rs": 1996,
-  "crates/deep-canvas-marks/src/scene.rs": 5177
+  "crates/deep-canvas-marks/src/scene.rs": 5172
 }

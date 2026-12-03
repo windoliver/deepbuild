@@ -120,13 +120,18 @@ class Hub {
         resolve(false);
       };
       const timer = setTimeout(fail, UNREACHABLE_MS);
+      const unreadable = () => {
+        for (const wake of this.waiting.values()) wake({ error: refusal('unavailable', '', 'The DeepBuild hub sent a line deep mcp could not read, so deep mcp closed its connection to the hub. The hub may already have acted on the call, so check its effect before making it again.', '', false) });
+        this.waiting.clear();
+        fail();
+      };
       sock.on('error', fail);
       sock.on('close', fail);
       // Each read's lines wait for the last read's, so the greeting's await cannot let a later line overtake it.
       let handled = Promise.resolve();
       sock.on('data', (chunk: Buffer) => {
         const lines = reader.push(chunk);
-        handled = handled.then(() => handle(lines));
+        handled = handled.then(() => handle(lines)).catch(unreadable);
       });
       const handle = async (lines: (string | null)[]) => {
         for (const text of lines) {
@@ -138,7 +143,13 @@ class Hub {
             sock.destroy();
             return;
           }
-          const message = JSON.parse(text) as Obj;
+          if (!text.trim()) continue;
+          let message: Obj;
+          try {
+            message = JSON.parse(text) as Obj;
+          } catch {
+            return unreadable();
+          }
           if (!greeted) {
             greeted = true;
             if (stale?.(message.generation)) return fail();

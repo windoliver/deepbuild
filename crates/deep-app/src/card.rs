@@ -30,6 +30,8 @@ mod look;
 pub(crate) use look::look;
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
+mod sync_diff;
+use sync_diff::sync_diff;
 
 thread_local! {
     /// Where the next card is presented, in window points.
@@ -217,27 +219,6 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     }
 }
 
-fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
-    let model = crate::record::call("agents.read", serde_json::json!({}))?;
-    let sync = model["syncs"]
-        .as_array()?
-        .iter()
-        .find(|s| s["ask"] == ask)?;
-    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
-    Some(
-        sync["files"]
-            .as_array()?
-            .iter()
-            .map(|f| {
-                (
-                    crate::agents::home_path(&text(&f["path"])),
-                    text(&f["diff"]),
-                )
-            })
-            .collect(),
-    )
-}
-
 /// The card an ask's page shows, with its ask.
 pub fn shown() -> Option<(String, Entity<Card>)> {
     SHOWN.with(|cell| cell.borrow().clone())
@@ -301,6 +282,34 @@ pub fn tick(now: u64, cx: &mut App) {
         return;
     };
     let open = crate::record::with_view(|view| view.table().is_open(&ask)).unwrap_or(true);
+    let closed = shown
+        .read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(|controller| controller.state_name() == "closed");
+    if closed {
+        return;
+    }
+    let unanswerable = !open
+        && crate::record::with_view(|view| view.table().closed_by(&ask))
+            .flatten()
+            .is_some_and(|kind| kind == "ask.unanswerable");
+    if unanswerable {
+        let events = crate::record::history();
+        if crate::states::ended(&events, &ask).is_none() {
+            return;
+        }
+        shown.update(cx, |card, cx| {
+            let drawn = card.controller.as_ref().map(Controller::state_name);
+            if let Some(controller) = card.controller.as_mut() {
+                controller.record_changed(&events, now);
+            }
+            if card.controller.as_ref().map(Controller::state_name) != drawn {
+                cx.notify();
+            }
+        });
+        return;
+    }
     // Its receipt counts the hold down with Undo while the hub holds its steps, though the ask is answered (#1101).
     let counting = shown
         .read(cx)

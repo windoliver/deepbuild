@@ -68,7 +68,7 @@ interface SessionStateOptions {
     readonly stacks: Stacks;
     readonly replicas: Replicas;
     readonly archivedSessions: (() => Promise<Set<string>>) | undefined;
-    readonly archiveSession: ((session: string) => Promise<void>) | undefined;
+    readonly archiveSession: ((session: string, transcript?: string, ended?: boolean) => Promise<void>) | undefined;
     readonly runner: Runner;
     readonly root: Root;
     readonly siblings: Siblings;
@@ -511,7 +511,7 @@ export class SessionState {
     const archived = await this.options.services.archivedSessions!();
     for (const session of open) {
       if (!archived.has(letters(session.id)) || (session.ended && !session.interrupted)) continue;
-      await this.options.services.archiveSession!(session.id).catch(() => undefined);
+      await this.options.services.archiveSession!(session.id, undefined, true).catch(() => undefined);
       this.sessionOver(session);
       this.letGoLive(session.id);
       await this.options.events.appendSession(session.id, session.agent, 'session.archived', { transcript: session.transcript });
@@ -626,8 +626,10 @@ export class SessionState {
       // The open asks are the asks core's inbox projection, by its one close rule (#2026), and of those the ones in
       // sight: shown at their batch or at once, or put off with Later. One waiting for its batch, held for the agent's
       // next step, or folded into an exception, which shows it, has no row of its own (#22).
-      const inbox = (await this.options.services.asks.inbox()).filter((a) => a.status === 'shown' || a.status === 'later').map((a) => a.ask);
-      const named = await buildRows(this.options.services.raw, readings, inbox);
+      const listedAsks = await this.options.services.asks.inbox();
+      const stays = new Set(this.options.settings.plant === 'gone-ask-row-stays' ? listedAsks.filter((a) => a.outcome === 'unanswerable').map((a) => a.ask) : []);
+      const inbox = listedAsks.filter((a) => a.status === 'shown' || a.status === 'later' || stays.has(a.ask)).map((a) => a.ask);
+      const named = (await buildRows(this.options.services.raw, readings, inbox)).map((r) => (stays.has(r.id) ? { ...r, actions: [] } : r));
       await this.recall(readings.map((r) => r.id), all);
       const built = await this.titled(named, all);
       const changed = settle(this.rows, built, this.rowsFirst);
