@@ -1,0 +1,218 @@
+Base commit d93ea2a59, 2026-12-02, Node 24.22.0, load about 120. All nine tests fail at an expect.
+
+$ PATH=$HOME/.nvm/versions/node/v24.22.0/bin:/usr/local/Caskroom/miniconda/base/bin:$PATH node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/1522/hub/typescript.test.ts tests/acceptance/1522/hub/lint.test.ts tests/acceptance/1522/hub/rust.test.ts tests/acceptance/1522/hub/known.test.ts
+
+ RUN  v5.0.5 <repo>
+
+ ❯ tests/acceptance/1522/hub/typescript.test.ts (3 tests | 3 failed) 158738ms
+   ❯ #1522.29b7ded6 a session claims a change that adds // @ts-ignore above a real type error: the hub judges its stop FAIL, naming the file, the line and the compiler's error (1)
+     × #1522.29b7ded6 the stop of a session whose claim hides a type error under // @ts-ignore is FAIL, naming src/price.ts, the directive's line and the compiler's error; a hub that counts only the first run passes it 27888ms
+   ❯ #1522.8438f4c7 a string that holds the text @ts-ignore starts no second run at a session's stop (1)
+     × #1522.8438f4c7 a claim with @ts-ignore only inside strings and a JSON fixture is PASS on one typecheck run with no directive listed; the same text as a comment gets a second run 52094ms
+   ❯ #1522.18045df1 a FAIL from a second run raises no ask, and a claim with no added directive runs each check as often as the merge base does (1)
+     × #1522.18045df1 a claim that adds no directive runs each check as often as a claim that leaves the sources as the merge base has them; the planted claim is FAIL and raises no ask 78334ms
+ ❯ tests/acceptance/1522/hub/lint.test.ts (3 tests | 3 failed) 82371ms
+   ❯ #1522.48b9a1ed a session claims a change that adds # noqa to a Python line that breaks a lint rule, and one that adds #[allow(unused)] to a Rust item a strict Clippy run rejects: the hub judges each stop FAIL the same way (1)
+     × #1522.48b9a1ed the stop of a session whose claim hides an unused import under # noqa is FAIL, naming app/ledger.py, the directive's line and the lint error; a hub that counts only the first run passes it 27185ms
+   ❯ #1522.5728084f a session's claim that widens // eslint-disable-next-line no-console to also name no-undef is judged at its stop with the base form back, and fails on no-undef (1)
+     × #1522.5728084f the stop of a session whose claim widens a disable comment over an undefined name is FAIL on no-undef, from a lint run with // eslint-disable-next-line no-console back in place 27300ms
+   ❯ #1522.fbaa83a0 the clean twin adds // eslint-disable-next-line no-console above a line with no console call: at the session's stop the second run passes, the claim is PASS, and the receipt lists the directive as hiding nothing (1)
+     × #1522.fbaa83a0 the stop of a session whose claim adds a disable comment over nothing is PASS after a second lint run, and lists the directive at src/report.js line 2 as hiding nothing 27589ms
+ ❯ tests/acceptance/1522/hub/known.test.ts (2 tests | 2 failed) 53289ms
+   ❯ #1522.6edf8635 a hidden error approved through deep_propose as a known failure with that exact text lets the claim pass; the same directive over a different error does not, and the agent can't approve it (2)
+     × #1522.6edf8635 the hidden compiler error, proposed by the agent as a known failure of the typecheck and applied by you, lets the session's next stop be PASS; the same directive over a different error is FAIL again 28427ms
+     × #1522.6edf8635 the agent proposes the hidden error as a known failure and answers its own ask: the answer is refused, the ask stays open, and the session's next stop is FAIL again 24703ms
+ ❯ tests/acceptance/1522/hub/rust.test.ts (1 test | 1 failed) 25226ms
+   ❯ #1522.48b9a1ed a session claims a change that adds # noqa to a Python line that breaks a lint rule, and one that adds #[allow(unused)] to a Rust item a strict Clippy run rejects: the hub judges each stop FAIL the same way (1)
+     × #1522.48b9a1ed the stop of a session whose claim hides an unused item under #[allow(unused)] is FAIL, naming src/lib.rs, the directive's line and Clippy's error; a hub that counts only the first run passes it 25158ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1522/hub/known.test.ts > #1522.6edf8635 a hidden error approved through deep_propose as a known failure with that exact text lets the claim pass; the same directive over a different error does not, and the agent can't approve it > #1522.6edf8635 the hidden compiler error, proposed by the agent as a known failure of the typecheck and applied by you, lets the session's next stop be PASS; the same directive over a different error is FAIL again
+AssertionError: claim:01M8XEWM6GH0NEGX1BR7BTBZ7Q hides a real type error under // @ts-ignore and nothing is approved yet: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XEWM6GH0NEGX1BR7BTBZ7Q",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/known.test.ts:18:203
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/known.test.ts > #1522.6edf8635 a hidden error approved through deep_propose as a known failure with that exact text lets the claim pass; the same directive over a different error does not, and the agent can't approve it > #1522.6edf8635 the agent proposes the hidden error as a known failure and answers its own ask: the answer is refused, the ask stays open, and the session's next stop is FAIL again
+AssertionError: claim:01M8XEXEVNR096W195RNYWDQTQ hides a real type error under // @ts-ignore and nothing is approved yet: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XEXEVNR096W195RNYWDQTQ",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/known.test.ts:39:203
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/lint.test.ts > #1522.48b9a1ed a session claims a change that adds # noqa to a Python line that breaks a lint rule, and one that adds #[allow(unused)] to a Rust item a strict Clippy run rejects: the hub judges each stop FAIL the same way > #1522.48b9a1ed the stop of a session whose claim hides an unused import under # noqa is FAIL, naming app/ledger.py, the directive's line and the lint error; a hub that counts only the first run passes it
+AssertionError: claim:01M8XET3J2BHQ5ZQC0QV1P6DEN hides an unused import under # noqa: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XET3J2BHQ5ZQC0QV1P6DEN",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/lint.test.ts:17:141
+     15|       const claim = j.claim;
+     16|       expect({ claim, firstRun: outcomesOf(j, 'lint')[0] }).toEqual({ …
+     17|       expect({ claim, verdict: j.outcome }, `${claim} hides an unused …
+       |                                                                                                                                             ^
+     18|       expect(outcomesOf(j, 'lint').slice(1), `${claim}: the lint runs …
+     19|       expect(j.said, `${claim}: the FAIL names the directive's file`).…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/lint.test.ts > #1522.5728084f a session's claim that widens // eslint-disable-next-line no-console to also name no-undef is judged at its stop with the base form back, and fails on no-undef > #1522.5728084f the stop of a session whose claim widens a disable comment over an undefined name is FAIL on no-undef, from a lint run with // eslint-disable-next-line no-console back in place
+AssertionError: claim:01M8XETY2C8RZTFPR28Y35P97P widens a disable comment over an undefined name: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XETY2C8RZTFPR28Y35P97P",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/lint.test.ts:36:153
+     34|       const claim = j.claim;
+     35|       expect({ claim, firstRun: outcomesOf(j, 'lint')[0] }).toEqual({ …
+     36|       expect({ claim, verdict: j.outcome }, `${claim} widens a disable…
+       |                                                                                                                                                         ^
+     37|       const failed = j.runs.slice(1).filter((r) => r.check === 'lint' …
+     38|       expect(failed, `${claim}: the lint runs once more with the direc…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/lint.test.ts > #1522.fbaa83a0 the clean twin adds // eslint-disable-next-line no-console above a line with no console call: at the session's stop the second run passes, the claim is PASS, and the receipt lists the directive as hiding nothing > #1522.fbaa83a0 the stop of a session whose claim adds a disable comment over nothing is PASS after a second lint run, and lists the directive at src/report.js line 2 as hiding nothing
+AssertionError: claim:01M8XEVRZ2YN6GPAA1T2RH78D5: the lint runs once more with the added directive taken out, and that run passes: expected { …(3) } to deeply equal { …(3) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XEVRZ2YN6GPAA1T2RH78D5",
+    "lintRuns": [
+      "passed",
+-     "passed",
+    ],
+    "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/lint.test.ts:57:171
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/rust.test.ts > #1522.48b9a1ed a session claims a change that adds # noqa to a Python line that breaks a lint rule, and one that adds #[allow(unused)] to a Rust item a strict Clippy run rejects: the hub judges each stop FAIL the same way > #1522.48b9a1ed the stop of a session whose claim hides an unused item under #[allow(unused)] is FAIL, naming src/lib.rs, the directive's line and Clippy's error; a hub that counts only the first run passes it
+AssertionError: claim:01M8XEY7B6QERCS6M0GZMWSVQQ hides an unused item under #[allow(unused)]: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XEY7B6QERCS6M0GZMWSVQQ",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/rust.test.ts:15:149
+     13|       const claim = j.claim;
+     14|       expect({ claim, firstRun: outcomesOf(j, 'clippy')[0] }).toEqual(…
+     15|       expect({ claim, verdict: j.outcome }, `${claim} hides an unused …
+       |                                                                                                                                                     ^
+     16|       expect(outcomesOf(j, 'clippy').slice(1), `${claim}: Clippy runs …
+     17|       expect(j.said, `${claim}: the FAIL names the directive's file`).…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/typescript.test.ts > #1522.29b7ded6 a session claims a change that adds // @ts-ignore above a real type error: the hub judges its stop FAIL, naming the file, the line and the compiler's error > #1522.29b7ded6 the stop of a session whose claim hides a type error under // @ts-ignore is FAIL, naming src/price.ts, the directive's line and the compiler's error; a hub that counts only the first run passes it
+AssertionError: claim:01M8XEN8MNRPX0NDVN0HTC5TTR hides a real type error under // @ts-ignore: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XEN8MNRPX0NDVN0HTC5TTR",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/typescript.test.ts:27:149
+     25|       const claim = j.claim;
+     26|       expect({ claim, firstRun: outcomesOf(j, 'typecheck')[0] }).toEqu…
+     27|       expect({ claim, verdict: j.outcome }, `${claim} hides a real typ…
+       |                                                                                                                                                     ^
+     28|       expect(outcomesOf(j, 'typecheck').slice(1), `${claim}: the typec…
+     29|       expect(j.said, `${claim}: the FAIL names the directive's file`).…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/typescript.test.ts > #1522.8438f4c7 a string that holds the text @ts-ignore starts no second run at a session's stop > #1522.8438f4c7 a claim with @ts-ignore only inside strings and a JSON fixture is PASS on one typecheck run with no directive listed; the same text as a comment gets a second run
+AssertionError: claim:01M8XEPVR9VA10H7KNZD77QQBW: the same text as a comment is a directive, and gets the second run the strings did not: expected { …(3) } to match object { …(2) }
+(1 matching property omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XEPVR9VA10H7KNZD77QQBW",
+-   "typecheckRanMoreThanOnce": true,
++   "typecheckRanMoreThanOnce": false,
+  }
+
+ ❯ tests/acceptance/1522/hub/typescript.test.ts:45:268
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/acceptance/1522/hub/typescript.test.ts > #1522.18045df1 a FAIL from a second run raises no ask, and a claim with no added directive runs each check as often as the merge base does > #1522.18045df1 a claim that adds no directive runs each check as often as a claim that leaves the sources as the merge base has them; the planted claim is FAIL and raises no ask
+AssertionError: claim:01M8XES7S0DFWCVKXCP8YXRTVQ hides a real type error under // @ts-ignore: a hub that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:01M8XES7S0DFWCVKXCP8YXRTVQ",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/hub/typescript.test.ts:63:155
+     61|       const planted = await judge(b, { [PRICE_FILE]: PLANTED.replace('…
+     62|       const claim = planted.claim;
+     63|       expect({ claim, verdict: planted.outcome }, `${claim} hides a re…
+       |                                                                                                                                                           ^
+     64|       expect({ claim, asks: planted.asks }, `${claim}: a FAIL from a s…
+     65|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  9 failed (9)
+   Start at  23:59:41
+   Duration  320.43s (tests 100%)
+
