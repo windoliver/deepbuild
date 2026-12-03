@@ -50,9 +50,12 @@ build, no timed assertion.
   least 5 s (`BLOCKED` otherwise). Since a client only sends calls side by side that are listed read-only (issue), the
   test first asserts `deep_kinds` is listed read-only; on the base it fails there.
 - **The planted server** (`fixtures/swap.mjs`, loaded into a real `deep mcp` with `node --import` in a second session of
-  the same hub): while another `deep_kinds` call is still pending, it holds a `deep_kinds` reply and sends it out with
-  the next one's `result` swapped in, each keeping its own ID; a lone reply goes out unchanged, so its alone calls pass.
-  The same check run on it must give a failure naming both request IDs. No twin is used.
+  the same hub): it wraps only the server's stdout. A `tools/call` reply (a `result` with `content`) is held up to
+  1.5 s; if a second one goes out in that time, the two go out with their `result`s swapped, each keeping its own ID,
+  and a lone reply goes out unchanged when the time is up, so its alone calls (sent one after another) pass. The first
+  draft of this plant tracked pending `deep_kinds` requests from stdin `data` events, but `deep mcp` reads fd 0 with
+  `fs.read`, so it saw no request and swapped nothing; this one depends on no way of reading stdin. The same check run
+  on it must give a failure naming both request IDs. No twin is used.
 
 ## Open points not settled
 
