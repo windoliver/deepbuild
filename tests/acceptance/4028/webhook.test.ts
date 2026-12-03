@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { asksMarked, blockIfNoSubscriptionRoute, cleanup, deliveryWith, hubWith, mark, pairToken, propose, receiver, refusedWith, sharedSecret, shown, signedWith, sleep, subscribe, subscribed, SURFACE } from './helpers.ts';
+import { asksMarked, blockIfNoSubscriptionRoute, cleanup, deliveryWith, hubWith, leaseLapsed, mark, pairToken, propose, receiver, refusedWith, sharedSecret, shown, signedWith, subscribe, subscribed, SURFACE } from './helpers.ts';
 
 afterAll(cleanup, 60_000);
 
@@ -31,7 +31,7 @@ describe('#4028.e1cba00f a webhook subscription signs every delivery, lapses at 
     expect(subscribed(sub), `a ${leaseS} s subscription must be accepted: ${shown(sub)}`).toBe(true);
     await propose(st, t, `Hold the unit lane on claims ${mark(901)}.`);
     expect(await deliveryWith(r, mark(901), subscribedAt + 12_000 - Date.now()), 'an ask opened within the lease must be delivered within it').toBeDefined();
-    await sleep(subscribedAt + leaseS * 1000 + 3000 - Date.now());
+    await leaseLapsed(subscribedAt, leaseS, 3000);
     await propose(st, t, `Hold the lint lane on claims ${mark(902)}.`);
     expect(await deliveryWith(r, mark(902), 8000), 'an ask opened after lease_s must not be delivered').toBeUndefined();
     expect(r.deliveries.every((d) => signedWith(d, secret)), 'every delivery must be signed').toBe(true);

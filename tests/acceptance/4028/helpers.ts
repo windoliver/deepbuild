@@ -3,11 +3,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { join } from 'node:path';
-import { cleanup as cleanup16, mulberry32, sleep, startHub, stopHub, tempDir, word, type Hub, type Line } from '../16/helpers.ts';
+import { cleanup as cleanup16, mulberry32, startHub, stopHub, tempDir, word, type Hub, type Line } from '../16/helpers.ts';
 import { seed, type Seeding } from '../26/helpers.ts';
 import { Client, pairToken, shown, succeeded, type Gateway, type Reply, type Token } from '../4027/helpers.ts';
 
-export { pairToken, shown, sleep, type Line, type Token };
+export { pairToken, shown, type Line, type Token };
 
 export const SURFACE = {
   config: (port: number, webhookTargets: readonly string[]): Line => ({ mcp: { gateway: { listen: `127.0.0.1:${port}`, origins: ['https://allowed.example'], webhooks: { allow: webhookTargets } } } }),
@@ -61,6 +61,7 @@ function freePort(): Promise<number> {
 function accepts(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const sock = net.connect(port, '127.0.0.1');
+    // deadline: a connect that neither succeeds nor fails in 500 ms reads as no gateway; the connect or its error ends the wait first
     const timer = setTimeout(() => { sock.destroy(); resolve(false); }, 500);
     sock.once('connect', () => { clearTimeout(timer); sock.destroy(); resolve(true); });
     sock.once('error', () => { clearTimeout(timer); resolve(false); });
@@ -71,11 +72,7 @@ export interface Streams { gw: Gateway; dir: string; port: number; plant: string
 
 async function launch(st: { dir: string; home: string; port: number; plant: string | undefined }): Promise<Hub> {
   const hub = await startHub({ home: st.home, ...(st.plant !== undefined && { plant: st.plant }), env: { DEEP_HUB_TEST_CONFIRM: join(st.dir, 'confirm'), ...SURFACE.localTargetsEnv } }, 60_000);
-  const deadline = Date.now() + 15_000;
-  while (!(await accepts(st.port))) {
-    if (Date.now() > deadline) throw Error(`BLOCKED: the hub serves no MCP gateway at mcp.gateway.listen 127.0.0.1:${st.port} (nothing accepts a connection there 15 s after its ready line)`);
-    await sleep(200);
-  }
+  if (!(await accepts(st.port))) throw Error(`BLOCKED: the hub serves no MCP gateway at mcp.gateway.listen 127.0.0.1:${st.port} (nothing accepts a connection there after its ready line)`);
   return hub;
 }
 
@@ -104,7 +101,8 @@ export class Stream {
   raw = '';
   status = 0;
   contentType = '';
-  private lastAt = Date.now();
+  private ended = false;
+  private woken: (() => void) | undefined;
   private readonly abort = new AbortController();
   get ok(): boolean { return this.status >= 200 && this.status < 300 && this.contentType.includes('text/event-stream'); }
   shown(): string { return `HTTP ${this.status} ${this.contentType}: ${this.raw.slice(0, 1200)}`; }
@@ -114,7 +112,7 @@ export class Stream {
     s.status = res.status;
     s.contentType = res.headers.get('content-type') ?? '';
     if (!s.ok || !res.body) { s.raw = await res.text(); return s; }
-    void s.pump(res.body);
+    void s.pump(res.body).catch(() => undefined);
     return s;
   }
   private async pump(body: ReadableStream<Uint8Array>): Promise<void> {
@@ -132,7 +130,15 @@ export class Stream {
         pending = blocks.pop() ?? '';
         for (const block of blocks) this.take(block);
       }
-    } catch { this.lastAt = 0; }
+    } finally {
+      this.ended = true;
+      this.wake();
+    }
+  }
+  private wake(): void {
+    const woken = this.woken;
+    this.woken = undefined;
+    woken?.();
   }
   private take(block: string): void {
     const lines = block.split(/\r?\n/);
@@ -142,12 +148,25 @@ export class Stream {
     let json: Line | undefined;
     try { json = JSON.parse(data) as Line; } catch { json = undefined; }
     this.frames.push({ id, data, json });
-    this.lastAt = Date.now();
+    this.wake();
   }
   async until(done: (frames: Frame[]) => boolean, idleMs: number, maxMs: number): Promise<void> {
-    const deadline = Date.now() + maxMs;
-    this.lastAt = Date.now();
-    while (!done(this.frames) && Date.now() < deadline && Date.now() - this.lastAt < idleMs) await sleep(50);
+    let over = false;
+    // deadline: a stream that never delivers what it must is judged on its frames after maxMs instead of hanging; each frame or the stream's end ends the wait first
+    const whole = setTimeout(() => { over = true; this.wake(); }, maxMs);
+    try {
+      while (!done(this.frames) && !this.ended && !over) {
+        const idle = await new Promise<boolean>((resolve) => {
+          // deadline: a stream silent for idleMs has nothing more to give; its next frame ends this wait first
+          const timer = setTimeout(() => resolve(true), idleMs);
+          this.woken = () => { clearTimeout(timer); resolve(false); };
+        });
+        if (idle) break;
+      }
+    } finally {
+      clearTimeout(whole);
+      this.woken = undefined;
+    }
   }
   close(): void { this.abort.abort(); }
 }
@@ -184,30 +203,43 @@ export async function resumesAcrossRestart(plant?: string): Promise<void> {
 }
 
 export interface Delivery { headers: http.IncomingHttpHeaders; body: string; at: number }
-export interface Receiver { url: string; deliveries: Delivery[] }
+export interface Receiver { url: string; deliveries: Delivery[]; arrived: Set<() => void> }
 export function receiver(): Promise<Receiver> {
   const deliveries: Delivery[] = [];
+  const arrived = new Set<() => void>();
   const server = http.createServer((req, res) => {
     const parts: Buffer[] = [];
     req.on('data', (c: Buffer) => parts.push(c));
     req.on('end', () => {
       deliveries.push({ headers: req.headers, body: Buffer.concat(parts).toString('utf8'), at: Date.now() });
       res.writeHead(200).end();
+      for (const told of [...arrived]) told();
     });
   });
   receivers.push(server);
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/hook`, deliveries })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/hook`, deliveries, arrived })));
 }
 
 export const signedWith = (d: Delivery, secret: string): boolean => d.headers[SURFACE.signatureHeader] === SURFACE.signature(secret, d.body);
 
-export async function deliveryWith(r: Receiver, needle: string, timeoutMs: number): Promise<Delivery | undefined> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const found = r.deliveries.find((d) => d.body.includes(needle));
-    if (found || Date.now() > deadline) return found;
-    await sleep(100);
-  }
+export function deliveryWith(r: Receiver, needle: string, timeoutMs: number): Promise<Delivery | undefined> {
+  const holding = (): Delivery | undefined => r.deliveries.find((d) => d.body.includes(needle));
+  const found = holding();
+  if (found || timeoutMs <= 0) return Promise.resolve(found);
+  return new Promise((resolve) => {
+    const told = (): void => {
+      const d = holding();
+      if (d) { clearTimeout(timer); r.arrived.delete(told); resolve(d); }
+    };
+    // deadline: a delivery that hasn't come in timeoutMs reads as not delivered; the delivery itself ends the wait first
+    const timer = setTimeout(() => { r.arrived.delete(told); resolve(undefined); }, timeoutMs);
+    r.arrived.add(told);
+  });
+}
+
+export function leaseLapsed(subscribedAt: number, leaseS: number, graceMs: number): Promise<void> {
+  // deadline: lease_s is the criterion's own clock and no event marks a lapse, so this waits until subscribedAt + lease_s + graceMs, the time by which the subscription must have expired
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, subscribedAt + leaseS * 1000 + graceMs - Date.now())));
 }
 
 export async function subscribe(st: Streams, t: Token, s: Subscription): Promise<Reply> {
@@ -219,7 +251,7 @@ export async function subscribe(st: Streams, t: Token, s: Subscription): Promise
 }
 export const subscribed = (r: Reply): boolean => r.status >= 200 && r.status < 300 && typeof SURFACE.subId(r.json ?? {}) === 'string';
 export const refusedWith = (r: Reply, code: string): boolean => !subscribed(r) && r.text.includes(code);
-export const blockIfNoSubscriptionRoute =(r: Reply): void => {
+export const blockIfNoSubscriptionRoute = (r: Reply): void => {
   if (r.status === 404) throw Error(`BLOCKED: the gateway takes no webhook subscription at POST ${SURFACE.subscribePath}: ${shown(r)}`);
 };
 
