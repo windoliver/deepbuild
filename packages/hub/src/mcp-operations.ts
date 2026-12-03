@@ -66,9 +66,9 @@ const FAST_LANE_MS = 10_000;
 const NOT_READY_RETRY_MS = 250;
 const WIKI_CLAIM = /^wiki:[a-z0-9][a-z0-9_-]*(\/[a-z0-9][a-z0-9_-]*)*(#[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 
-/** A canvas tool's own refusal, which reaches the agent as the tool answered it, with the protocol's error flag set (#1415). */
 export const batchVerdict = (outcomes: readonly string[], unasked: readonly string[]): string =>
   outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') && !unasked.length ? 'PASS' : 'INCONCLUSIVE';
+/** A canvas tool's own refusal, which reaches the agent as the tool answered it, with the protocol's error flag set (#1415). */
 class Answered extends Refused {}
 /**
  * A canvas tool's answer, thrown as its refusal when it refuses: an outcome refused or conflict, a status refused, or a
