@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: run without DEEP_BIN_DIR, its file builds deep-canvas-render with cargo and reads it from target/debug; each test draws on the GPU through the live view and decodes on the hardware decoder" }

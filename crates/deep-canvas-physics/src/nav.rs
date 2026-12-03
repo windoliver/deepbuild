@@ -11,7 +11,7 @@ const WALL: usize = 3;
 const FOLLOWED: [&str; 3] = ["walk", "jump", "drop"];
 const FACE_SLACK: f64 = 1e-9;
 
-type V3 = [f64; 3];
+pub type V3 = [f64; 3];
 
 pub struct Node {
     pub floor: f64,
@@ -144,7 +144,7 @@ fn floor_point(node: &Node) -> V3 {
     [0, 1, 2].map(|i| node.polygon.iter().map(|v| v[i]).sum::<f64>() / n)
 }
 
-fn gap_across(polygon: &[V3], p: V3) -> f64 {
+pub fn gap_across(polygon: &[V3], p: V3) -> f64 {
     let edges = || (0..polygon.len()).map(|i| (polygon[i], polygon[(i + 1) % polygon.len()]));
     let crossings = edges()
         .filter(|(a, b)| {
@@ -167,7 +167,7 @@ fn gap_across(polygon: &[V3], p: V3) -> f64 {
     edges().map(to_edge).fold(f64::INFINITY, f64::min)
 }
 
-fn node_under(g: &Graph, p: V3) -> Option<usize> {
+pub fn node_under(g: &Graph, p: V3) -> Option<usize> {
     let near = |n: &Node| (gap_across(&n.polygon, p), (p[1] - n.floor).abs());
     let on = |(across, up): (f64, f64)| across <= g.radius * g.radius && up <= g.climb;
     let mut found: Option<(usize, (f64, f64))> = None;
@@ -197,7 +197,7 @@ fn turn(rot: &Rot) -> [f64; 4] {
     q.map(|x| x / length)
 }
 
-fn read_in(pose: &Pose, p: V3) -> V3 {
+pub fn read_in(pose: &Pose, p: V3) -> V3 {
     let [x, y, z, w] = turn(&pose.rot);
     rotate([-x, -y, -z, w], [0, 1, 2].map(|i| p[i] - pose.pos[i]))
 }
@@ -426,8 +426,3 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
         json!({"ok": true, "kind": "nav.reach", "verdict": verdict, "failures": failures, "inconclusive": inconclusive, "result": {"pairs": listed}}),
     )
 }
-
-#[cfg(test)]
-#[rustfmt::skip]
-#[path = "../../../tests/acceptance/4401/nav.rs"]
-mod acceptance_4401;

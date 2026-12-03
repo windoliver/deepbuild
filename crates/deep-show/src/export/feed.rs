@@ -87,6 +87,7 @@ impl Part {
     /// Asks the tool to open the job `ask` (its `frames`, `first` and `format` set here) for
     /// frames `first..first + n`, without waiting for its answer (#518): the open runs beside
     /// the export's preparing, and [`Part::push`] hears its answer before the first frame.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open(
         tool: &mut Helper,
         mut ask: Value,
@@ -126,6 +127,7 @@ impl Part {
         })
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn by_surface(&mut self, tool: &mut Helper) -> Result<bool, Value> {
         self.ready(tool)?;
         Ok(self.ring.is_some())

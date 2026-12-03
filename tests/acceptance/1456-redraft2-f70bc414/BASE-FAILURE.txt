@@ -1,0 +1,51 @@
+# #1456's blind redraft of criterion #1456.f70bc414 (tests/acceptance/1456-redraft2-f70bc414/), on its base: main 5a45d96cc
+# with this folder added (branch head bba6b67fc), then each of its five twins laid over that tree.
+#
+#   npx vitest run tests/acceptance/1456-redraft2-f70bc414/replay.test.ts --reporter=verbose
+#
+# Run on 2026-12-03 on the Mac (Node v24.22.0) in a fresh GitHub clone, run l1456s (01:04-01:08Z): npm ci and the
+# workspace build (each exit 0); no cargo. A twin was laid by its lines.json (each find matched at exactly one place
+# by whole lines), then the suite, with no rebuild since the test imports the sources; the tree was checked out clean
+# between twins. Stack traces are left out; home folders are written as ~.
+#
+# At the head: 1 of 1 passes. Each twin: 1 of 1 fails, at its named assertion.
+
+## At the head (bba6b67fc)
+ ✓ tests/acceptance/1456-redraft2-f70bc414/replay.test.ts > #1456.f70bc414 a record whose readings carry no code, replayed, gives each session the state the merge base gave it 134ms
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+
+## Twin cant-run-read-as-watch-only
+ × tests/acceptance/1456-redraft2-f70bc414/replay.test.ts > #1456.f70bc414 a record whose readings carry no code, replayed, gives each session the state the merge base gave it 82ms
+AssertionError: #1456.f70bc414 replayed, no session's state moves from the merge base's: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft2-f70bc414/replay.test.ts:77:86
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin run-again-unread
+ × tests/acceptance/1456-redraft2-f70bc414/replay.test.ts > #1456.f70bc414 a record whose readings carry no code, replayed, gives each session the state the merge base gave it 74ms
+AssertionError: #1456.f70bc414 replayed, no session's state moves from the merge base's: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft2-f70bc414/replay.test.ts:77:86
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin monitor-waiting-unread
+ × tests/acceptance/1456-redraft2-f70bc414/replay.test.ts > #1456.f70bc414 a record whose readings carry no code, replayed, gives each session the state the merge base gave it 110ms
+AssertionError: #1456.f70bc414 replayed, no session's state moves from the merge base's: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft2-f70bc414/replay.test.ts:77:86
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin monitor-ended-unread
+ × tests/acceptance/1456-redraft2-f70bc414/replay.test.ts > #1456.f70bc414 a record whose readings carry no code, replayed, gives each session the state the merge base gave it 145ms
+AssertionError: #1456.f70bc414 replayed, no session's state moves from the merge base's: expected [ Array(1) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft2-f70bc414/replay.test.ts:77:86
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+## Twin legacy-words-unread
+ × tests/acceptance/1456-redraft2-f70bc414/replay.test.ts > #1456.f70bc414 a record whose readings carry no code, replayed, gives each session the state the merge base gave it 136ms
+AssertionError: #1456.f70bc414 replayed, no session's state moves from the merge base's: expected [ …(2) ] to deeply equal []
+ ❯ tests/acceptance/1456-redraft2-f70bc414/replay.test.ts:77:86
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
