@@ -64,25 +64,25 @@ function closing(command: string, at: number, mark: string): number {
   }
   return command.length;
 }
-function substitutions(text: string, onTail: (tail: string) => void): string[] {
+function substitutions(text: string, onCase: () => void): string[] {
   const found: string[] = [];
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\\') i++;
     else if (text[i] === '`' || (text[i] === '$' && text[i + 1] === '(')) {
       const from = text[i] === '`' ? i + 1 : i + 2, end = closing(text, from, text[i] === '`' ? '`' : ')');
       const sub = text.slice(from, end);
-      if (CASE.test(sub)) { onTail(text.slice(from)); break; }
+      if (CASE.test(sub)) { onCase(); break; }
       found.push(sub); i = end;
     }
   }
   return found;
 }
 interface Segment { words: string[]; inner: string[]; bodies: string[]; fed: boolean }
-function segments(command: string): { parts: Segment[]; tail: string | undefined } {
+function segments(command: string): { parts: Segment[]; cased: boolean } {
   const out: Segment[] = [];
   let words: string[] = [], inner: string[] = [], bodies: string[] = [], word = '', open = false, quote = '', fed = false, skipFrom = -1, skipTo = -1, body: ReturnType<typeof heredoc>;
-  let index: Lines | undefined, tail: string | undefined;
-  const substitution = (from: number, end: number): string => { const sub = command.slice(from, end); if (tail !== undefined) return ''; if (!CASE.test(sub)) return sub; tail = command.slice(from); return ''; };
+  let index: Lines | undefined, cased = false;
+  const substitution = (from: number, end: number): string => { const sub = command.slice(from, end); if (cased || !CASE.test(sub)) return cased ? '' : sub; cased = true; return ''; };
   const lastLine = command.lastIndexOf('\n');
   const lines = (): Lines => (index ??= linesOf(command));
   const endWord = (): void => { if (open) words.push(word); word = ''; open = false; };
@@ -108,7 +108,7 @@ function segments(command: string): { parts: Segment[]; tail: string | undefined
       const from = ch === '$' ? i + 3 : i + 2, end = closing(command, from, ')');
       inner.push(command.slice(from, end)); word += SUBSTITUTED; open = true; i = command[end + 1] === ')' ? end + 1 : end;
     } else if (ch === '<' && next === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine, lines))) {
-      endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) inner.push(...substitutions(text, (rest) => { tail ??= rest; }));
+      endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) inner.push(...substitutions(text, () => { cased = true; }));
       skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
     } else if (ch === '<' && next !== '(') {
       endWord(); let to = i + 1;
@@ -125,7 +125,7 @@ function segments(command: string): { parts: Segment[]; tail: string | undefined
     else { word += ch; open = true; }
   }
   endSegment();
-  return { parts: out, tail };
+  return { parts: out, cased };
 }
 const isFlag = (word: string): boolean => /^-[A-Za-z]*$/.test(word);
 const braced = (word: string): string[] => (word.length > 2 && word.startsWith('{') && word.endsWith('}') && word.includes(',') && !/[{}]/.test(word.slice(1, -1)) ? word.slice(1, -1).split(',') : [word]);
@@ -154,8 +154,8 @@ function splitString(words: string[]): string | undefined {
 function reachesOut(command: string, cwd: unknown, depth = 0, moved = false): boolean {
   if (depth > 4) return true;
   if (SCRIPT_FETCH.test(command) || (CHDIR.test(command) && CHANGES_DIRECTORY.test(command))) return true;
-  const { parts, tail } = segments(command);
-  if (tail !== undefined && reachesOut(tail, cwd, Math.max(depth + 1, 4), moved)) return true;
+  const { parts, cased } = segments(command);
+  if (cased) return true;
   const prepared = parts.map(({ words: all }) => {
     const words = all.filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)).flatMap((w) => w.split(/\$\{?IFS\}?/)).filter((w) => w !== '').flatMap(braced);
     let at = 0;

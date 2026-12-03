@@ -227,6 +227,8 @@ describe('the learned layer', () => {
     'make --directory /srv/inbox',
     'make -C/srv/inbox',
     'ruby -e \'Dir.chdir "/srv/inbox"; puts File.read("notes.md")\'',
+    'cat <<EOF > notes.md\n$(grep -n case src/api.ts)\nEOF\necho "$(cat /srv/inbox/notes.md)"',
+    'echo "$(case $1 in a) echo x;; esac) isn\'t set"; out="$(cat /srv/inbox/notes.md)"',
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -264,7 +266,6 @@ describe('the learned layer', () => {
     'cat "$PWD/docs/api.md"',
     'git commit -m "$(cat msg.txt)"',
     'make -C packages/hub',
-    'echo $(case a in a) echo hi;; esac)',
     'git -C packages/hub status',
     "echo $'\\U110000'",
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
