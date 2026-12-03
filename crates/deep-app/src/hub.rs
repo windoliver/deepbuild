@@ -77,6 +77,8 @@ pub const NEEDS: &[&str] = &[
     "ask.undo",
     "ask.confirm",
     "ask.later",
+    "ask.hand_on",
+    "ask.card",
     "views.installed",
     "command.run",
     "agents.read",

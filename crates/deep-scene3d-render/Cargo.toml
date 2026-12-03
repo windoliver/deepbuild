@@ -151,3 +151,20 @@ path = "../../tests/acceptance/4390/ellipsoid.rs"
 [[test]]
 name = "acceptance_4390_mirror"
 path = "../../tests/acceptance/4390/mirror.rs"
+
+# Issue #4389: the acceptance tests, written blind in tests/acceptance/4389 (README there).
+[[test]]
+name = "acceptance_4389_finite"
+path = "../../tests/acceptance/4389/finite.rs"
+
+[[test]]
+name = "acceptance_4389_indices"
+path = "../../tests/acceptance/4389/indices.rs"
+
+[[test]]
+name = "acceptance_4389_transforms"
+path = "../../tests/acceptance/4389/transforms.rs"
+
+[[test]]
+name = "acceptance_4389_hashes"
+path = "../../tests/acceptance/4389/hashes.rs"

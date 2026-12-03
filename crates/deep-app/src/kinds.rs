@@ -475,6 +475,7 @@ impl Model {
             }
         }
         fields.extend(crate::reached::fields(events, ask, now));
+        fields.extend(crate::handed::field(events, handle));
         let past = match kind {
             Kind::Taste => past_calls(events, ask),
             _ => Vec::new(),

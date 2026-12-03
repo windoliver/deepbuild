@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: every test starts a hub of its own under /tmp/dh1340-*, runs a person's session in it and waits out deep_ask's 40 s hold", "timed": [], "slow": ["answered.test.ts", "signed-approval.test.ts", "why.test.ts"] }

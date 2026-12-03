@@ -21,7 +21,7 @@
 //   helper confine              runs inside bubblewrap as the run's first process, its grant and program read from the
 //                               DEEP_CONFINE variable (unit-separated: [--log-fd N] [--as-you] [--read P] [--write P]
 //                               [--socket P] [--connect PORT|any] [--listen PORT] [--guard P [--except E]...]
-//                               [--plant-writes] -- <program> [<arg>...]), so neither bwrap's nor this process's command
+//                               [--deny GLOB [--deny-except GLOB]...] [--plant-writes] -- <program> [<arg>...]), so neither bwrap's nor this process's command
 //                               line repeats the program's: it forks the program with Landlock
 //                               and a seccomp filter from the grant, and stays as its parent to answer the filter's
 //                               notifications: a connect or bind is checked against the grant and made on the program's
@@ -37,6 +37,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <fnmatch.h>
 #include <limits.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
@@ -205,7 +206,8 @@ static int devices(void) {
 typedef struct { char *paths[MAX_PATHS]; int n; } Paths;
 typedef struct { int ports[MAX_PORTS]; int n; int any; } Ports;
 typedef struct {
-  Paths read, write, sockets, guards;
+  Paths read, write, sockets, guards, denies, deny_excepts;
+  int deny_of[MAX_PATHS];
   /** Each guard's exceptions, as "<guard index>:<path>" pairs: exceptions[i] belongs to guards.paths[guard_of[i]]. */
   Paths excepts;
   int guard_of[MAX_PATHS];
@@ -281,10 +283,30 @@ static int agent_file(const char *path) {
   }
   return 0;
 }
+static int denied(const Spec *s, const char *path) {
+  for (int i = 0; i < s->denies.n; i++) {
+    if (fnmatch(s->denies.paths[i], path, 0) != 0) continue;
+    int excepted = 0;
+    for (int e = 0; e < s->deny_excepts.n; e++) if (s->deny_of[e] == i && fnmatch(s->deny_excepts.paths[e], path, 0) == 0) excepted = 1;
+    if (!excepted) return 1;
+  }
+  return 0;
+}
+static int carries_denied(const Spec *s, const char *path) {
+  for (int i = 0; i < s->denies.n; i++) {
+    const char *glob = s->denies.paths[i];
+    for (const char *slash = strchr(glob + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+      char prefix[PATH_MAX];
+      snprintf(prefix, sizeof prefix, "%.*s", (int)(slash - glob), glob);
+      if (fnmatch(prefix, path, FNM_PATHNAME) == 0) return 1;
+    }
+  }
+  return 0;
+}
 /** Whether the grant lets the process change what is at `path`. */
 static int may_write(const Spec *s, const char *path) {
   if (under(path, "/dev") || under(path, "/proc")) return 1;
-  if (guarded(s, path) || agent_file(path)) return 0;
+  if (guarded(s, path) || agent_file(path) || denied(s, path)) return 0;
   return s->as_you || s->plant_writes || in_any(&s->write, path);
 }
 
@@ -305,6 +327,12 @@ static int parse_spec(int argc, char **argv, Spec *s, int *program_at) {
       Ports *p = flag[2] == 'c' ? &s->connect : &s->listen;
       if (strcmp(value, "any") == 0) p->any = 1;
       else if (p->n < MAX_PORTS) p->ports[p->n++] = atoi(value);
+    } else if (strcmp(flag, "--deny") == 0) {
+      push(&s->denies, value);
+    } else if (strcmp(flag, "--deny-except") == 0) {
+      if (!s->denies.n) continue;
+      s->deny_of[s->deny_excepts.n] = s->denies.n - 1;
+      push(&s->deny_excepts, value);
     } else if (strcmp(flag, "--except") == 0) {
       if (!s->guards.n || real_path(value, real) != 0) continue;
       s->guard_of[s->excepts.n] = s->guards.n - 1;
@@ -689,16 +717,17 @@ static void refuse_unfound(Server *v) {
 }
 
 /** Whether a path the process names may be written; a refusal is recorded. */
-static int write_allowed(Server *v, int dirfd, uint64_t path_addr, int nofollow, int parent_ok, const char *operation) {
+static int allowed(Server *v, int dirfd, uint64_t path_addr, int nofollow, int parent_ok, int carry, const char *operation) {
   char path[PATH_MAX], real[PATH_MAX];
   if (read_str(v->req->pid, path_addr, path, sizeof path) != 0) { REFUSE(v, EFAULT); return 0; }
   errno = 0;
   if (locate(v->req->pid, dirfd, path, nofollow, parent_ok, real, NULL) != 0) { refuse_unfound(v); return 0; }
-  if (may_write(v->spec, real)) return 1;
+  if (may_write(v->spec, real) && !(carry && carries_denied(v->spec, real))) return 1;
   log_denial(v->spec, operation, real);
   REFUSE(v, EACCES);
   return 0;
 }
+static int write_allowed(Server *v, int dirfd, uint64_t path_addr, int nofollow, int parent_ok, const char *operation) { return allowed(v, dirfd, path_addr, nofollow, parent_ok, 0, operation); }
 
 static int loopback(const struct sockaddr_storage *a) {
   if (a->ss_family == AF_INET) return (ntohl(((const struct sockaddr_in *)a)->sin_addr.s_addr) >> 24) == 127;
@@ -867,8 +896,8 @@ static void handle_rename(Server *v, int olddirfd, uint64_t oldp, int newdirfd, 
   if (locate(tid, olddirfd, from, 1, 0, rfrom, NULL) != 0) { refuse_unfound(v); return; }
   errno = 0;
   if (locate(tid, newdirfd, to, 1, 1, rto, NULL) != 0) { refuse_unfound(v); return; }
-  if (!may_write(v->spec, rfrom) || carries_guard(v->spec, rfrom)) { log_denial(v->spec, "file-write-unlink", rfrom); REFUSE(v, EACCES); return; }
-  if (!may_write(v->spec, rto) || carries_guard(v->spec, rto)) { log_denial(v->spec, "file-write-create", rto); REFUSE(v, EACCES); return; }
+  if (!may_write(v->spec, rfrom) || carries_guard(v->spec, rfrom) || carries_denied(v->spec, rfrom)) { log_denial(v->spec, "file-write-unlink", rfrom); REFUSE(v, EACCES); return; }
+  if (!may_write(v->spec, rto) || carries_guard(v->spec, rto) || carries_denied(v->spec, rto)) { log_denial(v->spec, "file-write-create", rto); REFUSE(v, EACCES); return; }
   // Made from each end's parent, opened by this process: the name under it is what moves, whatever else changes meanwhile.
   char fcopy[PATH_MAX], tcopy[PATH_MAX];
   snprintf(fcopy, sizeof fcopy, "%s", rfrom);
@@ -1021,7 +1050,7 @@ static void handle(Server *v) {
     return;
   }
   if (nr == __NR_symlinkat || nr == __NR_symlink) {
-    if (write_allowed(v, nr == __NR_symlinkat ? (int)a[1] : AT_FDCWD, nr == __NR_symlinkat ? a[2] : a[1], 1, 1, "file-write-create")) CONTINUE(v);
+    if (allowed(v, nr == __NR_symlinkat ? (int)a[1] : AT_FDCWD, nr == __NR_symlinkat ? a[2] : a[1], 1, 1, 1, "file-write-create")) CONTINUE(v);
     return;
   }
   if (nr == __NR_linkat || nr == __NR_link) {

@@ -18,6 +18,7 @@ import { enter, hold, hubSecrets, namesToken, refusedFile, valueOf, type Named }
 import type { Devices } from './trusted.js';
 import { writeAtomic } from './vfs.js';
 import { visible } from './visible.js';
+import { OWNER } from './people.js';
 
 type Obj = Record<string, unknown>;
 type Kind = 'device' | 'chat' | 'email' | 'text';
@@ -42,7 +43,7 @@ interface Settings { channels: Record<string, Obj>; routes: Route[]; quiet: { fr
  */
 export interface ChannelAsk {
   handle: string; kind: string; may_answer: string | null; question: string; options: { id: string; label: string }[]; status: string; outcome: string; answer: string | null;
-  plan: CardPlan | null; revision: number; routes: string[]; hold?: { seconds: number; ran: boolean } | null;
+  plan: CardPlan | null; revision: number; routes: string[]; handed?: { by: string; to: string }[]; hold?: { seconds: number; ran: boolean } | null;
 }
 /** What the hub gives the channels: its clock and root, the loaded channels, the asks, the record and the answer path. */
 interface ChannelDeps {
@@ -259,8 +260,10 @@ export class Channels {
     const now = this.deps.now();
     const out: Item[] = [];
     if (c.kind === 'device') for (const n of this.notices) out.push(n);
-    for (const ask of this.asks) {
-      const thread = c.threads.get(ask.handle);
+    for (const open of this.asks) {
+      const thread = c.threads.get(open.handle);
+      const away = open.status === 'closed' ? undefined : open.handed?.find((h) => h.by === (this.personOf(c.name) ?? OWNER));
+      const ask = away ? { ...open, status: 'closed', outcome: `handed to ${away.to}` } : open;
       if (ask.status === 'closed') {
         // Closed: the card it shows changes to say so, on every channel a card went to, once its send under way ends.
         // A card whose send was still under way, or never acknowledged, stays as sent: the planted wrong program.
@@ -294,7 +297,7 @@ export class Channels {
   }
   private reaches(name: string, ask: ChannelAsk): boolean {
     const person = this.personOf(name);
-    return person === null || ask.routes.includes(person);
+    return !ask.handed?.some((h) => h.by === (person ?? OWNER)) && (person === null || ask.routes.includes(person));
   }
   private heard(name: string, handle: string): string {
     return `${this.personOf(name) ?? ''}\u0000${handle}`;
