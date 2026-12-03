@@ -269,7 +269,9 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 
 mod animated;
 mod held;
+mod lacks;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
+use lacks::{gpui_draws, gpui_lacks};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -1633,6 +1635,7 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        deep_text_gpui::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
@@ -1972,6 +1975,7 @@ impl Renderer {
             // #1489: an animated picture is no video, and its file isn't opened again each frame to say so.
             if item["kind"] != "image@1"
                 || session.anim.items.contains_key(id)
+                || deep_images::hash_of(sha).is_none()
                 || !crate::video::is_video(session.store.as_deref(), sha)
             {
                 continue;
@@ -1982,6 +1986,10 @@ impl Renderer {
                     b.and_then(|b| b.get(k)?.as_f64())
                         .map_or(0, |v| ((v * zoom).round() as usize).max(2))
                 };
+                let hash = deep_images::hash_of(sha).unwrap_or_default();
+                if let Err(r) = image_store(session).verify(&hash) {
+                    return Err(crate::asset::refusal(r, sha, id, false));
+                }
                 let file = session.store.clone().unwrap_or_default().join(sha);
                 let size = (side(2), side(3));
                 let mut player =
@@ -2356,7 +2364,7 @@ impl Renderer {
                 let started = session.started;
                 let s = started.stats;
                 frames.push(json!({
-                    "frame": k, "phase": crate::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
+                    "frame": k, "phase": crate::live::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
                     "rect": rect, "levels": levels, "settling": settling,
                     "stats": stats_json(&s), "drawn_bytes": started.drawn_bytes,
                     "animations": session.anim.report(),
@@ -2532,6 +2540,7 @@ impl Renderer {
         let result = (|| -> Result<(), Value> {
             for step in steps {
                 let resampled_before = session.resamples;
+                let rasterized_before = deep_text_gpui::rasterized();
                 if let Some(d) = step.doc {
                     doc = d;
                     compile(&mut session, &doc)?;
@@ -2575,7 +2584,11 @@ impl Renderer {
                     "rebuild_key": session.rebuild_key.map(|k| k.hex()),
                     "dirty": dirty,
                     "resamples": session.resamples - resampled_before,
+                    "rasterized": deep_text_gpui::rasterized() - rasterized_before,
                 }));
+                if let Some(path) = &step.out {
+                    self.capture(&session, path)?;
+                }
             }
             Ok(())
         })();
@@ -2758,21 +2771,6 @@ fn status_draws(
         ));
     }
     snapshot
-}
-
-/// R2's marks GPUI's paths can't draw: gradients past R1's two stops, gradient fills and strokes
-/// of paths, dashed strokes, masks, group opacity and blends, and adjusted images, which Vello GPU
-/// draws once its spike passed (#385). Where it can't, the live view refuses them, naming the item
-/// (technical design: Platform seams).
-fn gpui_lacks(item: &str) -> Value {
-    refused("module_missing", &format!("items/{item}"))
-}
-
-fn gpui_draws<'a>(marks: impl IntoIterator<Item = &'a Drawn>) -> Result<(), Value> {
-    match crate::layer::gpui_lacks(marks) {
-        Some(item) => Err(gpui_lacks(&item)),
-        None => Ok(()),
-    }
 }
 
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.

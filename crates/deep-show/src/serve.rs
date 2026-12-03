@@ -70,6 +70,7 @@ enum Plant {
     PasteKeepsMarker,
     /// The host answers none of the program's queries.
     QueriesDropped,
+    ScrollbackInRows,
     /// Each program-status reading also sets the session's state.
     StatusSetsState,
     /// Nothing is reset when a program exits or restarts.
@@ -358,6 +359,7 @@ impl Serve {
             Some(Some("ime_sends_composing")) => Plant::ImeSendsComposing,
             Some(Some("insert_dropped")) => Plant::InsertDropped,
             Some(Some("insert_typed_straight")) => Plant::InsertTypedStraight,
+            Some(Some("scrollback_in_rows")) => Plant::ScrollbackInRows,
             _ => return None,
         };
         Some(Serve {
@@ -512,6 +514,7 @@ impl Serve {
         match self.plant {
             Plant::RepliesSecret | Plant::RepliesInSt => host_args.push("answers".into()),
             Plant::QueriesDropped => host_args.push("queries_dropped".into()),
+            Plant::ScrollbackInRows => host_args.push("scrollback_in_rows".into()),
             _ => {}
         }
         let host = Command::new(std::env::current_exe().unwrap_or_default())

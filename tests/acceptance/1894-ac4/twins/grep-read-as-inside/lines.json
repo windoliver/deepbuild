@@ -1,0 +1,12 @@
+{
+  "packages/adapters/src/transcripts.ts": [
+    {
+      "find": [
+        "const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;"
+      ],
+      "wrong": [
+        "const OUTSIDE = /^(WebFetch|WebSearch|Task|Agent|mcp__.+)$/;"
+      ]
+    }
+  ]
+}

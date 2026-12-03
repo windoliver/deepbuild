@@ -18,7 +18,7 @@ export function watchBinaries(directory) {
   watcher.unref();
   watcher.channel.unref();
 }
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.send && process.argv[2]) {
+if (import.meta.main && process.send && process.argv[2]) {
   process.once('disconnect', () => { rmSync(process.argv[2], { recursive: true, force: true }); });
 }
 
@@ -66,10 +66,12 @@ function sourceSlice(file, source, requested) {
 // packages/hub/src/paths.ts and canvasCore() in packages/hub/src/canvas.ts. A test that names the hub's or the CLI's
 // package, in a literal, a template's text or the pieces of a join or resolve call, can start that hub; a whole
 // command such as `node packages/cli/dist/main.js hub run` names it too, and so does a test or helper inside either
-// package, which reaches the hub through ../src.
+// package, which reaches the hub through ../src. One that names checks-command so gets the lister it starts (#4481).
 const HUB_BINARIES = ['deep-hook', 'deep-show'];
 const COMPANIONS = { 'deep-app': 'deep-panel-host' };
 const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/(?:hub|cli)(?![\w-]|\.\w)/;
+const LISTER = 'deep-js-list';
+const LISTER_ENTRY = /(?<![\w.@-])packages\/checks-command(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/checks-command(?![\w-]|\.\w)/;
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
@@ -103,10 +105,11 @@ export function binaryPlan(cwd, patterns) {
  * in place (#2817), and with `findBuilds` `builds`, their own `cargo build`s (binaryPlan).
  */
 export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = false) {
-  const hubRoots = [], debugRoots = [];
-  let reaches = false, debugNames = new Set();
+  const hubRoots = [], listerRoots = [], debugRoots = [];
+  let reaches = false, lists = false, debugNames = new Set();
   const names = (text) => {
     if (HUB_ENTRY.test(text)) reaches = true;
+    if (LISTER_ENTRY.test(text)) lists = true;
     for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
   };
   const sources = [], selfBuilt = [], roots = patterns.flatMap((path) => path.includes('*') ? globSync(path, { cwd }) : [path]);
@@ -114,6 +117,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     const seen = new Set(), own = [], builds = [], queue = [{ path: root, requested: null }];
     let readsBin = false, executes = false, buildsItself = false;
     reaches = false;
+    lists = false;
     debugNames = new Set();
     while (queue.length) {
       const { path, requested } = queue.pop();
@@ -178,14 +182,16 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     }
     if (readsBin && executes) sources.push(own.join('\n'));
     if (reaches) hubRoots.push(root);
+    if (lists) listerRoots.push(root);
     if (hubBinaries && debugNames.size && !buildsItself) debugRoots.push({ root, names: [...debugNames] });
     if (builds.length) selfBuilt.push({ builds, source: own.join('\n') });
   }
   const hub = hubBinaries && hubRoots.length > 0;
+  const lister = hubBinaries && listerRoots.length > 0;
   const none = { bin: [], target: [], hub: [], builds: [] };
   // Only actual redrafted consumers need a build; a missing workspace is not a wrong executable, and a test's own
   // build in a checkout with no workspace is the test's to report.
-  if (!sources.length && !hub && !selfBuilt.length && !debugRoots.length) return none;
+  if (!sources.length && !hub && !lister && !selfBuilt.length && !debugRoots.length) return none;
   if (!existsSync(join(cwd, 'Cargo.toml'))) {
     if (!sources.length) return none;
     throw Error('BLOCKED test binaries: selected binary consumer has no Cargo.toml');
@@ -199,8 +205,9 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   if (sources.length && !bins.length) throw Error('BLOCKED test binaries: a selected consumer names DEEP_BIN_DIR but no workspace binary');
   const workspace = new Set(packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)));
   const hubTarget = hub ? HUB_BINARIES.filter((name) => workspace.has(name)) : [];
+  const listerTarget = lister && workspace.has(LISTER) ? [LISTER] : [];
   const read = debugRoots.map(({ root, names }) => ({ root, names: names.filter((name) => workspace.has(name)) })).filter(({ names }) => names.length);
-  const target = [...new Set([...hubTarget, ...read.flatMap(({ names }) => names)])];
+  const target = [...new Set([...hubTarget, ...listerTarget, ...read.flatMap(({ names }) => names)])];
   const binsOf = new Map(packages.map((pkg) => [pkg.name, pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)]));
   // A build is the run's to make only when every flag is one that picks what it builds, every value is written out,
   // and it names workspace binaries, of the package it names if it names one: a bare `cargo build` builds the whole
@@ -238,7 +245,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     builds.set(JSON.stringify([args, profile]), { args, profile, outputs: [join(dirname(path), name)] });
   }
   for (const name of [...target]) if (COMPANIONS[name] && workspace.has(COMPANIONS[name]) && !target.includes(COMPANIONS[name])) target.push(COMPANIONS[name]);
-  return { bin: [...new Set(bins)], target, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
+  return { bin: [...new Set(bins)], target, hub: [...new Set([...(hubTarget.length ? hubRoots : []), ...(listerTarget.length ? listerRoots : []), ...read.map(({ root }) => root)])], builds: [...builds.values()] };
 }
 
 /**
@@ -248,7 +255,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
 export function placeHubBinaries(cwd, bin, names) {
   const debug = join(cwd, 'target', 'debug'), placed = join(debug, PLACED);
   const earlier = existsSync(placed) ? readFileSync(placed, 'utf8').split('\n').filter(Boolean).map((name) => basename(name)) : [];
-  for (const name of new Set([...HUB_BINARIES, ...earlier, ...names])) rmSync(join(debug, name), { force: true });
+  for (const name of new Set([...HUB_BINARIES, LISTER, ...earlier, ...names])) rmSync(join(debug, name), { force: true });
   rmSync(placed, { force: true });
   if (names.length) mkdirSync(debug, { recursive: true });
   if (names.length) writeFileSync(placed, `${names.join('\n')}\n`);

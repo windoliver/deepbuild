@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/rules.ts": [
+    {
+      "find": [
+        "  const sessions = [...per].sort((a, b) => b[1].last - a[1].last).map(([id, n]) => ({ handle: `session:${id}`, tool_calls: n.calls }));"
+      ],
+      "wrong": [
+        "  const sessions = [...per].sort((a, b) => a[1].last - b[1].last).map(([id, n]) => ({ handle: `session:${id}`, tool_calls: n.calls }));"
+      ]
+    }
+  ]
+}

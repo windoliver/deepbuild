@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START};
+use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
@@ -31,13 +31,14 @@ use crate::Planted;
 pub(crate) use rewind::{branch_opened, fits};
 pub use rewind::{carry_of, Branch, Branches};
 
-/// The exports the rewrite gave a logic item's program: its mutable globals (with their types) and
-/// the page bitmap's words.
+/// The exports the rewrite gave a logic item's program: its mutable globals (with their types), the
+/// page bitmap's words, and whether its `block` carries the block bounds checks.
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub globals: Vec<(String, &'static str)>,
     pub pages: Vec<String>,
     pub blocks: usize,
+    pub bounds: bool,
 }
 
 pub fn names(bytes: &[u8]) -> Names {
@@ -51,6 +52,7 @@ pub fn names(bytes: &[u8]) -> Names {
                         ValType::I32 => "i32",
                         ValType::I64 => "i64",
                         ValType::F32 => "f32",
+                        ValType::V128 => "v128",
                         _ => "f64",
                     });
                 }
@@ -69,6 +71,8 @@ pub fn names(bytes: &[u8]) -> Names {
                         out.pages.push(e.name.to_string());
                     } else if e.name.starts_with(BLOCK) {
                         out.blocks += 1;
+                    } else if e.name == WRITE_AT {
+                        out.bounds = true;
                     }
                 }
             }
@@ -205,10 +209,16 @@ impl Record {
         }
         out
     }
-    /// The occurrence lists as a seek leaves them: this record's, with each step `again` ran
-    /// replaced by that run's rows.
-    pub fn occurrences_after(&self, again: &[&Record], piece: &Piece) -> Map<String, Value> {
+    /// The occurrence lists as a run again leaves them: this record's, each step in `replaced`
+    /// from `again` alone, a step a closed branch ran (#860) kept unless `again` ran it.
+    pub fn occurrences_after(
+        &self,
+        again: &[&Record],
+        replaced: std::ops::Range<i64>,
+        piece: &Piece,
+    ) -> Map<String, Value> {
         let mut steps = self.steps.clone();
+        steps.retain(|k, _| !replaced.contains(k) || self.frozen.contains(k));
         for r in again {
             steps.extend(r.steps.iter().map(|(k, v)| (*k, v.clone())));
         }
@@ -346,6 +356,14 @@ impl Stored {
     }
 }
 
+pub(crate) fn put_page(memory: &mut Vec<u8>, page: u32, bytes: &[u8]) {
+    let at = page as usize * PAGE as usize;
+    if memory.len() < at + PAGE as usize {
+        memory.resize(at + PAGE as usize, 0);
+    }
+    memory[at..][..PAGE as usize].copy_from_slice(bytes);
+}
+
 impl Live {
     /// Doubles the spacing while the ring passes its budget: each checkpoint off the new spacing
     /// is dropped, its pages merged into the next one kept (the pages it wrote are as they were
@@ -434,7 +452,7 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
         (None, l) | (Some(_), l @ Memory::Whole(_)) => l,
         (Some(Memory::Whole(mut m)), Memory::Pages(p)) => {
             for (i, b) in p {
-                m[i as usize * PAGE as usize..][..PAGE as usize].copy_from_slice(&b);
+                put_page(&mut m, i, &b);
             }
             Memory::Whole(m)
         }
@@ -472,29 +490,7 @@ impl Live {
             .collect()
     }
     fn encoded(&mut self) -> Vec<u8> {
-        let mut out = Vec::new();
-        for v in self.globals() {
-            match v {
-                Val::I32(x) => {
-                    out.push(1);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::I64(x) => {
-                    out.push(2);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::F32(x) => {
-                    out.push(3);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::F64(x) => {
-                    out.push(4);
-                    out.extend(x.to_le_bytes());
-                }
-                _ => {}
-            }
-        }
-        out
+        encode_globals(&self.globals())
     }
     pub(crate) fn memory(&mut self) -> &[u8] {
         self.runner.memory("memory").unwrap_or(&[])
@@ -547,6 +543,9 @@ impl Live {
     }
     /// The full state's hash: the step after the last that ran, memory, globals and arrays.
     pub(crate) fn deep_hash(&mut self) -> u64 {
+        u64::from_be_bytes(self.deep_digest()[..8].try_into().expect("8 bytes"))
+    }
+    pub(crate) fn deep_digest(&mut self) -> [u8; 32] {
         use sha2::Digest as _;
         let pending: usize = self.pending.values().map(VecDeque::len).sum();
         let mut h = sha2::Sha256::new();
@@ -559,8 +558,39 @@ impl Live {
         if let Some(p) = &self.paged {
             h.update(p.hashed());
         }
-        u64::from_be_bytes(h.finalize()[..8].try_into().expect("8 bytes"))
+        h.finalize().into()
     }
+}
+
+fn encode_globals(globals: &[Val]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for v in globals {
+        match v {
+            Val::I32(x) => {
+                out.push(1);
+                out.extend(x.to_le_bytes());
+            }
+            Val::I64(x) => {
+                out.push(2);
+                out.extend(x.to_le_bytes());
+            }
+            Val::F32(x) => {
+                out.push(3);
+                out.extend(x.to_le_bytes());
+            }
+            Val::F64(x) => {
+                out.push(4);
+                out.extend(x.to_le_bytes());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Val::V128(x) => {
+                out.push(5);
+                out.extend(x.as_u128().to_le_bytes());
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Lower-case hex, two digits a byte, written into one buffer (#3056: a string a byte made a
@@ -690,6 +720,8 @@ mod rewind;
 pub mod rollback;
 pub mod seats;
 pub mod step_blocks;
+#[cfg(test)]
+mod tests;
 mod world_impl;
 
 impl World {
@@ -860,7 +892,7 @@ fn report(
 }
 
 /// An item's arrays by `<item ID>.<name>`, each value as its type reads.
-pub(crate) fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
+pub fn arrays_json(item: &Item, bytes: &[u8]) -> Map<String, Value> {
     item.writes
         .iter()
         .map(|w| {
@@ -991,3 +1023,8 @@ pub fn drawn<'a>(
     }
     out
 }
+
+#[cfg(test)]
+#[rustfmt::skip]
+#[path = "../../../tests/acceptance/4471/merge_grow.rs"]
+mod acceptance_4471_merge_grow;

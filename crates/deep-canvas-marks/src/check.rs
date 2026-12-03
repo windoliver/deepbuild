@@ -612,6 +612,8 @@ pub fn check(doc: &Map<String, Value>, look: &Look, min: Option<f64>) -> Vec<Iss
     let listed = crate::sources::drawn(doc, &shown, Default::default());
     issues.extend(crate::sources::issues(doc, &shown, &listed));
     issues.extend(story_issues(items));
+    issues.extend(classes::recounts(items).0);
+    issues.extend(classes::matrices(items, look));
     issues.extend(text_cap_issues(items));
     // #2031: a lit group's cap, nesting and light colors, each named.
     let mut lights = crate::light::problems(items);
@@ -722,6 +724,9 @@ pub fn check(doc: &Map<String, Value>, look: &Look, min: Option<f64>) -> Vec<Iss
     crate::copy::fit_issues(doc, &look.light_type, &mut issues);
     issues
 }
+
+mod classes;
+pub use classes::recounts;
 
 #[cfg(test)]
 mod tests {

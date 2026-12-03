@@ -970,6 +970,21 @@ impl Env<'_> {
             "mul" => lane2(&|a, b| a.mul(b)),
             "min" => lane2(&|a, b| a.min(b)),
             "max" => lane2(&|a, b| a.max(b)),
+            "and" if sc == Sc::U32 => lane2(&|a, b| Iv::new(0.0, a.hi.min(b.hi))),
+            "rem" if sc == Sc::U32 => lane2(&|a, b| Iv::new(0.0, a.hi.min(b.hi - 1.0).max(0.0))),
+            "shr" if sc == Sc::U32 => lane2(&|a, b| {
+                Iv::new(
+                    0.0,
+                    (a.hi / deep_canvas::ops::pow(2.0, b.lo.clamp(0.0, 31.0))).floor(),
+                )
+            }),
+            "or" | "xor" if sc == Sc::U32 => lane2(&|a, b| {
+                Iv::new(
+                    0.0,
+                    deep_canvas::ops::pow(2.0, deep_canvas::ops::log2(a.hi.max(b.hi) + 1.0).ceil())
+                        - 1.0,
+                )
+            }),
             "clamp" => {
                 let (x, lo, hi) = (get("x"), get("lo"), get("hi"));
                 Fact::of(

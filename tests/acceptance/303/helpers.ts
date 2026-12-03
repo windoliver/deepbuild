@@ -16,7 +16,7 @@ import net from 'node:net';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { TestContext } from 'vitest';
+import { expect, type TestContext } from 'vitest';
 
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 export const CLI = join(REPO, 'packages/cli/dist/main.js');
@@ -92,7 +92,7 @@ export async function failureOf(judge: () => unknown): Promise<string | null> {
   }
 }
 export function must(ok: boolean, message: string): asserts ok {
-  if (!ok) throw Error(message);
+  expect(ok, message).toBe(true);
 }
 
 // ---- Temp folders. Short paths under /tmp: a Unix socket path must fit in 104 bytes on macOS.

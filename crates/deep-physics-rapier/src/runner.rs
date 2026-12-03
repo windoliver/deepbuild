@@ -510,6 +510,8 @@ impl Run {
             Some("mass_ratio_declared_only") => run.declared_masses_only = true,
             Some("volume_without_constraint") => run.no_volume = true,
             Some("set_applies_both") => run.set_applies_both = true,
+            Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
+            Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
             Some(name)
                 if !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
@@ -1444,11 +1446,21 @@ impl Live {
 
     /// The next step, and its rows as a bake's scene reads them, each stamped with its `t`.
     pub fn step(&mut self) -> Result<Vec<Value>, Value> {
+        self.step_following(&BTreeMap::new())
+    }
+
+    pub fn step_following(
+        &mut self,
+        follows: &BTreeMap<String, [f64; 3]>,
+    ) -> Result<Vec<Value>, Value> {
         let k = self.steps + 1;
-        let targets = self
+        let mut targets = self
             .scene
             .as_ref()
             .map_or_else(Targets::default, |s| s.targets(k));
+        targets
+            .poses
+            .extend(follows.iter().map(|(b, p)| (b.clone(), *p)));
         let inputs = self
             .track
             .by_step

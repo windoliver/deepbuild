@@ -7,6 +7,7 @@ import {
   num, obj, prebuild, presented, runInput, runShowWith, scenario, show, timingProblem, useTemp, validateBudgets, type JsonObject,
 } from './helpers.ts';
 import { ROWS_SIDE, TEXT_BYTES, lookOnlyDoc, plainDoc, plateDoc, rowCentre, rowsDoc, textDoc } from './fixtures.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const CRITERION = "Budgets, on the reference Mac in the local preflight, compared with the merge base: a point on a 4,097 × 4,097 terrain plate resolves in under 0.1 ms at the gesture; a pick on a set of 10,000 rows in under 0.1 ms; a focus move in under 0.05 ms; filling a read region with a 16 KiB text entry in under 20 µs; and a document without these controls gains no work per frame";
 const AC = criterion(7, CRITERION);
@@ -97,7 +98,7 @@ describe(`${AC} the task's budgets`, () => {
   }, TIMEOUT);
 
   it(`${AC} a point on a 4,097 × 4,097 terrain plate resolves in under 0.1 ms, a pick on 10,000 rows in under 0.1 ms, a focus move in under 0.05 ms and a 16 KiB text entry fills a read region in under 20 µs, recorded against the merge base and judged on the reference Mac`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const task = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(task, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(task!['targets'], `${TASK.id} holds this criterion's targets`).toEqual(TASK.targets);
@@ -106,7 +107,7 @@ describe(`${AC} the task's budgets`, () => {
     expect(String(task!['initialReason']), `${TASK.id} says why, naming #543`).toMatch(/#543\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
 

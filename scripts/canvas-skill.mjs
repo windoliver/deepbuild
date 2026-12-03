@@ -188,7 +188,7 @@ export function drift(dump, onDisk) {
   return out;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const dump = dumpKinds();
   if (process.argv.includes('--check')) {
     const found = drift(dump, existsSync(join(ROOT, OUT)) ? read(OUT) : null);

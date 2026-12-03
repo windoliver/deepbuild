@@ -1,17 +1,51 @@
-// Builds the supervisor's native helper into dist/helper: native/helper.c on macOS (the Seatbelt backend's process
-// scan and the seam suite's probe), native/helper-linux.c on Linux (the bubblewrap backend's confine, scan and
-// probe, #70) and native/helper-windows.rs on Windows (#1355), built by rustc: no cc is on PATH there.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const source = process.platform === 'darwin' ? 'native/helper.c' : process.platform === 'linux' ? 'native/helper-linux.c' : process.platform === 'win32' ? 'native/helper-windows.rs' : undefined;
+const pkg = fileURLToPath(new URL('.', import.meta.url));
+const repo = resolve(pkg, '..', '..');
+const dist = join(pkg, 'dist');
+
+function findCargo() {
+  for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    const candidate = join(dir, 'cargo');
+    if (existsSync(candidate)) return candidate;
+  }
+  const home = homedir();
+  const cargoHome = process.env.CARGO_HOME ?? join(home, '.cargo');
+  const inCargoHome = join(cargoHome, 'bin', 'cargo');
+  if (existsSync(inCargoHome)) return inCargoHome;
+  const rustupHome = process.env.RUSTUP_HOME ?? join(home, '.rustup');
+  const toolchains = join(rustupHome, 'toolchains');
+  if (existsSync(toolchains)) {
+    const tcFile = join(repo, 'rust-toolchain.toml');
+    const channel = existsSync(tcFile) ? /channel\s*=\s*"([^"]+)"/.exec(readFileSync(tcFile, 'utf8'))?.[1] : undefined;
+    const dirs = readdirSync(toolchains).sort();
+    const ordered = channel ? [...dirs.filter((d) => d.startsWith(`${channel}-`)), ...dirs.filter((d) => !d.startsWith(`${channel}-`))] : dirs;
+    for (const name of ordered) {
+      const candidate = join(toolchains, name, 'bin', 'cargo');
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return 'cargo';
+}
+
 if (process.platform === 'win32') {
-  mkdirSync(fileURLToPath(new URL('dist/', import.meta.url)), { recursive: true });
-  execFileSync('rustc', ['--edition', '2021', '-O', '-D', 'warnings', '-C', 'target-feature=+crt-static', '-o', fileURLToPath(new URL('dist/helper.exe', import.meta.url)), fileURLToPath(new URL(source, import.meta.url))], { stdio: 'inherit' });
-} else if (source) {
-  mkdirSync(fileURLToPath(new URL('dist/', import.meta.url)), { recursive: true });
-  // forkpty (native/pty.c, which both include) is in libutil on Linux before glibc 2.34.
-  const libs = process.platform === 'linux' ? ['-lutil'] : [];
-  execFileSync('cc', ['-O2', '-Wall', '-Werror', '-o', fileURLToPath(new URL('dist/helper', import.meta.url)), fileURLToPath(new URL(source, import.meta.url)), ...libs], { stdio: 'inherit' });
+  mkdirSync(dist, { recursive: true });
+  execFileSync('rustc', ['--edition', '2021', '-O', '-D', 'warnings', '-C', 'target-feature=+crt-static', '-o', join(dist, 'helper.exe'), join(pkg, 'native', 'helper-windows.rs')], { stdio: 'inherit' });
+} else if (process.platform === 'darwin' || process.platform === 'linux') {
+  mkdirSync(dist, { recursive: true });
+  const cargo = findCargo();
+  const cargoDir = dirname(cargo);
+  const env = cargo.includes('/') ? { ...process.env, PATH: `${cargoDir}${delimiter}${process.env.PATH ?? ''}` } : process.env;
+  execFileSync(cargo, ['build', '--release', '--locked', '-p', 'deep-supervisor'], { cwd: repo, env, stdio: 'inherit' });
+  const targetDir = process.env.CARGO_TARGET_DIR ? resolve(repo, process.env.CARGO_TARGET_DIR) : join(repo, 'target');
+  const built = join(targetDir, 'release', 'deep-supervisor');
+  const out = join(dist, 'helper');
+  const tmp = `${out}.${process.pid}.tmp`;
+  copyFileSync(built, tmp);
+  chmodSync(tmp, 0o755);
+  renameSync(tmp, out);
 }

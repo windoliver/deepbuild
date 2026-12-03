@@ -42,6 +42,7 @@ pub mod point;
 pub mod probe;
 pub mod process;
 pub mod profile;
+pub mod provenance;
 pub mod saves;
 pub mod separation;
 pub mod services;
@@ -193,6 +194,10 @@ fn track(piece: &Piece, line: &Value, steps: i64, planted: &Planted) -> Option<V
         } else {
             0
         };
+        let step = piece.items.iter().map(|i| i.step).min().unwrap_or(1);
+        if period > 0 && period < step {
+            return None;
+        }
         for (control, ks) in keys {
             let mut seq = 0;
             for lap in 0.. {
@@ -384,7 +389,7 @@ fn seek(
         .collect();
     Ok(
         json!({"to": to, "from": from, "hashes": hashes(&w.piece, &rec), "checkpoint": {"step": next, "deep_hash": deep}, "probe": p,
-            "occurrences": baked.occurrences_after(&[&ran, &rec], &w.piece)}),
+            "occurrences": baked.occurrences_after(&[&ran, &rec], from..next, &w.piece)}),
     )
 }
 
@@ -482,6 +487,11 @@ impl Logic {
             Some("open") => self.open(line).unwrap_or_else(|e| e),
             Some("step") => self.step(line).unwrap_or_else(|e| e),
             Some("query") => self.query(line).unwrap_or_else(|e| e),
+            Some("provenance") => provenance::provenance(
+                &line["piece"],
+                &line["claim"],
+                self.planted.provenance_passes_sourceless,
+            ),
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
@@ -685,8 +695,9 @@ impl Logic {
             .and_then(Value::as_array)
             .ok_or_else(|| bad("at_times"))?
             .iter()
-            .map(|t| t.as_f64().map(|t| flicks(t) / len))
+            .map(|t| t.as_f64().map(|t| flicks(t).div_euclid(len)))
             .collect::<Option<_>>()
+            .filter(|a: &Vec<i64>| !a.is_empty() || line.get("orders").is_some())
             .ok_or_else(|| bad("at_times"))?;
         let mut out = checks::determinism(&piece, &entries, steps, &at, self.planted)?;
         // #211: with `orders`, two or more tracks that move through a world with pages.

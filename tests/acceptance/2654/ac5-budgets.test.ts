@@ -10,12 +10,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { AC, REPO } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 /** deep-mcp-30d at the base, 58b4a8cb2. */
 const BASE = { command: ['node', 'benchmarks/mcp.mjs'], margin: 0.5, limits: {} as Record<string, number> };
 
 test(`${AC.budgets} deep-mcp-30d stays in benchmarks/budgets.json with the merge base's command, a margin no wider than 0.5 and no limit raised, so the preflight's perf lane compares instructions retired and peak memory with the merge base`, () => {
-  const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Array<{ id: string; command?: unknown; margin?: unknown; limits?: Record<string, unknown> }> };
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Array<{ id: string; command?: unknown; margin?: unknown; limits?: Record<string, unknown> }> };
   const task = budgets.tasks.find((t) => t.id === 'deep-mcp-30d');
   expect(task, 'benchmarks/budgets.json holds deep-mcp-30d').toBeDefined();
   const failures: string[] = [];

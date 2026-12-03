@@ -6,14 +6,17 @@
 // and body in the Privacy scrub's forms. Every call is recorded with its secrets stripped, and a recording replays on
 // the clock the host was given, so tests, the installer's dry run and the gate make no live call. A failed call backs
 // the source off; each live call's cost and each new reading go to the record, as the core.
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, createReadStream, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { appendFile, mkdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { createConnection, type AddressInfo } from 'node:net';
+import { lookup } from 'node:dns';
+import { BlockList, createConnection, isIP, type AddressInfo, type LookupFunction } from 'node:net';
+import { Agent } from 'undici';
 import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
+import { keychainDelete, keychainGet, keychainSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
@@ -29,6 +32,7 @@ interface HostSourcesOptions {
   record: RecordStore; now(): number; files: HostFiles;
   exts: ReadonlyMap<string, Ext>;
   ask(ext: Ext, ms: number, what: string, method: string, params: unknown): Promise<unknown>;
+  loopback?: boolean;
   /** #2648's planted host, which reads notices.json once, at its start. */
   plant?: 'reads-files-at-start-only' | 'delivers-held-answer';
 }
@@ -113,6 +117,8 @@ export class HostSources {
   private packSource(pack: string, value: string): { name: string; path: string; source: LibraryDecl } {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error(`${pack}: an asset URL must be https with no credentials or fragment`);
+    const why = unreachableWhy(url.hostname, this.options.loopback === true);
+    if (why) throw Error(`${pack}: an asset URL never names a loopback, link-local or private address: ${why}`);
     return { name: `ext.pack_${sha256Hex(new TextEncoder().encode(`${pack}\n${url.host}`))}.assets`, path: `${url.pathname}${url.search}`, source: { host: url.host, secret: null, auth: null, quota: { per_minute: 600, per_day: 100_000 }, timeout: WORK_CALL_MS } };
   }
 
@@ -490,21 +496,65 @@ export function declareSource(name: unknown, declared: unknown, own: { sources: 
 /** An answer that exceeded its byte cap; callers retain their own refusal wording. */
 export class AnswerTooLarge extends Error {}
 
-/** Source transport, including the asset reachability probe. */
-export const nodeHttp: HttpClient = async (request, signal) => {
-  // Reachability before an asset ask sends no HTTP request and reads no byte. It is still a Source call,
-  // under its quota and timeout, recorded/replayed like the later authorized GETs.
-  if (request.method === 'CONNECT') return new Promise((resolve, reject) => {
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK.addSubnet('0.0.0.0', 8, 'ipv4');
+LOOPBACK.addAddress('::1', 'ipv6');
+LOOPBACK.addAddress('::', 'ipv6');
+const PRIVATE = new BlockList();
+PRIVATE.addSubnet('169.254.0.0', 16, 'ipv4');
+PRIVATE.addSubnet('10.0.0.0', 8, 'ipv4');
+PRIVATE.addSubnet('172.16.0.0', 12, 'ipv4');
+PRIVATE.addSubnet('192.168.0.0', 16, 'ipv4');
+PRIVATE.addSubnet('fe80::', 10, 'ipv6');
+PRIVATE.addSubnet('fc00::', 7, 'ipv6');
+
+function unreachableWhy(address: string, loopback: boolean): string | null {
+  const ip = address.replace(/^\[|\]$/g, '');
+  const family = isIP(ip);
+  if (!family) return null;
+  const type = family === 6 ? 'ipv6' : 'ipv4';
+  if (!loopback && LOOPBACK.check(ip, type)) return `${ip} is a loopback address`;
+  return PRIVATE.check(ip, type) ? `${ip} is a link-local or private address` : null;
+}
+const refusedAddress = (host: string, why: string): Error => Object.assign(Error(`${host} isn't reached: ${why}`), { code: 'EADDRREFUSED' });
+
+function checkedLookup(loopback: boolean): LookupFunction {
+  return (hostname, options, callback) => {
+    lookup(hostname, { ...options, all: true }, (error, addresses) => {
+      if (error) return callback(error, '');
+      const why = addresses.map((a) => unreachableWhy(a.address, loopback)).find((w) => w !== null);
+      if (why) return callback(refusedAddress(hostname, why), '');
+      if (options.all) return callback(null, addresses);
+      callback(null, addresses[0]!.address, addresses[0]!.family);
+    });
+  };
+}
+
+export function httpClient(options: { loopback?: boolean } = {}): HttpClient {
+  const loopback = options.loopback === true;
+  const checked = checkedLookup(loopback);
+  const dispatcher = new Agent({ connect: { lookup: checked } });
+  return async (request, signal) => {
     const url = new URL(request.url);
-    const socket = createConnection({ host: url.hostname, port: Number(url.port) || 443, signal });
-    socket.once('connect', () => { socket.destroy(); resolve({ status: 200, headers: {}, body: '' }); });
-    socket.once('error', reject);
-  });
-  return nodeFetch(request, signal);
-};
+    const why = unreachableWhy(url.hostname, loopback);
+    if (why) throw refusedAddress(url.host, why);
+    // Reachability before an asset ask sends no HTTP request and reads no byte. It is still a Source call,
+    // under its quota and timeout, recorded/replayed like the later authorized GETs.
+    if (request.method === 'CONNECT') return new Promise((resolve, reject) => {
+      const socket = createConnection({ host: url.hostname, port: Number(url.port) || 443, signal, lookup: checked });
+      socket.once('connect', () => { socket.destroy(); resolve({ status: 200, headers: {}, body: '' }); });
+      socket.once('error', reject);
+    });
+    return fetchThrough(request, signal, dispatcher);
+  };
+}
+/** Source transport, including the asset reachability probe. */
+export const nodeHttp: HttpClient = httpClient();
 /** Node's HTTP fetch, never following a redirect, an answer cut at its cap. */
-export const nodeFetch: HttpClient = async (request, signal) => {
-  const res = await fetch(request.url, { method: request.method, headers: request.headers, redirect: 'manual', signal, ...(request.body === undefined ? {} : { body: request.body }) });
+export const nodeFetch: HttpClient = (request, signal) => fetchThrough(request, signal, undefined);
+async function fetchThrough(request: HttpRequest, signal: AbortSignal, dispatcher: Agent | undefined): Promise<HttpAnswer> {
+  const res = await fetch(request.url, { method: request.method, headers: request.headers, redirect: 'manual', signal, ...(request.body === undefined ? {} : { body: request.body }), ...(dispatcher ? { dispatcher } : {}) } as RequestInit);
   const chunks: Uint8Array[] = [];
   let size = 0;
   const ranged = request.encoding === 'base64' && request.headers.range !== undefined;
@@ -528,7 +578,7 @@ export const nodeFetch: HttpClient = async (request, signal) => {
   const headers: Record<string, string> = {};
   res.headers.forEach((v, k) => { headers[k] = v; });
   return { status: res.status, headers, body: Buffer.concat(chunks).toString(request.encoding === 'base64' ? 'base64' : 'utf8'), ...(partial ? { partial: true } : {}) };
-};
+}
 /** No OS secret store this host can reach: nothing is held, so what needs a secret is BLOCKED, and none can be entered. */
 const noSecrets: SecretStore = {
   get: async () => undefined,
@@ -536,44 +586,32 @@ const noSecrets: SecretStore = {
   delete: async () => undefined,
 };
 
-const SECURITY = '/usr/bin/security';
 const SERVICE = 'deepbuild.secret';
-/** `security`'s exit code for an item that isn't there. */
-const NOT_FOUND = 44;
-/**
- * The macOS Keychain: your login keychain, or the one at `keychain`. A value goes to `security` on its standard input,
- * as hex, never on a command line another process could read.
- */
 export function keychainStore(keychain?: string): SecretStore {
   const plain = /^[A-Za-z0-9._/-]+$/;
-  const at = keychain === undefined ? [] : [keychain];
   const named = (key: string): string => { if (!plain.test(key)) throw Error(`${key} isn't a secret's key`); return key; };
-  const run = (args: string[]): Promise<{ code: number; out: string }> => new Promise((done) => {
-    execFile(SECURITY, args, { timeout: 10_000 }, (error, out) => done({ code: error ? Number((error as { code?: unknown }).code ?? 1) : 0, out }));
-  });
   return {
     async get(key) {
-      const { code, out } = await run(['find-generic-password', '-s', SERVICE, '-a', named(key), '-w', ...at]);
-      if (code === NOT_FOUND) return undefined;
-      if (code !== 0) throw Error(`the Keychain didn't read ${key} (security exited ${code})`);
-      return out.endsWith('\n') ? out.slice(0, -1) : out;
+      try {
+        return await keychainGet(SERVICE, named(key), keychain);
+      } catch (error) {
+        throw Error(`the Keychain didn't read ${key} (${error instanceof Error ? error.message : String(error)})`);
+      }
     },
     async set(key, value) {
       if (keychain !== undefined && !plain.test(keychain)) throw Error(`${keychain} isn't a keychain's path`);
-      const line = `add-generic-password -U -s ${SERVICE} -a ${named(key)} -X ${Buffer.from(value, 'utf8').toString('hex')}${keychain === undefined ? '' : ` ${keychain}`}\n`;
-      const code = await new Promise<number>((done) => {
-        const child = spawn(SECURITY, ['-i'], { stdio: ['pipe', 'ignore', 'pipe'] });
-        let failed = false;
-        child.stderr.on('data', () => { failed = true; });
-        child.on('error', () => done(1));
-        child.on('close', (c) => done(failed ? 1 : c ?? 1));
-        child.stdin.end(line);
-      });
-      if (code !== 0) throw Error(`the Keychain didn't keep ${key}`);
+      try {
+        await keychainSet(SERVICE, named(key), value, keychain);
+      } catch {
+        throw Error(`the Keychain didn't keep ${key}`);
+      }
     },
     async delete(key) {
-      const { code } = await run(['delete-generic-password', '-s', SERVICE, '-a', named(key), ...at]);
-      if (code !== 0 && code !== NOT_FOUND) throw Error(`the Keychain didn't remove ${key} (security exited ${code})`);
+      try {
+        await keychainDelete(SERVICE, named(key), keychain);
+      } catch (error) {
+        throw Error(`the Keychain didn't remove ${key} (${error instanceof Error ? error.message : String(error)})`);
+      }
     },
   };
 }

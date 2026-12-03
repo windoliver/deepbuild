@@ -1,0 +1,16 @@
+{
+  "packages/hub/src/hosts.ts": [
+    {
+      "find": [
+        "const ROOT_RUN = String.raw`umask 077; want=$1; d=${PLANS}/$2; y=${HANDED}/$2; rule=$3; how=$4; shift 4",
+        "${BEGAN}",
+        "install -d -m 0711 -o root -g root /var/lib/deepbuild ${PLANS} ${HANDED} && mkdir -m 0700 \"$d\" || exit 96"
+      ],
+      "wrong": [
+        "const ROOT_RUN = String.raw`umask 022; want=$1; d=${PLANS}/$2; y=${HANDED}/$2; rule=$3; how=$4; shift 4",
+        "${BEGAN}",
+        "install -d -m 0755 -o root -g root /var/lib/deepbuild ${PLANS} ${HANDED} && mkdir -m 0755 \"$d\" || exit 96"
+      ]
+    }
+  ]
+}

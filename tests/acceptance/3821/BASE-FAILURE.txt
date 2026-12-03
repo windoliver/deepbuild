@@ -1,0 +1,28 @@
+#3821 acceptance tests at base 762da65bf: every test fails, run against a base build.
+
+The base deep-show was built in its own worktree at 762da65bf:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=90 sh scripts/lease cargo build --locked --bin deep-show
+  Finished `dev` profile [unoptimized] target(s) in 58m 12s
+
+and the suite run once with DEEP_BIN_DIR at that build's target/debug:
+
+  DEEP_BIN_DIR=target/debug node node_modules/vitest/vitest.mjs run --root tests/acceptance/3821 --testTimeout=2700000 --hookTimeout=600000
+
+  ac1-four-worlds.test.ts  1 failed
+  ac2-pool-sizes.test.ts   1 failed
+  ac3-step-time.test.ts    1 failed
+  ac4-read-order.test.ts   1 failed
+  ac5-trap.test.ts         1 failed
+  ac6-planted.test.ts      2 failed
+  Tests  7 failed (7)
+
+All seven fail the same way:
+
+  AssertionError: deep-show run on a pool of 1 takes the scenario: {"ok":false,"code":"bad_input"}: expected false to be true
+
+The base has no `steps` call, so the scenario parser refuses the line. The same scenario with only
+{"call":"registry"} in its call list answers ok, so the refusal is the `steps` call itself. At the base the
+fixture's simulate steps have no surface that times them by pool size; the base runs every world and every logic
+item one after another, so its step time cannot fall with pool size. That is read from the source, not timed.
+The one-minute load during the base run was about 17.

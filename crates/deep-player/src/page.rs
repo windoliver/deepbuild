@@ -64,7 +64,10 @@ pub struct Player {
     /// #1217: the frame a click landed on, kept while its object-ID target is read back.
     #[cfg(feature = "full")]
     clicked: Option<(Box<deep_canvas_scene3d::scene::Scene>, crate::gpu::IdsRead)>,
+    #[cfg(feature = "full")]
+    view: Option<deep_canvas::scope::Scope>,
     pads: crate::pads::Pads,
+    looks: u32,
 }
 
 #[wasm_bindgen]
@@ -90,6 +93,7 @@ impl Player {
             levels: HashMap::new(),
             maps: Default::default(),
             pads: Default::default(),
+            looks: 0,
             #[cfg(feature = "full")]
             net: None,
             #[cfg(feature = "full")]
@@ -98,6 +102,8 @@ impl Player {
             measured: None,
             #[cfg(feature = "full")]
             clicked: None,
+            #[cfg(feature = "full")]
+            view: None,
         })
     }
 
@@ -222,6 +228,8 @@ impl Player {
         if let Some(p) = self.played.as_mut() {
             p.frame(t);
         }
+        #[cfg(feature = "full")]
+        self.follow_step();
     }
 
     /// The stage markers, `[{id, t}]` with `t` in seconds, in time order.
@@ -296,7 +304,11 @@ impl Player {
         let Some(gpu) = self.gpu.as_mut() else {
             return false;
         };
-        match draw.frame(p, size, &self.maps) {
+        #[cfg(feature = "full")]
+        let viewed = self.view.as_ref().filter(|v| v.moved()).map(|v| v.pose());
+        #[cfg(not(feature = "full"))]
+        let viewed = None;
+        match draw.frame(p, size, &self.maps, viewed.as_ref()) {
             crate::draw::Frame::Pixels(rgba) => gpu.show(&rgba, size),
             #[cfg(feature = "full")]
             crate::draw::Frame::Scene(scene, look, light, over) => {
@@ -315,6 +327,32 @@ impl Player {
         let read = |sha: &str| files.get(sha).cloned();
         if let Some(p) = self.played.as_mut() {
             p.enter(self.sealed, control, value, &read).map_err(fail)?;
+        }
+        Ok(())
+    }
+
+    pub fn look_control(&self) -> Option<String> {
+        let doc = self.played.as_ref()?.document();
+        let controls = doc.get("controls")?.as_object()?;
+        let look = |(_, c): &(&String, &Value)| {
+            c.get("kind") == Some(&json!("actions")) && c.get("look").is_some_and(Value::is_object)
+        };
+        controls.iter().find(look).map(|(id, _)| id.clone())
+    }
+
+    pub fn look(&mut self, dx: f64, dy: f64) -> Result<(), JsValue> {
+        let Some(control) = self.look_control() else {
+            return Ok(());
+        };
+        let units = |px: f64| (px * deep_canvas_input::look::UNITS_PER_PX).round() as i32;
+        let files = &self.files;
+        let read = |sha: &str| files.get(sha).cloned();
+        if let Some(p) = self.played.as_mut() {
+            self.looks += 1;
+            let t = p.step_at() * p.step;
+            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy)},
+                "writer": "you", "serial": self.looks, "player": 1});
+            p.written(self.sealed, vec![entry], &read).map_err(fail)?;
         }
         Ok(())
     }
@@ -526,6 +564,10 @@ impl Player {
         if let Some(doc) = self.offers_measure() {
             out.insert("measure".into(), self.measure.to_json(doc, None));
         }
+        #[cfg(feature = "full")]
+        if let Some(view) = &self.view {
+            out.insert("camera".into(), view.pose().to_json());
+        }
         Value::Object(out).to_string()
     }
 }
@@ -640,7 +682,80 @@ impl Player {
 }
 
 #[cfg(feature = "full")]
+#[wasm_bindgen]
 impl Player {
+    pub fn follow(&mut self, entity: &str, distance: &str, reduced_motion: bool) -> bool {
+        use deep_canvas::scope::follow::{Distance, Settings};
+        let (Some(p), Some(distance)) = (self.played.as_ref(), Distance::parse(distance)) else {
+            return false;
+        };
+        let doc = p.document();
+        let controls = doc.get("controls").and_then(Value::as_object);
+        let settings = controls
+            .into_iter()
+            .flat_map(|c| c.values())
+            .find_map(Settings::of)
+            .unwrap_or_default();
+        let size = viewed_size(doc);
+        let rect = [0.0, 0.0, f64::from(size[0]), f64::from(size[1])];
+        if self.view.is_none() {
+            let planted = deep_canvas::scope::Planted::default();
+            self.view = deep_canvas::scope::Scope::new(doc, rect, [rect[2], rect[3]], planted).ok();
+        }
+        let t = p.t();
+        let Some(scene) = self.scene_shown() else {
+            return false;
+        };
+        let bounds = deep_canvas_scene3d::follow::meshes(&scene);
+        let Some(seen) = deep_canvas_scene3d::follow::sighted(&bounds, entity) else {
+            return false;
+        };
+        let Some(view) = self.view.as_mut() else {
+            return false;
+        };
+        let on = view.follow(entity, settings.at(distance), t, reduced_motion, seen);
+        self.follow_step();
+        on
+    }
+
+    pub fn unfollow(&mut self) {
+        if let Some(view) = self.view.as_mut() {
+            view.unfollow();
+        }
+    }
+}
+
+#[cfg(feature = "full")]
+fn viewed_size(doc: &Value) -> [u16; 2] {
+    let dim = |i: usize| doc["size"][i].as_f64().unwrap_or(1.0).clamp(1.0, 8192.0) as u16;
+    [dim(0), dim(1)]
+}
+
+#[cfg(feature = "full")]
+impl Player {
+    fn scene_shown(&mut self) -> Option<deep_canvas_scene3d::scene::Scene> {
+        let p = self.played.as_ref()?;
+        let draw = self
+            .draw
+            .get_or_insert_with(|| crate::draw::Draw::new(self.store.clone()));
+        draw.evaluated(p, p.document(), viewed_size(p.document()))
+            .map(|(scene, _)| scene)
+    }
+
+    fn follow_step(&mut self) {
+        if self.view.as_ref().and_then(|v| v.following()).is_none() {
+            return;
+        }
+        let t = self.played.as_ref().map_or(0, Played::t);
+        let scene = self.scene_shown();
+        if let Some(view) = self.view.as_mut() {
+            match scene {
+                Some(scene) => deep_canvas_scene3d::follow::step(view, &scene, t),
+                None => view.follow_seen(t, None, &[]),
+            }
+        }
+    }
+
     /// The piece's document, when it offers the measure tool.
     fn offers_measure(&self) -> Option<&Value> {
         let doc = self.played.as_ref()?.document();

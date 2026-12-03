@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { nodeHttp, Sources, type Recording } from '../src/sources.js';
+import { httpClient, Sources, type Recording } from '../src/sources.js';
 const secrets = { get: async () => undefined, set: async () => {}, delete: async () => {} };
 const decl = { host: 'fixture.test', secret: null, auth: null, quota: { per_minute: 10, per_day: 10 } };
 
@@ -14,7 +14,7 @@ it('#1820 a reachable server ignoring large ranges is refused as range_not_suppo
   const server = createServer((_req, res) => res.writeHead(200, { 'content-length': bytes.length }).end(bytes));
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const root = mkdtempSync(join(tmpdir(), 'asset-range-'));
-  const source = new Sources({ now: () => 0, secrets, append: async () => {}, http: (req, signal) => nodeHttp({ ...req, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/asset` }, signal) });
+  const source = new Sources({ now: () => 0, secrets, append: async () => {}, http: (req, signal) => httpClient({ loopback: true })({ ...req, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/asset` }, signal) });
   try {
     await expect(source.download('fixture', 'ext.fixture.asset', decl, '/asset', { file: join(root, 'file'), size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') })).rejects.toThrow('range_not_supported');
   } finally { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); rmSync(root, { recursive: true, force: true }); }

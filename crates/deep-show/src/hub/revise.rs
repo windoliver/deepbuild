@@ -43,6 +43,10 @@ impl Hub<'_> {
         let sources = self.startup.sealed.registry(deep_canvas::columns::REGISTRY);
         let sources = sources.map_or(&[][..], |filled| filled.entries.as_slice());
         issues.extend(deep_canvas_input::actions::check(&form, sources));
+        issues.extend(deep_canvas_input::device::check(
+            &form,
+            &crate::input::device::admitted(),
+        ));
         // #903: the tour's keys.
         issues.extend(deep_canvas_input::tour::check(&form));
         // #544: a spawn's reads of a logic item's occurrences, checked against its emits
@@ -81,13 +85,7 @@ impl Hub<'_> {
 
     /// `row` as the newest revision of `doc`, in the current one's place unless it is refused.
     pub(crate) fn push_row(&mut self, doc: &str, row: Row) {
-        let rows = self.revisions.entry(doc.to_string()).or_default();
-        if row.state == "current" {
-            for r in rows.iter_mut().filter(|r| r.state == "current") {
-                r.state = "superseded";
-            }
-        }
-        rows.push(row);
+        super::back::push(self.revisions.entry(doc.to_string()).or_default(), row);
     }
 
     /// The checked revision that draws `form` becomes `doc`'s session's current one, shown at `t`.

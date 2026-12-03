@@ -139,6 +139,7 @@ impl Session {
                 writer: Writer::You,
                 serial: Some(serial),
                 player: None,
+                device: None,
             });
         }
         wrote(appended, dropped, last)
@@ -243,6 +244,7 @@ impl Session {
             writer,
             serial,
             player: None,
+            device: None,
         });
         Ok(json!({"appended": 1, "dropped": dropped}))
     }

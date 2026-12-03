@@ -28,6 +28,7 @@ import {
   int, jobArgs, jobId, mixCall, mixOf, obj, openWorld, proof, runShow, scenario, secs, show, useShow, variantsOf, type JsonObject, type Line, type PlanJob,
   type World,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const bin = useShow();
 const LIMIT_MS = 30_000;
@@ -74,10 +75,10 @@ async function renderAll(): Promise<number> {
 describe(`${AC[7]} budgets: every preset's variants under 30 s, 32 spawned voices with no underrun over 10 minutes`, () => {
   it(`${AC[7]} the perf lane has a task whose reason names #155.3c3c0a49, valid against the merge base's budgets`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: Task[] };
     expect(current.tasks.some((t) => /#155\.3c3c0a49\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #155.3c3c0a49 (the merge-base comparison)').toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[7]} on the reference Mac rendering every preset's variants (90 jobs at once, each fresh) takes under 30 s, judged by the perf lane's rule over five runs after a warm-up`, async () => {

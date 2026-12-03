@@ -81,6 +81,7 @@ pub enum Call {
     /// #2014: rays met by a terrain plate's drawn triangles, its physics shape and a pick.
     TerrainRays(Box<crate::terrain::TerrainRays>),
     PhysicsBake(Box<crate::physics::Bake>),
+    Steps(Box<crate::steps::Steps>),
     /// #306: the pack store's rows.
     Packs,
     /// #306: one pack version installed mid-run; #200: through a session, which wrote it.
@@ -233,7 +234,7 @@ pub enum Call {
         /// #525: the platform's timestamp of the event, when it carries one.
         t: Option<i64>,
         /// #540: the button the event pressed, moved with or released, and its modifiers.
-        gesture: crate::points::Gesture,
+        gesture: Box<crate::points::Gesture>,
     },
     /// #540: a scene's world baked again on the hub's track.
     World {
@@ -248,6 +249,7 @@ pub enum Call {
     Scope(String),
     /// The frames a panel presented up to now (#383).
     Presented(String),
+    CameraPaths(String),
     /// #1250: those frames, each from `from` on with its index target as the live play drew it.
     PresentedIndices(String, i64),
     /// #1250: a player control run in a panel (Save clip, Save still), and a panel's cards.

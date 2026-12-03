@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each file runs cargo build -p deep-hook, which replaces target/debug/deep-hook in place, and three build the pinned merge base into target/base-1504; the tests run it on HOMEs under /tmp/dh1504-*" }

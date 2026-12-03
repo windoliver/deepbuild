@@ -15,6 +15,7 @@
 
 mod bare;
 mod check_kinds;
+mod closed_lists;
 pub mod core_lists;
 pub mod fields;
 mod implementation;
@@ -37,6 +38,7 @@ use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
+pub use closed_lists::closed_lists;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
 pub use rules::PlantedRule;
@@ -1696,31 +1698,6 @@ impl Sealed {
     }
 }
 
-/// The core's closed lists, each as packages/contracts/canvas-schemas/canvas.lists@1.json lists
-/// it with its closure (#200): the phases, the places in the frame, the read-set terms, the array
-/// domains, when a table builds, the carried-state kinds, the check machine classes and the
-/// determinism classes.
-pub fn closed_lists() -> Vec<(&'static str, Vec<&'static str>)> {
-    vec![
-        (
-            "phase",
-            CHECK_PHASES
-                .iter()
-                .chain(FRAME_PHASES)
-                .chain(AUDIO_PHASES)
-                .copied()
-                .collect(),
-        ),
-        ("place", PLACES.to_vec()),
-        ("read_term", READ_TERMS.to_vec()),
-        ("domain", DOMAINS.to_vec()),
-        ("table_build", TABLE_BUILDS.to_vec()),
-        ("carried_kind", CARRIED_KINDS.to_vec()),
-        ("machines", MACHINES.to_vec()),
-        ("determinism", CLASSES.to_vec()),
-    ]
-}
-
 /// The registry while it registers.
 pub struct Registry {
     build_set: BuildSet,
@@ -2936,7 +2913,21 @@ impl Registry {
                     );
                 }
             }
-            fixtures.extend(r.fixtures.iter().map(|f| (name.clone(), f.clone())));
+            let missing = missing_optional.get(name.as_str());
+            let needs_missing = |f: &&Fixture| {
+                (f.document
+                    .pointer("/requires/modules")
+                    .and_then(Value::as_object))
+                .is_some_and(|m| {
+                    m.keys()
+                        .any(|k| missing.is_some_and(|s| s.contains(k.as_str())))
+                })
+            };
+            fixtures.extend(
+                (r.fixtures.iter())
+                    .filter(|f| !needs_missing(f))
+                    .map(|f| (name.clone(), f.clone())),
+            );
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact

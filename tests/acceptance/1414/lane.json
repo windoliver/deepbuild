@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; the Rust files here run through cargo as the README says, and kit.rs and render_back.rs draw on the machine's GPU under its lease file while planted waits run to their limits, minutes each; lint.test.mjs only reads the checkout and a temporary folder", "timed": [], "slow": [] }

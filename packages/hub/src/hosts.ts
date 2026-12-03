@@ -59,9 +59,11 @@ const UNIT = String.raw`systemd-run --user --quiet --collect -p WorkingDirectory
 const start = (cmd: string, end: string): string => String.raw`trap '' HUP PIPE
 r="$HOME/.deepbuild/runs"; d="$r/$1"
 umask 077; mkdir -p "$r" || exit 3
+exec 9<"$r"; flock -w 60 9 || exit 3
 mkdir "$d" 2>/dev/null || { echo exists; exit 0; }
 : > "$d/out"; : > "$d/err"
 cat > "$d/cmd" <<'${end}'
+: > "$(dirname "$0")/began"
 ${cmd}
 ${end}
 printf '%s\n' '#!/bin/sh' 'printf "%s %s\n" "$EXIT_CODE" "$EXIT_STATUS" > "$(dirname "$0")/exit.part" && mv "$(dirname "$0")/exit.part" "$(dirname "$0")/exit"' > "$d/post"
@@ -71,19 +73,25 @@ else echo failed > "$d/state"; echo failed; fi`;
 /** The planted wrong program's resend: no lock and a unit of another name, so the run really starts again. */
 const RESEND = String.raw`d="$HOME/.deepbuild/runs/$1"
 ${UNIT} --unit="$2-again" /bin/sh "$d/cmd" && echo started`;
-/** What became of a start: absent (never reached the host), or its state once written. */
+/** What became of a start: absent (never reached the host), its state once written, or not_started (ADR 0066). */
 const READ_BACK = String.raw`${RUNS}
+exec 9<"$HOME/.deepbuild/runs" 2>/dev/null && flock -w 60 9 || { [ -d "$d" ] && echo unknown || echo absent; exit 0; }
 [ -d "$d" ] || { echo absent; exit 0; }
-i=0; while [ ! -s "$d/state" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
-cat "$d/state" 2>/dev/null || echo unknown`;
+[ -s "$d/state" ] && { cat "$d/state"; exit 0; }
+u=$(systemctl --user show -p LoadState --value "$2" 2>/dev/null) || { echo unknown; exit 0; }
+if [ -e "$d/began" ] || [ -e "$d/exit" ] || [ "$u" = loaded ]; then echo started > "$d/state"; echo started
+else rm -rf "$d" && echo not_started || echo unknown; fi`;
 /**
  * The run's stdout from a byte offset, as it comes; a heartbeat on stderr while it's quiet, and its exit at the end. It
  * stops the follower it replaces there first, so a stalled link isn't fed more output than it held when it stalled.
  */
 const FOLLOW = String.raw`${RUNS}; off=$2; n=0
 [ -d "$d" ] || { echo 'no such run' >&2; exit 5; }
-p=$(cat "$d/follower" 2>/dev/null) && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF -- "$1" && { kill -- "-$p" 2>/dev/null || kill "$p"; }
-echo $$ > "$d/follower"
+began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
+exec 9>>"$d/follower.lock"; flock -w 30 9 || { echo 'another follower holds follower.lock' >&2; exit 6; }
+p=$(cat "$d/follower" 2>/dev/null) && t=$(cat "$d/follower.began" 2>/dev/null) && [ -n "$t" ] && [ "$(began "$p")" = "$t" ] && tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -qF -- "$1" && kill "$p" 2>/dev/null
+began $$ > "$d/follower.began"; echo $$ > "$d/follower"
+exec 9>&-
 while :; do
   s=$(wc -c < "$d/out")
   if [ "$s" -gt "$off" ]; then tail -c +$((off + 1)) "$d/out" | head -c $((s - off)); off=$s; n=0; continue; fi
@@ -111,8 +119,10 @@ case "$f" in
 esac`;
 /** Where a root plan's copy runs from on the host: folders root alone can write. */
 const PLANS = '/var/lib/deepbuild/plans';
+const HANDED = '/var/lib/deepbuild/ran';
 /** Each file named in its arguments with its SHA-256, or `-` when it isn't a file: `<sha256>\t<path>` lines. */
 const PRINTS = String.raw`for p; do if [ -f "$p" ]; then printf '%s\t%s\n' "$(sha256sum < "$p" | cut -d' ' -f1)" "$p"; else printf -- '-\t%s\n' "$p"; fi; done`;
+const BEGAN = String.raw`began() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }`;
 /**
  * The root side of `deep host run`, run by `sudo sh -c` with the script's bytes on its stdin: copied into a folder only
  * root can write, its hash checked there against the one your yes locked, and only then that copy run, from /. Its
@@ -120,13 +130,21 @@ const PRINTS = String.raw`for p; do if [ -f "$p" ]; then printf '%s\t%s\n' "$(sh
  * that asks for a sudo rule gets one once its script exits 0, allowing that copy to the user who ran sudo by its sha256
  * digest (`how` digest), checked by visudo before it's moved in; `rule` is `-` for none.
  */
-const ROOT_RUN = String.raw`umask 022; want=$1; d=${PLANS}/$2; rule=$3; how=$4; shift 4
-install -d -m 0755 -o root -g root /var/lib/deepbuild ${PLANS} && mkdir -m 0755 "$d" || exit 96
+const ROOT_RUN = String.raw`umask 077; want=$1; d=${PLANS}/$2; y=${HANDED}/$2; rule=$3; how=$4; shift 4
+${BEGAN}
+install -d -m 0711 -o root -g root /var/lib/deepbuild ${PLANS} ${HANDED} && mkdir -m 0700 "$d" || exit 96
+g=$(id -g -- "$SUDO_USER" 2>/dev/null) || g=0
+others=$( { awk -F: -v g="$g" -v u="$SUDO_USER" '$4 == g && $1 != u { print $1 }' /etc/passwd; getent group "$g" | cut -d: -f4 | tr , '\n' | grep -vx -- "$SUDO_USER"; } | grep . )
+if [ "$g" = 0 ] || [ -n "$others" ]; then g=0; hm=0700; fm=0600; echo "deep: $SUDO_USER's group is shared, so this run stays in $d, readable by root alone" >&2; else hm=0750; fm=0640; fi
+mkdir -m 0700 "$y" && chgrp "$g" "$y" && chmod "$hm" "$y" || exit 96
+hand() { install -m "$fm" -o root -g "$g" "$d/$1" "$y/$1.part" && mv "$y/$1.part" "$y/$1"; }
 cat > "$d/script" && chmod 0700 "$d/script" || exit 96
 found=$(sha256sum < "$d/script" | cut -d' ' -f1)
-if [ "$found" != "$want" ]; then rm -rf "$d"; printf 'deep: refused before anything ran as root: the plan you approved locked sha256 %s, and its copy has sha256 %s\n' "$want" "$found" >&2; exit 97; fi
-echo "$found" > "$d/sha"
-(cd / && sh "$d/script" 2> "$d/err"; echo $? > "$d/exit") | tee "$d/out"
+if [ "$found" != "$want" ]; then rm -rf "$d" "$y"; printf 'deep: refused before anything ran as root: the plan you approved locked sha256 %s, and its copy has sha256 %s\n' "$want" "$found" >&2; exit 97; fi
+echo "$found" > "$d/sha"; hand sha
+printf '%s %s %s\n' $$ "$(began $$)" "$(cat /proc/sys/kernel/random/boot_id)" > "$d/pid"; hand pid
+: > "$d/out"; hand out
+(cd / && sh "$d/script" 2> "$d/err"; echo $? > "$d/exit") | tee "$d/out" "$y/out"
 cat "$d/err" >&2
 if [ "$rule" != - ] && [ "$(cat "$d/exit")" = 0 ]; then
   if [ "$how" = digest ]; then cmd="sha256:$want $d/script"; else cmd="$d/script"; fi
@@ -134,6 +152,7 @@ if [ "$rule" != - ] && [ "$(cat "$d/exit")" = 0 ]; then
     || { rm -f "$d/rule"; echo "deep: the sudo rule $rule wasn't written: visudo refused it, or SUDO_USER is unset" >&2; }
 fi
 ${PRINTS} > "$d/prints"
+hand out; hand err; hand prints; hand exit
 exit "$(cat "$d/exit")"`;
 /**
  * Remove it's undos, as you or as root: `deep_check` stops before an undo when a file it wrote no longer has its
@@ -153,11 +172,15 @@ deep_undo() {
   else printf 'deep-undo\tstopped\t%s\t-\t-\tits undo failed: %s\n' "$1" "$(printf %s "$e" | tr '\t\n' '  ' | tail -c 300)"; exit 0; fi
 }`;
 /** What a root plan's run left in its folder, read as you: whose the folder is, the copy's hash, its exit, output and prints. */
-const RAN = String.raw`d=${PLANS}/$1
-[ -d "$d" ] || { echo absent; exit 0; }
-printf 'owner\t%s\nsha\t%s\nexit\t%s\n' "$(stat -c %u -- "$d")" "$(cat "$d/sha" 2>/dev/null)" "$(cat "$d/exit" 2>/dev/null)"
-[ -f "$d/out" ] && printf 'out\t%s\nerr\t%s\n' "$(base64 -w0 < "$d/out")" "$(base64 -w0 < "$d/err" 2>/dev/null)"
-sed 's/^/print\t/' "$d/prints" 2>/dev/null; true`;
+const RAN = String.raw`d=${PLANS}/$1; y=${HANDED}/$1
+${BEGAN}
+[ -d "$y" ] || { echo absent; exit 0; }
+if [ -s "$y/exit" ]; then s=ended
+elif read -r p t b < "$y/pid" 2>/dev/null && [ "$b" = "$(cat /proc/sys/kernel/random/boot_id)" ] && [ "$(began "$p")" = "$t" ]; then s=running
+else s=crashed; fi
+printf 'owner\t%s\nsha\t%s\nexit\t%s\nstate\t%s\n' "$(stat -c %u -- "$d" 2>/dev/null)" "$(cat "$y/sha" 2>/dev/null)" "$(cat "$y/exit" 2>/dev/null)" "$s"
+[ -f "$y/out" ] && printf 'out\t%s\nerr\t%s\n' "$(base64 -w0 < "$y/out")" "$(cat "$y/err" 2>/dev/null | base64 -w0)"
+sed 's/^/print\t/' "$y/prints" 2>/dev/null; true`;
 
 /** A fact as read over SSH: its value and when it was read, on this machine's clock. */
 interface Reading { value: unknown; as_of: number }
@@ -506,6 +529,7 @@ export class Hosts {
     const lines = r.stdout.split('\n').map((l) => l.split('\t'));
     const one = (key: string) => lines.find((l) => l[0] === key)?.[1];
     if (one('owner') !== '0' || one('sha') !== p.sha256 || one('out') === undefined) return { ran: false, why: `nothing of ${ask} ran as root on ${p.host} from ${dir}` };
+    if (one('state') === 'running') return { ran: false, why: `${run}, ${ask} as root on ${p.host}, is still running there: run deep host run's reading again once it ends` };
     const exit = /^\d+$/.test(one('exit') ?? '') ? Number(one('exit')) : null;
     const host = p.host;
     const evidence = [await this.o.put(Buffer.from(one('out')!, 'base64'), 'run.stdout', run)];
@@ -517,7 +541,7 @@ export class Hosts {
     }, { subject: run, v: 4 });
     await this.o.append('run.finished', {
       run, outcome: exit === 0 ? 'passed' : exit === null ? 'stopped' : 'failed', tests_run: 0, passed: 0, runs: 1, evidence, check: 'root plan',
-      assertion: null, expected: null, actual: null, step: null, points_to: null, findings: exit === 0 ? [] : [`the script exited ${exit ?? 'without a status'}`], environment: `host:${host}`, exit,
+      assertion: null, expected: null, actual: null, step: null, points_to: null, findings: exit === 0 ? [] : [one('state') === 'crashed' ? 'the script stopped without an exit: its host ended it before it did' : `the script exited ${exit ?? 'without a status'}`], environment: `host:${host}`, exit,
     }, { subject: run, v: 3 });
     // Remove it's plan undoes changes rather than making them: what it undid and what's left, from what it printed.
     if (p.remove) {
@@ -619,11 +643,16 @@ export class Hosts {
   private async start(spec: RemoteSpec, unit: string): Promise<string | undefined> {
     const env = Object.entries({ ...spec.env, DEEP_RUN_TOKEN: spec.token }).filter(([k]) => /^[A-Za-z_]\w*$/.test(k)).map(([k, v]) => `export ${k}=${q(v)}`);
     const cmd = [...env, ...(spec.cwd ? [`cd ${q(spec.cwd)} || exit 127`] : []), `exec ${spec.argv.map(q).join(' ')}`].join('\n');
-    const sent = await this.exec(spec.host, [spec.token, unit], start(cmd, `DEEP_${sha(cmd).slice(0, 16)}`));
-    let state = sent.code === 0 ? sent.stdout.trim() : '';
-    if (!state && this.o.plant === 'host-link-resends-on-reconnect') state = (await this.read(spec.host, [spec.token, unit], RESEND)).stdout.trim();
-    else if (!state) state = (await this.read(spec.host, [spec.token], READ_BACK)).stdout.trim();
+    let state = '';
+    let sent: Ran = { code: null, stdout: '', stderr: '' };
+    for (let tries = 0; tries < 2 && (tries === 0 || state === 'not_started'); tries++) {
+      sent = await this.exec(spec.host, [spec.token, unit], start(cmd, `DEEP_${sha(cmd).slice(0, 16)}`));
+      state = sent.code === 0 ? sent.stdout.trim() : '';
+      if (!state && this.o.plant === 'host-link-resends-on-reconnect') state = (await this.read(spec.host, [spec.token, unit], RESEND)).stdout.trim();
+      else if (!state) state = (await this.read(spec.host, [spec.token, unit], READ_BACK)).stdout.trim();
+    }
     if (state === 'started' || state === 'exists') return undefined;
+    if (state === 'not_started') return `the start reached ${spec.host} but its unit never started there, twice: read back by its token, its folder is cleared, so it may be started again`;
     return state === 'absent' ? `the start never reached ${spec.host}: read back by its token, nothing is there` : `systemd-run --user didn't start it on ${spec.host} (${state || sent.stderr.trim().slice(-300)})`;
   }
   /** Follows the run's output to its end, opening its connection again at the byte it reached whenever it stalls or drops. */

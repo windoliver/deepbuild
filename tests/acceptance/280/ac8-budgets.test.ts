@@ -23,6 +23,7 @@ import {
   AC, FULL, Script, TIMEOUT, baseBuild, budgetRun, inconclusive, isObject, none, playFeel, presented, putProgram, runShow, scenario, show, timingProblem, useBuilds, useChildren, useTemp, windowOf,
 } from './helpers.ts';
 import { REPO } from '../549/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const builds = useBuilds({ show: [FULL] });
 useChildren();
@@ -35,7 +36,7 @@ const gitEnv = (): NodeJS.ProcessEnv => Object.fromEntries(Object.entries(proces
 function baseBudgets(): JsonObject {
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', env: gitEnv(), maxBuffer: 64 * 1024 * 1024 }).trim();
   const base = git('merge-base', 'HEAD', 'origin/main');
-  return JSON.parse(git('show', `${base}:benchmarks/budgets.json`)) as JsonObject;
+  return JSON.parse(budgetsTextAt(REPO, base)) as JsonObject;
 }
 interface Bench { validateBudgets: (current: unknown, base: unknown) => unknown }
 const minutes = (ms: number): number => Math.round((ms / 60_000) * 1000) / 1000;
@@ -55,7 +56,7 @@ async function shownAt60(bin: string, evidence: string, what: string): Promise<n
 describe(`${AC[8]} net.feel's and net.budget's readings, and no work for a piece without the net module`, () => {
   it(`${AC[8]} benchmarks/budgets.json records net.feel's run and net.budget's report as readings and a piece without the net module, in tasks naming this criterion, so the budget window measures them against the merge base`, async () => {
     const b = (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as Bench;
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     expect(() => b.validateBudgets(budgets, baseBudgets()), 'the lane accepts benchmarks/budgets.json against the merge base\'s').not.toThrow();
     const tasks = (Array.isArray(budgets['tasks']) ? budgets['tasks'] : []).filter(isObject).filter((t) => Array.isArray(t['criteria']) && t['criteria'].includes(ID));
     const f: string[] = [];

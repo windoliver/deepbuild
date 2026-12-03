@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { describe, expect, it } from 'vitest';
@@ -8,6 +8,7 @@ import {
   AC, REPO, TIMEOUT, answerOf, cellsCall, inconclusive, lane, listProblems, loadNow, median, none, obj, pageOf, putEvidence, releaseBin, renderBackCall, repliesOf, scenario,
   show, snapshotOf, timingProblem, useBin, useTemp, type JsonObject, type Load, type Pt, type Shown,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = AC[6];
 const TASK = { id: 'canvas-atlas-cells', command: ['node', 'benchmarks/canvas.mjs', 'atlas-cells'], targets: { cells_256_added_ms: 20, no_mode_cells_drawn: 0 } };
@@ -85,7 +86,7 @@ const verdictOf = (limit: number, runs: number[], loads: Load[]): JsonObject =>
 
 describe(`${ID} what a reply of 256 cells adds to a render-back snapshot, and a render-back with no mode beside the merge base's`, () => {
   it(`${ID} budgets.json holds the task canvas-atlas-cells with the issue's 20 ms and no cell drawn with no mode, naming this criterion, and passes the lane's validator against the merge base's`, () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
     const task = current.tasks.find((t) => t['id'] === TASK.id);
     expect(task, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(task!['command'], `${TASK.id} runs its mode of the canvas bench`).toEqual(TASK.command);
@@ -93,7 +94,7 @@ describe(`${ID} what a reply of 256 cells adds to a render-back snapshot, and a 
     expect(task!['margin'], `${TASK.id} compares with the merge base at the lane's margin`).toBe(LANE_MARGIN);
     expect(task!['criteria'], `${TASK.id} names this criterion, so the budget window measures it`).toContain(ID);
     expect(String(task!['initialReason']), `${TASK.id} says why, naming #2390`).toMatch(/#2390\b/);
-    const base = JSON.parse(git('show', `${git('merge-base', 'HEAD', 'origin/main').trim()}:benchmarks/budgets.json`)) as JsonObject;
+    const base = JSON.parse(budgetsTextAt(REPO, git('merge-base', 'HEAD', 'origin/main').trim())) as JsonObject;
     expect(lane('b.validateBudgets(input.current, input.base); return "valid";', { current: current as unknown as JsonObject, base }), 'the lane\'s validator accepts budgets.json against the merge base\'s').toBe('valid');
   }, TIMEOUT);
 

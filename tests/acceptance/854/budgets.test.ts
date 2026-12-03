@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO, TASKS, type TaskKey } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const IDS: Record<TaskKey, string> = { patch: '#854.ad11ae91', read: '#854.3f8dbc12', idle: '#854.022ea575', replica: '#854.0393e70f' };
 /** The perf lane's margin against the merge base: "A regression is a p50 more than 50% above the merge base's". */
@@ -19,10 +20,10 @@ const LANE_MARGIN = 0.5;
 interface Task { id: string; command: string[]; margin: number; limits: Record<string, number>; targets?: Record<string, number>; initialReason?: string }
 
 async function budgets(): Promise<{ current: { tasks: Task[] } }> {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   return { current };
 }
 

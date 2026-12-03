@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { redrafted } from '../../../scripts/lanes.mjs';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const SUITE_HOURS = 3;
@@ -131,8 +132,8 @@ export async function judgeBudget(id) {
   const tree = baseTree(base);
   const moved = edits('benchmarks', base, (path) => path !== MANIFEST);
   assert.deepEqual(moved, [], `INCONCLUSIVE: the benchmarks are not the merge base's, so the two sides don't run one ${id}: ${moved.join('; ')}`);
-  const now = JSON.parse(readFileSync(join(REPO, MANIFEST), 'utf8')).tasks.find((task) => task.id === id);
-  const then = JSON.parse(git(REPO, ['show', `${base}:${MANIFEST}`])).tasks.find((task) => task.id === id);
+  const now = JSON.parse(budgetsText(join(REPO, MANIFEST))).tasks.find((task) => task.id === id);
+  const then = JSON.parse(budgetsTextAt(REPO, base)).tasks.find((task) => task.id === id);
   if (!then) assert.fail(`BLOCKED: ${MANIFEST} at the merge base ${base} has no task ${id}`);
   assert.ok(now, `FAIL: ${MANIFEST} on the change has no task ${id}`);
   assert.deepEqual(now.command, then.command, `INCONCLUSIVE: ${id}'s command is not the merge base's, so the two sides don't run one task`);

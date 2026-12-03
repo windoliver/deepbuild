@@ -1106,6 +1106,14 @@ impl Reader {
         }
         let character = self.character(b, p, kind, &uses, shapes);
         let centre_of_mass = self.centre_of_mass(b, p, kind, &uses, shapes);
+        let mass = self.opt_num(b, "mass", p, f64::MIN_POSITIVE);
+        if kind == BodyKind::Dynamic && uses.is_empty() && mass.is_none() {
+            let what = format!(
+                "{} must be written for a dynamic body with no shapes, since no shape density weighs it",
+                join(p, "mass")
+            );
+            self.refuse("physics.missing_field", join(p, "mass"), &Value::Null, what);
+        }
         Body {
             kind,
             follow,
@@ -1121,7 +1129,7 @@ impl Reader {
             pose: self.pose(b.get("pose"), &join(p, "pose")),
             linear: self.vec3(vel, "linear", &join(p, "velocity"), [0.0; 3]),
             angular: self.spin(vel, &join(p, "velocity")),
-            mass: self.opt_num(b, "mass", p, f64::MIN_POSITIVE),
+            mass,
             inertia: self.inertia(b, p),
             centre_of_mass,
             linear_damping: self.num(damp, "linear", &join(p, "damping"), damping, 0.0, f64::MAX),
@@ -1252,6 +1260,17 @@ impl Reader {
         }
         let a = self.end(j, "a", "frame_a", p, bodies);
         let b = self.end(j, "b", "frame_b", p, bodies);
+        if matches!(kind, JointKind::Hinge | JointKind::Slider) {
+            for (frame, axis) in [("frame_a", a.axis), ("frame_b", b.axis)] {
+                if axis == [0.0; 3] {
+                    let path = join(&join(p, frame), "axis");
+                    let what = format!(
+                        "{path} has no length, so it names no direction to turn or slide along"
+                    );
+                    self.refuse("out_of_range", path, &Value::from(axis.to_vec()), what);
+                }
+            }
+        }
         let limits = j.get("limits").map(|l| {
             let m = &self.obj(l, &join(p, "limits"), &["min", "max"]);
             [

@@ -1,0 +1,24 @@
+{
+  "id": "deepbuild/unwrap",
+  "version": "1.0.0",
+  "digest": "d1:a4a09437a37679c06aec84d0630c4bd1381d028dc6b87ecd85bd81f2626ab587",
+  "checks": [
+    "unwrap.charts"
+  ],
+  "jobs": [
+    "unwrap"
+  ],
+  "job_tools": [
+    {
+      "kind": "unwrap",
+      "tool": "planar-unwrap@1.0.0"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}

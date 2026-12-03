@@ -29,6 +29,16 @@ export const signInAgentOf = (data: unknown): string | undefined => {
 export interface Stop { id: string; session: string; ts: number; pos: number; cause: string; owner: string; signature: string; resets: number | null; finished: boolean; who: Ask['who'] }
 /** Whether a stop is newer than another: by deep-hook's stamp, then by log order. */
 export const newer = (a: Stop, b: Stop): boolean => a.ts > b.ts || (a.ts === b.ts && a.pos > b.pos);
+export function unpin(pins: Map<string, number>, stopIds: Map<string, Stop>, release: (stop: Stop) => void, id: string): void {
+  const left = (pins.get(id) ?? 0) - 1;
+  if (left > 0) {
+    pins.set(id, left);
+    return;
+  }
+  pins.delete(id);
+  const stop = stopIds.get(id);
+  if (stop) release(stop);
+}
 /** An automatic continue the core recorded: the stop it continued from, why, and when; and that stop's stamp, read as the continue was (#2653). */
 export interface Continued { stop: string; because: string; ts: number; at?: number }
 /** A block someone else owns: an unblock task whose owner isn't the person it was raised for. */

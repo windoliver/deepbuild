@@ -174,9 +174,9 @@ pub(super) fn layers_report(doc: &Value, hidden: &BTreeSet<String>) -> Value {
         .collect::<Vec<_>>())
 }
 
-/// The modules a view3d document and its packs' recipes may name: the shipped ones and the
-/// building module (#422).
-pub(super) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
+/// The modules a view3d document and its packs' recipes, or frame_budget's packs, may name: the
+/// shipped ones, the building module (#422) and vector (#443).
+pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
     static SEALED: std::sync::OnceLock<Option<deep_canvas::registry::Sealed>> =
         std::sync::OnceLock::new();
     SEALED
@@ -204,6 +204,7 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
+    crate::effects::authored::expand(call, planted, &mut doc)?;
     let theme = status::theme_of(call)?;
     // #463: a look by ID is one of the call's packs' looks.
     let look_def = match &call["look"] {
@@ -561,8 +562,11 @@ pub(super) fn install(packs: &[(Option<String>, std::path::PathBuf)]) -> Result<
                 }
             }
         }
-        out.admit(&manifest, pack_sealed()?)
-            .map_err(|issues| issues_refused(&issues))?;
+        crate::effects::authored::admitting(&id, dir, || {
+            out.admit(&manifest, pack_sealed()?)
+                .map(|_| ())
+                .map_err(|issues| issues_refused(&issues))
+        })?;
     }
     Ok(out)
 }
@@ -713,21 +717,13 @@ pub(super) fn depth_hits(
 }
 
 pub(super) fn srgb_decode(c: u8) -> f64 {
-    let c = f64::from(c) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
 }
 
 pub(super) fn srgb_encode(c: f64) -> u8 {
-    let c = if c <= 0.003_130_8 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    };
-    (c * 255.0).round().clamp(0.0, 255.0) as u8
+    (deep_canvas::color::srgb_encode(c) * 255.0)
+        .round()
+        .clamp(0.0, 255.0) as u8
 }
 
 /// A sub-sample's pixels: its final bytes and its linear target.
@@ -1020,5 +1016,25 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
             "bad_input",
             format!("{name} is {{item, at: [[x, z]]}}"),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_view_decode_and_encode_are_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
+            assert_eq!(
+                super::srgb_decode(c).to_bits(),
+                core.to_bits(),
+                "view3d srgb_decode at code {c}"
+            );
+            assert_eq!(
+                super::srgb_encode(core),
+                c,
+                "view3d srgb_encode at code {c}"
+            );
+        }
     }
 }

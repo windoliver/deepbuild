@@ -13,6 +13,7 @@ import { afterEach, expect, it } from 'vitest';
 import {
   agentWorld, callTool, cleanup, environmentProblem, judge, NODE, p95, REPO, run, seedMonth, valueOf, word,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 30_000);
 
@@ -21,9 +22,9 @@ const TASK = 'deep-mcp-30d';
 
 it(`#26.131a6956 the perf lane has the task ${TASK}, a #26 first measurement, valid against the merge base's budgets, and it runs`, async () => {
   const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const task = current.tasks.find((t) => t.id === TASK);
   expect(task, `benchmarks/budgets.json has a task ${TASK}`).toBeDefined();
   expect(String(task!.initialReason), `${TASK} says why, naming issue #26`).toMatch(/#26\b/);

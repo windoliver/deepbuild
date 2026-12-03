@@ -607,6 +607,10 @@
         "better-sqlite3": {
           "spec": "13.0.3",
           "why": "Issue #989: takes the hub's lock as the hub does (packages/hub/src/lock.ts) when no hub holds it, through SQLite alone so no other descriptor drops its fcntl locks; already in the tree."
+        },
+        "undici": {
+          "spec": "7.30.1",
+          "why": "Issue #4467: the Agent whose connect lookup refuses a loopback, link-local or private address and pins the address it checked, so a source's fetch can't reach one by DNS or rebinding; Node exposes fetch but not its Agent."
         }
       }
     },
@@ -627,10 +631,6 @@
         "@deepbuild/supervisor": {
           "spec": "0.0.0",
           "why": "Issue #30: host@1's types; every check run starts, is signalled and is waited for through the host it is given."
-        },
-        "typescript": {
-          "spec": "5.9.3",
-          "why": "Issue #30: TypeScript's parser lists the tests each Vitest or Jest file a run ran holds, from its source, so a test left out fails the run; the root's pinned version."
         }
       }
     },
@@ -819,6 +819,18 @@
         "@deepbuild/verdicts": {
           "spec": "0.0.0",
           "why": "Issue #87: the run record and claim check a review job's run is written as."
+        }
+      }
+    },
+    "packages/checks-exposure/package.json": {
+      "dependencies": {
+        "@deepbuild/briefs": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the Brief type of #1342, which the exposure check reads to join a project's checks with no question when the work goes public or holds other people's data; a type import only."
+        },
+        "@deepbuild/conformance": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the check.kind@1 slot's fill, context and result types, and the kit types and Finding the exposure kind's own kit is judged with by the one kit runner."
         }
       }
     },
@@ -1023,6 +1035,30 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #1431: the text cache's gauges, for the app's footprint."
+        }
+      }
+    },
+    "crates/deep-js-list/Cargo.toml": {
+      "dependencies": {
+        "memchr": {
+          "spec": "^2",
+          "why": "Issue #4481: the byte searches a listing makes of a source (line ends, `.only`, `skip(`), which the base did with regular expressions; already in the lockfile."
+        },
+        "oxc_allocator": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the arena oxc_parser builds each file's tree in, reset between files so the long-lived lister stays small."
+        },
+        "oxc_ast": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the tree oxc_parser returns, whose test, describe and option nodes the lister walks."
+        },
+        "oxc_parser": {
+          "spec": "^0.161",
+          "why": "Issue #4481: parses each Vitest, Jest and node:test file a command check ran, in place of the TypeScript compiler checks-command loaded; no regular-expression feature."
+        },
+        "oxc_span": {
+          "spec": "^0.161",
+          "why": "Issue #4481: a file's source type and each node's span, the offsets its line and its body's text are read by."
         }
       }
     },
@@ -1357,6 +1393,14 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #402: a grid's params as the document holds them, and the module's fixture. Already in the workspace tree."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: a converted recording written and read as its JSON without a JSON value per cell. Already in the tree."
+        },
+        "unicode-width": {
+          "spec": "^0.2.2",
+          "why": "Issue #991: the Unicode width tables the emulator gives each character its one or two cells by. Already in the workspace tree."
         }
       }
     },
@@ -1599,6 +1643,10 @@
         "rustls-native-certs": {
           "spec": "^0.8",
           "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: a decode reply read straight into its typed conversion. Already in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1673,6 +1721,10 @@
         "@deepbuild/contracts": {
           "spec": "0.0.0",
           "why": "Issue #159: the canonical digest that keys each ask a job raises, so the same question is never asked twice."
+        },
+        "@deepbuild/evidence": {
+          "spec": "0.0.0",
+          "why": "Issue #4033: scrubText, the scrub a utility job's text passes before its one HTTP call leaves the hub."
         },
         "@deepbuild/record": {
           "spec": "0.0.0",
@@ -1946,6 +1998,12 @@
           "spec": "^0.10",
           "why": "Issue #419: a fixture world's step hashes; already in the tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-canvas-media": {
+          "spec": "* path=../deep-canvas-media",
+          "why": "Issue #1821: the media module's bell fixture, which the 3D module's emitter tests read; the media module no longer depends on the 3D one."
+        }
       }
     },
     "crates/deep-canvas-loop/Cargo.toml": {
@@ -2019,6 +2077,14 @@
         "naga": {
           "spec": "^30",
           "why": "Issue #464: a unit test parses and validates the print pass's WGSL; already in the tree."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../deep-canvas-motion",
+          "why": "Issue #1997: AC4's blind check test seals the core with the motion module beside scene3d, as a scene document is checked; test-only, already a dependency of deep-canvas-scene3d."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #2142: range_auto, a blind acceptance test this crate builds, hashes its light's distribution file; already in the tree."
         }
       }
     },
@@ -2031,6 +2097,10 @@
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
+        },
+        "naga": {
+          "spec": "=30.0.1 path=../../vendor/naga",
+          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
         },
         "serde_json": {
           "spec": "^1",
@@ -2396,6 +2466,10 @@
           "spec": "^0.9.1",
           "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker."
         },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1997: a map's mips averaged in linear light through the core's sRGB curve on its pinned power, so every machine makes the same texels. Already in the tree through deep-canvas-cells."
+        },
         "deep-canvas-cells": {
           "spec": "* path=../deep-canvas-cells",
           "why": "Issue #1967: terminal recordings, converted at import by the cells module's emulator."
@@ -2419,6 +2493,10 @@
         "deep-catalog": {
           "spec": "* path=../deep-catalog",
           "why": "Issue #194: a catalog's tables packed into table.layout@1 by the data module's probe, whose CSV reader the table probe shares."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #3887: the decode worker writes a converted recording, and the hub reads it, without a JSON value per cell. Already in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2735,10 +2813,6 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #499: the core's pinned math (ops) and the document's times, so audio is identical for one build and CPU architecture."
-        },
-        "deep-canvas-scene3d": {
-          "spec": "* path=../deep-canvas-scene3d",
-          "why": "Issue #499: the 3D module's bell emitter, a fixture of the media module's kit."
         },
         "serde_json": {
           "spec": "^1",
@@ -3612,6 +3686,38 @@
         }
       }
     },
+    "tests/acceptance/1859/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1859: the acceptance probe calls the canvas core's document check and the sealed kinds listing through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-graph": {
+          "spec": "* path=../../../../crates/deep-canvas-graph",
+          "why": "Issue #1859: the acceptance probe seals graph@1's module into the build it checks in through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1859: the acceptance probe seals the core canvas modules (text, look, marks2d, data) through their public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1859: the acceptance probe seals the motion module through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1859: the acceptance probe seals scene3d's module through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../../../../crates/deep-canvas-vector",
+          "why": "Issue #1859: the acceptance probe seals vector@1's module, whose fields, digest and fixtures it checks, through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1859: the probe prints what it saw as one JSON line, with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -3648,11 +3754,165 @@
         }
       }
     },
+    "tests/acceptance/1997/codecs/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: the acceptance probe calls the core's sRGB curve, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-codecs": {
+          "spec": "* path=../../../../crates/deep-codecs",
+          "why": "Issue #1997: the acceptance probe calls the codec's map mips through its public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #1997: the probe writes the 2 × 1 PNG maps it hands the codec; already in the tree, test-only."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1997: the probe prints what it read as one JSON line, with float_roundtrip so each f64 keeps its bits; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/1997/shadow/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: the acceptance probe calls the core's check, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1997: the acceptance probe calls the motion module, which the check seals with scene3d, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1997: the acceptance probe calls the scene3d module's evaluate and check, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-scene3d-render": {
+          "spec": "* path=../../../../crates/deep-scene3d-render",
+          "why": "Issue #1997: the acceptance probe calls the renderer's shadow fit, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1997: the probe prints what it read as one JSON line, with float_roundtrip so each f64 keeps its bits; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/1997-redraft-ac3/table/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: AC3's blind redraft's table calls the core's sRGB curve and ops, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1997: AC3's blind redraft's table calls the 2D normalize, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1997: AC3's blind redraft's table calls the quaternion normalize and slerps, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1997: AC3's blind redraft's table calls the scene3d decode sites and normalize, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1997: AC3's blind redraft's table reads its fixture values as JSON; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/1997-redraft-ac3-b/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the core's sRGB curve, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the 2D finish's decode and encode, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the quaternion normalize and slerps, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1997: AC3's third blind draft's probe calls the scene3d normalize, built from each checkout's own copy; test-only, outside the workspace."
+        }
+      }
+    },
+    "tests/acceptance/1997/table/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1997: the acceptance probe calls the core's sRGB curve and ops, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #1997: the acceptance probe calls the quaternion normalize and slerps, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #1997: the acceptance probe calls the scene3d decode sites and normalize, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-drawn": {
+          "spec": "* path=../../../../crates/deep-canvas-drawn",
+          "why": "Issue #1997: the acceptance probe calls the 2D normalize, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1997: the probe prints what it read as one JSON line, with float_roundtrip so each f64 keeps its bits; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/2131/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #2131: the acceptance suite's one Rust file calls the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2131: the suite's file builds documents and recipes with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
+    "tests/acceptance/1930/suite/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #1930: the acceptance suite's one Rust file calls the canvas core's public items, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1930: the suite's file builds documents and recipes with the canvas core's own serde_json and its preserve_order feature; already in the tree, test-only."
+        }
+      }
+    },
     "crates/deep-local-socket/Cargo.toml": {
       "target.'cfg(windows)'.dependencies": {
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-supervisor/Cargo.toml": {
+      "target.'cfg(unix)'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4483: macOS libproc/sysctl/kqueue/sandbox_check and Linux /proc/Landlock/seccomp syscalls for native supervisor process reads and sandbox confinement; already in the lockfile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4483: SHA-256 of DEEP_RUN_TOKEN in token_of so raw run tokens never cross the helper pipe; already in the lockfile."
+        }
+      },
+      "build-dependencies": {
+        "cc": {
+          "spec": "^1",
+          "why": "Issue #4483: compiles packages/supervisor/native/pty.c into deep-supervisor so helper pty keeps working until #4384 retires pty.c; already in the lockfile."
         }
       }
     }

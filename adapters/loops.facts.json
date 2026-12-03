@@ -11,7 +11,7 @@
       "stops": { "TaskStop": { "id": "tool_input.task_id" } }
     },
     "codex": {
-      "versions": ["0.144.0", "0.160.0", "0.163.0-alpha.10.2"],
+      "versions": ["0.144.0", "0.160.0", "0.163.0-alpha.10.2", "0.166.0-alpha.5.1"],
       "windows": { "limit": "codex", "weeklyMinutes": 10080, "ignoredOtherwise": "a token event's rate_limits with another limit_id, such as image_gen, says nothing of these windows" },
       "billing": { "plan": ["plan", "plan_type"] },
       "goals": {

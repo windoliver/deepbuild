@@ -4,6 +4,7 @@ import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
 import { DEFAULT_RULES, NODE, REPO, bashCall, buildDeepHook, childEnv, cleanup, defaultsFile, makeHome, newSession, own, parseObject, preToolUse, rootOf, tempDir, type Hub, type Line } from '../304/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const ID = '#304.cabba859';
 const CALLS = 200;
@@ -216,8 +217,8 @@ function slowHook(): string {
 describe('#304.cabba859 Budgets, on the reference Mac in the local preflight, compared with the merge base: matching every installed entry adds under 2 ms at p95 to the hook path, inside deep-hook\'s hook overhead budget of 10 ms at p95 on top of process start (#17), and checking one entry\'s planted call and twin at install runs the check mode twice, each inside that budget', () => {
   it('#304.cabba859 the perf lane has a task for guard matching and check mode that runs, and the budgets are valid against the merge base\'s', async (ctx: TestContext) => {
     const commit = mergeBase();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as Budgets;
-    const established = JSON.parse(git(['show', `${commit}:benchmarks/budgets.json`])) as Budgets;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as Budgets;
+    const established = JSON.parse(budgetsTextAt(REPO, commit)) as Budgets;
     const task = current.tasks.find((t) => /#304\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`));
     expect(task, `${ID} benchmarks/budgets.json must hold a task whose reason names #304, timing the hook path with every entry and the check mode, so the perf lane compares it with the merge base`).toBeDefined();
     const { validateBudgets, approvedItems } = await benchmark();
