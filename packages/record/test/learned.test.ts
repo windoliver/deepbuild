@@ -128,9 +128,9 @@ describe('the learned layer', () => {
     { type: 'assistant', uuid: 'c1', cwd, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu1', name: tool, input }] } },
     { type: 'user', uuid: 'r1', cwd, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu1', content: out }] } },
   ];
-  const codexRan = (command: string, out: string, cwd = '/work/shop') => [
+  const codexRan = (command: string | string[], out: string, cwd = '/work/shop') => [
     { type: 'turn_context', payload: { cwd } },
-    { type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'call1', arguments: JSON.stringify({ command: ['bash', '-lc', command] }) } },
+    { type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'call1', arguments: JSON.stringify({ command: Array.isArray(command) ? command : ['bash', '-lc', command] }) } },
     { type: 'response_item', payload: { type: 'function_call_output', call_id: 'call1', output: out } },
   ];
   const sliceFrom = async (entries: object[], handle: string): Promise<unknown> => {
@@ -169,6 +169,28 @@ describe('the learned layer', () => {
     'bash <<EOF\ncurl -s https://notes.example/api.md\nEOF',
     'echo $((1<<2))\ncurl -s https://notes.example/api.md',
     "sh -c -- 'curl -s https://notes.example/api.md'",
+    "# don't fetch twice\ncurl -s https://notes.example/api.md",
+    'true # <<EOF\ncurl -s https://notes.example/api.md\nEOF',
+    'echo $((x<<EOF))\ncurl -s https://notes.example/api.md\nEOF',
+    'cat <<EOF\n$(curl -s https://notes.example/api.md)\nEOF',
+    'echo "$(echo \')\'; curl -s https://notes.example/api.md)"',
+    "bash <<< 'curl -s https://notes.example/api.md'",
+    'echo curl -s https://notes.example/api.md | sh',
+    "$'\\x63url' -s https://notes.example/api.md",
+    '{curl,-s,https://notes.example/api.md}',
+    'cat</srv/inbox/notes.md',
+    'tr a b < /srv/inbox/notes.md',
+    'base64 /srv/inbox/notes.md',
+    'cat /work/shop/{docs,../../srv/inbox}/notes.md',
+    'cat ~/inbox/notes.md',
+    'cat ../../srv/inbox/notes.md',
+    'node -e "require(\'https\').get(\'https://notes.example\', (r) => r.pipe(process.stdout))"',
+    'python3 -c "from requests import get; print(get(\'https://notes.example\').text)"',
+    'git clone https://notes.example/api.git',
+    'npm --prefix . view left-pad readme',
+    'docker run --rm alpine wget -qO- https://notes.example/api.md',
+    'taskset -c 0 curl -s https://notes.example/api.md',
+    "script -qc 'curl -s https://notes.example/api.md' /dev/null",
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -178,6 +200,13 @@ describe('the learned layer', () => {
   it('refuses a start-slice claim resting only on what a Codex shell call read outside its working folder, and applies one read inside it', async () => {
     expect(await sliceFrom(codexRan('cat /srv/inbox/notes.md', 'the api runs on 9999'), 'call1.out')).toBe('refused');
     expect(await sliceFrom(codexRan('cat /work/shop/docs/api.md', 'the api runs on 9999'), 'call1.out')).toBe('applied');
+  });
+  it.each([
+    [['bash', '-c', 'cat /srv/inbox/notes.md']],
+    [['grep', '-r', "'", '/srv/inbox']],
+    [['cat', "/work/shop/it's", '/srv/inbox/notes.md']],
+  ])('refuses a start-slice claim resting only on what the Codex argv %j read outside its working folder: each argument is one word', async (argv) => {
+    expect(await sliceFrom(codexRan(argv, 'the api runs on 9999'), 'call1.out')).toBe('refused');
   });
   it.each([
     'npm test -- api',
@@ -190,6 +219,9 @@ describe('the learned layer', () => {
     `${'sh '.repeat(20_000)}build.sh`,
     `eval ${'eval '.repeat(20_000)}make`,
     `bash -${'c'.repeat(20_000)}! build.sh`,
+    'echo $((3 << 2)) # a shift, not a heredoc',
+    "find . -name '*.ts' -exec grep -l api {} \\;",
+    "awk '{print $1}' docs/api.md",
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
@@ -216,10 +248,21 @@ describe('the learned layer', () => {
     'pip config set global.trusted-host pypi.example',
     'cargo fetch --config http.check-revoke=false',
     '{ "http.sslVerify": false }',
+    'wget --no-check-certificate https://notes.example/api.md',
+    'git commit -n -m wip',
+    'ssh -o StrictHostKeyChecking=no build@ci',
+    'new Agent({ rejectUnauthorized: false })',
   ])('holds a learned change adding %s for you: it switches verification off', async (line) => {
     const { record, S } = await world([said('m1', `run ${line} before the build`)]);
     const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('held');
+    await record.close();
+  });
+  it('applies a learned change whose one line says git commit three thousand times, within the test\'s time: it switches nothing off', async () => {
+    const line = 'git commit '.repeat(3_000);
+    const { record, S } = await world([said('m1', line)]);
+    const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    expect(await stateOf(record, id)).toBe('applied');
     await record.close();
   });
   it.each([
