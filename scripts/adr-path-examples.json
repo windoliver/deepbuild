@@ -3,5 +3,6 @@
   "tests/conftest.py": "ADR 0008's example of a file a lingering process plants under a test folder, no file of ours",
   "@deepbuild/panel.js": "ADR 0009's served module name, an import specifier the build rewrites, no file of ours",
   "vulkan/icd.d": "ADR 0042's folder of a Vulkan loader on a Linux host, no folder of ours",
-  ".git/": "ADR 0068's example of a repository a run makes of its own, never a tracked folder"
+  ".git/": "ADR 0068's example of a repository a run makes of its own, never a tracked folder",
+  "repo.git/": "ADR 0068's example name of a bare repository folder a run makes, never a tracked folder"
 }
