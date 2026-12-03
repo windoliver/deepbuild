@@ -322,8 +322,8 @@ export class Holds {
     // A call with more than one effect no request names, as `git town ship` pushes and merges, is one ask naming each.
     const special = await this.ruled(meta, call, sessions, named);
     if (special) return special;
-    const open: { rule: string; effect: Named }[] = [];
-    for (const { rule, effect } of call.named!.filter((n): n is { rule: string; effect: Named } => n.effect !== 'close')) {
+    const open: { rule: string; effect: Exclude<Named, 'split'> }[] = [];
+    for (const { rule, effect } of call.named!.filter((n): n is { rule: string; effect: Exclude<Named, 'split'> } => n.effect !== 'close' && n.effect !== 'split')) {
       if (rule === 'merge-names-head' || rule === ONE_PR || rule === CLOSE_AFTER_PASS || every || named.has(effect)) continue;
       const offer = effect === 'delete' ? undefined : await this.askOf(this.offerKey(effect, sessions[0]!));
       if (offer?.decision === 'allow') continue;
@@ -331,7 +331,7 @@ export class Holds {
       open.push({ rule, effect });
     }
     if (open.length) {
-      const [{ effect }] = open as [{ rule: string; effect: Named }];
+      const [{ effect }] = open as [{ rule: string; effect: Exclude<Named, 'split'> }];
       const does = [...new Set(open.map((o) => DOES[o.effect]!))].join(' and ');
       const why = open.some((o) => o.effect === 'delete') ? "what it deletes can't be restored, and only a yes to this call runs it" : 'no request in this thread names that';
       const source = `effect.${effect}`;
