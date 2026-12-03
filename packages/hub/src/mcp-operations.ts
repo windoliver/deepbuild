@@ -37,7 +37,7 @@ import { aboutSessions, pageClaims, search, type IndexFill } from './search.js';
 
 import { slackConfig, slackThread } from './reach.js';
 
-import { DEPENDENCIES } from './gate-runner.js';
+import { DEPENDENCIES, expectedMs } from './gate-runner.js';
 import { Runs } from './runs.js';
 
 import { Stacks } from './stacks.js';
@@ -56,7 +56,6 @@ import { docCommand, docSpec } from './doc-checks.js';
 import { checksIn } from './spec-entries.js';
 import { approvedSpec } from './approved-spec.js';
 import { headOf } from './session-facts.js';
-import { expectedMs } from './gate-runner.js';
 import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
 
 import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused } from "./hub-shared.js";
@@ -200,7 +199,7 @@ export class McpOperations {
   async mcpCall(params: Obj, context: CallContext): Promise<unknown> {
     const tool = String(params.tool);
     // No MCP call starts a session, whatever it claims (#1330): refused before its arguments are read.
-    if (tool === 'deep_start') return this.options.services.sessionStarts.refuseMcp(context.session);
+    if (tool === 'deep_start') return this.options.services.sessionStarts.refuseMcp(context.session).catch((error: unknown) => { throw this.forAgent(error, tool); });
     // What the client deep mcp names keeps of one tool result, which every paging reply stays a fifth under, and every refusal under its error figures as reply-fit counts them (#2896).
     let limit: Limit | undefined;
     try {
@@ -831,13 +830,15 @@ export class McpOperations {
     const id = ulid(ts);
     // What the agent expects each check to show, stamped now, before any run it could have seen.
     const predictions = ((args.predictions ?? []) as { check: string; expects: string }[]).map((p) => ({ ...p, at: ts }));
-    const bound = await this.claimDefaults(session, args);
-    const data = { ...bound, predictions };
-    try {
-      await this.options.events.append(this.agentConnection(session), { v: 2, id, kind: 'claim.made', ts, data: data as JsonValue });
-    } catch (error) {
-      throw this.refusedAppend(error, 'deep_claim');
-    }
+    const bound = await this.options.schedule.queue(async () => {
+      const defaulted = await this.claimDefaults(session, args);
+      try {
+        await this.options.events.append(this.agentConnection(session), { v: 2, id, kind: 'claim.made', ts, data: { ...defaulted, predictions } as JsonValue });
+      } catch (error) {
+        throw this.refusedAppend(error, 'deep_claim');
+      }
+      return defaulted;
+    });
     this.options.judging().claimed(session, `claim:${id}`);
     // A claim in a loop's turn starts its stop's slow checks as any turn end does (#965).
     const live = this.options.state().live.get(session);
@@ -883,12 +884,21 @@ export class McpOperations {
     if (asked === 'fast' && names.length && !wanted.length) throw refuse('not_found', '/params/arguments/check', `None of this repo's checks has a clean run that fits the ${FAST_LANE_MS / 1000} s fast lane yet: run all, or name one of ${names.join(', ')}.`, asked, false, { tool: 'deep_run', example_args: { check: 'all', claim: null } });
     if (unknown !== undefined || !wanted.length) throw this.unknownCheck(names, unknown ?? asked, true);
     for (const name of wanted) this.deadlineOf(cwd, name);
-    const runs = await Promise.all(wanted.map((name) => this.runOne(session, cwd, name, args.claim)));
-    const results = runs.map((r) => ({ check: r.check, run: r.run, outcome: r.outcome, tests_run: r.tests_run, failures: r.failures, evidence_hash: r.evidence }));
+    const which = args.claim === null ? '' : `AND id = '${sql(String(args.claim).slice(6))}'`;
+    const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
+    if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim, false, { tool: 'deep_claim', example_args: {} });
+    if (!await this.options.judging().projectTrusted(cwd)) {
+      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${asked} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
+    }
+    const settled = await Promise.allSettled(wanted.map((name) => this.runOne(session, cwd, name, claim)));
+    if (!settled.some((s) => s.status === 'fulfilled')) throw (settled[0] as PromiseRejectedResult).reason;
+    const results = settled.map((s, i) => s.status === 'fulfilled'
+      ? { check: s.value.check, run: s.value.run, outcome: s.value.outcome, tests_run: s.value.tests_run, failures: s.value.failures, evidence_hash: s.value.evidence }
+      : { check: wanted[i]!, run: null, outcome: 'unrun', tests_run: null, failures: null, evidence_hash: [], remediation: this.forAgent(s.reason, 'deep_run').refusal.remediation });
     const outcomes = results.map((r) => r.outcome);
     const verdict = outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') ? 'PASS' : 'INCONCLUSIVE';
-    const single = runs.length === 1 && wanted[0] === asked ? { run: runs[0]!.run, outcome: runs[0]!.outcome, evidence: runs[0]!.evidence } : {};
-    return { claim: runs[0]!.claim, ...single, results, verdict };
+    const one = settled.length === 1 && wanted[0] === asked && settled[0]!.status === 'fulfilled' ? settled[0].value : undefined;
+    return { claim: `claim:${claim.id}`, ...(one ? { run: one.run, outcome: one.outcome, evidence: one.evidence } : {}), results, verdict };
   }
 
   private deadlineOf(cwd: string, name: string): number | undefined {
@@ -902,17 +912,11 @@ export class McpOperations {
   }
 
   /** One check the session's spec names, run for one of its claims (its newest by default) at that claim's commit, answered with its outcome. */
-  private async runOne(session: string, cwd: string, name: string, claimed: unknown): Promise<{ check: string; run: unknown; claim: string; outcome: string; tests_run: number | null; failures: number | null; evidence: string[] }> {
-    const args = { check: name, claim: claimed };
+  private async runOne(session: string, cwd: string, name: string, claim: { id: string; data: string }): Promise<{ check: string; run: unknown; outcome: string; tests_run: number | null; failures: number | null; evidence: string[] }> {
+    const args = { check: name };
     const check = this.checksOf(cwd).get(name);
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
     const deadline = this.deadlineOf(cwd, name);
-    const which = args.claim === null ? '' : `AND id = '${sql(String(args.claim).slice(6))}'`;
-    const [claim] = (await this.options.services.record.raw(`SELECT id, data FROM events WHERE session_id = ? AND kind = 'claim.made' ${which} ORDER BY log_pos DESC LIMIT 1`, [session])) as { id: string; data: string }[];
-    if (!claim) throw refuse('not_found', '/params/arguments/claim', 'Run a check for a claim this session made: claim first with deep_claim.', args.claim, false, { tool: 'deep_claim', example_args: {} });
-    if (!await this.options.judging().projectTrusted(cwd)) {
-      throw refuse('unconfirmed', '/params/arguments/check', `${cwd} isn't a project the person trusts, so ${String(args.check)} didn't run: its spec checks run only once they trust it, in the app or by Claude Code's or Codex's own trust of it.`, args.check);
-    }
     const commit = String((JSON.parse(claim.data) as Obj).commit);
     // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942).
     const at = doc && await this.options.services.canvasSide.docRevision(doc.doc);

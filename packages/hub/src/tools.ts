@@ -302,11 +302,17 @@ export function toolList(): (Listed & { _meta?: Obj })[] {
  * missing required one or a wrong type is refused at its path. A nullable field left out reads as null. A required
  * field left out is `missing_field`, carrying the tool's input schema so the agent reads every field it takes (#1415).
  */
+function hinted(tool: string, args: unknown): Obj {
+  const fields = Object.keys((SCHEMAS[tool] as { properties?: Obj }).properties ?? {});
+  const kept = isObj(args) ? Object.fromEntries(Object.entries(args).filter(([k]) => fields.includes(k))) : {};
+  return JSON.stringify(kept).length <= 1024 ? kept : {};
+}
+
 export function checkArguments(tool: string, args: unknown): Obj {
   const schema = published()[tool] ?? ACTION_SCHEMAS[tool];
   if (!schema) {
     const near = nearest(tool, Object.keys(SCHEMAS));
-    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool, false, near ? { tool: near, example_args: isObj(args) && JSON.stringify(args).length <= 1024 ? args : {} } : { tool: 'deep_status', example_args: {} });
+    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool, false, near ? { tool: near, example_args: hinted(near, args) } : { tool: 'deep_status', example_args: {} });
   }
   if (tool === 'deep_kinds' && isObj(args) && args.op === 'fetch') {
     throw refuse('enum', '/params/arguments/op', 'Call deep_job with op fetch and the same library and id, or pack and asset: deep_kinds only looks things up, and bringing an asset in is deep_job\'s fetch.', args.op);

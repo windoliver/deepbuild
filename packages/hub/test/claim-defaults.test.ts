@@ -67,6 +67,11 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect(fifth.value).toMatchObject({ attempt: 5 });
         const after = await own.call('deep_claim', {});
         expect(after.value, 'the next attempt follows the highest one claimed, not the count of claims').toMatchObject({ task_ref: `session:${letters(session)}#0`, attempt: 6 });
+        const together = await Promise.all([own.call('deep_claim', {}), own.call('deep_claim', {})]);
+        expect(together.map((c) => c.value.attempt as number).sort(), 'two claims made at once take two attempts').toEqual([7, 8]);
+        const fast = await own.request('tools/call', { name: 'deep_run', arguments: { check: 'fast', claim: null } });
+        expect(JSON.parse(fast.result.content[0].text), 'no check has a clean run timed into the fast lane yet').toMatchObject({ code: 'not_found', path: '/params/arguments/check' });
+        expect(hintOf(fast)).toEqual({ next: { tool: 'deep_run', example_args: { check: 'all', claim: null } } });
       } finally {
         own.close();
       }
@@ -95,6 +100,9 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
         expect(hintOf(misspelt)).toEqual({ next: { tool: 'deep_run', example_args: { check: 'lint', claim: null } } });
         const typed = await own.request('tools/call', { name: 'deep_search', arguments: { query: 7 } });
         expect(hintOf(typed)).toEqual({ next: { code_page: 'deep://codes/type' } });
+        const started = await own.request('tools/call', { name: 'deep_start', arguments: {} });
+        expect(JSON.parse(started.result.content[0].text)).toMatchObject({ code: 'role' });
+        expect(hintOf(started)).toEqual({ next: { tool: 'deep_status', example_args: {} } });
       } finally {
         own.close();
       }
@@ -128,10 +136,38 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
     });
   }, 120_000);
 
-  it('names in its hint the arguments of a call to a tool it doesn\'t answer only while they are short', () => {
-    const hinted = (args: Obj): Obj | undefined => { try { checkArguments('deep_runs', args); } catch (error) { return (error as { refusal?: Obj }).refusal?.next; } return undefined; };
-    expect(hinted({ check: 'x'.repeat(2000), claim: null })).toEqual({ tool: 'deep_run', example_args: {} });
+  it('names in its hint only the arguments of a call to a tool it doesn\'t answer that the nearest tool takes, and only while they are short', () => {
+    const hinted = (tool: string, args: Obj): Obj | undefined => { try { checkArguments(tool, args); } catch (error) { return (error as { refusal?: Obj }).refusal?.next; } return undefined; };
+    expect(hinted('deep_runs', { check: 'x'.repeat(2000), claim: null })).toEqual({ tool: 'deep_run', example_args: {} });
+    expect(hinted('deep_statuss', { kind: 'taste', question: 'Ship it?' })).toEqual({ tool: 'deep_status', example_args: {} });
+    expect(hinted('deep_runs', { check: 'unit', claim: null, kind: 'taste' })).toEqual({ tool: 'deep_run', example_args: { check: 'unit', claim: null } });
   });
+
+  it('answers a batch whose one check can\'t start with the others\' runs, that check unrun and the verdict never PASS', async () => {
+    await withHub(async (root, home) => {
+      const work = repo(home, 'work', true);
+      writeFileSync(join(work, '.deepbuild', 'done.yaml'), 'checks:\n  unit: { type: command, run: "true" }\n  bad: { type: command, run: "false" }\n  far: { type: command, run: "true", host: nowhere-4446 }\n');
+      git(work, 'commit', '-qam', 'far');
+      writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
+      const session = '9f4a6d5c-be95-4a7c-8b9c-4daecf6a8b54';
+      await opened(root, home, session, work);
+      const own = mcp(home, work, false);
+      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
+      try {
+        expect((await own.call('deep_claim', {})).isError).toBe(false);
+        const ran = await own.call('deep_run', { check: 'all', claim: null });
+        expect(ran.isError, JSON.stringify(ran.value)).toBe(false);
+        const by = Object.fromEntries((ran.value.results as Obj[]).map((r) => [r.check, r]));
+        expect(by.unit, 'unit started and counted nothing').toMatchObject({ outcome: 'uncounted' });
+        expect(by.bad, 'bad started and failed').toMatchObject({ outcome: 'failed' });
+        expect(by.far, 'far never started, and says why').toMatchObject({ outcome: 'unrun', run: null });
+        expect(String(by.far.remediation)).not.toBe('');
+        expect(ran.value.verdict).toBe('FAIL');
+      } finally {
+        own.close();
+      }
+    });
+  }, 120_000);
 
   it('refuses a tool the hub doesn\'t answer as not_found, naming the nearest tool to call instead', () => {
     let refused: Obj | undefined;

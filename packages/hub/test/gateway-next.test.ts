@@ -15,4 +15,8 @@ it('a refusal through the gateway holds to error@2 and carries its next hint in 
   expect(texts[0], shown(typed)).toMatchObject({ code: 'type', path: '/params/arguments/query' });
   expect(texts[0]!.next, shown(typed)).toBeUndefined();
   expect(content.filter((c) => c.type === 'resource').map((c) => ({ uri: c.resource!.uri, ...JSON.parse(c.resource!.text) as object }))).toEqual([{ uri: 'deep://next', next: { code_page: 'deep://codes/type' } }]);
+  const stray = await reader.call('deep_evidence', { sha: 'a'.repeat(64), extra: 1 });
+  const strayBlocks = stray.json!.result.content as { type: string; text?: string; resource?: { text: string } }[];
+  expect(JSON.parse(strayBlocks.find((c) => c.type === 'text')!.text!), shown(stray)).toMatchObject({ code: 'unlisted_field', path: '/params/arguments/extra' });
+  expect(strayBlocks.filter((c) => c.type === 'resource').map((c) => JSON.parse(c.resource!.text)), shown(stray)).toEqual([{ next: { code_page: 'deep://codes/unlisted_field' } }]);
 }, 300_000);

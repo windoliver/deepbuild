@@ -30,7 +30,7 @@ export function contractOf(plant: string | undefined): string {
 /** What a stream subscribe asks for (#1575): one session's events, or the list's rows; with none, every event, as the app subscribes. */
 export type Scope = { kind: 'session'; session: string } | { kind: 'list' };
 
-export type Next = { tool: string; example_args: Record<string, unknown> } | { code_page: string };
+type Next = { tool: string; example_args: Record<string, unknown> } | { code_page: string };
 /**
  * error@5: one refusal. `missing_field` carries the tool's input schema; `not_ready` what loaded of the total and when to
  * call again (#1415).
