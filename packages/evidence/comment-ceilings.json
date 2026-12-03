@@ -8,7 +8,7 @@
   "packages/evidence/src/intake.ts": 6,
   "packages/evidence/src/patterns.ts": 2,
   "packages/evidence/src/records.ts": 21,
-  "packages/evidence/src/scrub.ts": 46,
+  "packages/evidence/src/scrub.ts": 45,
   "packages/evidence/src/scrubbing.ts": 4,
   "packages/evidence/test/evidence.test.ts": 57,
   "packages/evidence/test/parts-resume.test.ts": 3,
