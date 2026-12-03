@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { createZstdDecompress, zstdCompress, zstdDecompress } from 'node:zlib';
 import { detect, missingEnd, type MediaType } from './intake.js';
 import { Records } from './records.js';
-import { scrub, scrubList, type Run } from './scrub.js';
+import { scrubList, scrubPrefix, scrubReach, type Run } from './scrub.js';
 export { scrubText, patternMatches, scrubValues, scrubPrefix } from './scrubbing.js';
 // The digest and its worker load with the first joined copy that needs a resumable hash, not with every store.
 import type { DigestState } from './digest.js';
@@ -154,6 +154,7 @@ const JOURNAL_IDLE_MS = 1000;
 // A joined copy under this size keeps no resumable hash: reading it once more after a restart costs less than hashing
 // every small copy in JavaScript, about fifty times the instructions of the native hash.
 const RESUMABLE = 8 * 1024 * 1024;
+const TEXT_WINDOW = 256 * 1024;
 const pack = promisify(zstdCompress);
 const unpack = promisify(zstdDecompress);
 const REDACTIONS: readonly unknown[] = ['complete', 'incomplete', 'unknown'];
@@ -443,17 +444,52 @@ export async function openEvidenceStore(options: EvidenceStoreOptions = {}): Pro
         } finally { await rm(file, { force: true }); }
       },
       text(request) {
-        const chunks: Buffer[] = [];
-        return {
-          async write(chunk) { chunks.push(Buffer.from(chunk)); },
-          async close() {
-            const invalid = unlabelled(request);
-            if (invalid) return refuse(invalid);
-            const raw = Buffer.concat(chunks);
+        const invalid = unlabelled(request);
+        const values = scrubList(request.run);
+        const reach = scrubReach(values);
+        const file = join(root, `.tmp-${randomUUID()}`);
+        const hash = createHash('sha256');
+        let buffer = Buffer.allocUnsafe(0), used = 0, flushAt = TEXT_WINDOW, size = 0, utf8 = true, queue = Promise.resolve();
+        let out: FileHandle | undefined;
+        const drain = async (final: boolean) => {
+          while (used && (final || used >= flushAt + reach)) {
+            const kept = scrubPrefix(buffer.subarray(0, final ? used : flushAt + reach), values, TEXT_WINDOW, final);
+            if (!kept.end) { flushAt += TEXT_WINDOW; return; }
             // The scrub can't find a value's forms in text that isn't UTF-8.
-            const redaction = isUtf8(raw) || request.redaction !== 'complete' ? request.redaction : 'incomplete';
-            const text = scrub(raw, scrubList(request.run));
-            return request.sealed ? save(peer, request, await options.sealer!.seal(text), 'binary', redaction) : save(peer, request, text, 'text', redaction);
+            utf8 &&= isUtf8(buffer.subarray(0, kept.end));
+            out ??= await open(file, 'w');
+            await out.write(kept.bytes);
+            hash.update(kept.bytes);
+            size += kept.bytes.length;
+            buffer.copyWithin(0, kept.end, used); used -= kept.end;
+            flushAt = TEXT_WINDOW;
+          }
+        };
+        const take = (bytes: Buffer) => {
+          if (used + bytes.length > buffer.length) {
+            const larger = Buffer.allocUnsafe(Math.max(2 * (TEXT_WINDOW + reach), 2 * (used + bytes.length)));
+            buffer.copy(larger, 0, 0, used); buffer = larger;
+          }
+          buffer.set(bytes, used); used += bytes.length;
+        };
+        return {
+          write(chunk) {
+            if (invalid) return Promise.resolve();
+            const bytes = Buffer.from(chunk);
+            return queue = queue.then(() => { take(bytes); return drain(false); });
+          },
+          async close() {
+            if (invalid) return refuse(invalid);
+            try {
+              await queue;
+              await drain(true);
+              out ??= await open(file, 'w');
+              await out.close(); out = undefined;
+              const redaction = utf8 || request.redaction !== 'complete' ? request.redaction : 'incomplete';
+              if (request.sealed) return await save(peer, request, await options.sealer!.seal(await readFile(file)), 'binary', redaction);
+              if (PACKED.has(request.kind)) return await save(peer, request, await readFile(file), 'text', redaction);
+              return await save(peer, request, { file, sha256: hash.digest('hex'), size }, 'text', redaction);
+            } finally { await out?.close(); await rm(file, { force: true }); }
           },
         };
       },

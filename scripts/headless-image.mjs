@@ -16,7 +16,7 @@ const HOME = '/opt/deepbuild';
 const BIN = `${HOME}/target/debug`;
 const ADAPTER = 'libvulkan_lvp.so';
 const FULL = 'full';
-const PROGRAMS = [['deep-show', 'deep-show'], ['deep-gpu-layer', 'deep-gpu'], ['deep-marks-render', 'deep-canvas-render']];
+const PROGRAMS = [['deep-show', 'deep-show'], ['deep-gpu-layer', 'deep-gpu'], ['deep-marks-render', 'deep-canvas-render'], ['deep-supervisor', 'deep-supervisor']];
 const NOT_INPUTS = ['docs/evidence/230', 'tests/acceptance/230/TASTE.json'];
 const JS_INPUTS = ['package.json', 'package-lock.json', 'tsconfig.json', 'packages', 'adapters', 'packs', 'contracts', 'scripts/built-escapes.mjs'];
 const PLATFORMS = {
@@ -159,7 +159,10 @@ function javascript() {
   mkdirSync(staging, { recursive: true });
   writeFileSync(join(staging, 'files'), inputs.files);
   inBuilder([
-    'mkdir -p /tmp/js', 'xargs -0 -a /out/files cp --parents -t /tmp/js', 'cd /tmp/js', 'npm ci --no-audit --no-fund', 'npm run build --workspaces',
+    'mkdir -p /tmp/js', 'xargs -0 -a /out/files cp --parents -t /tmp/js', 'cd /tmp/js',
+    'ln -s /src/Cargo.toml /src/Cargo.lock /src/crates /src/rust-toolchain.toml .',
+    'npm ci --no-audit --no-fund', 'npm run build --workspaces',
+    'rm -f Cargo.toml Cargo.lock crates rust-toolchain.toml packages/supervisor/dist/helper',
     'find . -name node_modules -prune -exec rm -rf {} +', 'tar -cf /out/js.tar .',
   ].join('\n'), [`${staging}:/out`]);
   copyFileSync(join(staging, 'js.tar'), archive);
