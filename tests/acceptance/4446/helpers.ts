@@ -52,7 +52,9 @@ function hookFromHere(w: World, session: string, transcript: string, event: stri
   const payload: Line = { session_id: session, transcript_path: transcript, cwd: w.wt.path, hook_event_name: event, permission_mode: 'default', ...extra };
   const request = { v: 1, agent: 'claude-code', event, seq: String(seq += 1000n), id: ulid(), matched: [], payload };
   const r = spawnSync(NODE, [HOOK_CLIENT, 'hook', w.hub.socket, JSON.stringify(request)], { cwd: w.wt.path, encoding: 'utf8', timeout: 30_000 });
-  if (!/"ack"/.test(r.stdout ?? '')) throw Error(`BLOCKED: the hub didn't acknowledge ${event} from this test process: ${r.stdout}${r.stderr}`);
+  let lines: unknown = [];
+  try { lines = (JSON.parse(r.stdout ?? '') as { lines?: unknown }).lines; } catch { lines = []; }
+  if (!(Array.isArray(lines) && lines.some((l) => typeof l === 'string' && /"ack"/.test(l)))) throw Error(`BLOCKED: the hub didn't acknowledge ${event} from this test process: ${r.stdout}${r.stderr}`);
 }
 
 export interface SocketSession { call(tool: string, args: Line): Promise<Line>; close(): void }

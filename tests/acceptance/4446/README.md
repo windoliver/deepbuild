@@ -43,5 +43,6 @@ NO_COLOR=1 JAVA=<a java 11+> TLA2TOOLS=<path to tla2tools.jar> \
 node node_modules/typescript/bin/tsc -p tests/acceptance/4446/tsconfig.json
 ```
 
-From the checkout's root with Node 24.22 and git. With no Java or no `tla2tools.jar` the TLC tests fail `BLOCKED:`,
+From the checkout's root with Node 24.22 and git. On the Spark `JAVA` is `~/.local/share/jdk21/bin/java` and
+`TLA2TOOLS` is `~/.local/share/tla/tla2tools.jar`. With no Java or no `tla2tools.jar` the TLC tests fail `BLOCKED:`,
 never pass. `BASE-FAILURE.txt` holds the run at the base.
