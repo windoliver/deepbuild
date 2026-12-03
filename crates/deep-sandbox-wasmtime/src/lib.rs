@@ -126,7 +126,7 @@ pub fn drop_memory_cache() {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-const POOL_SLOTS: u32 = 1000;
+const POOL_SLOTS: u32 = 64;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn config(faults: Faults, pooled: bool) -> Config {
