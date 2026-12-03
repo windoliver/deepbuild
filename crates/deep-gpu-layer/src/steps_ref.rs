@@ -109,6 +109,7 @@ fn domain(op: &str, port: &str) -> (f64, f64, bool) {
         ("backdrop", "lod") => (0.0, 0.0, false),
         ("from_hsl", _) => (0.0, 1.0, false),
         ("adjust", "x") => (-2.0, 2.0, false),
+        ("color_ramp", "x") => (-0.2, 1.2, false),
         (_, "uv") => (-0.1, 1.1, false),
         (_, "lod") => (0.0, 2.0, false),
         (_, "rgb" | "base") => (0.0, 1.0, false),
@@ -588,6 +589,27 @@ fn fields(op: &str, t: &Ty) -> Map<String, Value> {
         "cells" => {
             f.insert("jitter".into(), json!(0.8));
         }
+        "voronoi_3d" => {
+            f.insert("feature".into(), json!("edge_distance"));
+        }
+        "fbm_3d" | "ridge_3d" => {
+            f.insert("octaves".into(), json!(8));
+        }
+        "wave_3d" => {
+            f.insert("axis".into(), json!("y"));
+            f.insert("phase".into(), json!(0.25));
+        }
+        "color_ramp" => {
+            f.insert(
+                "stops".into(),
+                json!([
+                    {"at": 0.1, "color": [0.9, 0.1, 0.05, 1.0]},
+                    {"at": 0.5, "color": [0.1, 0.6, 0.2, 0.5]},
+                    {"at": 0.85, "color": [0.05, 0.2, 0.95, 1.0]}
+                ]),
+            );
+            f.insert("space".into(), json!("oklab"));
+        }
         _ => {}
     }
     f
@@ -671,6 +693,8 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
         }
         if op == "cells" {
             "r.f1".to_string()
+        } else if op == "triplanar_sample" {
+            "r.color".to_string()
         } else {
             "r".to_string()
         }
@@ -754,6 +778,7 @@ fn harness(def: &Def, plan: &Plan) -> Result<(Compiled, Data), String> {
         n if n.starts_with("repeat@") => "r.s",
         // A cell's distance to its nearest feature point, its continuous port.
         "cells@1" => "r.f1",
+        "triplanar_sample@1" => "r.color",
         _ => "r",
     };
     let end = match c.checked.types.get(key) {

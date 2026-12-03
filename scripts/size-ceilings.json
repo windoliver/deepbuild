@@ -1,8 +1,7 @@
 {
   "crates/deep-app/src/views.rs": 3378,
-  "crates/deep-canvas-effects/src/check.rs": 1629,
-  "crates/deep-canvas-effects/src/emit.rs": 1610,
-  "crates/deep-canvas-effects/src/interp.rs": 1501,
+  "crates/deep-canvas-effects/src/check.rs": 1599,
+  "crates/deep-canvas-effects/src/emit.rs": 1583,
   "crates/deep-canvas-marks/src/animator.rs": 1771,
   "crates/deep-canvas-marks/src/data.rs": 2198,
   "crates/deep-canvas-marks/src/modules.rs": 1972,

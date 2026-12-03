@@ -601,6 +601,7 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             index_wraps: p == Some(Planted::IndexWraps),
             no_count_guard: p == Some(Planted::DispatchWithoutGuard),
             period_first_octave: p == Some(Planted::PeriodFirstOctave),
+            voronoi_trig_hash: p == Some(Planted::VoronoiTrigHash),
             ..Options::default()
         },
         check::CheckOptions {
