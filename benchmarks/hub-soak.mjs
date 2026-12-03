@@ -124,6 +124,8 @@ try {
    * in hand holds for a moment. Two readings 500 ms apart that agree on open files and children, or the last in 40 s.
    */
   const settled = async () => {
+    const drained = await app.call('status.read');
+    if (drained.error) throw Error(`BLOCKED: status.read answered ${JSON.stringify(drained.error)}`);
     let prev = await reading();
     for (const t0 = Date.now(); Date.now() - t0 < 40_000;) {
       await sleep(500);
