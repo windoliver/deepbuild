@@ -1,4 +1,5 @@
 import type { CheckContext, Failure } from '@deepbuild/conformance';
+import { openPostgres, PostgresError } from './postgres.js';
 import type { ExposureResult, ExposureSpec, ExposureStep, ExposureStepName, Route } from './types.js';
 
 const SECRETS: [string, RegExp][] = [
@@ -159,7 +160,28 @@ export async function runExposure(spec: ExposureSpec, ctx: CheckContext): Promis
       }
     }
 
-    if (spec.postgres) blocked('database', 'the check doesn\'t read Postgres row rules yet, so the tables the public role reaches went unchecked');
+    if (spec.postgres) {
+      const { url, role } = spec.postgres;
+      await attempt('database', async () => {
+        let db: Awaited<ReturnType<typeof openPostgres>> | undefined;
+        try {
+          db = await openPostgres(url, signal);
+          const r = `'${role.replaceAll("'", "''")}'`;
+          const [who] = await db.query(`SELECT rolsuper::text AS super, rolbypassrls::text AS bypass FROM pg_roles WHERE rolname = ${r}`);
+          if (!who) throw new Unreached(`the database has no role ${role}, so what the public reaches couldn't be read`);
+          if (who.super === 'true' || who.bypass === 'true') finding('database', `the public role ${role} skips every row rule, so anyone can read every table it reaches`, url.replace(/\/\/[^@]*@/, '//'));
+          const reached = await db.query(`SELECT c.oid::regclass::text AS name, c.relrowsecurity::text AS rules FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%' AND (has_table_privilege(${r}, c.oid, 'SELECT') OR has_table_privilege(${r}, c.oid, 'INSERT') OR has_table_privilege(${r}, c.oid, 'UPDATE') OR has_table_privilege(${r}, c.oid, 'DELETE')) ORDER BY 1`);
+          for (const t of reached.filter((t) => t.rules !== 'true')) finding('database', `the public role ${role} reaches the table ${t.name}, which has no row rule, so anyone can read or change every row in it`, t.name!);
+          const open = await db.query(`SELECT format('%I.%I', schemaname, tablename)::regclass::text AS name, policyname AS rule, cmd FROM pg_policies WHERE permissive = 'PERMISSIVE' AND (${r}::name = ANY (roles) OR 'public' = ANY (roles)) AND lower(regexp_replace(coalesce(qual, ''), '[()\\s]', '', 'g')) = 'true' ORDER BY 1, 2`);
+          for (const p of open.filter((p) => reached.some((t) => t.name === p.name))) finding('database', `the table ${p.name}'s row rule ${p.rule} (${p.cmd}) is always true for the public role ${role}: row rules are on, but they keep no one from any row`, p.name!);
+        } catch (error) {
+          if (error instanceof PostgresError) throw new Unreached(error.message);
+          throw error;
+        } finally {
+          db?.close();
+        }
+      });
+    }
   } catch (error) {
     if (signal.aborted) return { outcome: 'overran', testsRun: 0, failures: [], evidence: [], read: [], mask: null, steps };
     throw error;
