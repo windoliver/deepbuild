@@ -1706,6 +1706,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `modifier.gpu` | `mod.sway@1`, `mod.bob@1`, `mod.wave@1`, `mod.spin@1` | closed: ring | a case needs a per-instance deform on the GPU none of the four gives, as a first-party kind with its fixtures | a CPU deform (`mod.displace@1`, `mod.simple_deform@1`, `mod.curve_deform@1`) or an operator's `vertex_offset` output |
 
+#### Field lists: `net`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `net.server@1.auth` | `token`, `none` | closed: record | a host checks a client some other way than a token it holds | auth: none, with the host behind its own gate |
+| `net.server@1.visibility` | `all`, `owner`, `team`, `spatial` | closed: record | a piece names who may see an element some other way than its owner, team or position | all, with the element's bytes left out of the piece's logic arrays |
+
 #### Field lists: `plate`
 
 | Field list | Words | Closure | Reopens if | Instead |
