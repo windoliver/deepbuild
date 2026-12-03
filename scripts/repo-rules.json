@@ -4065,12 +4065,6 @@
       "kind": "home path",
       "sha256": "82f268405af510a3b84d0b66d163dce7575b87350ed62b0dce148b4927c6572a",
       "why": "Issue #3502: a made-up Windows home (user User) in the path module's own test, in quickjs-jit-stdlib 0.14.1 as crates.io ships it; vendored unchanged, no real home."
-    },
-    {
-      "path": "tests/acceptance/1528/README.md",
-      "kind": "API key",
-      "sha256": "306fe581c397f6241b90802152ea6654c5fba2b5e697851fb6e8190cc8db3123",
-      "why": "Issue #1528: the blind suite's README names the shape of its planted fake API key, cut short; the fixture app builds the whole string from pieces at run time and it was never a key."
     }
   ]
 }
