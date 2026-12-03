@@ -158,7 +158,7 @@ export interface ExtensionHost {
   tally(): Promise<Tally[]>;
   /** The installed packages started, their code run and what it fills registered, of those to start; undefined once none is loading (#1415). */
   loadProgress(): { loaded: number; total: number } | undefined;
-  checks(): Promise<{ kind: string; extension: string }[]>;
+  checks(): Promise<{ kind: string; extension: string; codes?: string[] }[]>;
   /** Select a live environment by its registered name; absence and revoked trust refuse, never fall back. */
   environment(name: string): Promise<RuntimeEnvironment>;
   /** `ctx.environment`: the first-party interface the run used, such as environment@1, whose provider it makes the check's piece a user of (#103). */

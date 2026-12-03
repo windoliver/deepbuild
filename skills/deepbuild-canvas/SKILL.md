@@ -200,7 +200,8 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### control@1
 
-- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, actions, text, scroll, device
+- actions: toggle: string = "none"
+- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, text, scroll, device
 
 ### data.layout@1
 
