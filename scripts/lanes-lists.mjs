@@ -1168,3 +1168,5 @@ const redraftedRefMacs = [
 ];
 Object.assign(redrafted, Object.fromEntries(redraftedRefMacs));
 byHand.push(...redraftedRefMacs.map(([path]) => path));
+redrafted['tests/acceptance/344/reach.test.ts'] = 'tests/acceptance/344-redraft-reach/';
+byHand.push('tests/acceptance/344/reach.test.ts');
