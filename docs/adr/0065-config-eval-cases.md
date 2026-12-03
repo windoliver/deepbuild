@@ -1,4 +1,4 @@
-# 0064: config-eval's tool cases
+# 0065: config-eval's tool cases
 
 Decisions in `packages/config-eval/src/cases.ts`, `packages/config-eval/src/launcher.ts`, `packages/config-eval/src/recording.ts` and `scripts/config-eval.mjs`, from #1605.
 
