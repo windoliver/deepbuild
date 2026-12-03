@@ -13,7 +13,7 @@ afterEach(async () => {
   await w.close();
 });
 
-async function releaseOutcome(release: () => Promise<number | undefined>): Promise<{ at?: number; error?: unknown }> {
+async function releaseOutcome(release: () => Promise<number | undefined>): Promise<{ at?: number | undefined; error?: unknown }> {
   try {
     return { at: await release() };
   } catch (error) {
@@ -21,7 +21,15 @@ async function releaseOutcome(release: () => Promise<number | undefined>): Promi
   }
 }
 
-const freeAfter = (ms: number) => (): Promise<boolean> => new Promise((resolve) => setTimeout(() => resolve(true), ms));
+interface HeldFreeCheck { entered: Promise<void>; answerFree(): void; free(key: string): Promise<boolean> }
+
+function heldFreeCheck(): HeldFreeCheck {
+  let enter: () => void = () => undefined;
+  let answer: (free: boolean) => void = () => undefined;
+  const entered = new Promise<void>((resolve) => { enter = resolve; });
+  const answered = new Promise<boolean>((resolve) => { answer = resolve; });
+  return { entered, answerFree: () => answer(true), free: () => { enter(); return answered; } };
+}
 
 it(`${AC} release() of a run lease before process.tracked and process.ended is refused, and only once the run's process is tracked and proven ended does it release`, async () => {
   const table = await w.openTable();
@@ -40,13 +48,19 @@ it(`${AC} release() of a run lease before process.tracked and process.ended is r
 });
 
 it(`${AC} two lease() calls racing for one exclusive key across a slow kind.free() grant at most one exclusive holder`, async () => {
-  const first = await w.openTable(freeAfter(20));
-  const second = await w.openTable(freeAfter(300));
+  const firstCheck = heldFreeCheck();
+  const secondCheck = heldFreeCheck();
+  const first = await w.openTable(firstCheck.free);
+  const second = await w.openTable(secondCheck.free);
   const resource = { host: 'local', kind: PORT.name, key: '8080' };
-  const results = await Promise.all([
-    first.lease({ holder: 'session:H1' }, resource, 'exclusive'),
-    second.lease({ holder: 'session:H2' }, resource, 'exclusive'),
-  ]);
+  const firstLease = first.lease({ holder: 'session:H1' }, resource, 'exclusive');
+  const secondLease = second.lease({ holder: 'session:H2' }, resource, 'exclusive');
+  await firstCheck.entered;
+  await Promise.race([secondCheck.entered, secondLease]);
+  firstCheck.answerFree();
+  const firstResult = await firstLease;
+  secondCheck.answerFree();
+  const results = [firstResult, await secondLease];
   expect(results.filter((r) => r.status === 'granted').length, `exactly one call is granted, got ${json(results)}`).toBe(1);
   expect(results[0]!.status, `the first to pass its free check holds the key, got ${json(results)}`).toBe('granted');
   expect(await heldLeaseRows(w.record, resource), 'the leases projection holds one exclusive holder of the key').toEqual(['local test.port 8080 session:H1 exclusive']);
