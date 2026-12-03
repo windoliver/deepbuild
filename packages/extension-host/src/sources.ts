@@ -6,7 +6,7 @@
 // and body in the Privacy scrub's forms. Every call is recorded with its secrets stripped, and a recording replays on
 // the clock the host was given, so tests, the installer's dry run and the gate make no live call. A failed call backs
 // the source off; each live call's cost and each new reading go to the record, as the core.
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, createReadStream, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { appendFile, mkdir, rm, stat, statfs, writeFile } from 'node:fs/promises';
@@ -16,6 +16,7 @@ import { BlockList, createConnection, isIP, type AddressInfo, type LookupFunctio
 import { Agent } from 'undici';
 import { scrubValues } from '@deepbuild/evidence';
 import { ulid, type Connection, type RecordStore } from '@deepbuild/record';
+import { keychainDelete, keychainGet, keychainSet } from '@deepbuild/supervisor';
 import { sha256Hex, validate } from '@deepbuild/contracts';
 import type { Entry, Ext, Manifest } from './host-types.js';
 import { CALL_MS, HostFiles, isPlain, message, trustedPath, within } from './host-shared.js';
@@ -585,44 +586,32 @@ const noSecrets: SecretStore = {
   delete: async () => undefined,
 };
 
-const SECURITY = '/usr/bin/security';
 const SERVICE = 'deepbuild.secret';
-/** `security`'s exit code for an item that isn't there. */
-const NOT_FOUND = 44;
-/**
- * The macOS Keychain: your login keychain, or the one at `keychain`. A value goes to `security` on its standard input,
- * as hex, never on a command line another process could read.
- */
 export function keychainStore(keychain?: string): SecretStore {
   const plain = /^[A-Za-z0-9._/-]+$/;
-  const at = keychain === undefined ? [] : [keychain];
   const named = (key: string): string => { if (!plain.test(key)) throw Error(`${key} isn't a secret's key`); return key; };
-  const run = (args: string[]): Promise<{ code: number; out: string }> => new Promise((done) => {
-    execFile(SECURITY, args, { timeout: 10_000 }, (error, out) => done({ code: error ? Number((error as { code?: unknown }).code ?? 1) : 0, out }));
-  });
   return {
     async get(key) {
-      const { code, out } = await run(['find-generic-password', '-s', SERVICE, '-a', named(key), '-w', ...at]);
-      if (code === NOT_FOUND) return undefined;
-      if (code !== 0) throw Error(`the Keychain didn't read ${key} (security exited ${code})`);
-      return out.endsWith('\n') ? out.slice(0, -1) : out;
+      try {
+        return await keychainGet(SERVICE, named(key), keychain);
+      } catch (error) {
+        throw Error(`the Keychain didn't read ${key} (${error instanceof Error ? error.message : String(error)})`);
+      }
     },
     async set(key, value) {
       if (keychain !== undefined && !plain.test(keychain)) throw Error(`${keychain} isn't a keychain's path`);
-      const line = `add-generic-password -U -s ${SERVICE} -a ${named(key)} -X ${Buffer.from(value, 'utf8').toString('hex')}${keychain === undefined ? '' : ` ${keychain}`}\n`;
-      const code = await new Promise<number>((done) => {
-        const child = spawn(SECURITY, ['-i'], { stdio: ['pipe', 'ignore', 'pipe'] });
-        let failed = false;
-        child.stderr.on('data', () => { failed = true; });
-        child.on('error', () => done(1));
-        child.on('close', (c) => done(failed ? 1 : c ?? 1));
-        child.stdin.end(line);
-      });
-      if (code !== 0) throw Error(`the Keychain didn't keep ${key}`);
+      try {
+        await keychainSet(SERVICE, named(key), value, keychain);
+      } catch {
+        throw Error(`the Keychain didn't keep ${key}`);
+      }
     },
     async delete(key) {
-      const { code } = await run(['delete-generic-password', '-s', SERVICE, '-a', named(key), ...at]);
-      if (code !== 0 && code !== NOT_FOUND) throw Error(`the Keychain didn't remove ${key} (security exited ${code})`);
+      try {
+        await keychainDelete(SERVICE, named(key), keychain);
+      } catch (error) {
+        throw Error(`the Keychain didn't remove ${key} (${error instanceof Error ? error.message : String(error)})`);
+      }
     },
   };
 }

@@ -1,0 +1,13 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "export async function table(pids?: readonly number[]): Promise<Map<number, Proc>> {"
+      ],
+      "wrong": [
+        "export async function table(pids?: readonly number[]): Promise<Map<number, Proc>> {",
+        "  if (process.pid > 0) return new Map();"
+      ]
+    }
+  ]
+}

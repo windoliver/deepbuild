@@ -71,7 +71,7 @@ impl Call {
             })
         };
         let named = |w: &Path| {
-            let forms = self.path_spellings(w);
+            let forms = self.path_spellings(w, kind == "write");
             (kind == "write" && widen && hard_link_of(w, &globs, self.cwd.as_deref()))
                 || (any(&globs, &forms, &|p, t| may_meet(p, t, dotted))
                     && !forms
@@ -92,7 +92,7 @@ impl Call {
                 let has_unanchored = globs.iter().flatten().any(|p| p.starts_with("*/"));
                 for run in &self.runs {
                     for folder in secrets::folder_reads(run, &self.home) {
-                        let forms = self.path_spellings(&folder);
+                        let forms = self.path_spellings(&folder, false);
                         let hits = named(&folder)
                             || forms.iter().any(|form| {
                                 let dir = form.trim_end_matches('/');
@@ -214,18 +214,37 @@ impl Call {
     }
 
     /// A path as a glob is matched against it: as written and as its links resolve.
-    fn path_spellings(&self, written: &Path) -> Vec<String> {
+    fn path_spellings(&self, written: &Path, git_folder: bool) -> Vec<String> {
         // The planted twin matches the path only as written.
         let forms = if cfg!(feature = "plant-paths-as-written") {
             vec![lexical(written)]
         } else {
-            vec![lexical(written), real(written)]
+            let resolved = real(written);
+            let in_git_folder = (git_folder && resolved.is_absolute())
+                .then(|| as_in_dot_git(&resolved))
+                .flatten();
+            [lexical(written), resolved]
+                .into_iter()
+                .chain(in_git_folder)
+                .collect()
         };
         forms
             .iter()
             .map(|form| spelled(&form.to_string_lossy()))
             .collect()
     }
+}
+
+fn as_in_dot_git(path: &Path) -> Option<PathBuf> {
+    for dir in path.ancestors().skip(1) {
+        if dir.file_name().is_some_and(|n| n == ".git") {
+            return None;
+        }
+        if dir.join("HEAD").is_file() && dir.join("objects").is_dir() && dir.join("refs").is_dir() {
+            return Some(dir.join(".git").join(path.strip_prefix(dir).ok()?));
+        }
+    }
+    None
 }
 
 fn resolve_under(

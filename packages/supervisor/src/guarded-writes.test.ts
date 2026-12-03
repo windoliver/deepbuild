@@ -52,6 +52,13 @@ describe('the sandbox\'s last deny and the fail_closed write entries', () => {
     expect(missed, 'paths a fail_closed write entry guards that the profile lets a run write').toEqual([]);
   });
 
+  test('every write the Seatbelt profile denies by name reports under the run\'s tag, so its refusal is recorded', () => {
+    const at = testHomeAndCheckout();
+    const untagged = profile('run:1', at.checkout, { run_as_you: true }).split('\n').filter((l) => l.startsWith('(deny file-write') && !l.endsWith(' (with message "dev.deepbuild.run:1"))'))
+      .map((l) => l.slice(0, 60));
+    expect(untagged, 'deny rules whose reports carry no tag').toEqual([]);
+  });
+
   test('the Seatbelt profile denies a guarded file at the path it links to, a link made where a guarded folder would be, and a move of a folder on a guarded path, while a file inside a worktree\'s git folder stays movable', () => {
     const at = testHomeAndCheckout();
     mkdirSync(join(at.home, 'dotfiles'));

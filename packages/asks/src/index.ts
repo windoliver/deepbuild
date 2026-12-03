@@ -51,7 +51,7 @@ export type { CardTarget, Target } from './targets.js';
 export type { HandTargets } from './routes.js';
 import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, Step, StepCheck, Tally } from './api.js';
 export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, DecisionScope, ThreadMessage, AsksOptions, InboxRow, Asks } from './api.js';
-import { askSources, doneYamlAsks, holdMsFor, over, readJson } from './settings.js';
+import { askSource, doneYamlAsks, holdMsFor, over, readJson } from './settings.js';
 export { askSources, draftAskSettings, yourHoldMs } from './settings.js';
 import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, unpin, windowHasRoomSince, type Continued, type Stop } from './stops.js';
 export { planWindowSignature, signInAgentOf, signInSignature, spentWindows } from './stops.js';
@@ -225,7 +225,7 @@ class AsksCore implements Asks {
   private raiseNow(connection: Connection, source: string, raised: unknown, plan?: PlanInput): Promise<{ handle: string; fresh: boolean }> {
     return this.exclusive(async () => {
       await this.sync();
-      const row = askSources().find((r) => r.source === source);
+      const row = askSource(source);
       if (!row) throw new AskRefused(`${source} has no row in ask.sources@2, so it can't raise an ask`, { source });
       const now = this.options.now();
       const given = this.fill(connection.session, raised, now);
@@ -798,7 +798,7 @@ class AsksCore implements Asks {
       const open = this.blockTasks.get(signature);
       if (open) return open.handle;
       const now = this.options.now();
-      const template = askSources().find((r) => r.source === BLOCK_SOURCE)!.fixture.ask as Obj;
+      const template = askSource(BLOCK_SOURCE)!.fixture.ask as Obj;
       const { deadline: _deadline, ...rest } = template;
       const data = this.fill(undefined, {
         ...rest, ...signInText(agent, false), owner: connection.actor, key: blockKey(signature), pinned_to: { kind: 'evidence', ref: sha256Hex(new TextEncoder().encode(signature)) },
@@ -1862,7 +1862,7 @@ class AsksCore implements Asks {
    * requires plan_resets on that cause), so its task always has the time that closes it.
    */
   private async raiseBlock(stop: Stop, now: number): Promise<boolean> {
-    const template = askSources().find((r) => r.source === BLOCK_SOURCE)!.fixture.ask as Obj;
+    const template = askSource(BLOCK_SOURCE)!.fixture.ask as Obj;
     const { deadline: _deadline, ...rest } = template;
     // A lapsed sign-in is the agent's one sign-in task, proved by its probe (#1349).
     const agent = SIGN_IN.has(stop.cause) ? this.sessions.get(stop.session)?.agent || undefined : undefined;
@@ -1962,7 +1962,7 @@ class AsksCore implements Asks {
    * made and says when the item has moved. It ends when its block would.
    */
   private async draftRequest(block: Ask): Promise<void> {
-    const template = askSources().find((r) => r.source === REQUEST_SOURCE)!.fixture.ask as Obj;
+    const template = askSource(REQUEST_SOURCE)!.fixture.ask as Obj;
     const now = this.options.now();
     const question = `Send ${String(block.data.owner)} this request? ${String(block.data.question)}`.slice(0, 8192);
     const data: Obj = { ...template, question, deadline: block.data.deadline!, owner: block.who.actor, key: requestKey(block), pinned_to: block.data.pinned_to! };
@@ -1978,7 +1978,7 @@ class AsksCore implements Asks {
 
   /** The exception "this session keeps asking", for a thread, pinned to the asks it holds. */
   private async raiseFold(thread: string, session: string | undefined, who: Ask['who'], holds: string[], deadline: number): Promise<void> {
-    const template = askSources().find((r) => r.source === FOLD_SOURCE)!.fixture.ask as Obj;
+    const template = askSource(FOLD_SOURCE)!.fixture.ask as Obj;
     const now = this.options.now();
     const data: Obj = { ...template, deadline, key: foldKey(thread), pinned_to: { kind: 'evidence', ref: sha256Hex(canonicalize(holds)) } };
     await this.options.record.append({ ...CORE, ...who, ...(session ? { session } : {}) }, { v: 6, id: ulid(now), kind: 'ask.created', ts: now, data });

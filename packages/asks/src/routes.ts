@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { readFile, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import type { Ask, AsksPlant } from './model.js';
 import { isObj } from './model.js';
@@ -17,8 +19,54 @@ async function said(worktree: string, ...args: string[]): Promise<string> {
   return (await git('git', ['-C', worktree, ...args], { maxBuffer: 1 << 24 })).stdout;
 }
 
+const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
+async function headCommitWithoutGit(worktree: string): Promise<string | undefined> {
+  const text = (path: string) => readFile(path, 'utf8').catch(() => undefined);
+  let gitDir = join(worktree, '.git');
+  const link = await text(gitDir);
+  if (link !== undefined) {
+    const named = /^gitdir: (.+)$/m.exec(link)?.[1]?.trim();
+    if (!named) return undefined;
+    gitDir = resolve(worktree, named);
+  }
+  const head = (await text(join(gitDir, 'HEAD')))?.trim();
+  if (!head) return undefined;
+  if (SHA.test(head)) return head;
+  const ref = /^ref: (refs\/\S+)$/.exec(head)?.[1];
+  if (!ref) return undefined;
+  const common = (await text(join(gitDir, 'commondir')))?.trim();
+  const commonDir = common ? resolve(gitDir, common) : gitDir;
+  const loose = (await text(join(commonDir, ref)))?.trim();
+  if (loose !== undefined) return SHA.test(loose) ? loose : undefined;
+  const packed = (await text(join(commonDir, 'packed-refs')))?.split('\n').find((line) => line.endsWith(` ${ref}`))?.split(' ')[0];
+  return packed && SHA.test(packed) ? packed : undefined;
+}
+
+const rulesAtCommit = new Map<string, Promise<OwnerRule[]>>();
+const KEPT_COMMITS = 64;
+
 async function committedRules(worktree: string): Promise<OwnerRule[]> {
-  const text = await said(worktree, 'show', `HEAD:${OWNERS_FILE}`).catch(() => '');
+  const worktreeGone = !(await stat(worktree).then((s) => s.isDirectory(), () => false));
+  if (worktreeGone) return [];
+  const commit = await headCommitWithoutGit(worktree);
+  if (commit === undefined) return rulesIn(await said(worktree, 'show', `HEAD:${OWNERS_FILE}`).catch(() => ''));
+  let rules = rulesAtCommit.get(commit);
+  if (!rules) {
+    const reading = rulesGitReadsAt(worktree, commit);
+    rules = reading;
+    rulesAtCommit.set(commit, reading);
+    if (rulesAtCommit.size > KEPT_COMMITS) rulesAtCommit.delete(rulesAtCommit.keys().next().value!);
+    reading.catch(() => { if (rulesAtCommit.get(commit) === reading) rulesAtCommit.delete(commit); });
+  }
+  return rules.catch(() => []);
+}
+
+async function rulesGitReadsAt(worktree: string, commit: string): Promise<OwnerRule[]> {
+  const commitHasOwnersFile = (await said(worktree, 'ls-tree', '--full-tree', commit, '--', OWNERS_FILE)).trim() !== '';
+  return commitHasOwnersFile ? rulesIn(await said(worktree, 'show', `${commit}:${OWNERS_FILE}`)) : [];
+}
+
+function rulesIn(text: string): OwnerRule[] {
   let read: unknown;
   try { read = JSON.parse(text); } catch { return []; }
   if (!isObj(read) || read.v !== 1 || !Array.isArray(read.rules)) return [];

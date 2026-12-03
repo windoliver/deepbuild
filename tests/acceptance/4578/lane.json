@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's cores and one hub per file; reclaim.test.ts, runner-share.test.ts and pressure-sync.test.ts each start a dev hub and leased stand-in builds, and reclaim.test.ts times a killed build's tokens back to 500 ms", "timed": ["reclaim.test.ts"] }
