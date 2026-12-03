@@ -24,7 +24,6 @@ const SUBSTITUTED = '\0';
 const MOVES = new Set(['cd', 'pushd', 'popd']);
 const SEPARATORS = new Set(['\n', ';', '(', ')']);
 const CHDIR = /\b(?:CDPATH|cdable_vars)\b/;
-const CHANGES_DIRECTORY = /(?:^|[^\w-])(?:cd|pushd)\b/;
 const CASE = /(?:^|[^\w-])case\b/;
 const SUBDIR = /^\$(?:PWD|\{PWD\})(?=\/|$)/;
 const named = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
@@ -52,7 +51,7 @@ function heredoc(command: string, at: number, lastLine: number, lines: () => Lin
   return low < ends.length ? { tag: tag[0].length, from, to: ends[low]![1], expands: tag[3] !== undefined } : undefined;
 }
 function closing(command: string, at: number, mark: string): number {
-  if (mark === '`') { const end = command.indexOf('`', at); return end === -1 ? command.length : end; }
+  if (mark === '`') { for (let i = at; i < command.length; i++) { if (command[i] === '\\') i++; else if (command[i] === '`') return i; } return command.length; }
   let depth = 1;
   for (let i = at; i < command.length; i++) {
     const ch = command[i];
@@ -64,13 +63,16 @@ function closing(command: string, at: number, mark: string): number {
   }
   return command.length;
 }
+function substitutionAt(text: string, at: number): { sub: string; end: number } {
+  const tick = text[at] === '`', from = at + (tick ? 1 : 2), end = closing(text, from, tick ? '`' : ')'), raw = text.slice(from, end);
+  return { sub: tick ? raw.replace(/\\([`$\\])/g, '$1') : raw, end };
+}
 function substitutions(text: string, onCase: () => void): string[] {
   const found: string[] = [];
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\\') i++;
     else if (text[i] === '`' || (text[i] === '$' && text[i + 1] === '(')) {
-      const from = text[i] === '`' ? i + 1 : i + 2, end = closing(text, from, text[i] === '`' ? '`' : ')');
-      const sub = text.slice(from, end);
+      const { sub, end } = substitutionAt(text, i);
       if (CASE.test(sub)) { onCase(); break; }
       found.push(sub); i = end;
     }
@@ -82,7 +84,7 @@ function segments(command: string): { parts: Segment[]; cased: boolean } {
   const out: Segment[] = [];
   let words: string[] = [], inner: string[] = [], bodies: string[] = [], word = '', open = false, quote = '', fed = false, skipFrom = -1, skipTo = -1, body: ReturnType<typeof heredoc>;
   let index: Lines | undefined, cased = false;
-  const substitution = (from: number, end: number): string => { const sub = command.slice(from, end); if (cased || !CASE.test(sub)) return cased ? '' : sub; cased = true; return ''; };
+  const substitution = (sub: string): string => { if (cased || !CASE.test(sub)) return cased ? '' : sub; cased = true; return ''; };
   const lastLine = command.lastIndexOf('\n');
   const lines = (): Lines => (index ??= linesOf(command));
   const endWord = (): void => { if (open) words.push(word); word = ''; open = false; };
@@ -93,8 +95,8 @@ function segments(command: string): { parts: Segment[]; cased: boolean } {
     if (quote) {
       if (ch === quote) quote = '';
       else if (quote === '"' && (ch === '`' || (ch === '$' && next === '('))) {
-        const from = ch === '`' ? i + 1 : i + 2, end = closing(command, from, ch === '`' ? '`' : ')');
-        const sub = substitution(from, end); if (sub) inner.push(sub); word += SUBSTITUTED; i = end;
+        const { sub, end } = substitutionAt(command, i), kept = substitution(sub);
+        if (kept) inner.push(kept); word += SUBSTITUTED; i = end;
       } else if (ch === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
       else word += ch;
     } else if (ch === '"' || ch === "'") { quote = ch; open = true; }
@@ -118,8 +120,8 @@ function segments(command: string): { parts: Segment[]; cased: boolean } {
     else if (SEPARATORS.has(ch) || ((ch === '{' || ch === '}') && !open && (next === undefined || /\s/.test(next) || ch === '}'))) endSegment();
     else if (ch === '&') { if (next === '>' || command[i - 1] === '>') { word += ch; open = true; } else endSegment(); }
     else if (ch === '`' || (ch === '$' && next === '(')) {
-      const from = ch === '`' ? i + 1 : i + 2, end = closing(command, from, ch === '`' ? '`' : ')');
-      const sub = substitution(from, end); if (sub) inner.push(sub); word += SUBSTITUTED; open = true; i = end;
+      const { sub, end } = substitutionAt(command, i), kept = substitution(sub);
+      if (kept) inner.push(kept); word += SUBSTITUTED; open = true; i = end;
     }
     else if (/\s/.test(ch)) endWord();
     else { word += ch; open = true; }
@@ -153,7 +155,7 @@ function splitString(words: string[]): string | undefined {
 }
 function reachesOut(command: string, cwd: unknown, depth = 0, moved = false): boolean {
   if (depth > 4) return true;
-  if (SCRIPT_FETCH.test(command) || (CHDIR.test(command) && CHANGES_DIRECTORY.test(command))) return true;
+  if (SCRIPT_FETCH.test(command) || CHDIR.test(command)) return true;
   const { parts, cased } = segments(command);
   if (cased) return true;
   const prepared = parts.map(({ words: all }) => {
