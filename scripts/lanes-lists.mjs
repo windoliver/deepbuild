@@ -1176,3 +1176,6 @@ byHand.push(...redrafted3407);
 const redrafted4481 = ['dependency', 'identical', 'budget', 'planted'].map((name) => [`tests/acceptance/4481/ac1-${name}.test.ts`, 'tests/acceptance/4481-redraft-ac1/']);
 Object.assign(redrafted, Object.fromEntries(redrafted4481));
 byHand.push(...redrafted4481.map(([path]) => path));
+const redrafted4483 = ['spawns', 'latency'].map((name) => [`tests/acceptance/4483/${name}.test.ts`, 'tests/acceptance/4483-redraft-75bedc76/']);
+Object.assign(redrafted, Object.fromEntries(redrafted4483));
+byHand.push(...redrafted4483.map(([path]) => path));

@@ -1,0 +1,503 @@
+Result at the base: spawns.test.ts 9 failed, 1 passed (10); latency.test.ts 4 failed, 2 skipped INCONCLUSIVE (6). Every
+failure is at its assertion; none is at an import, a build or a timeout, and none is BLOCKED.
+
+- spawns.test.ts: the six read tests fail because /bin/ps -A, /usr/sbin/lsof and /usr/sbin/sysctl -n
+  kern.memorystatus_vm_pressure_level are spawned; tokenOf(1) is null, not undefined; helper.c and helper-linux.c are
+  there; the sandboxed rerun, which ran this folder's spawns.test.ts (its six titles carry #4483.75bedc76), fails each
+  read with spawn EPERM. The EPERM/ESRCH liveness test passes, as the base's processAlive and alive already read EPERM
+  as alive and ESRCH as gone: at the base it proves nothing, and its two twins below fail it.
+- latency.test.ts: the timed grant let the machine settle to a fit state (one-minute load 11.8 to 17.8 against 18
+  cores, thermal nominal, mains power, Low Power Mode off), so judgeLimit gave verdicts, not readings. FAIL: table()
+  p95 20.8-34.3 ms, groupMembers 19.1-37.1 ms, groupCpu 20.7-34.3 ms, all against 1 ms; openUnder(dir) 714.8-1161.8 ms
+  against 20 ms. INCONCLUSIVE by margin, so skipped: tokenOf 1.49-2.18 ms (margin 69.1%) and memory pressure through
+  HeavyQueue.wait 2.50-4.91 ms (margin 241.9%), each over 1 ms on every run but not past limit × (1 + margin).
+- Twins: eperm-reads-absent fails the liveness test at its value ([false, false, false, false]); liveness-asks-ps fails
+  it at its spawn detector ([/bin/ps, -p, 1], ...). procs.ts was restored after each (git diff empty).
+
+No test, helper or twin changed after the runs below.
+
+# Base run of tests/acceptance/4483-redraft-75bedc76 at 6616e1fa6 (nothing of #4483 implemented), 2026-12-03, Node v26.14.0, vitest 5.0.5, macOS 27.2 (26B8119, arm64), Mac17,10 (M5 Max, 18 cores), on 'AC Power', after npm ci, npm run build --workspaces and node packages/supervisor/build-helper.mjs, each under node scripts/throttle.mjs build --wait 60. The checkout is shown as <repo>, every home folder as ~.
+# tsc: node node_modules/typescript/bin/tsc -p tests/acceptance/4483-redraft-75bedc76/tsconfig.json exited 0 with no diagnostics.
+
+# 1. spawns.test.ts, under a test grant; machine at the start:
+#   2026-12-03T21:41Z
+#   13:41  up 5 days, 14:37, 12 users, load averages: 41.59 35.93 21.77
+#   Mac17,10
+#   Now drawing from 'AC Power'
+#   Note: No thermal warning level has been recorded
+#   Note: No performance warning level has been recorded
+#   Note: No CPU power status has been recorded
+#   v26.14.0
+# node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/4483-redraft-75bedc76/spawns.test.ts --reporter=verbose
+
+ RUN  v5.0.5 <repo>
+
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl 54ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group members name a started group's leader, spawning no ps, lsof or sysctl 59ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl 44ms
+   → expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl 1510ms
+   → expected [ [ '/usr/sbin/lsof', '-n', …(4) ] ] to deeply equal []
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl 9ms
+   → expected [ …(2) ] to deeply equal []
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl 124ms
+   → expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []
+ ✓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 3ms
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 pid 1's run token, which this user can't read, is unknown (undefined), never none (null) 4ms
+   → expected null to be undefined
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the C helpers are retired > #4483.75bedc76 packages/supervisor/native/helper.c and helper-linux.c are gone 1ms
+   → expected [ 'helper.c', 'helper-linux.c' ] to deeply equal []
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 no process the reads start runs ps, lsof or sysctl either > #4483.75bedc76 under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer 1342ms
+   → expected [ …(6) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pid=,ppid=,pgid=,lstart=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:22:29
+     20|     const pid = await startSleeper();
+     21|     const whole = await spawnsDuring(() => table());
+     22|     expect(whole.forbidden).toEqual([]);
+       |                             ^
+     23|     expect(whole.value.get(pid)).toMatchObject({ pid, ppid: process.pi…
+     24|     expect(whole.value.get(pid)!.start).not.toBe('');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group members name a started group's leader, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pid=,pgid=,stat=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:34:28
+     32|     const pid = await startSleeper();
+     33|     const read = await spawnsDuring(() => groupMembers(pid));
+     34|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     35|     expect(read.value).toEqual([pid]);
+     36|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-A",
++     "-o",
++     "pgid=,cputime=",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:41:28
+     39|     const pid = await startSleeper();
+     40|     const read = await spawnsDuring(() => groupCpu(pid));
+     41|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     42|     expect(typeof read.value).toBe('string');
+     43|     expect(read.value).not.toBe('');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/usr/sbin/lsof', '-n', …(4) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/lsof",
++     "-n",
++     "-P",
++     "-w",
++     "-F",
++     "pcn",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:51:30
+     49|       const pid = await startSleeper({ cwd: dir });
+     50|       const read = await spawnsDuring(() => openUnder(dir));
+     51|       expect(read.forbidden).toEqual([]);
+       |                              ^
+     52|       expect(read.value.map((p) => p.pid)).toContain(pid);
+     53|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-E",
++     "-ww",
++     "-o",
++     "command=",
++     "-p",
++     "89230",
++   ],
++   [
++     "/bin/ps",
++     "-E",
++     "-ww",
++     "-o",
++     "command=",
++     "-p",
++     "89231",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:63:28
+     61|     const bare = await startSleeper();
+     62|     const read = await spawnsDuring(async () => [await tokenOf(holder)…
+     63|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     64|     expect(read.value).toEqual([hashOf(TOKEN), null]);
+     65|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+AssertionError: expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/usr/sbin/sysctl",
++     "-n",
++     "kern.memorystatus_vm_pressure_level",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:69:28
+     67|   it(`${C1} memory pressure, as a deep lease's wait reads it, spawns n…
+     68|     const read = await spawnsDuring(() => memoryPressureThroughTheQueu…
+     69|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     70|     expect(read.value.status).toBe('waiting');
+     71|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+AssertionError: expected null to be undefined
+
+- Expected:
+undefined
+
++ Received:
+null
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:83:30
+     81|
+     82|   it(`${C1} pid 1's run token, which this user can't read, is unknown …
+     83|     expect(await tokenOf(1)).toBeUndefined();
+       |                              ^
+     84|   });
+     85| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the C helpers are retired > #4483.75bedc76 packages/supervisor/native/helper.c and helper-linux.c are gone
+AssertionError: expected [ 'helper.c', 'helper-linux.c' ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "helper.c",
++   "helper-linux.c",
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:89:121
+     87| describe(`${C1} the C helpers are retired`, () => {
+     88|   it(`${C1} packages/supervisor/native/helper.c and helper-linux.c are…
+     89|     expect(['helper.c', 'helper-linux.c'].filter((name) => existsSync(…
+       |                                                                                                                         ^
+     90|   });
+     91| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 no process the reads start runs ps, lsof or sysctl either > #4483.75bedc76 under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+AssertionError: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "#4483.75bedc76 the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl: Error: spawn EPERM",
++   "#4483.75bedc76 group members name a started group's leader, spawning no ps, lsof or sysctl: AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []",
++   "#4483.75bedc76 group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl: AssertionError: expected [ [ '/bin/ps', '-A', '-o', …(1) ] ] to deeply equal []",
++   "#4483.75bedc76 open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl: Error: spawn EPERM",
++   "#4483.75bedc76 the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl: AssertionError: expected [ …(2) ] to deeply equal []",
++   "#4483.75bedc76 memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl: AssertionError: expected [ [ '/usr/sbin/sysctl', '-n', …(1) ] ] to deeply equal []",
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:110:129
+    108|       const ran = results.filter((t) => t.status !== 'skipped' && t.st…
+    109|       expect(ran.length, 'the denied run ran the six reads').toBe(6);
+    110|       expect(ran.filter((t) => t.status !== 'passed').map((t) => `${t.…
+       |                                                                                                                                 ^
+    111|     } finally {
+    112|       rmSync(dir, { recursive: true, force: true });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  9 failed | 1 passed (10)
+   Start at  13:41:37
+   Duration  3.78s (tests 88%, transform 10%, import 2%)
+
+exit 1
+13:41  up 5 days, 14:37, 12 users, load averages: 44.12 36.61 22.17
+
+# 2. latency.test.ts, under a timed grant; one-minute load before the grant was asked for:
+#   2026-12-03T21:41Z
+#   13:41  up 5 days, 14:37, 12 users, load averages: 42.10 36.32 22.15
+# node scripts/throttle.mjs timed --wait 60 -- node node_modules/vitest/vitest.mjs run tests/acceptance/4483-redraft-75bedc76/latency.test.ts --reporter=verbose
+
+ RUN  v5.0.5 <repo>
+
+stdout | tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 the process table of every process answers within 1 ms at p95 on macOS and Linux
+#4483.75bedc76 FAIL: table() p95 (ms) of five runs 34.266, 22.273, 21.213, 20.800, 21.468 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 17.8/17.8, 17.8/17.8, 17.8/17.8, 17.8/17.8, 17.8/16.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1346.6% margin)
+
+stdout | tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 group members answer within 1 ms at p95 on macOS and Linux
+#4483.75bedc76 FAIL: groupMembers(pgid) p95 (ms) of five runs 20.565, 37.109, 22.919, 19.106, 34.390 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 16.9/16.9, 16.9/16.9, 16.9/16.9, 16.9/16.9, 16.9/16.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1800.3% margin)
+
+ × tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 the process table of every process answers within 1 ms at p95 on macOS and Linux 4337ms
+   → FAIL: table() p95 (ms) of five runs 34.266, 22.273, 21.213, 20.800, 21.468 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 17.8/17.8, 17.8/17.8, 17.8/17.8, 17.8/17.8, 17.8/16.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1346.6% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+ × tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 group members answer within 1 ms at p95 on macOS and Linux 4293ms
+   → FAIL: groupMembers(pgid) p95 (ms) of five runs 20.565, 37.109, 22.919, 19.106, 34.390 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 16.9/16.9, 16.9/16.9, 16.9/16.9, 16.9/16.9, 16.9/16.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1800.3% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+stdout | tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 group CPU answers within 1 ms at p95 on macOS and Linux
+#4483.75bedc76 FAIL: groupCpu(pgid) p95 (ms) of five runs 20.697, 32.451, 24.126, 33.832, 34.256 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 16.9/15.9, 15.9/15.9, 15.9/15.9, 15.9/15.9, 15.9/15.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1355.9% margin)
+
+ × tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 group CPU answers within 1 ms at p95 on macOS and Linux 4493ms
+   → FAIL: groupCpu(pgid) p95 (ms) of five runs 20.697, 32.451, 24.126, 33.832, 34.256 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 16.9/15.9, 15.9/15.9, 15.9/15.9, 15.9/15.9, 15.9/15.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1355.9% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+stdout | tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 open-files-under-dir answers within 20 ms at p95 on macOS and within 1 ms at p95 on Linux
+#4483.75bedc76 FAIL: openUnder(dir) p95 (ms) of five runs 1161.804, 854.400, 714.765, 832.601, 729.041 over 3/4/4/3/3 calls against 20 on darwin, one-minute load at each run's start and end 15.2/15.2, 15.2/14.4, 14.4/14.4, 14.4/15.4, 15.4/15.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 20 by more than the 2235.2% margin)
+
+stdout | tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 the run-token read answers within 1 ms at p95 on macOS and Linux
+#4483.75bedc76 INCONCLUSIVE: tokenOf(pid) p95 (ms) of five runs 2.182, 1.921, 1.818, 1.491, 1.558 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 15.4/15.4, 15.4/15.4, 15.4/15.4, 15.4/15.4, 15.4/15.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (the five runs are neither all within 1 nor all over it by more than the 69.1% margin)
+
+ × tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 open-files-under-dir answers within 20 ms at p95 on macOS and within 1 ms at p95 on Linux 14687ms
+   → FAIL: openUnder(dir) p95 (ms) of five runs 1161.804, 854.400, 714.765, 832.601, 729.041 over 3/4/4/3/3 calls against 20 on darwin, one-minute load at each run's start and end 15.2/15.2, 15.2/14.4, 14.4/14.4, 14.4/15.4, 15.4/15.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 20 by more than the 2235.2% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+ ↓ tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 the run-token read answers within 1 ms at p95 on macOS and Linux 395ms [INCONCLUSIVE: tokenOf(pid) p95 (ms) of five runs 2.182, 1.921, 1.818, 1.491, 1.558 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 15.4/15.4, 15.4/15.4, 15.4/15.4, 15.4/15.4, 15.4/15.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (the five runs are neither all within 1 nor all over it by more than the 69.1% margin)]
+stdout | tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 memory pressure, as a deep lease's wait reads it afresh each time, answers within 1 ms at p95 on macOS and Linux
+#4483.75bedc76 INCONCLUSIVE: HeavyQueue.wait (memory pressure) p95 (ms) of five runs 3.773, 4.914, 2.495, 3.738, 3.370 over 10/10/10/10/10 calls against 1 on darwin, one-minute load at each run's start and end 15.4/14.9, 14.9/13.1, 13.1/13.0, 13.0/11.8, 11.8/13.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (the five runs are neither all within 1 nor all over it by more than the 241.9% margin)
+
+ ↓ tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 memory pressure, as a deep lease's wait reads it afresh each time, answers within 1 ms at p95 on macOS and Linux 52795ms [INCONCLUSIVE: HeavyQueue.wait (memory pressure) p95 (ms) of five runs 3.773, 4.914, 2.495, 3.738, 3.370 over 10/10/10/10/10 calls against 1 on darwin, one-minute load at each run's start and end 15.4/14.9, 14.9/13.1, 13.1/13.0, 13.0/11.8, 11.8/13.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (the five runs are neither all within 1 nor all over it by more than the 241.9% margin)]
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 the process table of every process answers within 1 ms at p95 on macOS and Linux
+AssertionError: FAIL: table() p95 (ms) of five runs 34.266, 22.273, 21.213, 20.800, 21.468 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 17.8/17.8, 17.8/17.8, 17.8/17.8, 17.8/17.8, 17.8/16.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1346.6% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+ ❯ judged tests/acceptance/4483-redraft-75bedc76/latency.test.ts:60:36
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/latency.test.ts:67:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 group members answer within 1 ms at p95 on macOS and Linux
+AssertionError: FAIL: groupMembers(pgid) p95 (ms) of five runs 20.565, 37.109, 22.919, 19.106, 34.390 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 16.9/16.9, 16.9/16.9, 16.9/16.9, 16.9/16.9, 16.9/16.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1800.3% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+ ❯ judged tests/acceptance/4483-redraft-75bedc76/latency.test.ts:60:36
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/latency.test.ts:72:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 group CPU answers within 1 ms at p95 on macOS and Linux
+AssertionError: FAIL: groupCpu(pgid) p95 (ms) of five runs 20.697, 32.451, 24.126, 33.832, 34.256 over 40/40/40/40/40 calls against 1 on darwin, one-minute load at each run's start and end 16.9/15.9, 15.9/15.9, 15.9/15.9, 15.9/15.9, 15.9/15.9, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 1 by more than the 1355.9% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+ ❯ judged tests/acceptance/4483-redraft-75bedc76/latency.test.ts:60:36
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/latency.test.ts:77:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/latency.test.ts > #4483.75bedc76 each of the six reads answers within 1 ms at p95, open-files-under-dir within 20 ms at p95 on macOS, on the reference Mac > #4483.75bedc76 open-files-under-dir answers within 20 ms at p95 on macOS and within 1 ms at p95 on Linux
+AssertionError: FAIL: openUnder(dir) p95 (ms) of five runs 1161.804, 854.400, 714.765, 832.601, 729.041 over 3/4/4/3/3 calls against 20 on darwin, one-minute load at each run's start and end 15.2/15.2, 15.2/14.4, 14.4/14.4, 14.4/15.4, 15.4/15.4, on Mac17,10 Apple M5 Max, power ac, Low Power Mode false, thermal nominal, macOS 26B8119 (all five runs are over 20 by more than the 2235.2% margin): expected 'FAIL' not to be 'FAIL' // Object.is equality
+ ❯ judged tests/acceptance/4483-redraft-75bedc76/latency.test.ts:60:36
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/latency.test.ts:84:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed | 2 skipped (6)
+   Start at  13:43:50
+   Duration  81.23s (tests 100%)
+
+exit 1
+13:45  up 5 days, 14:41, 12 users, load averages: 13.36 25.53 20.68
+
+# 3. The criterion-1 twins, each laid over the base's packages/supervisor/src/procs.ts by its lines.json and the file restored after (git diff empty), each run under a test grant
+# Twin eperm-reads-absent laid over the base's packages/supervisor/src/procs.ts (twins/eperm-reads-absent/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483-redraft-75bedc76/spawns.test.ts -t EPERM --reporter=verbose
+ packages/supervisor/src/procs.ts | 1 +
+ 1 file changed, 1 insertion(+)
+
+ RUN  v5.0.5 <repo>
+
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group members name a started group's leader, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 10ms
+   → expected [ false, false, false, false ] to deeply equal [ true, true, false, false ]
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the C helpers are retired > #4483.75bedc76 packages/supervisor/native/helper.c and helper-linux.c are gone
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 no process the reads start runs ps, lsof or sysctl either > #4483.75bedc76 under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl
+AssertionError: expected [ false, false, false, false ] to deeply equal [ true, true, false, false ]
+
+- Expected
++ Received
+
+  [
+-   true,
+-   true,
++   false,
++   false,
+    false,
+    false,
+  ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:79:24
+     77|     const read = await spawnsDuring(() => [processAlive(1), alive(1), …
+     78|     expect(read.forbidden).toEqual([]);
+     79|     expect(read.value).toEqual([true, true, false, false]);
+       |                        ^
+     80|   });
+     81|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 skipped (10)
+   Start at  13:45:24
+   Duration  354ms (tests 35%, transform 34%, import 27%, setup 3%, worker 1%)
+
+exit 1
+
+# Twin liveness-asks-ps laid over the base's packages/supervisor/src/procs.ts (twins/liveness-asks-ps/lines.json), then restored
+# node node_modules/vitest/vitest.mjs run tests/acceptance/4483-redraft-75bedc76/spawns.test.ts -t EPERM --reporter=verbose
+ packages/supervisor/src/procs.ts | 1 +
+ 1 file changed, 1 insertion(+)
+
+ RUN  v5.0.5 <repo>
+
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the process table, whole and for given PIDs, holds a started process with its parent and group, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group members name a started group's leader, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 group CPU reads a started group's CPU time, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 open-files-under-dir names a process whose working folder is under the folder, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 the run-token read gives the SHA-256 of a process's DEEP_RUN_TOKEN and none for a process without one, spawning no ps, lsof or sysctl
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the six reads answer with zero ps, lsof or sysctl spawns > #4483.75bedc76 memory pressure, as a deep lease's wait reads it, spawns no ps, lsof or sysctl
+ × tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl 16ms
+   → expected [ [ '/bin/ps', '-p', '1' ], …(3) ] to deeply equal []
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 pid 1's run token, which this user can't read, is unknown (undefined), never none (null)
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 the C helpers are retired > #4483.75bedc76 packages/supervisor/native/helper.c and helper-linux.c are gone
+ ↓ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 no process the reads start runs ps, lsof or sysctl either > #4483.75bedc76 under a macOS sandbox that refuses to exec ps, lsof and sysctl to the whole process tree, the six reads still answer
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4483-redraft-75bedc76/spawns.test.ts > #4483.75bedc76 unreadable OS errors report unknown, never empty, and only ESRCH proves absence > #4483.75bedc76 another user's process (pid 1) is alive by EPERM, and a reaped one is absent by ESRCH, spawning no ps, lsof or sysctl
+AssertionError: expected [ [ '/bin/ps', '-p', '1' ], …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   [
++     "/bin/ps",
++     "-p",
++     "1",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "1",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "17259",
++   ],
++   [
++     "/bin/ps",
++     "-p",
++     "17259",
++   ],
++ ]
+
+ ❯ tests/acceptance/4483-redraft-75bedc76/spawns.test.ts:78:28
+     76|     const gone = await reapedPid();
+     77|     const read = await spawnsDuring(() => [processAlive(1), alive(1), …
+     78|     expect(read.forbidden).toEqual([]);
+       |                            ^
+     79|     expect(read.value).toEqual([true, true, false, false]);
+     80|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 9 skipped (10)
+   Start at  13:45:26
+   Duration  340ms (tests 41%, transform 29%, import 26%, setup 3%, worker 1%)
+
+exit 1
