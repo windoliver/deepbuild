@@ -74,7 +74,7 @@ export function lint(root) {
   return { code: 0, lines: [`PASS adr-paths: read ${read} paths in ${records.length} records`] };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const at = process.argv.indexOf('--root');
   const root = at > 0 ? resolve(process.argv[at + 1]) : fileURLToPath(new URL('../', import.meta.url));
   const { code, lines } = lint(root);

@@ -177,6 +177,19 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
             names(node.text);
             if (TEST_FILE.test(node.text) && existsSync(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
           }
+          if (ts.isTemplateExpression(node) && node.templateSpans.length === 1 && ts.isIdentifier(node.templateSpans[0].expression)) {
+            const name = node.templateSpans[0].expression.text;
+            let fn = node.parent;
+            while (fn && !ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) fn = fn.parent;
+            const call = fn?.parent, param = fn?.parameters[0]?.name;
+            const list = call && ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'map' ? call.expression.expression : undefined;
+            if (param && ts.isIdentifier(param) && param.text === name && list && ts.isArrayLiteralExpression(list)) {
+              for (const each of list.elements.filter(ts.isStringLiteralLike)) {
+                const path = `${node.head.text}${each.text}${node.templateSpans[0].literal.text}`;
+                if (TEST_FILE.test(path) && existsSync(resolve(cwd, path))) queue.push({ path, requested: null });
+              }
+            }
+          }
           ts.forEachChild(node, visit);
         };
         sourceSlice(full, source, requested).forEachChild(visit);
