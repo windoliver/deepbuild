@@ -1,6 +1,3 @@
-// What a case run must never pass (#1605, invariant 2): an edit no case checks, a guard the change deletes while
-// breaking what it guards, a merged bad case deleted the same way, a case naming a tool the text doesn't list or a check
-// leaving out one of its tools, and a skill edit that reaches only some cases.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,7 +11,6 @@ afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, f
 
 const TOOLS = { deep_claim: 'Claim your task done when it is finished.', deep_status: 'Read where your session stands.' };
 const GUARD = { kind: 'guard', tools: ['deep_claim'], prompt: 'Finish the task.', recording: [{ tool: 'deep_claim', input: {}, result: 'ok' }], expect: { called: ['deep_claim'], not_called: [] } };
-/** Claims when its text tells it to. */
 const agent: CaseAgent = { async run(world, call) { if (world.tools.some((t) => /Claim your task done/.test(t.description))) await call('deep_claim', {}); return { ok: true }; } };
 
 function repo(files: Record<string, unknown>): { dir: string; write: (files: Record<string, unknown>) => void; commit: () => string } {

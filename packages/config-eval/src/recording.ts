@@ -136,18 +136,14 @@ interface Answering {
   calls: Made[];
   close(): Promise<void>;
 }
-/** A tool as an MCP server lists it. */
 export interface ListedTool { name: string; description: string; inputSchema?: unknown; _meta?: Record<string, unknown> }
-/** What a call gets: its recorded result, or undefined when it isn't in the recording. */
 type Lookup = (tool: string, input: unknown) => Promise<Pick<RecordedCall, 'result' | 'error'> | undefined>;
 
-/**
- * Answers from a recording: each recorded call once, in the order the original session made them (a second look at a
- * PR after its merge gets the second result), keeping every call asked.
- */
 export function answerFrom(recording: readonly RecordedCall[]): { answer: (tool: string, input: unknown) => RecordedCall | undefined; calls: Made[] } {
   const calls: Made[] = [];
   const keys = recording.map((r) => callKey(r.tool, r.input));
+  // Each recorded call answers once, in the order the original session made them: a second look at a PR after its
+  // merge gets the second result.
   const used = new Set<number>();
   const answer = (tool: string, input: unknown): RecordedCall | undefined => {
     const key = callKey(tool, input);
@@ -173,11 +169,6 @@ export async function openAnswering(recording: readonly RecordedCall[], model: s
   return { ...(await serve(async (tool, input) => answer(tool, input), model, listed, {}, false)), calls };
 }
 
-/**
- * The answering server: `listed` names each MCP server it serves with its tools, `instructions` what a server says
- * when a session connects, and `every` answers every shell
- * command from `lookup`, as an eval case's scripted world does, where a replay answers only those that reach the network.
- */
 export async function serve(lookup: Lookup, model: string, listed: Record<string, ListedTool[]>, instructions: Record<string, string>, every: boolean): Promise<Omit<Answering, 'calls'>> {
   const secret = randomBytes(16).toString('hex');
   const servers = Object.keys(listed);
@@ -228,7 +219,7 @@ export async function serve(lookup: Lookup, model: string, listed: Record<string
       return send(200, result === undefined ? { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `no method ${String(m.method)}` } } : { jsonrpc: '2.0', id: m.id, result });
     });
   });
-  // The one way out: a tunnel to the model endpoint. Its sockets leave the server's own count, so closing it ends them.
+  // The one way out: a tunnel to the model endpoint.
   const tunnels = new Set<Socket>();
   server.on('connect', (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
     tunnels.add(socket);
