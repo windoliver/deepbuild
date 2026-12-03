@@ -1019,3 +1019,8 @@ pub fn drawn<'a>(
     }
     out
 }
+
+#[cfg(test)]
+#[rustfmt::skip]
+#[path = "../../../tests/acceptance/4471/merge_grow.rs"]
+mod acceptance_4471_merge_grow;
