@@ -46,7 +46,7 @@ export interface Archive {
    * Copies one session's transcript now, so what it read so far is in the record for a question asked about it (#1156):
    * from `transcript`, the path its agent named, when that is where the facts put it, otherwise found under its folders.
    */
-  session(id: string, transcript?: string): Promise<void>;
+  session(id: string, transcript?: string, ended?: boolean): Promise<void>;
   /** The sessions whose transcript its agent moved to its archived folder, by their letters: Codex Desktop's Archive fires no hook (#342). */
   archived(): Promise<Set<string>>;
 }
@@ -253,14 +253,14 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
 
   // SessionEnd/on-demand and the hourly walk can overlap. Decide the prefix only after the earlier copy commits.
   const copying = new Map<string, Promise<void>>();
-  function copy(source: Source): Promise<void> {
+  function copy(source: Source, ended = false): Promise<void> {
     const key = `${source.agent}:${letters(source.session)}`;
-    const run = (copying.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => copyNow(source));
+    const run = (copying.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => copyNow(source, ended));
     copying.set(key, run);
     void run.finally(() => { if (copying.get(key) === run) copying.delete(key); }).catch(() => undefined);
     return run;
   }
-  async function copyNow(source: Source): Promise<void> {
+  async function copyNow(source: Source, ended: boolean): Promise<void> {
     const info = await stat(source.path, { bigint: true }).catch(() => undefined);
     if (!info) return;
     const size = Number(info.size);
@@ -272,7 +272,7 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
     const added: string[] = [];
     const keys: (Part['keys'][number] & { evidence: string })[] = [];
     let cwd: string | undefined;
-    const result = await copyTranscript(source.path, size, mark, before, previous === mark, options.held?.() ?? [], letters(source.session), async (part) => {
+    const result = await copyTranscript(source.path, size, mark, before, previous === mark, ended || await endedInRecord(source.session), options.held?.() ?? [], letters(source.session), async (part) => {
       const evidence = await keep('transcript-copy', `archive:${source.agent}`, part.bytes, part.complete);
       added.push(evidence);
       cwd ??= part.cwd;
@@ -305,6 +305,11 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
         source: { size: result.size, sha256: result.sha256, stamp: mark, ended: result.ended, continuable: result.continuable } }, parts, undefined, project);
     }
     seen.set(source.path, mark);
+  }
+
+  async function endedInRecord(id: string): Promise<boolean> {
+    const [last] = (await record.raw("SELECT kind FROM events WHERE session_id IN (?, ?) AND kind IN ('session.start', 'session.end', 'session.gone', 'session.archived') ORDER BY log_pos DESC LIMIT 1", [id, letters(id)])) as { kind: string }[];
+    return last !== undefined && last.kind !== 'session.start';
   }
 
   async function rotateAsk(source: Source, { key, uuid, evidence }: Part['keys'][number] & { evidence: string }): Promise<void> {
@@ -375,11 +380,11 @@ export async function openArchive(options: ArchiveOptions): Promise<Archive> {
       await quiet();
       if (failed.length) throw new AggregateError(failed, `the archive pass left ${failed.length} cop${failed.length === 1 ? 'y' : 'ies'} undone: ${failed.map(String).join('; ')}`);
     },
-    async session(id, transcript) {
+    async session(id, transcript, ended) {
       const wanted = letters(id);
       const known = transcript === undefined ? undefined : await sourceAt(options, transcript, wanted);
-      if (known) return copy(known);
-      for (const source of await sources(options)) if (letters(source.session) === wanted) await copy(source);
+      if (known) return copy(known, ended);
+      for (const source of await sources(options)) if (letters(source.session) === wanted) await copy(source, ended);
     },
     async archived() {
       return new Set((await sources(options, true)).map((source) => letters(source.session)));
