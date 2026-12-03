@@ -158,7 +158,7 @@ fn collider(
 
 impl World2 {
     /// `w` built in canonical order, or the refusals that stop it.
-    pub(crate) fn build(w: &World) -> Result<Self, Vec<Refusal>> {
+    pub(crate) fn build(w: &World, weighs_shapeless: bool) -> Result<Self, Vec<Refusal>> {
         let mut out = Vec::new();
         let mut me = Self {
             hit_threshold: w.solver.hit_threshold as f32,
@@ -210,6 +210,15 @@ impl World2 {
                 .filter_map(|i| Some((i, collider(w, id, b, i, &mut out)?)))
                 .collect();
             let h = me.world.insert_body(rb);
+            if let Some(m) = b
+                .mass
+                .filter(|_| weighs_shapeless && b.shapes.is_empty() && b.kind == BodyKind::Dynamic)
+            {
+                let point = MassProperties::new(Vector::ZERO, m as f32, 0.0);
+                let rb = &mut me.world.bodies[h];
+                rb.set_additional_mass_properties(point, false);
+                rb.recompute_mass_properties_from_colliders(&me.world.colliders);
+            }
             // A body's mass, when set, is shared among its shapes by area.
             let areas: Vec<f32> = colliders
                 .iter()

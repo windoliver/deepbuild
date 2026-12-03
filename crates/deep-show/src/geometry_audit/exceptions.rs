@@ -72,3 +72,12 @@ pub(crate) fn structure(doc: &Value) -> BTreeSet<(String, String)> {
     }
     out
 }
+
+pub(super) fn parents(doc: &Value) -> BTreeSet<(String, String)> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, item)| Some((id.clone(), item.get("parent")?.as_str()?.to_string())))
+        .collect()
+}
