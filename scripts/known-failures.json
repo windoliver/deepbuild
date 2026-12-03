@@ -48,6 +48,13 @@
       "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     },
     {
+      "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
+      "note": "",
+      "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",
+      "approval": "#3503, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the reference-Mac reading of 2026-12-02 on #3503 found the first draft BLOCKED by its own base build",
+      "redraft": "tests/acceptance/3503-redraft-5f4bd902/"
+    },
+    {
       "id": "tests/acceptance/3389/passes.test.mjs › #3389 the state pass › #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it",
       "note": "",
       "reason": "retired by #3389's blind redraft: the first draft answers its ask through a cli hello from the process its own tool hello names as the agent's parent, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-c0c50375/ is its test (passes at its head; both twins fail it, BASE-FAILURE.txt). It still runs and reads as LISTED.",

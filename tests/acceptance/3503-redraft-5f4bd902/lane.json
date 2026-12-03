@@ -1,0 +1,1 @@
+{"alone": true, "why": "binary: the test builds the merge base's deep-hook with cargo in a temp folder of its own and reads the resident memory of deep-hook mcp actions, the change's target/debug build and the merge base's, so a sibling suite's builds or servers would move both the build time and the memory readings"}
