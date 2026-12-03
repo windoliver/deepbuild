@@ -50,43 +50,75 @@ const nonNull = (schema: Schema): Schema | undefined => {
   return undefined;
 };
 
+const FAMILIES: [string, RegExp][] = [
+  ['hook', /^(hook|mcp)\./],
+  ['canvas', /^(doc|layer)\./],
+  ['app', /^(card|card_rule|row|answer|question|permission)\./],
+];
+const family = (schema: string): string => FAMILIES.find(([, test]) => test.test(schema))?.[0] ?? 'hub';
+
+const HEX = /^\^([a-z0-9]+:)?\[0-9a-f\]\{([0-9]+)\}\$$/;
+const WORD = /^\^\[([^\]\\^]+)\]\[([^\]\\^]+)\]\*\$$/;
+const HANDLE = /^\^(?:\(([a-z_]+(?:\|[a-z_]+)*)\)|([a-z_]+)):\[0-9A-Za-z\]\+(\(#\[A-Za-z0-9\]\[A-Za-z0-9\._-\]\*\)\?)?\$$/;
+
+const asciiRanges = (body: string): string | undefined => {
+  const out: string[] = [];
+  for (let i = 0; i < body.length; i++) {
+    const lo = body[i]!;
+    const hi = body[i + 1] === '-' && i + 2 < body.length ? body[(i += 2)]! : lo;
+    if (lo > '~' || hi > '~' || lo < ' ' || hi < lo) return undefined;
+    out.push(`(${lo.charCodeAt(0)}, ${hi.charCodeAt(0)})`);
+  }
+  return `&[${out.join(', ')}]`;
+};
+
+/** The pattern's matcher: a byte check for the hex digests, handles, words and lines, the compiled program for any other. */
+const matcher = (source: string): string => {
+  compilePattern(source);
+  if (source === '^[^\\n]+$') return 'deep_contracts::Line';
+  const word = WORD.exec(source);
+  const [head, tail] = word ? [asciiRanges(word[1]!), asciiRanges(word[2]!)] : [];
+  if (head && tail) return `deep_contracts::Word(${head}, ${tail})`;
+  const hex = HEX.exec(source);
+  if (hex) return `deep_contracts::Hex(${literal(hex[1] ?? '')}, ${hex[2]})`;
+  const handle = HANDLE.exec(source);
+  if (handle) return `deep_contracts::Handle(&[${(handle[1] ?? handle[2]!).split('|').map(literal).join(', ')}], ${handle[3] !== undefined})`;
+  return `deep_contracts::Program::new(${literal(source)})`;
+};
+
+const HOLE = '\0';
+const utf16 = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /**
- * What every schema's types share: the items written so far, the type names they, or a schema, hold, and
- * the statics written for rules and patterns, by their text.
+ * What every schema's types share: each schema's items, the type names they, or a schema, hold, the statics
+ * written for rules and patterns, by their text, and each family's types by their shape.
  */
-interface Output { items: string[]; taken: Set<string>; reserved: Set<string>; statics: Map<string, string> }
+interface Output { items: string[]; statics: string[]; taken: Set<string>; reserved: Set<string>; shared: Map<string, string>; shapes: Map<string, string> }
 
 /** Emits one schema's Rust types and their Contract impls into the shared output. */
 class Module {
   /** The schema's own or a definition's type name while it is being emitted, which takes that name exactly. */
   private exact: string | undefined;
 
-  constructor(private readonly root: Schema, private readonly rootName: string, private readonly schemaName: string, private readonly output: Output) {}
+  constructor(private readonly root: Schema, private readonly rootName: string, private readonly schemaName: string, private readonly output: Output, private readonly family: string) {}
 
   get out(): string[] { return this.output.items; }
 
   /** The name of a static holding `text`, written once however many fields share it. */
-  private shared(prefix: string, type: string, text: string): string {
+  private shared(prefix: string, text: string): string {
+    const type = /^deep_contracts::\w+/.exec(text)![0];
     const key = `${type} = ${text}`;
-    let name = this.output.statics.get(key);
+    let name = this.output.shared.get(key);
     if (!name) {
-      name = `${prefix}_${this.output.statics.size}`;
-      this.output.statics.set(key, name);
-      this.out.push(`static ${name}: ${type} = ${text};\n`);
+      name = `${prefix}_${this.output.shared.size}`;
+      this.output.shared.set(key, name);
+      this.output.statics.push(`static ${name}: ${type} = ${text};\n`);
     }
     return name;
   }
 
   private pattern(source: string): string {
-    const program = compilePattern(source).map((inst) => {
-      switch (inst.op) {
-        case 'char': return `deep_contracts::Inst::Char(&[${inst.ranges.map(([lo, hi]) => `(${lo}, ${hi})`).join(', ')}])`;
-        case 'split': return `deep_contracts::Inst::Split(${inst.x}, ${inst.y})`;
-        case 'jmp': return `deep_contracts::Inst::Jmp(${inst.to})`;
-        case 'match': return 'deep_contracts::Inst::Match';
-      }
-    });
-    return this.shared('PATTERN', '&[deep_contracts::Inst]', `&[\n    ${program.join(',\n    ')},\n]`);
+    return this.shared('PATTERN', matcher(source));
   }
 
   /**
@@ -98,39 +130,41 @@ class Module {
     if ('x-opaque' in schema || 'const' in schema || Array.isArray(schema.oneOf)) return undefined;
     if (Array.isArray(schema.type)) {
       const inner = this.rule({ ...schema, type: schema.type.find((t) => t !== 'null')! });
-      return inner && this.shared('RULE', 'deep_contracts::Rule', `deep_contracts::Rule::Nullable(&${inner})`);
+      return inner && this.shared('RULE', `deep_contracts::Nullable(&${inner})`);
     }
     const count = (n: number) => String(n);
     let text: string | undefined;
     switch (schema.type) {
       case 'string': {
         const format = schema.format === 'ulid' ? 'Some(deep_contracts::Format::Ulid)' : 'None';
-        const pattern = typeof schema.pattern === 'string' ? `Some(${this.pattern(schema.pattern)})` : 'None';
-        if (format !== 'None' || pattern !== 'None' || 'minLength' in schema || 'maxLength' in schema) {
-          text = `deep_contracts::Rule::String { min: ${bound(schema, 'minLength', count)}, max: ${bound(schema, 'maxLength', count)}, format: ${format}, pattern: ${pattern} }`;
+        const pattern = typeof schema.pattern === 'string' ? `Some(&${this.pattern(schema.pattern)})` : 'None';
+        if (format !== 'None' && pattern === 'None' && !('minLength' in schema) && !('maxLength' in schema)) text = 'deep_contracts::Ulid';
+        else if (format !== 'None' || pattern !== 'None' || 'minLength' in schema || 'maxLength' in schema) {
+          text = `deep_contracts::StringRule { min: ${bound(schema, 'minLength', count)}, max: ${bound(schema, 'maxLength', count)}, format: ${format}, pattern: ${pattern} }`;
         }
         break;
       }
       case 'integer':
       case 'number':
-        if ('minimum' in schema || 'maximum' in schema) text = `deep_contracts::Rule::Number { min: ${bound(schema, 'minimum', float)}, max: ${bound(schema, 'maximum', float)} }`;
+        if ('minimum' in schema || 'maximum' in schema) text = `deep_contracts::NumberRule { min: ${bound(schema, 'minimum', float)}, max: ${bound(schema, 'maximum', float)} }`;
         break;
       case 'array': {
         const items = this.rule(schema.items as Schema);
         if (items || 'minItems' in schema || 'maxItems' in schema) {
-          text = `deep_contracts::Rule::Array { min: ${bound(schema, 'minItems', count)}, max: ${bound(schema, 'maxItems', count)}, items: ${items ? `Some(&${items})` : 'None'} }`;
+          text = `deep_contracts::ArrayRule { min: ${bound(schema, 'minItems', count)}, max: ${bound(schema, 'maxItems', count)}, items: ${items ? `Some(&${items})` : 'None'} }`;
         }
         break;
       }
       case 'object':
         if (!isObject(schema.properties)) {
           const values = this.rule(schema.additionalProperties as Schema);
-          text = `deep_contracts::Rule::Map { keys: ${this.pattern(String((schema.propertyNames as Schema).pattern))}, values: ${values ? `Some(&${values})` : 'None'} }`;
+          text = `deep_contracts::MapRule { keys: &${this.pattern(String((schema.propertyNames as Schema).pattern))}, values: ${values ? `Some(&${values})` : 'None'} }`;
         }
         break;
     }
-    return text && this.shared('RULE', 'deep_contracts::Rule', text);
+    return text && this.shared('RULE', text);
   }
+
   private claim(name: string): string {
     const { taken, reserved } = this.output;
     if (name === this.exact) {
@@ -142,6 +176,15 @@ class Module {
     for (let i = 2; taken.has(unique) || reserved.has(unique) || RESERVED_TYPES.has(unique); i++) unique = `${name}${i}`;
     taken.add(unique);
     return unique;
+  }
+
+  private defineOncePerShape(name: string, exact: boolean, body: string): string {
+    const shape = `${this.family} ${body}`;
+    const first = this.output.shapes.get(shape);
+    if (first !== undefined && !exact) return first;
+    if (first === undefined) this.output.shapes.set(shape, name);
+    this.out.push(body.replaceAll(HOLE, name));
+    return name;
   }
 
   /** The Rust type for a schema node, emitting any named type it needs under `name`. */
@@ -173,51 +216,31 @@ class Module {
   }
 
   private constant(text: string, wanted: string): string {
+    const exact = wanted === this.exact;
     const name = this.claim(wanted);
-    this.out.push(`#[derive(Debug, Clone, PartialEq)]
-pub struct ${name};
+    return this.defineOncePerShape(name, exact, `#[derive(Debug, Clone, PartialEq)]
+pub struct ${HOLE};
 
-impl Contract for ${name} {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        deep_contracts::constant(value, at, ${literal(text)}).map(|()| Self)
+impl Contract for ${HOLE} {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, ${literal(text)}).map(|()| Self)
     }
-    fn to_json(&self) -> Value {
-        deep_contracts::parse(${literal(text)}).expect("a constant is JSON")
+    fn write_json(&self, out: &mut String) {
+        out.push_str(${literal(text)});
     }
 }
 `);
-    return name;
   }
 
   private enumeration(values: string[], wanted: string): string {
+    const exact = wanted === this.exact;
     const name = this.claim(wanted);
     const names = variants(values);
-    const arms = values.map((value, i) => ({ value, variant: names[i]! }));
-    this.out.push(`#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ${name} {
-${arms.map((v) => `    ${v.variant},\n`).join('')}}
-
-impl ${name} {
-    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
-    pub const ALL: &'static [Self] = &[${arms.map((v) => `Self::${v.variant}`).join(', ')}];
-}
-
-impl Contract for ${name} {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match deep_contracts::string(value, at)? {
-${arms.map((v) => `            ${literal(v.value)} => Ok(Self::${v.variant}),\n`).join('')}            other => Err(format!("{at}: {other:?} is not one of the listed values")),
-        }
-    }
-    fn to_json(&self) -> Value {
-        Value::String(match self {
-${arms.map((v) => `            Self::${v.variant} => ${literal(v.value)},\n`).join('')}        }.to_string())
-    }
-}
-`);
-    return name;
+    return this.defineOncePerShape(name, exact, `deep_contracts::enumeration!(${HOLE} [${values.map((value, i) => `${literal(value)} => Ok(Self::${names[i]})`).join(', ')}]);\n`);
   }
 
   private union(branches: Schema[], wanted: string): string {
+    const exact = wanted === this.exact;
     const name = this.claim(wanted);
     const tag = unionTag(branches);
     const consts = branches.map((branch) => ((branch.properties as Schema)[tag] as Schema).const!);
@@ -225,26 +248,26 @@ ${arms.map((v) => `            Self::${v.variant} => ${literal(v.value)},\n`).jo
     const arms = branches.map((branch, i) => ({
       text: canonicalText(consts[i]!), variant: names[i]!, type: this.type(branch, `${name}${names[i]}`),
     }));
-    this.out.push(`#[derive(Debug, Clone, PartialEq)]
-pub enum ${name} {
+    return this.defineOncePerShape(name, exact, `#[derive(Debug, Clone, PartialEq)]
+pub enum ${HOLE} {
 ${arms.map((a) => `    ${a.variant}(${a.type}),\n`).join('')}}
 
-impl Contract for ${name} {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match deep_contracts::tag(value, at, ${literal(tag)})?.as_str() {
-${arms.map((a) => `            ${literal(a.text)} => Ok(Self::${a.variant}(<${a.type} as Contract>::from_json(value, at)?)),\n`).join('')}            other => Err(format!("{at}{}: {other} is not a listed tag", ${literal(segment(tag))})),
+impl Contract for ${HOLE} {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        match deep_contracts::tag(node, at, ${literal(tag)})?.as_str() {
+${arms.map((a) => `            ${literal(a.text)} => Ok(Self::${a.variant}(<${a.type} as Contract>::read(node, at)?)),\n`).join('')}            other => Err(format!("{at}{}: {other} is not a listed tag", ${literal(segment(tag))})),
         }
     }
-    fn to_json(&self) -> Value {
+    fn write_json(&self, out: &mut String) {
         match self {
-${arms.map((a) => `            Self::${a.variant}(inner) => inner.to_json(),\n`).join('')}        }
+${arms.map((a) => `            Self::${a.variant}(inner) => inner.write_json(out),\n`).join('')}        }
     }
 }
 `);
-    return name;
   }
 
   private record(schema: Schema, wanted: string): string {
+    const exact = wanted === this.exact;
     const name = this.claim(wanted);
     const required = new Set((schema.required ?? []) as string[]);
     const idents = new Map<string, string>();
@@ -254,30 +277,15 @@ ${arms.map((a) => `            Self::${a.variant}(inner) => inner.to_json(),\n`)
       if (other !== undefined) throw Error(`${this.schemaName}: properties ${other} and ${key} would both be the Rust field ${ident}`);
       idents.set(ident, key);
       const inner = this.type(s as Schema, name + pascal(key));
-      return { key, ident, required: required.has(key), type: required.has(key) ? inner : `Option<${inner}>`, rule: this.rule(s as Schema) };
+      const rule = this.rule(s as Schema);
+      return { key, ident, kind: required.has(key) ? 'req' : 'opt', type: inner, rule };
     });
-    const keys = fields.map((f) => literal(f.key)).join(', ');
-    // An object with no properties, as task.withdrawn's data, is still read for members it must not have.
-    const read = fields.length ? `let members = deep_contracts::members(value, at, &[${keys}])?;` : 'deep_contracts::members(value, at, &[])?;';
-    this.out.push(`#[derive(Debug, Clone, PartialEq)]
-pub struct ${name} {
-${fields.map((f) => `    pub ${f.ident}: ${f.type},\n`).join('')}}
-
-impl Contract for ${name} {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        ${read}
-${fields.flatMap((f) => (f.rule ? [`        deep_contracts::check_member(members, at, ${literal(f.key)}, &${f.rule})?;\n`] : [])).join('')}        Ok(Self {
-${fields.map((f) => `            ${f.ident}: deep_contracts::${f.required ? 'required' : 'optional'}(members, at, ${literal(f.key)})?,\n`).join('')}        })
-    }
-    fn to_json(&self) -> Value {
-        let ${fields.length ? 'mut ' : ''}members = Vec::new();
-${fields.map((f) => (f.required
-    ? `        members.push((${literal(f.key)}.to_string(), self.${f.ident}.to_json()));\n`
-    : `        if let Some(value) = &self.${f.ident} {\n            members.push((${literal(f.key)}.to_string(), value.to_json()));\n        }\n`)).join('')}        Value::Object(members)
-    }
-}
+    const named = (f: { key: string; ident: string }) => (f.ident === f.key ? f.ident : `${f.ident} ${literal(f.key)}`);
+    const key = (f: { key: string; ident: string }) => (f.ident === f.key ? '' : ` ${literal(f.key)}`);
+    const written = [...fields].sort((a, b) => utf16(a.key, b.key)).map((f) => `${f.kind} ${named(f)}`);
+    return this.defineOncePerShape(name, exact, `deep_contracts::record!(${HOLE} {
+${fields.map((f) => `    pub ${f.ident}: ${f.type} => ${f.kind}${key(f)}${f.rule ? `, ${f.rule}` : ''};\n`).join('')}} [${written.join(', ')}]);
 `);
-    return name;
   }
 
   /** The schema's own type, its definitions first. */
@@ -303,12 +311,12 @@ ${fields.map((f) => (f.required
 
 /**
  * The Rust types of the given schemas as one module of a crate that depends on `deep-contracts`, reaching
- * it only through `deep_contracts::` paths, with `roundtrip(schema, json)` decoding into a schema's type
- * and returning its RFC 8785 text.
+ * it only through `deep_contracts::` paths, each schema's types under its family's Cargo feature of
+ * deep-contracts, with `roundtrip(schema, json)` decoding into a schema's type and returning its RFC 8785 text.
  */
 export function generateRust(entries: readonly SchemaEntry[]): string {
   // Each schema's own and definitions' names first, so no nested type takes one and two schemas never share one.
-  const output: Output = { items: [], taken: new Set(), reserved: new Set(), statics: new Map() };
+  const output: Output = { items: [], statics: [], taken: new Set(), reserved: new Set(), shared: new Map(), shapes: new Map() };
   const claim = nameClaims();
   for (const { name, schema } of entries) {
     const names = [typeName(name), ...Object.keys(isObject(schema.$defs) ? schema.$defs : {}).map((def) => typeName(name) + pascal(def))];
@@ -317,26 +325,31 @@ export function generateRust(entries: readonly SchemaEntry[]): string {
       output.reserved.add(type);
     }
   }
+  const blocks: string[] = [];
   // A root that is itself a map, array or bounded scalar has a rule no record checks for it; roundtrip does.
   const arms = entries.map(({ name, schema }) => {
-    const module = new Module(schema, typeName(name), name, output);
-    return { name, type: module.emit(), rule: module.rule(schema) };
+    output.items = [];
+    const module = new Module(schema, typeName(name), name, output, family(name));
+    const arm = { name, family: family(name), type: module.emit(), rule: module.rule(schema) };
+    blocks.push(`deep_contracts::${arm.family}! {{\n${output.items.join('\n')}} {}}\n`);
+    return arm;
   });
-  const decode = (a: { type: string; rule: string | undefined }) => {
-    const typed = `<${a.type} as Contract>::from_json(&value, "")?.to_json()`;
-    return a.rule ? `{\n            deep_contracts::check(&value, "", &${a.rule})?;\n            ${typed}\n        }` : typed;
-  };
+  const encode = (a: { type: string; rule: string | undefined }) => `deep_contracts::encode::<${a.type}>(node, ${a.rule ? `Some(&${a.rule})` : 'None'}, &mut out)`;
   return `// Generated from packages/contracts/schemas by generateRust. Do not edit.
-use deep_contracts::{Contract, Value};
+#![allow(dead_code, unused_imports)]
+use deep_contracts::{Contract, Node, Path};
 
-${output.items.join('\n')}
+${output.statics.join('')}
+${blocks.join('\n')}
 /// Decodes \`json\` into the generated type for \`schema\` and returns its RFC 8785 text.
 pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
-    let value = deep_contracts::parse(json)?;
-    let typed = match schema {
-${arms.map((a) => `        ${literal(a.name)} => ${decode(a)},\n`).join('')}        _ => return Err(format!("no generated type for {schema}")),
-    };
-    Ok(deep_contracts::jcs(&typed))
+    let doc = deep_contracts::Doc::of(json)?;
+    let node = doc.root();
+    let mut out = String::with_capacity(json.len());
+    match schema {
+${arms.map((a) => `        ${literal(a.name)} => deep_contracts::${a.family}!({${encode(a)}} {Err(format!("no generated type for {schema}"))})?,\n`).join('')}        _ => return Err(format!("no generated type for {schema}")),
+    }
+    Ok(out)
 }
 `;
 }

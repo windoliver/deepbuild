@@ -40,11 +40,11 @@ fn supported() -> Value {
     let alone = McpMetaProtocolVersion::ALL
         .iter()
         .rev()
-        .map(|v| v.to_json());
+        .map(|v| text(v.as_str()));
     let held = McpHandshakeProtocolVersion::ALL
         .iter()
         .rev()
-        .map(|v| v.to_json());
+        .map(|v| text(v.as_str()));
     Value::Array(alone.chain(held).collect())
 }
 
@@ -778,12 +778,12 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             McpHandshakeProtocolVersion::ALL
                                 [McpHandshakeProtocolVersion::ALL.len() - 1],
                         )
-                        .to_json();
+                        .as_str();
                     send(
                         &id,
                         "result",
                         object(vec![
-                            ("protocolVersion", version),
+                            ("protocolVersion", text(version)),
                             ("capabilities", capabilities()),
                             ("serverInfo", info()),
                             // #2897: what a client that loads tools by search reads at the start.
