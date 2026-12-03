@@ -27,11 +27,13 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 
 # LeaseKernel
 
-A TLA+ model of the lease table (`packages/leases/src/index.ts`) and the record's leases projection and lifecycle gate (`packages/record/src/{projections,lifecycle}.ts`), across two hosts, an exact key held exclusive or shared, and a pool of `PoolSize` units (#4414). Two lease tables share one record: each asks a slow free check, then decides again and appends `lease.acquired`; another writer may append `lease.acquired` with no table; a run's process goes `starting`, `tracked`, `ended` (or is cleaned up before it is tracked); a table releases its own leases.
+A TLA+ model of the lease table (`packages/leases/src/index.ts`) and the record's leases projection and lifecycle gate (`packages/record/src/{projections,lifecycle}.ts`), on one host, an exact key held exclusive or shared, and a pool of `PoolSize` units (#4414). A lease's host only decides which leases can conflict, and `packages/record/test/lifecycle.test.ts` holds the two-host cases; a run of the fix with `Hosts = {local, spark}` passed 8.4M distinct states with no violation before its 300 s bound. Two lease tables share one record. Each decides on what it read of the record, then appends `lease.acquired`; the other's append can land between the two, and the record's gate refuses whichever conflicts with a lease it holds. A table tells its caller granted only once it reads its append back held. A run's process goes `starting`, `tracked`, `ended` (or is cleaned up before it is tracked); a table releases its own leases.
 
-- `MutualExclusion`: no two leases the callers were told they hold, or the record holds, conflict on one host's key (two holders, either exclusive), and no pool holds more than `PoolSize` on a host.
+- `MutualExclusion`: no two leases the callers were told they hold, or the record holds, conflict on one host's key (two holders, either exclusive), and no table holds more than `PoolSize` of a pool on a host. A pool's size is its table's; the record does not bound it across tables.
 - `NoProjectionOverwrite`: every lease the record holds has its own row in the projection.
 - `NoEarlyRelease`: no lease is released while its run's process is starting or tracked and not proven ended.
+
+Each run appends at most `MaxIds` leases; `IdsSpent` is the end once they are spent, so TLC still reports any other state with no next step as a deadlock. Hosts, holders and tables are interchangeable, so each config checks one state of each `Symmetric` class; the fix's check takes about 20 s with one worker, within the 100 s that `tests/acceptance/4414/model.test.ts` gives it.
 
 `LeaseKernel.cfg` is the fix. Each other `.cfg` plants one wrong program:
 
@@ -39,7 +41,7 @@ A TLA+ model of the lease table (`packages/leases/src/index.ts`) and the record'
 | --- | --- | --- |
 | `keyed-by-key` | the projection keyed by `(kind, key)` | `NoProjectionOverwrite` |
 | `no-gate` | `lease.acquired` moves `requested -> held` with no guard | `MutualExclusion` |
-| `no-resync` | the decision after the free check reads only what the table read before it | `MutualExclusion` |
+| `ignores-refusal` | a table tells its caller granted without reading back the record's refusal | `MutualExclusion` |
 | `release-while-starting` | `release()` reads only tracked processes, not a run whose process is starting | `NoEarlyRelease` |
 
 ```sh
