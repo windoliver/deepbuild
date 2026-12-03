@@ -1,9 +1,9 @@
-// The release soak (#41): node benchmarks/hub-soak.mjs --sessions 30 --duration <ms> --sample <ms> [--root <dir>].
+// The release soak (#41): node benchmarks/hub-soak.mjs --sessions 30 (--duration <ms> --sample <ms> | --events <n>).
 // A hub on a home of its own runs rounds of `sessions` Claude Code sessions open at once (start, a prompt, tool calls,
-// end) for `duration`, and reads its own open files, resident memory and child processes from hub.health between
-// rounds, every `sample` ms. The first reading after the first eighth of the run is the baseline, as hour one is of
-// the release's 8 hours; the run fails when any one's last reading is more than 10% over its baseline. It prints one
-// JSON line {baseline, last, verdict, reasons} and stops the hub it started by PID. DEEP_HUB_PLANT passes to the hub.
+// end), reading its open files, resident memory and children from hub.health. With --duration, read every `sample` ms,
+// the baseline is the first reading after the first eighth (hour one of the release's 8), and 10% growth fails; with
+// --events, run until n hook events were sent, the baseline at a fifth of them, and 5% resident growth fails. It prints
+// one JSON line {baseline, last, verdict, reasons}, stops its hub by PID, and passes DEEP_HUB_PLANT to it. [--root <dir>]
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -22,6 +22,8 @@ const flag = (name, fallback) => {
 const sessions = Number(flag('sessions', 30));
 const duration = Number(flag('duration', 8 * 3600_000));
 const sample = Number(flag('sample', 60_000));
+const events = flag('events') === undefined ? undefined : Number(flag('events'));
+const EVENTS_GROWTH = 0.05;
 const home = realpathSync(flag('root') ?? mkdtempSync(join(tmpdir(), 'deep-soak-')));
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -122,6 +124,8 @@ try {
    * in hand holds for a moment. Two readings 500 ms apart that agree on open files and children, or the last in 40 s.
    */
   const settled = async () => {
+    const drained = await app.call('status.read');
+    if (drained.error) throw Error(`BLOCKED: status.read answered ${JSON.stringify(drained.error)}`);
     let prev = await reading();
     for (const t0 = Date.now(); Date.now() - t0 < 40_000;) {
       await sleep(500);
@@ -155,8 +159,15 @@ try {
   };
 
   const start = Date.now();
-  let baseline, last, nextSample = start, n = 0;
-  while (Date.now() - start < duration) {
+  let baseline, last, nextSample = start, n = 0, sent = 0;
+  const perRound = sessions * 5;
+  if (events !== undefined) {
+    while (sent < events) {
+      await round(n++);
+      sent += perRound;
+      if (!baseline && sent >= events / 5) baseline = { ...await settled(), events: sent };
+    }
+  } else while (Date.now() - start < duration) {
     await round(n++);
     if (Date.now() < nextSample) continue;
     // Read between rounds, with no hook connection of a round still open.
@@ -166,9 +177,11 @@ try {
   }
   last = await settled();
   baseline ??= last;
-  const reasons = METRICS.filter((m) => last[m] > baseline[m] * (1 + GROWTH)).map((m) => `${m} grew from ${baseline[m]} to ${last[m]}, more than ${GROWTH * 100}% over its level after the first eighth of the run`);
+  const reasons = events !== undefined
+    ? (last.rssBytes >= baseline.rssBytes * (1 + EVENTS_GROWTH) ? [`rssBytes grew from ${baseline.rssBytes} at ${baseline.events} events to ${last.rssBytes} at ${sent}, ${EVENTS_GROWTH * 100}% or more`] : [])
+    : METRICS.filter((m) => last[m] > baseline[m] * (1 + GROWTH)).map((m) => `${m} grew from ${baseline[m]} to ${last[m]}, more than ${GROWTH * 100}% over its level after the first eighth of the run`);
   const verdict = reasons.length ? 'FAIL' : 'PASS';
-  console.log(JSON.stringify({ baseline, last, verdict, reasons, rounds: n, sessions }));
+  console.log(JSON.stringify({ baseline, last: events !== undefined ? { ...last, events: sent } : last, verdict, reasons, rounds: n, sessions }));
   code = verdict === 'PASS' ? 0 : 1;
   app.close();
 } catch (error) {

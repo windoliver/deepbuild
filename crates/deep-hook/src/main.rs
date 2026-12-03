@@ -19,7 +19,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::{env, io};
 
 use deep_contracts::generated::{HookAckV2, HookReplyV2};
-use deep_contracts::{parse, parse_lossy, Contract, Value};
+use deep_contracts::{parse, parse_lossy, Value};
 
 use deep_hook::{matcher, reach};
 
@@ -739,7 +739,7 @@ fn exchange(
         Got::Closed => return (Some(request), down, hello),
     };
     // Only a hook.ack@2 of this request: one of another, or one the contract's type doesn't decode, is the hub away.
-    let ack = match parse(ack_text.trim_end()).and_then(|line| HookAckV2::from_json(&line, "")) {
+    let ack = match deep_contracts::decode::<HookAckV2>(ack_text.trim_end()) {
         Ok(ack) if ack.ack == id => ack,
         _ => return (Some(request), down, ack_text),
     };
@@ -769,7 +769,7 @@ fn exchange(
     };
     // Only a reply the contract's type decodes is printed; never bytes deep-hook couldn't parse. An exit the schema
     // allows and a process can't return is the hub away too.
-    let reply = parse(reply_text.trim_end()).and_then(|line| HookReplyV2::from_json(&line, ""));
+    let reply = deep_contracts::decode::<HookReplyV2>(reply_text.trim_end());
     match reply.map(|reply| (u8::try_from(reply.exit), reply)) {
         Ok((Ok(exit), reply)) => {
             let outcome = Outcome::Reply {

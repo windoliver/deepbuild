@@ -2600,6 +2600,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-evidence"
+version = "0.0.0"
+dependencies = [
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
@@ -3111,6 +3118,15 @@ dependencies = [
  "unicode-normalization",
  "vello_cpu 0.3.0",
  "wgpu",
+]
+
+[[package]]
+name = "deep-supervisor"
+version = "0.0.0"
+dependencies = [
+ "cc",
+ "libc",
+ "sha2 0.10.9",
 ]
 
 [[package]]

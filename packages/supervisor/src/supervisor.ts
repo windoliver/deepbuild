@@ -184,6 +184,10 @@ class LocalSupervisor implements Supervisor {
   private closed = false;
   /** The one idle-sleep assertion its runs hold while any goes (#1520). */
   private readonly awake = new Awake();
+  /** Whether a work run holds the machine awake now (#1520): the hub's beat watches for a sleep while one does. */
+  get holdsAwake(): boolean {
+    return this.awake.held;
+  }
   private readonly sandbox: SandboxBackend;
   /**
    * The helper's `watch` (macOS), started with the first run that has a file limit: it follows each such run's
@@ -1142,7 +1146,13 @@ class LocalSupervisor implements Supervisor {
     // Until a scan finds nothing of the run's left to stop: a process forked while the others stop is found too.
     for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL'] as const) {
       await this.scanOnce().catch(() => undefined);
-      const proven = await this.provable(r);
+      let proven = await this.provable(r);
+      if (!proven.length && signal === 'SIGTERM' && r.sandboxed && r.pid !== undefined && alive(r.pid) && !this.options.plant && (await tokenOf(r.pid)) == null) {
+        for (const settle = Date.now() + 500; !proven.length && alive(r.pid) && Date.now() < settle;) {
+          await sleep(10);
+          proven = await this.provable(r);
+        }
+      }
       if (!proven.length) break;
       for (const p of proven) {
         if (r.tracked.get(p.pid)?.start !== p.start) await this.track(r, p.pid, p.start, (await tokenOf(p.pid)) ?? null);
@@ -1236,9 +1246,9 @@ class LocalSupervisor implements Supervisor {
   }
 
   /** One tick at a time: a tick asked for while one runs is that one. */
-  tick(): Promise<void> {
+  tick(): Promise<boolean> {
     this.ticking ??= this.tickOnce().finally(() => { this.ticking = undefined; });
-    return this.ticking;
+    return this.ticking.then(() => this.lingering.size > 0 || this.asked.size > 0 || this.waiters.length > 0 || [...this.keys.values()].some((k) => k.retired));
   }
   /** A scan whose failure leaves things as they are: `leftovers` runs it between finding processes gone and recording it. */
   private readonly rescan = async (): Promise<boolean> => {

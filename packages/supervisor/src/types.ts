@@ -171,6 +171,8 @@ export interface SupervisorOptions {
   crash?: 'start-recorded' | 'spawned';
 }
 export interface Supervisor extends Host {
+  /** Whether a work run holds the machine awake now (#1520). */
+  readonly holdsAwake: boolean;
   read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
   cleanup(run: string): Promise<Cleanup>;
@@ -186,6 +188,6 @@ export interface Supervisor extends Host {
   follow(run: string, pgid: number): void;
   unfollow(run: string): Promise<Used | undefined>;
   /** While an unblock ask is open or a key is out of its pool: ticks the asks core, reads what the record gained (an answer, a default) and acts on it. */
-  tick(): Promise<void>;
+  tick(): Promise<boolean | void>;
   close(): Promise<void>;
 }

@@ -13,6 +13,11 @@ export class Awake {
   private child: ChildProcess | undefined;
   private release: NodeJS.Timeout | undefined;
 
+  /** Whether a run holds the assertion now. */
+  get held(): boolean {
+    return this.runs > 0;
+  }
+
   /** A run started: the assertion is held until it ends. */
   hold(): void {
     this.runs++;

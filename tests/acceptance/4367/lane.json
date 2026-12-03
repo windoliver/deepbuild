@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: hook.test.ts and throughput.test.ts build deep-hook and deep-contracts in release with cargo, this checkout's and the merge base's from git archive, in target/acceptance-4367, clean them there to time a cold compile, and time their binaries", "timed": ["hook.test.ts", "throughput.test.ts"], "slow": ["hook.test.ts", "throughput.test.ts"] }

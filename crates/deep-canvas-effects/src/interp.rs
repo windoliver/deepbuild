@@ -745,6 +745,10 @@ impl<'a> Prog<'a> {
             }
             return Ok(());
         }
+        if let Some(v) = self.procedural(p, regs, pos) {
+            regs[p.out] = v?;
+            return Ok(());
+        }
         let (sc, n) = sc_of(&p.ty);
         let g = |port: &str| self.arg(regs, p, port).0;
         let gt = |port: &str| self.arg(regs, p, port).1;
@@ -1035,36 +1039,6 @@ impl<'a> Prog<'a> {
                     )),
                 )
             }
-            "cells" => {
-                let f = crate::check::seeded_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
-                let (jitter, metric) =
-                    crate::check::cell_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
-                let dims = match p.args.iter().find(|(q, _, _)| *q == "p") {
-                    Some((_, _, Ty::V(_, n))) => *n as usize,
-                    _ => 2,
-                };
-                let q = as_l(g("p"), Sc::F32, dims).v;
-                let seed = as_l(g("seed"), Sc::U32, 1).v[0] as u32;
-                let c = deep_canvas::steps::cells(&q[..dims], seed, f32r(jitter), metric, f.period);
-                let ports = [
-                    ("f2", V::N(Sc::F32, L::one(c.f2))),
-                    ("id", one(Sc::U32, f64::from(c.id))),
-                    ("center", V::N(Sc::F32, L::of(&c.center))),
-                ];
-                for (port, v) in ports {
-                    if let Some(&k) = self.slots.get(&key(p.id, Some(port))) {
-                        if k < regs.len() {
-                            regs[k] = v;
-                        }
-                    }
-                }
-                if let Some(&k) = self.slots.get(&key(p.id, Some("f1"))) {
-                    if k < regs.len() {
-                        regs[k] = V::N(Sc::F32, L::one(c.f1));
-                    }
-                }
-                one(Sc::F32, c.f1)
-            }
             "spline" => {
                 let points = p.s.fields.get("points").unwrap_or(&Value::Null);
                 let pts = deep_canvas::steps::spline_points(points)
@@ -1312,6 +1286,7 @@ impl<'a> Prog<'a> {
 
 mod inputs;
 pub use inputs::*;
+mod procedural;
 
 /// Runs a checked material operator as `emit::material_harness` draws it: a full-screen surface
 /// whose normal at uv is `normalize(uv × 2 − 1, 1)` in every space, each pixel its base color
