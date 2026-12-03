@@ -1,5 +1,4 @@
 {
-  "crates/deep-canvas-effects/src/check.rs": 1625,
-  "crates/deep-canvas-effects/src/emit.rs": 1610,
-  "crates/deep-canvas-effects/src/interp.rs": 1501
+  "crates/deep-canvas-effects/src/check.rs": 1595,
+  "crates/deep-canvas-effects/src/emit.rs": 1583
 }
