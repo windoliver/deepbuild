@@ -23,7 +23,10 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
     database = decodeURIComponent(u.pathname.slice(1) || user);
   } catch { throw new PostgresError(`${addressOf(url)} isn't a Postgres address this check can read`); }
   if (u.protocol !== 'postgres:' && u.protocol !== 'postgresql:') throw new PostgresError(`${u.protocol} isn't a Postgres address`);
-  const socket: Socket = connect({ host: u.hostname, port: Number(u.port || 5432), signal });
+  const ssl = u.searchParams.get('sslmode');
+  if (ssl && !['disable', 'allow', 'prefer'].includes(ssl)) throw new PostgresError(`${addressOf(url)} asks for SSL (sslmode=${ssl}), which this check doesn't speak, so it doesn't connect`);
+  const loopback = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/.test(u.hostname);
+  const socket: Socket = connect({ host: u.hostname.replace(/^\[(.*)\]$/, '$1'), port: Number(u.port || 5432), signal });
   let buffered = Buffer.alloc(0);
   const waiting: ((m: { type: string; body: Buffer } | Error) => void)[] = [];
   const queued: ({ type: string; body: Buffer } | Error)[] = [];
@@ -56,6 +59,7 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
       if (m.type === 'Z') break;
       if (m.type !== 'R') continue;
       const code = m.body.readInt32BE(0);
+      if (code === 3 && !loopback) throw new PostgresError(`${addressOf(url)} asks for the password in clear text over a connection without SSL, which this check doesn't send off this machine`);
       if (code === 3) socket.write(message('p', cstring(password)));
       else if (code === 5) socket.write(message('p', cstring(`md5${md5(Buffer.concat([Buffer.from(md5(password + user)), m.body.subarray(4, 8)]))}`)));
       else if (code === 10) {
@@ -81,35 +85,39 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
     }
   } catch (error) {
     socket.destroy();
-    throw error;
+    throw error instanceof PostgresError ? error : new PostgresError(`${addressOf(url)} answered with something this check can't read as Postgres`);
   }
   return {
     async query(sql) {
-      socket.write(message('Q', cstring(sql)));
-      let names: string[] = [];
-      const rows: Record<string, string | null>[] = [];
-      for (;;) {
-        const m = await next();
-        if (m.type === 'Z') return rows;
-        if (m.type === 'T') {
-          names = [];
-          let at = 2;
-          for (let i = 0; i < m.body.readInt16BE(0); i++) {
-            const end = m.body.indexOf(0, at);
-            names.push(m.body.subarray(at, end).toString('utf8'));
-            at = end + 19;
+      try {
+        socket.write(message('Q', cstring(sql)));
+        let names: string[] = [];
+        const rows: Record<string, string | null>[] = [];
+        for (;;) {
+          const m = await next();
+          if (m.type === 'Z') return rows;
+          if (m.type === 'T') {
+            names = [];
+            let at = 2;
+            for (let i = 0; i < m.body.readInt16BE(0); i++) {
+              const end = m.body.indexOf(0, at);
+              names.push(m.body.subarray(at, end).toString('utf8'));
+              at = end + 19;
+            }
+          } else if (m.type === 'D') {
+            const row: Record<string, string | null> = {};
+            let at = 2;
+            for (const name of names) {
+              const length = m.body.readInt32BE(at);
+              at += 4;
+              row[name] = length < 0 ? null : m.body.subarray(at, at + length).toString('utf8');
+              at += Math.max(0, length);
+            }
+            rows.push(row);
           }
-        } else if (m.type === 'D') {
-          const row: Record<string, string | null> = {};
-          let at = 2;
-          for (const name of names) {
-            const length = m.body.readInt32BE(at);
-            at += 4;
-            row[name] = length < 0 ? null : m.body.subarray(at, at + length).toString('utf8');
-            at += Math.max(0, length);
-          }
-          rows.push(row);
         }
+      } catch (error) {
+        throw error instanceof PostgresError ? error : new PostgresError(`${addressOf(url)} answered with something this check can't read as Postgres`);
       }
     },
     close() { if (!socket.destroyed) socket.end(message('X', Buffer.alloc(0))); },
@@ -120,6 +128,7 @@ function fieldsOf(body: Buffer): Record<string, string> {
   const out: Record<string, string> = {};
   for (let at = 0; at < body.length && body[at] !== 0;) {
     const end = body.indexOf(0, at + 1);
+    if (end < 0) break;
     out[String.fromCharCode(body[at]!)] = body.subarray(at + 1, end).toString('utf8');
     at = end + 1;
   }
