@@ -77,3 +77,15 @@ test('a test reaching the checks command gets the test lister alone, and one rea
   assert.deepEqual(selectBinaries(dir, ['packages/checks-command/test/listing.test.ts']).target, ['deep-js-list']);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/11/hub.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list']);
 });
+
+test('a test reaching the evidence store gets its SHA-256 helper alone, and one reaching the hub gets it with the hub\'s binaries', (t) => {
+  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
+  const dir = repo(t, {
+    'packages/evidence/test/parts.test.ts': "import { test } from 'vitest';\nimport { openEvidenceStore } from '../src/index.js';\ntest('opens', () => openEvidenceStore({ root: '' }));\n",
+    'packages/evidence/src/index.ts': 'export const openEvidenceStore = () => ({});\n',
+    'tests/acceptance/11/hub.test.mjs': `${start}test('hub', () => spawnSync(process.execPath, ['packages/cli/dist/main.js', 'hub', 'run']));\n`,
+    ...crate('deep-js-list'), ...crate('deep-evidence'),
+  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list", "crates/deep-evidence"]\nresolver = "2"\n');
+  assert.deepEqual(selectBinaries(dir, ['packages/evidence/test/parts.test.ts']).target, ['deep-evidence']);
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/11/hub.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence']);
+});

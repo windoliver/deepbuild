@@ -67,11 +67,11 @@ function sourceSlice(file, source, requested) {
 // package, in a literal, a template's text or the pieces of a join or resolve call, can start that hub; a whole
 // command such as `node packages/cli/dist/main.js hub run` names it too, and so does a test or helper inside either
 // package, which reaches the hub through ../src.
-const HUB_BINARIES = ['deep-hook', 'deep-show', 'deep-js-list'];
-const LISTER_BINARIES = ['deep-js-list'];
+const HUB_BINARIES = ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence'];
 const COMPANIONS = { 'deep-app': 'deep-panel-host' };
-const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/(?:hub|cli)(?![\w-]|\.\w)/;
-const LISTER_ENTRY = /(?<![\w.@-])packages\/checks-command(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/checks-command(?![\w-]|\.\w)/;
+const entryOf = (names) => new RegExp(`(?<![\\w.@-])packages\\/(?:${names})(?![\\w-]|\\.\\w)|(?<![\\w./@-])@deepbuild\\/(?:${names})(?![\\w-]|\\.\\w)`);
+const HUB_ENTRY = entryOf('hub|cli');
+const PACKAGE_BINARIES = [[entryOf('checks-command'), 'deep-js-list'], [entryOf('evidence'), 'deep-evidence']];
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
@@ -106,10 +106,11 @@ export function binaryPlan(cwd, patterns) {
  */
 export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = false) {
   const hubRoots = [], debugRoots = [];
-  let reaches = false, lists = false, listerOnly = true, debugNames = new Set();
+  let reaches = false, packaged = new Set(), debugNames = new Set();
+  const packagedTarget = new Set();
   const names = (text) => {
     if (HUB_ENTRY.test(text)) reaches = true;
-    if (LISTER_ENTRY.test(text)) lists = true;
+    for (const [entry, binary] of PACKAGE_BINARIES) if (entry.test(text)) packaged.add(binary);
     for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
   };
   const sources = [], selfBuilt = [], roots = patterns.flatMap((path) => path.includes('*') ? globSync(path, { cwd }) : [path]);
@@ -117,7 +118,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     const seen = new Set(), own = [], builds = [], queue = [{ path: root, requested: null }];
     let readsBin = false, executes = false, buildsItself = false;
     reaches = false;
-    lists = false;
+    packaged = new Set();
     debugNames = new Set();
     while (queue.length) {
       const { path, requested } = queue.pop();
@@ -181,8 +182,8 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
       }
     }
     if (readsBin && executes) sources.push(own.join('\n'));
-    if (reaches || lists) hubRoots.push(root);
-    if (reaches) listerOnly = false;
+    if (reaches || packaged.size) hubRoots.push(root);
+    for (const binary of reaches ? HUB_BINARIES : packaged) packagedTarget.add(binary);
     if (hubBinaries && debugNames.size && !buildsItself) debugRoots.push({ root, names: [...debugNames] });
     if (builds.length) selfBuilt.push({ builds, source: own.join('\n') });
   }
@@ -203,7 +204,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   const bins = sources.length ? packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin') && (mentions(target.name) || mentions(pkg.name))).map((target) => target.name)) : [];
   if (sources.length && !bins.length) throw Error('BLOCKED test binaries: a selected consumer names DEEP_BIN_DIR but no workspace binary');
   const workspace = new Set(packages.flatMap((pkg) => pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)));
-  const hubTarget = hub ? (listerOnly ? LISTER_BINARIES : HUB_BINARIES).filter((name) => workspace.has(name)) : [];
+  const hubTarget = hub ? HUB_BINARIES.filter((name) => packagedTarget.has(name) && workspace.has(name)) : [];
   const read = debugRoots.map(({ root, names }) => ({ root, names: names.filter((name) => workspace.has(name)) })).filter(({ names }) => names.length);
   const target = [...new Set([...hubTarget, ...read.flatMap(({ names }) => names)])];
   const binsOf = new Map(packages.map((pkg) => [pkg.name, pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)]));

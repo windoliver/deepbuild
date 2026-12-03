@@ -1,7 +1,6 @@
 {
   "packages/evidence/build-patterns.mjs": 3,
   "packages/evidence/src/continuation.ts": 1,
-  "packages/evidence/src/digest-worker.ts": 1,
   "packages/evidence/src/digest.ts": 3,
   "packages/evidence/src/fields.ts": 165,
   "packages/evidence/src/index.ts": 73,

@@ -3862,6 +3862,14 @@
         }
       }
     },
+    "crates/deep-evidence/Cargo.toml": {
+      "dependencies": {
+        "sha2": {
+          "spec": "^0.11.1",
+          "why": "Issue #4482: the evidence store's SHA-256 through its raw compression, whose eight state words a continuation saves; 0.11 uses the ARMv8 and x86 SHA instructions, already in the lockfile."
+        }
+      }
+    },
     "crates/deep-js-list/Cargo.toml": {
       "dependencies": {
         "memchr": {
