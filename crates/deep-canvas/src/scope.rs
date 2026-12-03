@@ -31,6 +31,7 @@ use crate::document::member;
 use crate::kinds::with_defaults;
 
 mod depth;
+pub mod follow;
 mod glide;
 mod picks;
 use depth::{face_depth, path_depth};
@@ -383,6 +384,7 @@ pub struct Scope {
     /// #1498: the text selection.
     text: Option<TextRange>,
     glide: glide::Glide,
+    follow: Option<follow::Follow>,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -541,6 +543,7 @@ impl Scope {
             focus: None,
             text: None,
             glide: Default::default(),
+            follow: None,
         })
     }
 
@@ -1142,6 +1145,7 @@ impl Scope {
             Hit::Item(id) => {
                 self.selection = vec![id.clone()];
                 self.details = Some(id.clone());
+                self.follow_picked(id);
             }
             Hit::Empty => {
                 self.selection.clear();
@@ -1195,6 +1199,7 @@ impl Scope {
     ) -> Done {
         let mut done = Done::default();
         let commit = |done: &mut Done| done.commits.push(serial);
+        self.follow_input(event);
         match event {
             Event::Down {
                 pos: p,
@@ -1325,7 +1330,7 @@ impl Scope {
                     ("Enter" | "Return", false) if self.palette.is_none() => {
                         done.pick = self.focused_target(doc);
                     }
-                    ("Escape", _) => self.back(),
+                    ("Escape", _) => self.unfollow_or_back(),
                     ("k", true) => self.palette = Some(String::new()),
                     ("c", true) => done.copy = self.text.is_some(),
                     ("Return", _) => {
@@ -1440,6 +1445,7 @@ impl Scope {
                 None => json!(control),
             }),
             "hover": self.hover.as_deref(),
+            "following": self.following_json(),
             "level": self.levels.iter().map(|l| &l.id).collect::<Vec<_>>(),
             "palette": {
                 "open": self.palette.is_some(),

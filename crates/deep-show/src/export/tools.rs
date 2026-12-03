@@ -43,6 +43,7 @@ pub struct Tool {
 #[derive(Clone, Debug, Default)]
 pub struct Registered {
     pub tools: Vec<Tool>,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub attach_fails: Option<String>,
 }
 
