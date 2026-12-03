@@ -1520,7 +1520,7 @@ class Host implements ExtensionHost {
     }
     ext.resolverDrop?.();
     delete ext.resolverDrop;
-    this.routing.drop(ext);
+    this.routing.drop(ext); this.sourceHost.drop(ext); this.loadResults.delete(ext.entry.id);
     // Its routes close with the other ways in, before the drain.
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
