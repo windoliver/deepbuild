@@ -40,7 +40,7 @@ Node 24.22.0 (the repo's `.node-version`). No network, no model, no paid call. E
 (`fixtures/app.mjs`, `node:http`) the test starts in a process of its own on `127.0.0.1` on a free port, stopped by its
 handle when the file ends. Its two test accounts (`ana`, `ben`) and their `test-only-*` passwords exist only in it;
 its secret-shaped strings are planted, built at run time from pieces so the repo's own scan never meets them, and fake:
-an API key shape (`sk-test-deep1528fixture…`) and an AWS access key shape (`AKIA` + `DEEPTESTFIXTURE0`).
+an OpenAI-style secret-key shape (the prefix sk, then test, then a fixture marker, joined by hyphens) and an AWS access key shape (`AKIA` + `DEEPTESTFIXTURE0`).
 
 `database.test.ts` needs PostgreSQL's `initdb`, `pg_ctl` and `psql`, on `PATH` or in the folder
 `DEEP_TEST_POSTGRES_BIN` names. It makes a throwaway cluster under the system's temp folder (trust auth, user `deep`,
