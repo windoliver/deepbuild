@@ -16,6 +16,10 @@ version = "0.7.0"
 source = "git+https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2f237d25e1dfdedac3f3d1494c496c52d"
 
 [[patch.unused]]
+name = "glamx"
+version = "0.3.1"
+
+[[patch.unused]]
 name = "gpui-pre"
 version = "0.3.14"
 
@@ -28,12 +32,32 @@ name = "gpui-pre-macos"
 version = "0.3.14"
 
 [[patch.unused]]
+name = "icu_segmenter"
+version = "2.3.0"
+
+[[patch.unused]]
+name = "parry2d"
+version = "0.31.1"
+
+[[patch.unused]]
+name = "parry3d"
+version = "0.31.1"
+
+[[patch.unused]]
 name = "quickjs-jit-runtime"
 version = "0.14.1"
 
 [[patch.unused]]
 name = "quickjs-jit-stdlib"
 version = "0.14.1"
+
+[[patch.unused]]
+name = "rapier2d"
+version = "0.36.1"
+
+[[patch.unused]]
+name = "rapier3d"
+version = "0.36.1"
 
 [[patch.unused]]
 name = "symphonia-codec-vorbis"

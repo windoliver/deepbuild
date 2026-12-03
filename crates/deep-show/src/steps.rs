@@ -166,7 +166,7 @@ impl Hub<'_> {
                 .map_err(|e| refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>())))?;
             let live = run
                 .live(&json!({"scene": doc, "world": id}))
-                .map_err(&refuse)?;
+                .map_err(refuse)?;
             let follows = read
                 .bodies
                 .iter()

@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/watch.rs": [
+    {
+      "find": [
+        "                let each_vsync =",
+        "                    st.settled && st.hub.scenario.planted == Some(Planted::ArmsEachVsync);"
+      ],
+      "wrong": [
+        "                let each_vsync = st.settled;"
+      ]
+    }
+  ]
+}

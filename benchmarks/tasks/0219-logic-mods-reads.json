@@ -1,0 +1,14 @@
+{
+  "id": "logic-mods-reads",
+  "command": [
+    "node",
+    "benchmarks/canvas-world.mjs",
+    "tests/acceptance/953-redraft-3442/budget.test.ts"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #953's budget criterion (#953.7fa9a285), redrafted blind for #3442: the merge base has no such task. The vitest file runs the blind acceptance test itself: 2,000 total reads a step over a 500-node tree on a debug deep-logic, each within the figure class's step ceiling deep_kinds publishes at 60 Hz on the app and the web, gated to a reference Mac at rest by scripts/benchmark.mjs's conditions; the benchmark prints its verdict and exits 0. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#953.7fa9a285"
+  ]
+}

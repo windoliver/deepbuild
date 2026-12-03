@@ -814,14 +814,10 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
 
 /// The encode job: I420 frames (one file each) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
-    let frames: Vec<Vec<u8>> = (job
-        .v
-        .get("frames")
-        .and_then(Value::as_array)
-        .ok_or("an encode names its frames")?)
-    .iter()
-    .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()))
-    .collect::<Result<_, _>>()?;
+    let paths =
+        (job.v.get("frames").and_then(Value::as_array)).ok_or("an encode names its frames")?;
+    let frames = (paths.iter())
+        .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()));
     let pts: Vec<i64> = (job
         .v
         .get("pts")
@@ -850,7 +846,7 @@ fn encode(job: &Job) -> Result<Value, String> {
         // #499: a proxy's encode names its GOP.
         let gop = job.v.get("gop").and_then(Value::as_u64).map(|g| g as u32);
         let (coded, avcc, hardware) =
-            apple::encode_h264(&frames, w, h, &pts, timescale as i32, gop)?;
+            apple::encode_h264(frames, w, h, &pts, timescale as i32, gop)?;
         let bytes = mux_h264(&coded, &avcc, w, h, &pts, timescale);
         std::fs::write(out, &bytes).map_err(|e| e.to_string())?;
         Ok(
@@ -1381,6 +1377,47 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(&fourcc)
             );
+        }
+    }
+
+    #[test]
+    fn an_audio_track_whose_edits_span_past_i64_is_trimmed_with_no_overflow() {
+        let data: Vec<u8> = [1i16, -1, 2, -2]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let edit = |media_time| mp4::Edit {
+            duration: i64::MAX as u64,
+            media_time,
+            rate: 1 << 16,
+        };
+        for edits in [vec![edit(0), edit(0)], vec![edit(-1), edit(0)]] {
+            let track = mp4::Track {
+                kind: mp4::Kind::Audio,
+                rotation: 0,
+                timescale: 48_000,
+                duration: 2,
+                edits,
+                entry: mp4::Entry {
+                    fourcc: *b"sowt",
+                    channels: 2,
+                    bits: 16,
+                    sample_rate: 48_000,
+                    ..Default::default()
+                },
+                samples: (0..2)
+                    .map(|k| mp4::Sample {
+                        offset: k,
+                        size: 1,
+                        dts: k as i64,
+                        cts: k as i64,
+                        key: true,
+                    })
+                    .collect(),
+            };
+            let (got, _, _, _) =
+                audio::mp4_track(&track, 1_000, &data, &Planted::default()).unwrap();
+            assert_eq!(got.len(), 4);
         }
     }
 
