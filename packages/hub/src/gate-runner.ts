@@ -245,7 +245,7 @@ export class GateRunner {
    */
   async keyed(key: RunKey, run: string, record: RecordedRun, used?: Used): Promise<KeyFacts> {
     const read = keyPaths(record.read);
-    const linked = this.o.plant === 'key-leaves-out-symlink-reads' ? await linkedIn(key.dir, read) : undefined;
+    const linked = (this.o.plant === 'key-leaves-out-symlink-reads' || this.o.plant === 'key-leaves-out-linked-reads') ? await linkedIn(key.dir, read) : undefined;
     const paths = key.paths ?? (this.o.plant === 'key-leaves-out-reads' ? [] : read.filter((p) => !linked?.has(p)));
     if (this.audits.on) this.audits.reads.set(run, await readsIn(key.dir, read));
     const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths, key.check));
