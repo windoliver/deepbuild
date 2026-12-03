@@ -2524,6 +2524,7 @@ name = "deep-codecs"
 version = "0.0.0"
 dependencies = [
  "basisu_c_sys",
+ "deep-canvas",
  "deep-canvas-cells",
  "deep-catalog",
  "image",
@@ -2994,11 +2995,13 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-effects",
  "deep-canvas-marks",
+ "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-gpu",
  "meshopt",
  "naga",
  "serde_json",
+ "sha2 0.10.9",
  "web-time",
  "wgpu",
  "wgpu-profiler",

@@ -1,0 +1,12 @@
+{
+  "packages/github/src/comment.ts": [
+    {
+      "find": [
+        "  return render(taken, leftLine());"
+      ],
+      "wrong": [
+        "  return render(taken, '');"
+      ]
+    }
+  ]
+}

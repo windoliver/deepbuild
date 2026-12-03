@@ -70,6 +70,7 @@ export type Plant =
   | 'env-kills-by-port' | 'env-leases-port-again' | 'env-holds-lease-for-helper' | 'compose-default-project' | 'env-clone-without-record'
   | 'stops-at-first-bad-line' | 'remove-spool-after-normal' | 'drops-post-tool-use' | 'replay-appends-twice'
   | 'answer-on-peer-check' | 'answer-on-token' | 'answer-inside-session' | 'skip-default-at-deadline'
+  | 'gone-card-stays-live' | 'child-ask-unanswerable' | 'gone-ask-row-stays'
   // #70's: a hub that starts kept runs and terminals with no user scope of their own, in its service's cgroup.
   | 'kept-in-service-cgroup'
   // #2199's: a `deep inbox` that shows each ask's options by their labels, never the IDs `deep inbox answer` takes.
@@ -87,6 +88,7 @@ export type Plant =
   | 'hooks-disable-user-only' | 'stop-hold-no-margin' | 'stop-hold-entry-only' | 'not-checked-exits-0' | 'status-exit-unmapped'
   | 'hooks-order-ours-first' | 'log-raw-command'
   | 'matches-text' | 'fail-closed-only-rules' | 'installs-unchecked' | 'trusts-hints' | 'warn-as-block' | 'drafts-by-text' | 'drafts-unscoped'
+  | 'frees-every-dispatch' | 'production-asks-hub-up-only'
   // #1097's: a warn entry a call meets only through what couldn't be read of it decides as block.
   | 'unknown-as-block'
   // #84's defaults: an ask naming any effect covers all, every prompt counts whatever its `from`, the hub reads the
@@ -351,10 +353,11 @@ export type Plant =
   | 'status-lists-every-ask'
   // #1577's: a request ID marked in progress where the mark outlives the hub, and an undo applied past a newer change.
   | 'pending-across-restart' | 'applies-stale-undo'
-  // #1101's, which the asks core plays: a yes that starts its step at the click, an Undo that lets the step run anyway or
-  // closes the ask as declined, a hub that runs held steps when it starts again, a batch that holds every step, and an
-  // Undo that withdraws a step that already ran.
+  // #1101's and #3252's: the asks core's hold plants (HOLD_PLANTS in @deepbuild/asks), then an agent's learned change
+  // and an extension's ask that set the hold with no refusal recorded, and a receipt from deep inbox answer that prints
+  // 10 s whatever the hold.
   | 'hold-starts-at-click' | 'undo-runs-anyway' | 'undo-closes-declined' | 'restart-runs-held' | 'batch-holds-all' | 'undo-withdraws-ran'
+  | 'hold-reads-repo-file' | 'hold-takes-five' | 'hold-applies-learned' | 'hold-applies-plugin' | 'receipt-prints-ten'
   // #2646's: a state pass that leaves out each session whose promise fell due, and an asks core whose reads of the log
   // leave tool.before out of their kinds.
   | 'pass-skips-due-promise' | 'state-pass-skips-due-promise' | 'asks-without-tool-before'
@@ -386,7 +389,8 @@ export type Plant =
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
   | 'fix-record-without-proving-check'
-  | 'gateway-skips-scope';
+  | 'gateway-skips-scope' | 'stream-memory-buffer'
+  | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
   'asks-every-registry-run',
@@ -413,6 +417,7 @@ const PLANTS: readonly string[] = [
   'hooks-disable-user-only', 'stop-hold-no-margin', 'stop-hold-entry-only', 'not-checked-exits-0', 'status-exit-unmapped',
   'hooks-order-ours-first', 'log-raw-command',
   'matches-text', 'fail-closed-only-rules', 'installs-unchecked', 'trusts-hints', 'warn-as-block', 'unknown-as-block', 'drafts-by-text', 'drafts-unscoped',
+  'frees-every-dispatch', 'production-asks-hub-up-only',
   'bundle-raw-logs', 'doctor-hides-token', 'doctor-not-checked-first', 'doctor-takes-any-flag', 'stop-hold-wide-margin',
   'log-new-file-each-start',
   'answer-skips-held-stop', 'stop-hold-releases-without-answer', 'both-routes', 'stop-hold-polls', 'no-stop-count', 'stop-count-never-resets',
@@ -522,6 +527,7 @@ const PLANTS: readonly string[] = [
   'status-lists-every-ask',
   'pending-across-restart', 'applies-stale-undo',
   'hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran',
+  'hold-reads-repo-file', 'hold-takes-five', 'hold-applies-learned', 'hold-applies-plugin', 'receipt-prints-ten',
   'pass-skips-due-promise', 'state-pass-skips-due-promise', 'asks-without-tool-before',
   'hands-over-socket-chunk',
   'rubric-holds-every-rule', 'review-without-caller',
@@ -537,7 +543,9 @@ const PLANTS: readonly string[] = [
   'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
-  'gateway-skips-scope',
+  'gateway-skips-scope', 'stream-memory-buffer',
+  'permissions-instruction-files-only', 'permissions-drop-unmapped', 'env-redact-only',
+  'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

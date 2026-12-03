@@ -1,0 +1,20 @@
+{
+  "crates/deep-canvas-scene3d/src/sky.rs": [
+    {
+      "find": [
+        "fn srgb_decode(c: f64) -> f64 {",
+        "    deep_canvas::color::srgb_decode(c)",
+        "}"
+      ],
+      "wrong": [
+        "fn srgb_decode(c: f64) -> f64 {",
+        "    if c <= 0.04045 {",
+        "        c / 12.92",
+        "    } else {",
+        "        ((c + 0.055) / 1.055).powf(2.4)",
+        "    }",
+        "}"
+      ]
+    }
+  ]
+}

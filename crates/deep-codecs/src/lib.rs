@@ -16,6 +16,7 @@ mod chunks;
 pub mod color;
 mod export;
 mod flac;
+mod helper;
 mod live;
 pub mod maps;
 mod mkv;
@@ -34,11 +35,11 @@ mod vp9;
 mod wav;
 
 use std::collections::BTreeSet;
-use std::io::{BufReader, Read, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{Read, Write};
+use std::path::PathBuf;
 
 use deep_canvas_cells::recording::Converted;
+pub use helper::{Helper, HELPER_LIMIT};
 pub use live::{serve_live, LIVE_MAGIC};
 pub use pipe::TerminalDecode;
 use serde_json::{json, Map, Value};
@@ -813,14 +814,10 @@ fn proxy(f: &Format, data: &[u8], job: &Job) -> Result<Value, String> {
 
 /// The encode job: I420 frames (one file each) through the platform's H.264 encoder into an MP4.
 fn encode(job: &Job) -> Result<Value, String> {
-    let frames: Vec<Vec<u8>> = (job
-        .v
-        .get("frames")
-        .and_then(Value::as_array)
-        .ok_or("an encode names its frames")?)
-    .iter()
-    .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()))
-    .collect::<Result<_, _>>()?;
+    let paths =
+        (job.v.get("frames").and_then(Value::as_array)).ok_or("an encode names its frames")?;
+    let frames = (paths.iter())
+        .map(|p| std::fs::read(p.as_str().unwrap_or_default()).map_err(|e| e.to_string()));
     let pts: Vec<i64> = (job
         .v
         .get("pts")
@@ -849,7 +846,7 @@ fn encode(job: &Job) -> Result<Value, String> {
         // #499: a proxy's encode names its GOP.
         let gop = job.v.get("gop").and_then(Value::as_u64).map(|g| g as u32);
         let (coded, avcc, hardware) =
-            apple::encode_h264(&frames, w, h, &pts, timescale as i32, gop)?;
+            apple::encode_h264(frames, w, h, &pts, timescale as i32, gop)?;
         let bytes = mux_h264(&coded, &avcc, w, h, &pts, timescale);
         std::fs::write(out, &bytes).map_err(|e| e.to_string())?;
         Ok(
@@ -1216,6 +1213,8 @@ fn map_job(data: &[u8], job: &Job, planted: &Planted) -> Value {
 /// The roles a helper process runs as.
 pub const DECODE_WORKER: &str = "decode_worker";
 pub const ENCODE_TOOL: &str = "encode_tool";
+pub const REPLY_CUT: &str = "reply_cut";
+pub const NEVER_REPLIES: &str = "never_replies";
 
 /// A helper process's whole life: `args` are what follows its role on its command line
 /// (`--caps <json>`, `--planted <name>`). A decode worker enters its sandbox first, unless it is
@@ -1248,6 +1247,16 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
     };
     let mut bytes = Vec::new();
     while let Some(head) = pipe.next(&mut bytes) {
+        if planted.is(REPLY_CUT) {
+            let _ = write!(pipe.w, "{{\"reply\":{{\"cu");
+            let _ = pipe.w.flush();
+            return 0;
+        }
+        if planted.is(NEVER_REPLIES) {
+            loop {
+                std::thread::park();
+            }
+        }
         let Value::Object(job) = head else {
             let _ = writeln!(pipe.w, "{}", json!({"error": "unreadable job"}));
             let _ = pipe.w.flush();
@@ -1285,67 +1294,6 @@ pub fn serve(role: &str, args: &[String]) -> i32 {
         pipe.reply_decoded(&reply, converted, sha.as_deref());
     }
     0
-}
-
-/// A helper process this side started, and every job it ran.
-pub struct Helper {
-    pub pid: u32,
-    pub role: &'static str,
-    pub jobs: Vec<(String, Option<String>)>,
-    child: Child,
-    stdin: Option<ChildStdin>,
-    stdout: Option<BufReader<ChildStdout>>,
-}
-
-impl Helper {
-    /// Starts `exe` as a helper in `role`, with the run's caps and planted program.
-    pub fn start(
-        exe: &Path,
-        role: &'static str,
-        caps: &Caps,
-        planted: Option<&str>,
-    ) -> std::io::Result<Helper> {
-        let arg = if role == ENCODE_TOOL {
-            "encode-tool"
-        } else {
-            "decode-worker"
-        };
-        let mut cmd = Command::new(exe);
-        cmd.arg(arg).arg("--caps").arg(caps.json().to_string());
-        if let Some(p) = planted {
-            cmd.arg("--planted").arg(p);
-        }
-        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-        let stdin = child.stdin.take();
-        let stdout = Some(BufReader::with_capacity(
-            1 << 20,
-            child.stdout.take().expect("piped"),
-        ));
-        Ok(Helper {
-            pid: child.id(),
-            role,
-            jobs: Vec::new(),
-            child,
-            stdin,
-            stdout,
-        })
-    }
-
-    pub fn json(&self) -> Value {
-        json!({"pid": self.pid, "role": self.role,
-            "jobs": self.jobs.iter().map(|(op, file)| json!({"op": op, "file": file})).collect::<Vec<_>>()})
-    }
-}
-
-impl Drop for Helper {
-    /// Its stdin closes, so it ends, and it is waited for; nothing signals it. #157: its stdout's
-    /// read end closes first, so a helper still writing a stream ends too instead of waiting on a
-    /// reader that has gone.
-    fn drop(&mut self) {
-        drop(self.stdin.take());
-        drop(self.stdout.take());
-        let _ = self.child.wait();
-    }
 }
 
 #[cfg(test)]
@@ -1429,6 +1377,47 @@ mod tests {
                 "{}",
                 String::from_utf8_lossy(&fourcc)
             );
+        }
+    }
+
+    #[test]
+    fn an_audio_track_whose_edits_span_past_i64_is_trimmed_with_no_overflow() {
+        let data: Vec<u8> = [1i16, -1, 2, -2]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let edit = |media_time| mp4::Edit {
+            duration: i64::MAX as u64,
+            media_time,
+            rate: 1 << 16,
+        };
+        for edits in [vec![edit(0), edit(0)], vec![edit(-1), edit(0)]] {
+            let track = mp4::Track {
+                kind: mp4::Kind::Audio,
+                rotation: 0,
+                timescale: 48_000,
+                duration: 2,
+                edits,
+                entry: mp4::Entry {
+                    fourcc: *b"sowt",
+                    channels: 2,
+                    bits: 16,
+                    sample_rate: 48_000,
+                    ..Default::default()
+                },
+                samples: (0..2)
+                    .map(|k| mp4::Sample {
+                        offset: k,
+                        size: 1,
+                        dts: k as i64,
+                        cts: k as i64,
+                        key: true,
+                    })
+                    .collect(),
+            };
+            let (got, _, _, _) =
+                audio::mp4_track(&track, 1_000, &data, &Planted::default()).unwrap();
+            assert_eq!(got.len(), 4);
         }
     }
 

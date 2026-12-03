@@ -88,6 +88,7 @@ mod probe;
 mod processes;
 mod query;
 mod registries;
+mod required_dependencies;
 mod retired;
 mod review;
 mod ring;
@@ -156,6 +157,9 @@ use hub::{
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
+use required_dependencies::{
+    logic_needs_physics, loop_registers_effects_audit, sandbox_needs_logic,
+};
 use shared::{Clock, CommitFault, Quota};
 
 fn bad_input() -> Value {
@@ -414,11 +418,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 panel: c.get("panel")?.as_str()?.to_string(),
                 event: input::event(c.get("event")?)?,
                 t: optional(c.get("event")?.get("t"), Value::as_i64)?,
-                gesture: points::gesture_of(c)?,
+                gesture: Box::new(points::gesture_of(c)?),
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
-        "presented" => return Some(Call::Presented(c.get("panel")?.as_str()?.to_string())),
+        "presented" | "camera_paths" => return input::follow::presented_call(name, c),
         "pop_out" => {
             return Some(Call::PopOut {
                 panel: c.get("panel")?.as_str()?.to_string(),
@@ -1186,12 +1190,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
-                || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p)
+                || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p) || deep_canvas_motion::motion_readings::PLANTED.contains(p)
                 || *p == deep_canvas_motion::module::UNDECLARED_KIND_ACCEPTED
                 || deep_canvas_motion::module::PLANTED.contains(p)
                 || deep_canvas_motion::cues::planted(p)
                 || *p == deep_canvas_motion::lengths::ONE_VALUE
-                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || deep_canvas_marks::grid_image::PLANTED.contains(p)
+                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || *p == spatial::ROWS_WITHOUT_DRAW_PLACE || *p == spatial::ROWS_STACKED_BY_KEY || deep_canvas_marks::grid_image::PLANTED.contains(p)
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
@@ -1207,7 +1211,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
-                || deep_canvas_marks::warp::PLANTED.contains(p)
+                || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
                 || deep_net::Planted::named(p).is_some()
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
@@ -1224,7 +1228,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
         })
         .map(str::to_string);
@@ -2199,53 +2203,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
         }
     }
     out
-}
-
-/// #238: a sandbox module whose manifest declares logic among its required dependencies, which
-/// the seal refuses in a build without the logic module, naming both.
-pub fn sandbox_needs_logic() -> Module {
-    let mut m = deep_canvas_sandbox::module::module();
-    m.manifest.depends_on.insert(
-        "logic".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
-}
-
-/// #533: a logic module whose manifest declares physics among its required dependencies, which
-/// the seal refuses in a build without the physics module, naming both.
-pub fn logic_needs_physics() -> Module {
-    let mut m = deep_logic::module::module();
-    m.manifest.depends_on.insert(
-        "physics".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
-}
-
-/// #1940: a loop module that registers effects.audit itself, and so declares effects among its
-/// required dependencies, which the seal refuses in a build without the effects module.
-pub fn loop_registers_effects_audit() -> Module {
-    fn register(r: &mut deep_canvas::registry::Registrar) {
-        (deep_canvas_loop::module().register)(r);
-        r.check("effects.audit", "same", &[], |_, _| Vec::new());
-    }
-    let mut m = deep_canvas_loop::module();
-    m.manifest.depends_on.insert(
-        "effects".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m.register = register;
-    m
 }
 
 /// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's

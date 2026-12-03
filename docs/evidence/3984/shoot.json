@@ -1,0 +1,325 @@
+{
+ "shipped": {
+  "cards": {
+   "grid": [
+    [
+     1000,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     1000,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     1000,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     1000
+    ]
+   ],
+   "bytes_per_frame": 349,
+   "check": {
+    "kind": "net.visibility_leak",
+    "verdict": "PASS",
+    "failures": 0,
+    "first": []
+   }
+  },
+  "arena": {
+   "first_step_carrying": [
+    0,
+    154,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "steps_carrying": [
+    240,
+    86,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "bytes_per_frame": 326,
+   "check": {
+    "kind": "net.visibility_leak",
+    "verdict": "PASS",
+    "failures": 0,
+    "first": []
+   }
+  },
+  "fog": {
+   "grid": [
+    [
+     240,
+     240,
+     240,
+     240,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     240,
+     240,
+     240,
+     240,
+     0,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     240,
+     240,
+     240,
+     240
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     240,
+     240,
+     240,
+     240
+    ]
+   ],
+   "bytes_per_frame": 259,
+   "check": {
+    "kind": "net.visibility_leak",
+    "verdict": "PASS",
+    "failures": 0,
+    "first": []
+   }
+  }
+ },
+ "planted": {
+  "cards": {
+   "grid": [
+    [
+     1000,
+     1000,
+     1000,
+     1000
+    ],
+    [
+     1000,
+     1000,
+     1000,
+     1000
+    ],
+    [
+     1000,
+     1000,
+     1000,
+     1000
+    ],
+    [
+     1000,
+     1000,
+     1000,
+     1000
+    ]
+   ],
+   "bytes_per_frame": 529,
+   "check": {
+    "kind": "net.visibility_leak",
+    "verdict": "FAIL",
+    "failures": 60000,
+    "first": [
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "hand.cards",
+      "index": 5
+     },
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "hand.cards",
+      "index": 6
+     },
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "hand.cards",
+      "index": 7
+     }
+    ]
+   }
+  },
+  "arena": {
+   "first_step_carrying": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "steps_carrying": [
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240,
+    240
+   ],
+   "bytes_per_frame": 912,
+   "check": {
+    "kind": "net.visibility_leak",
+    "verdict": "FAIL",
+    "failures": 108132,
+    "first": [
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "arena.beacon",
+      "index": 1
+     },
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "arena.beacon",
+      "index": 2
+     },
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "arena.beacon",
+      "index": 3
+     }
+    ]
+   }
+  },
+  "fog": {
+   "grid": [
+    [
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240
+    ],
+    [
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240
+    ],
+    [
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240
+    ],
+    [
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240,
+     240
+    ]
+   ],
+   "bytes_per_frame": 307,
+   "check": {
+    "kind": "net.visibility_leak",
+    "verdict": "FAIL",
+    "failures": 3840,
+    "first": [
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "fog.seen",
+      "index": 4
+     },
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "fog.seen",
+      "index": 5
+     },
+     {
+      "code": "net.visibility_leak",
+      "player": 1,
+      "array_path": "fog.seen",
+      "index": 6
+     }
+    ]
+   }
+  }
+ }
+}

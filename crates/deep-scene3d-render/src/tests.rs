@@ -372,3 +372,29 @@ fn a_frame_that_moves_neighbouring_records_writes_them_in_one_write() {
         assert_eq!(records(&playing), records(&whole), "frame {n}");
     }
 }
+
+#[test]
+fn the_renderers_srgb_decodes_are_the_cores_for_every_code() {
+    let codes: Vec<u8> = (0..=255u8).collect();
+    let frame = deep_canvas_scene3d::light::Texels {
+        format: "rgba8".into(),
+        size: [256, 1],
+        mips: 1,
+        data: std::sync::Arc::new(codes.iter().flat_map(|&c| [c, c, c, 255]).collect()),
+    };
+    let sky = backdrop::equirect(&frame);
+    for c in codes {
+        let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
+        assert_eq!(
+            decode(c).to_bits(),
+            core.to_bits(),
+            "lib.rs decode at code {c}"
+        );
+        let texel = sky.rgb[usize::from(c)][0];
+        assert_eq!(
+            texel.to_bits(),
+            (core as f32).to_bits(),
+            "backdrop.rs equirect at code {c}"
+        );
+    }
+}

@@ -3,7 +3,7 @@
 //! reads it, and its memory counts in full against every writer whose revisions read it. A
 //! refused, superseded or failed revision leaves nothing behind.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// The wrong caches, each reachable only through a binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -21,7 +21,10 @@ pub struct Reader {
     pub writer: String,
 }
 
+type KeyId = u64;
+
 pub struct Entry<R> {
+    key: String,
     pub result: R,
     /// What the device reports for the result's allocations, or `None` where it can't say.
     pub bytes: Option<u64>,
@@ -37,16 +40,28 @@ pub struct Retired<R> {
 }
 
 pub struct Cache<R> {
-    entries: BTreeMap<String, Entry<R>>,
+    ids: BTreeMap<String, KeyId>,
+    entries: HashMap<KeyId, Entry<R>>,
+    by_revision: HashMap<u64, Vec<KeyId>>,
+    next: KeyId,
+    visited: usize,
     planted: Planted,
 }
 
 impl<R> Cache<R> {
     pub fn new(planted: Planted) -> Self {
         Cache {
-            entries: BTreeMap::new(),
+            ids: BTreeMap::new(),
+            entries: HashMap::new(),
+            by_revision: HashMap::new(),
+            next: 0,
+            visited: 0,
             planted,
         }
+    }
+
+    pub fn visited(&self) -> usize {
+        self.visited
     }
 
     /// `reader` reads the result at `key`, made by `make` (with its device size) when no revision
@@ -57,16 +72,29 @@ impl<R> Cache<R> {
         reader: &Reader,
         make: impl FnOnce() -> Result<(R, Option<u64>), String>,
     ) -> Result<(), String> {
-        if let Some(e) = self.entries.get_mut(key) {
+        if let Some(e) = self.ids.get(key).and_then(|id| self.entries.get_mut(id)) {
             if !e.readers.contains(reader) {
                 e.readers.push(reader.clone());
+                let id = self.ids[key];
+                self.by_revision
+                    .entry(reader.revision)
+                    .or_default()
+                    .push(id);
             }
             return Ok(());
         }
         let (result, bytes) = make()?;
+        let id = self.next;
+        self.next += 1;
+        self.by_revision
+            .entry(reader.revision)
+            .or_default()
+            .push(id);
+        self.ids.insert(key.to_string(), id);
         self.entries.insert(
-            key.to_string(),
+            id,
             Entry {
+                key: key.to_string(),
                 result,
                 bytes,
                 readers: vec![reader.clone()],
@@ -85,40 +113,44 @@ impl<R> Cache<R> {
     /// for its memory to go back once no submitted frame binds it (#420).
     pub fn retire(&mut self, revision: u64) -> Vec<Retired<R>> {
         let mut out = Vec::new();
-        for e in self.entries.values_mut() {
+        let mut ids = self.by_revision.remove(&revision).unwrap_or_default();
+        ids.sort_unstable();
+        ids.dedup();
+        self.visited += ids.len();
+        for id in ids {
+            let Some(e) = self.entries.get_mut(&id) else {
+                continue;
+            };
             e.readers.retain(|r| r.revision != revision);
-        }
-        if self.planted.keeps_unread {
-            return out;
-        }
-        let gone: Vec<String> = self
-            .entries
-            .iter()
-            .filter(|(_, e)| e.readers.is_empty())
-            .map(|(k, _)| k.clone())
-            .collect();
-        for key in gone {
-            if let Some(e) = self.entries.remove(&key) {
+            if !e.readers.is_empty() || self.planted.keeps_unread {
+                continue;
+            }
+            if let Some(e) = self.entries.remove(&id) {
+                self.ids.remove(&e.key);
                 out.push(Retired {
-                    key,
+                    key: e.key,
                     result: e.result,
                     bytes: e.bytes,
                 });
             }
         }
+        out.sort_unstable_by(|a, b| a.key.cmp(&b.key));
         out
     }
 
     /// The writers whose revisions read the result at `key`.
     pub fn writers(&self, key: &str) -> Vec<String> {
-        self.entries
-            .get(key)
+        self.entry(key)
             .map(|e| e.readers.iter().map(|r| r.writer.clone()).collect())
             .unwrap_or_default()
     }
 
     pub fn get(&self, key: &str) -> Option<&R> {
-        self.entries.get(key).map(|e| &e.result)
+        self.entry(key).map(|e| &e.result)
+    }
+
+    fn entry(&self, key: &str) -> Option<&Entry<R>> {
+        self.ids.get(key).and_then(|id| self.entries.get(id))
     }
 
     /// The results counted against `writer`, by key with their bytes: every one a revision of its
@@ -128,7 +160,8 @@ impl<R> Cache<R> {
         writer: &'a str,
     ) -> impl Iterator<Item = (&'a str, Option<u64>)> + 'a {
         let first = self.planted.charges_first_holder;
-        self.entries.iter().filter_map(move |(k, e)| {
+        self.ids.iter().filter_map(move |(k, id)| {
+            let e = &self.entries[id];
             let holds = if first {
                 e.readers.first().is_some_and(|r| r.writer == writer)
             } else {

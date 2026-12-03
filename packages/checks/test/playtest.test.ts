@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runKit } from '@deepbuild/conformance';
 import { pieces, playtestKit, reachKit, reachPieces } from '../playtest/kit.ts';
-import { outcomeOf } from '../playtest/judge.ts';
+import { goalTest, outOfRange, ruleTest } from '../playtest/iface.ts';
+import { outcomeOf, rulesRead } from '../playtest/judge.ts';
 import { windowsOf } from '../playtest/soak.ts';
 import type { Play, PlayAnswer } from '../playtest/types.ts';
 
@@ -83,6 +84,27 @@ describe('the playtest kit', () => {
     expect(outcomeOf(play({}), [], undefined)).toEqual({ kind: 'ended', step: 1806 });
     const soak = play({ step_times: [1e6, 2e6, 3e6, 9e6, 5e6, 6e6], memory: [{ step: 1802, bytes: 65_536 }, { step: 1805, bytes: 131_072 }] });
     expect(windowsOf(soak, 3)).toEqual([{ window: 1, from: 1800, to: 1802, memory: 65_536, p99_ms: 3 }, { window: 2, from: 1803, to: 1805, memory: 131_072, p99_ms: 9 }]);
+  });
+
+  it('never passes a non-finite value or expression: out of range, no goal reached, an always rule broken, an order rule\'s first unmet', () => {
+    const play = { values: { score: 'g.score', denom: 'g.denom', hp: 'g.hp', won: 'g.won' } };
+    expect(outOfRange([NaN], [0, 100])).toEqual({ step: 0, row: 0, value: NaN });
+    expect(outOfRange([[50, NaN]], [0, 100])).toEqual({ step: 0, row: 1, value: NaN });
+    expect(outOfRange([[50], [null]], [0, 100])).toEqual({ step: 1, row: 0, value: NaN });
+    expect(outOfRange([[50, -Infinity]], [0, 100])).toEqual({ step: 0, row: 1, value: -Infinity });
+    expect(outOfRange([[0, 100]], [0, 100])).toBeUndefined();
+    const values = { 'g.score': [NaN, 0], 'g.denom': [0, 0], 'g.hp': [-1, null], 'g.won': [0, 1] };
+    for (const when of ['score', 'score / denom', 'sqrt(hp)', 'hp == 1 || score', '!(score == 3)', 'score ? 1 : 1', 'hp / 0 > 1', 'mod(hp, 0)']) expect(goalTest(when, play).at(values, 0), when).toBe(false);
+    expect(goalTest('score != 3 || denom == 0', play).at(values, 1)).toBe(true);
+    expect(goalTest('hp == 0', play).at(values, 1)).toBe(false);
+    const answer = (v: Record<string, unknown[]>): PlayAnswer => ({
+      steps: 3, step: 1, track: '', entries: [], values: v, trap: null, bot_trap: null, step_times: [], fuel: {}, ceilings: {}, checkpoints: [{ step: 0, hash: '' }], final: '', frames: [],
+    });
+    const hp = answer({ 'g.hp': [[3], [NaN], [3]], 'g.won': [[0], [0], [1]] });
+    const always = (when: string) => rulesRead(hp, { always: [{ name: 'alive', when: ruleTest('alive', when, play) }], order: [] }).broken;
+    for (const when of ['hp', 'hp != 0', '!(hp == 0)']) expect(always(when), when).toEqual([{ code: 'playtest.always', rule: 'alive', step: 1, values: { hp: NaN } }]);
+    const order = rulesRead(hp, { always: [], order: [{ name: 'hurt-first', first: ruleTest('hurt-first', 'hp != 3', play), then: ruleTest('hurt-first', 'won', play) }] });
+    expect(order.broken).toEqual([{ code: 'playtest.order', rule: 'hurt-first', step: 2, values: { hp: 3, won: 1 } }]);
   });
 
   it('passes the clean maze, fails each twin with its code, and catches each planted runner', async () => {

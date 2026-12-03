@@ -1,24 +1,27 @@
 // The import job (#162; canvas primitives: Asset job: Lottie import, Asset job: imports): the job kind `import`, a file
 // people already have in and a checked document out, with a tool a format, each run here on this machine:
-// lottie-import (./tool: deep-lottie built to WebAssembly) and urdf-import (./urdf: deep-urdf built to WebAssembly,
-// #3035), which takes {from: urdf} and writes a robot description's links as items and bodies, its joints as joints,
-// and a report of the one rotation it applied and of every element that had no place. A fixture of the kind's
-// qualification runs on the tools whose own params take it, so each tool qualifies on its format's fixtures.
-// Lottie's params are {from: lottie, look: generated | <look>@<major>}; its inputs the
-// Lottie file and, declared `many` so it may be left out, at most one look@1 file the named look is read from. It writes
-// the document (canonical JSON, naming its look by hash), the report (`{issues: [{code, layer, …}], colors}`: what the
-// document can't hold, each naming its Lottie layer, and where each literal color went) and the look@1 it names. Its output checks run on those bytes before any
-// is kept: import.document (the document check a document an agent wrote passes, its look resolved, and the physics
-// module's check on each world it holds), import.colors_mapped
-// (no paint holds a literal color) and import.no_expression (no expression's text anywhere in the document).
+// lottie-import (./tool: deep-lottie built to WebAssembly), urdf-import (./urdf: deep-urdf built to WebAssembly, #3035),
+// a robot description's links as items and bodies, its joints as joints, and a report of the rotation it applied and of
+// every element that had no place; table-import (./table, #3570) and tilemap-import (./tilemap, #515), each tile map
+// layer's table (all of them, or those `layers` names), an atlas, objects, a fragment and a report. A fixture of the kind's qualification runs on the tools whose own
+// params take it, so each tool qualifies on its format's fixtures. Lottie's params are {from: lottie, look: generated |
+// <look>@<major>}; its inputs the Lottie file and, declared `many` so it may be left out, at most one look@1 file the
+// named look is read from. It writes the document (canonical JSON, naming its look by hash), the report (`{issues:
+// [{code, layer, …}], colors}`: what the document can't hold, each naming its Lottie layer, and where each literal color
+// went) and the look@1 it names. Its output checks run on those bytes before any is kept: import.document (the document
+// check a document an agent wrote passes, its look resolved, and the physics module's check on each world it holds),
+// import.colors_mapped (no paint holds a literal color) and import.no_expression (no expression's text in the document).
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { check } from './tool/lottie.mjs';
 import { worlds } from './urdf/urdf.mjs';
 import { tableProbe } from './table/probe.mjs';
+import { tilemapOutputs } from './tilemap/check.mjs';
 
 const TOOL = 'lottie-import@1.0.0';
-const URDF_TOOL = 'urdf-import@1.0.0';
+const URDF_TOOL = 'urdf-import@1.1.0';
 const TABLE_TOOL = 'table-import@1.0.0';
+const TILEMAP_TOOL = 'tilemap-import@1.0.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -42,14 +45,20 @@ const TABLE_FIELDS = {
   where: { type: 'array', items: { type: 'object', properties: { column: { type: 'string' }, in: { type: 'array', items: { type: 'string' } }, prefix: { type: 'string' } }, required: ['column'], additionalProperties: false } },
   max_bytes: { type: 'integer', minimum: 1 },
 };
+const TILEMAP_FIELDS = {
+  layers: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1 },
+  images: { 'x-opaque': 'each image source the map names: a list in input order, or an object of each source to its SHA-256' },
+};
 const LOOK = { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' };
-const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS }, additionalProperties: false };
+const PARAMS = { type: 'object', properties: { from: { enum: ['lottie', 'urdf', 'table', 'tilemap'], default: 'lottie' }, look: LOOK, ...TABLE_FIELDS, ...TILEMAP_FIELDS }, additionalProperties: false };
 const LOTTIE_PARAMS = { ...PARAMS, properties: { from: { enum: ['lottie'], default: 'lottie' }, look: LOOK } };
 const URDF_PARAMS = { ...PARAMS, properties: { from: { enum: ['urdf'] }, look: { enum: ['generated'], default: 'generated' } }, required: ['from'] };
 const TABLE_PARAMS = { ...PARAMS, properties: { from: { enum: ['table'] }, look: { enum: ['generated'], default: 'generated' }, ...TABLE_FIELDS }, required: ['from', 'columns'] };
-const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true } };
+const TILEMAP_PARAMS = { ...PARAMS, properties: { from: { enum: ['tilemap'] }, look: { enum: ['generated'], default: 'generated' }, ...TILEMAP_FIELDS }, required: ['from'] };
+const INPUTS = { file: { media: 'application/octet-stream' }, look: { media: 'application/json', many: true }, tileset: { media: 'image/png', many: true }, image: { media: 'image/png', many: true } };
 const OUTPUTS = ['document', 'report', 'look'];
 const TABLE_OUTPUTS = ['table', 'report'];
+const TILEMAP_OUTPUTS = ['table', 'tables', 'atlas', 'fragment', 'objects', 'report'];
 
 /** The qualification: each fixture's file and the bytes its format's tool must write, kept beside this file. */
 const read = (file: string): string => readFileSync(new URL(`./fixtures/${file}`, import.meta.url), 'utf8');
@@ -67,6 +76,26 @@ const table = (name: string, file: string, params: Record<string, unknown>) => (
   inputs: { file: { base64: readFileSync(new URL(`./fixtures/${file}`, import.meta.url)).toString('base64') } },
   expect: { table: read(`${name}.table.csv`), report: read(`${name}.report.json`) },
 });
+const base64 = (file: string) => ({ base64: readFileSync(new URL(`./fixtures/${file}`, import.meta.url)).toString('base64') });
+const tilemap = (file: string, layer: string) => {
+  const stem = `${file.slice(0, file.indexOf('.'))}-${layer.toLowerCase()}`;
+  return {
+    name: `${file} ${layer}`,
+    params: { from: 'tilemap', layers: [layer], images: ['tiles.png'] },
+    inputs: { file: base64(file), tileset: base64('tiles.png') },
+    expect: { report: read(`${stem}.report.json`), table: read(`${stem}.table.csv`), objects: read(`${stem}.objects.csv`) },
+  };
+};
+const sha = (file: string): string => createHash('sha256').update(readFileSync(new URL(`./fixtures/${file}`, import.meta.url))).digest('hex');
+const tilemapAll = (file: string, images: string[]) => {
+  const stem = file.slice(0, file.indexOf('.'));
+  return {
+    name: file,
+    params: { from: 'tilemap', images: Object.fromEntries(images.map((i) => [i, sha(i)])) },
+    inputs: { file: base64(file), image: images.map(base64) },
+    expect: { report: read(`${stem}.report.json`), tables: read(`${stem}.tables.json`), objects: read(`${stem}.objects.csv`) },
+  };
+};
 const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
@@ -77,6 +106,8 @@ const FIXTURES = [
   table('counties-pipe', 'counties.psv', { delimiter: 'pipe', ...COUNTY }),
   table('counties-zip', 'counties.zip', { member: 'data/counties.tsv', delimiter: 'tab', ...COUNTY }),
   table('sum-xlsx', 'sum.xlsx', { format: 'xlsx', sheet: 'Counties', columns: { name: { from: 'name', dtype: 'str', unit: 'text' }, pop: { from: 'pop', dtype: 'i64', unit: 'people' } }, key: 'name' }),
+  tilemap('map.tmx', 'Ground'), tilemap('map.tmx', 'Top'), tilemap('turns.tmj', 'Floor'), tilemap('rooms.ldtk', 'Floor'),
+  tilemapAll('flips.tmx', ['ground.png', 'props.png']), tilemapAll('script.tmx', ['ground.png']),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
 
@@ -100,7 +131,7 @@ function checked(document: string, look: string): ReturnType<typeof check> {
 
 function outputCheck(name: string, finding: (found: ReturnType<typeof check>) => unknown, more?: (document: string) => unknown) {
   return async (spec: Spec) => {
-    if (spec?.outputs?.document === undefined && spec?.outputs?.table !== undefined) return result(name);
+    if (spec?.outputs?.document === undefined && (spec?.outputs?.table !== undefined || spec?.outputs?.fragment !== undefined)) return result(name);
     const found = checked(text(spec, 'document'), text(spec, 'look'));
     if (found.failed) return result(name, JSON.stringify({ why: found.failed }));
     const f = finding(found) ?? more?.(text(spec, 'document'));
@@ -114,11 +145,12 @@ export default async function (deep: any): Promise<void> {
   await deep.registerCheck('import.colors_mapped', outputCheck('import.colors_mapped', (f) => f.colors_mapped));
   await deep.registerCheck('import.no_expression', outputCheck('import.no_expression', (f) => f.no_expression));
   await deep.registerCheck('import.table', async (spec: Spec) => (spec?.outputs?.table === undefined ? result('import.table') : result('import.table', tableProbe(Buffer.from(spec.outputs.table, 'base64')))));
+  await deep.registerCheck('import.tilemap', async (spec: Spec) => (spec?.outputs?.fragment === undefined ? result('import.tilemap') : result('import.tilemap', tilemapOutputs(spec.outputs))));
   await deep.registerJob('import', {
     schema: { params: PARAMS, inputs: INPUTS },
-    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' } },
+    outputs: { ...Object.fromEntries(OUTPUTS.map((o) => [o, { media: 'application/json' }])), table: { media: 'text/csv' }, tables: { media: 'application/json' }, atlas: { media: 'image/png' }, fragment: { media: 'application/json' }, objects: { media: 'text/csv' } },
     key: ['tool', 'params', 'inputs'],
-    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table'],
+    output_checks: ['import.document', 'import.colors_mapped', 'import.no_expression', 'import.table', 'import.tilemap'],
     qualification: { fixtures: FIXTURES },
   });
   await deep.registerJobTool('import', {
@@ -141,5 +173,12 @@ export default async function (deep: any): Promise<void> {
     run: { dir: 'table', entry: 'table.mjs' },
     qualification: { same_bytes: true },
     outputs: TABLE_OUTPUTS,
+  });
+  await deep.registerJobTool('import', {
+    tool: TILEMAP_TOOL,
+    params: TILEMAP_PARAMS,
+    run: { dir: 'tilemap', entry: 'tilemap.mjs' },
+    qualification: { same_bytes: true },
+    outputs: TILEMAP_OUTPUTS,
   });
 }

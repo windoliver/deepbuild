@@ -9,6 +9,7 @@ import { existsSync, lstatSync, readdirSync, readlinkSync, statSync } from 'node
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { HELPER } from './procs.js';
+import { guardedWrites, literalFolder } from './guarded-writes.js';
 import { markerOf, real } from './seatbelt.js';
 import type { Grant, Launch, SandboxBackend } from './types.js';
 
@@ -99,6 +100,11 @@ function agentFileMounts(roots: readonly string[]): string[] {
   return [...found].sort().flatMap((path) => ['--ro-bind', path, path]);
 }
 
+function folderMounts(globs: readonly string[]): string[] {
+  const folders = globs.filter((g) => g.endsWith('/*') && !/[*?[]/.test(g.slice(0, -2))).map((g) => literalFolder(g)).filter((f) => existsSync(f) && !lstatSync(f).isSymbolicLink());
+  return [...new Set(folders)].sort().flatMap((f) => ['--ro-bind', f, f]);
+}
+
 /**
  * The bwrap arguments that confine one process, and its children, to `grant`, with `cwd` readable, and the helper's
  * flags, which travel in the DEEP_CONFINE variable with the program's own arguments: neither bwrap's nor the helper's
@@ -128,6 +134,9 @@ function bwrapArgs(run: string, cwd: string, grant: Grant, guards: readonly Guar
   }
   for (const p of unread) if (existsSync(p)) mounts.push('--ro-bind', '/dev/null', real(p));
   mounts.push(...agentFileMounts([...(grant.write ?? []), ...(grant.run_as_you ? [homedir()] : [])]));
+  const guarded = guardedWrites(cwd, [...guards.flatMap((g) => g.except), ...(grant.own ?? [])]);
+  for (const g of guarded) flags.push('--deny', g.glob, ...g.except.flatMap((e) => ['--deny-except', e]));
+  mounts.push(...folderMounts(guarded.filter((g) => !g.except.length).map((g) => g.glob)));
   // No PID namespace: a program's processes keep the IDs the machine knows them by, as on macOS, and the marker and
   // the helper, a subreaper, still account for every one of them.
   return {

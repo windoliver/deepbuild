@@ -22,9 +22,7 @@ use deep_canvas::document::{
 };
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
-use deep_canvas::schedule::{
-    Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
-};
+use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
 use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
@@ -38,7 +36,6 @@ use crate::frames::{op_issue, overflows, unfit_issue};
 use crate::placement::{self, Placement};
 use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
-use crate::workers::{Priority, Workers};
 
 /// The criteria's wrong programs, each reachable only through the scenario's `planted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -706,6 +703,7 @@ mod planted;
 pub(crate) mod presented;
 mod reply;
 mod revise;
+mod schedule_options;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use job::Job;
@@ -714,6 +712,7 @@ use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
+use schedule_options::schedule_options;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -883,35 +882,6 @@ pub fn flicks(text: &str) -> Option<i64> {
         ..TimeContext::default()
     };
     Time::parse(text).ok()?.resolve(&ctx).ok()
-}
-
-/// The scheduler's options for a scenario: its planted twins and its shuffle.
-fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
-    let planted = SchedulePlanted {
-        key_without_locale: scenario.planted == Some(Planted::KeyWithoutLocale),
-        key_without_reduced_motion: scenario.planted == Some(Planted::KeyWithoutReducedMotion),
-        key_hashes: (scenario.planted == Some(Planted::KeyHashesPositions))
-            .then(|| "test.scatter.positions".to_string()),
-        steps_by_name: startup.steps_by_name,
-        key_without_params: scenario.planted == Some(Planted::KeyWithoutParams),
-        checkpoint_nearest: scenario.planted == Some(Planted::CheckpointNearestInDistance),
-        ring_drops_start: false,
-        ring_newest_only: false,
-        merge_by_finish: scenario.planted == Some(Planted::MergesInFinishOrder),
-        admits_frame_json: startup.admits_frame_json,
-        runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
-        forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
-        module: crate::logic::planted_module(scenario.module_planted.clone()),
-    };
-    Options {
-        access_log: startup.test_build,
-        shuffle: scenario.shuffle,
-        planted,
-        timing: None,
-        pool: Some(Arc::new(Workers::at(Priority::Frame))),
-        threads: scenario.threads,
-        hash: scenario.hash,
-    }
 }
 
 impl<'a> Hub<'a> {
@@ -1604,7 +1574,7 @@ impl<'a> Hub<'a> {
             Call::World { doc, world } => self.world_call(doc, world),
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
-            Call::Presented(panel) => self.presented(panel),
+            Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
             Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
             Call::Clip { panel, action } => self.player_action(panel, action),
             Call::Clips(panel) => self.clips_reply(panel),
@@ -1767,13 +1737,13 @@ impl<'a> Hub<'a> {
             );
         // #499: each asset a probing kind names is probed in the decode worker, its probe kept
         // on the document's asset, as the check and the frame read it.
-        let stamped = stamped.map(|mut doc| {
+        let stamped = stamped.and_then(|mut doc| {
             probe_issues.extend(self.probe_assets(&mut doc));
             probe_issues.extend(self.videos_drawn_by_their_transfer(&doc));
             // #935: a strip or spawn naming a generated sound's asset before its audio.gen passes.
             probe_issues.extend(self.unpassed_sounds(&doc));
             probe_issues.extend(self.stages_in_narration(&doc));
-            doc
+            self.stored_atlases(doc)
         });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.

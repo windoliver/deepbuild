@@ -317,6 +317,25 @@ impl Entry {
                 arrived: 0,
             });
         }
+        if let Some(bytes) = v.get("bytes").and_then(Value::as_str) {
+            let bytes = (0..bytes.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(bytes.get(i..i + 2)?, 16).ok())
+                .collect::<Option<Vec<u8>>>()?;
+            return Some(Entry {
+                t: v.get("t")?.as_i64()?,
+                seq: v.get("seq").map_or(Some(0), Value::as_u64)? as u32,
+                control: v.get("control")?.as_str()?.to_string(),
+                value: Given::Record(bytes),
+                writer: v
+                    .get("writer")
+                    .map_or(Some("you"), Value::as_str)?
+                    .to_string(),
+                player: v.get("player").map_or(Some(1), Value::as_u64)? as u32,
+                as_of: None,
+                arrived: 0,
+            });
+        }
         let reading = v
             .get("reading")
             .and_then(Value::as_str)

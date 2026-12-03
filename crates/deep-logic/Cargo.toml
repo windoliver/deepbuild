@@ -70,6 +70,10 @@ path = "../../tests/acceptance/2662/live_record.rs"
 name = "acceptance_2662_goldens"
 path = "../../tests/acceptance/2662/goldens.rs"
 
+[[test]]
+name = "acceptance_4471_rollback_occurrences"
+path = "../../tests/acceptance/4471/rollback_occurrences.rs"
+
 # deep-canvas-sandbox's one test of #2662, here because the canvas lint reads only files inside that crate.
 [[test]]
 name = "acceptance_2662_check_allocations"
@@ -88,3 +92,20 @@ path = "../../tests/acceptance/557/ground_orders.rs"
 [[test]]
 name = "acceptance_3023"
 path = "../../tests/acceptance/3023/seal.rs"
+
+# deep-canvas-sandbox's tests of #2325, here because the canvas lint reads only files inside that crate.
+[[test]]
+name = "acceptance_2325_branch_table"
+path = "../../tests/acceptance/2325/branch_table.rs"
+
+[[test]]
+name = "acceptance_2325_refused_before_compile"
+path = "../../tests/acceptance/2325/refused_before_compile.rs"
+
+[[test]]
+name = "acceptance_2325_refused_before_compile_planted"
+path = "../../tests/acceptance/2325/refused_before_compile_planted.rs"
+
+[[test]]
+name = "acceptance_2325_kit_fixtures"
+path = "../../tests/acceptance/2325/kit_fixtures.rs"

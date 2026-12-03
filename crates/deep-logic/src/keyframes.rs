@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use crate::piece::{Piece, PAGE};
-use crate::world::{merge, Live, Memory, Stored};
+use crate::world::{merge, put_page, Live, Memory, Stored};
 
 /// Seconds of play between keyframes.
 const EVERY_SECONDS: i64 = 10;
@@ -202,7 +202,7 @@ impl Cache {
         for k in &list[w + 1..=j] {
             let body = read(k)?;
             for (p, b) in k.pages.iter().zip(body.chunks(PAGE as usize)) {
-                memory[*p as usize * PAGE as usize..][..PAGE as usize].copy_from_slice(b);
+                put_page(&mut memory, *p, b);
             }
         }
         Ok((memory, &list[j].state))

@@ -81,6 +81,8 @@ pub mod panel_check;
 #[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
+#[cfg(feature = "panel-check")]
+mod panel_panes;
 pub mod panel_rules;
 pub mod panel_tree;
 pub mod panel_values;
@@ -96,6 +98,7 @@ pub mod said;
 /// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
 #[cfg(target_os = "macos")]
 pub mod scene_view;
+pub mod signals;
 // Issue #1498: select and copy the text the window draws.
 pub mod select;
 pub mod setup;
@@ -212,7 +215,11 @@ pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 pub fn deepbuild_module() -> HostModule {
     let module = HostModule::new("deepbuild")
         .function("needs_you", |_| needs_you())
-        .function("sessions", |_| sidebar_sessions());
+        .function("sessions", |_| sidebar_sessions())
+        .function("signal_new", signals::made)
+        .function("signal_get", signals::read)
+        .function("signal_set", signals::set)
+        .function("signal_marks", signals::marked);
     #[cfg(feature = "spike")]
     let module = module.function("quotes", |_| {
         let interval: serde_json::Value = serde_json::from_str(QUOTES).expect("valid JSON");
@@ -395,7 +402,7 @@ fn pushed(name: &str) -> Option<Result<HostValue, HostError>> {
     })
 }
 
-fn host_to_json(value: &HostValue) -> serde_json::Value {
+pub(crate) fn host_to_json(value: &HostValue) -> serde_json::Value {
     use serde_json::Value;
     match value {
         HostValue::Bool(value) => Value::Bool(*value),
@@ -414,7 +421,7 @@ fn host_to_json(value: &HostValue) -> serde_json::Value {
     }
 }
 
-fn json_to_host(value: &serde_json::Value) -> HostValue {
+pub(crate) fn json_to_host(value: &serde_json::Value) -> HostValue {
     use serde_json::Value;
     match value {
         Value::Null => HostValue::Null,
