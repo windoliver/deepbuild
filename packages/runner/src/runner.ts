@@ -633,7 +633,7 @@ class LocalRunner implements Runner {
       }
     };
     evaluation.processes.add(run);
-    const starting = this.o.supervisor.start({ run, ...launch, inherit: false, grant,
+    const starting = this.o.supervisor.start({ run, ...launch, inherit: false, awake: true, grant,
       input: () => {
         swapped = !!binary && !this.unchanged(binary);
         return signal.aborted || timedOut || swapped ? undefined : Buffer.from(prompt);

@@ -61,5 +61,9 @@ export interface GateOptions {
   kept?(evidence: string[]): Promise<boolean>;
   /** The machine's 1-minute load and the cores it is read against, for a timing check's failed run (#352); a runner without it reruns nothing. */
   load?(): { load: number; cores: number };
+  /** How long the machine slept, in ms, between two times on the hub's clock (#1520): a timing check's run that spanned a sleep is rerun alone once. */
+  slept?(from: number, to: number): number;
+  /** How many runs are going now: a timing check's rerun after a sleep waits for none (#1520). */
+  busy?(): number;
   plant?: Plant | undefined;
 }

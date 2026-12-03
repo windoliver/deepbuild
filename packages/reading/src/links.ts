@@ -10,7 +10,7 @@ const LINE = 120;
 const SESSION = /^session:([0-9A-Za-z]+)$/;
 const OBJECT = /^(ask|run|decision):([0-9A-Za-z]+)$/;
 
-const rows = async (record: Raw, sql: string, params: readonly string[]): Promise<Row[]> => (await record.raw(sql, params)) as Row[];
+const rows = async (record: Raw, sql: string, params: readonly (string | number)[]): Promise<Row[]> => (await record.raw(sql, params)) as Row[];
 
 function oneLine(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -90,6 +90,16 @@ export async function linksOf(record: Raw, handle: string): Promise<Link[]> {
 
 const labelled = (label: string, value: Value): string[] => (value === null || value === undefined ? [] : [`${label}: ${value}`]);
 
+/** A duration as a sleep is said: hours to a tenth, else minutes or seconds. */
+const slept = (ms: number): string => (ms >= 3_600_000 ? `${+(ms / 3_600_000).toFixed(1)} h` : ms >= 60_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`);
+/** A run that spanned a sleep of the machine says so (#1520): "paused, the Mac slept 2 h", the sleeps it spanned summed. */
+async function paused(record: Raw, run: Row): Promise<string[]> {
+  if (typeof run.started !== 'number') return [];
+  const sleeps = await rows(record, `SELECT data FROM events WHERE kind = 'machine.slept' AND json_extract(data, '$.to') > ? AND json_extract(data, '$.from') < ?`, [run.started, typeof run.ended === 'number' ? run.ended : Number.MAX_SAFE_INTEGER]);
+  const ms = sleeps.reduce((sum, row) => sum + (JSON.parse(String(row.data)) as { slept_ms: number }).slept_ms, 0);
+  return ms > 0 ? [`paused, the ${process.platform === 'darwin' ? 'Mac' : 'machine'} slept ${slept(ms)}`] : [];
+}
+
 export async function recordText(record: Raw, handle: string): Promise<string | undefined> {
   const object = OBJECT.exec(handle);
   if (object?.[1] === 'ask') {
@@ -100,9 +110,9 @@ export async function recordText(record: Raw, handle: string): Promise<string | 
     return [`${ask.kind} ask, ${ask.status}`, ...labelled('question', ask.question), ...(labels.length ? [`options: ${labels.join(' | ')}`] : []), ...(ask.answer === null ? [] : [`answer: ${answerOf(ask.answer)}`])].join('\n');
   }
   if (object?.[1] === 'run') {
-    const [run] = await rows(record, 'SELECT check_id, outcome, tests_run, passed, assertion, expected, actual, step, points_to FROM runs WHERE id = ?', [object[2]!]);
+    const [run] = await rows(record, 'SELECT check_id, outcome, tests_run, passed, assertion, expected, actual, step, points_to, started, ended FROM runs WHERE id = ?', [object[2]!]);
     if (!run) return undefined;
-    return [`${run.check_id}: ${run.outcome ?? 'not finished'}`, ...(run.tests_run === null ? [] : [`${run.passed ?? 0} of ${run.tests_run} tests passed`]),
+    return [`${run.check_id}: ${run.outcome ?? 'not finished'}`, ...(await paused(record, run)), ...(run.tests_run === null ? [] : [`${run.passed ?? 0} of ${run.tests_run} tests passed`]),
       ...labelled('assertion', run.assertion), ...labelled('expected', run.expected), ...labelled('actual', run.actual), ...labelled('step', run.step), ...labelled('points to', run.points_to)].join('\n');
   }
   return undefined;

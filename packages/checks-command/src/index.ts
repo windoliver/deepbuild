@@ -340,7 +340,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     // A run that names its tests runs only those, so a control it never selects proves nothing either way (#1099 adds theirs).
     if (!filters.length) controls = await plantControls(checkout);
     const started = host.start({
-      run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, ...(check.outside ? { own_sandbox: true } : {}),
+      run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, awake: true, ...(check.outside ? { own_sandbox: true } : {}),
       // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
       grant: { read: [NODE_INSTALL, CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
       output: { stdout: (c) => chunks.stdout.push(c), stderr: (c) => chunks.stderr.push(c) },

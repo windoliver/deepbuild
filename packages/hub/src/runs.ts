@@ -466,7 +466,7 @@ export class Runs {
         const hosts = ports.map(([, port]) => `127.0.0.1:${port}`);
         return this.o.host().start({
           run: run.run, argv: run.argv, cwd: run.cwd, env: { ...env, ...Object.fromEntries(ports.map(([name, port]) => [name, String(port)])) },
-          grant: hosts.length ? { ...run.grant, hosts: [...(run.grant.hosts ?? []), ...hosts] } : run.grant, output, ...(run.keep ? { keep: true } : {}),
+          grant: hosts.length ? { ...run.grant, hosts: [...(run.grant.hosts ?? []), ...hosts] } : run.grant, output, ...(run.keep ? { keep: true } : { awake: true }),
         });
       });
       ended = started.then(async (s) => {

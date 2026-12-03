@@ -17,6 +17,7 @@ import { basename, dirname, join } from 'node:path';
 import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
+import { ulidTime } from './wire.js';
 import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps, type Plant } from './plant.js';
@@ -117,10 +118,12 @@ export interface Entry {
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
   loaded?: { run: string; load: number; cores: number };
+  /** A timing check's run that spanned a sleep of the machine (#1520): it counts as nothing, and its rerun alone decides. */
+  slept?: { run: string; ms: number };
   personOpened?: boolean;
 }
 /** Every run an entry's result rests on. */
-const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : [])];
+const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : []), ...(e.slept ? [e.slept.run] : [])];
 /** How often a timing check's rerun reads the load again while it waits for the machine to come back under its cores. */
 const LOAD_POLL_MS = 1_000;
 /** How long that rerun waits at most: past it the check is left short of a counted run, INCONCLUSIVE, never passed. */
@@ -603,7 +606,9 @@ export class GateRunner {
     }
     // The run under load stays attached to the verdict, with its reading (#352).
     const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed at a load of ${e.loaded.load} on ${e.loaded.cores} cores and counts as neither a pass nor a failure; its rerun alone decides`] : []));
-    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded];
+    // And the run a sleep paused (#1520).
+    const slept = [...c.entries.values()].flatMap((e) => (e.slept ? [`${e.check.check}'s ${e.slept.run} was paused while the machine slept ${Math.round(e.slept.ms / 60_000)} min and counts as neither a pass nor a failure; its rerun alone decides`] : []));
+    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...slept];
     return reasons.length === v.reasons.length ? v : { ...v, reasons };
   }
   /**
@@ -621,7 +626,7 @@ export class GateRunner {
       const recorded = this.records.get(s.run);
       if (!recorded) continue;
       // A timing check's run under load counts as neither a pass nor a failure (#352).
-      const r = e.loaded?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
+      const r = e.loaded?.run === s.run || e.slept?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
       if (s.claim !== c.claim) carried.push(`${e.check.check} carried ${s.withheld ? "a held-out variant's verdict, " : ''}${s.run} from ${s.claim} in ${s.session}`);
       const shown = s.withheld && !(this.o.plant === 'carry-copies-evidence' && s.claim !== c.claim) ? withheld(r) : r;
       for (let i = 0; i < (on.includes(s) ? readers : 1); i++) runs.push({ run: i ? { ...shown, run: `${shown.run}x${i}` } : shown, withheld: s.withheld });
@@ -1016,7 +1021,7 @@ export class GateRunner {
     c.state = state;
     // A run on the new reading is no run of the old one's key (#1018): its runs no longer count for the check.
     // A timing check's run under load on the old reading was set aside for that reading; the new one gets its own (#352).
-    for (const e of entries) { e.runs = []; e.outcome = null; e.running = true; delete e.group; delete e.variants; delete e.loaded; }
+    for (const e of entries) { e.runs = []; e.outcome = null; e.running = true; delete e.group; delete e.variants; delete e.loaded; delete e.slept; }
     void (async () => {
       await Promise.all(entries.map(async (e) => {
         try {
@@ -1374,14 +1379,33 @@ export class GateRunner {
    * set aside. Any other outcome is the run's own.
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
+    if (!e.check.timing || outcome === 'stopped') return outcome;
+    const asleep = e.loaded || e.slept || !this.o.slept ? 0 : this.o.slept(ulidTime(run.slice(4)), this.o.now());
+    if (asleep > 0) return this.afterSleep(e, run, asleep, again);
     const machine = this.o.load;
-    if (!e.check.timing || outcome !== 'failed' || !machine) return outcome;
+    if (outcome !== 'failed' || !machine) return outcome;
     const { load, cores } = machine();
-    if (!setAsideUnderLoad(load, cores, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
+    if (!setAsideUnderLoad(load, cores, e.loaded !== undefined || e.slept !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
     e.loaded = { run, load, cores };
     const ts = this.o.now();
     await this.o.append(this.o.core, { v: 1, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, load, cores } });
     for (const until = this.o.now() + LOAD_WAIT_MS; machine().load > cores;) {
+      if (this.o.stopping()) return 'stopped';
+      if (this.o.now() >= until) return 'uncounted';
+      await new Promise((done) => setTimeout(done, LOAD_POLL_MS));
+    }
+    const rerun = await again();
+    e.runs.push(rerun);
+    return this.o.ended(rerun);
+  }
+  /**
+   * A timing check's run that spanned a sleep of the machine (#1520), from its handle's time to its end: its time is the
+   * sleep's as much as its files', so it counts as neither a pass nor a failure and is rerun once, alone, once no other
+   * run is going; that run decides. One no run ever left alone in 30 minutes leaves the check uncounted.
+   */
+  private async afterSleep(e: Entry, run: string, ms: number, again: () => Promise<string>): Promise<string> {
+    e.slept = { run, ms };
+    for (const until = this.o.now() + LOAD_WAIT_MS; (this.o.busy?.() ?? 0) > 0;) {
       if (this.o.stopping()) return 'stopped';
       if (this.o.now() >= until) return 'uncounted';
       await new Promise((done) => setTimeout(done, LOAD_POLL_MS));

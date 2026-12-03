@@ -64,7 +64,7 @@ async function hosted(host: Host, run: string, argv: string[], cwd: string, env:
   const chunks: Buffer[] = [];
   let cause: 'exit' | 'deadline' | 'stop' = 'exit';
   const started = host.start({
-    run, argv, cwd, inherit: false, env: { ...env, PATH: '/usr/bin:/bin', HOME: join(dir, 'home'), TMPDIR: dir, NO_COLOR: '1', DO_NOT_TRACK: '1' },
+    run, argv, cwd, inherit: false, awake: true, env: { ...env, PATH: '/usr/bin:/bin', HOME: join(dir, 'home'), TMPDIR: dir, NO_COLOR: '1', DO_NOT_TRACK: '1' },
     grant: { run_as_you: true, write: [dir], ...(hosts.length ? { hosts } : {}) },
     output: { stdout: (c) => chunks.push(c), stderr: (c) => chunks.push(c) },
   });

@@ -1246,7 +1246,7 @@ export class StopJudging {
     try {
       // Joined to the host's job pool (#1016), as a build `deep lease` runs is.
       const env = typeof r.makeflags === 'string' ? { MAKEFLAGS: r.makeflags, CARGO_MAKEFLAGS: r.makeflags } : {};
-      const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', b.command], cwd: b.cwd, env, grant: RUN_AS_YOU, output: { stdout: keep, stderr: keep } });
+      const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', b.command], cwd: b.cwd, env, grant: RUN_AS_YOU, awake: true, output: { stdout: keep, stderr: keep } });
       if (started.status !== 'started') { await this.options.services.heavy.release(own); return { code: null, tail: `BLOCKED: no ${started.kind} free` }; }
       await this.options.services.heavy.started({ ...own, pid: started.pid, pgid: started.pgid, cwd: b.cwd });
       const exit = await this.options.services.host.wait(run);
@@ -1417,7 +1417,7 @@ export class StopJudging {
         const run = `run:${ulid(this.options.services.now())}`;
         let tail = '';
         const keep = (chunk: Buffer): void => { tail = `${tail}${chunk.toString('utf8')}`.slice(-2000); };
-        const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', build], cwd, own_sandbox: true, output: { stdout: keep, stderr: keep } });
+        const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', build], cwd, own_sandbox: true, awake: true, output: { stdout: keep, stderr: keep } });
         if (started.status !== 'started') throw Error(`its checkout's build \`${build}\` found no ${started.kind} free`);
         const exit = await this.options.services.host.wait(run);
         if (exit.code !== 0) throw Error(`its checkout's build \`${build}\` exited ${String(exit.code)}: ${tail.trim().split('\n').slice(-3).join(' ')}`);
