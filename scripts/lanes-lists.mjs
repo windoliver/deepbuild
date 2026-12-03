@@ -1148,3 +1148,10 @@ Object.assign(redrafted, { 'tests/acceptance/4280/clean.test.mjs': 'tests/accept
 byHand.push('tests/acceptance/4280/clean.test.mjs');
 Object.assign(redrafted, Object.fromEntries(['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => [`tests/acceptance/515/${name}.test.ts`, 'tests/acceptance/515-redraft/'])));
 byHand.push(...['ac1-tables', 'ac2-fragment', 'ac3-budget'].map((name) => `tests/acceptance/515/${name}.test.ts`));
+const redraftedRefMacs = [
+  ...['patch', 'replica', 'scene-read'].map((name) => [`tests/acceptance/854/redraft-3300/${name}.test.ts`, 'tests/acceptance/854/redraft-refmacs/']),
+  ['tests/acceptance/854/redraft-3370/idle.test.ts', 'tests/acceptance/854/redraft-refmacs/'],
+  ...['dirty', 'settled'].map((name) => [`tests/acceptance/896/redraft-3300/${name}.test.ts`, 'tests/acceptance/896/redraft-refmacs/']),
+];
+Object.assign(redrafted, Object.fromEntries(redraftedRefMacs));
+byHand.push(...redraftedRefMacs.map(([path]) => path));
