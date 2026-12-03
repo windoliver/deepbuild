@@ -49,3 +49,29 @@ Run a model from this folder, with Java 11 or later as `JAVA` and the TLA+ tools
 ```
 
 `TLC-RUN.txt` holds one run of each config of each model. #4422 runs this folder in the local preflight.
+
+# AgentEndToEndClosure
+
+A TLA+ model of an agent closing its task through the hub's MCP tools (`packages/hub/src/{tools,mcp-operations}.ts`, #4446): it claims with `deep_claim`, runs its checks with `deep_run`, and may slip once, calling a misspelt tool or giving a malformed commit. Each constant is one thing the hub does:
+
+- `Defaults`: `deep_claim({})` binds the session's task, the next attempt, the worktree's HEAD and scope `session`, so no turn is spent on `git rev-parse HEAD` or looking up `task_ref` and `attempt`.
+- `Batch`: `deep_run({ check: "all" })` runs every check the spec names in one call, of `Checks` checks.
+- `Explicit`: `deep_run` has its own case, and a tool the hub doesn't answer is refused `not_found`, never run as a check.
+- `Hints`: every refusal comes with a structured `next`, a call to make or a code's page, so the agent's next turn acts on it.
+
+`ZeroBoilerplateTurns`: no turn is a lookup or a second `deep_run` for one more check. `NoDeadEndOrLoop`: no refusal leaves the agent with no next call, no unknown tool runs a check, and the task closes in two turns plus one per slip.
+
+`AgentEndToEndClosure.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `needs-head` | `deep_claim` requires `commit`, `task_ref` and `attempt` | `ZeroBoilerplateTurns` |
+| `one-check-a-call` | `deep_run` takes one check a call | `ZeroBoilerplateTurns` |
+| `default-runs-check` | the switch's `default:` runs `runCheck` | `NoDeadEndOrLoop` |
+| `bare-refusals` | refusals carry prose alone, with no `next` | `NoDeadEndOrLoop` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config AgentEndToEndClosure.cfg AgentEndToEndClosure.tla
+```
+
+The model is of the protocol, not the code: the hub's tests (`packages/hub/test/claim-defaults.test.ts`) and `tests/acceptance/4446` hold the code to each constant.
