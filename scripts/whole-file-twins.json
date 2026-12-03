@@ -192,7 +192,6 @@
   "tests/acceptance/1874/twins/never-closes",
   "tests/acceptance/1874/twins/silent-record",
   "tests/acceptance/1881-redraft-2047/twins/no-remote-asks-by-scope-id",
-  "tests/acceptance/1881-redraft-2047/twins/no-remote-reads-as-none",
   "tests/acceptance/1881-redraft-2047/twins/scope-id-lookup",
   "tests/acceptance/1884/twins/listed-ends-excluded",
   "tests/acceptance/1885/twins/no-config-no-token",
