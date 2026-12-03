@@ -20,14 +20,9 @@ async function said(worktree: string, ...args: string[]): Promise<string> {
 }
 
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
-/**
- * The commit a worktree's HEAD names, read from its git files without starting git (#22: a raise starting git missed
- * #319's 5 ms budget); undefined wherever only git can say: no `.git` here, a symbolic or packed-away ref it can't find.
- */
-async function headCommit(worktree: string): Promise<string | undefined> {
+async function headCommitWithoutGit(worktree: string): Promise<string | undefined> {
   const text = (path: string) => readFile(path, 'utf8').catch(() => undefined);
   let gitDir = join(worktree, '.git');
-  // A linked worktree's .git is a file naming its git folder; a repo's own is a folder, which reads as nothing.
   const link = await text(gitDir);
   if (link !== undefined) {
     const named = /^gitdir: (.+)$/m.exec(link)?.[1]?.trim();
@@ -47,20 +42,19 @@ async function headCommit(worktree: string): Promise<string | undefined> {
   return packed && SHA.test(packed) ? packed : undefined;
 }
 
-// A commit's owners file never changes, so each commit's rules are read from git once.
-const atCommit = new Map<string, Promise<OwnerRule[]>>();
+const rulesAtCommit = new Map<string, Promise<OwnerRule[]>>();
 const KEPT_COMMITS = 64;
 
 async function committedRules(worktree: string): Promise<OwnerRule[]> {
-  // git can't run in a worktree that's gone, so there are no rules to read there.
-  if (!(await stat(worktree).then((s) => s.isDirectory(), () => false))) return [];
-  const commit = await headCommit(worktree);
+  const worktreeGone = !(await stat(worktree).then((s) => s.isDirectory(), () => false));
+  if (worktreeGone) return [];
+  const commit = await headCommitWithoutGit(worktree);
   if (commit === undefined) return rulesIn(await said(worktree, 'show', `HEAD:${OWNERS_FILE}`).catch(() => ''));
-  let rules = atCommit.get(commit);
+  let rules = rulesAtCommit.get(commit);
   if (!rules) {
     rules = said(worktree, 'show', `${commit}:${OWNERS_FILE}`).catch(() => '').then(rulesIn);
-    atCommit.set(commit, rules);
-    if (atCommit.size > KEPT_COMMITS) atCommit.delete(atCommit.keys().next().value!);
+    rulesAtCommit.set(commit, rules);
+    if (rulesAtCommit.size > KEPT_COMMITS) rulesAtCommit.delete(rulesAtCommit.keys().next().value!);
   }
   return rules;
 }

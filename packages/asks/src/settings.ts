@@ -151,7 +151,6 @@ let sources: AskSource[] | undefined;
 /** The ask.sources@2 table, as data beside the package. */
 const table = (): AskSource[] => (sources ??= JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8')) as AskSource[]);
 export const askSources = (): AskSource[] => structuredClone(table());
-/** One place's row of the table, copied alone (#22: a raise copying the whole table cost its budget). */
 export const askSource = (source: string): AskSource | undefined => {
   const row = table().find((r) => r.source === source);
   return row && structuredClone(row);
