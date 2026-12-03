@@ -510,7 +510,6 @@
   "tests/size-ratchet.test.mjs": 2,
   "tests/skill.test.mjs": 3,
   "tests/standalone-locks.test.mjs": 11,
-  "tests/supervisor-process-errors.test.mjs": 2,
   "tests/supervisor-process-readings.test.mjs": 1,
   "tests/takes-timed.test.mjs": 12,
   "tests/text-lint.test.mjs": 6,

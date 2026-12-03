@@ -3069,6 +3069,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-supervisor"
+version = "0.0.0"
+dependencies = [
+ "cc",
+ "libc",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "deep-synth-job"
 version = "0.0.0"
 dependencies = [

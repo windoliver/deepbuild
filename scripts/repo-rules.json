@@ -3877,6 +3877,24 @@
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
         }
       }
+    },
+    "crates/deep-supervisor/Cargo.toml": {
+      "target.'cfg(unix)'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4483: macOS libproc/sysctl/kqueue/sandbox_check and Linux /proc/Landlock/seccomp syscalls for native supervisor process reads and sandbox confinement; already in the lockfile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4483: SHA-256 of DEEP_RUN_TOKEN in token_of so raw run tokens never cross the helper pipe; already in the lockfile."
+        }
+      },
+      "build-dependencies": {
+        "cc": {
+          "spec": "^1",
+          "why": "Issue #4483: compiles packages/supervisor/native/pty.c into deep-supervisor so helper pty keeps working until #4384 retires pty.c; already in the lockfile."
+        }
+      }
     }
   },
   "allowedFindings": [

@@ -17,7 +17,7 @@ import { Socket } from 'node:net';
 import { availableParallelism, homedir, loadavg, setPriority, totalmem } from 'node:os';
 import { delimiter, extname, isAbsolute, join, sep } from 'node:path';
 import type { Caller, Lease, LeaseTable, Mode, Resource } from '@deepbuild/leases';
-import { HELPER, type Supervisor, type Used } from '@deepbuild/supervisor';
+import { HELPER, memoryPressure as readMemoryPressure, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, type Admission } from './admission.js';
 import { call, failure, type Reply } from './client.js';
 import { DISK_FLOOR, freeBytes } from './disk.js';
@@ -56,23 +56,19 @@ async function memoryPressure(): Promise<Pressure> {
     } catch { return 'normal'; }
   }
   try {
-    if (process.platform === 'darwin') {
+    if (process.platform === 'darwin' || process.platform === 'linux') {
       if (macRead && Date.now() - macRead.at < 1000) return macRead.level;
-      macReading ??= new Promise<Pressure>((resolve) => execFile('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8', timeout: 2000 }, (error, out) => {
+      macReading ??= readMemoryPressure().then((level) => {
         macReading = undefined;
-        const level = Number(out.trim());
-        if (error || !level) return resolve('normal'); // no reading: nothing to wait for
-        macRead = { at: Date.now(), level: level >= 4 ? 'critical' : level >= 2 ? 'warn' : 'normal' };
-        resolve(macRead.level);
-      }));
+        macRead = { at: Date.now(), level };
+        return level;
+      }, () => {
+        macReading = undefined;
+        return 'normal';
+      });
       return await macReading;
     }
-    if (process.platform === 'linux') {
-      const psi = readFileSync('/proc/pressure/memory', 'utf8');
-      const avg = (kind: string) => Number(new RegExp(`^${kind} avg10=([0-9.]+)`, 'm').exec(psi)?.[1] ?? 0);
-      return avg('full') >= 10 ? 'critical' : avg('some') >= 10 ? 'warn' : 'normal';
-    }
-  } catch { /* no reading: nothing to wait for */ }
+  } catch { return 'normal'; }
   return 'normal';
 }
 

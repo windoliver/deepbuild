@@ -4,7 +4,7 @@
 // macOS, bubblewrap with Landlock and seccomp on Linux (#70), and an AppContainer on Windows later.
 export { bubblewrap } from './bubblewrap.js';
 export { jobObjectWith } from './job-object.js';
-export { alive, groupCpu, groupMembers, HELPER, listening, openUnder, ownPipe, processAlive, whatWindowsNeeds } from './procs.js';
+export { alive, availableMemoryMb, groupCpu, groupMembers, HELPER, listening, memoryPressure, openUnder, ownPipe, processAlive, whatWindowsNeeds } from './procs.js';
 export { seatbelt } from './seatbelt.js';
 export { plantedBackends, sandboxSuite, type SuiteFixtures, type SuiteResult } from './suite.js';
 export { openSupervisor } from './supervisor.js';
