@@ -2,7 +2,7 @@
   "packages/verdicts/src/engine.ts": [
     {
       "find": [
-        "      declared(c).length === 0 || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p));"
+        "      declared(c).length === 0 || SHARED.test(p) || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p));"
       ],
       "wrong": [
         "      declared(c).length === 0 || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p) || p === 'package-lock.json');"
