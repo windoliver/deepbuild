@@ -348,7 +348,12 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           // A plug-in action that started and failed is an error the agent sees, with its report (#363).
           const status = (value as { status?: unknown } | null)?.status;
           const failed = ok && ((server === 'deep-actions' && status === 'failed') || (name === 'deep_env' && status === 'BLOCKED'));
-          send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: !ok || failed, ...(ok ? { structuredContent: value } : {}) } });
+          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
+          else {
+            const { next, ...error } = value as Refusal;
+            const hint = next ?? (codePage(error.code) ? { code_page: `deep://codes/${error.code}` } : { tool: 'deep_status', example_args: {} });
+            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, { type: 'text', text: JSON.stringify({ next: hint }) }], isError: true } });
+          }
         }));
         break;
       }
