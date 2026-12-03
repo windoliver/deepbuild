@@ -21,7 +21,7 @@ function recordLines(root) {
   return records.length ? records.map((name) => ({ file: `docs/adr/${name}`, lines: readFileSync(join(folder, name), 'utf8').split(/\r?\n/) })) : null;
 }
 
-export function pathsOf(line, topFolders) {
+function pathsOf(line, topFolders) {
   const found = [];
   for (const [, , span] of line.matchAll(SPAN)) {
     const text = span.trim();
@@ -35,7 +35,7 @@ export function pathsOf(line, topFolders) {
 export function lint(root) {
   const files = trackedFiles(root);
   const records = recordLines(root);
-  if (!files) return { code: 2, lines: ['BLOCKED adr-paths: git cannot list the tracked files'] };
+  if (!files?.length) return { code: 2, lines: ['BLOCKED adr-paths: git lists no tracked file'] };
   if (!records) return { code: 2, lines: ['BLOCKED adr-paths: docs/adr/ is missing or holds no record'] };
   const topFolders = new Set(files.filter((file) => file.includes('/')).map((file) => file.split('/')[0]));
   const tracked = new Set(files);
@@ -43,6 +43,7 @@ export function lint(root) {
   for (const file of files) byName.set(basename(file), [...(byName.get(basename(file)) ?? []), file]);
   const examplesPath = join(root, EXAMPLES);
   const examples = existsSync(examplesPath) ? JSON.parse(readFileSync(examplesPath, 'utf8')) : {};
+  if (!examples || typeof examples !== 'object' || Array.isArray(examples)) return { code: 2, lines: [`BLOCKED adr-paths: ${EXAMPLES} is not an object of path to reason`] };
   const failures = [];
   const held = new Set();
   let read = 0;
@@ -54,12 +55,13 @@ export function lint(root) {
         if (path in examples) { held.add(path); continue; }
         const bare = path.replace(/\/$/, '');
         if (tracked.has(bare) || files.some((other) => other.startsWith(`${bare}/`))) continue;
-        const tails = files.filter((other) => other.endsWith(`/${bare}`));
+        const rooted = topFolders.has(bare.split('/')[0]);
+        const tails = rooted ? [] : files.filter((other) => other.endsWith(`/${bare}`));
         if (tails.length === 1) continue;
         if (tails.length > 1) { failures.push(`FAIL adr-paths: ${where} is the tail of ${tails.join(' and ')}`); continue; }
         const moved = byName.get(basename(bare)) ?? [];
         const now = moved.length ? `; ${moved.length === 1 ? 'the file of that name is now' : 'files of that name are'} ${moved.join(' and ')}` : '';
-        failures.push(`FAIL adr-paths: ${where} is not tracked and the tail of no tracked file${now}`);
+        failures.push(`FAIL adr-paths: ${where} is not tracked${rooted ? '' : ' and the tail of no tracked file'}${now}`);
       }
     });
   }
@@ -67,6 +69,7 @@ export function lint(root) {
     if (!held.has(path)) failures.push(`FAIL adr-paths: ${EXAMPLES} ${path} held by no record`);
     if (typeof reason !== 'string' || !reason.trim()) failures.push(`FAIL adr-paths: ${EXAMPLES} ${path} has no reason`);
   }
+  if (read === 0) return { code: 2, lines: ['BLOCKED adr-paths: no record names a path'] };
   if (failures.length) return { code: 1, lines: failures };
   return { code: 0, lines: [`PASS adr-paths: read ${read} paths in ${records.length} records`] };
 }
