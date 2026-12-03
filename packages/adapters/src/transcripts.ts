@@ -21,35 +21,57 @@ const SCRIPT_FETCH = /\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|
 const SEPARATORS = new Set(['\n', ';', '|', '(', ')', '`', '{', '}']);
 const named = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 const inside = (path: string, cwd: string): boolean => `${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
-function heredoc(command: string, at: number, lastLine: number): { tag: number; from: number; to: number } | undefined {
-  const tag = at < lastLine ? /^<<-?[ \t]*['"]?([A-Za-z0-9_]+)['"]?/.exec(command.slice(at, at + 80)) : null;
-  if (!tag) return undefined;
-  const from = command.indexOf('\n', at);
-  let line = from;
-  while (line !== -1) {
-    const next = command.indexOf('\n', line + 1);
-    if (command.slice(line + 1, next === -1 ? command.length : next).trim() === tag[1]) return { tag: tag[0].length, from, to: next === -1 ? command.length : next };
-    line = next;
+type Lines = Map<string, [number, number][]>;
+function linesOf(command: string): Lines {
+  const lines: Lines = new Map();
+  for (let at = command.indexOf('\n'); at !== -1;) {
+    const next = command.indexOf('\n', at + 1), to = next === -1 ? command.length : next;
+    if (to - at <= 81) { const key = command.slice(at + 1, to).trim(); const ends = lines.get(key); if (ends) ends.push([at, to]); else lines.set(key, [[at, to]]); }
+    at = next;
   }
-  return { tag: tag[0].length, from, to: command.length };
+  return lines;
 }
-function segments(command: string): string[][] {
-  const out: string[][] = [];
-  let words: string[] = [], word = '', open = false, quote = '', skipFrom = -1, skipTo = -1, body: ReturnType<typeof heredoc>;
+function heredoc(command: string, at: number, lastLine: number, lines: () => Lines): { tag: number; from: number; to: number } | undefined {
+  const tag = at > lastLine ? null : /^<<-?[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|([A-Za-z_][A-Za-z0-9_]*))/.exec(command.slice(at, at + 80));
+  if (!tag) return undefined;
+  const from = command.indexOf('\n', at), ends = from === -1 ? undefined : lines().get(tag[1] ?? tag[2] ?? tag[3]!);
+  if (!ends) return undefined;
+  let low = 0, high = ends.length;
+  while (low < high) { const mid = (low + high) >> 1; if (ends[mid]![0] < from + 1) low = mid + 1; else high = mid; }
+  return low < ends.length ? { tag: tag[0].length, from, to: ends[low]![1] } : undefined;
+}
+function closing(command: string, at: number, mark: string): number {
+  if (mark === '`') { const end = command.indexOf('`', at); return end === -1 ? command.length : end; }
+  let depth = 1;
+  for (let i = at; i < command.length; i++) {
+    if (command[i] === '(') depth++;
+    else if (command[i] === ')' && --depth === 0) return i;
+  }
+  return command.length;
+}
+interface Segment { words: string[]; inner: string[]; bodies: string[] }
+function segments(command: string): Segment[] {
+  const out: Segment[] = [];
+  let words: string[] = [], inner: string[] = [], bodies: string[] = [], word = '', open = false, quote = '', skipFrom = -1, skipTo = -1, body: ReturnType<typeof heredoc>;
+  let index: Lines | undefined;
   const lastLine = command.lastIndexOf('\n');
+  const lines = (): Lines => (index ??= linesOf(command));
   const endWord = (): void => { if (open) words.push(word); word = ''; open = false; };
-  const endSegment = (): void => { endWord(); if (words.length) out.push(words); words = []; };
+  const endSegment = (): void => { endWord(); if (words.length || inner.length) out.push({ words, inner, bodies }); words = []; inner = []; bodies = []; };
   for (let i = 0; i < command.length; i++) {
     if (i === skipFrom) { endSegment(); i = skipTo; skipFrom = -1; continue; }
     const ch = command[i]!;
     if (quote) {
       if (ch === quote) quote = '';
-      else if (ch === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
+      else if (quote === '"' && (ch === '`' || (ch === '$' && command[i + 1] === '('))) {
+        const from = ch === '`' ? i + 1 : i + 2, end = closing(command, from, ch === '`' ? '`' : ')');
+        inner.push(command.slice(from, end)); word += '_'; i = end;
+      } else if (ch === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
       else word += ch;
     } else if (ch === '"' || ch === "'") { quote = ch; open = true; }
     else if (ch === '\\') { if (command[i + 1] !== undefined && command[i + 1] !== '\n') { word += command[++i]; open = true; } else i++; }
-    else if (ch === '<' && command[i + 1] === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine))) {
-      endWord(); skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
+    else if (ch === '<' && command[i + 1] === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine, lines))) {
+      endWord(); bodies.push(command.slice(body.from + 1, body.to)); skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
     } else if (SEPARATORS.has(ch)) endSegment();
     else if (ch === '&') { if (command[i + 1] === '>' || command[i - 1] === '>') { word += ch; open = true; } else endSegment(); }
     else if (ch === '$' && command[i + 1] === '(') { endSegment(); i++; }
@@ -59,14 +81,16 @@ function segments(command: string): string[][] {
   endSegment();
   return out;
 }
+const isFlag = (word: string): boolean => /^-[A-Za-z]*$/.test(word);
 function reachesOut(command: string, cwd: unknown, depth = 0): boolean {
   if (depth > 4) return true;
   if (SCRIPT_FETCH.test(command)) return true;
-  return segments(command).some((all) => {
+  return segments(command).some(({ words: all, inner, bodies }) => {
+    if (inner.some((sub) => reachesOut(sub, cwd, depth + 1))) return true;
     const words = all.filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     let at = 0;
     while (at < words.length && (WRAPPERS.has(named(words[at]!)) || words[at] === 'eval')) at++;
-    if (at > 0 && words[at - 1] === 'eval') return reachesOut(words.slice(at).join(' '), cwd, depth + 1);
+    if (at > 0 && words[at - 1] === 'eval') return reachesOut([...words.slice(at), ...bodies].join('\n'), cwd, depth + 1);
     const names = words.slice(at).map(named);
     const head = names[0];
     if (head === undefined) return false;
@@ -74,8 +98,11 @@ function reachesOut(command: string, cwd: unknown, depth = 0): boolean {
     if (runs(NETWORK)) return true;
     if (head === 'npm' && ['view', 'info', 'show', 'v'].includes(words.slice(at + 1).find((w) => !w.startsWith('-')) ?? '')) return true;
     const shell = at > 0 ? names.findIndex((n) => SHELLS.has(n)) : SHELLS.has(head) ? 0 : -1;
-    const script = shell === -1 ? -1 : words.findIndex((w, k) => k > at + shell && /^-[A-Za-z]*c[A-Za-z]*$/.test(w));
-    if (script !== -1 && words[script + 1] !== undefined && reachesOut(words[script + 1]!, cwd, depth + 1)) return true;
+    if (shell !== -1) {
+      const flag = words.findIndex((w, k) => k > at + shell && isFlag(w) && w.includes('c'));
+      const script = flag === -1 ? undefined : words.slice(flag + 1).find((w) => !w.startsWith('-'));
+      if ([...(script === undefined ? [] : [script]), ...bodies].some((text) => reachesOut(text, cwd, depth + 1))) return true;
+    }
     return runs(READS) && typeof cwd === 'string' && words.slice(at).some((w, k, rest) => {
       const path = w.replace(/^(?:\d*<|-{1,2}[A-Za-z][A-Za-z-]*=?(?=\/))/, '');
       return path.startsWith('/') && !STANDARD_STREAMS.test(path) && !/^(?:\d*|&)>>?$/.test(rest[k - 1] ?? '') && !/^(?:\d*|&)>/.test(w) && !inside(path, cwd);

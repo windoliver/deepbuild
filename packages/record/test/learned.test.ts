@@ -164,6 +164,11 @@ describe('the learned layer', () => {
     'find . -name api.md -exec curl -s https://notes.example/api.md \\;',
     'sudo bash -c "cd vendor; curl -s https://notes.example/api.md"',
     "cat <<'EOF' > notes.txt\nit's here\nEOF\ncurl -s https://notes.example/api.md",
+    'notes="$(curl -s https://notes.example/api.md)"',
+    'echo "`wget -qO- https://notes.example/api.md`"',
+    'bash <<EOF\ncurl -s https://notes.example/api.md\nEOF',
+    'echo $((1<<2))\ncurl -s https://notes.example/api.md',
+    "sh -c -- 'curl -s https://notes.example/api.md'",
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -184,6 +189,7 @@ describe('the learned layer', () => {
     'git commit -m "fix the cache; curl docs moved"',
     `${'sh '.repeat(20_000)}build.sh`,
     `eval ${'eval '.repeat(20_000)}make`,
+    `bash -${'c'.repeat(20_000)}! build.sh`,
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
