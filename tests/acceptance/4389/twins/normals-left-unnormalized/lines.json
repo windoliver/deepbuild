@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "                .map(|r| unit([r[0], r[1], r[2]]))"
+      ],
+      "wrong": [
+        "                .map(|r| [r[0], r[1], r[2]])"
+      ]
+    }
+  ]
+}
