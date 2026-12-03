@@ -1648,7 +1648,8 @@ fn item(v: &mut View<'_>) -> Result<(), OpError> {
     let look = v
         .typed::<LookValue>("look.palette")?
         .ok_or_else(|| OpError::new("input_missing", "look"))?;
-    let placed = fields.and_then(|f| {
+    let builds_here = v.planted() != Some(crate::pathops::TRIM_KEEPS_LAST_FRAME_LENGTH);
+    let placed = fields.filter(|_| builds_here).and_then(|f| {
         let item = item_json(&f, world.as_deref());
         scene::item_placed(id, &item, (&look.palette, &look.ty), shown.as_ref())
     });
@@ -1894,6 +1895,9 @@ fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     // #223's twin: a flow that finds its stream table by a vector field's kind.
     let planted = match v.planted() {
         Some(crate::warp::FLOW_BY_KIND) => scene::Planted::WarpFlowByKind,
+        Some(crate::pathops::TRIM_KEEPS_LAST_FRAME_LENGTH) => {
+            scene::Planted::TrimKeepsLastFrameLength
+        }
         p => crate::atlas::planted(p, &mut items),
     };
     let (frame, basis) = match scene::frame_prebuilt(

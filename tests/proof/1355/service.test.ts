@@ -29,7 +29,7 @@ const until = async <T>(read: () => Promise<T | undefined>, ms: number): Promise
   for (const deadline = Date.now() + ms; Date.now() < deadline;) {
     const value = await read();
     if (value !== undefined) return value;
-    await new Promise((done) => setTimeout(done, 500));
+    await new Promise((done) => setTimeout(done, 500)); // deadline: the pause between two reads of `until`'s poll, which its own `ms` ends
   }
   return undefined;
 };
