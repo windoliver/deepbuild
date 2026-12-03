@@ -475,38 +475,47 @@ async function watchFirstFrame(l) {
     setTimeout(() => { io.disconnect(); done(null); }, 8000);
   }));
 }
-const TABBABLE = `(() => [...document.querySelectorAll('a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]')]
-  .filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden').length)()`;
+const TABBABLE = `(() => {
+  const each = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? each(el.shadowRoot) : [])]);
+  return each(document).filter((el) => el.matches('a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]') && el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden').length;
+})()`;
 const SPACE_ROLES = ['checkbox', 'radio', 'switch', 'option', 'menuitemcheckbox', 'menuitemradio'];
 const roleIn = new Function('el', `${IN_PAGE} return roleOf(el);`);
-const holdsFocus = (el) => el === document.activeElement;
-async function tabTo(target, fact, timeout) {
-  const handle = await locate(page, target).first().elementHandle({ timeout }).catch(() => null);
+const holdsFocus = (el) => {
+  for (let a = document.activeElement; a; a = a.shadowRoot?.activeElement ?? null) if (a === el) return true;
+  return false;
+};
+async function tabTo(target, fact) {
+  const control = locate(page, target).first();
   fact.bound = job.keys.unbounded ? null : (await evaluate(TABBABLE, 0)) + 1;
-  const focused = () => (handle ? handle.evaluate(holdsFocus).catch(() => false) : false);
-  if (await focused()) return handle;
+  const focused = () => control.evaluate(holdsFocus, undefined, { timeout: 1000 }).catch(() => false);
+  if (await focused()) return true;
   while (fact.bound === null || fact.stops < fact.bound) {
     await page.keyboard.press('Tab');
     fact.stops += 1;
-    if (await focused()) return handle;
+    if (await focused()) return true;
   }
-  return null;
+  return false;
 }
 async function byKeys(step, a, timeout, entry) {
   const target = a.click ?? a.fill ?? a.hover;
-  const fact = { locator: target, line: a.line ?? null, action: a.click ? 'click' : a.fill ? 'fill' : 'hover', stops: 0, bound: null, reached: false, key: null };
+  const fact = { locator: target, line: a.line ?? null, stops: 0, bound: null, reached: false, key: null };
   entry.keys.push(fact);
-  const handle = await tabTo(target, fact, timeout);
-  if (!handle && job.keys.pointer && a.click) { await locate(page, target).click({ timeout }); fact.reached = true; return; }
-  if (!handle) throw Object.assign(Error(`${describe(target)} took no focus after ${fact.stops} presses of Tab`), { unreached: true, line: a.line });
+  const reached = await tabTo(target, fact);
+  if (!reached && job.keys.pointer && a.click) { await locate(page, target).click({ timeout }); fact.reached = true; return; }
+  if (!reached) throw Object.assign(Error(`${describe(target)} took no focus after ${fact.stops} presses of Tab`), { unreached: true, line: a.line });
   fact.reached = true;
   if (a.click) {
-    fact.key = SPACE_ROLES.includes(await handle.evaluate(roleIn).catch(() => '')) ? 'Space' : 'Enter';
+    fact.key = SPACE_ROLES.includes(await locate(page, target).first().evaluate(roleIn, undefined, { timeout }).catch(() => '')) ? 'Space' : 'Enter';
     await page.keyboard.press(fact.key);
   } else if (a.fill) {
     const value = a.secret !== undefined ? secret(a.secret) : a.text;
     if (a.secret !== undefined && value === undefined) throw Object.assign(Error(`the secret ${a.secret} isn't leased to this run`), { failure: failure(step, a.line, false, `the secret ${a.secret} isn't leased to this run`, { outside: true }) });
-    if (a.secret !== undefined) report.secretTyped = true;
+    if (a.secret !== undefined) {
+      report.secretTyped = true;
+      const type = await aside(() => locate(page, target).first().evaluate((el) => (el.getAttribute('type') || 'text').toLowerCase(), undefined, { timeout }).catch(() => 'text'));
+      if (type !== 'password' && report.redaction.state === 'complete') report.redaction = { state: 'incomplete', since: step.id, sinceMs: now(), field: describe(target), secret: a.secret };
+    }
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type(value ?? '');
   }

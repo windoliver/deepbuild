@@ -551,7 +551,9 @@ export function requirementCover(run: JourneyRun, requirement: Requirement, opti
   const reading = readings[0];
   const ask: TasteAsk | undefined = wouldBe === 'INCONCLUSIVE' && reading && !counted.length ? { kind: 'taste', screenshot: reading.screenshot ?? run.steps.map((s) => s.screenshot).filter(Boolean).at(-1) ?? '', reading: `the model read "${requirement.req}" as ${reading.reading!.answer}, quoting "${reading.reading!.quote}"` } : undefined;
   const named = requirement.names ?? (options.plant === 'gate-without-requirement' ? { width: NARROW.width } : options.plant === 'keys-gate-on-reading-alone' ? { keyboard: true as const } : undefined);
-  const failure = named && wouldBe === 'PASS' ? (named.keyboard ? keyboardFailure(options.keys) : layoutFailure(named, options.reading)) : null;
+  const layoutNamed = named && (named.width !== undefined || named.theme !== undefined || named.finding !== undefined);
+  const found = named && wouldBe === 'PASS' ? [named.keyboard ? keyboardFailure(options.keys) : null, layoutNamed ? layoutFailure(named, options.reading) : null].filter((f) => f !== null) : [];
+  const failure = found.find((f) => 'message' in f) ?? found[0] ?? null;
   if (failure && 'message' in failure) { wouldBe = 'FAIL'; reasons.push(failure.message); }
   else if (failure) { wouldBe = 'INCONCLUSIVE'; reasons.push(failure.unread); }
   return { counted, wouldBe, reasons, ...(ask ? { ask } : {}), sendBack, ...(failure && 'message' in failure ? { failure } : {}) };
@@ -595,7 +597,7 @@ const PROFILES: Record<ProfileName, Profile> = {
   'narrow-dark': { ...PROFILE, ...NARROW, colorScheme: 'dark' },
 };
 const plantedOutside = (facts: LayoutFacts): Finding[] => facts.controls.filter((c) => c.box.x + c.box.width > NARROW.width).map((c) => ({ kind: 'outside-viewport', locator: c.locator, box: c.box }));
-interface Saved { id: string; dir: string; file: string; lines: Map<string, number | null> }
+interface Saved { id: string; text: string; dir: string; file: string; lines: Map<string, number | null> }
 async function savedReplay(run: JourneyRun, o: JourneyRunOptions, tag: string): Promise<Saved | null> {
   if (run.outcome !== 'passed' || !run.script) return null;
   const saved = embeddedJourney(Buffer.from(await o.evidence.read(run.script)).toString('utf8'));
@@ -605,7 +607,7 @@ async function savedReplay(run: JourneyRun, o: JourneyRunOptions, tag: string): 
   writeFileSync(file, saved.text);
   let lines = new Map<string, number | null>();
   try { lines = new Map(parseJourney(journeyText(o.checkout, o.journey)).steps.map((s) => [s.id, s.line])); } catch { lines = new Map(); }
-  return { id: saved.id, dir, file, lines };
+  return { id: saved.id, text: saved.text, dir, file, lines };
 }
 export async function readKeys(run: JourneyRun, o: JourneyRunOptions): Promise<KeysReading | null> {
   const saved = await savedReplay(run, o, 'keys');
@@ -613,7 +615,8 @@ export async function readKeys(run: JourneyRun, o: JourneyRunOptions): Promise<K
   try {
     const inJourney = (f: Failure | null): Failure | null => (f ? { ...f, file: o.journey } : null);
     const { run: replay } = await runInternal({ ...o, run: newRun(), journey: saved.file, reducedMotion: run.reducedMotion }, { keys: { unbounded: o.plant === 'unbounded-tab', pointer: o.plant === 'pointer-when-unfocused' }, source: run.run });
-    const ran = replay.steps.map((s) => ({ id: s.id, outcome: s.outcome, keys: s.keys ?? [], failure: inJourney(replay.failures.find((f) => f.test === `${saved.id} › ${s.id}`) ?? null) }));
+    const targets = new Map(parseJourney(saved.text).steps.map((s) => [s.id, s.actions.map((a) => a.click ?? a.fill ?? a.hover).find((t) => t) ?? null]));
+    const ran = replay.steps.map((s) => ({ id: s.id, outcome: s.outcome, keys: s.keys ?? [], target: targets.get(s.id) ?? null, failure: inJourney(replay.failures.find((f) => f.test === `${saved.id} › ${s.id}`) ?? null) }));
     const reading: KeysReading = {
       journey: o.journey, run: run.run, outcome: replay.outcome, failures: replay.failures.map((f) => ({ ...f, file: o.journey })), steps: keysSteps(ran, saved.lines, o.plant === 'drops-reached-count'),
       video: replay.video, trace: replay.trace, record: null,
