@@ -2017,10 +2017,7 @@ fn build_path(
     place: Place,
 ) -> Result<PathBuilt, Refused> {
     let ops_path = format!("items/{id}/params/ops");
-    let mut ops = pathops::read(params.get("ops"), &ops_path)?;
-    if ctx.planted == Planted::TrimKeepsLastFrameLength {
-        pathops::keep_last_trims(id, &mut ops);
-    }
+    let ops = crate::trim_twin::read(ctx.planted, id, params.get("ops"), &ops_path)?;
     let (widths, alphas) = columns(ctx, id, params, &verbs)?;
     let ends = ends::Ends::read(params.get("ends"), &format!("items/{id}/params/ends"))?;
     let (declared, over) = pathops::declared(&ops, &verbs);
@@ -3180,14 +3177,6 @@ fn bound_ids(doc: &Map<String, Value>, items: &Map<String, Value>) -> Result<Vec
     ids.sort();
     ids.dedup();
     Ok(ids)
-}
-
-fn counter_of(item: &Value) -> Option<&Map<String, Value>> {
-    item.get("params")?.get("text")?.get("counter")?.as_object()
-}
-
-pub(crate) fn template_of(item: &Value) -> Option<&str> {
-    item.get("params")?.get("template")?.as_str()
 }
 
 /// Whether a text shows a mark set's anchor, which only a frame with the set's rows can read: a
@@ -4626,9 +4615,11 @@ pub use format::{Format, Marks, Notation};
 mod kinds;
 mod placed;
 mod scopes;
+mod text_reads;
 pub use kinds::{module_of, DATA_KINDS, KINDS};
 use placed::*;
 use scopes::{ancestor_scope, is_under, scopes_of};
+pub(crate) use text_reads::{counter_of, template_of};
 
 /// #467: an item's marks with what its paint builds from their coverage (Paint: drop; Paint:
 /// shade, `kind: inner`; Paint: glow, bevel and satin). A drop without blur is the item's own
