@@ -20,3 +20,34 @@ Error: Invariant NoIndirectCycle is violated.
 ## CompositionTypeAndPinSafety.unloaded-passed.cfg
 Error: Invariant UnloadedUserNeverMarkedPassed is violated.
 266 states generated, 264 distinct states found, 260 states left on queue.
+
+# TLC on ModularCleanUnloadAndIsolation.tla, 2026-12-03 UTC, openjdk version "27.0.1.1" 2026-11-17, tla2tools 2.19 of 08 August 2024 (rev: 5a47802).
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> ModularCleanUnloadAndIsolation.tla
+
+## ModularCleanUnloadAndIsolation.cfg
+Model checking completed. No error has been found.
+60129 states generated, 6368 distinct states found, 0 states left on queue.
+
+## ModularCleanUnloadAndIsolation.keeps-route.cfg
+Error: Invariant ZeroLeakedResourcesOnUnload is violated.
+23 states generated, 23 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.keeps-timer.cfg
+Error: Invariant ZeroLeakedResourcesOnUnload is violated.
+23 states generated, 23 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.keeps-leases.cfg
+Error: Invariant ZeroLeakedResourcesOnUnload is violated.
+23 states generated, 23 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.unheld-removal.cfg
+Error: Invariant NoDanglingRequiredDependent is violated.
+77 states generated, 59 distinct states found, 33 states left on queue.
+
+## ModularCleanUnloadAndIsolation.order-dependent.cfg
+Error: Invariant OrderIndependentComposition is violated.
+37 states generated, 34 distinct states found, 21 states left on queue.
+
+## ModularCleanUnloadAndIsolation.safe-reads-corrupt.cfg
+Error: Invariant SafeModeRecoveryGuaranteed is violated.
+16 states generated, 16 distinct states found, 12 states left on queue.
