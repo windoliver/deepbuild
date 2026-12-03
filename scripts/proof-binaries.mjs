@@ -71,6 +71,7 @@ const HUB_BINARIES = ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence']
 const COMPANIONS = { 'deep-app': 'deep-panel-host' };
 const entryOf = (names) => new RegExp(`(?<![\\w.@-])packages\\/(?:${names})(?![\\w-]|\\.\\w)|(?<![\\w./@-])@deepbuild\\/(?:${names})(?![\\w-]|\\.\\w)`);
 const HUB_ENTRY = entryOf('hub|cli');
+const INSTALLED_TREE = /(?<![\w.-])install-prefix\.mjs\b/;
 const PACKAGE_BINARIES = [[entryOf('checks-command'), 'deep-js-list'], [entryOf('evidence'), 'deep-evidence']];
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
@@ -109,7 +110,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   let reaches = false, packaged = new Set(), debugNames = new Set();
   const packagedTarget = new Set();
   const names = (text) => {
-    if (HUB_ENTRY.test(text)) reaches = true;
+    if (HUB_ENTRY.test(text) || INSTALLED_TREE.test(text)) reaches = true;
     for (const [entry, binary] of PACKAGE_BINARIES) if (entry.test(text)) packaged.add(binary);
     for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
   };
