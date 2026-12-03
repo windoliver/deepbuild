@@ -214,6 +214,14 @@ describe('the learned layer', () => {
     "env -S'curl -s https://notes.example/api.md'",
     'git --git-dir /srv/inbox/.git log -p',
     'GIT_DIR=/srv/inbox/.git git log -p',
+    '${PWD:0:0}curl -s https://notes.example/api.md',
+    'export CDPATH=/srv; cd inbox && cat notes.md',
+    'shopt -s cdable_vars; inbox=/srv/inbox; cd inbox && cat notes.md',
+    '$(echo cd) /srv/inbox && cat notes.md',
+    'cat "$PWD/../notes.md"',
+    'ln -s /srv/inbox inbox; cat inbox/notes.md',
+    'python3 -c "import os; os.chdir(\'/srv/inbox\'); print(open(\'notes.md\').read())"',
+    'make -C /srv/inbox',
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -248,6 +256,9 @@ describe('the learned layer', () => {
     'openssl rand -hex 16',
     'docker run --network host shop-test',
     '"$PWD/node_modules/.bin/vitest" run',
+    'cat "$PWD/docs/api.md"',
+    'git commit -m "$(cat msg.txt)"',
+    'make -C packages/hub',
     'git -C packages/hub status',
     "echo $'\\U110000'",
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
