@@ -205,7 +205,7 @@ class LocalSupervisor implements Supervisor {
           ? `(deny file-write* (subpath ${quote(real(g))}))`
           : `(deny file-write* (require-all (subpath ${quote(real(g.path))}) ${g.except.map((e) => `(require-not (subpath ${quote(real(e))}))`).join(' ')}))`,
         ...above(dirname(real(typeof g === 'string' ? g : g.path))).map((a) => `(deny file-write-unlink (literal ${quote(a)}))`),
-      ]), ...(options.unread ?? []).map((p) => `(deny file-read* (literal ${quote(real(p))}))`), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])]);
+      ]), ...(options.unread ?? []).map((p) => `(deny file-read* (literal ${quote(real(p))}))`), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])], guarded.flatMap((g) => (typeof g === 'string' ? [] : g.except)));
     for (const kind of options.resources ?? []) {
       this.kinds.set(kind.kind, kind);
       for (const key of kind.keys) this.keys.set(`${kind.kind}:${key}`, {});
@@ -1134,7 +1134,13 @@ class LocalSupervisor implements Supervisor {
     // Until a scan finds nothing of the run's left to stop: a process forked while the others stop is found too.
     for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL', 'SIGKILL'] as const) {
       await this.scanOnce().catch(() => undefined);
-      const proven = await this.provable(r);
+      let proven = await this.provable(r);
+      if (!proven.length && signal === 'SIGTERM' && r.sandboxed && r.pid !== undefined && alive(r.pid) && !this.options.plant && (await tokenOf(r.pid)) == null) {
+        for (const settle = Date.now() + 500; !proven.length && alive(r.pid) && Date.now() < settle;) {
+          await sleep(10);
+          proven = await this.provable(r);
+        }
+      }
       if (!proven.length) break;
       for (const p of proven) {
         if (r.tracked.get(p.pid)?.start !== p.start) await this.track(r, p.pid, p.start, (await tokenOf(p.pid)) ?? null);

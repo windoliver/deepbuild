@@ -20,6 +20,7 @@ use crate::track;
 mod centres;
 mod chains;
 mod fixtures;
+mod frames;
 mod laws;
 pub mod scan;
 mod sensors;

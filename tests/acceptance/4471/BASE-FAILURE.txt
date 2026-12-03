@@ -1,0 +1,61 @@
+# #4471 acceptance suite on the base commit b5dae8039, 2026-12-02, Node v24.22.2, macOS, 1-minute load 31.
+# Commands, from the checkout's root, after npm ci and npm run build --workspaces:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<toolchain>/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4471 --reporter=verbose
+#   cargo test --locked -p deep-logic --lib acceptance_4471 -- --test-threads 1
+#   cargo test --locked --no-fail-fast -p deep-logic --test acceptance_4471_rollback_occurrences --test acceptance_4471_v128_hash
+# The Rust files were wired as the README's "Wiring the Rust tests" says, run once, and the wiring was reverted.
+# <toolchain> is a JRE 21 and tla2tools.jar kept outside the checkout.
+# Three tests fail at their own assertion, for the criterion's reason; none on an import, a build or a timeout:
+#   #4471.913a57ed  formal/tla-perf/RollbackAndDeterministicSim.tla does not exist on the base.
+#   #4471.e7ef9eb0  merge() of page 1 into a one-page whole memory panics at crates/deep-logic/src/world.rs:440:48.
+#   #4471.9b50b971  check refuses the v128 global (subset_refused, proposal simd), so no state holding one is built.
+# One test passes on the base: #4471.14985d4b. A rollback's drop_from already drops the replaced steps' rows. It was
+# not weakened. Its planted twin rollback-keeps-replaced-rows (drop_from keeps the arrays rows) was run once at the
+# base and fails it, listing [0..12] with step 12.
+# tsc -p tests/acceptance/4471/tsconfig.json exits 0.
+
+== vitest ==
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4471-blind
+ × tests/acceptance/4471/model.test.ts > #4471.913a57ed TLC checks formal/tla-perf/RollbackAndDeterministicSim.tla with its .cfg and finds 0 violations of SafeCheckpointMergeOnGrow, NoPhantomRollbackOccurrences, CompleteStateHashing 4ms
+   → ~/.local/share/opencode/worktree/05ff91/issue-4471-blind/formal/tla-perf/RollbackAndDeterministicSim.tla exists: expected false to be true // Object.is equality
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  tests/acceptance/4471/model.test.ts > #4471.913a57ed TLC checks formal/tla-perf/RollbackAndDeterministicSim.tla with its .cfg and finds 0 violations of SafeCheckpointMergeOnGrow, NoPhantomRollbackOccurrences, CompleteStateHashing
+AssertionError: ~/.local/share/opencode/worktree/05ff91/issue-4471-blind/formal/tla-perf/RollbackAndDeterministicSim.tla exists: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ tests/acceptance/4471/model.test.ts:25:46
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `${spec} exists`).toBe(true);
+       |                                              ^
+     26|   expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+     27|   const text = readFileSync(spec, 'utf8');
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  19:31:52
+   Duration  180ms (tests 68%, transform 20%, setup 7%, worker 3%, import 2%)
+
+== cargo test -p deep-logic --lib acceptance_4471 ==
+test world::acceptance_4471_merge_grow::a_page_written_after_memory_grow_merges_into_an_earlier_whole_memory_without_a_panic_and_restores_bit_exact ... FAILED
+thread 'world::acceptance_4471_merge_grow::a_page_written_after_memory_grow_merges_into_an_earlier_whole_memory_without_a_panic_and_restores_bit_exact' panicked at crates/deep-logic/src/world.rs:440:48:
+thread 'world::acceptance_4471_merge_grow::a_page_written_after_memory_grow_merges_into_an_earlier_whole_memory_without_a_panic_and_restores_bit_exact' panicked at crates/deep-logic/src/../../../tests/acceptance/4471/merge_grow.rs:15:9:
+#4471.e7ef9eb0: merging a later checkpoint's page 1 into an earlier one-page whole memory panicked; expected 0 panics
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 49 filtered out; finished in 0.00s
+
+== cargo test -p deep-logic --test acceptance_4471_rollback_occurrences --test acceptance_4471_v128_hash ==
+test rolling_back_from_step_12_to_step_10_and_running_10_to_11_leaves_no_occurrence_from_abandoned_step_12 ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test two_states_differing_only_in_a_v128_global_have_distinct_step_and_deep_hashes ... FAILED
+thread 'two_states_differing_only_in_a_v128_global_have_distinct_step_and_deep_hashes' panicked at crates/deep-logic/../../tests/acceptance/4471/v128_hash.rs:21:29:
+#4471.9b50b971: a logic item with a v128 global is checked: {"ok":false,"code":"subset_refused","item":"v","refusals":[{"rule":"proposal","what":"global 2 has the vector type v128","proposal":"simd"},{"rule":"proposal","what":"global 2 uses v128.const from the simd proposal","instruction":"v128.const","global":2,"proposal":"simd"},{"rule":"proposal","what":"function 0 uses a vector instruction, v128.const, from the simd proposal","instruction":"v128.const","function":0,"proposal":"simd"}]}
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+== twin rollback-keeps-replaced-rows, cargo test -p deep-logic --test acceptance_4471_rollback_occurrences ==
+test rolling_back_from_step_12_to_step_10_and_running_10_to_11_leaves_no_occurrence_from_abandoned_step_12 ... FAILED
+thread 'rolling_back_from_step_12_to_step_10_and_running_10_to_11_leaves_no_occurrence_from_abandoned_step_12' panicked at crates/deep-logic/../../tests/acceptance/4471/rollback_occurrences.rs:48:5:
+assertion `left == right` failed: #4471.14985d4b: 0 occurrences from abandoned step 12 after the new timeline runs 10..11: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

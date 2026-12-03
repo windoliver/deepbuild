@@ -1456,16 +1456,10 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     }));
 }
 
-/// Whether `item` holds a relation.
-fn holds_relation(item: &Value) -> bool {
-    item.get("at")
-        .is_some_and(|a| a.get("place").is_some() || a.get("align").is_some())
-}
-
 fn has_relations(doc: &Value, _: &str, _: &Value) -> bool {
     doc.get("items")
         .and_then(Value::as_object)
-        .is_some_and(|items| items.values().any(holds_relation))
+        .is_some_and(|items| items.values().any(relations::holds_relation))
 }
 
 /// Whether a relation moves `item`: its own, or an ancestor's, which carries it.
@@ -1474,7 +1468,7 @@ fn is_placed(doc: &Value, _: &str, item: &Value) -> bool {
     let mut at = Some(item);
     for _ in 0..=items.map_or(0, Map::len) {
         let Some(i) = at else { break };
-        if holds_relation(i) {
+        if relations::holds_relation(i) {
             return true;
         }
         at = i
@@ -1648,7 +1642,8 @@ fn item(v: &mut View<'_>) -> Result<(), OpError> {
     let look = v
         .typed::<LookValue>("look.palette")?
         .ok_or_else(|| OpError::new("input_missing", "look"))?;
-    let placed = fields.and_then(|f| {
+    let builds_here = v.planted() != Some(crate::trim_twin::TRIM_KEEPS_LAST_FRAME_LENGTH);
+    let placed = fields.filter(|_| builds_here).and_then(|f| {
         let item = item_json(&f, world.as_deref());
         scene::item_placed(id, &item, (&look.palette, &look.ty), shown.as_ref())
     });
@@ -1894,6 +1889,9 @@ fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     // #223's twin: a flow that finds its stream table by a vector field's kind.
     let planted = match v.planted() {
         Some(crate::warp::FLOW_BY_KIND) => scene::Planted::WarpFlowByKind,
+        Some(crate::trim_twin::TRIM_KEEPS_LAST_FRAME_LENGTH) => {
+            scene::Planted::TrimKeepsLastFrameLength
+        }
         p => crate::atlas::planted(p, &mut items),
     };
     let (frame, basis) = match scene::frame_prebuilt(

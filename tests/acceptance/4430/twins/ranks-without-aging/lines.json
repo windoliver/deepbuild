@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/slow-queue.ts": [
+    {
+      "find": [
+        "    const first = (key: string, e: T): number => (e.personOpened ? 0 : 3) + ((this.passed.get(key) ?? 0) >= AGED_AFTER ? 0 : e.check?.on_base === 'fails' ? 1 : 2);"
+      ],
+      "wrong": [
+        "    const first = (key: string, e: T): number => (e.personOpened ? 0 : 3) + (e.check?.on_base === 'fails' ? 1 : 2);"
+      ]
+    }
+  ]
+}

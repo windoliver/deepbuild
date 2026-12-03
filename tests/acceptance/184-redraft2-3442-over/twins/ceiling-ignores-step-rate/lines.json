@@ -1,0 +1,8 @@
+{
+  "crates/deep-logic/src/budget.rs": [
+    {
+      "find": ["    let per_frame = ((FRAME + step - 1) / step).max(1) as f64;"],
+      "wrong": ["    let per_frame = (FRAME + step - step - FRAME + 1) as f64;"]
+    }
+  ]
+}

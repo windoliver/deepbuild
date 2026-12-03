@@ -1,0 +1,21 @@
+tests/acceptance/1528 at 12d17d344 (main cb67d358a + this suite), run 2026-12-03T04:37:57Z on the Linux Spark (Node 24.22.0), unit i1528a-base:
+node node_modules/vitest/vitest.mjs run tests/acceptance/1528 --no-file-parallelism
+
+ × tests/acceptance/1528/project.test.ts > the exposure check joins work that goes public or holds other people's data > #1528.96279163 "a small site where members log their reading" on #1342's fixture gets this check with no ask, and "a recipe page for my family" that says it's private and local doesn't
+ × tests/acceptance/1528/project.test.ts > publishing is held until the exposure check passes > #1528.12a166c3 A flow that publishes before this check passes fails, naming the step: publish before the check
+ × tests/acceptance/1528/project.test.ts > publishing is held until the exposure check passes > #1528.12a166c3 A flow that publishes before this check passes fails, naming the step: its twin, publish after the check passes
+ × tests/acceptance/1528/project.test.ts > removing the exposure check is an authority ask > #1528.014d15cc Removing the check from a project raises one authority ask, and an agent's request to remove it is refused
+ × tests/acceptance/1528/database.test.ts > no table the public role reaches has a row rule that is always true > #1528.40c5afda A fixture table with row rules on but always true fails, naming the table. A check that only asks whether rules are on passes it and fails this test
+ × tests/acceptance/1528/blocked.test.ts > a sign-in the check can't do is BLOCKED, never PASS > #1528.67bc680d An app the check can't sign in to reads BLOCKED, naming the step. A planted run that passes on the steps it could reach fails: the app it can't sign in to
+ × tests/acceptance/1528/blocked.test.ts > a sign-in the check can't do is BLOCKED, never PASS > #1528.67bc680d An app the check can't sign in to reads BLOCKED, naming the step. A planted run that passes on the steps it could reach fails: the planted run
+ × tests/acceptance/1528/served.test.ts > what is served holds no secret-shaped string > #1528.d60635f8 A secret-shaped string in a served script, and one only in a source map, each fail, naming the file: the served script
+ × tests/acceptance/1528/served.test.ts > what is served holds no secret-shaped string > #1528.d60635f8 A secret-shaped string in a served script, and one only in a source map, each fail, naming the file: only the source map
+ × tests/acceptance/1528/stranger.test.ts > a stranger is refused every route outside the public list > #1528.6176d016 A fixture app whose sign-in check is backwards fails, naming the route, and its fixed twin passes
+ × tests/acceptance/1528/rows.test.ts > one test account can't read or change another's rows > #1528.afbe737b One test account reading the other's row fails, naming the route and the row's table
+ × tests/acceptance/1528/static.test.ts > a static site with no accounts runs no account steps > #1528.d62b7f97 A fixture static site with no accounts and no data passes with no account steps run
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  7 failed (7)
+      Tests  12 failed (12)
+
+Eleven fail on ERR_MODULE_NOT_FOUND for packages/checks-exposure/src/index.ts, which the base lacks; database.test.ts fails earlier, in its own helper: BLOCKED: no PostgreSQL here (no initdb, pg_ctl or psql on this machine).

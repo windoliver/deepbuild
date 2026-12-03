@@ -8,7 +8,7 @@ import { patternMatches, scrubPrefix, scrubReach } from '@deepbuild/evidence/scr
 export interface Prefix { size: number; sha256: string; ended?: boolean; continuable?: boolean }
 export interface Part { bytes: Uint8Array; complete: boolean; cwd?: string; keys: { key: string; uuid?: string }[] }
 export interface CopyResult extends Prefix { grew: boolean; ended: boolean; continuable: boolean }
-export interface Job { path: string; size: number; stamp: string; before?: Prefix; stable: boolean; held: readonly string[]; session: string }
+export interface Job { path: string; size: number; stamp: string; before?: Prefix; stable: boolean; sessionEnded: boolean; held: readonly string[]; session: string }
 /** A part's target size. A megabyte: each cut scans its 64 KiB of lookahead again, a quarter of a 256 KiB part. */
 export const PART = 1024 * 1024;
 export const sourceStamp = (s: BigIntStats): string => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
@@ -41,7 +41,7 @@ export async function copyFile(job: Job, target: number, keep: (part: Part) => P
   } finally { await file.close(); }
 }
 
-async function copy(file: FileHandle, { size, stable, held, session }: Job, target: number, keep: (part: Part) => Promise<void>, before: Prefix | undefined): Promise<CopyResult> {
+async function copy(file: FileHandle, { size, stable, sessionEnded, held, session }: Job, target: number, keep: (part: Part) => Promise<void>, before: Prefix | undefined): Promise<CopyResult> {
   // Without a filesystem write journal, detecting any rewrite requires verifying the prefix. This bounded raw
   // scan never scrubs or stores it again; it cannot be replaced with sampling without losing rewrite detection.
   // No longer than the transcript: a pass over many small ones would otherwise allocate megabytes for each.
@@ -71,7 +71,7 @@ async function copy(file: FileHandle, { size, stable, held, session }: Job, targ
     buffer.copyWithin(0, line, reach); used = context = reach - line;
   }
   let ended = true, continuable = true, cwdFound = false;
-  const flush = async (final: boolean | 'growing'): Promise<boolean> => {
+  const flush = async (final: boolean | 'stable' | 'growing'): Promise<boolean> => {
     const complete = final ? used : buffer.lastIndexOf(10, used - 1) + 1;
     if (complete <= context) { flushAt = used + target; return false; }
     const pending = buffer.subarray(0, complete);
@@ -114,18 +114,19 @@ async function copy(file: FileHandle, { size, stable, held, session }: Job, targ
     await keep(part);
     return true;
   };
+  const reach = scrubReach(held);
   while (offset < size) {
-    while (used >= flushAt + 65_536 && await flush(false)) { /* drain before reading more */ }
+    while (used >= flushAt + reach && await flush(false)) { /* drain before reading more */ }
     if (used === buffer.length) {
       const larger = Buffer.allocUnsafe(buffer.length * 2);
       buffer.copy(larger, 0, 0, used); buffer = larger;
     }
     // No further than the next flush: a flush scans all it holds, so what is read past it is scanned again.
-    const { bytesRead } = await file.read(buffer, used, Math.min(flushAt + 65_536 - used, buffer.length - used, size - offset), offset);
+    const { bytesRead } = await file.read(buffer, used, Math.min(flushAt + reach - used, buffer.length - used, size - offset), offset);
     if (!bytesRead) throw Error('the transcript shrank while being copied');
     used += bytesRead; offset += bytesRead;
   }
-  if (!stable && used) used = buffer.lastIndexOf(10, used - 1) + 1;
-  while (used > context && await flush(stable ? true : 'growing')) { /* retain an unfinished multi-line match */ }
+  if (!stable && !sessionEnded && used) used = buffer.lastIndexOf(10, used - 1) + 1;
+  while (used > context && await flush(sessionEnded || (stable ? 'stable' : 'growing'))) { /* retain an unfinished multi-line match */ }
   return { grew, size: copied, sha256: hash.digest('hex'), ended, continuable };
 }
