@@ -2579,6 +2579,9 @@ impl Renderer {
                     "resamples": session.resamples - resampled_before,
                     "rasterized": deep_text_gpui::rasterized() - rasterized_before,
                 }));
+                if let Some(path) = &step.out {
+                    self.capture(&session, path)?;
+                }
             }
             Ok(())
         })();
