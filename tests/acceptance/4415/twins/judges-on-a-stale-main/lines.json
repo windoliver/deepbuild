@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/landing.ts": [
+    {
+      "find": [
+        "    await must(checkout, ['fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main', ...branches.map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`)], authEnv(await this.o.token()));"
+      ],
+      "wrong": [
+        "    await must(checkout, ['fetch', '-q', '--no-tags', 'origin', ...branches.map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`)], authEnv(await this.o.token()));"
+      ]
+    }
+  ]
+}
