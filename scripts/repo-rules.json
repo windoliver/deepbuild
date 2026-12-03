@@ -88,7 +88,6 @@
   "singleVersion": [
     "vello_cpu",
     "vello_common",
-    "wasmparser",
     "wasm-encoder",
     "glam",
     "png",
@@ -2656,7 +2655,15 @@
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "wasmtime": {
           "spec": "=49.0.5",
-          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only."
+          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only; #4371 adds its pooling allocator, which shared engines instantiate from."
+        },
+        "wasmi": {
+          "spec": "=1.1.0",
+          "why": "Issue #4371: the fast tier, an interpreter that runs a cold check-time program in under 2 ms with no Cranelift compile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4371: the AOT cache's key and its artifacts' digest, checked before any deserialized bytes run. Already in the workspace tree."
         }
       },
       "target.'cfg(target_arch = \"wasm32\")'.dependencies": {

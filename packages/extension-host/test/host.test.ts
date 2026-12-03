@@ -98,6 +98,36 @@ describe('#348 Added Oct 9', () => {
   }, 60_000);
 });
 
+describe('#933 the codes a check kind reports', () => {
+  const twoKinds = (codes: string[]): string => pkgOf('test/coded', [
+    'export default function (deep: any): void {',
+    `  deep.registerCheck('ext.coded.a', () => ${PASSES}, { codes: ['ext.coded.slow', 'ext.coded.stuck'] });`,
+    `  deep.registerCheck('ext.coded.b', () => ${PASSES}, { codes: ['ext.coded.wrong'] });`,
+    '}',
+    '',
+  ].join('\n'), { checks: ['ext.coded.a', 'ext.coded.b'], codes });
+
+  it('each check kind lists the codes it registered with, and only those', async () => {
+    const h = await host();
+    const p = await h.install({ from: twoKinds(['ext.coded.slow', 'ext.coded.stuck', 'ext.coded.wrong']), builtBy: null });
+    expect((await h.check(p)).passed).toBe(true);
+    expect((await h.load(p)).status).toBe('loaded');
+    expect(await h.checks()).toEqual([
+      { kind: 'ext.coded.a', extension: 'test/coded', codes: ['ext.coded.slow', 'ext.coded.stuck'] },
+      { kind: 'ext.coded.b', extension: 'test/coded', codes: ['ext.coded.wrong'] },
+    ]);
+  }, 60_000);
+
+  it('a check kind that registers a code its manifest doesn\'t declare is refused, naming the kind', async () => {
+    const h = await host();
+    const p = await h.install({ from: twoKinds(['ext.coded.slow', 'ext.coded.stuck']), builtBy: null });
+    const checked = await h.check(p);
+    expect(checked.passed).toBe(false);
+    expect(checked.reasons.join('; ')).toMatch(/ext\.coded\.b declares the codes it reports as codes its manifest lists/);
+    expect(await h.checks()).toEqual([]);
+  }, 60_000);
+});
+
 describe('#348 where a package loads', () => {
   it('a package an agent built loads in the sandbox even when its bytes are a release package\'s; the same bytes written by no agent load in the hub', async () => {
     const folder = stuck(PASSES);

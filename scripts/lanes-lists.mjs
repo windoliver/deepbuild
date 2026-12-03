@@ -1177,6 +1177,8 @@ byHand.push('tests/acceptance/344/reach.test.ts');
 const redrafted3407 = ['answered', 'kinds', 'why'].map((name) => `tests/acceptance/3407/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3407.map((path) => [path, 'tests/acceptance/3407-redraft/'])));
 byHand.push(...redrafted3407);
+redrafted['tests/acceptance/4421/waivers.test.ts'] = 'tests/acceptance/4421-redraft-1/';
+byHand.push('tests/acceptance/4421/waivers.test.ts');
 const redrafted4481 = ['dependency', 'identical', 'budget', 'planted'].map((name) => [`tests/acceptance/4481/ac1-${name}.test.ts`, 'tests/acceptance/4481-redraft-ac1/']);
 Object.assign(redrafted, Object.fromEntries(redrafted4481));
 byHand.push(...redrafted4481.map(([path]) => path));
