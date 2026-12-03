@@ -46,9 +46,9 @@ export class Keymap {
 export class Versions {
   private readonly previous: Record<string, Entry>;
   private readonly fresh = new Set<Entry>();
-  constructor(private readonly files: HostFiles, private readonly entries: Record<string, Entry>, private readonly saved: () => void) {
+  constructor(private readonly files: HostFiles, private readonly entries: Record<string, Entry>, private readonly saved: () => void, prunes: boolean) {
     this.previous = files.read<Entry>(KEPT);
-    this.prune(false);
+    if (prunes) this.prune(false);
   }
   keep(id: string, before: Entry | undefined, entry: Entry): void {
     const stale = before && before.version !== entry.version ? this.previous[id] : before;
