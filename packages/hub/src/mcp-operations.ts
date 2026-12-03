@@ -37,7 +37,8 @@ import { aboutSessions, pageClaims, search, type IndexFill } from './search.js';
 
 import { slackConfig, slackThread } from './reach.js';
 
-import { DEPENDENCIES, expectedMs } from './gate-runner.js';
+import { DEPENDENCIES } from './gate-runner.js';
+import { expectedMs } from './expected-ms.js';
 import { Runs } from './runs.js';
 
 import { Stacks } from './stacks.js';
