@@ -147,7 +147,14 @@ pub fn output_channels(
         let Some(to) = o.to.as_ref().filter(|t| t.contains('/')) else {
             continue;
         };
-        let states = bodies[&o.from].as_array().cloned().unwrap_or_default();
+        let states = match reply["poses"].get(&o.from) {
+            Some(_) => deep_canvas_physics::written::poses(reply, &o.from)
+                .unwrap_or_default()
+                .iter()
+                .map(|p| json!({"pos": &p[..3], "rot": &p[3..]}))
+                .collect(),
+            None => bodies[&o.from].as_array().cloned().unwrap_or_default(),
+        };
         let cuts = deep_canvas_physics::cut::of(&reply["outputs"], &o.from);
         let poses: Vec<_> = frames
             .iter()

@@ -129,6 +129,7 @@ pub enum Planted {
     NoDivergenceRule,
     BackdropAfterSeeThrough,
     PeriodFirstOctave,
+    VoronoiTrigHash,
     /// #458's wrong programs (tests/acceptance/458/pairs/README.md: Planted programs): an
     /// `instance@1`'s elements write nothing to the velocity target; the GPU layer composites a
     /// group whose blend is multiply as screen.
@@ -700,6 +701,7 @@ impl Planted {
             "no_divergence_rule" => Planted::NoDivergenceRule,
             "backdrop_after_see_through" => Planted::BackdropAfterSeeThrough,
             "period_first_octave" => Planted::PeriodFirstOctave,
+            "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "light_sum_clamped" => Planted::LightSumClamped,
