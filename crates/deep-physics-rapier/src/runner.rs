@@ -511,6 +511,7 @@ impl Run {
             Some("volume_without_constraint") => run.no_volume = true,
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
+            Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
             Some(name)
                 if !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)

@@ -1,17 +1,40 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:62ca71ddd3fbee0a3fe5b63969b6ab797263ff19d264c38047040768246821c4",
+  "digest": "d1:ffe011fd145ad0a499102026bafc37a7aa84ff1276c2063398d8816cb8194d5f",
   "checks": [
-    "data.derived"
+    "data.derived",
+    "impostor.coverage",
+    "convex.hulls",
+    "bone_map.required"
   ],
   "jobs": [
-    "table.derive"
+    "table.derive",
+    "impostor",
+    "convex",
+    "bone_map",
+    "retarget"
   ],
   "job_tools": [
     {
       "kind": "table.derive",
       "tool": "table-derive@1.0.0"
+    },
+    {
+      "kind": "impostor",
+      "tool": "impostor-ring@1.0.0"
+    },
+    {
+      "kind": "convex",
+      "tool": "coacd-wasm@1.0.11"
+    },
+    {
+      "kind": "bone_map",
+      "tool": "humanoid-map@1.0.0"
+    },
+    {
+      "kind": "retarget",
+      "tool": "deep-retarget@1.0.0"
     }
   ],
   "requires": {

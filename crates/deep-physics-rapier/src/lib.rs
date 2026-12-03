@@ -216,6 +216,7 @@ pub enum Twin {
     LinksAtZero,
     TreeCountsOnly,
     IgnoresFrameBAxis,
+    ShapelessMassIgnored,
     Small(runner::contact::Small),
     /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
     /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; and one
@@ -950,7 +951,10 @@ impl Backend for Rapier {
         tally("build");
         self.flat = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
-            self.flat = Some(dim2::World2::build(w)?);
+            self.flat = Some(dim2::World2::build(
+                w,
+                self.twin != Twin::ShapelessMassIgnored,
+            )?);
             return Ok(());
         }
         let mut out = Vec::new();
@@ -1078,7 +1082,17 @@ impl Backend for Rapier {
                     && w.mode != Mode::Kinematic
                     && self.twin != Twin::InertiaIgnored
             });
-            let mut weight = MassProperties::default();
+            let mut weight = match b.mass {
+                Some(m)
+                    if b.shapes.is_empty()
+                        && self.world.bodies[h].is_dynamic()
+                        && self.twin != Twin::ShapelessMassIgnored =>
+                {
+                    MassProperties::new(Vector::ZERO, m as f32, Vector::ZERO)
+                }
+                _ => MassProperties::default(),
+            };
+            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0;
             for ((index, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
@@ -1086,7 +1100,7 @@ impl Backend for Rapier {
                     }
                     _ => c,
                 };
-                if centre.is_some() || written.is_some() {
+                if carried {
                     weight += c
                         .mass_properties
                         .mass_properties(&*c.shape)
@@ -1102,7 +1116,7 @@ impl Backend for Rapier {
                     },
                 );
             }
-            if centre.is_some() || written.is_some() {
+            if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
                     MassProperties::new(whole.local_com, whole.mass(), v3(i))
