@@ -9,6 +9,7 @@ import { h_flex as base_h_flex, v_flex as base_v_flex } from "gpui-base";
 const reach = (make) => (...args) => {
   const made = make(...args);
   const methods = Object.getPrototypeOf(made);
+  bind(methods);
   const track = methods.track_focus;
   if (typeof track === "function" && !track.reaches) {
     methods.track_focus = function (handle) {

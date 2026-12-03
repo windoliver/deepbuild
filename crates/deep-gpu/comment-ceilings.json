@@ -29,7 +29,7 @@
   "crates/deep-gpu/src/structural.rs": 42,
   "crates/deep-gpu/src/structural.wgsl": 72,
   "crates/deep-gpu/src/surface.rs": 44,
-  "crates/deep-gpu/src/upload.rs": 9,
+  "crates/deep-gpu/src/upload.rs": 7,
   "crates/deep-gpu/src/view.rs": 66,
   "crates/deep-gpu/tests/footprint_heap.rs": 3,
   "crates/deep-gpu/tests/footprint_purgeable.rs": 3,

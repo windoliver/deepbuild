@@ -1,0 +1,262 @@
+
+export type Name = string | { name: string; unit?: string; range?: [number, number]; step?: number };
+
+export interface Feel { coyote: number; buffer: number; to_run: number; to_stop: number; turn: number; air: number }
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+export interface SideForm {
+  units: { pos: Name; facing?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  regions?: Record<string, Box>;
+  body: { w: number; h: number };
+  run: number;
+  jump: number;
+  climb?: number;
+  level: string;
+  feel?: Partial<Feel>;
+}
+export const SIDE_FEEL: Feel = { coyote: 0.12, buffer: 0.10, to_run: 0.15, to_stop: 0.10, turn: 2, air: 0.5 };
+export const SIDE_CLIMB = 2;
+export const lockedSide = (side: SideForm): SideForm & { climb: number; feel: Feel } => ({ ...side, climb: side.climb ?? SIDE_CLIMB, feel: { ...SIDE_FEEL, ...side.feel } });
+export const SIDE_REFUSES = 'reads another form of the play interface, and this one declares the side form';
+
+export interface PlayIface {
+  side?: SideForm;
+  grid?: { cells: Name; size: [number, number]; floor?: Name; [k: string]: unknown };
+  units?: { cell?: Name; hp?: Name; side?: Name; alive?: Name; self?: number };
+  turn?: Name;
+  rewards?: Record<string, Name>;
+  values?: Record<string, Name>;
+  actions?: Record<string, { control: string; action?: string; args?: string }>;
+  legal?: { rows: Name; count: Name; score?: Name };
+  accepted?: Name;
+  refused?: Name;
+  [k: string]: unknown;
+}
+
+export const UNITS: ReadonlySet<string> = new Set([
+  'u', 'px', 'fw', 'fh', 'm', 'cm', 'mm', 'km', 'in', 'mi', 'deg', 'deg/s', 'rad', 's', 'ms', 'min', 'h', 'flick',
+  'Hz', 'kg', 'N', 'N·s', 'm/s', 'm/s²', 'lm', 'lux', 'K', 'EV100', 'dB', 'LUFS', 'LU', 'dBTP', '%', 'B', 'KiB', 'MiB',
+]);
+
+export const pathOf = (n: Name): string => (typeof n === 'string' ? n : n.name);
+
+export function declared(play: PlayIface): { name: string; at: Name; row?: number }[] {
+  const out: { name: string; at: Name; row?: number }[] = [];
+  const me = play.units?.self ?? 0;
+  for (const k of ['turn', 'accepted', 'refused'] as const) if (play[k] !== undefined) out.push({ name: k, at: play[k]! });
+  for (const group of [play.rewards, play.values]) for (const [k, v] of Object.entries(group ?? {})) out.push({ name: k, at: v });
+  for (const k of ['hp', 'side', 'alive'] as const) if (play.units?.[k] !== undefined) out.push({ name: k, at: play.units[k]!, row: me });
+  if (play.units?.cell !== undefined) out.push({ name: 'cell', at: play.units.cell });
+  if (play.grid?.cells !== undefined) out.push({ name: 'cells', at: play.grid.cells });
+  if (play.grid?.floor !== undefined) out.push({ name: 'floor', at: play.grid.floor });
+  const links = linksOf(play);
+  if (links) out.push({ name: 'links', at: links.rows }, { name: 'links.count', at: links.count });
+  if (play.legal) for (const k of ['rows', 'count', 'score'] as const) if (play.legal[k] !== undefined) out.push({ name: `legal.${k}`, at: play.legal[k]! });
+  return out;
+}
+
+export function lockRefusal(play: PlayIface): string | undefined {
+  for (const d of declared(play)) {
+    if (typeof d.at === 'string') continue;
+    if (d.at.unit !== undefined && !UNITS.has(d.at.unit)) return `${d.name} carries the unit ${d.at.unit}, which the canvas doesn't name`;
+    const r = d.at.range;
+    if (r !== undefined && !(Array.isArray(r) && r.length === 2 && r.every(Number.isFinite) && r[0] <= r[1])) return `${d.name}'s range is [min, max], not ${JSON.stringify(r)}`;
+  }
+  return undefined;
+}
+
+export function ranged(play: PlayIface): { name: string; path: string; range: [number, number] }[] {
+  return declared(play).flatMap((d) => (typeof d.at !== 'string' && d.at.range ? [{ name: d.name, path: d.at.name, range: d.at.range }] : []));
+}
+
+export function linksOf(play: PlayIface): { rows: string; count: string; cells: number } | undefined {
+  const g = play.grid;
+  const l = g?.['links'] as Name | { rows: Name; count: Name } | undefined;
+  if (!g || l === undefined) return undefined;
+  const rows = typeof l === 'object' && 'rows' in l ? pathOf(l.rows) : pathOf(l as Name);
+  const count = typeof l === 'object' && 'count' in l ? pathOf(l.count) : g['links.count'] !== undefined ? pathOf(g['links.count'] as Name) : undefined;
+  if (!count) return undefined;
+  const layers = Number(g['layers'] ?? 1) || 1;
+  return { rows, count, cells: layers * g.size[0] * g.size[1] };
+}
+
+export function linkOffGrid(rows: unknown[], counts: unknown[], cells: number): { step: number; row: number; cell: number } | undefined {
+  for (let k = 0; k < rows.length; k++) {
+    const flat = (Array.isArray(rows[k]) ? (rows[k] as unknown[]) : []).map(Number);
+    const c = counts[k];
+    const n = Number(Array.isArray(c) ? c[0] : c) || 0;
+    for (let r = 0; r < n && 3 * r + 1 < flat.length; r++) {
+      const bad = [flat[3 * r]!, flat[3 * r + 1]!].find((x) => !(x >= 0 && x < cells));
+      if (bad !== undefined) return { step: k, row: r, cell: bad };
+    }
+  }
+  return undefined;
+}
+
+export function legalPaths(play: PlayIface): { rows: string; count: string } | undefined {
+  const rows = play.legal?.rows !== undefined ? pathOf(play.legal.rows) : undefined;
+  const count = play.legal?.count !== undefined ? pathOf(play.legal.count) : undefined;
+  return rows && count ? { rows, count } : undefined;
+}
+
+export function listedAt(rows: unknown, count: unknown): [number, number, number][] {
+  const flat = (Array.isArray(rows) ? rows : []).map(Number);
+  const n = Math.max(0, Number(Array.isArray(count) ? count[0] : count) || 0);
+  const out: [number, number, number][] = [];
+  for (let r = 0; r < n && 3 * r + 2 < flat.length; r++) out.push([flat[3 * r]!, flat[3 * r + 1]!, flat[3 * r + 2]!]);
+  return out;
+}
+
+export function outOfRange(values: unknown[], range: [number, number]): { step: number; row: number; value: number } | undefined {
+  for (let k = 0; k < values.length; k++) {
+    const list = Array.isArray(values[k]) ? (values[k] as unknown[]) : [values[k]];
+    for (let row = 0; row < list.length; row++) {
+      const v = Number(list[row]);
+      if (v < range[0] || v > range[1]) return { step: k, row, value: v };
+    }
+  }
+  return undefined;
+}
+
+type Node = { n: number } | { id: string } | { op: string; args: Node[] };
+const FNS: Record<string, (...x: number[]) => number> = {
+  min: Math.min, max: Math.max, abs: Math.abs, sign: Math.sign, floor: Math.floor, ceil: Math.ceil, round: Math.round,
+  fract: (x) => x - Math.floor(x), mod: (a, b) => a - b * Math.floor(a / b), clamp: (x, a, b) => Math.min(Math.max(x, a), b),
+  sqrt: Math.sqrt, pow: Math.pow,
+};
+const BINARY: [string[], number][] = [[['||'], 1], [['&&'], 2], [['==', '!='], 3], [['<', '<=', '>', '>='], 4], [['+', '-'], 5], [['*', '/', '%'], 6], [['^'], 7]];
+const MAX_DEPTH = 64;
+
+export function parse(text: string): Node {
+  const tokens = text.match(/\s*(\d+(?:\.\d+)?(?:e[+-]?\d+)?|[A-Za-z_][\w.]*|&&|\|\||==|!=|<=|>=|[-+*/%^<>!?:(),])/gy)?.map((t) => t.trim()) ?? [];
+  if (tokens.join('').length !== text.replace(/\s+/g, '').length) throw Error(`can't read the expression ${text}`);
+  let i = 0;
+  const peek = (): string | undefined => tokens[i];
+  const take = (t?: string): string => {
+    const got = tokens[i++];
+    if (got === undefined || (t !== undefined && got !== t)) throw Error(`the expression ${text} wants ${t ?? 'more'} at ${got ?? 'its end'}`);
+    return got;
+  };
+  const atom = (depth: number): Node => {
+    if (depth > MAX_DEPTH) throw Error(`the expression ${text} nests past ${MAX_DEPTH} levels`);
+    const t = take();
+    if (t === '(') { const e = expr(depth + 1); take(')'); return e; }
+    if (t === '-' || t === '!') return { op: t === '-' ? 'neg' : '!', args: [atom(depth + 1)] };
+    if (/^\d/.test(t)) return { n: Number(t) };
+    if (/^[A-Za-z_]/.test(t)) {
+      if (peek() !== '(') return t === 'pi' ? { n: Math.PI } : t === 'tau' ? { n: 2 * Math.PI } : { id: t };
+      if (!FNS[t]) throw Error(`${t} isn't a function the closed list holds for goals`);
+      take('(');
+      const args: Node[] = [];
+      if (peek() !== ')') do args.push(expr(depth + 1)); while (peek() === ',' && take(','));
+      take(')');
+      return { op: t, args };
+    }
+    throw Error(`the expression ${text} has ${t} where a value goes`);
+  };
+  const binary = (level: number, depth: number): Node => {
+    if (level >= BINARY.length) return atom(depth);
+    let left = binary(level + 1, depth);
+    while (peek() !== undefined && BINARY[level]![0].includes(peek()!)) {
+      const op = take();
+      left = { op, args: [left, binary(level + 1, depth)] };
+    }
+    return left;
+  };
+  const expr = (depth: number): Node => {
+    const c = binary(0, depth);
+    if (peek() !== '?') return c;
+    take('?');
+    const a = expr(depth + 1);
+    take(':');
+    return { op: '?', args: [c, a, expr(depth + 1)] };
+  };
+  const e = expr(0);
+  if (i < tokens.length) throw Error(`the expression ${text} has ${tokens[i]} past its end`);
+  return e;
+}
+
+export function idents(e: Node): string[] {
+  return 'id' in e ? [e.id] : 'op' in e ? e.args.flatMap(idents) : [];
+}
+
+type Values = Record<string, unknown[]>;
+type At = (k: number) => number;
+const holds = (x: number): boolean => Number.isFinite(x) && x !== 0;
+
+function bound(e: Node, read: (id: string) => At): At {
+  if ('n' in e) {
+    const { n } = e;
+    return () => n;
+  }
+  if ('id' in e) return read(e.id);
+  const args = e.args.map((x) => bound(x, read));
+  const [a, b, c] = args as [At, At, At];
+  switch (e.op) {
+    case 'neg': return (k) => -a(k);
+    case '!': return (k) => (a(k) ? 0 : 1);
+    case '||': return (k) => (a(k) || b(k) ? 1 : 0);
+    case '&&': return (k) => (a(k) && b(k) ? 1 : 0);
+    case '?': return (k) => (a(k) ? b(k) : c(k));
+    case '==': return (k) => (a(k) === b(k) ? 1 : 0);
+    case '!=': return (k) => (Number.isNaN(a(k)) || Number.isNaN(b(k)) || a(k) === b(k) ? 0 : 1);
+    case '<': return (k) => (a(k) < b(k) ? 1 : 0);
+    case '<=': return (k) => (a(k) <= b(k) ? 1 : 0);
+    case '>': return (k) => (a(k) > b(k) ? 1 : 0);
+    case '>=': return (k) => (a(k) >= b(k) ? 1 : 0);
+    case '+': return (k) => a(k) + b(k);
+    case '-': return (k) => a(k) - b(k);
+    case '*': return (k) => a(k) * b(k);
+    case '/': return (k) => a(k) / b(k);
+    case '%': return (k) => a(k) % b(k);
+    case '^': return (k) => a(k) ** b(k);
+    default: {
+      const fn = FNS[e.op]!;
+      return (k) => fn(...args.map((x) => x(k)));
+    }
+  }
+}
+
+interface Place { path: string; row: number }
+const placesOf = (play: PlayIface | undefined): Map<string, Place> => new Map((play ? declared(play) : []).map((d) => [d.name, { path: pathOf(d.at), row: d.row ?? 0 }]));
+function numberOf(v: unknown, row: number): number {
+  const x = Array.isArray(v) ? v[row] : v;
+  return typeof x === 'boolean' ? Number(x) : Number(x ?? 0);
+}
+function boundTo(tree: Node, where: (id: string) => Place, values: Values): At {
+  return bound(tree, (id) => {
+    const { path, row } = where(id);
+    const list = values[path] ?? [];
+    return (k) => numberOf(list[k], row);
+  });
+}
+
+export function goalTest(when: string, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean } {
+  const names = placesOf(play);
+  const tree = parse(when);
+  const ids = idents(tree);
+  for (const id of ids) if (!names.has(id) && !id.includes('.')) throw Error(`the goal ${when} reads ${id}, which the play interface doesn't declare`);
+  const where = (id: string): Place => names.get(id) ?? { path: id, row: 0 };
+  let last: { values: Values; at: At } | undefined;
+  return {
+    reads: [...new Set(ids.map((id) => where(id).path))],
+    at: (values, k) => holds((last?.values === values ? last : (last = { values, at: boundTo(tree, where, values) })).at(k)),
+  };
+}
+
+export interface RuleTest { reads: string[]; over: (values: Values) => { at: (k: number) => boolean; named: (k: number) => Record<string, number> } }
+
+export function ruleTest(rule: string, expression: string, play: PlayIface | undefined): RuleTest {
+  const names = placesOf(play);
+  const tree = parse(expression);
+  const ids = [...new Set(idents(tree))];
+  const undeclared = ids.find((id) => !names.has(id));
+  if (undeclared !== undefined) throw Error(`play.missing: the rule ${rule} reads ${undeclared}, which the play interface doesn't declare`);
+  const where = (id: string): Place => names.get(id)!;
+  return {
+    reads: [...new Set(ids.map((id) => where(id).path))],
+    over: (values) => {
+      const at = boundTo(tree, where, values);
+      return { at: (k) => holds(at(k)), named: (k) => Object.fromEntries(ids.map((id) => [id, numberOf(values[where(id).path]?.[k], where(id).row)])) };
+    },
+  };
+}

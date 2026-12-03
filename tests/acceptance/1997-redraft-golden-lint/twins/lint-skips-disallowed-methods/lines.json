@@ -1,0 +1,18 @@
+{
+  "scripts/canvas-lint.mjs": [
+    {
+      "find": [
+        "const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];"
+      ],
+      "wrong": [
+        "const lints = ['clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];"
+      ]
+    },
+    {
+      "find": [
+        "    scanColor(colored);"
+      ],
+      "wrong": []
+    }
+  ]
+}

@@ -28,6 +28,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type TestContext } from 'vitest';
 import { AC5, BUILD_MS, buildHost, cargo, PANELS, REPO, rustSuite, serve, show } from '../1425/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const TASK = 'panel-module-load';
 const UPDATE_MS = 4;
@@ -63,9 +64,9 @@ function loadPathOnce(): Record<string, { checkedMs: number[]; uncheckedMs: numb
 
 test(`${AC5} the perf lane has the task ${TASK}, a #1425 first measurement, valid against the merge base's budgets, and it runs`, async () => {
   const { validateBudgets } = await benchmark();
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const task = current.tasks.find((t) => t.id === TASK);
   expect(task, `benchmarks/budgets.json has a task ${TASK}`).toBeDefined();
   expect(String(task!.initialReason), `${TASK} says why, naming issue #1425`).toMatch(/#1425\b/);

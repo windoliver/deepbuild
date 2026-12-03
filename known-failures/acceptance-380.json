@@ -1,0 +1,10 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/380/cts-exact.test.ts › #380.639458be every exact operator gives identical bits on two GPUs of different families (an M1 and an M3); with one GPU that comparison is BLOCKED with one unblock ask, never PASS › #380.639458be on an M1 and an M3: every exact operator's bits from a record an M1 made equal this M3's (DEEPBUILD_M1_RECORD); without that record this is BLOCKED, never PASS",
+      "note": "BLOCKED: no record from an M1 (unblock: run `deep-gpu run` with {\"call\": \"exact\"} on an M1 Mac and set DEEPBUILD_M1_RECORD to the record file it writes); this is not a pass",
+      "reason": "BLOCKED by design: needs a record an M1 Mac made, which DEEPBUILD_M1_RECORD names",
+      "approval": "#1115, section 10a answer 1(a)"
+    }
+  ]
+}

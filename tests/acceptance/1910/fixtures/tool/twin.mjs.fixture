@@ -1,0 +1,15 @@
+import { MODE } from './mode.mjs';
+
+const triple = process.env.DEEP_TARGET_TRIPLE;
+if (!triple) {
+  process.stderr.write('BLOCKED: DEEP_TARGET_TRIPLE is not in this tool\'s environment\n');
+  process.exit(3);
+}
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const request = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+const text = Buffer.from(request.inputs.text, 'base64').toString('utf8');
+const linux = triple === 'x64-linux';
+const differs = (MODE === 'differ' && linux) || (MODE === 'drift' && linux && text === 'drift');
+const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+process.stdout.write(`${JSON.stringify({ outputs: { text: b64(text.toUpperCase()), note: b64(`note:${differs ? 1 : 0}`) } })}\n`);

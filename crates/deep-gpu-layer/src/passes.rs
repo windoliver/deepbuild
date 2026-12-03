@@ -335,7 +335,7 @@ pub fn fixture(app: &mut App, call: &Value) -> Value {
         _ => None,
     };
     let twin = planted == Some(row.twin.as_str());
-    let ran = app.worker.call(move |state| run(&state.gpu.device(), twin));
+    let ran = app.worker.run(move |state| run(&state.gpu.device(), twin));
     let Ran { mut gpu, cpu } = match ran {
         Ok(r) => r,
         Err(why) => return refused("pass_failed", format!("{pass}: {why}")),

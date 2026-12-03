@@ -189,6 +189,7 @@ export class HubControl {
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
       case 'job.rule': return this.authority.jobRule(params, context);
+      case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
       case 'mcp.pair': case 'mcp.revoke': return this.authority.gatewayGrant(method, params, context);
@@ -236,7 +237,8 @@ export class HubControl {
         await this.authority.trusted(method, params, context, `put what ${source} added into the definition of ${task} as yours`, `definition:${task}#${source}`, source);
         return this.options.services.tasks.add(task, source).catch((e: Error) => { throw refuse('not_found', '/params/source_id', e.message); });
       }
-      case 'ask.card': return this.human.askCard(params);
+      case 'ask.card': return this.human.askCard(params, personOf(context.role));
+      case 'ask.hand_on': return this.human.hand(params, context);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);
       case 'ask.take_over': return this.human.takeOver(params, context);

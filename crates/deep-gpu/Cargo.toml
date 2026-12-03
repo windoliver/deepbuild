@@ -48,3 +48,25 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferIOSurface", "CVReturn", "objc2-io-surface"] }
 objc2-io-surface = { version = "0.3", default-features = false, features = ["std", "IOSurfaceRef", "objc2", "objc2-core-foundation"] }
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLTexture", "MTLResource", "MTLAllocation", "MTLBuffer", "MTLPixelFormat", "MTLTypes", "objc2-io-surface"] }
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_drain"
+path = "../../tests/acceptance/1414/drain.rs"
+
+[[test]]
+name = "acceptance_1414_pool"
+path = "../../tests/acceptance/1414/pool.rs"
+
+# Issue #4427: the acceptance tests, written blind in tests/acceptance/4427.
+[[test]]
+name = "acceptance_4427_uploads"
+path = "../../tests/acceptance/4427/uploads.rs"
+
+[[test]]
+name = "acceptance_4427_cache"
+path = "../../tests/acceptance/4427/cache.rs"
+
+[[test]]
+name = "acceptance_4427_accounting"
+path = "../../tests/acceptance/4427/accounting.rs"

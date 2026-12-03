@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use crate::App;
 
 pub fn listed(app: &mut App) -> Vec<Row> {
-    let derived = app.worker.call(|state| degradations::of(&state.gpu));
+    let derived = app.worker.run(|state| degradations::of(&state.gpu));
     Capture::default().finish(derived).degradations
 }
 

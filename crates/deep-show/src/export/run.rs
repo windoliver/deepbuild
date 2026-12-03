@@ -81,6 +81,24 @@ impl Hub<'_> {
         }
     }
 
+    /// #169: on a track whose path holds or jumps, a marker's still is the frame where the
+    /// timeline first reaches it on that path, read from the form as its frames evaluate it: a
+    /// driver that reads a logic item's output compiles only once the item is baked (#1040).
+    pub(crate) fn marker_at(&self, job: &Job, doc: &Value, id: &str) -> Result<i64, Value> {
+        let (m, _) = *context_of(doc)
+            .markers
+            .get(id)
+            .ok_or_else(|| json!({"code": "unknown_marker", "marker": id}))?;
+        let track = match job.track.is_empty() {
+            true => self.track_json(&job.doc),
+            false => job.track.clone(),
+        };
+        let played = crate::played::with_track(doc, &track);
+        let baked = self.baked_once(&played);
+        let path = crate::present::path_of(baked.as_ref().unwrap_or(&played));
+        Ok(path.clock_end(m).unwrap_or(m))
+    }
+
     pub(crate) fn receipt_of(&self, out: &str) -> Value {
         match self.media.receipts.get(out) {
             Some(receipt) => json!({"receipt": receipt}),
@@ -255,22 +273,7 @@ impl Hub<'_> {
                 k..k + 1
             }
             Span::Marker(id) => {
-                let (m, _) = *context_of(&doc)
-                    .markers
-                    .get(id)
-                    .ok_or_else(|| json!({"code": "unknown_marker", "marker": id}))?;
-                // #169: on a track whose path holds or jumps, the still is the frame where the
-                // timeline first reaches the marker on that path.
-                let track = match job.track.is_empty() {
-                    true => self.track_json(&job.doc),
-                    false => job.track.clone(),
-                };
-                let played = crate::played::with_track(&doc, &track);
-                // The path comes from the form as its frames evaluate it: a driver that reads a
-                // logic item's output compiles only once the item is baked (#1040).
-                let baked = self.baked_once(&played);
-                let path = crate::present::path_of(baked.as_ref().unwrap_or(&played));
-                let at = path.clock_end(m).unwrap_or(m);
+                let at = self.marker_at(job, &doc, id)?;
                 let k = clock::index(clock::film_time(at, 0, frame), frame);
                 k..k + 1
             }

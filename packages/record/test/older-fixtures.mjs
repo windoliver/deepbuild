@@ -33,6 +33,8 @@ const BUILDS = [
   ['17-d806b1edc', 'd806b1edc'],
   ['18-50f9c14eb', '50f9c14eb'],
   ['19-bf4fde4c0', 'bf4fde4c0'],
+  ['20-8f3ebdf4a', '8f3ebdf4a'],
+  ['21-aff56680f', 'aff56680f'],
 ];
 const FOLD_BUILD = '0899f101d';
 const FOLD_PLANT = {

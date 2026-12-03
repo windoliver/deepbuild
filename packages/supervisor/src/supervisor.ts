@@ -19,7 +19,8 @@ import { inJob, jobObjectWith } from './job-object.js';
 import { bubblewrapWith } from './bubblewrap.js';
 import type { Egress } from './egress.js';
 import { markerOf, quote, real, seatbeltWith } from './seatbelt.js';
-import type { Cleanup, Exit, Grant, HostFacts, LimitStop, ResourceKind, ResourceStep, RunStatus, SandboxBackend, Started, StartSpec, Supervisor, SupervisorOptions, Used } from './types.js';
+import type { Cleanup, Exit, Grant, HostFacts, LimitStop, ProcessReading, ResourceKind, ResourceStep, RunStatus, SandboxBackend, Started, StartSpec, Supervisor, SupervisorOptions, Used } from './types.js';
+import { LINUX_READERS, nativeReader, pastBound, READ_BOUND_MS, readingCut, readStacks } from './stacks.js';
 
 const CORE: Connection = { writer: 'core', actor: 'you', scope: 'you' };
 const DAY = 86_400_000;
@@ -109,6 +110,7 @@ interface Run {
   limited?: LimitStop;
   /** Its stop at a limit while it is recorded and its processes are killed. */
   stopping?: Promise<void>;
+  readings?: ProcessReading[];
   /** Its first process, as the watcher names its ends: a run with a file limit on macOS. */
   watched?: number;
   /** What its scans read of its use (#3220). */
@@ -203,7 +205,7 @@ class LocalSupervisor implements Supervisor {
           ? `(deny file-write* (subpath ${quote(real(g))}))`
           : `(deny file-write* (require-all (subpath ${quote(real(g.path))}) ${g.except.map((e) => `(require-not (subpath ${quote(real(e))}))`).join(' ')}))`,
         ...above(dirname(real(typeof g === 'string' ? g : g.path))).map((a) => `(deny file-write-unlink (literal ${quote(a)}))`),
-      ]), ...(options.unread ?? []).map((p) => `(deny file-read* (literal ${quote(real(p))}))`), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])]);
+      ]), ...(options.unread ?? []).map((p) => `(deny file-read* (literal ${quote(real(p))}))`), ...(options.plant === 'sandbox-any-loopback' ? ['(allow network-outbound (remote ip "localhost:*"))'] : [])], guarded.flatMap((g) => (typeof g === 'string' ? [] : g.except)));
     for (const kind of options.resources ?? []) {
       this.kinds.set(kind.kind, kind);
       for (const key of kind.keys) this.keys.set(`${kind.kind}:${key}`, {});
@@ -839,7 +841,7 @@ class LocalSupervisor implements Supervisor {
     r.exit = new Promise((resolve) => { settle = resolve; });
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       const digests = outputs ? Promise.all(outputs.map(sha256File)) : Promise.resolve([hashes.stdout.digest(), hashes.stderr.digest()]);
-      void Promise.all([digests, this.limitsSettled(r, signal)]).then(([[stdout, stderr]]) => settle({ run: spec.run, code, signal, evidence: { stdout: stdout!, stderr: stderr! }, ...(r.limited ? { limit: r.limited } : {}) }));
+      void Promise.all([digests, this.limitsSettled(r, signal)]).then(([[stdout, stderr]]) => settle({ run: spec.run, code, signal, evidence: { stdout: stdout!, stderr: stderr! }, ...(r.limited ? { limit: r.limited } : {}), ...(r.readings ? { readings: r.readings } : {}) }));
     };
     child.on('error', () => ended(null, null));
     if (denials) {
@@ -957,7 +959,7 @@ class LocalSupervisor implements Supervisor {
     r.limited = { limit, max: r.limits![limit], ...(reading === undefined ? {} : { reading }) };
     r.stopping = Promise.all([
       this.append(LIMIT_KIND, { run: r.run, ...r.limited }, r.run),
-      this.signal(r.run, 'SIGKILL'),
+      this.read(r.run, READ_BOUND_MS).catch((): ProcessReading[] => []).then((readings) => { r.readings = readings; return this.signal(r.run, 'SIGKILL'); }),
     ]).then(() => undefined, () => undefined);
   }
 
@@ -1025,6 +1027,18 @@ class LocalSupervisor implements Supervisor {
     // Its process group at once, as the group's own members see a group signal; then each proven process outside it.
     if (r.pgid !== undefined && proven.some((p) => p.pgid === r.pgid)) try { process.kill(-r.pgid, signal); } catch { /* gone */ }
     for (const p of proven) if (p.pgid !== r.pgid) try { process.kill(p.pid, signal); } catch { /* gone */ }
+  }
+
+  async read(run: string, bound: number): Promise<ProcessReading[]> {
+    const r = this.runs.get(run);
+    if (!r) throw Error(`${run} is no run of this supervisor`);
+    const until = Date.now() + readingCut(bound);
+    const pids = await Promise.race([
+      this.scanOnce().catch(() => undefined).then(() => this.provable(r)).then((ps) => ps.map((p) => p.pid)),
+      sleep(readingCut(bound)).then(() => null),
+    ]);
+    if (pids === null) return [{ pid: r.pid ?? 0, no_reading: pastBound("the listing of the run's processes", bound) }];
+    return readStacks(pids.sort((a, b) => a - b), nativeReader(process.platform, LINUX_READERS), until, bound);
   }
 
   used(run: string): Used | undefined {

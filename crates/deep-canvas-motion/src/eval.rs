@@ -9,7 +9,7 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use serde_json::{json, Map, Value};
 
 use crate::curve::Sample;
-use crate::doc::{Blending, Extend, Motion, Placement, Policy, Repeat, DOCUMENT};
+use crate::doc::{Blending, DriverInput, Extend, Motion, Placement, Policy, Repeat, DOCUMENT};
 use crate::program::{Program, State, TRANSFORM};
 
 /// Where a placement is at a timeline position: the pass the time falls in and the local time
@@ -335,11 +335,12 @@ pub enum Validity {
     IgnorePlacements,
 }
 
-/// Which channels and placements a frame's `valid_until` counts, by index: `None` counts all.
+/// Which channels, placements and drivers' owners a frame's `valid_until` counts: `None` counts all.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Counts<'a> {
     pub channels: Option<&'a [bool]>,
     pub placements: Option<&'a [bool]>,
+    pub drivers: Option<&'a dyn Fn(&str) -> bool>,
 }
 
 /// The item's `at` as an object, whatever the item wrote.
@@ -465,11 +466,19 @@ pub(crate) fn valid_until(
         .enumerate()
         .filter(|(i, _)| validity == Validity::Full && kept(counts.placements, *i))
         .filter_map(|(_, p)| p.next_change(motion, doc_t));
-    let next = channels.chain(placements).min();
+    let tr = motion.transport;
+    let timed = (motion.drivers.iter())
+        .filter(|d| counts.drivers.is_none_or(|kept| kept(&d.target.owner)))
+        .any(|d| d.inputs.iter().any(|(_, i)| matches!(i, DriverInput::Time)));
+    let timed = match timed {
+        true if doc_t < tr.start => Some(tr.start),
+        true if tr.span.is_none_or(|span| doc_t < tr.start + span) => Some(doc_t + 1),
+        _ => None,
+    };
+    let next = channels.chain(placements).chain(timed).min();
     // Whether anything counted moves at all: a wrap changes only what moved.
     let none_counted = (0..motion.channels.len()).all(|i| !kept(counts.channels, i))
         && (0..motion.placements.len()).all(|i| !kept(counts.placements, i));
-    let tr = motion.transport;
     match tr.span {
         Some(span) if tr.wrap => {
             let wrap_at = tr.start + span;

@@ -23,6 +23,7 @@ import {
   DIMS, LOOKS, REGION_REL, REPO, SCENE_REL, SIZE, ac, arr, inconclusive, judgeLimit, load, none, num, obj, p95, requireGpu, show,
   type JsonObject, type JsonValue,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const LANE_MARGIN = 0.5;
 const FRAMES = { id: 'canvas-art-frames', mode: 'art-frames', targets: { frame_gpu_p95_ms: 10, frame_cpu_p95_ms: 4 } };
@@ -76,10 +77,10 @@ const PAIRS = LOOKS.map((look, i) => ({ look, region: LOOKS[(i + 1) % LOOKS.leng
 
 describe(`${ac(2)} art@1's budgets on the reference Mac, against the merge base`, () => {
   it(`${ac(2)} budgets.json has the three tasks, with the issue's numbers and the lane's margin, and passes the lane's validator against the merge base`, async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: JsonObject[] };
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const task of TASKS) {
       const entry = current.tasks.find((t) => t['id'] === task.id);
       expect(entry, `budgets.json has the task ${task.id}`).toBeDefined();

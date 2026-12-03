@@ -22,6 +22,7 @@ import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
+import { ASKING, asksOf } from './rule-asks.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
 import { listenOnlyToYou } from './local-socket.js';
 import { dropTestSettings, endpoint, installedRoot, real, repoOf, rootOf, type Root } from './paths.js';
@@ -67,7 +68,7 @@ const STALL_MS = 100;
 const ALLOWED = new Map<string, readonly Role[]>([
   // A promotion (#1334): the drain, the health check's fixture claim and the rollback's one notice.
   ['hub.drain', ['cli']], ['hub.check', ['cli']], ['build.rolled_back', ['cli']],
-  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['definition.add', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
+  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['ask.hand_on', ['app', 'cli', 'person']], ['definition.add', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
   // The App API (#34): its reads, each with the log_pos it reflects and the hub's start ID, an overrule and pairing a device.
   ['inbox.read', ['app', 'cli', 'person']], ['ask.card', ['app', 'cli', 'person']], ['sessions.read', ['app', 'cli', 'person']], ['session.page', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
   // One slice of what a handle names, or one find, for a session whose sandbox closes the evidence store (#3229).
@@ -91,7 +92,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // A person added to a project, with a credential of their own (#1337).
   ['person.add', ['cli']],
   // An online model library turned on or off, and your standing rule for it (#1731).
-  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']],
+  ['library.on', ['cli']], ['library.off', ['cli']], ['library.rule', ['cli']], ['pack.rule', ['cli']], ['job.rule', ['cli']], ['job.export', ['cli']], ['job.import', ['cli']],
   // A one-time invite to a project, and a person's credentials revoked (#1338).
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
@@ -155,6 +156,7 @@ const PAST_MATCH = 'effect:unrestorable-delete';
 const DISCARD_MATCH = 'effect:discard-edits';
 const STASH_MATCH = 'effect:drop-stash';
 const STAGED_MATCHES: unknown[] = [STAGED_MATCH, PAST_MATCH, DISCARD_MATCH, STASH_MATCH];
+const FORCED_MATCH = 'effect:force-push';
 /** The permission modes in which Claude Code denies what isn't allowed already: a standing rule never allows past them. */
 const DENYING_MODES = new Set(['dontAsk', 'plan']);
 /** The App API's reads beside events.read: each result carries the hub's start ID beside the log_pos it reflects. */
@@ -288,6 +290,7 @@ class Hub {
     const options: CoreOptions = { root: this.root.dir, clock, held, ...(this.plant ? { plant: this.plant } : {}), ...(this.vfs ? { vfs: this.vfs } : {}), ...(this.safe ? { safe: true } : {}),
       ...(process.env.DEEP_HUB_TEST_HOST ? { host: process.env.DEEP_HUB_TEST_HOST } : {}),
       ...(Number(process.env.DEEP_HUB_TEST_LEASE_MS) > 0 ? { leaseMs: Number(process.env.DEEP_HUB_TEST_LEASE_MS) } : {}),
+      ...(process.env.DEEP_HUB_TEST_TRIPLE ? { triple: process.env.DEEP_HUB_TEST_TRIPLE } : {}),
       ...(process.env.DEEP_HUB_TEST_CRASH === 'start-recorded' || process.env.DEEP_HUB_TEST_CRASH === 'spawned' ? { crash: process.env.DEEP_HUB_TEST_CRASH } : {}),
       ...(process.env.DEEP_HUB_TEST_CONFIRM ? { confirm: process.env.DEEP_HUB_TEST_CONFIRM } : {}),
       ...(process.env.DEEP_HUB_TEST_POLKIT ? { polkit: process.env.DEEP_HUB_TEST_POLKIT } : {}),
@@ -349,6 +352,11 @@ class Hub {
     await this.syncNetwork();
     this.gateway = new McpGateway({
       dir: this.root.dir, now: () => this.now(), skipsScope: this.plant === 'gateway-skips-scope',
+      held, memoryBuffer: this.plant === 'stream-memory-buffer', allowsLoopback: process.env.DEEP_HUB_TEST_WEBHOOK_LOOPBACK === '1',
+      read: (after, kinds) => this.core.request({ op: 'call', method: 'events.read', params: { after, kinds, limit: 500 }, context: { role: 'gateway' } }).then((got) => {
+        const { events, log_pos } = got as { events: string; log_pos: number };
+        return { events: JSON.parse(events) as Obj[], log_pos };
+      }),
       forward: (method, params) => this.core.request({ op: 'call', method, params, context: { role: 'gateway', session: null } }).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, value: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) })),
       audit: (entry) => this.core.request({ op: 'call', method: 'mcp.audit', params: { ...entry }, context: { role: 'gateway' } }).then(() => undefined),
     });
@@ -637,7 +645,7 @@ class Hub {
     // The planted wrong program consults your standing rules before the guards: their blocks wait for the gate.
     let ruled = this.plant === 'decision-before-guard' && this.gated(meta, parsed.drafts)?.decided ? EMPTY_REPLY : this.reply(meta);
     // A rule you scoped to paths, at the session's first call inside its scope (#344): its words ride this reply.
-    const notice = meta.watchOnly ? undefined : this.rulesAt(meta, parsed.scoped, ruled);
+    const notice = meta.watchOnly ? undefined : this.rulesAt(meta, parsed.scoped, ruled, parsed.drafts);
     if (notice) ruled = withWaits(ruled, meta.event, { context: notice });
     // The long waits (#120): each hook shows the waits its call's start or end, and takes the lines waiting for it.
     if (!meta.watchOnly) {
@@ -713,8 +721,10 @@ class Hub {
     const entries = this.rules();
     const classes = meta.matched.flatMap((n) => /^effect:([\w-]+)$/.exec(String(entries[n]?.match ?? ''))?.slice(1) ?? []);
     if (typeof data.effect === 'string') classes.push(data.effect);
-    const authority = [...new Set(classes.filter((c) => AUTHORITY.has(c)))];
+    const forced = meta.matched.filter((n) => entries[n]?.match === FORCED_MATCH && reaches(n, entries[n]?.scope, repoOf(meta.cwd), meta.session)).map((n) => `${String(entries[n]!.reason)} (guard ${n})`);
+    const authority = [...new Set([...classes.filter((c) => AUTHORITY.has(c)), ...(forced.length ? ['force-push'] : [])])];
     const named = this.namedDefaults(meta, data, entries);
+    const asks = asksOf(meta.matched.filter((n) => entries[n]?.mode === 'block' && reaches(n, entries[n]?.scope, repoOf(meta.cwd), meta.session)), entries, meta.notes, data);
     const decided = [...new Set(meta.matched.filter((n) => DECIDED_MATCH.test(String(entries[n]?.match ?? ''))).map((n) => String(entries[n]!.match).slice('effect:'.length)))];
     const mcp = data.kind === 'mcp' && typeof data.server === 'string' && typeof data.tool === 'string' ? { server: data.server, tool: data.tool, ...(typeof data.source === 'string' ? { source: data.source } : {}) } : undefined;
     // A destructive call is staged first (#347, #1294): what deep-hook read of its reach, or null when it couldn't
@@ -737,11 +747,11 @@ class Hub {
     const card = this.cardOf(meta);
     const edited = (data.kind === 'edit' || data.kind === 'write') && Array.isArray(data.paths) && data.paths.length ? { writes: data.paths as string[], known: true } : undefined;
     const writes = this.pathsLeased ? edited ?? (data.kind === 'shell' ? meta.reach : undefined) : undefined;
-    if (!authority.length && !mcp && !decided.length && stage === undefined && !screen && !resend && !pr && !named.length && !card && !writes) return undefined;
+    if (!authority.length && !mcp && !decided.length && stage === undefined && !screen && !resend && !pr && !named.length && !card && !writes && !asks.length) return undefined;
     const label = mcp ? `${mcp.server} ${mcp.tool}` : screen ? meta.call!.tool : typeof data.command === 'string' ? data.command : String(data.kind);
     const command = typeof data.command === 'string' ? { command: data.command } : {};
     return {
-      label, classes: authority, ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}), ...(writes ? { writes } : {}),
+      label, classes: authority, ...(forced.length ? { forced } : {}), ...(asks.length ? { asks } : {}), ...(card ? { card } : {}), ...(named.length ? { named, merge: mergeNamed(meta, data) } : {}), ...(mcp ? { mcp } : {}), ...(decided.length ? { decided, ...command } : {}), ...(stage !== undefined ? { stage, ...command } : {}), ...(screen ? { screen } : {}), ...(resend ? { resend } : {}), ...(pr ? { pr, ...command } : {}), ...(writes ? { writes } : {}),
     };
   }
   /** A question card's questions (#84): a tool the agent's facts name as a question to the person. */
@@ -841,21 +851,24 @@ class Hub {
 
   /** The scoped rules each session heard since its start, compaction or resume, by rule ID (#344). */
   private rulesHeard = new Map<string, Set<string>>();
+  private rulesLoaded = new Map<string, Set<string>>();
   /**
    * Your rules at a hook, said here so no call waits on the core (#344): a session's start, compaction or resume lets
    * each scoped rule be heard once more; a PreToolUse inside a rule's scope carries it once, and an Edit or Write of a
    * rule file has the file's rules read before it runs. The parser read both (`scoped`); they go to the core on the
    * hook's meta, to record.
    */
-  private rulesAt(meta: HookMeta, scoped: Scoped | undefined, ruled: string): string | undefined {
+  private rulesAt(meta: HookMeta, scoped: Scoped | undefined, ruled: string, drafts: readonly Draft[]): string | undefined {
     if (!meta.session || !['claude-code', 'claude', 'codex'].includes(meta.agent)) return undefined;
-    if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); return undefined; }
+    const loaded = this.rulesLoaded.get(meta.session) ?? new Set<string>();
+    for (const d of drafts) if (d.kind === 'session.loaded') this.rulesLoaded.set(meta.session, loaded.add((d.data.files as { path: string }[])[0]!.path));
+    if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); if (meta.event === 'SessionEnd') this.rulesLoaded.delete(meta.session); return undefined; }
     if (!scoped) return undefined;
     // A call blocked before it runs hears nothing.
     const blocked = ruled !== EMPTY_REPLY && (JSON.parse(ruled) as { exit: number }).exit !== 0;
     const heard = this.rulesHeard.get(meta.session) ?? new Set<string>();
     this.rulesHeard.set(meta.session, heard);
-    const notices = blocked ? [] : scoped.rules.filter((r) => !heard.has(r.id));
+    const notices = blocked ? [] : scoped.rules.filter((r) => !heard.has(r.id) && !loaded.has(r.path));
     for (const r of notices) heard.add(r.id);
     if (notices.length || scoped.before.length) meta.rules = { notices: notices.map(ruleHandle), ...(scoped.before.length ? { before: scoped.before } : {}) };
     return notices.length ? noticeText(notices) : undefined;
@@ -868,9 +881,7 @@ class Hub {
    */
   private holdFor(meta: HookMeta): number | null {
     const now = Date.now();
-    // The caps of the adapter the hook maps through decide the hold, never the agent's name (#1689).
     const caps = adapterOf(meta.agent)?.caps;
-    // An agent no hook holds at its start or prompt takes its words another way, as pi's package's own wait (#40).
     if (caps?.promptUnheld && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
     if (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit') return now + CONTEXT_HOLD_MS;
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
@@ -991,7 +1002,7 @@ class Hub {
     // With the hub up, a dependency or a cloud resource the plan doesn't name is a decision: answered by your
     // standing rule or asked at the gate (#23), after every other guard.
     // A destructive command is staged or asked about at the gate (#347, #1294, #1507), never blocked outright.
-    const decided = (n: string) => !watching && (namedEffect(n) !== undefined || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
+    const decided = (n: string) => !watching && (namedEffect(n) !== undefined || DECIDED_MATCH.test(String(entries[n]?.match ?? '')) || entries[n]?.match === FORCED_MATCH || (ASKING.test(String(entries[n]?.match ?? '')) && !meta.stamp) || (STAGED_MATCHES.includes(entries[n]?.match) && !meta.stamp));
     const blocks = matched.filter((n) => mode(n) === 'block' && !decided(n) && (!watching || floor(n)));
     if (blocks.length) {
       meta.blockedBy = blocks;

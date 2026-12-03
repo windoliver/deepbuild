@@ -6,6 +6,7 @@ import {
   AC, FLICKS, ID, MAX_TARGETS, REPO, around, arr, document, expectClean, fmt, inconclusive, isObject, judgeLimit, load, median, play, ramp, rect, timingProblem,
   useRender, validateBudgets, type Box, type JsonObject,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bins = useRender();
 const TASK = { id: 'canvas-annotations', targets: { sixteen_over_one: 20, still_rebuilds: 0 } };
@@ -37,7 +38,7 @@ describe(`${AC[5]} the task's budgets`, () => {
     expectClean(bins.debug(), [growing(1), growing(MAX_TARGETS)], bins.dir());
     const reading = ratio(bins.debug());
 
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
     const task = arr(current['tasks'], 'budgets.json: tasks').filter(isObject).find((t) => t['id'] === TASK.id);
     expect(task, `benchmarks/budgets.json has the task ${TASK.id}`).toBeDefined();
     expect(task!['targets'], `${TASK.id} holds this criterion's targets`).toEqual(TASK.targets);
@@ -46,7 +47,7 @@ describe(`${AC[5]} the task's budgets`, () => {
     expect(String(task!['initialReason']), `${TASK.id} says why, naming #228`).toMatch(/#228\b/);
     const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
     expect(mergeBase.status, `git merge-base HEAD origin/main: ${mergeBase.stderr}`).toBe(0);
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
     await expect(validateBudgets(current, JSON.parse(base.stdout) as JsonObject), 'the lane\'s validator accepts budgets.json against the merge base\'s').resolves.toBeUndefined();
 

@@ -222,7 +222,7 @@ async function updateCheck(): Promise<number> {
 
 // Every command's usage as `deep --help` lists it, a line each, led by the commands it names.
 const usage = [
-  'deep doctor [--json] [--prompt]   --prompt also sends each signed-in agent one test prompt, which spends plan usage',
+  'deep doctor [--json] [--prompt] [--fix]   --prompt also sends each signed-in agent one test prompt, which spends plan usage; --fix repairs DeepBuild\'s own entries in agent settings, the recorded login PATH and a stopped hub, then checks again',
   'deep status [--json]   every session with its detail, ending on what needs you',
   'deep status <session> --why [--json]   why that session reads as it does: the one sentence, each record fact it was read from, and what each higher state lacked',
   'deep off | on   every gate watch-only, or back *',
@@ -250,10 +250,12 @@ const usage = [
   'deep inbox [--json]   your open asks, each question first and its handle last',
   'deep open <address>   ask/<id>, session/<id>, project/<id> or page/<name> opened in the app, which opens and changes nothing; or a PR or issue URL, "#n", a commit SHA, a branch, a session ID, an agent app link or an ask handle, opening the newest thing the record ties to it',
   'deep inbox answer <ask> [--] <option>   answer one, with an option as deep inbox printed it *',
+  'deep inbox hand-on <ask> <person> --why <line>   hand one on to the person who should answer it, saying why in one line *',
   'deep race <issue>   its sessions race: they settle on the first PASS and raise no "keep which?" ask',
   'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   ask to approve a run of sessions started without your Send',
   'deep start --repo <path> --issue <n> --agent <agent> [--mode <mode>] --prompt <words> [--json]   start one under it, in its own worktree',
   'deep gate rules [--json]   the rulesets that make only the gate\'s status count on your repo, for you to apply',
+  'deep report <claim:id> | --change <change file> [--highlight]   one self-contained HTML file for a change, with its verdict, screenshots, video and receipt; --highlight adds copies marking what each check looked at',
   'deep inbox save <offer>   save a permission you said yes to as a decision for its repo *',
   'deep install [--trust-key] <package folder>   its source and permissions, then installed *',
   'deep guard add <file>   guard entries you wrote, each checked on its planted call and twin, then added *',
@@ -273,12 +275,14 @@ const usage = [
   'deep library on <library> | off <library> | rule <library> <license>...   an installed model library in or out of your agents\' asset search, and the licenses it fetches under with no ask *',
   'deep pack rule <owner/name> <license>...   the licenses an installed pack fetches its assets under with no ask *',
   'deep job rule <tool@version> <usd>   the most a run of a paid tool may cost with no ask *',
+  'deep job export <folder> | import <folder>   verified job outputs and qualification runs carried to another machine; an import *',
   'deep backup <folder>   the record, its evidence and its wiki, copied through the running hub',
   'deep restore <folder>   a backup put back with the hub stopped *',
   'deep update --check   whether a newer DeepBuild is out',
   'deep debug bundle   redacted logs, versions and doctor output, for a bug report',
   'deep read <handle> [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   one slice of what a handle names',
   'deep find [<query>] [--file <path>] [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   handles whose text holds it; with --file, of sessions that read or edited it',
+  'deep completions zsh | bash | fish   that shell\'s tab completion of every command, subcommand and flag listed here, printed for you to source',
 ];
 const commandsOf = (line: string) => /^deep ([a-z-]+(?: \| [a-z-]+)*)/.exec(line)![1]!.split(' | ');
 const commands = [...new Set(usage.flatMap(commandsOf))];
@@ -293,8 +297,8 @@ const help = asksHelp && !(args[0] === 'backup' && (await import('@deepbuild/hub
 // Start here's one line a command (#1814), your work with their other forms, then developers' (#1455), the default.
 const groups: [string, string[]][] = [
   ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],
-  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
-  ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find']],
+  ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'report', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
+  ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find', 'completions']],
 ];
 const groupOf = (line: string): number => {
   const at = groups.findIndex(([, names]) => names.includes(commandsOf(line)[0]!));
@@ -410,7 +414,7 @@ const setUp = async (): Promise<number> => (unfinished ? (await import('@deepbui
 const yours = { status: 'statusCommand', inbox: 'inboxCommand', secret: 'secretCommand', env: 'envCommand', install: 'installCommand', guard: 'guardCommand', memory: 'memoryCommand' } as const;
 
 const hubCommands = {
-  gate: 'gateCommand', start: 'startCommand', race: 'raceCommand', fix: 'fixCommand',
+  gate: 'gateCommand', report: 'reportCommand', start: 'startCommand', race: 'raceCommand', fix: 'fixCommand',
   // Landing in turn (#1331).
   land: 'landCommand', work: 'workCommand',
   workspace: 'workspaceCommand', numbers: 'numbersCommand', show: 'showCommand', export: 'exportCommand',
@@ -515,6 +519,11 @@ if (help) {
     return answer;
   };
   process.exitCode = await (args[0] === 'read' ? readCommand(args.slice(1), hub, activePlant() === 'answers-variant-bytes') : findCommand(args.slice(1), hub));
+} else if (args[0] === 'completions') {
+  const { completionScript, shells } = await import('./completions.js');
+  const shell = shells.find((one) => one === args[1]);
+  if (args.length === 2 && shell) process.stdout.write(completionScript(shell, usage));
+  else unsupported(args[0]);
 } else if (args.length === 2 && args[0] === 'update' && args[1] === '--check') {
   process.exitCode = await updateCheck();
 } else if (args.length === 2 && args[0] === 'debug' && args[1] === 'bundle') {

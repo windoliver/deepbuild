@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "    if (input.kind === 'holds.watch' && !session && !own) this.touched = 'all';"
+      ],
+      "wrong": [
+        "    if (!session && !own) this.touched = 'all';"
+      ]
+    }
+  ]
+}

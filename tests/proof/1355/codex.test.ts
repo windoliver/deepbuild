@@ -33,14 +33,14 @@ describe('#1355 Codex on Windows', () => {
     const hub: Hub = { socket: String(parsed(readFileSync(`${launched}.out`, 'utf8').split(NEWLINE)[0]!)?.socket), root: w.root };
     const session = randomUUID();
     const told = join(w.dir, 'agent.json');
-    const agent = start(NODE, [join(REPO, 'tests', 'proof', '1355', 'fixtures', 'runs-hooks-as-codex.mjs'), hooksFile, session, w.dir, told], w.dir, w.env, 'ignore');
+    const agent = start(NODE, [join(REPO, 'tests', 'proof', '1355', 'fixtures', 'runs-hooks-as-codex.mjs'), hooksFile, session, w.dir, told], w.dir, w.env, ['pipe', 'ignore', 'ignore']);
     expect(await until(() => existsSync(told), 2 * MINUTE), 'the stand-in for Codex ran its two hooks').toBe(true);
     const ran = JSON.parse(readFileSync(told, 'utf8')) as { pid: number; ran: { event: string; status: number; stderr: string }[] };
     expect(ran.ran.map((hook) => [hook.event, hook.status, tilde(hook.stderr).trim()]), 'each hook ran through the command processor, exited 0 and was answered within its time').toEqual([['SessionStart', 0, ''], ['UserPromptSubmit', 0, '']]);
     agent.kill();
     const gone = async (): Promise<unknown[]> => (await events(hub)).filter((e) => e.kind === 'session.gone').map((e) => e.data.pid);
     let named = await gone();
-    for (const deadline = Date.now() + 2 * MINUTE; !named.length && Date.now() < deadline;) { await new Promise((done) => setTimeout(done, 1000)); named = await gone(); }
+    for (const deadline = Date.now() + 2 * MINUTE; !named.length && Date.now() < deadline;) { await new Promise((done) => setTimeout(done, 1000)); named = await gone(); } // deadline: the pause between two reads of the record, a poll its own two-minute deadline ends
     expect(named, 'the hub reads the session gone once the agent that ran the hooks ends, and names that agent, not the command processor between').toEqual([ran.pid]);
   }, 15 * MINUTE);
 });

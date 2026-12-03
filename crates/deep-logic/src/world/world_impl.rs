@@ -699,6 +699,22 @@ impl World {
                         o += 8 + v.len();
                     }
                 }
+                Read::Control if e.ty == "device" => {
+                    let list = &taken[e.name.as_str()];
+                    region[at..at + 4].copy_from_slice(&(list.len() as u32).to_le_bytes());
+                    let mut o = at + 8;
+                    for x in list {
+                        let Given::Record(v) = &x.value else {
+                            continue;
+                        };
+                        if o + 8 + v.len() > at + e.size as usize {
+                            break;
+                        }
+                        region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
+                        region[o + 8..o + 8 + v.len()].copy_from_slice(v);
+                        o += 8 + v.len().div_ceil(8) * 8;
+                    }
+                }
                 // #542: a scroll's entries, each `i32 position, i32 delta`, the delta from the
                 // entry before it on the track, or from the control's default.
                 Read::Control if e.ty == "scroll" => {
@@ -1337,8 +1353,7 @@ impl World {
             for s in &stored[whole + 1..=j] {
                 if let Memory::Pages(pages) = &s.memory {
                     for (p, bytes) in pages {
-                        memory[*p as usize * PAGE as usize..][..PAGE as usize]
-                            .copy_from_slice(bytes);
+                        put_page(&mut memory, *p, bytes);
                     }
                 }
             }

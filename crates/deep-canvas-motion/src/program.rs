@@ -2324,9 +2324,7 @@ impl Program {
             }
         }
         let counts = |owner: &str| kept.contains(owner) || !self.items.iter().any(|i| i == owner);
-        let channels: Vec<bool> = motion
-            .channels
-            .iter()
+        let channels: Vec<bool> = (motion.channels.iter())
             .map(|c| counts(&c.target.owner))
             .collect();
         let placements: Vec<bool> = motion
@@ -2337,6 +2335,7 @@ impl Program {
         let counts = crate::eval::Counts {
             channels: Some(&channels),
             placements: Some(&placements),
+            drivers: Some(&counts),
         };
         self.next_change(state.t, state.doc_t, validity, counts)
     }

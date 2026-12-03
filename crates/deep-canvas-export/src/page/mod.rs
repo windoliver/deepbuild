@@ -3,6 +3,7 @@
 //! and written as a folder a browser plays with no network and no code from the document.
 
 pub mod list;
+pub mod share;
 pub mod write;
 
 use serde_json::Value;

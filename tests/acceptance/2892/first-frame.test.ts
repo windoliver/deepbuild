@@ -23,6 +23,7 @@ import {
   FULL, REPO, TIMEOUT, benchmark, done, exportLab, inconclusive, judged, none, play, referenceMacProblem, useBrowsers, useShow, useTemp, type JsonValue,
 } from '../172/helpers.ts';
 import { AC, FIRST_FRAME_MS, git, mergeBase, storedPlayerFailures } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -54,9 +55,9 @@ describe(`${AC[8]} the lab's first frame within 3 s with the inflating included,
 
   it(`${AC[8]} the perf lane has a task naming ${CRITERION}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => (t.criteria ?? []).includes(CRITERION) || `${t.initialReason ?? ''} ${t.changeReason ?? ''}`.includes(CRITERION)), `benchmarks/budgets.json has a task naming ${CRITERION}`).toBe(true);
-    validateBudgets(current, JSON.parse(git(['show', `${mergeBase()}:benchmarks/budgets.json`], 'the merge base\'s budgets')));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, mergeBase())));
   }, TIMEOUT);
 
   it(`${AC[8]} on the reference Mac the lab's first frame, inflating included, comes within 3 s (five runs after a warm-up)`, async () => {

@@ -2,6 +2,7 @@
 // held to hook.request@3, mapped through its agent's adapter to its event, and kept to that kind's catalogue
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
+import { isAbsolute } from 'node:path';
 import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
@@ -37,7 +38,6 @@ const momentOf = (name: string, event: string): string => {
   const entry = Object.hasOwn(mappingOf(name), event) ? mappingOf(name)[event] : undefined;
   return isObj(entry) && typeof entry.moment === 'string' ? entry.moment : event;
 };
-/** The agent's own event name for a hub moment: the mapping entry whose `moment` it is, else the moment's own name. */
 const ownEvent = (name: string, moment: string): string =>
   Object.entries(mappingOf(name)).find(([, entry]) => isObj(entry) && entry.moment === moment)?.[0] ?? moment;
 
@@ -156,6 +156,12 @@ export function versionOf(transcript: string): string | undefined {
   }
   return known?.version;
 }
+function loadEventOf(facts: JsonObject, version: string): { hook: string; file: string; reason?: string } | undefined {
+  const entries = isObj(facts.ruleLoad) && Array.isArray(facts.ruleLoad.entries) ? facts.ruleLoad.entries.filter(isObj) : [];
+  const entry = entries.find((e) => Array.isArray(e.versions) && e.versions.includes(version)) ?? entries.at(-1);
+  const ev = entry?.loadEvent;
+  return isObj(ev) && typeof ev.hook === 'string' && typeof ev.file === 'string' ? { hook: ev.hook, file: ev.file, ...(typeof ev.reason === 'string' ? { reason: ev.reason } : {}) } : undefined;
+}
 /** The newest agent version an adapter's facts cover: a live hook is read as that version. */
 function newest(name: string): string {
   const versions = ((registry().get(name).facts as JsonObject).events as JsonObject).versions as JsonObject;
@@ -234,7 +240,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   if (!name) return { kind: 'refused', id, error: refusal('enum', '/agent', `No adapter maps ${request.agent}; send one of ${Object.keys(ADAPTERS).join(', ')}.`, request.agent) };
   if (!isObj(request.payload)) return { kind: 'refused', id, error: refusal('type', '/payload', "Send the agent's hook JSON object as the payload.", request.payload) };
   const payload = request.payload;
-  // The hub's moment an agent's own event name stands for, as its facts' mapping entry names it (#1689).
   const event = momentOf(name, request.event);
   // Who is calling: a payload that carries another tool's own fields is that tool's, whatever command or variable
   // named it; a name its fields contradict is recorded as a reading (#993), and a tool that isn't Claude Code is kept.
@@ -301,9 +306,10 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
 
   const facts = registry().get(name).facts as JsonObject;
   const rule = (facts.mapping as JsonObject)[request.event];
-  let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : undefined;
+  const load = loadEventOf(facts, newest(name));
+  let kind = isObj(rule) && typeof rule.kind === 'string' ? rule.kind : load?.hook === request.event ? 'session.loaded' : undefined;
   if (!kind) return { kind: 'hook', drafts: [], meta };
-  const read = registry().mapHook({ ...request, agent: name }, newest(name));
+  const read = kind === 'session.loaded' ? { events: [], readings: [] } : registry().mapHook({ ...request, agent: name }, newest(name));
   // A hook whose payload field says what it is (#3430) takes the kind of the entry its value lists. A value the facts
   // don't list maps to no event, and the hook is recorded unverified with a reading that names the value.
   if (isObj(rule) && isObj(rule.by)) {
@@ -495,6 +501,14 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       data = { state: mapped.state };
       v = 2;
       break;
+    case 'session.loaded': {
+      const path = str(at(payload, load!.file));
+      if (!isAbsolute(path)) return { kind: 'hook', drafts: [], meta };
+      const reason = load!.reason ? scrub(str(at(payload, load!.reason))).slice(0, 8192) : '';
+      data = { files: [{ path, ...(reason ? { reason } : {}) }] };
+      v = 2;
+      break;
+    }
     case 'task.completed':
       data = { agent_task: str(mapped.agent_task) || '-', title: scrub(str(mapped.title)) || '-' };
       break;

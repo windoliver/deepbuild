@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 9c84af21ca8380139a558575b468c52579031d1108f662a9fb2cd114c02f6506; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set c362bd300d30046b4f5fb6ab20620a04017ad3beee4f65bba1441607b3f8c396; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 9c84af21ca8380139a558575b468c52579031d1108f662a9fb2cd114c02f6506)
+## Kinds (module set c362bd300d30046b4f5fb6ab20620a04017ad3beee4f65bba1441607b3f8c396)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -131,17 +131,19 @@ Each entry as name@major, with its origin when not first party and its stability
 - gpu.pass@1: about: string ≤ 400 (chars); inputs: {name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed}); steps: {step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256; source: {wgsl: asset ID}; outputs: {name → step ID | number | bool | [number | bool] | {from?, texture?, texture3d?, storage?, readback?, instances?}} (blend: replace | over | add | multiply | screen); determinism: exact | same_machine | live_only; cost: {ns_per_px?: f32, ns_per_element?: f32}; resolution: full | half | quarter | {of: <input>, scale: ratio}; fallback: none | look; uses: [<operator>@<major>]; origin: shipped | pack | composed; chain: effects | finish; order: key (fractional); applies_to: view | collection; elements: u32 ≤ 1048576 | {from: <op>.<output>, max: u32 ≤ 1048576}; workgroup: 64 | 128 | 256 | [8, 8] | [16, 16]; after: [operator ID]; fuse: pixel_wise | none
 - gpu.compute@1: about: string ≤ 400 (chars); inputs: {name → {type, unit?, range?: [min, max], default?, from}} (from: t | time | seed | {param | channel | texture | texture3d | storage | phase | role | column | attribute | time | seed}); steps: {step ID → {op: <name>@<major>, args?, when?: step ID}} ≤ 256; source: {wgsl: asset ID}; outputs: {name → step ID | number | bool | [number | bool] | {from?, texture?, texture3d?, storage?, readback?, instances?}} (blend: replace | over | add | multiply | screen); determinism: exact | same_machine | live_only; cost: {ns_per_px?: f32, ns_per_element?: f32}; resolution: full | half | quarter | {of: <input>, scale: ratio}; fallback: none | look; uses: [<operator>@<major>]; origin: shipped | pack | composed; chain: effects | finish; order: key (fractional); applies_to: view | collection; elements: u32 ≤ 1048576 | {from: <op>.<output>, max: u32 ≤ 1048576}; workgroup: 64 | 128 | 256 | [8, 8] | [16, 16]; after: [operator ID]; fuse: pixel_wise | none
 - graph@1: graph: {nodes: [{id: ID, w: u, h: u, group?: ID, item?: item ID}], edges: [{id: ID, a: node ID, b: node ID, min_len?: u16}]}; layout: {algo: name | {name → {iterations?: u16, rings?}}, direction?: down | right, seed: u64, spacing?, mix?: {from: ID, to: ID, at: 0..1}} (algo: a graph.layout@1 entry, alone or with its fields; spacing: {node, rank, edge} in u; a layout that mixes takes no algo or seed); memory: {node ID → [rank: u32, order: u32, x: u, y: u]}; groups: box | none; layouts: {layout ID → {algo: name | {name → {iterations?: u16, rings?}}, seed: u64, memory?}} (each as the layout field reads it, with a memory of its own); route: {mode?: name, clearance?: u}; flow: {unit: text, scale: u, tolerance?: f64, store?: {ID → f64}} (scale in u per unit; with it, each node is as tall as its larger flow and each edge a band value × scale wide)
-- logic@1: program: asset ID; debug: asset ID; step_rate: Hz; clock: fixed | on_input; due: name; open: name; finish: name; reads: [control ID | reading ID | path]; writes: {name → {type, count?: u32, interpolate?, unit?}}; emits: {kind → {fields, max_per_step?: u16, always_visible?: bool, offset?: bool}}; fires: {world → [input ID]}; budget: {fuel?: integer, memory?: number, stack?: number}; checkpoint: {every?: integer, budget?: bytes}; assets: [asset ID | {gen: <pack>.<provider>, params}]; links: [{name, asset: asset ID}]; saves: {slots?: integer, request?: name, ends?: name, migrate?}; carry: {request: name, out: [name]}; carry_in: {arrays: {name → {type, count?: u32}}, accepts: [sha256]}; profile: {arrays: {name → {type, count?: u32}}, request: name}; settings: {name → number}; preview: {reads?: [control ID | path], writes?: {name → {type, count?: u32}}}; services: {service@major → {max_per_step: u16}}; mirrors: [{array: path, at: name}]; fog: {grid: <logic>.<name> (i32, two bits a player), size: [cols, rows], origin?: [x, z], cell?: m}; pages: {max: u32, slots: u16, moves?: u8, lead?: u8, init?: zero | {asset: asset ID} | {gen: <pack>.<provider>, params}, written_max?: integer, web_max?: integer}; parallel: {blocks: u8, out?: [{at: name, stride: integer}], scratch?: [{at: name, bytes: integer}], fuel?: integer}; process: {kinds: [name]}; circuit: {nodes: [name], parts: [{id, kind, …}]}; lanes: {graph: {paths: [path ID], two_way?: [path ID], speed: {path ID → m/s}, bays: {name → [x, y]}, join?: m}, vehicle: {length, width, gap, speed, accel, decel, lift?: {max, speed}}}; separation: {movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}; source; wasm: text (the program's bytes, which the hub inlines)
-- world.cells@1: cell_size: m; anchor: <logic ID>.<vec3>; load_radius: u16; unload_radius: u16; max_resident_cells: u16; cells
+- logic@1: program: asset ID; debug: asset ID; step_rate: Hz; clock: fixed | on_input; due: name; open: name; finish: name; reads: [control ID | reading ID | path]; writes: {name → {type, count?: u32, interpolate?, unit?}}; emits: {kind → {fields, max_per_step?: u16, always_visible?: bool, offset?: bool}}; fires: {world → [input ID]}; budget: {fuel?: integer, memory?: number, stack?: number}; checkpoint: {every?: integer, budget?: bytes}; assets: [asset ID | {gen: <pack>.<provider>, params}]; links: [{name, asset: asset ID}]; saves: {slots?: integer, request?: name, ends?: name, migrate?}; carry: {request: name, out: [name]}; carry_in: {arrays: {name → {type, count?: u32}}, accepts: [sha256]}; profile: {arrays: {name → {type, count?: u32}}, request: name}; settings: {name → number}; preview: {reads?: [control ID | path], writes?: {name → {type, count?: u32}}}; services: {service@major → {max_per_step: u16}}; mirrors: [{array: path, at: name}]; fog: {grid: <logic>.<name> (i32, two bits a player), size: [cols, rows], origin?: [x, z], cell?: m}; pages: {max: u32, slots: u16, moves?: u8, lead?: u8, init?: zero | {asset: asset ID} | {gen: <pack>.<provider>, params}, written_max?: integer, web_max?: integer}; parallel: {blocks: u8, out?: [{at: name, stride: integer}], scratch?: [{at: name, bytes: integer}], fuel?: integer}; process: {kinds: [name]}; circuit: {nodes: [name], parts: [{id, kind, …}]}; lanes: {graph: {paths: [path ID], two_way?: [path ID], speed: {path ID → m/s}, bays: {name → [x, y]}, join?: m}, vehicle: {length, width, gap, speed, accel, decel, lift?: {max, speed}}}; separation: {movers: [{id, class, route: [{fix, at}], speed: [{from_fix, speed}], band: [{fix, min, max}], start}], minima: {lateral, vertical, by_pair: [{leader, follower, min, at, basis}]}}; source: {paths: [path], build: {toolchain: text, lockfile: path, target: text, command: [text]}} (paths and the lockfile are repo paths; toolchain is name@version; target is wasm32-unknown-unknown); wasm: text (the program's bytes, which the hub inlines)
+- world.cells@1: cell_size: m; anchor: <logic ID>.<vec3>; load_radius: u16; unload_radius: u16; max_resident_cells: u16; cells: {cell → {doc: sha256, bounds: [[x, y, z], [x, y, z]]}} (a cell's key is "[cx,cz]", two whole numbers)
 - look.finish@1: tone_map: none | filmic | agx | neutral | {agx} (agx: {white: f32, contrast: f32}) = "none"; exposure: EV100; grade: {white_balance, slope: [r, g, b], offset: [r, g, b], power: [r, g, b], saturation: f32} (white_balance: {temperature: K, tint}) = {}; deband: string = "none"; deband_lsb: 0..2 (8-bit steps) = 1; ao: none | {radius, strength, samples, resolution, multi_bounce, specular} (radius: m, samples: 8 | 16, resolution: half | full) = "none"; bloom: none | {intensity, radius, threshold, tint, dirt} (threshold: EV100 | none, tint: linear RGB, dirt: {texture: sha256 | seeded, intensity}) = "none"
 - media.strip@1: track: u16; src: sha256 | {asset?: sha256, synth?, score?: item ID}; start: flick | time; in: flick | time; out: flick | time; rate: number | [p, q] | <p>/<q> | {ramp: {to, over, shape?: linear | exp}}; offset: flick | time; span: flick | time; loop: bool; gain: dB | text (-inf) | {keys: [{t: flick, value: dB | text, interp?}]}; pitch: st | expr; pan: -1..1; bus: bus ID; enabled: bool | {keys: [{t: flick, value: bool, interp?}]}; fade_in: {length: flick, curve?: linear | equal_power | exp}; fade_out: {length: flick, curve?: linear | equal_power | exp}; align: {onset?: strongest | first, to: flick | time}; at_stage: play | wait; tags: [text]
 - cut.words@1: recording: name; keep: [index | [first: index, last: index]] = []; search: ms = 200; crossfade: {min?: ms, max?: ms} = {"max":40,"min":5}
 - arrange@1: items: [item ID] = []; relations: [{a: ID, rel: on | inside | next_to | against | facing | near | apart, b: ID, d?: m}] = []; broken_out: [item ID] = []
 - cues@1: cues: [{id?, when?, gap?, span?, ease?, lag?, order?, targets?, set?, kind?, params?}] ≤ 512 = []; words: {text?, sub?, data?} = {}
 - net@1: relay: text (one https URL) = ""; players: 2 to 8 | {min: 1 to 8, max: 2 to 8} = 2; step_rate: number Hz [1, 240] = 60; delay: number [0, 30] = 2; window: number [0, 16] = 8; hash_every: number [1, 100000] = 60; timeout: number s [0.05, 3600] = 5; draw_after: [control ID] = []
+- net.server@1: host: text (one https URL) = ""; max_players: number [1, 64] = 64; step_rate: number Hz [1, 240] = 60; snapshot_rate: number Hz [1, 240] = 20; auth: token | none = "token"; auth_timeout: number s [0.05, 3600] = 5; join_in_progress: bool = true; visibility: {<logic>.<name> → all | owner | team | spatial} = {}; interest: {cell_size: m, radius: m}
 - spread@1: pages: [left: ID, right: ID]; size: [width: mm, height: mm]; angle: number deg [0, 180] = 0; spine_gap: number mm [0, …] = 2
 - card@1: outline: [[x, y]]; folds: [{line: [[x, y]], kind: valley | mountain}]; tabs: [{path: [[x, y]], to: ID}]; art: {front: sha256, back?: sha256 | blank}; paper: {caliper: mm}
 - salience@1: show: u8 = 9; fits: u32; items: [{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}] = []; evidence: bool = false
+- record.timeline@1: target: path; from: number; to: number
 - mark.box@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
 - mark.cylinder@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
 - mark.sphere@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
@@ -198,11 +200,15 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### control@1
 
-- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, actions, text, scroll
+- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, actions, text, scroll, device
 
 ### data.layout@1
 
 - fn.table@1, nav.graph@1, nav.graph@2, pages@1, table.layout@1, streams@1
+
+### device.class@1
+
+- pen@1, touches@1, motion@1, midi@1
 
 ### ease@1
 
@@ -243,3 +249,11 @@ Each entry as name@major, with its origin when not first party and its stability
 ### outline.source@1
 
 - path, text, vector
+
+### profile.caption@1
+
+- netflix-en-adult, netflix-zh-hans, netflix-ja, netflix-ko
+
+### profile.loudness@1
+
+- r128, streaming, podcast, none
