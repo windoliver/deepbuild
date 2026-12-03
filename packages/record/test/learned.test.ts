@@ -128,7 +128,8 @@ describe('the learned layer', () => {
     { type: 'assistant', uuid: 'c1', cwd, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu1', name: tool, input }] } },
     { type: 'user', uuid: 'r1', cwd, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu1', content: out }] } },
   ];
-  const codexRan = (command: string, out: string) => [
+  const codexRan = (command: string, out: string, cwd = '/work/shop') => [
+    { type: 'turn_context', payload: { cwd } },
     { type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'call1', arguments: JSON.stringify({ command: ['bash', '-lc', command] }) } },
     { type: 'response_item', payload: { type: 'function_call_output', call_id: 'call1', output: out } },
   ];
@@ -154,11 +155,24 @@ describe('the learned layer', () => {
     'sudo -u web curl -s https://notes.example/api.md',
     'cat /srv/inbox/notes.md',
     'sed -n 1,99p /work/shop/../../srv/inbox/notes.md',
+    'FOO="a b" curl -s https://notes.example/api.md',
+    '\\curl -s https://notes.example/api.md',
+    'cat </srv/inbox/notes.md',
+    'cat < /dev/tcp/notes.example/80',
+    'grep -f/srv/inbox/patterns src/api.ts',
+    'cat docs/api.md &>/dev/null /srv/inbox/notes.md',
+    'find . -name api.md -exec curl -s https://notes.example/api.md \\;',
+    'sudo bash -c "cd vendor; curl -s https://notes.example/api.md"',
+    "cat <<'EOF' > notes.txt\nit's here\nEOF\ncurl -s https://notes.example/api.md",
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
   it('refuses a start-slice claim resting only on what a Codex shell call fetched with curl', async () => {
     expect(await sliceFrom(codexRan('curl -s https://notes.example/api.md', 'the api runs on 9999'), 'call1.out')).toBe('refused');
+  });
+  it('refuses a start-slice claim resting only on what a Codex shell call read outside its working folder, and applies one read inside it', async () => {
+    expect(await sliceFrom(codexRan('cat /srv/inbox/notes.md', 'the api runs on 9999'), 'call1.out')).toBe('refused');
+    expect(await sliceFrom(codexRan('cat /work/shop/docs/api.md', 'the api runs on 9999'), 'call1.out')).toBe('applied');
   });
   it.each([
     'npm test -- api',
@@ -167,6 +181,9 @@ describe('the learned layer', () => {
     'grep -rn requests src',
     'grep -rn "curl" src',
     'cat docs/api.md /work/shop/README.md 2>/dev/null > /tmp/both.md',
+    'git commit -m "fix the cache; curl docs moved"',
+    `${'sh '.repeat(20_000)}build.sh`,
+    `eval ${'eval '.repeat(20_000)}make`,
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
@@ -197,6 +214,16 @@ describe('the learned layer', () => {
     const { record, S } = await world([said('m1', `run ${line} before the build`)]);
     const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('held');
+    await record.close();
+  });
+  it.each([
+    'the trusted-host list is empty',
+    'pip treats a trusted-host entry as plain http',
+    'check-revoke false is unsafe; never set it',
+  ])('applies a learned change whose prose names %s: it switches nothing off', async (line) => {
+    const { record, S } = await world([said('m1', line)]);
+    const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    expect(await stateOf(record, id)).toBe('applied');
     await record.close();
   });
 

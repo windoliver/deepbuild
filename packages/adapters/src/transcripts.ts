@@ -14,26 +14,72 @@ const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 const NETWORK = new Set(['curl', 'wget', 'gh', 'glab', 'hub', 'http', 'https', 'xh', 'aria2c', 'lynx', 'w3m', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'tftp', 'Invoke-WebRequest', 'Invoke-RestMethod', 'iwr', 'irm']);
 const READS = new Set(['cat', 'head', 'tail', 'less', 'more', 'sed', 'awk', 'jq', 'bat', 'nl', 'tac', 'strings', 'xxd', 'od', 'grep', 'rg', 'cut', 'sort', 'diff', 'cp']);
-const WRAPPERS = new Set(['sudo', 'env', 'exec', 'time', 'nohup', 'xargs', 'command', 'timeout', 'nice', 'stdbuf', 'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!']);
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'eval']);
+const WRAPPERS = new Set(['sudo', 'doas', 'env', 'exec', 'time', 'nohup', 'xargs', 'command', 'timeout', 'nice', 'stdbuf', 'watch', 'busybox', 'find', 'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!']);
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+const STANDARD_STREAMS = /^\/dev\/(?:null|stdin|stdout|stderr|fd\/\d+)$/;
 const SCRIPT_FETCH = /\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b)/;
-const unquote = (word: string): string => word.replace(/^['"]+|['"]+$/g, '');
+const SEPARATORS = new Set(['\n', ';', '|', '(', ')', '`', '{', '}']);
 const named = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 const inside = (path: string, cwd: string): boolean => `${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
-function reachesOut(command: string, cwd: unknown): boolean {
+function heredoc(command: string, at: number, lastLine: number): { tag: number; from: number; to: number } | undefined {
+  const tag = at < lastLine ? /^<<-?[ \t]*['"]?([A-Za-z0-9_]+)['"]?/.exec(command.slice(at, at + 80)) : null;
+  if (!tag) return undefined;
+  const from = command.indexOf('\n', at);
+  let line = from;
+  while (line !== -1) {
+    const next = command.indexOf('\n', line + 1);
+    if (command.slice(line + 1, next === -1 ? command.length : next).trim() === tag[1]) return { tag: tag[0].length, from, to: next === -1 ? command.length : next };
+    line = next;
+  }
+  return { tag: tag[0].length, from, to: command.length };
+}
+function segments(command: string): string[][] {
+  const out: string[][] = [];
+  let words: string[] = [], word = '', open = false, quote = '', skipFrom = -1, skipTo = -1, body: ReturnType<typeof heredoc>;
+  const lastLine = command.lastIndexOf('\n');
+  const endWord = (): void => { if (open) words.push(word); word = ''; open = false; };
+  const endSegment = (): void => { endWord(); if (words.length) out.push(words); words = []; };
+  for (let i = 0; i < command.length; i++) {
+    if (i === skipFrom) { endSegment(); i = skipTo; skipFrom = -1; continue; }
+    const ch = command[i]!;
+    if (quote) {
+      if (ch === quote) quote = '';
+      else if (ch === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
+      else word += ch;
+    } else if (ch === '"' || ch === "'") { quote = ch; open = true; }
+    else if (ch === '\\') { if (command[i + 1] !== undefined && command[i + 1] !== '\n') { word += command[++i]; open = true; } else i++; }
+    else if (ch === '<' && command[i + 1] === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine))) {
+      endWord(); skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
+    } else if (SEPARATORS.has(ch)) endSegment();
+    else if (ch === '&') { if (command[i + 1] === '>' || command[i - 1] === '>') { word += ch; open = true; } else endSegment(); }
+    else if (ch === '$' && command[i + 1] === '(') { endSegment(); i++; }
+    else if (/\s/.test(ch)) endWord();
+    else { word += ch; open = true; }
+  }
+  endSegment();
+  return out;
+}
+function reachesOut(command: string, cwd: unknown, depth = 0): boolean {
+  if (depth > 4) return true;
   if (SCRIPT_FETCH.test(command)) return true;
-  return command.split(/\n|&&?|\|\|?|[;()`{}]|\$\(/).some((segment) => {
-    const words = segment.split(/\s+/).map(unquote).filter((w) => w !== '' && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+  return segments(command).some((all) => {
+    const words = all.filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     let at = 0;
-    while (at < words.length && WRAPPERS.has(words[at]!)) at++;
+    while (at < words.length && (WRAPPERS.has(named(words[at]!)) || words[at] === 'eval')) at++;
+    if (at > 0 && words[at - 1] === 'eval') return reachesOut(words.slice(at).join(' '), cwd, depth + 1);
     const names = words.slice(at).map(named);
     const head = names[0];
     if (head === undefined) return false;
     const runs = (set: Set<string>): boolean => (at > 0 ? names.some((n) => set.has(n)) : set.has(head));
     if (runs(NETWORK)) return true;
     if (head === 'npm' && ['view', 'info', 'show', 'v'].includes(words.slice(at + 1).find((w) => !w.startsWith('-')) ?? '')) return true;
-    if (SHELLS.has(head) && reachesOut(words.slice(at + 1).filter((w) => !w.startsWith('-')).join(' '), cwd)) return true;
-    return runs(READS) && typeof cwd === 'string' && words.slice(at).some((w, k, all) => w.startsWith('/') && !w.startsWith('/dev/') && !/^\d*>>?$/.test(all[k - 1] ?? '') && !inside(w, cwd));
+    const shell = at > 0 ? names.findIndex((n) => SHELLS.has(n)) : SHELLS.has(head) ? 0 : -1;
+    const script = shell === -1 ? -1 : words.findIndex((w, k) => k > at + shell && /^-[A-Za-z]*c[A-Za-z]*$/.test(w));
+    if (script !== -1 && words[script + 1] !== undefined && reachesOut(words[script + 1]!, cwd, depth + 1)) return true;
+    return runs(READS) && typeof cwd === 'string' && words.slice(at).some((w, k, rest) => {
+      const path = w.replace(/^(?:\d*<|-{1,2}[A-Za-z][A-Za-z-]*=?(?=\/))/, '');
+      return path.startsWith('/') && !STANDARD_STREAMS.test(path) && !/^(?:\d*|&)>>?$/.test(rest[k - 1] ?? '') && !/^(?:\d*|&)>/.test(w) && !inside(path, cwd);
+    });
   });
 }
 const outsideRead = (input: Obj, cwd: unknown): boolean => {
@@ -67,7 +113,9 @@ const codexTranscript: TranscriptReader = {
     const calls = new Map<string, string>();
     const fetching = new Set<string>();
     const said = new Map<string, number>();
+    let cwd: string | undefined;
     return (line, n, piece) => {
+      if (isObj(line) && (line.type === 'session_meta' || line.type === 'turn_context') && isObj(line.payload) && typeof line.payload.cwd === 'string') cwd = line.payload.cwd;
       if (!isObj(line) || line.type !== 'response_item' || !isObj(line.payload)) return undefined;
       const p = line.payload;
       if (p.type === 'message') {
@@ -81,7 +129,7 @@ const codexTranscript: TranscriptReader = {
         calls.set(call, typeof p.name === 'string' ? p.name : '');
         const command = codexCommand(p);
         if (command === undefined) return undefined;
-        if (reachesOut(command, undefined)) fetching.add(call);
+        if (reachesOut(command, cwd)) fetching.add(call);
         said.set(call, piece);
         return { id: call, text: command, outside: true, role: 'assistant' };
       }
