@@ -2130,6 +2130,7 @@ dependencies = [
  "deep-images",
  "deep-local-socket",
  "deep-marks-gpui",
+ "deep-pixels",
  "deep-play",
  "deep-scene3d-render",
  "deep-text",
@@ -2373,7 +2374,7 @@ dependencies = [
  "basisu_c_sys",
  "deep-canvas-cells",
  "deep-catalog",
- "image",
+ "deep-pixels",
  "libc",
  "libm",
  "opuscule",
@@ -2404,8 +2405,8 @@ dependencies = [
  "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-gpu",
+ "deep-pixels",
  "deep-scene3d-render",
- "image",
  "naga",
  "serde_json",
  "wgpu",
@@ -2459,13 +2460,13 @@ dependencies = [
  "deep-logic",
  "deep-marks-render",
  "deep-physics-rapier",
+ "deep-pixels",
  "deep-replica",
  "deep-scene3d-render",
  "deep-text",
  "gpui-kit",
  "gpui-pre-apple",
  "gpui-shell",
- "image",
  "libc",
  "meshopt",
  "naga",
@@ -2496,8 +2497,8 @@ dependencies = [
  "deep-effects-render",
  "deep-gpu",
  "deep-marks-render",
+ "deep-pixels",
  "deep-scene3d-render",
- "image",
  "naga",
  "serde_json",
  "wgpu",
@@ -2518,12 +2519,13 @@ name = "deep-images"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+ "deep-pixels",
  "gif",
- "image",
  "image-webp",
  "png",
  "sha2 0.10.9",
  "web-time",
+ "wide",
 ]
 
 [[package]]
@@ -2619,12 +2621,12 @@ dependencies = [
  "deep-images",
  "deep-marks-gpui",
  "deep-marks-vello",
+ "deep-pixels",
  "deep-replica",
  "deep-text",
  "deep-text-gpui",
  "gpui-kit",
  "gpui-pre-apple",
- "image",
  "libc",
  "objc2-core-foundation",
  "objc2-core-video",
@@ -2690,6 +2692,17 @@ dependencies = [
  "rapier3d",
  "serde_json",
  "simba",
+]
+
+[[package]]
+name = "deep-pixels"
+version = "0.0.0"
+dependencies = [
+ "bytemuck",
+ "image",
+ "png",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -2798,10 +2811,10 @@ dependencies = [
  "deep-logic",
  "deep-marks-raster",
  "deep-marks-vello",
+ "deep-pixels",
  "deep-text",
  "gpui-kit",
  "gpui-shell",
- "image",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -2880,6 +2893,7 @@ dependencies = [
  "deep-marks-vello",
  "deep-net",
  "deep-physics-rapier",
+ "deep-pixels",
  "deep-play",
  "deep-pptx-reader",
  "deep-relay",
@@ -2893,7 +2907,6 @@ dependencies = [
  "gpui-pre-apple",
  "gpui-pre-macos",
  "ignore",
- "image",
  "libc",
  "miniz_oxide 0.9.1",
  "objc2 0.6.5",

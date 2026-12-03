@@ -13,7 +13,7 @@ const DOC: &str = "01JB383F000000000000000001";
 
 /// The window `calls` leave, drawn on a 1600 × 900 display with the document in an 800 × 450
 /// panel: the RGBA pixels and the last reply.
-fn screen(name: &str, calls: Vec<Value>) -> (image::RgbaImage, Value) {
+fn screen(name: &str, calls: Vec<Value>) -> (deep_pixels::RgbaImage, Value) {
     let dir = std::env::temp_dir().join(format!(
         "deep-show-full-screen-{name}-{}",
         std::process::id()
@@ -51,7 +51,9 @@ fn screen(name: &str, calls: Vec<Value>) -> (image::RgbaImage, Value) {
     let answer = child.wait_with_output().expect("deep-show exits");
     let answer: Value = serde_json::from_slice(&answer.stdout).expect("one JSON line");
     assert_eq!(answer["ok"], json!(true), "{answer}");
-    let picture = image::open(&out).expect("the window's PNG").to_rgba8();
+    let picture = deep_pixels::open(&out)
+        .expect("the window's PNG")
+        .to_rgba8();
     let _ = std::fs::remove_dir_all(&dir);
     let last = answer["replies"]
         .as_array()
@@ -70,7 +72,7 @@ fn button(reply: &Value) -> [u32; 4] {
 }
 
 /// How many of the rect's pixels differ from the canvas's own fill around it.
-fn marked(picture: &image::RgbaImage, b: [u32; 4]) -> usize {
+fn marked(picture: &deep_pixels::RgbaImage, b: [u32; 4]) -> usize {
     let fill = picture.get_pixel(b[0] - 16, b[1] + b[3] + 16);
     (b[1]..b[1] + b[3])
         .flat_map(|y| (b[0]..b[0] + b[2]).map(move |x| (x, y)))

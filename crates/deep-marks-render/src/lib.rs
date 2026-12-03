@@ -1104,6 +1104,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "decodes_before_header"
                     || p == "cap_counts_copies_only"
                     || p == "decoder_ignores_orientation"
+                    || p == "applies_image_gamma"
+                    || p == "skips_linear_light"
                     || asset::vertical_plant(p).is_some() =>
             {
                 (Planted::None, false, false)

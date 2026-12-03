@@ -44,12 +44,12 @@ const PAGE: f64 = 720.0;
 /// filter with predictor 15 reads them.
 pub(super) fn idat(rgb: &[u8], [w, h]: [u32; 2]) -> Result<Vec<u8>, String> {
     let mut png = Vec::new();
-    image::ImageEncoder::write_image(
-        image::codecs::png::PngEncoder::new(&mut png),
+    deep_pixels::ImageEncoder::write_image(
+        deep_pixels::codecs::png::PngEncoder::new(&mut png),
         rgb,
         w,
         h,
-        image::ExtendedColorType::Rgb8,
+        deep_pixels::ExtendedColorType::Rgb8,
     )
     .map_err(|e| e.to_string())?;
     let mut out = Vec::new();
@@ -335,7 +335,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Vec<ReadPage>, String> {
             png.extend_from_slice(&crc_in);
             png.extend_from_slice(&crc32(&crc_in).to_be_bytes());
         }
-        let decoded = image::load(Cursor::new(png), image::ImageFormat::Png)
+        let decoded = deep_pixels::load(Cursor::new(png), deep_pixels::ImageFormat::Png)
             .map_err(|e| format!("page {}'s image doesn't decode: {e}", i + 1))?;
         let text = reference(&page.dict, "/Contents")
             .and_then(|r| objects.get(&r)?.stream)

@@ -792,6 +792,8 @@ redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/235
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
 redrafted['tests/acceptance/2359-redraft-3502/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4370/';
 byHand.push('tests/acceptance/2359-redraft-3502/dependencies.test.mjs');
+redrafted['tests/acceptance/4370/lockfile.test.mjs'] = 'tests/acceptance/4370-redraft-amended/';
+byHand.push('tests/acceptance/4370/lockfile.test.mjs');
 redrafted['tests/acceptance/303/outside.test.ts'] = 'tests/acceptance/303/outside-redraft.test.ts';
 byHand.push('tests/acceptance/303/outside.test.ts');
 redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';

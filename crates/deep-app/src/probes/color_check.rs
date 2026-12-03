@@ -337,10 +337,10 @@ fn read_back(
     window: &mut Window,
     _: &mut App,
     tries: u32,
-    done: impl FnOnce(Option<image::RgbaImage>, &mut App) + 'static,
+    done: impl FnOnce(Option<deep_pixels::RgbaImage>, &mut App) + 'static,
 ) {
     window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
-        Some(frame) => done(Some(frame), cx),
+        Some(frame) => done(Some(deep_pixels::gpui::from_gpui(frame)), cx),
         None if tries < 120 => {
             window.refresh();
             read_back(window, cx, tries + 1, done);

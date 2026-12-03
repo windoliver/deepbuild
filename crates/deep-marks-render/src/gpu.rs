@@ -536,7 +536,7 @@ impl Vello2d {
         marks: &[&Drawn],
         size: [u32; 2],
         options: Options,
-    ) -> Result<image::RgbaImage, Value> {
+    ) -> Result<deep_pixels::RgbaImage, Value> {
         let extent = wgpu::Extent3d {
             width: size[0],
             height: size[1],
@@ -575,7 +575,7 @@ pub fn read_back(
     texture: &wgpu::Texture,
     size: [u32; 2],
     format: wgpu::TextureFormat,
-) -> Result<image::RgbaImage, Value> {
+) -> Result<deep_pixels::RgbaImage, Value> {
     let extent = wgpu::Extent3d {
         width: size[0],
         height: size[1],
@@ -622,7 +622,7 @@ pub fn read_back(
             out.extend_from_slice(&straight([r, p[1], b, p[3]]));
         }
     }
-    image::RgbaImage::from_raw(size[0], size[1], out)
+    deep_pixels::RgbaImage::from_raw(size[0], size[1], out)
         .ok_or_else(|| refused("not_written", "vello_gpu picture"))
 }
 

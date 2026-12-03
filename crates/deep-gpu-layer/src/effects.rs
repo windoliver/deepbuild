@@ -599,7 +599,7 @@ fn reference_of(
                     .ok_or_else(|| refused("asset_missing", format!("inputs/{name}")))?;
                 let bytes = std::fs::read(path)
                     .map_err(|_| refused("asset_missing", format!("inputs/{name}")))?;
-                let decoded = image::load_from_memory(&bytes)
+                let decoded = deep_pixels::load_from_memory(&bytes)
                     .map_err(|_| refused("out_of_range", format!("inputs/{name}")))?
                     .to_rgba8();
                 let mut img = Image::new(decoded.width(), decoded.height());

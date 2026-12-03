@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 /// A 40 × 40 red PNG in the store, named by its hash.
 fn red_asset(dir: &Path) -> String {
     let png = dir.join("red.png");
-    image::RgbaImage::from_pixel(40, 40, image::Rgba([255, 0, 0, 255]))
+    deep_pixels::RgbaImage::from_pixel(40, 40, deep_pixels::Rgba([255, 0, 0, 255]))
         .save(&png)
         .unwrap();
     let bytes = std::fs::read(&png).unwrap();
@@ -41,7 +41,7 @@ fn masked_image(hash: &str, opacity: f64) -> Value {
 }
 
 fn pixel(path: &Path, x: u32, y: u32) -> [u8; 3] {
-    let p = image::open(path).unwrap().to_rgb8().get_pixel(x, y).0;
+    let p = deep_pixels::open(path).unwrap().to_rgb8().get_pixel(x, y).0;
     [p[0], p[1], p[2]]
 }
 
