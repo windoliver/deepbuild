@@ -83,7 +83,9 @@ function sideOf(root: string, base?: string): Side {
     }
   }
   const tools = read(TOOLS);
-  return { tools: tools ? JSON.parse(tools) as Record<string, string> : {}, schemas: read(SCHEMAS), skill: read(SKILL), instructions: read(INSTRUCTIONS), cases };
+  const side = { tools: tools ? JSON.parse(tools) as Record<string, string> : {}, schemas: read(SCHEMAS), skill: read(SKILL), instructions: read(INSTRUCTIONS), cases };
+  serverText(side);
+  return side;
 }
 
 /**
@@ -145,8 +147,13 @@ function copied(c: ToolCase, sides: Side[]): string | undefined {
 
 /** The deep server's instructions on a side, and the tools it loads up front; none where the file isn't there. */
 function serverText(side: Side): { text: string; upFront: string[] } {
-  const given = side.instructions ? JSON.parse(side.instructions) as { upFront?: string[]; servers?: Record<string, string> } : {};
-  return { text: given.servers?.deep ?? '', upFront: given.upFront ?? [] };
+  let given: unknown = {};
+  try { if (side.instructions) given = JSON.parse(side.instructions); } catch { given = undefined; }
+  const servers = isObj(given) ? given.servers ?? {} : undefined;
+  const text = isObj(servers) ? servers.deep ?? '' : undefined;
+  const upFront = isObj(given) ? given.upFront ?? [] : undefined;
+  if (typeof text !== 'string' || !Array.isArray(upFront)) throw Error(`${INSTRUCTIONS} doesn't read as the servers' instructions and the tools loaded up front, so no case's world can be built from it`);
+  return { text, upFront: upFront.map(String) };
 }
 
 /** The tools as deep mcp lists them on a side: each one tools.json describes, with its schema's source text. */
@@ -208,7 +215,7 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     ...(rewritten.length ? [`the change deletes or rewrites the merged case${rewritten.length > 1 ? 's' : ''} ${rewritten.join(', ')}, and a merged case changes only by a change you approve`] : []),
   ];
   if (!run.length && !touched.size && !unsure.length) return { outcome: 'PASS', reason: 'the change edits no tool\'s text or the skill, and adds or changes no case' };
-  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: ${unsure.join('; ') || 'the change edits the skill or tools.ts, and no case checks it'}` };
+  if (!run.length) return { outcome: 'INCONCLUSIVE', reason: `INCONCLUSIVE: ${unsure.join('; ') || 'the change edits the skill, the server instructions or tools.ts, and no case checks it'}` };
 
   const deadline = Date.now() + BUDGET_MS;
   let agent: CaseAgent;

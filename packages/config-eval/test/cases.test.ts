@@ -131,3 +131,18 @@ it('the world carries the server instructions a session gets, and an edit to the
   expect(seen).toContain('Begin with deep_status.');
   expect(seen).toContain('Begin with deep_status, and never claim.');
 });
+
+it('server instructions that do not read as such are refused, naming the file, and an edit to them alone with no case never passes', async () => {
+  const r = repo({ 'packages/hub/tools.json': TOOLS, 'packages/hub/evals/claims.json': GUARD });
+  const base = r.commit();
+  r.write({ 'packages/hub/instructions.json': '{ not json' });
+  const broken = await runToolCases({ root: r.dir, base, env: {}, agent });
+  expect(broken.outcome).toBe('refused');
+  expect(broken.reason).toContain('packages/hub/instructions.json');
+  r.write({ 'packages/hub/instructions.json': { servers: { deep: 'Begin with deep_status.' } }, 'packages/hub/evals/claims.json': null });
+  const whole = r.commit();
+  r.write({ 'packages/hub/instructions.json': { servers: { deep: 'Never claim.' } } });
+  const edited = await runToolCases({ root: r.dir, base: whole, env: {}, agent });
+  expect(edited.outcome).toBe('INCONCLUSIVE');
+  expect(edited.reason).toContain('server instructions');
+});
