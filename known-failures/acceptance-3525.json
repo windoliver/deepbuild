@@ -1,5 +1,0 @@
-{
-  "failures": {
-    "tests/acceptance/3525/together.test.ts › lookups sent together answer as they would alone › AC6 #3525.92738dfb with a deep_wait held, four deep_kinds lookups sent together each answer before the wait ends, with the bytes each gives when sent alone; a planted server that answers one with another's reply fails, naming both request IDs": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)"
-  }
-}

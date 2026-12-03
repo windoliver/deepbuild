@@ -1022,6 +1022,8 @@ for (const [folder, originals] of Object.entries(redrafts3525)) {
 timed.push('tests/acceptance/154-redraft-3525/budgets.test.ts', 'tests/acceptance/154-redraft-3525b/budgets.test.ts');
 redrafted['tests/acceptance/3525/plan.test.ts'] = 'tests/acceptance/3525-redraft2/';
 byHand.push('tests/acceptance/3525/plan.test.ts');
+redrafted['tests/acceptance/3525/together.test.ts'] = 'tests/acceptance/3525-redraft2/';
+byHand.push('tests/acceptance/3525/together.test.ts');
 
 Object.assign(redrafted, { 'tests/acceptance/2665/lowering.test.mjs': 'tests/acceptance/2665-redraft-3537/' });
 byHand.push('tests/acceptance/2665/lowering.test.mjs');
