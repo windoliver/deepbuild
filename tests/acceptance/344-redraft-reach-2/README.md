@@ -62,16 +62,15 @@ CLI and `target/debug/deep-hook` are built. The blind job did not run it (no run
 
 ## Twins
 
-`twins.json` maps `#344.ba9f0acc` to three whole-file copies of `packages/hub/src/rules.ts` at `9d4bff866`, each with
-one line of `reachOf` changed:
+`twins.json` maps `#344.ba9f0acc` to three line twins. Each folder holds only `lines.json`, in the line form of
+`tests/acceptance/1832/README.md`: whole-line `find`/`wrong` edits of `packages/hub/src/rules.ts` in `reachOf`,
+written against the working tree at `7b954412a`. Each `find` matches at exactly one place.
 
-| Twin | The wrong program | Where the test fails |
-|---|---|---|
-| `reach-every-session` | A session counts when any of its calls names a path in the repo, whatever the scope (its parameter renamed `_scope` so the package still compiles): the preview counts every session in the repo | old scope: `expected 40 to be 12`, the message naming "it shows 40" |
-| `reach-prefix-scope` | The scope is read as a path prefix (`packages/dev/**` as `packages/dev`), so `packages/devtools/` and `packages/dev-render/` match the old scope and `packages/dev/renderer/` the new | old scope: the count assertion, showing more than 12 (the near misses) |
-| `reach-oldest-first` | The sessions are sorted oldest first | old scope: the counts hold (12); the handle-order `toEqual` fails |
-
-All three are listed in `scripts/whole-file-twins.json`.
+| Twin | Edits | The wrong program | Where the test fails |
+|---|---|---|---|
+| `reach-every-session` | The `inside` line drops `covers(scope, relative(repo, p)) && `; the signature's `scope` becomes `_scope` so the package still compiles with unused parameters as errors | A session counts when any of its calls names a path in the repo, whatever the scope: the preview counts every session in the repo | Old scope: `expected 40 to be 12`, the message naming "it shows 40" |
+| `reach-prefix-scope` | The `inside` line reads `relative(repo, p).startsWith(scope.replace(/\*.*$/, '').replace(/\/$/, ''))` in place of `covers(...)` | The scope is a path prefix (`packages/dev`), so `packages/devtools/` and `packages/dev-render/` match the old scope and `packages/dev/renderer/` the new | Old scope: the count assertion, showing more than 12 |
+| `reach-oldest-first` | The sort reads `a[1].last - b[1].last` | Sessions are listed oldest first | Old scope: the count of 12 holds; the handle-order `toEqual` fails |
 
 ## Not covered
 

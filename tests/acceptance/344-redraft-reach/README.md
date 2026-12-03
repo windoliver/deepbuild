@@ -44,8 +44,8 @@ with `packages/dev/render/**`, as you would before saving the rescoped rule, and
 
 ## Twins
 
-`twins.json` maps `#344.ba9f0acc` to two whole-file copies of the base's `packages/hub/src/rules.ts`
-(`twins/README.md`), both listed in `scripts/whole-file-twins.json`:
+`twins.json` maps `#344.ba9f0acc` to two line-form twins, each a `lines.json` of whole-line edits in
+`packages/hub/src/rules.ts` (`twins/README.md`):
 
 - `counts-every-session`: the preview counts every session of the repo whatever the scope; the test fails at its first
   `expect`, `expected 40 to be 12`, its message naming 40.
