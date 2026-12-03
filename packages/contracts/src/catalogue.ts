@@ -21,7 +21,7 @@ export function buildCatalogue(entries: readonly SchemaEntry[]): CatalogueEntry[
 }
 
 let published: CatalogueEntry[] | undefined;
-export const catalogue = (): CatalogueEntry[] => structuredClone((published ??= buildCatalogue(listSchemas())));
+export const catalogue = (): CatalogueEntry[] => (published ??= buildCatalogue(listSchemas())).map((entry) => ({ ...entry, feeds: [...entry.feeds] }));
 
 const KIND = /`([a-z][a-z_]*)\.([a-z][a-z_]*)`/g;
 /**
