@@ -1718,8 +1718,8 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
 }
 
 // A local light's visibility at `world` (#446; Light policy: local shadows): PCSS (taps read where each lands, so a
-// disk crosses a cube's faces), Castaño's filter or the tent. Biased as `cascade_lit` is: a flat face along the ray, so
-// its shadow's edge stays put, and by half a texel in depth, never a fixed step, metres far out (#2033).
+// disk crosses a cube's faces; the blur its one-texel floor adds falls on the lit side, so none leaks past a wall's
+// edge), Castaño's filter or the tent. Biased as `cascade_lit` is: flat faces along the ray, half a texel deep (#2033).
 fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
     if l.size.z > 0.5 {
         return tile_lit(l, world, n, px);
@@ -1775,7 +1775,7 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
                 let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
                 lit += textureSampleCompareLevel(local_maps, shadow_cmp, q.uv, q.layer, q.z - bias);
             }
-            lit /= f32(count);
+            lit = saturate((lit / f32(count) - 0.5 * texel / radius) / (1.0 - 0.5 * texel / radius));
         }
     }
     return mix(1.0, lit, l.size.y);

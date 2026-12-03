@@ -385,8 +385,16 @@ mod tests {
     fn the_map_decode_and_encode_are_the_cores_for_every_code() {
         for c in 0..=255u8 {
             let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
-            assert_eq!(super::to_linear(c).to_bits(), (core as f32).to_bits(), "maps to_linear at code {c}");
-            assert_eq!(super::from_linear(core as f32), c, "maps from_linear at code {c}");
+            assert_eq!(
+                super::to_linear(c).to_bits(),
+                (core as f32).to_bits(),
+                "maps to_linear at code {c}"
+            );
+            assert_eq!(
+                super::from_linear(core as f32),
+                c,
+                "maps from_linear at code {c}"
+            );
         }
     }
 }

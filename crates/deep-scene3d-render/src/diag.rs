@@ -1136,7 +1136,11 @@ mod tests {
     fn the_luminance_decode_is_the_cores_for_every_code() {
         for c in 0..=255u8 {
             let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
-            assert_eq!(linear(c).to_bits(), core.to_bits(), "diag.rs linear at code {c}");
+            assert_eq!(
+                linear(c).to_bits(),
+                core.to_bits(),
+                "diag.rs linear at code {c}"
+            );
         }
     }
 

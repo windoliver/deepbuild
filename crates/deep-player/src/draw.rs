@@ -64,6 +64,9 @@ impl Draw {
         p: &Played,
         size: [u32; 2],
         #[cfg_attr(not(feature = "full"), allow(unused_variables))] maps: &Maps,
+        #[cfg_attr(not(feature = "full"), allow(unused_variables))] viewed: Option<
+            &deep_canvas::camera::Pose,
+        >,
     ) -> Frame {
         let px = size.map(|v| v.clamp(1, 8192) as u16);
         let fill = |rgba: [u8; 4]| rgba.repeat((size[0] * size[1]) as usize);
@@ -71,7 +74,7 @@ impl Draw {
         #[cfg(feature = "full")]
         if has_3d(p.document()) {
             return self
-                .scene(p, px, maps, &|| fill([0, 0, 0, 0]))
+                .scene(p, px, maps, viewed, &|| fill([0, 0, 0, 0]))
                 .unwrap_or_else(|| Frame::Pixels(fill([r, g, b, 255])));
         }
         Frame::Pixels(
@@ -87,16 +90,13 @@ impl Draw {
         Some(self.renderer.raster(&drawn, px, ground))
     }
 
-    /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
-    /// over it (`clear`'s where it has none); none when the scene is refused.
     #[cfg(feature = "full")]
-    fn scene(
+    pub fn evaluated(
         &mut self,
         p: &Played,
+        doc: &serde_json::Value,
         px: [u16; 2],
-        maps: &Maps,
-        clear: &dyn Fn() -> Vec<u8>,
-    ) -> Option<Frame> {
+    ) -> Option<(Scene, Look3)> {
         let store = self.store.clone();
         let read = move |sha: &str| store.read(&deep_images::hash_of(sha)?).ok();
         let fills = Fills {
@@ -106,8 +106,8 @@ impl Draw {
             memo: None,
             clock_ms: None,
         };
-        let (scene, look) = deep_play::scene::evaluate(
-            p.document(),
+        deep_play::scene::evaluate(
+            doc,
             p.t(),
             &p.look.light,
             px,
@@ -115,8 +115,26 @@ impl Draw {
             &read,
             fills,
         )
-        .ok()?;
-        let mut scene = scene;
+        .ok()
+    }
+
+    /// A 3D frame: the scene evaluated at the session's time, with its 2D writer layers to lay
+    /// over it (`clear`'s where it has none); none when the scene is refused.
+    #[cfg(feature = "full")]
+    fn scene(
+        &mut self,
+        p: &Played,
+        px: [u16; 2],
+        maps: &Maps,
+        viewed: Option<&deep_canvas::camera::Pose>,
+        clear: &dyn Fn() -> Vec<u8>,
+    ) -> Option<Frame> {
+        let posed = viewed.map(|pose| {
+            let mut doc = p.document().clone();
+            deep_canvas_scene3d::follow::posed(&mut doc, pose);
+            doc
+        });
+        let (mut scene, look) = self.evaluated(p, posed.as_ref().unwrap_or(p.document()), px)?;
         for (map, of) in map_uses(&scene) {
             // A mode the document's own material doesn't name draws the image's own chain.
             if let Some(t) = maps.get(&map).or_else(|| maps.get(&of.sha)) {
