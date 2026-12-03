@@ -768,12 +768,15 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
 /// output, then ended by its result's type.
 fn harness(def: &Def, plan: &Plan) -> Result<(Compiled, Data), String> {
     let (probe, _) = build(def, plan, &End::Probe).ok_or("no harness under this plan")?;
-    let c = compile_with(&probe, &BTreeMap::new(), Default::default()).map_err(|e| {
+    let shown = |e: Vec<deep_canvas_effects::graph::Issue>| {
         format!(
             "{:?}",
             e.iter().map(|i| i.message.clone()).collect::<Vec<_>>()
         )
-    })?;
+    };
+    let checked = deep_canvas_effects::graph::read(&probe)
+        .and_then(|o| deep_canvas_effects::check::check(&o))
+        .map_err(shown)?;
     let key = match def.name {
         n if n.starts_with("repeat@") => "r.s",
         // A cell's distance to its nearest feature point, its continuous port.
@@ -781,17 +784,12 @@ fn harness(def: &Def, plan: &Plan) -> Result<(Compiled, Data), String> {
         "triplanar_sample@1" => "r.color",
         _ => "r",
     };
-    let end = match c.checked.types.get(key) {
+    let end = match checked.types.get(key) {
         Some(t) => End::Result(t.clone()),
         None => End::Statement,
     };
     let (full, data) = build(def, plan, &end).ok_or("no output for its result")?;
-    let c = compile_with(&full, &BTreeMap::new(), Default::default()).map_err(|e| {
-        format!(
-            "{:?}",
-            e.iter().map(|i| i.message.clone()).collect::<Vec<_>>()
-        )
-    })?;
+    let c = compile_with(&full, &BTreeMap::new(), Default::default()).map_err(shown)?;
     Ok((c, data))
 }
 
