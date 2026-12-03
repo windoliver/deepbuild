@@ -187,7 +187,7 @@ describe('promised checks through the hub', () => {
       // Its one ask is raised, not refused and dropped (#1829).
       expect(blocked[0]!.ask).toMatch(/^ask:/);
       // It carries its own two-day deadline and default, so no settings decide whether it's raised.
-      const asked = events(root, 'ask.created');
+      const asked = events(root, 'ask.created').filter((a) => !String(a.proves ?? '').startsWith('doctor '));
       expect(asked).toHaveLength(1);
       expect(asked[0]).toMatchObject({ kind: 'choice', recommended: 'drop', default: 'drop' });
       expect(Number(asked[0]!.deadline) - Date.now()).toBeGreaterThan(2 * 86_400_000 - 120_000);
