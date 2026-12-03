@@ -246,6 +246,7 @@ export class HubControl {
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
+      case 'box.read': await this.options.kernel.ready; return this.options.services.box.reads(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
       case 'box.say': {
         await this.options.kernel.ready;
         const said = await this.options.services.box.say(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);

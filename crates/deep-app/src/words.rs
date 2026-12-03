@@ -24,6 +24,8 @@ use crate::views::{control, Control};
 /// Sends the box's words to the hub (`box.say`): the proposal and its ask, or `unread`, the one line why nothing was drafted.
 pub type Say = Arc<dyn Fn(&str) -> Result<Value, String> + Send + Sync>;
 
+const READ_AFTER: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// `box.say` through the app's own hub connection.
 pub fn hub_say() -> Say {
     Arc::new(|words| {
@@ -39,13 +41,37 @@ enum Said {
     Unread(String),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Read {
+    Unknown,
+    Change,
+    Project,
+}
+
 /// The box: your words, what a ⌘K preference word drafted them beside, and what came back.
 pub struct WordsBox {
     input: Entity<TextareaState>,
     beside: Option<String>,
     said: Said,
     say: Say,
+    read: (String, Read),
+    hint: bool,
+    opening: Option<String>,
+    sent: Option<Subscription>,
+    sends: u64,
     _entered: Subscription,
+}
+
+fn steering(cx: &App) -> Option<String> {
+    crate::open::opened_session(cx).filter(|_| crate::card::showing(cx).is_none())
+}
+
+fn read_words(words: &str) -> Read {
+    match crate::hub::call_app("box.read", json!({ "words": words })) {
+        Ok(reply) if reply["change"] == true => Read::Change,
+        Ok(reply) if reply["change"] == false => Read::Project,
+        _ => Read::Unknown,
+    }
 }
 
 thread_local! {
@@ -115,11 +141,17 @@ impl WordsBox {
             window,
             |this: &mut Self, input, event: &InputEvent, window, cx| match event {
                 InputEvent::PressEnter { .. } if answering(cx).is_none() => this.send(window, cx),
+                InputEvent::PressEnter { .. } => {
+                    this.hint = !crate::plain::planted("return-silent-on-ask");
+                    cx.notify();
+                }
                 InputEvent::Change => {
+                    this.hint = false;
                     if let Some(card) = answering(cx) {
                         let words = input.read(cx).value().to_string();
                         card.update(cx, |card, cx| card.type_words(&words, cx));
                     }
+                    this.reread(cx);
                     cx.notify();
                 }
                 _ => {}
@@ -133,20 +165,83 @@ impl WordsBox {
             beside: None,
             said: Said::Nothing,
             say,
+            read: (String::new(), Read::Unknown),
+            hint: false,
+            opening: None,
+            sent: None,
+            sends: 0,
             _entered: entered,
         }
     }
 
-    /// Sends the words off the main thread; what comes back is drawn under them.
-    fn send(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    fn reread(&mut self, cx: &mut Context<Self>) {
+        let words = self.input.read(cx).value().trim().to_owned();
+        if words == self.read.0 {
+            return;
+        }
+        self.read = (words.clone(), Read::Unknown);
+        if words.is_empty() || answering(cx).is_some() || steering(cx).is_some() {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(READ_AFTER).await;
+            let asked = words.clone();
+            if this
+                .update(cx, |this, _| this.read.0 != asked)
+                .unwrap_or(true)
+            {
+                return;
+            }
+            let read = cx.background_spawn(async move { read_words(&asked) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.read.0 == words {
+                    this.read.1 = read;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.beside = None;
+        self.input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+    }
+
+    fn answered_on(
+        &mut self,
+        card: &Entity<crate::card::Card>,
+        sent: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sent = Some(cx.subscribe_in(
+            card,
+            window,
+            move |this, _, _: &crate::card::Sent, window, cx| {
+                if this.input.read(cx).value().trim() == sent {
+                    this.clear(window, cx);
+                }
+                this.sent = None;
+            },
+        ));
+    }
+
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let words = self.input.read(cx).value().trim().to_owned();
         if words.is_empty() {
             return;
         }
+        if let Some(session) = steering(cx) {
+            return self.steer(session, words, window, cx);
+        }
         let say = self.say.clone();
-        cx.spawn(async move |this, cx| {
-            let heard = cx.background_spawn(async move { say(&words) }).await;
-            let _ = this.update(cx, |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
+            let sent = words.clone();
+            let heard = cx.background_spawn(async move { say(&sent) }).await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let accepted = matches!(&heard, Ok(reply) if reply["ask"].is_string() || reply["state"] == "working");
                 this.said = match heard {
                     Ok(reply) if reply["ask"].is_string() => Said::Drafted {
                         ask: reply["ask"].as_str().unwrap_or_default().to_owned(),
@@ -163,6 +258,73 @@ impl WordsBox {
                             .unwrap_or(copy::text("words.nothing_drafted"))
                             .to_owned(),
                     ),
+                    Err(error) => Said::Unread(copy::fill("words.hub_didnt_take", &[&error])),
+                };
+                let waits = crate::plain::planted("draft-waits-for-click");
+                if accepted && !waits && this.input.read(cx).value().trim() == words {
+                    this.clear(window, cx);
+                }
+                match &this.said {
+                    Said::Drafted { ask, .. } if !waits => {
+                        this.opening = Some(ask.clone());
+                        this.open_drafted(window, cx);
+                    }
+                    _ => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn open_drafted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ask) = self.opening.clone() else {
+            return;
+        };
+        let handle = format!("ask:{}", ask.strip_prefix("ask:").unwrap_or(&ask));
+        let asked = crate::record::with_history(|events| {
+            events.iter().any(|event| {
+                event["kind"] == "ask.created" && crate::states::handle(event) == handle
+            })
+        });
+        if !asked {
+            return;
+        }
+        self.opening = None;
+        let address = crate::address::Address::ask(&ask);
+        cx.defer_in(window, move |_, window, cx| {
+            crate::open::open(&address, window, cx).ok();
+        });
+    }
+
+    fn steer(
+        &mut self,
+        session: String,
+        words: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.sends += 1;
+        let request = format!("box-{}-{}", crate::views::now(), self.sends);
+        cx.spawn_in(window, async move |this, cx| {
+            let text = words.clone();
+            let heard = cx
+                .background_spawn(async move {
+                    crate::hub::call_app(
+                        "session.note",
+                        json!({ "session": session, "text": text, "request": request }),
+                    )
+                    .map_err(|error| crate::hub::why(&error))
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.said = match heard {
+                    Ok(_) => {
+                        if this.input.read(cx).value().trim() == words {
+                            this.clear(window, cx);
+                        }
+                        Said::Unread(copy::text("words.steered").to_owned())
+                    }
                     Err(error) => Said::Unread(copy::fill("words.hub_didnt_take", &[&error])),
                 };
                 cx.notify();
@@ -275,13 +437,22 @@ impl Render for WordsBox {
                 .child(text)
         };
         let card = answering(cx);
+        if self.opening.is_some() {
+            self.open_drafted(window, cx);
+        }
         let draft = self.input.read(cx).value().to_string();
         let wordless = draft.trim().is_empty();
         // On an ask's page the box is the card's words, and its control says what the press does (#1461).
         let (send, lines) = match &card {
             Some(card) => card.read(cx).words_send(),
-            None => (copy::text("words.send"), Vec::new()),
+            None => (self.verb(&draft, cx), Vec::new()),
         };
+        let hint = (self.hint && card.is_some()).then(|| {
+            line(
+                "box-hint",
+                copy::text("words.return_answers_nothing").to_owned(),
+            )
+        });
         let said = match (&self.said, &card) {
             (_, Some(_)) | (Said::Nothing, _) => None,
             (Said::Unread(why), None) => Some(line("box-said", why.clone()).into_any_element()),
@@ -322,12 +493,14 @@ impl Render for WordsBox {
                             card.pressing(Target::Send, event, window, cx)
                         });
                     })
-                    // A press the card refused keeps your words.
+                    // Your words stay until the hub takes the answer they went with.
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if !card.update(cx, |card, cx| card.pressed(Target::Send, cx)) {
-                            this.input
-                                .update(cx, |input, cx| input.set_value("", window, cx));
+                        let sent = this.input.read(cx).value().trim().to_owned();
+                        this.answered_on(&card, sent, window, cx);
+                        if crate::plain::planted("box-clears-on-send") {
+                            this.clear(window, cx);
                         }
+                        card.update(cx, |card, cx| card.pressed(Target::Send, cx));
                     }))
             }
             None => send_control.on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
@@ -403,5 +576,25 @@ impl Render for WordsBox {
                     .when(!(on_page && wordless), |row| row.child(send_control)),
             )
             .children(said)
+            .children(hint)
+    }
+}
+
+impl WordsBox {
+    fn verb(&self, draft: &str, cx: &App) -> &'static str {
+        if draft.trim().is_empty() {
+            return copy::text("words.send");
+        }
+        if crate::plain::planted("box-reads-send") {
+            return copy::text("words.send");
+        }
+        if steering(cx).is_some() {
+            return copy::text("words.steer");
+        }
+        match self.read {
+            (ref read, Read::Change) if read == draft.trim() => copy::text("words.draft_change"),
+            (ref read, Read::Project) if read == draft.trim() => copy::text("words.new_project"),
+            _ => copy::text("words.send"),
+        }
     }
 }

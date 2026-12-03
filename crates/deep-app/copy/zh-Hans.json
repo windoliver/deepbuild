@@ -2124,6 +2124,10 @@
     "text": "主题跟随 macOS 的浅色或深色外观，使用系统字体的默认大小。",
     "source": "e3f86c60daecf9b6d1a4bc6f1536a0347c3211d48d85e5e6ca11de975bab3b06"
   },
+  "words.draft_change": {
+    "text": "起草更改",
+    "source": "cb472afce28baa646f4ab29bdd54d7d0acbdb54585f4f566dfc8694acab8863d"
+  },
   "words.drafted": {
     "text": "已起草：{0}",
     "source": "9b040a418ba21b3db6ec1e8ffe131099676ead58ede38708abd5d16713b5b7bf"
@@ -2140,6 +2144,10 @@
     "text": "⌘K 打开命令和页面；按 Return 发送输入框中的文字。",
     "source": "0b764cedf91ee9099b103458a45cc5c2ccef8a0db036dbefc3c2a3979b0091cf"
   },
+  "words.new_project": {
+    "text": "新项目",
+    "source": "a41eb2bf7245d3bcca0c66f7b9a2c8b30a6cf975fc4bed8297811b2777956280"
+  },
   "words.nothing_drafted": {
     "text": "没有起草任何更改。",
     "source": "1a5213f52ceb9dfb47a65080c811032d7b6efdc6307bf29a0faeb574d225a399"
@@ -2147,6 +2155,10 @@
   "words.open_its_card": {
     "text": "打开它的卡片",
     "source": "5ba8b4c1e948c84a75dd9668976b6e77fd0f516efff22ec714e76fa4d986bd61"
+  },
+  "words.return_answers_nothing": {
+    "text": "点击发送，将文字作为理由发送——回车键从不批准",
+    "source": "f9320dc544243016c30c0794de870c8a3f2035e47ce0222f5451be73ddfd8649"
   },
   "words.say_a_change": {
     "text": "用文字说出一项更改",
@@ -2167,6 +2179,14 @@
   "words.sounds_on": {
     "text": "声音已打开。",
     "source": "2ba180b22417a59059687070f8aee6190c5b24b2f0438e81da8914fcfc9b3005"
+  },
+  "words.steer": {
+    "text": "引导",
+    "source": "1cf39ed452541de41e0b1688ef67a1eb19c8823d8de23e2a05a5e9b95192901b"
+  },
+  "words.steered": {
+    "text": "已发送到会话。",
+    "source": "7e050208e06097ac2ad95d3780015ad2a78ed32ac18cd2a02d496c03c7adf10c"
   },
   "words.working_on_it": {
     "text": "正在处理：{0}。准备好后，它的卡片会出现在“待你处理”中。",

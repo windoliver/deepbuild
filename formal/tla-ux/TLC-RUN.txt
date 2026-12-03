@@ -1,0 +1,34 @@
+# TLC on UniversalTypeBox.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> UniversalTypeBox.tla
+
+## UniversalTypeBox.cfg
+Model checking completed. No error has been found.
+3196 states generated, 536 distinct states found, 0 states left on queue.
+
+## UniversalTypeBox.clears-on-refusal.cfg
+Error: Invariant NoLostDraftOnRefusalOrError is violated.
+126 states generated, 62 distinct states found, 48 states left on queue.
+
+## UniversalTypeBox.silent-return.cfg
+Error: Invariant NoSilentDeadKey is violated.
+30 states generated, 20 distinct states found, 16 states left on queue.
+
+## UniversalTypeBox.send-reads-send.cfg
+Error: Invariant ExplicitActionPreview is violated.
+44 states generated, 24 distinct states found, 18 states left on queue.
+
+## UniversalTypeBox.ask-starts-work.cfg
+Error: Invariant UniversalRouting is violated.
+472 states generated, 143 distinct states found, 88 states left on queue.
+
+## UniversalTypeBox.session-not-steered.cfg
+Error: Invariant UniversalRouting is violated.
+222 states generated, 74 distinct states found, 49 states left on queue.
+
+## UniversalTypeBox.rule-as-new-project.cfg
+Error: Invariant UniversalRouting is violated.
+316 states generated, 102 distinct states found, 66 states left on queue.
+
+## UniversalTypeBox.draft-waits-for-click.cfg
+Error: Invariant DraftedProposalOpensCard is violated.
+747 states generated, 187 distinct states found, 88 states left on queue.

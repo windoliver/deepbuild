@@ -33,6 +33,8 @@ pub struct HubCopy {
     lookups: Mutex<Option<Result<Lookups, String>>>,
     held_reads: Mutex<HeldReads>,
     turn: Condvar,
+    refuses_writes: Mutex<bool>,
+    drafted: Mutex<u64>,
 }
 
 #[derive(Default)]
@@ -147,6 +149,7 @@ impl HubCopy {
 
     pub fn answers_as(&self, state: &str) {
         lock(&self.held_reads).hub_is_slow = state == "slow";
+        *lock(&self.refuses_writes) = state == "refusing";
         self.turn.notify_all();
         deep_app::record::set_local_hub(match state {
             "stopped" => deep_app::record::LocalHub::Stops,
@@ -211,6 +214,11 @@ impl HubCopy {
             ))
         };
         match method {
+            "ask.answer" | "box.say" | "session.note" if *lock(&self.refuses_writes) => {
+                Err(HubError::Refused(
+                    json!({"code": "unavailable", "message": "The hub refused the write."}),
+                ))
+            }
             "command.run" => refused(
                 "/params/action",
                 format!(
@@ -280,7 +288,19 @@ impl HubCopy {
                 }
                 Ok(json!({"session": session, "name": name}))
             }
-            "box.say" => Ok(json!({"unread": "A replica drafts nothing."})),
+            "box.say" => match sounds_change(params) {
+                Some(on) => Ok(self.draft_sounds(on)),
+                None => Ok(json!({"unread": "A replica drafts nothing."})),
+            },
+            "box.read" => Ok(json!({"change": sounds_change(params).is_some()})),
+            "session.note" => {
+                let session = params["session"].as_str().unwrap_or_default().to_owned();
+                self.record(
+                    &session,
+                    json!({"kind": "session.note", "data": {"session": session, "text": params["text"], "request": params["request"]}}),
+                );
+                Ok(json!({"session": session, "request": params["request"]}))
+            }
             "agents.read" => Ok(self.agents.clone().unwrap_or_else(|| json!({}))),
             "find.read" => {
                 let refused =
@@ -334,6 +354,32 @@ impl HubCopy {
         }
     }
 
+    fn draft_sounds(&self, on: bool) -> Value {
+        let mut drafted = lock(&self.drafted);
+        *drafted += 1;
+        let id = format!("01KB4436DR{:016}", *drafted);
+        let ask = format!("ask:{id}");
+        let question = if on {
+            "Turn sounds on?"
+        } else {
+            "Turn sounds off?"
+        };
+        let deadline = crate::NOW + LATER_BEFORE_MS * 24;
+        let session = lock(&self.asks)
+            .values()
+            .map(|(session, _)| session.clone())
+            .min()
+            .unwrap_or_default();
+        lock(&self.asks).insert(ask.clone(), (session.clone(), deadline));
+        self.record(
+            &session,
+            json!({"id": id, "kind": "ask.created", "data": {"kind": "choice", "question": question,
+                "options": [{"id": "apply", "label": "Apply", "decision": "none"}, {"id": "decline", "label": "Don't", "decision": "none"}],
+                "recommended": "apply", "deadline": deadline, "fallback": "you", "default": "decline", "provisional": false, "owner": "you"}}),
+        );
+        json!({"ask": ask, "question": question, "status": "proposed"})
+    }
+
     /// An event the copy appends as the core.
     fn record(&self, session: &str, mut event: Value) {
         event["v"] = json!(1);
@@ -342,6 +388,19 @@ impl HubCopy {
         event["scope"] = json!("you");
         event["session"] = json!(session);
         lock(&self.pending).push(event);
+    }
+}
+
+fn sounds_change(params: &Value) -> Option<bool> {
+    let said = params["words"]
+        .as_str()
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    match said.trim_end_matches(['.', '!']) {
+        "mute" | "turn sounds off" | "turn the sounds off" | "sounds off" => Some(false),
+        "unmute" | "turn sounds on" | "turn the sounds on" | "sounds on" => Some(true),
+        _ => None,
     }
 }
 

@@ -86,6 +86,8 @@ pub const NEEDS: &[&str] = &[
     "session.rename",
     "signin.open",
     "box.say",
+    "box.read",
+    "session.note",
     "doctor.fix",
     "card.used",
 ];
