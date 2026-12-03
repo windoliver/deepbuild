@@ -161,7 +161,7 @@ fn first_frame(d: &mut Driver, l: &Value, timeout: u64) -> Value {
     };
     let _ = d.js(
         &format!(
-            "window.__deepAnchor = Math.round(performance.now()); __deepJourney.scrollTo({l})"
+            "window.__deepAnchor = Math.round(performance.now()) - (window.__deepSkew || 0); __deepJourney.scrollTo({l})"
         ),
         ANSWER,
     );
@@ -177,7 +177,10 @@ fn first_frame(d: &mut Driver, l: &Value, timeout: u64) -> Value {
         };
         if let Ok(r) = d.browser.pipe.reply(id, "Runtime.evaluate", wait) {
             if d.virtual_time {
-                let _ = d.js("__deepSeek()", ANSWER);
+                let skew = format!(
+                    "window.__deepSkew = (window.__deepSkew || 0) + {advanced}; __deepSeek()"
+                );
+                let _ = d.js(&skew, ANSWER);
             }
             return r["result"]["value"].clone();
         }
