@@ -10,12 +10,19 @@ const md5 = (s: string | Buffer): string => createHash('md5').update(s).digest('
 
 interface Postgres { query(sql: string): Promise<Record<string, string | null>[]>; close(): void }
 
+export function addressOf(url: string): string {
+  try { const u = new URL(url); return `${u.protocol}//${u.host}${u.pathname}`; } catch { return 'an address that is not a URL'; }
+}
+
 export async function openPostgres(url: string, signal: AbortSignal): Promise<Postgres> {
-  const u = new URL(url);
+  let u: URL, user: string, password: string, database: string;
+  try {
+    u = new URL(url);
+    user = decodeURIComponent(u.username || 'postgres');
+    password = decodeURIComponent(u.password);
+    database = decodeURIComponent(u.pathname.slice(1) || user);
+  } catch { throw new PostgresError(`${addressOf(url)} isn't a Postgres address this check can read`); }
   if (u.protocol !== 'postgres:' && u.protocol !== 'postgresql:') throw new PostgresError(`${u.protocol} isn't a Postgres address`);
-  const user = decodeURIComponent(u.username || 'postgres');
-  const password = decodeURIComponent(u.password);
-  const database = decodeURIComponent(u.pathname.slice(1) || user);
   const socket: Socket = connect({ host: u.hostname, port: Number(u.port || 5432), signal });
   let buffered = Buffer.alloc(0);
   const waiting: ((m: { type: string; body: Buffer } | Error) => void)[] = [];
@@ -25,12 +32,13 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
     buffered = Buffer.concat([buffered, chunk]);
     while (buffered.length >= 5) {
       const length = buffered.readInt32BE(1);
+      if (length < 4) { deliver(new PostgresError(`${addressOf(url)} answered with something that isn't Postgres`)); socket.destroy(); buffered = Buffer.alloc(0); return; }
       if (buffered.length < length + 1) break;
       deliver({ type: String.fromCharCode(buffered[0]!), body: buffered.subarray(5, length + 1) });
       buffered = buffered.subarray(length + 1);
     }
   });
-  socket.on('error', (error) => deliver(new PostgresError(`${url.replace(/\/\/[^@]*@/, '//')} couldn't be reached: ${error.message}`)));
+  socket.on('error', (error) => deliver(new PostgresError(`${addressOf(url)} couldn't be reached: ${error.message}`)));
   socket.on('close', () => deliver(new PostgresError('the database closed the connection')));
   const next = async (): Promise<{ type: string; body: Buffer }> => {
     const m = queued.shift() ?? await new Promise<{ type: string; body: Buffer } | Error>((resolve) => waiting.push(resolve));
@@ -38,37 +46,42 @@ export async function openPostgres(url: string, signal: AbortSignal): Promise<Po
     if (m.type === 'E') throw new PostgresError(fieldsOf(m.body).M ?? 'the database refused');
     return m;
   };
-  await new Promise<void>((resolve, reject) => { socket.once('connect', resolve); socket.once('error', reject); }).catch((error: Error) => { throw new PostgresError(`${u.host} couldn't be reached: ${error.message}`); });
-  const startup = Buffer.concat([int32(196608), cstring('user'), cstring(user), cstring('database'), cstring(database), Buffer.from([0])]);
-  socket.write(Buffer.concat([int32(startup.length + 4), startup]));
-  let scram: { nonce: string; bare: string; signature?: Buffer } | undefined;
-  for (;;) {
-    const m = await next();
-    if (m.type === 'Z') break;
-    if (m.type !== 'R') continue;
-    const code = m.body.readInt32BE(0);
-    if (code === 3) socket.write(message('p', cstring(password)));
-    else if (code === 5) socket.write(message('p', cstring(`md5${md5(Buffer.concat([Buffer.from(md5(password + user)), m.body.subarray(4, 8)]))}`)));
-    else if (code === 10) {
-      const nonce = randomBytes(18).toString('base64');
-      const bare = `n=,r=${nonce}`;
-      scram = { nonce, bare };
-      const first = Buffer.from(`n,,${bare}`);
-      socket.write(message('p', Buffer.concat([cstring('SCRAM-SHA-256'), int32(first.length), first])));
-    } else if (code === 11 && scram) {
-      const server = m.body.subarray(4).toString('utf8');
-      const f = Object.fromEntries(server.split(',').map((p) => [p[0], p.slice(2)]));
-      if (!f.r?.startsWith(scram.nonce)) throw new PostgresError('the database answered the sign-in with a nonce of its own');
-      const salted = pbkdf2Sync(password.normalize('NFKC'), Buffer.from(f.s!, 'base64'), Number(f.i), 32, 'sha256');
-      const clientKey = createHmac('sha256', salted).update('Client Key').digest();
-      const final = `c=biws,r=${f.r}`;
-      const auth = `${scram.bare},${server},${final}`;
-      const signature = createHmac('sha256', createHash('sha256').update(clientKey).digest()).update(auth).digest();
-      scram.signature = createHmac('sha256', createHmac('sha256', salted).update('Server Key').digest()).update(auth).digest();
-      socket.write(message('p', Buffer.from(`${final},p=${Buffer.from(clientKey.map((b, i) => b ^ signature[i]!)).toString('base64')}`)));
-    } else if (code === 12 && scram) {
-      if (m.body.subarray(4).toString('utf8') !== `v=${scram.signature!.toString('base64')}`) throw new PostgresError('the database\'s sign-in proof doesn\'t match');
-    } else if (code !== 0) throw new PostgresError(`the database asks for a sign-in this check doesn't do (${code})`);
+  await new Promise<void>((resolve, reject) => { socket.once('connect', resolve); socket.once('error', reject); }).catch((error: Error) => { throw new PostgresError(`${addressOf(url)} couldn't be reached: ${error.message}`); });
+  try {
+    const startup = Buffer.concat([int32(196608), cstring('user'), cstring(user), cstring('database'), cstring(database), Buffer.from([0])]);
+    socket.write(Buffer.concat([int32(startup.length + 4), startup]));
+    let scram: { nonce: string; bare: string; signature?: Buffer } | undefined;
+    for (;;) {
+      const m = await next();
+      if (m.type === 'Z') break;
+      if (m.type !== 'R') continue;
+      const code = m.body.readInt32BE(0);
+      if (code === 3) socket.write(message('p', cstring(password)));
+      else if (code === 5) socket.write(message('p', cstring(`md5${md5(Buffer.concat([Buffer.from(md5(password + user)), m.body.subarray(4, 8)]))}`)));
+      else if (code === 10) {
+        const nonce = randomBytes(18).toString('base64');
+        const bare = `n=,r=${nonce}`;
+        scram = { nonce, bare };
+        const first = Buffer.from(`n,,${bare}`);
+        socket.write(message('p', Buffer.concat([cstring('SCRAM-SHA-256'), int32(first.length), first])));
+      } else if (code === 11 && scram) {
+        const server = m.body.subarray(4).toString('utf8');
+        const f = Object.fromEntries(server.split(',').map((p) => [p[0], p.slice(2)]));
+        if (!f.r?.startsWith(scram.nonce)) throw new PostgresError('the database answered the sign-in with a nonce of its own');
+        const salted = pbkdf2Sync(password.normalize('NFKC'), Buffer.from(f.s!, 'base64'), Math.min(Number(f.i) || 1, 1_000_000), 32, 'sha256');
+        const clientKey = createHmac('sha256', salted).update('Client Key').digest();
+        const final = `c=biws,r=${f.r}`;
+        const auth = `${scram.bare},${server},${final}`;
+        const signature = createHmac('sha256', createHash('sha256').update(clientKey).digest()).update(auth).digest();
+        scram.signature = createHmac('sha256', createHmac('sha256', salted).update('Server Key').digest()).update(auth).digest();
+        socket.write(message('p', Buffer.from(`${final},p=${Buffer.from(clientKey.map((b, i) => b ^ signature[i]!)).toString('base64')}`)));
+      } else if (code === 12 && scram) {
+        if (m.body.subarray(4).toString('utf8') !== `v=${scram.signature!.toString('base64')}`) throw new PostgresError('the database\'s sign-in proof doesn\'t match');
+      } else if (code !== 0) throw new PostgresError(`the database asks for a sign-in this check doesn't do (${code})`);
+    }
+  } catch (error) {
+    socket.destroy();
+    throw error;
   }
   return {
     async query(sql) {
