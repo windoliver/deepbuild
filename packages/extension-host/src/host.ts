@@ -69,7 +69,7 @@ import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.j
 import { Sends, Notices, type SendRow, type SendRule, type NoticeRow } from './sends.js';
 export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
-import { AnswerTooLarge, declareSource, handleOf, nodeFetch, nodeHttp, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
+import { AnswerTooLarge, declareSource, handleOf, httpClient, nodeFetch, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
 import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
 import type { ProjectTrust } from './trust.js';
@@ -108,6 +108,7 @@ export interface ExtensionHostOptions {
   browse?: (url: string) => Promise<void>;
   /** The HTTP client every source call goes through; it never follows a redirect. Default: Node's fetch. */
   http?: HttpClient;
+  loopback?: boolean;
   /** Replay: each source call is answered from this recording, never through the client, and no secret is read. */
   replay?: Recording;
   /** False: this host keeps no source call's answer, so `recording()` stays empty, as the hub opens it (#2650). */
@@ -339,15 +340,16 @@ class Host implements ExtensionHost {
       record: options.record, evidence: options.evidence, now: options.now, connection: CORE, ...(plant === 'churn-keeps-every-name-set' ? { keepsEvery: true } : {}),
       timeoutOf: (name) => [...this.exts.values()].map((e) => e.live ? e.sources.get(name) : undefined).find((s): s is Polled => s?.variant === 'polled')?.timeout,
     }) : undefined;
+    const http = options.http ?? httpClient({ loopback: options.loopback === true });
     this.sources = new Sources({
-      now: options.now, http: options.http ?? nodeHttp, secrets: options.secrets ?? osSecrets(), ...(options.replay ? { replay: options.replay } : {}),
+      now: options.now, http, secrets: options.secrets ?? osSecrets(), ...(options.replay ? { replay: options.replay } : {}),
       ...(plant === 'churn-keeps-every-answer' ? { recording: 'every' as const } : options.recording === false ? { recording: false } : {}),
       ...(series ? { land: (source: Polled, asOf: number, values: Map<string, number>) => series.land(source, asOf, values) } : {}),
       // Each call's cost and each new reading, as the core: the hub makes every source call.
       append: async (kind, data) => { await options.record.append(CORE, { v: 1, id: ulid(options.now()), kind, ts: options.now(), data } as EventInput); },
     });
     this.sending = new Sends({
-      record: options.record, now: options.now, http: options.http ?? nodeHttp, asks: options.asks,
+      record: options.record, now: options.now, http, asks: options.asks,
       rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules),
     });
     this.scheduler = new Schedules({
@@ -360,7 +362,7 @@ class Host implements ExtensionHost {
       saved: (name, settings) => this.save('schedules.json', { ...this.read('schedules.json'), [name]: settings }),
     });
     this.work = new WorkSources(this.workHost());
-    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
+    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.loopback ? { loopback: true } : {}), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
     this.scheduleHost = new HostSchedules({ record: options.record, exts: this.exts, sources: { holds: (id, name) => this.sources.holds(id, name), workExt: (source) => this.sourceHost.workExt(source) }, sending: this.sending }, this.scheduler);
     this.routing = new AdapterRouting({ usable: async (ext) => !(await this.revoked(ext)), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), plant: options.plant });
     this.models = new Models({ record: options.record, now: options.now, leases: options.leases, reach: options.models, key: (piece, secret) => this.sources.secret(piece, secret) });
@@ -1502,6 +1504,15 @@ class Host implements ExtensionHost {
     await this.unload(ext);
     return true;
   }
+  private async grantStillValid(ext: Ext, host: string): Promise<string | null> {
+    const id = ext.entry.id;
+    const entry = this.entries[id];
+    if (!entry) return `${id} was uninstalled while the send waited`;
+    if (await this.revoked(ext)) return `${id}'s project trust was revoked while the send waited`;
+    if (this.exts.get(id) !== ext || !ext.live) return `${id} was unloaded while the send waited`;
+    if (!(entry.grant.hosts ?? []).some((h) => h.host === host)) return `${id}'s grant no longer names ${host}`;
+    return null;
+  }
   /**
    * Every removal, a disable, a new install, a revoke, close or its connection gone: new calls stop, its users' uses
    * detach and their reads under way finish, then its handlers stop. A version replaced by a new install doesn't wait
@@ -2111,13 +2122,17 @@ class Host implements ExtensionHost {
         // #348's wrong program checks nothing here, as it checks no grant but deep.record.query's.
         const planted = this.options.plant === 'grants-only-in-record-query';
         const given = (isPlain(args[0]) ? args[0] : {}) as { readings?: unknown; key?: unknown };
-        const subject = planted ? undefined : await this.noticeAllowed(ext, args[0], scope);
-        if (subject?.sent) return subject.sent;
-        const notice = `notice:${ulid(this.options.now())}`;
-        const now = this.options.now();
-        await this.options.record.append(connection, {
-          v: 1, id: ulid(now), kind: 'notice.sent', ...(subject ? { subject: subject.subject } : {}), ts: now, data: { notice, cites: Array.isArray(given.readings) ? given.readings : [] },
-        });
+        const emit = async (subject: string | undefined): Promise<string> => {
+          const notice = `notice:${ulid(this.options.now())}`;
+          const now = this.options.now();
+          await this.options.record.append(connection, {
+            v: 1, id: ulid(now), kind: 'notice.sent', ...(subject ? { subject } : {}), ts: now, data: { notice, cites: Array.isArray(given.readings) ? given.readings : [] },
+          });
+          return notice;
+        };
+        const sent = planted ? { notice: await emit(undefined), fresh: true } : await this.noticeHost.sendOnce(ext, args[0], this.scheduleHost.context(scope), emit);
+        if (!sent.fresh) return sent.notice;
+        const notice = sent.notice;
         // Sent for an action call, it is part of what that call changed (#363); in a run, of what the run changed (#365).
         const call = scope === undefined ? undefined : ext.callOf.get(scope);
         if (call !== undefined) this.notices.get(call)?.push(notice);
@@ -2132,7 +2147,7 @@ class Host implements ExtensionHost {
         return this.scheduleHost.read(scope, args[0], this.sourceHost);
       case 'deep.send': {
         quiet();
-        return this.sending.dispatch(ext, args[0], scope, this.scheduleHost.context(scope));
+        return this.sending.dispatch(ext, args[0], scope, this.scheduleHost.context(scope), (host) => this.grantStillValid(ext, host));
       }
       // A view, its pages and its ⌘K commands (#366): its panel reads only what its sources read.
       case 'deep.registerView': {
@@ -2530,14 +2545,6 @@ class Host implements ExtensionHost {
     }
   }
 
-  /**
-   * Whether a notice may go out (#365), refused naming why: a notice kind its manifest declares (and, in a run, its job
-   * declares), for a cause you subscribed to, each reading it cites one the hub recorded that is still fresh, within the
-   * plug-in's limit a minute. Its subject keys its cause, so the notice already sent for one is answered again.
-   */
-  private async noticeAllowed(ext: Ext, given: unknown, scope: string | undefined): Promise<{ subject: string; sent?: string }> {
-    return this.noticeHost.noticeAllowed(ext, given, this.scheduleHost.context(scope));
-  }
   /** What keeps a schedule's run from starting (#365): a source it reads that no loaded plug-in registers, or a secret one needs that isn't held. */
   private async blockedRun(decl: ScheduleDecl): Promise<string | null> {
     return this.scheduleHost.blockedRun(decl);
