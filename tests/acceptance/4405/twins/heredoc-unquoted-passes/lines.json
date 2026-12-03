@@ -2,10 +2,10 @@
   "packages/hub/src/forge.ts": [
     {
       "find": [
-        "      if ((dash ? line.replace(/^\\t+/, '') : line) === tag) return quoted || !EXPANDS.test(cmd.slice(from + 1, at)) ? (nl < 0 ? cmd.length : nl + 1) : undefined;"
+        "      if (bare === tag) return quoted || !EXPANDS.test(cmd.slice(from + 1, at)) ? (nl < 0 ? cmd.length : nl + 1) : undefined;"
       ],
       "wrong": [
-        "      if ((dash ? line.replace(/^\\t+/, '') : line) === tag) return nl < 0 ? cmd.length : nl + 1;"
+        "      if (bare === tag) return nl < 0 ? cmd.length : nl + 1;"
       ]
     }
   ]

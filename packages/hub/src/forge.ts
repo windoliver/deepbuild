@@ -39,7 +39,9 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
     for (let at = from + 1; at <= cmd.length;) {
       const nl = cmd.indexOf('\n', at);
       const line = cmd.slice(at, nl < 0 ? cmd.length : nl);
-      if ((dash ? line.replace(/^\t+/, '') : line) === tag) return quoted || !EXPANDS.test(cmd.slice(from + 1, at)) ? (nl < 0 ? cmd.length : nl + 1) : undefined;
+      const bare = dash ? line.replace(/^\t+/, '') : line;
+      if (bare.startsWith(tag) && /^[ \t]*\)/.test(bare.slice(tag.length))) return undefined;
+      if (bare === tag) return quoted || !EXPANDS.test(cmd.slice(from + 1, at)) ? (nl < 0 ? cmd.length : nl + 1) : undefined;
       if (nl < 0) return undefined;
       at = nl + 1;
     }
@@ -65,6 +67,7 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
     }
     if (quote === '"') { if (c === '"') quote = undefined; continue; }
     if (c === '"' || c === "'") quote = c;
+    else if (c === '#' && /\s/.test(cmd[i - 1]!)) return false;
     else if (c === '<' && cmd[i + 1] === '<') {
       const m = HEREDOC.exec(cmd.slice(i));
       if (!m || pending) return false;

@@ -84,6 +84,10 @@ describe('isPrCreate', () => {
     for (const c of [`gh pr create --body "$(cat <<EOF\nhi $(id)\nEOF\n)"`, `gh pr create --body "$(cat <<-EOF\n\tok\n\tsee \`id\`\n\tEOF\n)"`, `gh pr create --body "$(cat <<EOF\na \\\\$(id)\nEOF\n)"`, `gh pr create --body-file - <<EOF\nline\n$HOME\nEOF`, `gh pr create --body "$(cat <<EOF\nx\\\nEOF\n)" --title '\n$(id)\nEOF\n)" #'`]) expect(isPrCreate(c), c).toBe(false);
     for (const c of [`gh pr create --body "$(cat <<EOF\ncosts \\$5, see \\\`id\\\`\nEOF\n)"`, `gh pr create --body "$(cat <<'EOF'\nx\\\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(true);
   });
+  it('is not a command whose # comment, or a terminator with ) after it, ends what the shell reads before the reader does', () => {
+    for (const c of [`gh pr create --title t #'\necho https://github.com/a/b/pull/9 #'`, `gh pr create --body-file - <<EOF #'\n$(id)\nEOF\n#'\nEOF`, `gh pr create --body "$(cat <<EOF\nx\nEOF)" ; echo https://github.com/a/b/pull/9 ; : "\nEOF\n)"`, `gh pr create --body "$(cat <<'EOF'\nx\nEOF )" ; echo https://github.com/a/b/pull/9 ; : "\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(false);
+    for (const c of ['gh pr create --title "fix #1" --body \'see #2\'', 'gh pr create --title fix#1 --fill', `gh pr create --body "$(cat <<'EOF'\nEOFs (two)\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(true);
+  });
 });
 
 describe('Forge.merged', () => {
