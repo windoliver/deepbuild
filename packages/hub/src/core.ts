@@ -96,7 +96,7 @@ import { Starts } from './starts.js';
 import { Work } from './work.js';
 
 import { Replicas, REPLICA_LEASE } from './drive.js';
-import { plantedStop } from './plant.js';
+import { plantedKeeps, plantedStop } from './plant.js';
 import type { ReadingCode } from './reading-codes.js';
 import { draftedPools, entryMemory, HeavyQueue, JobPool, poolTokens } from './heavy.js';
 import { Products } from './products.js';
@@ -1240,6 +1240,7 @@ export class Core {
   /** Network reads precede the chain; once queued, hooks are checked and appended in order, without waiting on commits. */
   hook(drafts: Draft[], meta: HookMeta, writer: string): Promise<void> {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
+    plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
     // What deep-hook spooled ran before this hook, so a replay this hook starts, or one running, goes first.
     this.replayLate();
