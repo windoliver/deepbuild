@@ -2,6 +2,7 @@
   "why": "Every top-level word of deep, with why no other command can hold it: a new word names its issue and that issue says why (#1814). The words deep had when #1814 began the count are held as they were.",
   "words": {
     "backup": "held before #1814",
+    "completions": "#4409: it prints a script for your shell to source, built from every usage line, and no existing command prints anything about the commands themselves but deep --help, which is a flag",
     "debug": "held before #1814",
     "doctor": "held before #1814",
     "env": "held before #1814",
@@ -35,6 +36,7 @@
     "quotes": "#3396: it runs on the machine that holds a session's transcript and checks, for the project's hub, the quotes of learned changes from that machine's sessions; every other command acts on its own hub or the project's, not for another",
     "race": "held before #1814",
     "read": "held before #1814",
+    "report": "#49: it writes one self-contained HTML file for a change, with its verdict, screenshots, video and receipt, to open offline; deep status and deep read print to the terminal, and deep export writes a canvas document's still or movie, not a change's",
     "restore": "held before #1814",
     "rules": "held before #1814",
     "run": "held before #1814",

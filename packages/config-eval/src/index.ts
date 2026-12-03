@@ -15,6 +15,7 @@ import { defaultLauncher } from './launcher.js';
 import type { Grant, Launch } from '@deepbuild/supervisor';
 
 export { archivedTasks } from './archive.js';
+export { runToolCases } from './cases.js';
 export { removalPlan } from './removal.js';
 
 /** One outside call the original session made, with its result, as its transcript holds them (#1108). */

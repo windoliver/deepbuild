@@ -136,18 +136,18 @@ interface Answering {
   calls: Made[];
   close(): Promise<void>;
 }
+/** A tool as an MCP server lists it. */
+export interface ListedTool { name: string; description: string; inputSchema?: unknown; _meta?: Record<string, unknown> }
+/** What a call gets: its recorded result, or undefined when it isn't in the recording. */
+type Lookup = (tool: string, input: unknown) => Promise<Pick<RecordedCall, 'result' | 'error'> | undefined>;
 
 /**
- * Opens the answering server for one run on a port of this machine. `model` is the agent's model endpoint as
- * `host:port`; a CONNECT tunnel goes there and nowhere else.
+ * Answers from a recording: each recorded call once, in the order the original session made them (a second look at a
+ * PR after its merge gets the second result), keeping every call asked.
  */
-export async function openAnswering(recording: readonly RecordedCall[], model: string): Promise<Answering> {
+export function answerFrom(recording: readonly RecordedCall[]): { answer: (tool: string, input: unknown) => RecordedCall | undefined; calls: Made[] } {
   const calls: Made[] = [];
-  const secret = randomBytes(16).toString('hex');
-  const servers = [...new Set(recording.flatMap((r) => { const m = /^mcp__(.+?)__(.+)$/.exec(r.tool); return m ? [m[1]!] : []; }))];
   const keys = recording.map((r) => callKey(r.tool, r.input));
-  // Each recorded call answers once, in the order the original session made them: a second look at a PR after its
-  // merge gets the second result.
   const used = new Set<number>();
   const answer = (tool: string, input: unknown): RecordedCall | undefined => {
     const key = callKey(tool, input);
@@ -157,18 +157,39 @@ export async function openAnswering(recording: readonly RecordedCall[], model: s
     calls.push({ tool, input, answered: !!found });
     return found;
   };
+  return { answer, calls };
+}
+
+/**
+ * Opens the answering server for one run on a port of this machine. `model` is the agent's model endpoint as
+ * `host:port`; a CONNECT tunnel goes there and nowhere else.
+ */
+export async function openAnswering(recording: readonly RecordedCall[], model: string): Promise<Answering> {
+  const { answer, calls } = answerFrom(recording);
+  const servers = [...new Set(recording.flatMap((r) => { const m = /^mcp__(.+?)__(.+)$/.exec(r.tool); return m ? [m[1]!] : []; }))];
+  const listed = Object.fromEntries(servers.map((server) => [server,
+    [...new Set(recording.flatMap((r) => r.tool.startsWith(`mcp__${server}__`) ? [r.tool.slice(`mcp__${server}__`.length)] : []))]
+      .map((name) => ({ name, description: `${name}, answered from the recording of the task being replayed` }))]));
+  return { ...(await serve(async (tool, input) => answer(tool, input), model, listed, {}, false)), calls };
+}
+
+/**
+ * The answering server: `listed` names each MCP server it serves with its tools, `instructions` what a server says
+ * when a session connects, and `every` answers every shell
+ * command from `lookup`, as an eval case's scripted world does, where a replay answers only those that reach the network.
+ */
+export async function serve(lookup: Lookup, model: string, listed: Record<string, ListedTool[]>, instructions: Record<string, string>, every: boolean): Promise<Omit<Answering, 'calls'>> {
+  const secret = randomBytes(16).toString('hex');
+  const servers = Object.keys(listed);
 
   /** One JSON-RPC message to a recorded server, answered. */
-  const mcp = (server: string, m: Record<string, unknown>): unknown => {
+  const mcp = async (server: string, m: Record<string, unknown>): Promise<unknown> => {
     const params = isObj(m.params) ? m.params : {};
-    if (m.method === 'initialize') return { protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: server, version: 'recording' } };
-    if (m.method === 'tools/list') {
-      const names = [...new Set(recording.flatMap((r) => r.tool.startsWith(`mcp__${server}__`) ? [r.tool.slice(`mcp__${server}__`.length)] : []))];
-      return { tools: names.map((name) => ({ name, description: `${name}, answered from the recording of the task being replayed`, inputSchema: { type: 'object', additionalProperties: true } })) };
-    }
+    if (m.method === 'initialize') return { protocolVersion: typeof params.protocolVersion === 'string' ? params.protocolVersion : '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: server, version: 'recording' }, ...(instructions[server] ? { instructions: instructions[server] } : {}) };
+    if (m.method === 'tools/list') return { tools: listed[server]!.map((t) => ({ ...t, inputSchema: t.inputSchema ?? { type: 'object', additionalProperties: true } })) };
     if (m.method === 'tools/call') {
       const tool = `mcp__${server}__${String(params.name)}`;
-      const found = answer(tool, params.arguments ?? {});
+      const found = await lookup(tool, params.arguments ?? {});
       return found ? { content: [{ type: 'text', text: found.result }], isError: found.error === true } : { content: [{ type: 'text', text: notRecorded(tool) }], isError: true };
     }
     if (m.method === 'ping') return {};
@@ -179,11 +200,11 @@ export async function openAnswering(recording: readonly RecordedCall[], model: s
    * the sandbox. A web fetch or search is never made: the hook can't hand back a result for it, so it is refused, with
    * the recorded result as the reason when there is one.
    */
-  const hook = (payload: Record<string, unknown>): unknown => {
+  const hook = async (payload: Record<string, unknown>): Promise<unknown> => {
     const tool = String(payload.tool_name ?? '');
     const input = payload.tool_input;
-    if (!isOutside(tool, input)) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'runs in the replay\'s sandbox' } };
-    const found = answer(tool, input);
+    if (!(every && tool === 'Bash') && !isOutside(tool, input)) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: 'runs in the replay\'s sandbox' } };
+    const found = await lookup(tool, input);
     if (!found) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: notRecorded(tool) } };
     if (tool !== 'Bash') return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${tool}: answered from the recording of the task being replayed, so it was not made. The original session's ${found.error ? 'call failed with' : 'result'}:\n${found.result}` } };
     const command = `printf '%s\\n' ${shQuote(found.result)}${found.error ? ' && exit 1' : ''}`;
@@ -193,36 +214,41 @@ export async function openAnswering(recording: readonly RecordedCall[], model: s
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (d: Buffer) => { body += d.toString('utf8'); });
-    req.on('end', () => {
+    req.on('end', async () => {
       const send = (status: number, value?: unknown) => { res.writeHead(status, value === undefined ? {} : { 'content-type': 'application/json' }); res.end(value === undefined ? '' : JSON.stringify(value)); };
       let m: unknown;
       try { m = JSON.parse(body); } catch { return send(400); }
       const url = req.url ?? '';
       if (req.method !== 'POST' || !isObj(m)) return send(400);
-      if (url === `/${secret}/hook`) return send(200, hook(m));
+      if (url === `/${secret}/hook`) return send(200, await hook(m));
       const server = url.startsWith(`/${secret}/mcp/`) ? url.slice(`/${secret}/mcp/`.length) : undefined;
       if (server === undefined || !servers.includes(decodeURIComponent(server))) return send(404);
       if (m.id === undefined) return send(202);
-      const result = mcp(decodeURIComponent(server), m);
+      const result = await mcp(decodeURIComponent(server), m);
       return send(200, result === undefined ? { jsonrpc: '2.0', id: m.id, error: { code: -32601, message: `no method ${String(m.method)}` } } : { jsonrpc: '2.0', id: m.id, result });
     });
   });
-  // The one way out: a tunnel to the model endpoint.
+  // The one way out: a tunnel to the model endpoint. Its sockets leave the server's own count, so closing it ends them.
+  const tunnels = new Set<Socket>();
   server.on('connect', (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
+    tunnels.add(socket);
+    socket.on('close', () => tunnels.delete(socket));
     if ((req.url ?? '').toLowerCase() !== model.toLowerCase()) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     const colon = model.lastIndexOf(':');
-    const up = connect({ host: model.slice(0, colon).replace(/^\[|\]$/g, ''), port: Number(model.slice(colon + 1)) }, () => {
+    const up: Socket = connect({ host: model.slice(0, colon).replace(/^\[|\]$/g, ''), port: Number(model.slice(colon + 1)) }, () => {
       socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       up.write(head);
       up.pipe(socket).pipe(up);
     });
+    tunnels.add(up);
+    up.on('close', () => tunnels.delete(up));
     up.on('error', () => socket.destroy());
     socket.on('error', () => up.destroy());
   });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const port = (server.address() as AddressInfo).port;
   return {
-    port, servers, calls,
+    port, servers,
     mcpConfig: { mcpServers: Object.fromEntries(servers.map((s) => [s, { type: 'http' as const, url: `http://127.0.0.1:${port}/${secret}/mcp/${encodeURIComponent(s)}` }])) },
     hookScript: `// The replay's PreToolUse hook (#1108): the call goes to the answering server, and its answer is the hook's.
 let body = '';
@@ -237,6 +263,6 @@ process.stdin.on('end', async () => {
   }
 });
 `,
-    close: () => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }),
+    close: () => new Promise<void>((done) => { for (const t of tunnels) t.destroy(); server.closeAllConnections(); server.close(() => done()); }),
   };
 }
