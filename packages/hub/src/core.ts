@@ -96,7 +96,7 @@ import { Starts } from './starts.js';
 import { Work } from './work.js';
 
 import { Replicas, REPLICA_LEASE } from './drive.js';
-import { plantedStop } from './plant.js';
+import { plantedKeeps, plantedStop } from './plant.js';
 import type { ReadingCode } from './reading-codes.js';
 import { draftedPools, entryMemory, HeavyQueue, JobPool, poolTokens } from './heavy.js';
 import { Products } from './products.js';
@@ -110,7 +110,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, HOLDS_NO_PROMPT, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -1240,6 +1240,7 @@ export class Core {
   /** Network reads precede the chain; once queued, hooks are checked and appended in order, without waiting on commits. */
   hook(drafts: Draft[], meta: HookMeta, writer: string): Promise<void> {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
+    plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
     // What deep-hook spooled ran before this hook, so a replay this hook starts, or one running, goes first.
     this.replayLate();
@@ -1577,7 +1578,7 @@ export class Core {
           if (typeof data.server === 'string') live.turnServer = data.server; else delete live.turnServer;
           this.siblings.turn(meta.session, draft.id, live.turnFrom, this.now(), live.turnServer);
           // An adapter with no route to hold a prompt leaves the loop rule watch-only for its session, which says so once (#352).
-          if (HOLDS_NO_PROMPT.has(meta.agent) && this.siblings.looping(meta.session) && !this.loopWatched.has(meta.session)) {
+          if (adapterOf(meta.agent)?.caps.promptUnheld && this.siblings.looping(meta.session) && !this.loopWatched.has(meta.session)) {
             this.loopWatched.add(meta.session);
             void this.appendReading(meta.session, meta.agent, `Another session's messages started more than 20 of this session's turns in 10 minutes with no prompt from you, but its adapter (${meta.agent}) has no route to hold a prompt, so the loop rule is watch-only for it: nothing was held.`, undefined, 'watch_only').catch(() => undefined);
           }
@@ -1719,11 +1720,11 @@ export class Core {
   denied(session: string, call: string, denial: { guard: string; label: string }): void {
     (this.denials.get(session) ?? this.denials.set(session, new Map()).get(session)!).set(call, { guard: denial.guard.slice(0, 2000), label: denial.label.slice(0, 2000) });
   }
-  /** The mods of the Claude Code home a session's transcript lives in, and the folders its command line loads; another agent loads none. */
+  private modsHome = (meta: HookMeta): string | undefined => ((adapterOf(meta.agent)?.facts as Obj | undefined)?.mods ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined);
   private async sessionMods(meta: HookMeta): Promise<HomeMods> {
-    if (meta.agent !== 'claude-code' && meta.agent !== 'claude') return { home: '', mods: [] };
+    const home = this.modsHome(meta);
+    if (home === undefined) return { home: '', mods: [] };
     const dirs = pluginDirs(await this.state.parentArgs(meta));
-    const home = homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0]!;
     // Read again only when what Claude Code lists them from changes, or after MODS_MS: each read starts claude several
     // times. A read in flight is shared, so starts that arrive together start claude once.
     const of = JSON.stringify([home, meta.cwd, dirs]);
@@ -1810,7 +1811,7 @@ export class Core {
         if (load) data.toolLoad = load;
         if (!foreign) void this.control.enteredProject(meta.session, meta.cwd);
         // Each server's tool list, read off this hook's path: recorded after the start, its changes held for you.
-        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, meta.agent === 'claude-code' || meta.agent === 'claude' ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
+        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, this.modsHome(meta)).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
         if (!foreign) await this.entries.recheck(meta.agent).catch(() => undefined);
         if (session) {
           data.thread = session.thread = await this.state.threadOf(session, meta.fields?.source);

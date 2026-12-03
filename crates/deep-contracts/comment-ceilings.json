@@ -1,5 +1,5 @@
 {
-  "crates/deep-contracts/src/lib.rs": 39,
+  "crates/deep-contracts/src/lib.rs": 24,
   "crates/deep-contracts/src/main.rs": 4,
   "crates/deep-contracts/tests/jcs.rs": 4
 }

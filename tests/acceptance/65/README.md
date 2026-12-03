@@ -44,7 +44,7 @@ Everything this repo owns runs for real: the hub (`deep hub run`), its record an
 | `#65.2fec5389` AC8 | a text message is only a link; an unproven "I did it" is refused | `routes.test.ts`; `proofs.test.ts` | none named |
 | `#65.a9fef351` AC9 | an item reaches a channel within 10 s, a plug-in under 50 MB, against the merge base | `budgets.test.ts` (three) | none named; off the reference Mac or under load, INCONCLUSIVE |
 | `#65.05709fd8` AC10 | B on the phone, C in the app 2 s later: B stands, C refused naming B and its channel | `redraft-1579/answers.test.ts` | `last-writer-wins` (hub) |
-| `#65.af4419b9` AC11 | a card in flight ends showing the app's answer; a press on a closed card changes nothing; a failed send closes nothing | `sends.test.ts` (three) | `live-buttons-after-answer`, `closes-on-failed-send` (hub) |
+| `#65.af4419b9` AC11 | a card in flight ends showing the app's answer; a press on a closed card changes nothing; a failed send closes nothing | `sends.test.ts` (one: the failed send); `redraft-1579-ac11/sends.test.ts` (two: the card in flight and the press on a closed card, swapped in with the owner's approval after #1579 changed what a paired device signs) | `live-buttons-after-answer`, `closes-on-failed-send` (hub) |
 | `#65.b9ca998f` AC12 | a second client on the bot token: conflict, nothing delivered | `sends.test.ts` | `takes-turns-at-token` (hub) |
 | `#65.fbb68832` AC13 | the phone silent 2 minutes: reconnected; chat not delayed, nothing resent | `sends.test.ts` | `reconnects-every-channel` (hub) |
 | `#65.08d3ff31` AC14 | an authority ask on chat: no buttons, the words; a choice: answerable and first | `routes.test.ts` | `buttons-for-authority` (hub) |

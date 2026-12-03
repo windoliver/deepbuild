@@ -1,0 +1,25 @@
+Base commit: 6616e1fa6 (origin/main, "Merge pull request #4523"), with #4578's design change uncommitted in docs/technical-design.md
+Date: 2026-12-03  vitest 5.0.5  darwin-arm64, Node 26.14.0 from /opt/homebrew/bin (no Node 24 on this machine; .node-version names 24.22.0)
+Built: npm ci, npm run build --workspaces, cargo build -p deep-hook --locked (rustc 1.99.1), all exit 0
+Type check: node node_modules/typescript/bin/tsc -p <folder>/tsconfig.json exits 0 for each of the three folders.
+Machine: 1-minute load 255 to 283 during the runs; the data volume had 462 GB or more free (over the 30 GB disk floor).
+Each file run once. An earlier run, with the volume under the disk floor, never started a leased build and is replaced.
+Trimmed to the result lines and the tests' own readings; no home folder appears.
+
+Result: main test FAILS at the per-build pipe assertion, after its in-flight bound and its 2 s refill both held (the
+base's B pipe is the pool's pipe, so the one-pass read counts it once). The twin PASSES: refills-while-running fills
+the pool's pipe to 11 while B holds 2, and the in-flight check fails naming the sample and "more than the pool's 11".
+
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1016-redraft-4578/recovery.test.ts --testTimeout=600000 --silent=false --reporter=verbose
+ 1:26  up 5 days,  2:22, 12 users, load averages: 254.79 149.44 117.56
+/dev/disk3s5   1.8Ti   1.3Ti   489Gi    74%     29M  5.1G    1%   /System/Volumes/Data
+AC3 as built: with A (6) and B (2) holding, +0 ms pool 1 + B's pipe 0; after A's SIGKILL, while B ran: +0 ms pool 2 + B's pipe 0, +252 ms pool 2 + B's pipe 0, +503 ms pool 2 + B's pipe 0, +754 ms pool 2 + B's pipe 0, +1005 ms pool 2 + B's pipe 0, +1257 ms pool 2 + B's pipe 0, +1507 ms pool 2 + B's pipe 0, +1759 ms pool 2 + B's pipe 0, +2009 ms pool 2 + B's pipe 0, +2261 ms pool 2 + B's pipe 0, +2512 ms pool 2 + B's pipe 0, +2763 ms pool 2 + B's pipe 0; after B ended, the pool's pipe: +0 ms 11
+ × tests/acceptance/1016-redraft-4578/recovery.test.ts > AC3 #1016.4d1dc510 recovery after a kill, each build on a pipe of its own (blind redraft for #4578) > AC3 #1016.4d1dc510 a build killed with SIGKILL while it holds tokens: while another leased build runs the pool's pipe, its pipe and what it holds never pass 11; once none runs the pool's pipe holds all 11 tokens again within 2 s 9255ms
+   → each build gets a make jobserver of its own (#4578): A was given the pool's pipe /private/tmp/dh1016-f7Lzgj/h/.deepbuild/jobserver itself: expected '/private/tmp/dh1016-f7Lzgj/h/.deepbui…' not to be '/private/tmp/dh1016-f7Lzgj/h/.deepbui…' // Object.is equality
+AC3 refills-while-running: with A (6) and B (2) holding, +0 ms pool 9 + B's pipe 0; after A's SIGKILL, while B ran: +0 ms pool 10 + B's pipe 0, +252 ms pool 10 + B's pipe 0, +503 ms pool 11 + B's pipe 0, +754 ms pool 11 + B's pipe 0, +1005 ms pool 11 + B's pipe 0, +1257 ms pool 11 + B's pipe 0, +1508 ms pool 11 + B's pipe 0, +1760 ms pool 11 + B's pipe 0, +2011 ms pool 11 + B's pipe 0, +2265 ms pool 11 + B's pipe 0, +2517 ms pool 11 + B's pipe 0, +2769 ms pool 11 + B's pipe 0; after B ended, the pool's pipe: +0 ms 11
+ ✓ tests/acceptance/1016-redraft-4578/recovery.test.ts > AC3 #1016.4d1dc510 recovery after a kill, each build on a pipe of its own (blind redraft for #4578) > AC3 #1016.4d1dc510 (wrong program) a pool topped up to its count while a build runs (DEEP_HUB_PLANT=refills-while-running) puts more than 11 jobs in flight and fails, naming the sample 10734ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 1 passed (2)
+   Duration  21.90s (tests 100%)
+exit 1
+ 1:27  up 5 days,  2:23, 12 users, load averages: 272.09 164.06 123.98

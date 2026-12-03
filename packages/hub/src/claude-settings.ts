@@ -25,7 +25,7 @@ const FACTS = readFacts<{ hookTimeouts: { defaultMs: number; perHook: Record<str
  * the SessionStart reply names in `watchPaths`. Notification, Elicitation and ElicitationResult say only whether the
  * session waits on you (#992).
  */
-const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'FileChanged', 'Notification', 'Elicitation', 'ElicitationResult'];
+const HOOKS = ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'FileChanged', 'Notification', 'Elicitation', 'ElicitationResult', 'InstructionsLoaded'];
 const TOOL_HOOKS = new Set(['PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure']);
 
 export const claudeSettings = (): string => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
