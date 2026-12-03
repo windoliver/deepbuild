@@ -249,9 +249,13 @@ impl<'a> TypeQualifiers<'a> {
             });
         }
 
-        let mut metas: Vec<_> = self.layout_qualifiers.values().map(|&(_, meta)| meta).collect(); // DeepBuild patch (windoliver/deepbuild#205)
+        let mut metas: Vec<_> = self
+            .layout_qualifiers
+            .values()
+            .map(|&(_, meta)| meta)
+            .collect(); // DeepBuild patch (windoliver/deepbuild#205)
         metas.sort_by_key(|meta| meta.to_range().map(|r| (r.start, r.end))); // in source order, not hash order
-        for meta in metas { // DeepBuild patch (windoliver/deepbuild#205)
+        for meta in metas {
             errors.push(super::Error {
                 kind: super::ErrorKind::SemanticError("Unexpected qualifier".into()),
                 meta,

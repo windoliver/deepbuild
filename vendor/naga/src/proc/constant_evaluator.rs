@@ -11,9 +11,9 @@ use alloc::{
 };
 use core::iter;
 
+use super::pinned::Pinned; // DeepBuild patch (windoliver/deepbuild#205)
 use arrayvec::ArrayVec;
 use half::f16;
-use super::pinned::Pinned; // DeepBuild patch (windoliver/deepbuild#205)
 use num_traits::{real::Real, FromPrimitive, One, ToPrimitive, Zero};
 
 use crate::{
@@ -1535,7 +1535,9 @@ impl<'a> ConstantEvaluator<'a> {
 
             // trigonometry
             crate::MathFunction::Cos => {
-                component_wise_float!(self, span, [arg], |e| { Ok([e.pin(libm::cosf, libm::cos)]) }) // DeepBuild patch (windoliver/deepbuild#205)
+                component_wise_float!(self, span, [arg], |e| {
+                    Ok([e.pin(libm::cosf, libm::cos)])
+                }) // DeepBuild patch (windoliver/deepbuild#205)
             }
             crate::MathFunction::Cosh => {
                 component_wise_float!(self, span, [arg], |e| {
@@ -1548,7 +1550,9 @@ impl<'a> ConstantEvaluator<'a> {
                 })
             }
             crate::MathFunction::Sin => {
-                component_wise_float!(self, span, [arg], |e| { Ok([e.pin(libm::sinf, libm::sin)]) }) // DeepBuild patch (windoliver/deepbuild#205)
+                component_wise_float!(self, span, [arg], |e| {
+                    Ok([e.pin(libm::sinf, libm::sin)])
+                }) // DeepBuild patch (windoliver/deepbuild#205)
             }
             crate::MathFunction::Sinh => {
                 component_wise_float!(self, span, [arg], |e| {
@@ -1561,10 +1565,14 @@ impl<'a> ConstantEvaluator<'a> {
                 })
             }
             crate::MathFunction::Tan => {
-                component_wise_float!(self, span, [arg], |e| { Ok([e.pin(libm::tanf, libm::tan)]) }) // DeepBuild patch (windoliver/deepbuild#205)
+                component_wise_float!(self, span, [arg], |e| {
+                    Ok([e.pin(libm::tanf, libm::tan)])
+                }) // DeepBuild patch (windoliver/deepbuild#205)
             }
             crate::MathFunction::Tanh => {
-                component_wise_float!(self, span, [arg], |e| { Ok([e.pin(libm::tanhf, libm::tanh)]) }) // DeepBuild patch (windoliver/deepbuild#205)
+                component_wise_float!(self, span, [arg], |e| {
+                    Ok([e.pin(libm::tanhf, libm::tanh)])
+                }) // DeepBuild patch (windoliver/deepbuild#205)
             }
             crate::MathFunction::Acos => {
                 component_wise_float!(self, span, [arg], |e| {
@@ -1585,7 +1593,9 @@ impl<'a> ConstantEvaluator<'a> {
                 })
             }
             crate::MathFunction::Atan => {
-                component_wise_float!(self, span, [arg], |e| { Ok([e.pin(libm::atanf, libm::atan)]) }) // DeepBuild patch (windoliver/deepbuild#205)
+                component_wise_float!(self, span, [arg], |e| {
+                    Ok([e.pin(libm::atanf, libm::atan)])
+                }) // DeepBuild patch (windoliver/deepbuild#205)
             }
             crate::MathFunction::Atan2 => {
                 component_wise_float!(self, span, [arg, arg1.unwrap()], |y, x| {
@@ -1599,8 +1609,12 @@ impl<'a> ConstantEvaluator<'a> {
             }),
             crate::MathFunction::Acosh => component_wise_float(self, span, [arg], |e| match e {
                 Float::Abstract([e]) if e >= One::one() => Ok(Float::Abstract([libm::acosh(e)])),
-                Float::F32([e]) if e >= One::one() => Ok(Float::F32([libm::acosh(e as f64) as f32])), // DeepBuild patch (windoliver/deepbuild#205)
-                Float::F16([e]) if e >= One::one() => Ok(Float::F16([e.pin(libm::acoshf, libm::acosh)])), // DeepBuild patch (windoliver/deepbuild#205)
+                Float::F32([e]) if e >= One::one() => {
+                    Ok(Float::F32([libm::acosh(e as f64) as f32]))
+                } // DeepBuild patch (windoliver/deepbuild#205)
+                Float::F16([e]) if e >= One::one() => {
+                    Ok(Float::F16([e.pin(libm::acoshf, libm::acosh)]))
+                } // DeepBuild patch (windoliver/deepbuild#205)
                 _ => Err(ConstantEvaluatorError::InvalidMathArgValue("acosh".into())),
             }),
             crate::MathFunction::Atanh => {
