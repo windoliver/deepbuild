@@ -282,12 +282,14 @@ export class SessionFlags {
   }
 
   /** Each live session at work's transcript, read for what it wrote since its last hook (#2019). */
-  async transcriptsRead(): Promise<void> {
+  async transcriptsRead(): Promise<boolean> {
     const state = this.options.state();
+    let reading = false;
     for (const session of state.sessions.values()) {
       const at = state.live.get(session.id)?.state;
-      if (!session.ended && (at === 'working' || at === 'waiting')) await this.options.schedule.queue(() => this.options.services.transcriptReader.readTranscript(session, this.modelCalled(session)));
+      if (!session.ended && (at === 'working' || at === 'waiting') && (reading = true)) await this.options.schedule.queue(() => this.options.services.transcriptReader.readTranscript(session, this.modelCalled(session)));
     }
+    return reading;
   }
 
   /**

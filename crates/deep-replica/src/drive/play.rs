@@ -174,6 +174,10 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));
     }
+    if call.get("access").is_some_and(|a| !a.is_null()) {
+        reply["access"] =
+            super::access::report(call, piece, &stored, &reply, out).map_err(refusal)?;
+    }
     if call.get("recording").and_then(Value::as_bool) == Some(true) {
         reply["recording"] = json!(recording(&reply, &dir)?);
     }

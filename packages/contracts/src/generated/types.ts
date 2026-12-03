@@ -12138,6 +12138,26 @@ export interface ExtensionManifest {
   actions?: Array<string>;
 }
 
+/** extension.rolled_back@1 */
+export interface ExtensionRolledBack {
+  v: 1;
+  id: string;
+  kind: "extension.rolled_back";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    id: string;
+    version: string;
+    restored: string;
+    why: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** fix.recorded@1 */
 export interface FixRecorded {
   v: 1;

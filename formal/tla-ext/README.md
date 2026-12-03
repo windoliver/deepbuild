@@ -24,6 +24,37 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 
 `TLC-RUN.txt` holds one run of each config.
 
+# ModularCleanUnloadAndIsolation
+
+A TLA+ model of the host's unload, removal hold, wiring and safe mode (`unload`, `releaseLeases`, `removalHeld`, `leaveProject`, `providerOf` and `loadNow` in `packages/extension-host/src/host.ts`, `HostFiles` in `host-shared.ts`, `Packs` in `packages/hub/src/packs.ts`), for #4479. Five packages load, are disabled and load again in any order: two providers of one interface, `user` with a required use of it, `watcher` with an optional one, and `projectPackage`, which a project brings in on `enterProject` and which leaves on the last `leaveProject`. A start in safe mode begins with each of `installed.json`, a package's `deepbuild.json` and a `packs/*.json` readable or cut off.
+
+- `NoDanglingRequiredDependent`: a loaded package's required use always has a loaded provider, unless your yes to the removal ask left it with none. Disabling the last provider of a required use asks first and detaches nothing until you answer; an optional use may go missing.
+- `ZeroLeakedResourcesOnUnload`: an unloaded package keeps no schedule, route, view or while-shown cadence, isn't live, and holds no lease of that load. A sandboxed lease whose run left a process stays held pending proof only while that process is there, until the supervisor proves it gone. `projectPackage` is loaded only while someone is inside its project.
+- `OrderIndependentComposition`: the wired edges are always the ones the loaded set alone gives, whatever order the packages loaded in.
+- `SafeModeRecoveryGuaranteed`: in safe mode the core never stops whatever the disk holds, no extension is loaded or holds anything, and no unreadable file is saved over.
+- `SafeAsksAnswered` (a liveness property, under weak fairness of the safe start and of raising and answering an ask): a safe-mode start always reaches an answered ask.
+
+`ModularCleanUnloadAndIsolation.cfg` is the fixed host. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `keeps-route` | `unload` skips `turnOff`: the route's server stays open | `ZeroLeakedResourcesOnUnload` |
+| `keeps-timer` | `unload` skips `scheduler.drop`: the schedule stays | `ZeroLeakedResourcesOnUnload` |
+| `keeps-leases` | `unload` skips `releaseLeases`: the load's lease stays held | `ZeroLeakedResourcesOnUnload` |
+| `unheld-removal` | `disable` skips `removalHeld`: the last provider of a required use goes with no ask | `NoDanglingRequiredDependent` |
+| `order-dependent` | a load wires only its own uses and keeps the others' cached edges (no `routes.clear()`) | `OrderIndependentComposition` |
+| `safe-reads-corrupt` | safe mode parses a cut-off file and the core stops (the base's `HostFiles.read` and `Packs`) | `SafeModeRecoveryGuaranteed` |
+| `saves-over-unreadable` | safe mode saves over a file it couldn't read (no `unreadable` refusal in `HostFiles.save`) | `SafeModeRecoveryGuaranteed` |
+| `asks-unanswered` | the core never answers an ask | `SafeAsksAnswered` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config ModularCleanUnloadAndIsolation.cfg ModularCleanUnloadAndIsolation.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
+
 # SelfExtendAtomicLifecycle
 
 A TLA+ model of the extension host's installs, upgrades and replacements (`packages/extension-host/src/host.ts`, `install` and `loadNow`; `Versions` in `packages/extension-host/src/lifecycle.ts`), for #4475. Each behavior moves one of three parts:

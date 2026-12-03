@@ -82,8 +82,9 @@ precedent found by `git grep -n "suites pass" -- tests/acceptance`; `tests/accep
 
 ## Twins
 
-`twins.json` maps each ID to a planted wrong program: the base's whole `packages/hub/src/answer-delivery.ts` with one
-change in `pullFor`'s lookup.
+`twins.json` maps each ID to a planted wrong program, kept in the line form (`tests/acceptance/1832/README.md`, The
+line form): each twin folder holds only `lines.json`, whole-line edits to `packages/hub/src/answer-delivery.ts` that make
+one change in `pullFor`'s lookup (and, where it needs `repoOf`, in the `./paths.js` import).
 
 | Twin | The wrong program | ID |
 |---|---|---|
