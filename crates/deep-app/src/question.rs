@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::arming::HOLD_STILL;
 use crate::{
     answer::Answer,
-    arming::{Machine, Outcome, Press, Slot, Source, State},
+    arming::{Machine, Press, Slot, Source, State},
     confirm, copy,
     kinds::{self, Hold, Model},
     states,
@@ -38,6 +38,7 @@ mod look;
 mod row;
 mod typed;
 pub use row::Row;
+mod took;
 
 /// The card's least size, in window points, tall enough for a batch of four with its switches (it draws about 525
 /// tall): a slot smaller than this, or than the card as drawn, never arms.
@@ -1286,32 +1287,6 @@ impl Controller {
     pub fn notification_action(&mut self, events: &[Value], now: u64) {
         if self.faults.notification_action_answers {
             self.answer_default(events, now);
-        }
-    }
-
-    fn took(&mut self, outcome: Outcome, t: u64, events: &[Value], now: u64) -> Did {
-        match outcome {
-            Outcome::Ignored => Did::Nothing,
-            Outcome::Refused { says, .. } => self.refuse(says, now),
-            Outcome::Answered { option, .. } => {
-                self.send_waiting = None;
-                self.answer_option(option, t, events, now);
-                Did::Answered
-            }
-            Outcome::NeedsConfirmation { option, .. } => {
-                self.send_waiting = None;
-                if self.faults.reuses_confirmation && PASSED_ONCE.load(Ordering::SeqCst) {
-                    let outcome = self.machine.confirmed(true);
-                    return self.took(outcome, t, events, now);
-                }
-                let label = self
-                    .model
-                    .options
-                    .get(option)
-                    .map(|option| option.label.as_str())
-                    .unwrap_or_default();
-                Did::NeedsConfirmation(confirm::reason(&self.model.question, label))
-            }
         }
     }
 

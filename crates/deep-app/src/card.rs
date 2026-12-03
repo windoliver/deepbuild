@@ -31,6 +31,8 @@ mod look;
 pub(crate) use look::look;
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
+mod sync_diff;
+use sync_diff::sync_diff;
 
 thread_local! {
     /// Where the next card is presented, in window points.
@@ -219,27 +221,6 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     if !open {
         KEPT.with(|k| *k.borrow_mut() = Some((ask.to_owned(), None)));
     }
-}
-
-fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
-    let model = crate::record::call("agents.read", serde_json::json!({}))?;
-    let sync = model["syncs"]
-        .as_array()?
-        .iter()
-        .find(|s| s["ask"] == ask)?;
-    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
-    Some(
-        sync["files"]
-            .as_array()?
-            .iter()
-            .map(|f| {
-                (
-                    crate::agents::home_path(&text(&f["path"])),
-                    text(&f["diff"]),
-                )
-            })
-            .collect(),
-    )
 }
 
 /// The card an ask's page shows, with its ask.
