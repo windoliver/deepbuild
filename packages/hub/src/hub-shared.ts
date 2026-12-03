@@ -134,8 +134,6 @@ export const machineLoad = (): { load: number; cores: number } => {
 /** How many ended sessions the core still answers for, newest first. */
 export const ENDED_KEPT = 64;
 
-/** The agents whose adapter has no route to hold a prompt at its submit: pi's package and paseo's plugin take none (#40, #55). */
-export const HOLDS_NO_PROMPT = new Set(['pi', 'paseo']);
 
 /** An agent whose idle session no answer can wake (caps.wakeIdle): what it is to read reaches it in a held stop or a call's reply. */
 export const noWake = (agent: string | undefined): boolean => adapterOf(agent)?.caps.wakeIdle === false;
