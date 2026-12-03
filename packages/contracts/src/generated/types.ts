@@ -8865,6 +8865,26 @@ export interface AskEscalated {
   evidence?: Array<string>;
 }
 
+/** ask.handed@1 */
+export interface AskHanded {
+  v: 1;
+  id: string;
+  kind: "ask.handed";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    from: string;
+    to: string;
+    why: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** ask.later@1 */
 export interface AskLater {
   v: 1;
