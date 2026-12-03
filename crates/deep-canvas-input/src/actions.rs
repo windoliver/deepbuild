@@ -930,8 +930,8 @@ impl Live {
             if toggled {
                 self.latched.push((control, action));
             }
-            let held = spec.actions[action].release
-                && (!toggled || self.planted == Some(PLANTED[3]));
+            let held =
+                spec.actions[action].release && (!toggled || self.planted == Some(PLANTED[3]));
             let each_step = (spec
                 .step
                 .filter(|_| held && self.planted == Some(PLANTED[2])))
@@ -1188,10 +1188,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let (press, release) = (json!({"action": 0, "repeat": 0}), json!({"release": 0}));
-        assert_eq!(
-            run(1, None),
-            [(100, press.clone()), (300, release.clone())]
-        );
+        assert_eq!(run(1, None), [(100, press.clone()), (300, release.clone())]);
         assert_eq!(
             run(0, None),
             [
