@@ -1,0 +1,8 @@
+{
+  "packages/checks/playtest/judge.ts": [
+    {
+      "find": ["    if (k >= 0) failures.push({ kind: 'over_budget', step: at + k, item, fuel: list[k]!, ceiling });"],
+      "wrong": ["    if (k >= 0) failures.push({ kind: 'over_budget', step: at + k + 1, item, fuel: list[k]!, ceiling });"]
+    }
+  ]
+}

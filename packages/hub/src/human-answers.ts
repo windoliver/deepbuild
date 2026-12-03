@@ -220,7 +220,8 @@ export class HumanAnswers {
     await syncRejected(this.options.services.raw, this.options.services.root.dir).catch(() => undefined);
     // A yes to a step that can't be undone waits out the hub's hold first, with Undo (#1101).
     const held = chosen?.decision === 'allow' && await this.options.services.asks.holding(handle);
-    return { ask: handle, answer, scope: saved ? String((JSON.parse(saved.data) as Obj).scope) : null, ...(held ? { held: true } : {}) };
+    const [hold] = held ? (await this.options.services.record.raw(`SELECT ts, json_extract(data, '$.until') AS until FROM events WHERE kind = 'approval.held' AND writer = 'core' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [handle])) as { ts: number; until: number }[] : [];
+    return { ask: handle, answer, scope: saved ? String((JSON.parse(saved.data) as Obj).scope) : null, ...(held ? { held: true, hold_s: hold ? Math.round((hold.until - hold.ts) / 1000) : null } : {}) };
   }
 
   private toolsFound(reach: Reach): string {
@@ -362,13 +363,19 @@ export class HumanAnswers {
     const rows = (await this.options.services.record.raw(`SELECT a.id AS id, a.question AS question, a.options AS options, a.answer AS answer, json_extract(e.data, '$.may_answer') AS may_answer FROM asks a JOIN events e ON e.id = a.id`)) as { id: string; question: string | null; options: string | null; answer: string | null; may_answer: string | null }[];
     const texts = new Map(rows.map((r) => [`ask:${r.id}`, r]));
     const cards = await this.cards();
+    const holds = new Map<string, { seconds: number; ran: boolean }>();
+    for (const h of (await this.options.services.record.raw(`SELECT kind, subject, ts, json_extract(data, '$.until') AS until FROM events WHERE kind IN ('approval.held', 'approval.started', 'approval.withdrawn') AND writer = 'core' ORDER BY log_pos`)) as { kind: string; subject: string; ts: number; until: number | null }[]) {
+      if (h.kind === 'approval.held') holds.set(h.subject, { seconds: Math.round((h.until! - h.ts) / 1000), ran: false });
+      else if (h.kind === 'approval.withdrawn') holds.delete(h.subject);
+      else if (holds.has(h.subject)) holds.get(h.subject)!.ran = true;
+    }
     return (await this.options.services.asks.inbox()).map((row) => {
       const t = texts.get(row.ask);
       const options = t?.options ? (JSON.parse(t.options) as { id: string; label: string }[]).map((o) => ({ id: String(o.id), label: String(o.label) })) : [];
       let answer: string | null = null;
       try { answer = t?.answer ? String(JSON.parse(t.answer)) : null; } catch { answer = t?.answer ?? null; }
       const card = cards.get(row.ask);
-      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1, routes: row.routes };
+      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1, routes: row.routes, hold: row.outcome === 'answered' ? holds.get(row.ask) ?? null : null };
     });
   }
 

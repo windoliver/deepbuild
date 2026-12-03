@@ -409,8 +409,6 @@
   "tests/acceptance/3019/twins/no-toolchain-key",
   "tests/acceptance/3019/twins/packages-only-key",
   "tests/acceptance/3019/twins/unchecked-files",
-  "tests/acceptance/303/twins/hash-check-paths",
-  "tests/acceptance/303/twins/runs-disk-bytes",
   "tests/acceptance/3033/twins/every_water_compiles_the_sea_source",
   "tests/acceptance/3064/twins/any-issue",
   "tests/acceptance/3064/twins/ignores-files",

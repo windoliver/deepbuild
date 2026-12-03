@@ -12,8 +12,8 @@ const REUSE = 8 * 1024 * 1024;
 let worker: Worker | undefined;
 let idle: NodeJS.Timeout | undefined;
 
-export function copyTranscript(path: string, size: number, stamp: string, before: Prefix | undefined, stable: boolean, held: readonly string[], session: string, keep: (part: Part) => Promise<void>): Promise<CopyResult> {
-  const job = { path, size, stamp, ...(before && { before }), stable, held, session };
+export function copyTranscript(path: string, size: number, stamp: string, before: Prefix | undefined, stable: boolean, sessionEnded: boolean, held: readonly string[], session: string, keep: (part: Part) => Promise<void>): Promise<CopyResult> {
+  const job = { path, size, stamp, ...(before && { before }), stable, sessionEnded, held, session };
   const run = queue.then(async () => {
     // Under a part there is less to scrub than a worker costs to start (about 0.26G instructions, which a pass over
     // small sessions paid for nothing). A quarter part of the issue's densest text scrubs in about 16 ms.
