@@ -21,8 +21,8 @@ export function prUrlIn(text: string): string | undefined {
 }
 /**
  * Whether a shell command is one `gh pr create` invocation and nothing else: its quoted strings and a heredoc
- * body (`--body "$(cat <<'TAG' … TAG)"`, or `--body-file - <<'TAG' … TAG`) may hold anything, bar an unescaped `$` or
- * backtick in an unquoted one (`<<TAG`), which the shell runs; outside them no `;`, `&`, `|`, backtick, newline,
+ * body (`--body "$(cat <<'TAG' … TAG)"`, or `--body-file - <<'TAG' … TAG`) may hold anything, bar an unescaped `$`,
+ * backtick or line-end `\` in an unquoted one (`<<TAG`); outside them no `;`, `&`, `|`, backtick, newline,
  * parenthesis or `$(` joins a second command, so an echoed URL never passes for the one gh printed. Read left to right
  * as the shell does: a quote inside the other kind never hides an operator; a heredoc ends at its terminator line alone.
  */
@@ -33,7 +33,7 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
   const cmd = command.trimEnd();
   if (!new RegExp(`^\\s*gh\\s+pr\\s+${verb}\\b`).test(cmd)) return false;
   const HEREDOC = /^<<(-?)[ \t]*(["']?)(\w+)\2/;
-  const EXPANDS = /(?:^|[^\\])(?:\\\\)*[$`]/;
+  const EXPANDS = /(?:^|[^\\])(?:\\\\)*(?:[$`]|\\\n)/;
   // The end of a heredoc body that starts after the newline at `from`: the index past its terminator line.
   const bodyEnd = (from: number, tag: string, dash: boolean, quoted: boolean): number | undefined => {
     for (let at = from + 1; at <= cmd.length;) {
@@ -121,7 +121,7 @@ export class Forge {
     const items: unknown[] = [];
     for (let next: string | undefined = path; next;) {
       const p = await this.page(next);
-      if (!Array.isArray(p.body)) break;
+      if (!Array.isArray(p.body)) throw Error(`the forge answered no list for ${next}`);
       items.push(...p.body);
       next = p.next;
     }
@@ -164,7 +164,7 @@ export class Forge {
     if (!mergeSha) return false;
     let releases: Obj[];
     try {
-      releases = (await this.all(`/repos/${pr.owner}/${pr.repo}/releases`)).filter(isObj)
+      releases = (await this.all(`/repos/${pr.owner}/${pr.repo}/releases?per_page=100`)).filter(isObj)
         .filter((r) => r.draft !== true && (typeof r.published_at !== 'string' || Number.isNaN(mergedAt) || Date.parse(r.published_at) >= mergedAt));
     } catch { return false; }
     if (releases.some((r) => r.target_commitish === mergeSha)) return true;
@@ -215,7 +215,7 @@ export class Forge {
       try {
         // A review by the pull request's own author isn't anyone reviewing it.
         const author = isObj(p.user) ? p.user.login : undefined;
-        const reviews = (await this.all(`${root}/pulls/${String(p.number)}/reviews`)).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));
+        const reviews = (await this.all(`${root}/pulls/${String(p.number)}/reviews?per_page=100`)).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));
         const closing = closes(typeof p.body === 'string' ? p.body : '');
         // A closed issue that's gone leaves this one number missing, not the pull request.
         const issue = closing === undefined ? undefined : await this.get(`${root}/issues/${closing}`).catch(() => undefined);

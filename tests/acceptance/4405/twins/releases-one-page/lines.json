@@ -2,10 +2,10 @@
   "packages/hub/src/forge.ts": [
     {
       "find": [
-        "      releases = (await this.all(`/repos/${pr.owner}/${pr.repo}/releases`)).filter(isObj)"
+        "      releases = (await this.all(`/repos/${pr.owner}/${pr.repo}/releases?per_page=100`)).filter(isObj)"
       ],
       "wrong": [
-        "      releases = (await this.get(`/repos/${pr.owner}/${pr.repo}/releases`) as unknown[]).filter(isObj)"
+        "      releases = (await this.get(`/repos/${pr.owner}/${pr.repo}/releases?per_page=100`) as unknown[]).filter(isObj)"
       ]
     }
   ]
