@@ -11,6 +11,7 @@ import { userInfo } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export { assert };
 /** The checkout this folder is in, wherever it sits; messages write it `<checkout>`. */
@@ -251,7 +252,7 @@ export const TARGETS = {
   spin_ratio: { criterion: C3, value: 1.2, kind: 'pairs' },
   write_sync_ratio: { criterion: C3, value: 1.2, kind: 'pairs' },
 };
-export const manifest = () => JSON.parse(readFileSync(join(CHECKOUT, 'benchmarks', 'budgets.json'), 'utf8'));
+export const manifest = () => JSON.parse(budgetsText(join(CHECKOUT, 'benchmarks', 'budgets.json')));
 const names = (task, criterion) => Array.isArray(task.criteria) && task.criteria.includes(criterion);
 
 /**

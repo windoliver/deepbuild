@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test, type TestContext } from 'vitest';
 import { AC, benchmark, CORES, follow, LAG_MS, lagOf, loadNow, must, mustBeOnHost, openWorld, proof, readLines, redact, REPO, sleep, stampedLines, startRemote, type Line } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const FACTS = ['system', 'gpus', 'drivers', 'disk', 'listening'] as const;
 const FACTS_LIMIT_MS = 5000;
@@ -47,7 +48,7 @@ function withKey(value: unknown, key: string): Line[] {
 describe(AC[3], () => {
   test('the perf lane has a #1942 task, a first measurement, valid by the lane\'s rule', async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; initialReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; initialReason?: string }[] };
     validateBudgets(current, undefined);
     expect(current.tasks.filter((t) => /#1942\b/.test(String(t.initialReason))).map((t) => t.id), 'benchmarks/budgets.json has a task whose initialReason names issue #1942').not.toEqual([]);
   });

@@ -247,3 +247,9 @@ name = "acceptance_3233"
 path = "../../tests/acceptance/3233/app/probe.rs"
 harness = false
 test = false
+
+[[test]]
+name = "acceptance_1584_app"
+path = "../../tests/acceptance/1584/app.rs"
+harness = false
+test = false

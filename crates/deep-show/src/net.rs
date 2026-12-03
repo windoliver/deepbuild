@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 use crate::hub::{Call, Hub};
 
 mod live;
+mod server;
 
 /// A panel's Join, held with its scope: where its prompt stands, the press of a person's click
 /// on its button, and every connection and request its match opened, each a capability call
@@ -102,6 +103,8 @@ pub enum NetCall {
     Lobby(live::LobbyCall),
     Sockets,
     Replay(ReplayCall),
+    Serve(Box<server::ServeCall>),
+    ServerReplay(server::ServerReplayCall),
 }
 
 pub fn parse(name: &str, c: &Map<String, Value>) -> Option<Call> {
@@ -109,6 +112,8 @@ pub fn parse(name: &str, c: &Map<String, Value>) -> Option<Call> {
         "match" => NetCall::Match(Box::new(parse_match(c)?)),
         "play_match" => NetCall::Play(parse_play(c)?),
         "lobby" => NetCall::Lobby(live::parse_lobby(c)?),
+        "serve" => NetCall::Serve(Box::new(server::parse_serve(c)?)),
+        "server_replay" => NetCall::ServerReplay(server::parse_replay(c)?),
         "replay" => NetCall::Replay(ReplayCall {
             doc: c.get("doc")?.as_str()?.to_string(),
             track: c.get("track")?.as_array()?.clone(),
@@ -623,12 +628,26 @@ impl Hub<'_> {
     /// `doc`'s match: its net item, the start card of this build's copy, its logic items and the
     /// input track recorded before the match.
     fn match_setup(&mut self, doc: &str) -> Result<Setup, Value> {
-        let (Some(form), Some(rev)) = (self.forms.get(doc).cloned(), self.presented_doc(doc))
-        else {
+        let (true, Some(rev)) = (self.forms.contains_key(doc), self.presented_doc(doc)) else {
             return Err(json!({"code": "no_revision"}));
         };
         let Some(cfg) = Config::of(&rev) else {
             return Err(json!({"code": "no_match", "what": "the document has no net@1 item"}));
+        };
+        let (card, piece, track, doc) = self.played_piece(doc)?;
+        Ok(Setup {
+            cfg,
+            card,
+            piece,
+            track,
+            doc,
+        })
+    }
+
+    fn played_piece(&mut self, doc: &str) -> Result<(Card, Rc<Piece>, Vec<Value>, Value), Value> {
+        let (Some(form), Some(rev)) = (self.forms.get(doc).cloned(), self.presented_doc(doc))
+        else {
+            return Err(json!({"code": "no_revision"}));
         };
         let track = self.track_read(doc);
         // #860: a rewind would desync the other players, so a match refuses one, naming it.
@@ -665,13 +684,7 @@ impl Hub<'_> {
             crate::track_call::held_bytes(&track)
                 .map_or_else(|| hash(&json!(track)), |b| sha256_hex(&b)),
         );
-        Ok(Setup {
-            cfg,
-            card,
-            piece,
-            track,
-            doc: rev,
-        })
+        Ok((card, piece, track, rev))
     }
 
     /// The net module's wrong copy, when the scenario's `planted` names one.
@@ -687,6 +700,8 @@ impl Hub<'_> {
             NetCall::Play(p) => self.play_match(p),
             NetCall::Lobby(l) => self.lobby(l),
             NetCall::Replay(r) => self.match_replay(r),
+            NetCall::Serve(c) => self.serve(c),
+            NetCall::ServerReplay(c) => self.server_replay(c),
             // `sockets`: every connection and request a match opened in this run.
             NetCall::Sockets => {
                 let log = self

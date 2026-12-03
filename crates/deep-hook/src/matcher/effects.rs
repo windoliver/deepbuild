@@ -1,6 +1,6 @@
-use super::forge::{gh, merges, opens_pr, posts_comment, pushes};
+use super::forge::{force_pushes, gh, merges, opens_pr, posts_comment, pushes};
 use super::{
-    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain,
+    creates_cloud, deletes, deps, discards, dispatch, drops_stash, http, message, plain, secrets,
     starts_service, unknown_reach,
 };
 use crate::shell::Run;
@@ -13,6 +13,7 @@ pub(super) fn has_effect(run: &Run, class: &str) -> bool {
         "unknown-reach-delete" => unknown_reach(run),
         "discard-edits" => discards(run),
         "drop-stash" => drops_stash(run),
+        "force-push" => force_pushes(run),
         "push" => pushes(run) || http::class_of(run) == Some("push"),
         "pr" => opens_pr(run),
         "close" => {
@@ -47,6 +48,7 @@ pub(super) fn has_effect(run: &Run, class: &str) -> bool {
             ) || http::class_of(run) == Some("delete")
                 || deletes::deletes(run)
         }
+        "prints-credential" => secrets::prints_credential(run),
         _ => false,
     }
 }
@@ -90,7 +92,7 @@ pub(super) fn programs(class: &str) -> &'static [&'static str] {
         "merge" => &[
             "gh", "glab", "gt", "git", "git-town", "curl", "wget", "http", "https", "xh", "xhs",
         ],
-        "discard-edits" | "drop-stash" => &["git"],
+        "discard-edits" | "drop-stash" | "force-push" => &["git"],
         "commit" | "wip-commit" => &["git", "jj", "sl"],
         "close" => &["gh", "glab", "curl", "wget", "http", "https", "xh", "xhs"],
         "dispatch" => &["gh", "curl", "wget"],
@@ -116,6 +118,8 @@ pub(super) fn programs(class: &str) -> &'static [&'static str] {
             "dropdb",
             "redis-cli",
         ],
+        "prints-credential" => secrets::PRINT_PROGRAMS,
+        "credential-send" => secrets::SEND_PROGRAMS,
         _ => &[],
     }
 }

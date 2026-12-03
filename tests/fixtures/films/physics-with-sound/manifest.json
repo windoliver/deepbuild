@@ -1,0 +1,28 @@
+{
+  "film": "physics-with-sound",
+  "sections": [
+    "World and backend `physics.world@1`",
+    "Occurrence list",
+    "Spawn",
+    "Strip and track"
+  ],
+  "kinds": [
+    "physics.world@1",
+    "camera@1",
+    "mark.box@1"
+  ],
+  "fields": [
+    "worlds/*/bodies",
+    "spawns/*/on/list",
+    "spawns/*/play/src",
+    "worlds/*/outputs",
+    "worlds/*/contact_materials",
+    "strips/bed/src"
+  ],
+  "modules": [
+    "scene3d",
+    "physics",
+    "media"
+  ],
+  "shot": "0.6s"
+}

@@ -141,14 +141,14 @@ describe('#1355 a check on Windows', () => {
       await finished(hub, String(started.run));
     };
     await stopped([NODE, '-e', staysTenMinutes], { read: [granted, dirname(NODE)], write: [written] });
-    const containers = async (): Promise<string[]> => { await new Promise((done) => setTimeout(done, 500)); return [granted, written, dirname(NODE)].filter((path) => whoMayOpen(path).includes('S-1-15-2-')); };
-    let held = await containers();
-    for (const deadline = Date.now() + MINUTE / 2; held.length && Date.now() < deadline;) held = await containers();
+    const containers = (): string[] => [granted, written, dirname(NODE)].filter((path) => whoMayOpen(path).includes('S-1-15-2-'));
+    let held = containers();
+    for (const deadline = Date.now() + MINUTE / 2; held.length && Date.now() < deadline; held = containers()) await new Promise((done) => setTimeout(done, 500)); // deadline: the pause between two reads of the folders' entries, a poll its own half-minute deadline ends
     expect(held, 'the folders that still hold an entry for the run\'s AppContainer').toEqual([]);
     await stopped(['/bin/sh', '-c', `node -e "${staysTenMinutes}"`], { write: [written] });
-    const labelled = async (): Promise<boolean> => { await new Promise((done) => setTimeout(done, 500)); return /Low Mandatory Level/.test(whoMayOpen(written)); };
-    let low = await labelled();
-    for (const deadline = Date.now() + MINUTE / 2; low && Date.now() < deadline;) low = await labelled();
+    const labelled = (): boolean => /Low Mandatory Level/.test(whoMayOpen(written));
+    let low = labelled();
+    for (const deadline = Date.now() + MINUTE / 2; low && Date.now() < deadline; low = labelled()) await new Promise((done) => setTimeout(done, 500)); // deadline: the pause between two reads of the folder's label, a poll its own half-minute deadline ends
     expect(low, 'the folder the second run could write is still labelled for low integrity').toBe(false);
   }, 10 * MINUTE);
 });

@@ -25,6 +25,7 @@ import {
   AC, DOC, FULL, REPO, TIMEOUT, WALK_RATE, filesUnder, inconclusive, obj, pageExport, pageReceiptOf, present, presented, referenceMacProblem,
   runShow, scenarioOf, show, useShow, useTemp, walkthrough, type PageReceipt, type Size,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const shows = useShow([FULL]);
 const temp = useTemp();
@@ -69,10 +70,10 @@ async function judged(what: string, limit: number, runs: number[], loads: { star
 describe(`${AC[5]} budgets: the 24-state walkthrough at 1080p30 under 4 minutes and 250 MB, the player under 100 KB`, () => {
   it(`${AC[5]} the perf lane has a task naming ${CRITERION}, and the budgets are valid against the merge base's`, async () => {
     const { validateBudgets } = await benchmark();
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[]; initialReason?: string; changeReason?: string }[] };
     expect(current.tasks.some((t) => (t.criteria ?? []).includes(CRITERION) || `${t.initialReason ?? ''} ${t.changeReason ?? ''}`.includes(CRITERION)), `benchmarks/budgets.json has a task naming ${CRITERION}`).toBe(true);
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   }, TIMEOUT);
 
   it(`${AC[5]} the walkthrough's page carries a player under 100 KB (on any machine)`, () => {

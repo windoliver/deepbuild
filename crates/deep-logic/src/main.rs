@@ -18,6 +18,11 @@ fn main() {
                 deep_logic::world::step_blocks::answer_as(verdict.unwrap_or_else(|| refuse()));
                 planted
             }
+            [flag, file] if flag == "--metering" => {
+                let text = std::fs::read_to_string(file).unwrap_or_else(|_| refuse());
+                deep_logic::budget::record_from(&text).unwrap_or_else(|_| refuse());
+                planted
+            }
             _ => refuse(),
         };
     }

@@ -2,6 +2,7 @@ import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AC, type Baseline, classify, copyOfCheckout, FILE, loaded, passes, PLANT, ROOT, runFile, summary, told, unload } from './helpers.ts';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const own = (id: string): boolean => id.startsWith(`${FILE} › `);
 
@@ -33,7 +34,7 @@ describe('#1890 the background-job test', () => {
 
   it(`${AC[2]} AC2 until ${FILE} passes, scripts/known-failures.json lists it with #1890, so affected.mjs sets it apart`, async () => {
     const run = await runFile(ROOT);
-    const baseline = JSON.parse(readFileSync(join(ROOT, 'scripts/known-failures.json'), 'utf8')) as Baseline;
+    const baseline = JSON.parse(knownText(join(ROOT, 'scripts/known-failures.json'))) as Baseline;
     const failed = run.failures.filter((f) => own(f.id));
     console.log(`${FILE} in the checkout: ${summary(run)}`);
     if (failed.length) {

@@ -190,6 +190,7 @@ pub(crate) fn worker_planted(p: Option<Planted>) -> Option<&'static str> {
         Planted::PngPremultipliesStraight => "png_premultiplies_straight",
         Planted::Export(crate::export::Guard::Codec(name)) => name,
         Planted::VideoDropsFrame300 => "video_drops_frame_300",
+        Planted::Reads16BitPlanesAs8Bit => "reads_16bit_planes_as_8bit",
         _ => return None,
     })
 }
@@ -204,6 +205,20 @@ pub(crate) fn plant_images(planted: Option<Planted>) {
 }
 
 impl Hub<'_> {
+    pub(crate) fn stored_atlases(
+        &self,
+        doc: Value,
+    ) -> Result<Value, Vec<deep_canvas::document::Issue>> {
+        let unstored = deep_canvas::refs::unstored_atlases(&doc, |sha| {
+            evidence::has(&self.scenario.evidence, sha)
+        });
+        if unstored.is_empty() {
+            Ok(doc)
+        } else {
+            Err(unstored)
+        }
+    }
+
     /// #499: each item whose kind reads an asset's probe has the decode worker probe it, the
     /// trusted ring's, through the core: a module needs no media module to read an asset. The
     /// param names the document's asset (or holds its SHA-256); its probe is kept on that asset

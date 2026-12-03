@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const CHECKOUT = fileURLToPath(new URL('../../../', import.meta.url));
 const RUNNER = pathToFileURL(join(CHECKOUT, 'scripts/lanes.mjs')).href;
@@ -112,7 +113,7 @@ test('AC1 #2444.3bfdfb07 wrong runners fail these assertions (AssertionError, no
 
 // ---- AC2: the full run's evidence. ----
 
-const BUDGETS = JSON.parse(readFileSync(join(CHECKOUT, 'benchmarks/budgets.json'), 'utf8'));
+const BUDGETS = JSON.parse(budgetsText(join(CHECKOUT, 'benchmarks/budgets.json')));
 const MUST_PASS = ['typecheck', 'lint', 'unit', 'parity quick'];
 
 /** What is wrong with a recorded full run (README, "Recording the full run"); [] when it shows the criterion met. */

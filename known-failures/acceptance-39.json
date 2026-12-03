@@ -1,0 +1,28 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC12 #39.071692b0 (live) Codex's engine for the eleven events other than Stop, whose replies replies.test.ts validates only against the schemas",
+      "note": "BLOCKED: needs a live run by hand: an interactive Codex session that fires each",
+      "reason": "BLOCKED by design: a person runs it live by hand",
+      "approval": "#1115, section 10a answer 1(a)"
+    },
+    {
+      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC13 #39.3c135e58 (live) Codex shows you no prompt for a saved deny",
+      "note": "BLOCKED: needs a live run by hand: the terminal UI under -a on-request",
+      "reason": "BLOCKED by design: a person runs it live by hand",
+      "approval": "#1115, section 10a answer 1(a)"
+    },
+    {
+      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC26 #39.8807ac2c (live) real Codex's read-only sandbox refuses the write",
+      "note": "BLOCKED: needs a live run by hand: a signed-in codex exec job; runner.test.ts replays its shape",
+      "reason": "BLOCKED by design: a person runs it live by hand",
+      "approval": "#1115, section 10a answer 1(a)"
+    },
+    {
+      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC4 #39.3506d285 (live) a stop held in the Codex app, or the gap recorded with its version",
+      "note": "BLOCKED: needs a live run by hand: a throwaway session in Codex.app with DeepBuild's entries trusted, its Stop held",
+      "reason": "BLOCKED by design: a person runs it live by hand",
+      "approval": "#1115, section 10a answer 1(a)"
+    }
+  ]
+}

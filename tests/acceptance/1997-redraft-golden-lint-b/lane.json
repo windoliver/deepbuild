@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: cargo builds under the machine's build grant; golden-decode builds deep-canvas beside a harness, lint-findings runs scripts/canvas-lint.mjs (clippy over the canvas closure) on the checkout, and lint-reach copies the checkout and runs the lint five times", "slow": ["lint-reach.test.mjs"] }

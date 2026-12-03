@@ -22,6 +22,7 @@ export function checkHost(supervisor: Supervisor): { host: Host; close(): Promis
         return starting;
       },
       signal: (run, signal) => supervisor.signal(run, signal),
+      read: (run, bound) => supervisor.read(run, bound),
       wait: async (run) => {
         try { return await supervisor.wait(run); }
         finally { await clean(run); }

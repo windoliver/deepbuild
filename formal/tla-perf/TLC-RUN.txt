@@ -1,0 +1,53 @@
+# TLC on SchedulerFairnessAndHOL.tla, 2026-12-02 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> SchedulerFairnessAndHOL.tla
+
+## SchedulerFairnessAndHOL.cfg
+Model checking completed. No error has been found.
+8775 states generated, 1854 distinct states found, 0 states left on queue.
+
+## SchedulerFairnessAndHOL.no-aging.cfg
+Error: Invariant BoundedWorktreeWait is violated.
+3386 states generated, 1005 distinct states found, 418 states left on queue.
+
+## SchedulerFairnessAndHOL.no-backfill.cfg
+Error: Invariant NoMemoryQueueHOL is violated.
+81 states generated, 58 distinct states found, 41 states left on queue.
+
+## SchedulerFairnessAndHOL.no-reserve.cfg
+Error: Invariant HeadRunsOnceItFits is violated.
+261 states generated, 118 distinct states found, 72 states left on queue.
+
+## SchedulerFairnessAndHOL.arrival-turns.cfg
+Error: Invariant NoCanvasWriterFloodHOL is violated.
+1110 states generated, 314 distinct states found, 121 states left on queue.
+
+## SchedulerFairnessAndHOL.no-coalesce.cfg
+Error: Invariant OneWaitingPerWriter is violated.
+321 states generated, 147 distinct states found, 86 states left on queue.
+
+# TLC on ExtensionSecretsAndSends.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> ExtensionSecretsAndSends.tla
+
+## ExtensionSecretsAndSends.cfg
+Model checking completed. No error has been found.
+206377 states generated, 43648 distinct states found, 0 states left on queue.
+
+## ExtensionSecretsAndSends.no-lock.cfg
+Error: Invariant NoticeAtMostOnce is violated.
+1987 states generated, 629 distinct states found, 520 states left on queue.
+
+## ExtensionSecretsAndSends.memory-cap.cfg
+Error: Invariant NoticeCapHolds is violated.
+19715 states generated, 5744 distinct states found, 3424 states left on queue.
+
+## ExtensionSecretsAndSends.no-recheck.cfg
+Error: Invariant NoSendAfterGrantRevoked is violated.
+9169 states generated, 2881 distinct states found, 1871 states left on queue.
+
+## ExtensionSecretsAndSends.no-filter.cfg
+Error: Invariant NoPrivateIpSSRF is violated.
+254 states generated, 204 distinct states found, 181 states left on queue.
+
+## ExtensionSecretsAndSends.no-pin.cfg
+Error: Invariant NoPrivateIpSSRF is violated.
+246 states generated, 119 distinct states found, 98 states left on queue.

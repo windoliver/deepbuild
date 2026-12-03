@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { cleanup, MINUTE, recorded, REPO, sizesNamed } from '../helpers.ts';
 import { AC4, bench, BENCH_PATH, COUNTS, CRITERION, grewMost, LIMIT, lineFrom, PER_SESSION_ROLES, perSessionGrowth, roleGrowth, ROLES, shown, TRANSCRIPT_BYTES, worded, type Line, type Ran, type Role } from './helpers.ts';
+import { budgetsText } from '../../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, MINUTE);
 
@@ -22,7 +23,7 @@ const run = () => (healthy ??= bench());
 describe(`${AC4} ${CRITERION}: the per-session reading`, () => {
   it(`${AC4} the local preflight runs it: a lane in scripts/lanes.mjs or a task in benchmarks/budgets.json names ${BENCH_PATH}`, async () => {
     const lanes = (await import(join(REPO, 'scripts/lanes.mjs'))) as { checks: unknown[]; releaseLanes: unknown[] };
-    const budgets = readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8');
+    const budgets = budgetsText(join(REPO, 'benchmarks/budgets.json'));
     const named = [JSON.stringify(lanes.checks), JSON.stringify(lanes.releaseLanes), budgets].some((text) => text.includes(BENCH_PATH));
     expect(named, `no lane or perf task runs ${BENCH_PATH}`).toBe(true);
   });

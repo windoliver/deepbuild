@@ -4,7 +4,7 @@
   "core": [
     {
       "name": "View",
-      "from": "gpui-kit",
+      "from": "deepbuild-signal",
       "what": "The class a panel's views extend: init(props, cx), render(cx)."
     },
     {
@@ -51,6 +51,11 @@
       "name": "CanvasScene",
       "from": "gpui-component",
       "what": "The items a Canvas draws, by ID, kept across renders: scene.set(id, values)."
+    },
+    {
+      "name": "signal",
+      "from": "deepbuild-signal",
+      "what": "A value bound to the text it is shown as (#1491): signal(initial) returns an object whose .value reads and writes it. Passed as a text, .child(count), a write updates that one text without entering render. Read by .value inside render, the text it builds isn't bound: a write renders the panel again, and the author is told once."
     },
     {
       "name": "Menu",
