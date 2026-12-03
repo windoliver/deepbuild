@@ -43,11 +43,12 @@ import { GoneAskers } from './gone-askers.js';
 import { duration } from './duration.js';
 export { duration } from './duration.js';
 
-export { AskRefused, CANT_UNDO, cantUndo, HOLD_CHANGE, HOLD_MAX_MS, HOLD_MS, HOLD_PLANTS } from './model.js';
-export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
+export { AskRefused, CANT_UNDO, cantUndo, HAND_PLANTS, HOLD_CHANGE, HOLD_MAX_MS, HOLD_MS, HOLD_PLANTS } from './model.js';
+export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, Handed, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
 export { subjectKey } from './decision-keys.js';
 
 export type { CardTarget, Target } from './targets.js';
+export type { HandTargets } from './routes.js';
 import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, Step, StepCheck, Tally } from './api.js';
 export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, DecisionScope, ThreadMessage, AsksOptions, InboxRow, Asks } from './api.js';
 import { askSources, doneYamlAsks, holdMsFor, over, readJson } from './settings.js';
@@ -58,8 +59,9 @@ import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, 
 export { channelMayAnswer } from './answers.js';
 import { markStep, sameStep } from './steps.js';
 import { changedSince, type GitSaid } from './changes.js';
-import { answeredBy, APPROVAL_SOURCE, firstRoute, nextRoute, secondRouteDue } from './routes.js';
+import { answeredBy, APPROVAL_SOURCE, approversFor, firstRoute, handRefusal, handTargets, nextRoute, secondRouteDue, type HandTargets } from './routes.js';
 import { readThreads } from './chat-threads.js';
+import { Deadlines, seenCard } from './deadlines.js';
 import { allThrough, without } from './util.js';
 
 /** Once a thread holds this many open asks, its further asks fold into one exception, unless settings say otherwise. */
@@ -76,9 +78,7 @@ const CORE = { writer: 'core' } as const;
  */
 const PAGE = 100;
 /** The kinds `apply` reads, which the core's reads of the log name: an event of any other kind is never decoded (#2646). */
-const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'ask.unanswerable', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'ask.routed', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
-/** Time the hub didn't run, down or with the Mac asleep, moves deadlines once it is longer than this (#908). */
-const AWAY = 10_000;
+const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'ask.unanswerable', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'ask.routed', 'ask.handed', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
 /** How many ended sessions' closed asks stay in memory; the record keeps them all. */
 const ENDED_KEPT = 64;
 
@@ -159,6 +159,7 @@ class AsksCore implements Asks {
   private readonly keys: DecisionKeys;
   private readonly gate: ResolverGate;
   private readonly showing: Showing;
+  private readonly deadlines: Deadlines;
 
   constructor(private readonly options: AsksOptions) {
     for (const agent of Object.keys(ADAPTERS)) {
@@ -180,6 +181,7 @@ class AsksCore implements Asks {
       },
       hand: (ask, option, decision, budget) => this.hand(ask, option.id, null, false, option.decision, decision, null, budget ?? null),
     });
+    this.deadlines = new Deadlines({ open: () => this.open(), settingsFor: (session) => this.settingsFor(session), sync: () => this.sync(), record: this.options.record, now: () => this.options.now() });
     this.showing = new Showing({
       ask: (handle) => this.asks.get(handle), open: () => this.open(), openIn: (thread) => this.openIn(thread),
       now: () => this.options.now(), settings: () => this.settingsFor(undefined),
@@ -601,7 +603,7 @@ class AsksCore implements Asks {
   away(from: number, to: number): Promise<void> {
     return this.exclusive(async () => {
       await this.sync();
-      await this.moveAway(from, to);
+      await this.deadlines.moveAway(from, to);
       await this.settle();
     });
   }
@@ -612,7 +614,7 @@ class AsksCore implements Asks {
       const since = this.notificationsOff;
       this.notificationsOff = off ? since ?? this.options.now() : undefined;
       if (off || since === undefined) return;
-      for (const ask of this.open()) if (!this.seenCard(ask)) await this.moveUnseen(ask, since);
+      for (const ask of this.open()) if (!seenCard(ask)) await this.deadlines.moveUnseen(ask, since);
       await this.sync();
       await this.settle();
     });
@@ -660,6 +662,42 @@ class AsksCore implements Asks {
       await this.showing.showNow([...cards].filter((a) => !a.shown || a.later !== undefined).sort((a, b) => a.pos - b.pos));
       return held.map((a) => a.handle);
     });
+  }
+
+  async handTo(handle: string, person: string, people: readonly string[]): Promise<HandTargets> {
+    const ask = await this.synced(handle);
+    return handTargets(ask, person, people, await approversFor(ask, this.sessions.get(ask.session)?.worktree));
+  }
+
+  async handOn(connection: Connection, handle: string, to: string, why: string, people: readonly string[]): Promise<void> {
+    const known = await this.synced(handle), approvers = await approversFor(known, this.sessions.get(known.session)?.worktree);
+    return this.exclusive(async () => {
+      await this.sync();
+      if (TRUSTED[connection.writer] === undefined) throw new AskRefused(`A hand-on counts only as a person's own action, not from ${connection.writer}`, { field: 'writer' });
+      const ask = this.asks.get(bare(handle)); if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle });
+      const line = why.trim();
+      if (!line || line.length > 500 || /[\r\n]/.test(line)) throw new AskRefused('Say why in one line of 1 to 500 characters', { field: 'why', ask: ask.handle });
+      const refused = handRefusal(ask, connection.actor, to, people, approvers);
+      if (refused !== null) throw new AskRefused(refused, { field: 'to', ask: ask.handle, ...(ask.closed ? { outcome: ask.closed.outcome, closed_at: ask.closed.at } : {}) });
+      const now = this.options.now();
+      await this.options.record.append(asCore(connection), { v: 1, id: ulid(now), kind: 'ask.handed', subject: ask.handle, ts: now, data: { from: connection.actor, to, why: line } });
+      await this.handedWrong(ask, to, now);
+      await this.sync();
+      await this.settle();
+    });
+  }
+
+  private synced(handle: string): Promise<Ask> {
+    return this.exclusive(async () => { await this.sync(); const ask = this.asks.get(bare(handle)); if (!ask) throw new AskRefused(`${handle} is no ask`, { ask: handle }); return ask; });
+  }
+
+  private async handedWrong(ask: Ask, to: string, now: number): Promise<void> {
+    const as = { ...CORE, ...ask.who, ...(ask.session ? { session: ask.session } : {}) };
+    if (this.options.plant === 'deadline-restart') await this.options.record.append(as, { v: 1, id: ulid(now), kind: 'deadline.moved', subject: ask.handle, ts: now, data: { span: now + ask.wait - (ask.data.deadline as number), deadline: now + ask.wait, because: 'notice' } });
+    if (this.options.plant !== 'second-ask') return;
+    const id = ulid(now);
+    await this.options.record.append(as, { v: 'may_answer' in ask.data ? 6 : 1, id, kind: 'ask.created', ts: now, data: { ...ask.data, deadline: now + ask.wait } });
+    await this.options.record.append(as, { v: 2, id: ulid(now), kind: 'ask.routed', subject: `ask:${id}`, ts: now, data: { to, first: null, next: null, because: 'owners' } });
   }
 
   /** Later until `before` ms ahead of the ask's deadline, the earliest it could hide (#1462). */
@@ -738,7 +776,7 @@ class AsksCore implements Asks {
       // A block someone else owns never reaches your inbox; the request drafted for it does.
       return [...this.asks.values()].filter((a) => !a.theirs).map((a) => ({
         ask: a.handle, kind: a.data.kind as AskKind, session: a.session, status: this.showing.status(a),
-        outcome: a.closed?.outcome ?? 'unanswered', closed_at: a.closed?.at ?? null, owner: String(a.data.owner), routes: [...a.routes], next: nextRoute(a), answered_by: answeredBy(a, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask), age: now - a.created,
+        outcome: a.closed?.outcome ?? 'unanswered', closed_at: a.closed?.at ?? null, owner: String(a.data.owner), routes: [...a.routes], handed: a.handed.map((h) => ({ ...h })), next: nextRoute(a), answered_by: answeredBy(a, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask), age: now - a.created,
         request: a.request ? { ...a.request } : null, decision: a.closed?.decision ?? null, missing: a.closed ? null : a.missing ?? null, words: [...a.words],
         holder: a.fold, folded: !a.closed && this.showing.inFold(a) ? a.folded! : null, actor: a.who.actor, scope: a.who.scope,
       }));
@@ -990,7 +1028,7 @@ class AsksCore implements Asks {
       const ask = this.asks.get(bare(handle));
       if (!ask || ask.closed) return null;
       const subject = isObj(ask.data.subject) ? (ask.data.subject as unknown as Subject) : null;
-      const { routes: _routes, next: _next, answered_by: _by, ...card } = await this.cardOf(ask);
+      const { routes: _routes, next: _next, answered_by: _by, handed: _handed, ...card } = await this.cardOf(ask);
       return { ...card, session: ask.session, key: String(ask.data.key), repo: this.keys.repoOf(ask.session), subject };
     });
     if (!asked) return;
@@ -1151,7 +1189,7 @@ class AsksCore implements Asks {
     if (presented && ask.saves === undefined && !ask.closed) {
       ask.saves = this.savesOf(ask);
       if (this.notificationsOff !== undefined) {
-        await this.moveUnseen(ask, this.notificationsOff);
+        await this.deadlines.moveUnseen(ask, this.notificationsOff);
         await this.sync();
       }
     }
@@ -1173,7 +1211,7 @@ class AsksCore implements Asks {
       saves: ask.saves ?? null,
       receipt: ask.closed?.outcome === 'answered' && ask.closed.answer !== undefined ? { answer: ask.closed.answer, also: [...ask.receiptAlso] } : null,
       targets: (ask.targets ?? []).map((t) => ({ ...t })),
-      routes: [...ask.routes], next: nextRoute(ask),
+      routes: [...ask.routes], next: nextRoute(ask), handed: ask.handed.map((h) => ({ ...h })),
       answered_by: answeredBy(ask, (h) => this.asks.get(bare(h)), (d) => this.decisions.get(d)?.ask),
     };
   }
@@ -1390,7 +1428,7 @@ class AsksCore implements Asks {
         const holder = fold || theirs || signIn ? undefined : inThread.find((a) => a.fold && a.who.actor === e.actor && a.who.scope === e.scope);
         const ask: Ask = {
           id: e.id, handle: `ask:${e.id}`, data: d, options: d.options as Option[], session: e.session ?? '', who: { actor: e.actor, scope: e.scope }, thread, pos: e.log_pos,
-          fold, ...(holder ? { folded: holder.handle } : {}), theirs, ...(signIn ? { signIn: true as const } : {}), ...(request ? { request } : {}), words: [], receiptAlso: [], decided: new Set(), pending: {}, conflict: [], routes: [],
+          fold, ...(holder ? { folded: holder.handle } : {}), theirs, ...(signIn ? { signIn: true as const } : {}), ...(request ? { request } : {}), words: [], receiptAlso: [], decided: new Set(), pending: {}, conflict: [], routes: [], handed: [],
           created: e.ts, wait: (d.deadline as number) - e.ts, due: d.deadline as number, since: e.ts, shown: false, unread: !signIn && e.session !== undefined && this.unread.has(e.session), hubs: e.writer === 'core' && d.kind === 'exception',
           ...(signature === undefined ? {} : { block: { signature, stops: this.coveringStops(d) } }),
         };
@@ -1419,6 +1457,12 @@ class AsksCore implements Asks {
         if (e.writer !== 'core' || !target) return;
         target.routes.push(String(d.to));
         target.next = typeof d.next === 'string' ? d.next : null;
+        return;
+      }
+      case 'ask.handed': {
+        if (e.writer !== 'core' || !target || target.closed) return;
+        target.handed.push({ by: String(d.from), to: String(d.to), why: String(d.why), at: e.ts });
+        target.routes.push(String(d.to));
         return;
       }
       case 'plan.proposed': {
@@ -1627,7 +1671,7 @@ class AsksCore implements Asks {
       this.opened = true;
       // When the hub last ran before this core opened (#908): the newest event the core appended among those read so far, of any kind, a stop's hub.stopped included but not the one a start appends for a crash, which carries the start's time.
       const [last] = (await this.options.record.raw(`SELECT max(ts) AS ts FROM events WHERE log_pos <= ${this.cursor} AND writer = 'core' AND NOT (kind = 'hub.stopped' AND json_extract(data, '$.reason') IS 'crashed')`)) as { ts: number | null }[];
-      if (last && last.ts !== null) await this.moveAway(last.ts, this.options.now());
+      if (last && last.ts !== null) await this.deadlines.moveAway(last.ts, this.options.now());
       for (const ask of this.open()) if (!ask.shown && this.keys.covering(ask).length) ask.consulting = ask.reopened = true;
     }
     // Held steps whose hold is over start; one held before the hub started again is withdrawn (#1101).
@@ -1648,7 +1692,7 @@ class AsksCore implements Asks {
       if (await this.stopsSettled(this.options.now())) acted = true;
       // What shows comes first, so no ask takes its default before it has shown.
       if (await this.showing.show()) acted = true;
-      if (await this.giveNotice()) acted = true;
+      if (await this.deadlines.giveNotice()) acted = true;
       const now = this.options.now();
       for (const ask of this.open()) {
         const as = { ...CORE, ...ask.who, ...(ask.session ? { session: ask.session } : {}) };
@@ -1675,7 +1719,7 @@ class AsksCore implements Asks {
           // Offered again on the new commit: the new ask supersedes this one.
         } else if (secondRouteDue(ask, now)) {
           await this.options.record.append(as, { ...base, v: 2, kind: 'ask.routed', data: { to: ask.next!, first: ask.routes[0]!, next: null, because: 'half_deadline' } });
-        } else if (now >= (ask.data.deadline as number) && (seen.has(ask.handle) || ask.theirs) && (this.notificationsOff === undefined || this.seenCard(ask))) {
+        } else if (now >= (ask.data.deadline as number) && (seen.has(ask.handle) || ask.theirs) && (this.notificationsOff === undefined || seenCard(ask))) {
           // Shown before this call: an ask the hub first shows now, after downtime past its deadline, stays in
           // Needs you until a later call, so it can be seen before its default. A block someone else owns never
           // shows to you: at its deadline it stays BLOCKED, by the default its raiser named.
@@ -1694,72 +1738,6 @@ class AsksCore implements Asks {
       // exception isn't raised again for asks it already showed you.
       await this.sync();
     }
-  }
-
-  // ---- Deadlines count only time an ask could be seen (#908).
-
-  /**
-   * Time the hub didn't run, down or with the Mac asleep, while an ask was open and hadn't shown moves its deadline
-   * later by the part of that time before its deadline as it stood: the time it lost. Recorded on the ask with its span,
-   * and never past its kind's wait counted from `to`, the soonest it shows, so it still ends.
-   */
-  private async moveAway(from: number, to: number): Promise<void> {
-    if (to - from <= AWAY) return;
-    const now = this.options.now();
-    for (const ask of this.open()) {
-      const moved = this.movedPast(ask, from, to);
-      if (ask.shown || ask.theirs || moved <= (ask.data.deadline as number)) continue;
-      await this.moveDeadline(ask, moved, 'away', now);
-    }
-    await this.sync();
-  }
-
-  /** Its deadline with the part of `from` to `to` before it given back, never past its kind's wait counted from `to`. */
-  private movedPast(ask: Ask, from: number, to: number): number {
-    const deadline = ask.data.deadline as number;
-    return Math.min(deadline + Math.min(to, deadline) - Math.max(from, ask.created), to + this.waitFor(ask));
-  }
-
-  /** Whether you've seen the ask's card, or it was never yours to see: notifications off holds nothing back from it. */
-  private seenCard(ask: Ask): boolean {
-    return ask.saves !== undefined || ask.theirs;
-  }
-
-  /** The time since `from`, with notifications off and the ask unseen, didn't count against its deadline (#994). */
-  private async moveUnseen(ask: Ask, from: number): Promise<void> {
-    const now = this.options.now();
-    const moved = this.movedPast(ask, from, now);
-    if (moved > (ask.data.deadline as number)) await this.moveDeadline(ask, moved, 'away', now);
-  }
-
-  /**
-   * An ask that first showed with less than its kind's minimum notice left takes its default no sooner than that notice
-   * after it showed, and never past its kind's wait counted again from then, so it still ends. None declared, none applies.
-   */
-  private async giveNotice(): Promise<boolean> {
-    let acted = false;
-    for (const ask of this.open()) {
-      if (ask.firstShown === undefined) continue;
-      const { notice } = this.settingsFor(ask.session);
-      const due = ask.firstShown + Math.min(duration(isObj(notice) ? notice[String(ask.data.kind)] : undefined) ?? 0, this.waitFor(ask));
-      if (due <= (ask.data.deadline as number)) continue;
-      await this.moveDeadline(ask, due, 'notice', this.options.now());
-      acted = true;
-    }
-    if (acted) await this.sync();
-    return acted;
-  }
-
-  /** Its kind's wait as set now, or the one it was raised with. */
-  private waitFor(ask: Ask): number {
-    const { deadline: wait } = this.settingsFor(ask.session);
-    return duration(isObj(wait) ? wait[String(ask.data.kind)] : undefined) ?? ask.wait;
-  }
-
-  private async moveDeadline(ask: Ask, deadline: number, because: 'away' | 'notice', now: number): Promise<void> {
-    await this.options.record.append({ ...CORE, ...ask.who, ...(ask.session ? { session: ask.session } : {}) }, {
-      v: 1, id: ulid(now), kind: 'deadline.moved', subject: ask.handle, ts: now, data: { span: deadline - (ask.data.deadline as number), deadline, because },
-    });
   }
 
   // ---- Stops (#85): a block's task, its sessions' resumes, and the one automatic continue.
@@ -2019,7 +1997,7 @@ export async function openAsks(options: AsksOptions): Promise<Asks> {
   await core.tick();
   // Plain functions, so a caller can wrap one method and keep the rest.
   return {
-    raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), routeDue: core.routeDue.bind(core), card: core.card.bind(core),
+    raise: core.raise.bind(core), answer: core.answer.bind(core), tick: core.tick.bind(core), away: core.away.bind(core), notifications: core.notifications.bind(core), batchDue: core.batchDue.bind(core), routeDue: core.routeDue.bind(core), card: core.card.bind(core), handTo: core.handTo.bind(core), handOn: core.handOn.bind(core),
     needsYou: core.needsYou.bind(core), holds: core.holds.bind(core), authorized: core.authorized.bind(core),
     beforeStep: core.beforeStep.bind(core), batch: core.batch.bind(core), approveBatch: core.approveBatch.bind(core),
     later: core.later.bind(core), laterBefore: core.laterBefore.bind(core), undo: core.undo.bind(core), holding: core.holding.bind(core), stepHeld: core.stepHeld.bind(core), heldUntil: core.heldUntil.bind(core), inbox: core.inbox.bind(core), stillFails: core.stillFails.bind(core), signIn: core.signIn.bind(core),

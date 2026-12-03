@@ -19,7 +19,7 @@ import { typed } from './visible.js';
 import { type Reach } from './could-do.js';
 
 import { type Root } from './paths.js';
-import { personOf } from './people.js';
+import { OWNER, personOf, type People } from './people.js';
 
 import { Teardowns } from './teardowns.js';
 
@@ -56,6 +56,7 @@ readonly checkouts: Checkouts;
 readonly runs: Runs;
 readonly tasks: AskTasks;
 readonly canvasSide: Pick<HubCanvas, "explainsOf">;
+readonly people: People;
  };
  events: Pick<HubEvents, "connection" | "appendCore" | "appendReading" | "append">;
 
@@ -84,7 +85,12 @@ export class HumanAnswers {
    * reads them, 25 at a time. `deep inbox` lists the open ones.
    */
   async inbox(params: Obj = {}, person?: string): Promise<Obj> {
-    const all = (await this.options.services.asks.inbox()).filter((r) => person === undefined || (r.routes.includes(person) && (r.closed_at !== null || REACHED.has(r.status))));
+    const viewer = person ?? OWNER;
+    const all = (await this.options.services.asks.inbox()).map((r) => {
+      const away = r.closed_at === null ? r.handed.find((h) => h.by === viewer) : undefined;
+      if (this.options.settings.plant === 'notify-first-as-ask' && r.outcome === 'answered' && r.handed.some((h) => h.by === viewer)) return { ...r, status: 'shown' as const, closed_at: null };
+      return away ? { ...r, status: 'closed' as const, outcome: 'handed', closed_at: away.at } : r;
+    }).filter((r) => person === undefined || (r.routes.includes(person) && (r.closed_at !== null || REACHED.has(r.status))));
     const from = params.page === undefined ? undefined : cursorAt(params.page);
     const older = all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
       .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
@@ -123,7 +129,7 @@ export class HumanAnswers {
       // Permissions you said yes to in the terminal, offered back as decisions to save: never asks (#23).
       offers: person === undefined ? await this.options.delivery().openOffers() : [],
       // The open asks' rows, as every reader of the list holds them (#1463).
-      rows: (await listRows((q) => raw(q))).filter((p) => p.row.id.startsWith('ask:') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
+      rows: (await listRows((q) => raw(q))).filter((p) => p.row.id.startsWith('ask:') && !all.some((r) => r.ask === p.row.id && r.outcome === 'handed') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
     };
   }
 
@@ -135,7 +141,7 @@ export class HumanAnswers {
   }
 
   /** The question card's document (#84): the asks core's card, with the ask's text and where a task sends you. A URL in the text stays plain text. */
-  async askCard(params: Obj): Promise<Obj> {
+  async askCard(params: Obj, viewer: string = OWNER): Promise<Obj> {
     const handle = params.ask;
     if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw new Refused(refusal('handle_syntax', '/params/ask', 'Name the ask by its handle, ask:<id>.', handle));
     const [row] = (await this.options.services.record.raw(`SELECT question FROM asks WHERE id = ?`, [handle.slice(4)])) as { question: string | null }[];
@@ -149,7 +155,30 @@ export class HumanAnswers {
     // #504: what the agent drew on the ask shows beside it when you open it, as an explanation; never an ask itself.
     // `explains` is the first blind draft's name for the same list (tests/acceptance/504/ac2-explains.test.ts).
     const beside = await this.options.services.canvasSide.explainsOf(handle);
-    return { ...card, question, revision, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), beside, explains: beside };
+    const hand = await this.options.services.asks.handTo(handle, viewer, await this.peopleOn(handle));
+    return { ...card, question, revision, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), beside, explains: beside, hand_on: hand };
+  }
+
+  private async peopleOn(handle: string): Promise<string[]> {
+    const [row] = (await this.options.services.record.raw(`SELECT project_id AS project, actor FROM events WHERE id = ? AND kind = 'ask.created'`, [handle.slice(4)])) as { project: string | null; actor: string }[];
+    return row?.project ? this.options.services.people.on(row.project) : [row?.actor ?? OWNER];
+  }
+
+  async hand(params: Obj, context: CallContext): Promise<Obj> {
+    const { ask: handle, to, why } = params;
+    if (typeof handle !== 'string' || !/^ask:[0-9A-Za-z]+$/.test(handle)) throw new Refused(refusal('handle_syntax', '/params/ask', 'Name the ask by its handle, ask:<id>, as deep inbox lists it.', handle));
+    if (typeof to !== 'string' || !to) throw new Refused(refusal('required', '/params/to', 'Name the person to hand it on to.', to));
+    if (typeof why !== 'string' || !why.trim()) throw new Refused(refusal('required', '/params/why', 'Say in one line why they should answer it.', why));
+    const [row] = (await this.options.services.record.raw(`SELECT project_id AS project FROM events WHERE id = ? AND kind = 'ask.created'`, [handle.slice(4)])) as { project: string | null }[];
+    if (!row) throw new Refused(refusal('not_found', '/params/ask', `No ask ${handle}; hand on an ask deep inbox lists.`, handle));
+    const person = personOf(context.role);
+    const people = await this.peopleOn(handle);
+    const targets = await this.options.services.asks.handTo(handle, person ?? OWNER, people);
+    if (targets.refused !== null) throw new Refused(refusal('role', '/params/ask', targets.refused, handle));
+    await this.options.control().trusted('ask.hand_on', params, context, `hand “${handle}” on to ${to}`, handle, 'unpinned');
+    const writer = context.role === 'app' ? 'app' : 'cli';
+    await this.options.services.asks.handOn(this.options.events.connection(writer, { ...(person ? { actor: person } : {}), ...(row.project ? { project: row.project } : {}) }), handle, to, why, people).catch((error: unknown) => { throw asRefused(error); });
+    return { ask: handle, to, why: why.trim() };
   }
 
   /**
@@ -206,6 +235,7 @@ export class HumanAnswers {
     if (chosen?.id === 'agent' && data.kind === 'unblock' && row.session) input.words = this.toolsFound(await this.options.judging().reachOfSession(row.session));
     // Your answer differs from the option a provisional ask went on with (#84): the commits made under it go with your answer.
     if (data.provisional === true && chosen && chosen.id !== data.recommended && row.session && this.options.settings.plant !== 'records-switch-only') await this.provisionalSwitched(handle, row.session, data).catch(() => undefined);
+    if (this.options.settings.plant === 'why-to-agent') input.words = ((await this.options.services.record.raw(`SELECT json_extract(data, '$.why') AS why FROM events WHERE kind = 'ask.handed' AND subject = ?`, [handle])) as { why: string }[]).map((h) => h.why).join(' ') || input.words;
     await answered();
     // "I did it" to a task proved by a spec check runs that check again at once (#323): a claim never passes on it alone.
     if (data.kind === 'unblock' && chosen?.id === 'done' && row.session && typeof data.proves === 'string' && await this.proves((await this.options.services.teardowns.of(data))?.cwd ?? this.options.state().sessions.get(row.session)?.cwd ?? '', data.proves)) {
@@ -375,7 +405,7 @@ export class HumanAnswers {
       let answer: string | null = null;
       try { answer = t?.answer ? String(JSON.parse(t.answer)) : null; } catch { answer = t?.answer ?? null; }
       const card = cards.get(row.ask);
-      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1, routes: row.routes, hold: row.outcome === 'answered' ? holds.get(row.ask) ?? null : null };
+      return { handle: row.ask, kind: row.kind, may_answer: t?.may_answer ?? null, question: t?.question ?? '', options, status: row.status, outcome: row.outcome, answer, plan: card?.plan ?? null, revision: card?.revision ?? 1, routes: row.routes, handed: row.handed.map((h) => ({ by: h.by, to: h.to })), hold: row.outcome === 'answered' ? holds.get(row.ask) ?? null : null };
     });
   }
 
