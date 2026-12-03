@@ -2,7 +2,7 @@
 // generator can't serve them, and refusals that must stay in the one error shape.
 import { spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { canonicalize, contextBoundFor, decode, encode, fixtures, generateRust, generateTypeScript, joinHookReplies, lintSchemas, parseHandle, recordHash, registry, sha256Hex, validate } from '../src/index.js';
+import { canonicalize, catalogue, contextBoundFor, decode, encode, fixtures, generateRust, generateTypeScript, joinHookReplies, lintSchemas, parseHandle, recordHash, registry, sha256Hex, validate } from '../src/index.js';
 import type { JsonValue, Schema } from '../src/index.js';
 
 const record = (properties: Record<string, Schema>, required = Object.keys(properties)): Schema =>
@@ -141,6 +141,20 @@ describe('the join counts characters, as the schema bounds them', () => {
 it('a fixture name that leaves the fixtures folder reads nothing', () => {
   expect(fixtures('..')).toEqual([]);
   expect(fixtures('.')).toEqual([]);
+});
+
+it('a caller that changes the catalogue or a fixture it was handed changes nobody else\'s', () => {
+  const entries = catalogue();
+  const before = structuredClone(entries);
+  entries[0]!.kind = 'changed';
+  entries[0]!.feeds.push('changed');
+  entries.pop();
+  expect(catalogue()).toEqual(before);
+  const handed = fixtures('verdict@1');
+  const whole = structuredClone(handed);
+  (handed[0] as Record<string, unknown>).outcome = 'changed';
+  handed.pop();
+  expect(fixtures('verdict@1')).toEqual(whole);
 });
 
 it('an integer is one both languages hold exactly: within ±(2^53 - 1)', () => {

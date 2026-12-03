@@ -2,7 +2,7 @@
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import type { Part } from './context-fit.js';
 import { heavyDenial } from './heavy.js';
-import { adapterOf } from './socket-adapters.js';
+import { adapterOf, takesContext } from './socket-adapters.js';
 import type { Reply as WaitReply } from './waits.js';
 import { line, type ExtensionReply, type HookMeta, type Plant } from './wire.js';
 
@@ -42,7 +42,7 @@ const warnings = (ruled: string): string[] => {
  */
 export function agentReply(agent: string, reply: ExtensionReply, ruled: string, fitted?: string): string {
   if (reply.denies.length) return line({ exit: 2, stdout: '', stderr: reply.denies.map((d) => `DeepBuild blocked this: [${d.extension}] ${d.reason}`).join('\n') + '\n' });
-  if (!reply.context.length || (agent !== 'claude-code' && agent !== 'claude')) return ruled;
+  if (!reply.context.length || !takesContext(agent)) return ruled;
   return settledWith(ruled, { additionalContext: fitted ?? contextParts(reply, ruled).map((p) => p.text).join('\n') });
 }
 /** The settled reply with a PreToolUse's own output set over its own: its rewrite, deadline and wait line stay beside it (#2084). */

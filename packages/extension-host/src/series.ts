@@ -82,6 +82,8 @@ class Rollups {
 
   constructor(public timeout: number) {}
 
+  get empty(): boolean { return this.open.size === 0; }
+
   /** A call's values, at its as-of time, into its minute and its hour, or only the spans named. */
   add(asOf: number, values: ReadonlyMap<string, number>, spans: readonly Span[] = ['minute', 'hour']): void {
     for (const span of spans) {
@@ -260,6 +262,10 @@ export class SeriesStore {
       this.retained = now;
       await this.o.evidence.retain({ cited: await citedEvidence(this.o.record, now, this.o.evidence.expiring()), archived: new Set(), kinds: SERIES_KINDS });
     }
+  }
+
+  quiet(): boolean {
+    return this.reopened !== undefined && [...this.windows.values()].every((w) => w.empty);
   }
 
   private windowsOf(source: string, timeout: number): Rollups {

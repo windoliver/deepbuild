@@ -1,0 +1,18 @@
+journey: menu
+feature: checkout
+depth: journey
+masks: []
+steps:
+  - id: open
+    deadline: 10000
+    goto: /menu
+  - id: account
+    deadline: 5000
+    hover: { role: button, name: Account, within: { role: navigation, name: Main } }
+    expect: { role: link, name: Orders, visible: true }
+    timeout: 3000
+end_state:
+  - id: menu-open
+    oracle: code
+    locator: { role: link, name: Orders }
+    visible: true

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the platform sandbox and the channel plug-ins as #65's folder, whose world restart.test.ts opens and restarts; revoke.test.ts runs #1338's hubs with their network listener", "slow": ["restart.test.ts", "revoke.test.ts"] }

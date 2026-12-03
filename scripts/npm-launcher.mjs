@@ -38,7 +38,9 @@ const sqlite = join(root, 'node_modules', 'better-sqlite3', 'prebuilds', `${proc
 // own platform package carries one.
 const coreName = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
 const core = join(root, 'packages', 'hub', 'dist', coreName);
-if (!existsSync(sqlite) || !existsSync(core)) {
+const helper = join(root, 'packages', 'supervisor', 'dist', 'helper');
+const needHelper = process.platform !== 'win32' && !existsSync(helper);
+if (!existsSync(sqlite) || !existsSync(core) || needHelper) {
   let platform;
   try {
     platform = dirname(createRequire(join(root, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`));
@@ -48,6 +50,7 @@ if (!existsSync(sqlite) || !existsSync(core)) {
   }
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
   for (const name of [coreName, 'dxcompiler.dll', 'dxil.dll']) if (existsSync(join(platform, 'bin', name))) link(join(platform, 'bin', name), join(dirname(core), name));
+  if (process.platform !== 'win32' && existsSync(join(platform, 'bin', 'deep-supervisor'))) link(join(platform, 'bin', 'deep-supervisor'), helper);
 }
 const git = join(root, 'git', 'cmd');
 if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { after, type Host } from '@deepbuild/supervisor';
 import type { Box } from './png.js';
 import type { DriverLocator } from './journey.js';
+import type { KeyFact } from './keys.js';
 import type { LayoutFacts, UsedFact } from './layout.js';
 
 const DRIVER = fileURLToPath(new URL('../runtime/driver.mjs', import.meta.url));
@@ -18,7 +19,7 @@ export const PROFILE: Profile = { width: 1280, height: 720, locale: 'en-US', tim
 
 interface JobStep { id: string; line: number | null; deadlineMs: number; timeoutMs: number; actions: unknown[]; expects: unknown[] }
 interface JobEnd { id: string; line: number | null; oracle: string; locator?: DriverLocator; text?: string; visible?: boolean }
-export interface Job { url: string; profile: Profile; video: boolean; trace: boolean; settle: boolean; layout?: boolean; settleMs: number; hold: boolean; masks: DriverLocator[]; steps: JobStep[]; endState: JobEnd[] }
+export interface Job { url: string; profile: Profile; video: boolean; trace: boolean; settle: boolean; layout?: boolean; keys?: { unbounded: boolean; pointer: boolean }; settleMs: number; hold: boolean; masks: DriverLocator[]; steps: JobStep[]; endState: JobEnd[] }
 
 interface Control { role: string; name: string; testId?: string }
 interface AnimationEntry { target: Control | null; property: string; from: string; to: string; duration: number | null; delay: number; easing: string }
@@ -30,7 +31,7 @@ interface ReportStep {
   screenshot: string | null; snapshot: string; dom: string[]; animations: AnimationEntry[]; firstFrame: { opacity: number; transform: string } | null;
   masks: { selector: string; box: Box | null; count: number }[]; still: boolean; unstable: Box | null; elements: ScreenElement[];
   expects: { line: number | null; selector: string | null; outcome: string; box: Box | null }[];
-  reached?: boolean; used?: UsedFact[]; layout?: LayoutFacts | null;
+  reached?: boolean; used?: UsedFact[]; layout?: LayoutFacts | null; keys?: KeyFact[];
 }
 interface ReportEnd { id: string; line: number | null; oracle: string; outcome: 'passed' | 'failed' | 'reading'; selector: string | null; box: Box | null; screenshot: string | null; message: string | null; value: string | null; snapshot: string | null }
 type ReportError = { kind: 'uncaught'; message: string; at: number; step: string | null } | { kind: 'request'; url: string; status: number | null; unfinished: boolean; at: number; step: string | null };

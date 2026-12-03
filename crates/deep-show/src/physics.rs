@@ -27,6 +27,32 @@ mod lap;
 pub(crate) mod saves;
 pub(crate) use derive::{parse, Bake};
 
+#[derive(Clone, Copy)]
+pub(crate) enum Series {
+    None,
+    All,
+    Play,
+}
+
+fn kept_fields(reply: &Value) -> Value {
+    let mut kept = serde_json::Map::new();
+    for (id, states) in reply["bodies"].as_object().into_iter().flatten() {
+        let first = states.get(0).and_then(Value::as_object);
+        let fields: Vec<&String> = first.into_iter().flat_map(|s| s.keys()).collect();
+        kept.insert(id.clone(), json!(fields));
+    }
+    for id in reply["poses"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(id, _)| id)
+    {
+        kept.entry(id.clone())
+            .or_insert_with(|| json!(["pos", "rot"]));
+    }
+    Value::Object(kept)
+}
+
 /// The physics module the full set seals, on the Rapier backend this build links, its pins as
 /// cargo resolved them (#1920); `test-physics-hands-no-changes` seals #1918's planted one, whose
 /// readings entry hands the column view no changed ranges; `test-physics-rapier-patch` the same
@@ -468,7 +494,7 @@ impl Hub<'_> {
     /// its transport's span in its scene, on the core's input track `b.track` with every entry a
     /// canvas module fires: its key, steps, step hashes and the entries it keeps.
     pub(crate) fn physics_bake(&self, b: &Bake) -> Value {
-        self.physics_bake_read(b, false)
+        self.physics_bake_read(b, Series::None)
     }
 
     pub(crate) fn balances_judged(&mut self, doc_id: &str, most: f64) -> Option<Vec<Value>> {
@@ -492,7 +518,7 @@ impl Hub<'_> {
 
     /// The bake `physics_bake` answers; with `bodies`, also every body's state after each step
     /// and the occurrences (#540's `world`).
-    pub(crate) fn physics_bake_read(&self, b: &Bake, bodies: bool) -> Value {
+    pub(crate) fn physics_bake_read(&self, b: &Bake, series: Series) -> Value {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
         };
@@ -538,9 +564,15 @@ impl Hub<'_> {
         let steps = crate::stepped::steps_of(&doc, world, span, step_flicks(&w));
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
                           "track": derive::track_of(&kept), "read": []});
-        if bodies {
-            call.as_object_mut().map(|c| c.remove("read"));
-            call["values"] = json!(true);
+        match series {
+            Series::None => {}
+            Series::All => {
+                call.as_object_mut().map(|c| c.remove("read"));
+                call["values"] = json!(true);
+            }
+            Series::Play => {
+                (call["read"], call["poses"]) = deep_play::worlds::kept_series(&doc, &b.world, &w);
+            }
         }
         let reply = Run::new(None)
             .expect("the unplanted runner")
@@ -574,7 +606,7 @@ impl Hub<'_> {
                     world: b.world.clone(),
                     track: heard,
                 };
-                return self.physics_bake_read(&deaf, bodies);
+                return self.physics_bake_read(&deaf, series);
             }
         }
         out["derive_ms"] = json!(derive_ms);
@@ -585,10 +617,17 @@ impl Hub<'_> {
                 }
             }
         }
-        if bodies {
-            out["bodies"] = reply["bodies"].clone();
-            out["occurrences"] = reply["occurrences"].clone();
-            out["values"] = reply["values"].clone();
+        match series {
+            Series::None => {}
+            Series::All => {
+                out["bodies"] = reply["bodies"].clone();
+                out["occurrences"] = reply["occurrences"].clone();
+                out["values"] = reply["values"].clone();
+            }
+            Series::Play => {
+                out["occurrences"] = reply["occurrences"].clone();
+                out["kept"] = kept_fields(&reply);
+            }
         }
         out
     }
