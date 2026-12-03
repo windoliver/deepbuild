@@ -118,6 +118,16 @@ impl Runner {
         Runner::sized(bytes, None, faults, written)
     }
 
+    pub fn tiered(
+        bytes: &[u8],
+        pages: Option<u64>,
+        faults: Faults,
+        written: bool,
+        _: crate::Tier,
+    ) -> Result<Runner, String> {
+        Runner::sized(bytes, pages, faults, written)
+    }
+
     /// As `new`, with the program's one memory holding `pages` pages when given.
     pub fn sized(
         bytes: &[u8],

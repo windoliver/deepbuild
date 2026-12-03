@@ -124,6 +124,7 @@ impl World {
                 pages_ns: 0,
                 asked: None,
                 dirty: BTreeSet::new(),
+                table: Vec::new(),
                 kdirty: BTreeSet::new(),
                 rdirty: BTreeSet::new(),
                 stored: Vec::new(),
@@ -306,17 +307,17 @@ impl World {
             rec.took(&id, cpu_ns() - t);
             return;
         }
-        let memory = if l.stored.len().is_multiple_of(8) {
-            Memory::Whole(l.memory().to_vec())
-        } else {
-            let dirty: Vec<u32> = l.dirty.iter().copied().collect();
-            let m = l.memory();
-            Memory::Pages(
+        let whole = l.stored.len().is_multiple_of(8);
+        let dirty: Vec<u32> = l.dirty.iter().copied().collect();
+        let table = l.synced(whole, planted.checkpoint_aliases_mutable_pages);
+        let memory = match whole {
+            true => Memory::Whole(table.to_vec()),
+            false => Memory::Pages(
                 dirty
                     .into_iter()
-                    .map(|p| (p, m[p as usize * PAGE as usize..][..PAGE as usize].to_vec()))
+                    .map(|p| (p, table[p as usize].clone()))
                     .collect(),
-            )
+            ),
         };
         let mut stored = l.stored(memory);
         stored.paged = kept;
@@ -348,7 +349,7 @@ impl World {
                 .iter()
                 .map(|s| {
                     let (whole, pages): (bool, Vec<u32>) = match &s.memory {
-                        Memory::Whole(m) => (true, (0..(m.len() as u64 / PAGE) as u32).collect()),
+                        Memory::Whole(m) => (true, (0..m.len() as u32).collect()),
                         Memory::Pages(p) => (false, p.keys().copied().collect()),
                     };
                     json!({"step": s.step, "whole": whole, "memory": pages.len() as u64 * PAGE, "pages": pages,
@@ -1349,15 +1350,15 @@ impl World {
             let Memory::Whole(m) = &stored[whole].memory else {
                 unreachable!()
             };
-            let mut memory = m.clone();
+            let mut table = m.clone();
             for s in &stored[whole + 1..=j] {
                 if let Memory::Pages(pages) = &s.memory {
                     for (p, bytes) in pages {
-                        memory[*p as usize * PAGE as usize..][..PAGE as usize]
-                            .copy_from_slice(bytes);
+                        table[*p as usize] = bytes.clone();
                     }
                 }
             }
+            let memory = flat(&table);
             let bytes = counted
                 .filter(|(x, _)| *x == i)
                 .map_or(item.bytes.as_slice(), |(_, b)| b);

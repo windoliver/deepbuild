@@ -236,9 +236,30 @@ impl Record {
     }
 }
 
+pub(crate) type Page = std::sync::Arc<[u8; PAGE as usize]>;
+
 pub(crate) enum Memory {
-    Whole(Vec<u8>),
-    Pages(BTreeMap<u32, Vec<u8>>),
+    Whole(Vec<Page>),
+    Pages(BTreeMap<u32, Page>),
+}
+
+pub(crate) fn page_of(memory: &[u8], p: u32) -> Page {
+    let bytes: std::sync::Arc<[u8]> = memory[p as usize * PAGE as usize..][..PAGE as usize].into();
+    bytes.try_into().expect("a page holds PAGE bytes")
+}
+
+pub(crate) fn pages_of(memory: &[u8]) -> Vec<Page> {
+    (0..(memory.len() as u64 / PAGE) as u32)
+        .map(|p| page_of(memory, p))
+        .collect()
+}
+
+pub(crate) fn flat(pages: &[Page]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(pages.len() * PAGE as usize);
+    for p in pages {
+        out.extend_from_slice(&p[..]);
+    }
+    out
 }
 
 /// A checkpoint as the ring keeps it.
@@ -293,6 +314,7 @@ pub(crate) struct Live {
     /// #211: the CPU time the moves before the last step took, in ns; 0 with none.
     pages_ns: u64,
     dirty: BTreeSet<u32>,
+    table: Vec<Page>,
     /// The pages written since the last keyframe stored (crate::keyframes).
     pub(crate) kdirty: BTreeSet<u32>,
     /// #551: the pages written since the rollback ring's last match step.
@@ -341,7 +363,7 @@ impl Unfit {
 impl Stored {
     fn bytes(&self) -> u64 {
         let memory = match &self.memory {
-            Memory::Whole(m) => m.len(),
+            Memory::Whole(m) => m.len() * PAGE as usize,
             Memory::Pages(p) => p.len() * PAGE as usize,
         };
         let paged = self.paged.as_ref().map_or(0, crate::pages::Kept::bytes);
@@ -384,9 +406,7 @@ impl Live {
             }
             self.stored = kept;
             match carry {
-                Some(Memory::Whole(m)) => {
-                    self.dirty.extend(0..(m.len() as u64).div_ceil(PAGE) as u32)
-                }
+                Some(Memory::Whole(m)) => self.dirty.extend(0..m.len() as u32),
                 Some(Memory::Pages(p)) => self.dirty.extend(p.into_keys()),
                 None => {}
             }
@@ -437,7 +457,7 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
         (None, l) | (Some(_), l @ Memory::Whole(_)) => l,
         (Some(Memory::Whole(mut m)), Memory::Pages(p)) => {
             for (i, b) in p {
-                m[i as usize * PAGE as usize..][..PAGE as usize].copy_from_slice(&b);
+                m[i as usize] = b;
             }
             Memory::Whole(m)
         }
@@ -465,6 +485,39 @@ impl Live {
             standing: self.standing.clone(),
             ns: 0,
         }
+    }
+    pub(crate) fn synced(&mut self, whole: bool, aliases: bool) -> &[Page] {
+        let dirty = std::mem::take(&mut self.dirty);
+        let m = self.runner.memory("memory").unwrap_or(&[]);
+        if self.table.len() as u64 != m.len() as u64 / PAGE {
+            self.table = pages_of(m);
+        } else {
+            if whole {
+                for (p, held) in self.table.iter_mut().enumerate() {
+                    let now = &m[p * PAGE as usize..][..PAGE as usize];
+                    if !dirty.contains(&(p as u32)) && held[..] != *now {
+                        *held = page_of(m, p as u32);
+                    }
+                }
+            }
+            for &p in &dirty {
+                let fresh = page_of(m, p);
+                let old = std::mem::replace(&mut self.table[p as usize], fresh.clone());
+                if aliases {
+                    for s in &mut self.stored {
+                        let held = match &mut s.memory {
+                            Memory::Whole(t) => t.get_mut(p as usize),
+                            Memory::Pages(t) => t.get_mut(&p),
+                        };
+                        if let Some(h) = held.filter(|h| std::sync::Arc::ptr_eq(h, &old)) {
+                            *h = fresh.clone();
+                        }
+                    }
+                }
+            }
+        }
+        self.dirty = dirty;
+        &self.table
     }
     pub(crate) fn globals(&mut self) -> Vec<Val> {
         let names = self.names.clone();

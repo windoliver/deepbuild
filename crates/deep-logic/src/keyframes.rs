@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use crate::piece::{Piece, PAGE};
-use crate::world::{merge, Live, Memory, Stored};
+use crate::world::{flat, merge, page_of, pages_of, Live, Memory, Stored};
 
 /// Seconds of play between keyframes.
 const EVERY_SECONDS: i64 = 10;
@@ -43,13 +43,13 @@ impl Keyframe {
     fn memory(&self) -> std::io::Result<Memory> {
         let body = fs::read(&self.file)?;
         Ok(if self.whole {
-            Memory::Whole(body)
+            Memory::Whole(pages_of(&body))
         } else {
             Memory::Pages(
                 self.pages
                     .iter()
-                    .zip(body.chunks(PAGE as usize))
-                    .map(|(p, b)| (*p, b.to_vec()))
+                    .enumerate()
+                    .map(|(i, p)| (*p, page_of(&body, i as u32)))
                     .collect(),
             )
         })
@@ -57,11 +57,11 @@ impl Keyframe {
     /// Writes `memory` as its file, whole or as pages.
     fn write(&mut self, memory: Memory) -> std::io::Result<()> {
         let (whole, pages, body) = match memory {
-            Memory::Whole(m) => (true, (0..(m.len() as u64 / PAGE) as u32).collect(), m),
+            Memory::Whole(m) => (true, (0..m.len() as u32).collect(), flat(&m)),
             Memory::Pages(p) => (
                 false,
                 p.keys().copied().collect(),
-                p.into_values().flatten().collect(),
+                flat(&p.into_values().collect::<Vec<_>>()),
             ),
         };
         fs::write(&self.file, &body)?;
@@ -106,15 +106,10 @@ impl Cache {
         let whole = list.len().is_multiple_of(8);
         let dirty: Vec<u32> = l.kdirty.iter().copied().collect();
         let memory = if whole {
-            Memory::Whole(l.memory().to_vec())
+            Memory::Whole(pages_of(l.memory()))
         } else {
             let m = l.memory();
-            Memory::Pages(
-                dirty
-                    .into_iter()
-                    .map(|p| (p, m[p as usize * PAGE as usize..][..PAGE as usize].to_vec()))
-                    .collect(),
-            )
+            Memory::Pages(dirty.into_iter().map(|p| (p, page_of(m, p))).collect())
         };
         let mut state = l.stored(Memory::Pages(BTreeMap::new()));
         // #211: a keyframe holds its world pages' map whole.
@@ -161,7 +156,7 @@ impl Cache {
             }
             *list = kept;
             match carry {
-                Some(Memory::Whole(m)) => l.kdirty.extend(0..(m.len() as u64 / PAGE) as u32),
+                Some(Memory::Whole(m)) => l.kdirty.extend(0..m.len() as u32),
                 Some(Memory::Pages(p)) => l.kdirty.extend(p.into_keys()),
                 None => {}
             }

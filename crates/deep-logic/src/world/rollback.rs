@@ -228,7 +228,7 @@ impl Ring {
                 l.stored = kept;
                 for s in gone {
                     match s.memory {
-                        Memory::Whole(m) => l.dirty.extend(0..(m.len() as u64 / PAGE) as u32),
+                        Memory::Whole(m) => l.dirty.extend(0..m.len() as u32),
                         Memory::Pages(p) => l.dirty.extend(p.into_keys()),
                     }
                 }

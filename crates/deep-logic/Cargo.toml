@@ -87,3 +87,12 @@ path = "../../tests/acceptance/557/ground_orders.rs"
 [[test]]
 name = "acceptance_3023"
 path = "../../tests/acceptance/3023/seal.rs"
+
+# Issue #4371: the acceptance tests, written blind in tests/acceptance/4371.
+[[test]]
+name = "acceptance_4371_cow_checkpoints"
+path = "../../tests/acceptance/4371/cow_checkpoints.rs"
+
+[[test]]
+name = "acceptance_4371_cow_planted"
+path = "../../tests/acceptance/4371/cow_planted.rs"
