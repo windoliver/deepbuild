@@ -924,6 +924,14 @@ impl Env<'_> {
                         (false, _) => Lane::range(0.0, 4.0),
                     }
                 }
+                Some(Sc::F32) if s.op == "triplanar_sample@1" => {
+                    let tex = args.iter().find(|(q, _)| q == "tex").map(|(_, f)| f.hull());
+                    match (k.ends_with(".weights"), tex) {
+                        (true, _) => Lane::range(0.0, 1.0),
+                        (false, Some(t)) if t.finite() => t,
+                        (false, _) => Lane::TOP,
+                    }
+                }
                 Some(Sc::F32) => Lane::TOP,
                 Some(sc) => type_range(sc),
                 None => Lane::TOP,
@@ -1118,6 +1126,27 @@ impl Env<'_> {
             "fbm" => Fact::of(vec![Lane::range(-4.0, 4.0)]),
             "rand" | "role" | "screen_uv" => Fact::of(vec![Lane::range(0.0, 1.0)]),
             "cells" => Fact::of(vec![Lane::range(0.0, 4.0)]),
+            "voronoi_3d" => Fact::of(vec![Lane::range(-1.0, 8.0)]),
+            "fbm_3d" | "ridge_3d" => Fact::of(vec![Lane::range(-4.0, 4.0)]),
+            "wave_3d" | "brick_3d" | "surface.pointiness" => Fact::of(vec![Lane::range(0.0, 1.0)]),
+            "surface.curvature" => Fact::of(vec![Lane::range(0.0, 2.0)]),
+            "color_ramp" => {
+                finite(&get("x"))?;
+                let r = deep_canvas::steps::procedural::ramp_of(
+                    s.fields.get("stops"),
+                    s.fields.get("space"),
+                )
+                .map_err(|_| Why::Unknown)?;
+                let (lo, hi) = r
+                    .stops
+                    .iter()
+                    .flat_map(|(_, c)| *c)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+                        (lo.min(x), hi.max(x))
+                    });
+                let pad = if r.oklab { 0.5 + (hi - lo) } else { 0.0 };
+                Fact::of(vec![Lane::range(lo - pad, hi + pad).widen32(2); n])
+            }
             "spline" => {
                 finite(&get("x"))?;
                 let points = s

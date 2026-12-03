@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test opens the supervisor and runs sandboxed packages through it, and replaces.test.ts and rollback.test.ts start child hubs on the same home and SIGKILL them, replaces.test.ts once at each of about 18 writes", "timed": [], "slow": ["replaces.test.ts", "rollback.test.ts"] }

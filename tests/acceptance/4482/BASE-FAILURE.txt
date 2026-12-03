@@ -1,0 +1,66 @@
+The #4482 suite run once at base commit 7bce7b84088b05e0c2a01e9bd3986f2b5bfa1b4e (no implementation of #4482), on
+December 2, 2026, after npm ci and npm run build --workspaces. Machine: Mac17,10 (M5 Max, 18 cores), macOS 27.2 arm64,
+on AC power, shared with other sessions. Node v26.14.0, vitest 5.0.5. The checkout is shown as <checkout> and every
+home folder as ~.
+
+uptime before:  22:52  up 4 days, 23:48, 12 users, load averages: 34.40 47.90 45.07
+uptime after:   22:52  up 4 days, 23:48, 12 users, load averages: 25.08 43.71 43.66
+
+  NO_COLOR=1 npx vitest run tests/acceptance/4482 --no-file-parallelism   (exit 1)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4482/tsconfig.json   (exit 0, no diagnostics)
+
+Result: Test Files 1 failed | 1 passed (2); Tests 1 failed | 3 passed (4); 39.4 s. Nothing failed at an import or a
+timeout, and nothing was skipped.
+
+- AC1 throughput (new behavior) fails at its first assertion, "exactly one native helper process served the passes":
+  the base's continueDigest runs in a worker thread, and no native process descends from the driver
+  ({"afterWarmup":[],"afterPasses":[]}). Because that assertion fails first, the load (above 18 cores here) never
+  reaches the INCONCLUSIVE skip.
+- AC1 equality and AC1 planted (guards) pass. The base Digest and continueDigest equal the reference copy on every
+  seeded case. The planted resume-drops-tail twin fails the same judge on both Digest ("hex() of the state resumed
+  after 200 B is 1e261fa2…, not 1bb216d9…") and continueDigest ("state after 142 B ... tail \"\", not
+  \"3Fa5uEVoGg4eVtYHDtY=\"").
+- AC2 regressions (guard) passes: the 58 packages/evidence tests in fixtures/base-report.json pass, and none fails.
+
+The drivers were run again, alone, right after the suite, as a reading only:
+  reference (base digest.ts Digest, in process): p50 291.1 ms over 64 MiB, 231 MB/s, loads 22.3-22.4
+  real (base continueDigest, worker thread):     p50 2898.3 ms over 64 MiB, 23 MB/s, loads 19.7-22.3
+Every pass's sha256 equalled node:crypto's. Both readings are above the core count, so neither would count for the
+budget.
+
+The run:
+
+
+ RUN  v5.0.5 <checkout>
+
+ ❯ tests/acceptance/4482/ac1-sha256.test.ts (3 tests | 1 failed) 35230ms
+   ❯ AC1 #4482.50d5ddaa the serializable SHA-256 matches the base digest.ts bit for bit at five times its p50 throughput (3)
+     × AC1 #4482.50d5ddaa one long-lived native helper process serves continueDigest's passes, and their p50 over 64 MiB is at least 5x the base Digest's in a separate Node process 33992ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4482/ac1-sha256.test.ts > AC1 #4482.50d5ddaa the serializable SHA-256 matches the base digest.ts bit for bit at five times its p50 throughput > AC1 #4482.50d5ddaa one long-lived native helper process serves continueDigest's passes, and their p50 over 64 MiB is at least 5x the base Digest's in a separate Node process
+AssertionError: exactly one native helper process served the passes: {"afterWarmup":[],"afterPasses":[]}: expected [] to have a length of 1 but got +0
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/acceptance/4482/ac1-sha256.test.ts:21:133
+     19|     const real = runDriver('real');
+     20|     const serving = helpersServingThePasses(real);
+     21|     expect(serving.map(({ name }) => name), `exactly one native helper…
+       |                                                                                                                                     ^
+     22|     expect(real.helpers.afterWarmup.map(({ pid }) => pid), 'the helper…
+     23|     expect([reference.wrong, real.wrong], 'passes whose sha256 was not…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 3 passed (4)
+   Start at  22:52:15
+   Duration  39.39s (tests 100%)
+
