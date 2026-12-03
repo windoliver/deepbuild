@@ -22,7 +22,7 @@ export interface Source { run: string; claim: string; session: string; withheld:
  */
 export interface KeyFacts { id: string; stem: string; paths: string[]; claim: string; session: string; base: boolean; withheld: boolean; plain: boolean }
 /** One key of one check (`id`): the key itself, its stem, the paths whose contents it holds, and its runs from every claim, oldest first. */
-interface Group { id: string; key: string; stem: string; paths: string[]; runs: Source[] }
+export interface Group { id: string; key: string; stem: string; paths: string[]; runs: Source[] }
 /** A run.finished that names a key (#1018), as the record holds it. */
 export interface KeptRow { run: string; check: string; outcome: string; tests_run: number; findings: string[]; evidence: string[]; key: KeyFacts; used?: Used }
 /** What the record holds of the keys (#1866): a key's runs, oldest first, and the path sets the keys under a stem hold. */
@@ -140,6 +140,9 @@ export class SharedRuns {
   group(id: string): Group | undefined {
     return this.groups.get(id);
   }
+  every(): Group[] {
+    return [...this.groups.values()];
+  }
   /**
    * A run of `check` joins its key's group, and a run already in it is one run, however often it's added. Groups are
    * the check's own, so a kept key never reads as another check's.
@@ -179,11 +182,12 @@ export class SharedRuns {
     await Promise.all([this.fetch(check, key.id, kept), this.pathsOf(key.stem)]);
   }
   /** The groups of `check` under `stem` whose files hold in `dir` what they held for the key, the one with most runs first. */
-  async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void): Promise<Group[]> {
-    const found: Group[] = [];
+  async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void): Promise<(Group & { digest: string })[]> {
+    const found: (Group & { digest: string })[] = [];
     for (const paths of (await this.pathsOf(stem)).values()) {
-      const g = await this.fetch(check, keyId(stem, paths, await contents(dir, paths, check)), kept);
-      if (g) found.push(g);
+      const digest = await contents(dir, paths, check);
+      const g = await this.fetch(check, keyId(stem, paths, digest), kept);
+      if (g) found.push({ ...g, digest });
     }
     return found.sort((a, b) => b.runs.length - a.runs.length);
   }

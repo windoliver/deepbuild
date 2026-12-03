@@ -3,6 +3,7 @@
 import type { Checkouts } from '@deepbuild/gate';
 import type { Connection, EventInput } from '@deepbuild/record';
 import type { Admission } from './admission.js';
+import type { AuditConfig } from './audits.js';
 import type { Changes } from './claim-changes.js';
 import type { Plant } from './plant.js';
 import type { StackWant } from './stacks.js';
@@ -62,4 +63,5 @@ export interface GateOptions {
   /** The machine's 1-minute load and the cores it is read against, for a timing check's failed run (#352); a runner without it reruns nothing. */
   load?(): { load: number; cores: number };
   plant?: Plant | undefined;
+  audit?: AuditConfig;
 }
