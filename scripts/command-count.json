@@ -10,6 +10,7 @@
     "find": "held before #1814",
     "fix": "held before #1814",
     "gate": "held before #1814",
+    "gateway": "#4027: it mints and revokes the remote MCP gateway's scoped tokens for agents outside this machine; deep pair links a person's own device, and a token is no device",
     "guard": "held before #1814",
     "host": "held before #1814",
     "hub": "held before #1814",
