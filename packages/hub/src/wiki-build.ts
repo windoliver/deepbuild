@@ -43,8 +43,9 @@ const readers = (): string[] => registry().names().filter((name) => {
   const facts = registry().get(name).facts as JsonObject | undefined;
   return facts?.signIn !== undefined && (facts.launch as JsonObject | undefined)?.readOnlyJob !== undefined;
 }).map(agentNamed);
+const firstReader = (): string => readers()[0] ?? '';
 const countedAs = (recorded: string | null | undefined): string => {
-  if (!recorded) return readers()[0];
+  if (!recorded) return firstReader();
   if (FOREIGN.has(recorded)) return recorded;
   const adapter = adapterName(recorded);
   return adapter === undefined ? recorded : agentNamed(adapter);
@@ -392,7 +393,7 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
     const file = join(root.dir, 'config.json');
     const can = readers();
     let config: Record<string, unknown> = {};
-    try { config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>; } catch { if (existsSync(file)) return can[0]; }
+    try { config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>; } catch { if (existsSync(file)) return firstReader(); }
     const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
     const home = homedir();
     const signedIn = (a: string): boolean => {
@@ -413,7 +414,7 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
     }
     if (changed) writeJson(file, config);
     const chosen = obj(config.reading).agent;
-    return can.find((a) => a === chosen) ?? can[0];
+    return can.find((a) => a === chosen) ?? firstReader();
   }
 
   async function proposed(wiki: Wiki): Promise<string[]> {

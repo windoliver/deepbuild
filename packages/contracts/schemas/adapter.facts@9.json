@@ -842,7 +842,7 @@
         "args": {
           "$ref": "#/$defs/texts"
         },
-        "files": { "type": "array", "description": "The files whose presence means the agent is signed in, each ~/-relative to the home; any one is enough (#1689).", "items": { "type": "string", "pattern": "^~/" } },
+        "files": { "type": "array", "description": "The files whose presence means the agent is signed in, each ~/-relative to the home; any one is enough (#1689).", "items": { "type": "string", "pattern": "^~/.+$" } },
         "signedIn": {
           "$ref": "#/$defs/text"
         }
