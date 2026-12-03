@@ -5,7 +5,7 @@ import type { ProcessReading } from './types.js';
 export const READ_BOUND_MS = 1500;
 const STOP_MS = 400;
 export const REPORT_SIGNAL: NodeJS.Signals = 'SIGURG';
-export interface Reader { path: string; args: (pid: number) => string[] }
+interface Reader { path: string; args: (pid: number) => string[] }
 export const LINUX_READERS: readonly Reader[] = [
   { path: '/usr/bin/eu-stack', args: (pid) => ['-p', String(pid)] },
   { path: '/usr/bin/gdb', args: (pid) => ['-p', String(pid), '-batch', '-nx', '-ex', 'thread apply all bt'] },

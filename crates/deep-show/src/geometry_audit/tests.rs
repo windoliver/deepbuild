@@ -25,6 +25,7 @@ fn audited(at: Value, parent: Option<&str>, check: Value) -> DocRun {
         samples_only: false,
         overlaps_only: false,
         assemblies_at_rest: false,
+        support: None,
     })
 }
 

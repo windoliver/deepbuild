@@ -1,8 +1,8 @@
 # Logic: work across steps, and rolls keyed by the action
 
-A logic item's step has two limits. Its fuel budget caps one step at 10,000,000 fuel. Its step ceiling is the fuel one step may use in a live frame: the budget class's frame CPU × 3/4 ÷ ⌈step rate ÷ 60⌉ ÷ the host's ns per fuel unit. The ns per fuel unit was measured on the reference Mac, in the app and in headless Chrome. deep_kinds answers op step_ceilings with every class, host and rate. logic.budget fails each step past its piece's ceiling on each host it names, from the bake's fuel alone, so every machine fails the same step. A step run in a check or an export is held to the same ceiling.
+A logic item's step has two limits. Its fuel budget caps one step at 10,000,000 fuel. Its step ceiling is the fuel one step may use in a live frame: the budget class's frame CPU × 3/4 ÷ ⌈step rate ÷ 60⌉ ÷ the host's ns per fuel unit, never above the fuel budget's 10,000,000. The ns per fuel unit is the slowest reading in the metering record, one reading a reference Mac, in the app and in headless Chrome. deep_kinds answers op step_ceilings with every class, host and rate, and rests_on names the Macs whose readings it rests on; a ceiling failure names the Mac its ceiling came from. logic.budget fails each step past its piece's ceiling on each host it names, from the bake's fuel alone, so every machine fails the same step. A step run in a check or an export is held to the same ceiling.
 
-An item stepping at 30 Hz or slower runs pipelined: step k + 1 runs on the logic thread across the frames that draw k − 1 to k, so its ceiling is twice the 60 Hz one.
+An item stepping at 30 Hz or slower runs pipelined: step k + 1 runs on the logic thread across the frames that draw k − 1 to k, so its ceiling is twice the 60 Hz one, never above 10,000,000.
 
 ## Split work that doesn't fit across steps
 

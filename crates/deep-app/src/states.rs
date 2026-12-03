@@ -392,6 +392,36 @@ pub fn closing() -> &'static [String] {
     })
 }
 
+pub fn ended(events: &[Value], handle: &str) -> Option<u64> {
+    if events
+        .iter()
+        .any(|event| crate::handed::away(event, handle))
+    {
+        return None;
+    }
+    let at = events.iter().position(|event| closes(event, handle))?;
+    let end = &events[at];
+    if end["kind"] != "ask.unanswerable" {
+        return None;
+    }
+    let letters = |id: &str| -> String { id.chars().filter(char::is_ascii_alphanumeric).collect() };
+    let session = letters(
+        end["data"]["session"]
+            .as_str()
+            .unwrap_or_default()
+            .trim_start_matches("session:"),
+    );
+    events[..at]
+        .iter()
+        .rev()
+        .filter(|event| letters(event["session"].as_str().unwrap_or_default()) == session)
+        .take_while(|event| event["kind"] != "session.start")
+        .filter(|event| event["kind"] == "session.gone" || event["kind"] == "session.end")
+        .last()
+        .and_then(|event| event["ts"].as_u64())
+        .or(end["ts"].as_u64())
+}
+
 /// An ask's handle, `ask:<the id of its ask.created>`.
 pub fn handle(ask: &Value) -> String {
     format!("ask:{}", ask["id"].as_str().unwrap_or_default())
@@ -458,7 +488,9 @@ impl Reading {
 
     /// One event about this ask, in log order.
     fn read(&mut self, event: &Value, handle: &str) {
-        if self.closed.is_none() && closes(event, handle) {
+        if self.closed.is_none() && crate::handed::away(event, handle) {
+            self.closed = Some("ask.handed");
+        } else if self.closed.is_none() && closes(event, handle) {
             self.closed = closing()
                 .iter()
                 .find(|kind| event["kind"] == kind.as_str())
@@ -662,6 +694,9 @@ impl Table {
             if !done && reading.done() {
                 self.asks.retain(|ask| self::handle(ask) != handle);
             }
+            if reading.closed == Some("ask.handed") {
+                self.rows.remove(handle);
+            }
         }
         if let (Some(session), Some(project)) =
             (event["session"].as_str(), event["project"].as_str())
@@ -744,7 +779,8 @@ impl Table {
             let data = &event["data"];
             if let Some(id) = data["id"].as_str() {
                 self.listed = true;
-                if data["listed"] == true {
+                let handed = |reading: &Reading| reading.closed == Some("ask.handed");
+                if data["listed"] == true && !self.readings.get(id).is_some_and(handed) {
                     let order = data["order"].as_str().unwrap_or_default().to_owned();
                     self.rows.insert(id.to_owned(), (order, data.clone()));
                 } else {
@@ -1018,6 +1054,10 @@ impl Table {
     /// Whether the ask `handle` is open: any ask no event closed is, whether or not the record holds its creation.
     pub fn is_open(&self, handle: &str) -> bool {
         self.readings.get(handle).is_none_or(Reading::open)
+    }
+
+    pub fn closed_by(&self, handle: &str) -> Option<&'static str> {
+        self.readings.get(handle).and_then(|reading| reading.closed)
     }
 
     /// When the ask's default applies: the deadline the core last gave it, else its own.

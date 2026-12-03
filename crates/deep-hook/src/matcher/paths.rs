@@ -1,11 +1,11 @@
 //! How a `write:` or `read:` entry reads the paths a call writes or reads: by a file tool, a patch, the shell or an MCP
 //! call's arguments (#1848), each path and each glob as written and as its links and `..` resolve.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
-use super::{command_of, git_cwd, git_rest, Call, Hit};
+use super::{command_of, git_cwd, git_rest, secrets, Call, Hit};
 use crate::shell::reach::{found, spread};
 use crate::shell::{glob as glob_path, lexical, one, real, same_name, Run};
 
@@ -31,13 +31,21 @@ impl Call {
         } else {
             (&self.reads, &self.by.1, "reads")
         };
-        if paths.is_empty() {
+        if paths.is_empty() && (kind == "write" || self.runs.is_empty()) {
             return None;
         }
         // Each glob, exception and path is spelled out once, its links resolved, not once per
         // pair of them; a pattern's expansions and a hard link's guarded name are each read too.
-        let globs: Vec<Vec<String>> = globs.iter().map(|g| self.glob_spellings(g)).collect();
-        let excepted: Vec<Vec<String>> = but.iter().map(|g| self.glob_spellings(&g[1..])).collect();
+        let mut resolved_home: Option<PathBuf> = None;
+        let mut cache: HashMap<String, Option<PathBuf>> = HashMap::new();
+        let globs: Vec<Vec<String>> = globs
+            .iter()
+            .map(|g| self.glob_spellings(g, &mut resolved_home, &mut cache))
+            .collect();
+        let excepted: Vec<Vec<String>> = but
+            .iter()
+            .map(|g| self.glob_spellings(&g[1..], &mut resolved_home, &mut cache))
+            .collect();
         let widen = !cfg!(feature = "plant-paths-as-written");
         let dotted = self.runs.iter().any(|r| {
             matches!(
@@ -63,14 +71,14 @@ impl Call {
             })
         };
         let named = |w: &Path| {
-            let forms = self.path_spellings(w);
+            let forms = self.path_spellings(w, kind == "write");
             (kind == "write" && widen && hard_link_of(w, &globs, self.cwd.as_deref()))
                 || (any(&globs, &forms, &|p, t| may_meet(p, t, dotted))
                     && !forms
                         .iter()
                         .all(|f| any(&excepted, std::slice::from_ref(f), &each_expansion_within)))
         };
-        let k = paths.iter().position(|w| match widen {
+        let found = paths.iter().position(|w| match widen {
             true => variants(&w.to_string_lossy(), dotted).iter().any(|v| {
                 let v = Path::new(v);
                 named(v)
@@ -78,7 +86,45 @@ impl Call {
                         && self.linked_expansions(v).iter().any(|e| named(e.as_path())))
             }),
             false => named(w.as_path()),
-        })?;
+        });
+        let Some(k) = found else {
+            if kind == "read" {
+                let has_unanchored = globs.iter().flatten().any(|p| p.starts_with("*/"));
+                for run in &self.runs {
+                    for folder in secrets::folder_reads(run, &self.home) {
+                        let forms = self.path_spellings(&folder, false);
+                        let hits = named(&folder)
+                            || forms.iter().any(|form| {
+                                let dir = form.trim_end_matches('/');
+                                let prefix = if dir.is_empty() {
+                                    "/".to_string()
+                                } else {
+                                    format!("{dir}/")
+                                };
+                                let under = format!("{prefix}*");
+                                !any(&excepted, &[under], &each_expansion_within)
+                                    && globs
+                                        .iter()
+                                        .flatten()
+                                        .any(|p| !p.starts_with("*/") && p.starts_with(&prefix))
+                            })
+                            || (has_unanchored
+                                && folder.is_dir()
+                                && secrets::folder_contains(&folder, &named));
+                        if hits {
+                            return Some(Hit {
+                                detail: Some(format!(
+                                    "It reads {} recursively. It runs: {}",
+                                    real(&folder).display(),
+                                    command_of(run)
+                                )),
+                            });
+                        }
+                    }
+                }
+            }
+            return None;
+        };
         // A redirection isn't one of its run's words, so the call's own line names it.
         let ran = match (by[k], &self.command, self.args.get(k)) {
             (Some((_, true)), Some(line), _) => format!(" It runs: {line}"),
@@ -110,8 +156,14 @@ impl Call {
 
     /// A path glob as it is matched whole: as written and, when anchored, with its literal part's
     /// links resolved; one that isn't anchored matches under any folder.
-    fn glob_spellings(&self, pattern: &str) -> Vec<String> {
-        let pattern = match pattern.strip_prefix("~/") {
+    fn glob_spellings(
+        &self,
+        pattern: &str,
+        resolved_home: &mut Option<PathBuf>,
+        cache: &mut HashMap<String, Option<PathBuf>>,
+    ) -> Vec<String> {
+        let home_rel = pattern.strip_prefix("~/");
+        let pattern = match home_rel {
             Some(rest) => format!("{}/{rest}", self.home.display()),
             None if pattern == "~" => self.home.display().to_string(),
             None => pattern.to_string(),
@@ -121,16 +173,28 @@ impl Call {
             pattern.starts_with('/') || (cfg!(windows) && pattern.as_bytes().get(1) == Some(&b':'));
         let mut patterns = vec![pattern.clone()];
         // The file a config path links to is guarded as the config is: the glob's literal part, resolved.
-        if anchored {
+        if anchored && !cfg!(feature = "plant-paths-as-written") {
             let cut = pattern.find(['*', '?', '[']).unwrap_or(pattern.len());
             let (literal, tail) = pattern.split_at(cut);
-            let resolved = real(Path::new(literal.trim_end_matches('/')));
+            let resolved = match home_rel {
+                Some(rel) if !rel.contains("..") => {
+                    let rel_cut = rel.find(['*', '?', '[']).unwrap_or(rel.len());
+                    let rel_lit = rel[..rel_cut].trim_end_matches('/');
+                    let base = resolved_home
+                        .get_or_insert_with(|| real(&self.home))
+                        .clone();
+                    resolve_under(base, rel_lit, cache)
+                }
+                _ => real(Path::new(literal.trim_end_matches('/'))),
+            };
             let joined = if literal.ends_with('/') {
                 format!("{}/{tail}", resolved.display())
             } else {
                 format!("{}{tail}", resolved.display())
             };
-            patterns.push(joined);
+            if joined != pattern {
+                patterns.push(joined);
+            }
         }
         // The planted twin matches the path only as written, against each glob only as written.
         if cfg!(feature = "plant-paths-as-written") {
@@ -150,18 +214,76 @@ impl Call {
     }
 
     /// A path as a glob is matched against it: as written and as its links resolve.
-    fn path_spellings(&self, written: &Path) -> Vec<String> {
+    fn path_spellings(&self, written: &Path, git_folder: bool) -> Vec<String> {
         // The planted twin matches the path only as written.
         let forms = if cfg!(feature = "plant-paths-as-written") {
             vec![lexical(written)]
         } else {
-            vec![lexical(written), real(written)]
+            let resolved = real(written);
+            let in_git_folder = (git_folder && resolved.is_absolute())
+                .then(|| as_in_dot_git(&resolved))
+                .flatten();
+            [lexical(written), resolved]
+                .into_iter()
+                .chain(in_git_folder)
+                .collect()
         };
         forms
             .iter()
             .map(|form| spelled(&form.to_string_lossy()))
             .collect()
     }
+}
+
+fn as_in_dot_git(path: &Path) -> Option<PathBuf> {
+    for dir in path.ancestors().skip(1) {
+        if dir.file_name().is_some_and(|n| n == ".git") {
+            return None;
+        }
+        if dir.join("HEAD").is_file() && dir.join("objects").is_dir() && dir.join("refs").is_dir() {
+            return Some(dir.join(".git").join(path.strip_prefix(dir).ok()?));
+        }
+    }
+    None
+}
+
+fn resolve_under(
+    mut cur: PathBuf,
+    rel: &str,
+    cache: &mut HashMap<String, Option<PathBuf>>,
+) -> PathBuf {
+    let mut key = String::new();
+    let mut missing = false;
+    for part in rel.split('/').filter(|p| !p.is_empty()) {
+        if missing {
+            cur.push(part);
+            continue;
+        }
+        if !key.is_empty() {
+            key.push('/');
+        }
+        key.push_str(part);
+        match cache.get(&key) {
+            Some(Some(resolved)) => cur = resolved.clone(),
+            Some(None) => {
+                cur.push(part);
+                missing = true;
+            }
+            None => {
+                let next = cur.join(part);
+                if fs::symlink_metadata(&next).is_err() {
+                    cache.insert(key.clone(), None);
+                    cur = next;
+                    missing = true;
+                } else {
+                    let resolved = real(&next);
+                    cache.insert(key.clone(), Some(resolved.clone()));
+                    cur = resolved;
+                }
+            }
+        }
+    }
+    cur
 }
 
 fn expands(text: &[u8]) -> bool {

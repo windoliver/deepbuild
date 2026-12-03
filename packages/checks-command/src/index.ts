@@ -511,7 +511,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
       // A crash of what the check runs, or any other failing exit: a failed run. Its controls alone never give one (controls.ts).
       if (code !== 0 || exit!.signal !== null) {
         const message = exit!.signal !== null ? `the command was killed by ${exit!.signal}` : `the command exited ${code}`;
-        return done('failed', { ...rest, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: stderr.trim() || null, assertion: false, message }] }, ran);
+        return done('failed', { ...rest, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: [stderr.trim(), stdout.trim()].filter(Boolean).join('\n') || null, assertion: false, message }] }, ran);
       }
       // go test's reads reach no read set: its run can fail, never pass.
       if (go && ran.length) return done('uncounted', { ...rest, mask: 'untraced program go' }, ran);

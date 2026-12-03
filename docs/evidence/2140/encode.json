@@ -1,0 +1,54 @@
+{
+ "at": "2026-12-02T23:27:48.406Z",
+ "load": [
+  24.2,
+  27.3,
+  31
+ ],
+ "job": {
+  "frames": 300,
+  "size": [
+   1920,
+   1080
+  ],
+  "input_mb": 933.1
+ },
+ "binaries": {
+  "base": "782224e6061c0486d4cd83c7fc9c626ca908551eedcfacc19d40458377681934",
+  "change": "a19c6442518366f5e443720bced13c33575e48ee01dbc9f26912d6e73e5be0fb"
+ },
+ "runs": {
+  "base": {
+   "peak_mb": 1048.6,
+   "frames": 300,
+   "encoder": {
+    "name": "VideoToolbox H.264",
+    "version": "27.2",
+    "hardware": true
+   },
+   "sha256": "2ccaf8c6b5fce3832d817ab3bc43d1cde3052cfe5025bd2843df88fc9a18ea1a",
+   "psnr_db": 49.18
+  },
+  "change": {
+   "peak_mb": 113.6,
+   "frames": 300,
+   "encoder": {
+    "name": "VideoToolbox H.264",
+    "version": "27.2",
+    "hardware": true
+   },
+   "sha256": "68d4cda25cf6316138ad80493c1c843f2e1fba148b196fad89a50dad90ae518c",
+   "psnr_db": 49.18
+  }
+ },
+ "clip": {
+  "file": "encode-300-frames-1080p.mp4",
+  "sha256": "d5315a2bed9fcab9d38d4ef47fe33b9e9747c8f31051b7be8e1074095c00a623",
+  "frames": 300,
+  "fps": 30
+ },
+ "still": {
+  "file": "encode-at-5s.png",
+  "sha256": "e38744a9103357132c3c499089c35a4bcb1df599dbb6f9ecf479e4307f77e8a0"
+ }
+}

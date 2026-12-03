@@ -181,6 +181,16 @@ export interface Deep {
             readings?: Array<string>;
         };
     }): Promise<unknown>;
+    registerDevice(params: {
+        class: string;
+        bridge: {
+            fields?: { [key: string]: "u8" | "i8" | "u16" | "i16" | "u32" | "i32" };
+            bytes?: number;
+            range?: { [key: string]: Array<number> };
+            max_per_step?: number;
+            class?: "document" | "viewer";
+        };
+    }): Promise<unknown>;
     registerEnvironment(params: {
         name: string;
     }): Promise<unknown>;

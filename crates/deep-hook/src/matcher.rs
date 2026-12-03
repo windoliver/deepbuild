@@ -25,25 +25,24 @@
 //! - `hub:service`: a stop, unload, removal or edit of the hub's login service (launchd's `com.deepbuild.hub`,
 //!   systemd's `deepbuild-hub.service`), or a change to the environment systemd's manager gives it.
 //! - `kill:hub`: a `kill` of the hub's process or its group, its PID read from the hub socket's peer.
-//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency`
-//!   (adds a package, runs one straight from a registry unless the lockfile holds that version, or installs what a
-//!   manifest names, which the hub reads through its diff, #1509), `service` (starts a long-running one),
-//!   `top-level-folder` (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a
-//!   script file or over a pattern or a value
-//!   the line can't know, so what it deletes can't be worked out before it runs), `unrestorable-delete` (a delete
-//!   whose known target lies outside the session's worktree and temporary folders or holds the worktree, such as
-//!   `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507), `discard-edits` (git discards
-//!   uncommitted edits to tracked files: a hard reset, a path checkout or restore, a forced switch, `rm` or
-//!   `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of a merge, rebase,
-//!   cherry-pick, revert or am), `drop-stash`
-//!   (`git stash drop` or `clear`), or one that needs your authority (#321): `push` (`git push`, `jj git push`,
-//!   `sl push`, `gt submit` and its stack forms, and git town's `propose`, `ship` and `sync`, #1523), `pr` (`gh pr
-//!   create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr submit`), `merge` (`gh pr merge`, `gh
-//!   api` other than a GET on a pull request's merge endpoint, `gh api graphql` with `mergePullRequest` or
-//!   `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch` (what
-//!   `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`, or a
-//!   `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`,
-//!   `gh release delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
+//! - `effect:<class>`: a call with that effect: `cloud-resource` (a command that creates one), `dependency` (adds a
+//!   package, runs one straight from a registry unless the lockfile holds that version, or installs what a manifest
+//!   names, which the hub reads through its diff, #1509), `service` (starts a long-running one), `top-level-folder`
+//!   (makes a folder at the checkout's top), or `unknown-reach-delete` (a delete run from a script file or over a
+//!   pattern or a value the line can't know, so what it deletes can't be worked out before it runs),
+//!   `unrestorable-delete` (a delete whose known target lies outside the session's worktree and temporary folders or
+//!   holds the worktree, such as `rm -rf ../sibling` or `rm -rf ~/`, or a `git clean` that deletes, #1507),
+//!   `discard-edits` (git discards uncommitted edits to tracked files: a hard reset, a path checkout or restore, a
+//!   forced switch, `rm` or `worktree remove`, `read-tree -u --reset`, `checkout-index -f`, or `--abort` or `--skip` of
+//!   a merge, rebase, cherry-pick, revert or am), `drop-stash` (`git stash drop` or `clear`), `force-push` (a `git
+//!   push` with `-f`, `--force`, `--force-with-lease` or a `+` refspec, #1293), or one that needs your authority
+//!   (#321): `push` (`git push`, `jj git push`, `sl push`, `gt submit` and its stack forms, and git town's `propose`,
+//!   `ship` and `sync`, #1523), `pr` (`gh pr create`, #84, `glab mr create`, `gt submit`, `git town propose`, `sl pr
+//!   submit`), `merge` (`gh pr merge`, `gh api` other than a GET on a pull request's merge endpoint, `gh api graphql`
+//!   with `mergePullRequest` or `enablePullRequestAutoMerge`, `glab mr merge`, `gt merge`, `git town ship`), `dispatch`
+//!   (what `dispatch:workflow` reads), `send` (`gh pr comment`, `gh issue comment`, `gh issue create`, `gh pr review`,
+//!   or a `gh api` POST of a comment, a review comment's reply or a review) or `delete` (`gh repo delete`, `gh release
+//!   delete`, `gh issue delete`, and what `matcher/deletes.rs` reads, #1502).
 //! - `counts:<class>`: the tool counts as `read`, `change`, `send` or `destructive`, by the classes rules.json
 //!   holds; a tool they don't list counts as change, and one whose name starts with `delete_` as destructive.
 //! - `unread:<effect>`: the reader couldn't read the call whole and it may have that effect class. A call it reads
@@ -74,6 +73,7 @@ mod paths;
 mod peers;
 mod production;
 mod rewrite;
+mod secrets;
 mod workflow;
 mod written;
 
@@ -84,7 +84,7 @@ use forge::merge_read;
 use paths::outermost;
 pub use peers::peer_of;
 use peers::{peer_pid, pgid};
-pub(crate) use written::written;
+pub(crate) use written::{config_written, written};
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
 pub struct Call {
@@ -138,6 +138,7 @@ const EFFECTS: &[&str] = &[
     "unrestorable-delete",
     "discard-edits",
     "drop-stash",
+    "force-push",
     "push",
     "pr",
     "merge",
@@ -147,6 +148,8 @@ const EFFECTS: &[&str] = &[
     "commit",
     "wip-commit",
     "close",
+    "prints-credential",
+    "credential-send",
 ];
 
 /// How much of a line whose program it computes a match names, in characters.
@@ -242,17 +245,7 @@ impl Call {
             reads.extend(run.reads.iter().cloned());
             by.1.resize(reads.len(), Some((k, true)));
             // Any path a run names may be read: `cat`, `cp`, `base64`, an option's `=` value.
-            for word in run.words() {
-                let word = word.split_once('=').map_or(word, |(_, v)| v);
-                if word.is_empty() || word.starts_with('-') {
-                    continue;
-                }
-                match &run.cwd {
-                    _ if Path::new(word).is_absolute() => reads.push(PathBuf::from(word)),
-                    Some(c) => reads.push(c.join(word)),
-                    None => {}
-                }
-            }
+            reads.extend(secrets::run_reads(run, home));
             writes.extend(run.writes.iter().flat_map(|w| shell::reach::spread(w)));
             by.0.resize(writes.len(), Some((k, true)));
             writes.extend(written(run).iter().filter_map(|p| match &run.cwd {
@@ -260,7 +253,7 @@ impl Call {
                 Some(c) => Some(c.join(p)),
                 None => None,
             }));
-            // What an interpreter's inline program holds, it may read or write (#1503).
+            writes.extend(config_written(run, home, cwd));
             writes.extend(run.held.iter().cloned());
             reads.extend(run.held.iter().cloned());
             by.0.resize(writes.len(), Some((k, false)));
@@ -551,6 +544,9 @@ impl Call {
     fn has_effect(&self, run: &Run, class: &str) -> bool {
         if class == "unrestorable-delete" {
             return self.unrestorable(run);
+        }
+        if class == "credential-send" {
+            return secrets::probe_credential_send(self, run);
         }
         if class == "dispatch" {
             return self.asked_dispatch(run).is_some();
@@ -856,6 +852,9 @@ impl Call {
                 detail: Some(format!("It makes the top-level folder {}.", new.display())),
             });
         }
+        if class == "credential-send" {
+            return secrets::credential_send(self);
+        }
         // The hub reads the owner of a create from this note, as deep-hook reads it (#2134): only the first two
         // forms name one, and the profile is said whole, so the hub never splits the command again.
         if class == "cloud-resource" {
@@ -1009,8 +1008,7 @@ pub fn aws_account<'a>(config: &'a str, credentials: &str, profile: &str) -> Opt
         return None;
     }
     // The CLI's profile is its last section to name it, read whole: one header's words are `profile <name>`, after
-    // any word that starts with profile, or `default`.
-    // A `[DEFAULT]` key is every profile's that doesn't set it.
+    // any word that starts with profile, or `default`. A `[DEFAULT]` key is every profile's that doesn't set it.
     let (mut section, mut shared, mut found) = (None, false, false);
     let (mut own, mut fallback) = (None, None);
     for line in config.lines().map(str::trim) {

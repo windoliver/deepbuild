@@ -52,6 +52,7 @@ pub fn names(bytes: &[u8]) -> Names {
                         ValType::I32 => "i32",
                         ValType::I64 => "i64",
                         ValType::F32 => "f32",
+                        ValType::V128 => "v128",
                         _ => "f64",
                     });
                 }
@@ -208,10 +209,16 @@ impl Record {
         }
         out
     }
-    /// The occurrence lists as a seek leaves them: this record's, with each step `again` ran
-    /// replaced by that run's rows.
-    pub fn occurrences_after(&self, again: &[&Record], piece: &Piece) -> Map<String, Value> {
+    /// The occurrence lists as a run again leaves them: this record's, each step in `replaced`
+    /// from `again` alone, a step a closed branch ran (#860) kept unless `again` ran it.
+    pub fn occurrences_after(
+        &self,
+        again: &[&Record],
+        replaced: std::ops::Range<i64>,
+        piece: &Piece,
+    ) -> Map<String, Value> {
         let mut steps = self.steps.clone();
+        steps.retain(|k, _| !replaced.contains(k) || self.frozen.contains(k));
         for r in again {
             steps.extend(r.steps.iter().map(|(k, v)| (*k, v.clone())));
         }
@@ -239,6 +246,11 @@ impl Record {
 pub(crate) type Page = std::sync::Arc<[u8; PAGE as usize]>;
 
 pub(crate) enum Memory {
+    Whole(Vec<u8>),
+    Pages(BTreeMap<u32, Vec<u8>>),
+}
+
+pub(crate) enum Shared {
     Whole(Vec<Page>),
     Pages(BTreeMap<u32, Page>),
 }
@@ -273,7 +285,7 @@ pub(crate) struct Stored {
     cursor: BTreeMap<String, usize>,
     pending: BTreeMap<String, VecDeque<Entry>>,
     mirrors: Vec<Pending>,
-    pub(crate) memory: Memory,
+    pub(crate) memory: Shared,
     /// #211: its world pages' map (whole or changes), slots and move queue.
     pub(crate) paged: Option<crate::pages::Kept>,
     pub(crate) standing: Vec<crate::pages::cells::Standing>,
@@ -363,12 +375,28 @@ impl Unfit {
 impl Stored {
     fn bytes(&self) -> u64 {
         let memory = match &self.memory {
-            Memory::Whole(m) => m.len() * PAGE as usize,
-            Memory::Pages(p) => p.len() * PAGE as usize,
+            Shared::Whole(m) => m.len() * PAGE as usize,
+            Shared::Pages(p) => p.len() * PAGE as usize,
         };
         let paged = self.paged.as_ref().map_or(0, crate::pages::Kept::bytes);
         (memory + self.arrays.len() + self.prev.len() + 8 * self.globals.len()) as u64 + paged
     }
+}
+
+pub(crate) fn put(table: &mut Vec<Page>, page: u32, bytes: Page) {
+    if table.len() <= page as usize {
+        let zero: Page = std::sync::Arc::new([0; PAGE as usize]);
+        table.resize(page as usize + 1, zero);
+    }
+    table[page as usize] = bytes;
+}
+
+pub(crate) fn put_page(memory: &mut Vec<u8>, page: u32, bytes: &[u8]) {
+    let at = page as usize * PAGE as usize;
+    if memory.len() < at + PAGE as usize {
+        memory.resize(at + PAGE as usize, 0);
+    }
+    memory[at..][..PAGE as usize].copy_from_slice(bytes);
 }
 
 impl Live {
@@ -383,31 +411,31 @@ impl Live {
             if drops_oldest {
                 let oldest = self.stored.remove(0);
                 let next = &mut self.stored[0];
-                let later = std::mem::replace(&mut next.memory, Memory::Pages(BTreeMap::new()));
-                next.memory = merge(Some(oldest.memory), later);
+                let later = std::mem::replace(&mut next.memory, Shared::Pages(BTreeMap::new()));
+                next.memory = merge_shared(Some(oldest.memory), later);
                 next.paged = merged(oldest.paged, next.paged.take());
                 continue;
             }
             self.spacing *= 2;
             let mut kept: Vec<Stored> = Vec::new();
-            let mut carry: Option<Memory> = None;
+            let mut carry: Option<Shared> = None;
             let mut carry_map: Option<crate::pages::Kept> = None;
             for mut s in std::mem::take(&mut self.stored) {
                 if s.ran % self.spacing != 0 {
-                    carry = Some(merge(carry, s.memory));
+                    carry = Some(merge_shared(carry, s.memory));
                     carry_map = merged(carry_map, s.paged);
                     continue;
                 }
                 if let Some(c) = carry.take() {
-                    s.memory = merge(Some(c), s.memory);
+                    s.memory = merge_shared(Some(c), s.memory);
                 }
                 s.paged = merged(carry_map.take(), s.paged.take());
                 kept.push(s);
             }
             self.stored = kept;
             match carry {
-                Some(Memory::Whole(m)) => self.dirty.extend(0..m.len() as u32),
-                Some(Memory::Pages(p)) => self.dirty.extend(p.into_keys()),
+                Some(Shared::Whole(m)) => self.dirty.extend(0..m.len() as u32),
+                Some(Shared::Pages(p)) => self.dirty.extend(p.into_keys()),
                 None => {}
             }
             // A dropped checkpoint's map changes go to the next one the ring stores; later
@@ -457,7 +485,7 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
         (None, l) | (Some(_), l @ Memory::Whole(_)) => l,
         (Some(Memory::Whole(mut m)), Memory::Pages(p)) => {
             for (i, b) in p {
-                m[i as usize] = b;
+                put_page(&mut m, i, &b);
             }
             Memory::Whole(m)
         }
@@ -468,9 +496,25 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
     }
 }
 
+pub(crate) fn merge_shared(earlier: Option<Shared>, later: Shared) -> Shared {
+    match (earlier, later) {
+        (None, l) | (Some(_), l @ Shared::Whole(_)) => l,
+        (Some(Shared::Whole(mut m)), Shared::Pages(p)) => {
+            for (i, b) in p {
+                put(&mut m, i, b);
+            }
+            Shared::Whole(m)
+        }
+        (Some(Shared::Pages(mut e)), Shared::Pages(p)) => {
+            e.extend(p);
+            Shared::Pages(e)
+        }
+    }
+}
+
 impl Live {
     /// This state as a checkpoint holds it, with `memory`.
-    pub(crate) fn stored(&mut self, memory: Memory) -> Stored {
+    pub(crate) fn stored(&mut self, memory: Shared) -> Stored {
         Stored {
             step: self.last + 1,
             ran: self.ran,
@@ -506,8 +550,8 @@ impl Live {
                 if aliases {
                     for s in &mut self.stored {
                         let held = match &mut s.memory {
-                            Memory::Whole(t) => t.get_mut(p as usize),
-                            Memory::Pages(t) => t.get_mut(&p),
+                            Shared::Whole(t) => t.get_mut(p as usize),
+                            Shared::Pages(t) => t.get_mut(&p),
                         };
                         if let Some(h) = held.filter(|h| std::sync::Arc::ptr_eq(h, &old)) {
                             *h = fresh.clone();
@@ -528,29 +572,7 @@ impl Live {
             .collect()
     }
     fn encoded(&mut self) -> Vec<u8> {
-        let mut out = Vec::new();
-        for v in self.globals() {
-            match v {
-                Val::I32(x) => {
-                    out.push(1);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::I64(x) => {
-                    out.push(2);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::F32(x) => {
-                    out.push(3);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::F64(x) => {
-                    out.push(4);
-                    out.extend(x.to_le_bytes());
-                }
-                _ => {}
-            }
-        }
-        out
+        encode_globals(&self.globals())
     }
     pub(crate) fn memory(&mut self) -> &[u8] {
         self.runner.memory("memory").unwrap_or(&[])
@@ -620,6 +642,37 @@ impl Live {
         }
         h.finalize().into()
     }
+}
+
+fn encode_globals(globals: &[Val]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for v in globals {
+        match v {
+            Val::I32(x) => {
+                out.push(1);
+                out.extend(x.to_le_bytes());
+            }
+            Val::I64(x) => {
+                out.push(2);
+                out.extend(x.to_le_bytes());
+            }
+            Val::F32(x) => {
+                out.push(3);
+                out.extend(x.to_le_bytes());
+            }
+            Val::F64(x) => {
+                out.push(4);
+                out.extend(x.to_le_bytes());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Val::V128(x) => {
+                out.push(5);
+                out.extend(x.as_u128().to_le_bytes());
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Lower-case hex, two digits a byte, written into one buffer (#3056: a string a byte made a
@@ -749,6 +802,8 @@ mod rewind;
 pub mod rollback;
 pub mod seats;
 pub mod step_blocks;
+#[cfg(test)]
+mod tests;
 mod world_impl;
 
 impl World {
@@ -1050,3 +1105,8 @@ pub fn drawn<'a>(
     }
     out
 }
+
+#[cfg(test)]
+#[rustfmt::skip]
+#[path = "../../../tests/acceptance/4471/merge_grow.rs"]
+mod acceptance_4471_merge_grow;

@@ -1,0 +1,216 @@
+# #4468 acceptance suite on the base commit b9f09a6bf, 2026-12-02, Node v24.22.0, macOS, 1-minute load 3.9.
+# Command, from the checkout's root, after npm ci and npm run build --workspaces, with the Lima VM deep-ubuntu running:
+#   NO_COLOR=1 JAVA=/private/tmp/tla/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=/private/tmp/tla/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4468 --no-file-parallelism --reporter=verbose
+# All seven tests fail at their own assertion, for the criterion's reason; none on an import, a timeout or a setup throw:
+#   #4468.84375163  formal/tla/RemoteHostAndRootPlan.tla does not exist on the base.
+#   #4468.dac727c4  (read back) READ_BACK of a start killed right after mkdir "$d" prints unknown, not not_started.
+#   #4468.dac727c4  (unstranded) a later start of the same token prints exists: the token is stranded.
+#   #4468.c8d6a044  (0700) the plan folder is 755.
+#   #4468.c8d6a044  (no world bit) the folder is 755; out, err and prints are 644.
+#   #4468.127d1994  (one follower) B and C both live 3 s after replacing A at once.
+#   #4468.127d1994  (no PGID kill) B's kill -- "-$p" took down the process sharing A's process group.
+# tsc -p tests/acceptance/4468/tsconfig.json exits 0. Afterwards the VM held nothing named ac4468.
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/acceptance-4468
+
+ × tests/acceptance/4468/stranded-token.test.ts > #4468.dac727c4 a remote start aborted right after mkdir "$d", before systemd-run, reads back through READ_BACK unit inspection as not_started, not unknown 11254ms
+   → READ_BACK of the aborted start (exit 0, stderr ): expected 'unknown' to be 'not_started' // Object.is equality
+ × tests/acceptance/4468/stranded-token.test.ts > #4468.dac727c4 a remote start aborted right after mkdir "$d" leaves its token unstranded: after READ_BACK, a later start of the same token runs its command 11152ms
+   → the later start of ac44684186f32177 (exit 0, stderr ): expected 'exists' to be 'started' // Object.is equality
+ × tests/acceptance/4468/follower-reconnect.test.ts > #4468.127d1994 two concurrent FOLLOW reconnects serialize and leave exactly 1 active follower, the one the run's folder records 3282ms
+   → followers alive 3 s after A was replaced by B and C at once:
+alive B
+alive C
+recorded 188551
+pid A 188539
+pid B 188551
+pid C 188552
+: expected [ 'B', 'C' ] to have a length of 1 but got 2
+ × tests/acceptance/4468/follower-reconnect.test.ts > #4468.127d1994 a FOLLOW reconnect signals only the follower it replaces, never its process group: a process sharing that follower's PGID lives on 3276ms
+   → the process in A's process group, not A, survives B's reconnect:
+alive B
+recorded 188932
+pid A 188920
+pid B 188932
+: expected false to be true // Object.is equality
+ × tests/acceptance/4468/root-plan-private.test.ts > #4468.c8d6a044 ROOT_RUN creates /var/lib/deepbuild/plans/<run> with mode 0700 217ms
+   → the plan folder's mode:
+ran 0
+755 /var/lib/deepbuild/plans/ac446805fb050c80
+700 /var/lib/deepbuild/plans/ac446805fb050c80/script
+644 /var/lib/deepbuild/plans/ac446805fb050c80/out
+644 /var/lib/deepbuild/plans/ac446805fb050c80/err
+644 /var/lib/deepbuild/plans/ac446805fb050c80/prints
+: expected '755' to be '700' // Object.is equality
+ × tests/acceptance/4468/root-plan-private.test.ts > #4468.c8d6a044 ROOT_RUN leaves no world-readable bit on the plan folder, its script, stdout, stderr or prints 232ms
+   → / has mode 755, readable by every local user:
+ran 0
+755 /var/lib/deepbuild/plans/ac44681ca89572ac
+700 /var/lib/deepbuild/plans/ac44681ca89572ac/script
+644 /var/lib/deepbuild/plans/ac44681ca89572ac/out
+644 /var/lib/deepbuild/plans/ac44681ca89572ac/err
+644 /var/lib/deepbuild/plans/ac44681ca89572ac/prints
+: expected 4 to be +0 // Object.is equality
+ × tests/acceptance/4468/model.test.ts > #4468.84375163 TLC checks formal/tla/RemoteHostAndRootPlan.tla with its .cfg and finds 0 violations of NoStrandedRemoteToken, RootPlanOutputsPrivate, SafeFollowerReconnect 3ms
+   → formal/tla/RemoteHostAndRootPlan.tla exists: expected false to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4468/follower-reconnect.test.ts > #4468.127d1994 two concurrent FOLLOW reconnects serialize and leave exactly 1 active follower, the one the run's folder records
+AssertionError: followers alive 3 s after A was replaced by B and C at once:
+alive B
+alive C
+recorded 188551
+pid A 188539
+pid B 188551
+pid C 188552
+: expected [ 'B', 'C' ] to have a length of 1 but got 2
+
+- Expected
++ Received
+
+- 1
++ 2
+
+ ❯ tests/acceptance/4468/follower-reconnect.test.ts:43:92
+     41| it(`${AC} two concurrent FOLLOW reconnects serialize and leave exactly…
+     42|   const { alive, recorded, report } = followers(['B', 'C']);
+     43|   expect(alive, `followers alive 3 s after A was replaced by B and C a…
+       |                                                                                            ^
+     44|   expect(alive[0], `the live follower is the one $d/follower names:\n$…
+     45|   expect(scripts.FOLLOW, 'FOLLOW serializes its reconnects through flo…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/7]⎯
+
+ FAIL  tests/acceptance/4468/follower-reconnect.test.ts > #4468.127d1994 a FOLLOW reconnect signals only the follower it replaces, never its process group: a process sharing that follower's PGID lives on
+AssertionError: the process in A's process group, not A, survives B's reconnect:
+alive B
+recorded 188932
+pid A 188920
+pid B 188932
+: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4468/follower-reconnect.test.ts:51:103
+     49|   const { alive, siblingAlive, report } = followers(['B']);
+     50|   expect(alive, `followers alive after B replaced A:\n${report}`).toEq…
+     51|   expect(siblingAlive, `the process in A's process group, not A, survi…
+       |                                                                                                       ^
+     52| }, 90_000);
+     53|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/7]⎯
+
+ FAIL  tests/acceptance/4468/model.test.ts > #4468.84375163 TLC checks formal/tla/RemoteHostAndRootPlan.tla with its .cfg and finds 0 violations of NoStrandedRemoteToken, RootPlanOutputsPrivate, SafeFollowerReconnect
+AssertionError: formal/tla/RemoteHostAndRootPlan.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4468/model.test.ts:25:62
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `formal/tla/${MODEL}.tla exists`).toBe(true…
+       |                                                              ^
+     26|   expect(existsSync(cfg), `formal/tla/${MODEL}.cfg exists`).toBe(true);
+     27|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/7]⎯
+
+ FAIL  tests/acceptance/4468/root-plan-private.test.ts > #4468.c8d6a044 ROOT_RUN creates /var/lib/deepbuild/plans/<run> with mode 0700
+AssertionError: the plan folder's mode:
+ran 0
+755 /var/lib/deepbuild/plans/ac446805fb050c80
+700 /var/lib/deepbuild/plans/ac446805fb050c80/script
+644 /var/lib/deepbuild/plans/ac446805fb050c80/out
+644 /var/lib/deepbuild/plans/ac446805fb050c80/err
+644 /var/lib/deepbuild/plans/ac446805fb050c80/prints
+: expected '755' to be '700' // Object.is equality
+
+Expected: "700"
+Received: "755"
+
+ ❯ tests/acceptance/4468/root-plan-private.test.ts:34:61
+     32| it(`${AC} ROOT_RUN creates ${PLANS}/<run> with mode 0700`, () => {
+     33|   const { modes, ran } = modesAfterRootRun();
+     34|   expect(modes.get('/'), `the plan folder's mode:\n${ran}`).toBe('700'…
+       |                                                             ^
+     35| }, 60_000);
+     36|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/7]⎯
+
+ FAIL  tests/acceptance/4468/root-plan-private.test.ts > #4468.c8d6a044 ROOT_RUN leaves no world-readable bit on the plan folder, its script, stdout, stderr or prints
+AssertionError: / has mode 755, readable by every local user:
+ran 0
+755 /var/lib/deepbuild/plans/ac44681ca89572ac
+700 /var/lib/deepbuild/plans/ac44681ca89572ac/script
+644 /var/lib/deepbuild/plans/ac44681ca89572ac/out
+644 /var/lib/deepbuild/plans/ac44681ca89572ac/err
+644 /var/lib/deepbuild/plans/ac44681ca89572ac/prints
+: expected 4 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 4
+
+ ❯ tests/acceptance/4468/root-plan-private.test.ts:41:137
+     39|   for (const name of ['/', '/script', '/out', '/err', '/prints']) {
+     40|     expect(modes.has(name), `${name} exists in the plan folder:\n${ran…
+     41|     expect(Number.parseInt(modes.get(name)!, 8) & 0o004, `${name} has …
+       |                                                                                                                                         ^
+     42|   }
+     43| }, 60_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/7]⎯
+
+ FAIL  tests/acceptance/4468/stranded-token.test.ts > #4468.dac727c4 a remote start aborted right after mkdir "$d", before systemd-run, reads back through READ_BACK unit inspection as not_started, not unknown
+AssertionError: READ_BACK of the aborted start (exit 0, stderr ): expected 'unknown' to be 'not_started' // Object.is equality
+
+Expected: "not_started"
+Received: "unknown"
+
+ ❯ tests/acceptance/4468/stranded-token.test.ts:43:122
+     41|   const { token } = aborted();
+     42|   const read = onVm([token, `deep-${token}`], scripts.READ_BACK);
+     43|   expect(read.stdout.trim(), `READ_BACK of the aborted start (exit ${S…
+       |                                                                                                                          ^
+     44| }, 90_000);
+     45|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/7]⎯
+
+ FAIL  tests/acceptance/4468/stranded-token.test.ts > #4468.dac727c4 a remote start aborted right after mkdir "$d" leaves its token unstranded: after READ_BACK, a later start of the same token runs its command
+AssertionError: the later start of ac44684186f32177 (exit 0, stderr ): expected 'exists' to be 'started' // Object.is equality
+
+Expected: "started"
+Received: "exists"
+
+ ❯ tests/acceptance/4468/stranded-token.test.ts:50:122
+     48|   onVm([token, `deep-${token}`], scripts.READ_BACK);
+     49|   const again = onVm([token, `deep-${token}`], scripts.start(startComm…
+     50|   expect(again.stdout.trim(), `the later start of ${token} (exit ${Str…
+       |                                                                                                                          ^
+     51|   const ran = onVm([id], 'i=0; while [ ! -s "$HOME/ac4468-$1/ran" ] &&…
+     52|   expect(ran.stdout.trim(), 'the later start ran its command').toBe('r…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/7]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  7 failed (7)
+   Start at  18:55:15
+   Duration  30.44s (tests 100%)
+

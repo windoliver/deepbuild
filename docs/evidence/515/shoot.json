@@ -1,0 +1,103 @@
+{
+ "stills": [
+  {
+   "name": "this branch",
+   "pixels_differing": 0,
+   "replies": [
+    {
+     "outcome": "presented",
+     "issues": 0
+    },
+    {
+     "outcome": "exported",
+     "issues": 0,
+     "frame": "58ee58c64e0860a6cef4cc3066dbd21fee048b4a912373321427ed44f716c577"
+    }
+   ]
+  },
+  {
+   "name": "main's deep-show, this branch's fragment",
+   "pixels_differing": 0,
+   "replies": [
+    {
+     "outcome": "presented",
+     "issues": 0
+    },
+    {
+     "outcome": "exported",
+     "issues": 0,
+     "frame": "58ee58c64e0860a6cef4cc3066dbd21fee048b4a912373321427ed44f716c577"
+    }
+   ]
+  },
+  {
+   "name": "the planted importer that drops flip bits",
+   "pixels_differing": 29088,
+   "replies": [
+    {
+     "outcome": "presented",
+     "issues": 0
+    },
+    {
+     "outcome": "exported",
+     "issues": 0,
+     "frame": "f21fd2f289385a425107872f6ea3f8332383fe9830609b4381324952874717ec"
+    }
+   ]
+  }
+ ],
+ "app": {
+  "receipt": {
+   "kind": "import",
+   "tool": "tilemap-import@1.0.0",
+   "key": "5d156de1d078466e64aa7b8a26051722087b718a440124ea1bb2846981e69124",
+   "build": "d1:816d2b963437534fcd72fb193ec28cee0c932d878e1e6b8519c2cf98a7121d94",
+   "cache": "miss",
+   "inputs": {
+    "look": [],
+    "tileset": [],
+    "image": [
+     "00d26b899d7fedc5431ba81a8d83215617d91363008947e175e99bc335c5dd89",
+     "af3125b2543f4387bc44118720df44e68b8547427f971a656dfd341c3dccf26f"
+    ],
+    "file": "4703277ad7be873c9f2b4b5e573d06b30e73274a9f34d3a03aa42dd4c6522323"
+   },
+   "triple": "arm64-darwin",
+   "same_bytes": false,
+   "used": {
+    "memory_peak_mb": null,
+    "cpu_s": null
+   }
+  },
+  "outputs": {
+   "table": "da170aed724d6fe175d66bc9c48fccca788b8d22674d6e5929f6e9422979d841",
+   "tables": "4e131caa62a5152fb6d43d42f52dfa7430f56d4c8dc85ebb9110b0d968f75052",
+   "atlas": "4e0fa530381af12eea3b276a867f16a9fbbacc053524f96f950603fa791d78dc",
+   "fragment": "b69c142808594d86909305536fbdae8d3eee98f7a36914a8897337101cdd2340",
+   "objects": "af818973a4e089ffbfc6cda958fb52620b64f2b22f1fb3fd6f0a9af6eb66b356",
+   "report": "4241d4bd90926561f0a386ce3a9c45cdc4487d5ff2e05c73776861df9b88dc7f"
+  },
+  "show": {
+   "outcome": "presented",
+   "rev": 1,
+   "issues": [],
+   "snapshots": [
+    "b2288a0e623acbe73bfdf63fd954e7ea4fff8c03eaf8c6012a1225ff8374f2b6"
+   ],
+   "batches": [
+    {
+     "batch": "atlas:4e0fa530381af12eea3b276a867f16a9fbbacc053524f96f950603fa791d78dc",
+     "items": [
+      "ground",
+      "top"
+     ],
+     "instances": 1440
+    }
+   ]
+  }
+ },
+ "load_1m": [
+  32.3,
+  30.7
+ ]
+}

@@ -10,7 +10,7 @@ export const VERSION = 1;
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
-  'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'views.installed', 'command.run', 'agents.read',
+  'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'ask.hand_on', 'ask.card', 'views.installed', 'command.run', 'agents.read',
   'session.pause', 'session.rename', 'signin.open', 'box.say', 'doctor.fix', 'card.used',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
@@ -242,6 +242,7 @@ export interface Gated {
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
   writes?: { writes: string[]; known: boolean };
+  forced?: string[];
   asks?: { rule: string; words: string; source: 'effect.dispatch' | 'production.write' | 'workflow.cost'; target: string; question: string; local?: { command: string; words: string } }[];
 }
 /**
@@ -253,7 +254,7 @@ export const STAGE_HOLD_MS = 45_000;
  * What a PreToolUse's paths meet of your rules (#344), read on the parser's thread: the scoped rules that cover them,
  * and an edited rule file's rules before the call runs.
  */
-export interface Scoped { rules: { id: string; scope: string; file: string; text: string }[]; before: { file: string; scope: string; rules: string[] }[] }
+export interface Scoped { rules: { id: string; scope: string; file: string; text: string; path: string }[]; before: { file: string; scope: string; rules: string[] }[] }
 /** A parser's answer for one line. */
 export type Parsed =
   | { kind: 'control'; value: Record<string, unknown> }

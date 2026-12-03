@@ -4,7 +4,7 @@ const SIZES: Record<string, number> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i3
 const CLASS = /^(ext\.([a-z0-9][a-z0-9_-]*)\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$/;
 const CAP = 256;
 
-export interface DeviceBridge { fields: Record<string, string>; bytes: number; range: Record<string, [number, number]>; max_per_step: number; class: 'document' | 'viewer' }
+interface DeviceBridge { fields: Record<string, string>; bytes: number; range: Record<string, [number, number]>; max_per_step: number; class: 'document' | 'viewer' }
 
 const bridges = new WeakMap<Ext, Map<string, DeviceBridge>>();
 

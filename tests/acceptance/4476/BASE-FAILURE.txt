@@ -1,0 +1,136 @@
+# #4476 acceptance suite on the base commit 6616e1fa6, 2026-12-02, Node v26.14.0, macOS, 1-minute load 12.
+# Command, from the checkout's root, after npm ci and npm run build --workspaces:
+#   NO_COLOR=1 JAVA=<toolchain>/jdk-21.0.13.1+2-jre/Contents/Home/bin/java TLA2TOOLS=<toolchain>/tla2tools.jar \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4476 --reporter=verbose
+# <toolchain> is a JRE 21 and tla2tools.jar kept outside the checkout.
+# Five of six tests fail at their own assertion, for the criterion's reason; none on an import, a timeout or a setup throw:
+#   #4476.e843b90f  formal/tla-ext/CompositionTypeAndPinSafety.tla does not exist on the base.
+#   #4476.61297360  stocks 2.0.0, which no longer matches the brief's use, installs and the brief rewires to acme/quotes.
+#   #4476.61297360  disabling acme/stocks rewires the brief to acme/quotes with no ask.
+#   #4476.61297360  alpha 2.0.0 installs and closes acme/x -> acme/y -> acme/x, a cycle not through acme/alpha.
+#   #4476.090928df  the never-loaded brief gets composition.tested passed: true for stocks 2.0.0, whose halved prices fail its own test.
+# One passes, as the owner expected: finding 1 is fixed on main (compose.ts mismatch).
+#   #4476.09960780  the brief is refused beside a provider keeping no digests, naming /properties/cents/type.
+#   Its planted twin digests-bypass (twins.json) was laid by hand and run: the test fails at its assertion
+#   ("acme/brief uses ext.stocks.prices@1 was wired to acme/stocks ...: expected true to be false").
+# tsc -p tests/acceptance/4476/tsconfig.json exits 0.
+
+
+ RUN  v5.0.5 /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/4476-blind
+
+ × tests/acceptance/4476/model.test.ts > #4476.e843b90f TLC checks formal/tla-ext/CompositionTypeAndPinSafety.tla with its .cfg and finds 0 violations of NoUnverifiedDigestBypass, NoSilentUntrustedFallback, NoIndirectCycle, UnloadedUserNeverMarkedPassed 4ms
+   → /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/4476-blind/formal/tla-ext/CompositionTypeAndPinSafety.tla exists: expected false to be true // Object.is equality
+ ✓ tests/acceptance/4476/digests.test.ts > #4476.09960780 #4476.6dc1e37f a provider omitting digests with a breaking schema is refused naming the first differing JSON Pointer > #4476.09960780 #4476.6dc1e37f a brief whose use states a digest is refused at install beside a provider that keeps no digests and retypes cents, naming the edge, the provider and /properties/cents/type 1810ms
+ × tests/acceptance/4476/unloaded.test.ts > #4476.090928df #4476.6dc1e37f upgrading a provider with an installed-but-unloaded dependent never records composition.tested passed: true without running that dependent's tests > #4476.090928df #4476.6dc1e37f stocks 2.0.0 halving every price, with the brief installed but never loaded, records no passed: true for the brief and is refused naming the edge; 1.0.0 stays 2493ms
+   → no passed: true for the brief, whose own test fails against 2.0.0 or never ran: [{"user":"acme/brief","interface":"ext.stocks.prices@1","provider":"acme/stocks","version":"2.0.0","passed":true}]: expected [ { user: 'acme/brief', …(4) } ] to deeply equal []
+ × tests/acceptance/4476/pinned.test.ts > #4476.61297360 #4476.6dc1e37f a use's preferred provider that stops matching or is removed never silently rewires the use to another provider > #4476.61297360 #4476.6dc1e37f a new version of the preferred provider whose row no longer matches the use is refused, naming the edge, the provider and /properties/cents/type, while another installed provider matches; 1.0.0 stays and the brief stays wired to it 4080ms
+   → stocks 2.0.0, which no longer matches acme/brief uses ext.stocks.prices@1, installed and the brief was rewired silently: [{"user":"acme/brief","uses":"ext.stocks.prices@1","interface":"ext.stocks.prices@1","provider":"acme/quotes"}]: expected true to be false // Object.is equality
+ × tests/acceptance/4476/cycle.test.ts > #4476.61297360 an install that rewires existing users into a cycle that does not pass through the installed piece is refused, naming the cycle > #4476.61297360 a new version of acme/alpha that stops matching acme/x's use, which would rewire it to acme/y and close acme/x → acme/y → acme/x, is refused naming both pieces and nothing is installed or rewired 4094ms
+   → alpha 2.0.0 installed and closed the cycle acme/x → acme/y → acme/x: [{"user":"acme/x","uses":"ext.alpha.level@1","interface":"ext.alpha.level@1","provider":"acme/y"},{"user":"acme/y","uses":"ext.x.lookup@1","interface":"ext.x.lookup@1","provider":"acme/x"}]: expected true to be false // Object.is equality
+ × tests/acceptance/4476/pinned.test.ts > #4476.61297360 #4476.6dc1e37f a use's preferred provider that stops matching or is removed never silently rewires the use to another provider > #4476.61297360 #4476.6dc1e37f removing the preferred provider of a required use while another provider matches asks you once, naming the brief, and rewires nothing before your yes 2684ms
+   → acme/brief uses ext.stocks.prices@1 was rewired off acme/stocks with no ask: the removal done, and the brief now reads from [{"user":"acme/brief","uses":"ext.stocks.prices@1","interface":"ext.stocks.prices@1","provider":"acme/quotes"}]: expected 0 to be greater than 0
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4476/cycle.test.ts > #4476.61297360 an install that rewires existing users into a cycle that does not pass through the installed piece is refused, naming the cycle > #4476.61297360 a new version of acme/alpha that stops matching acme/x's use, which would rewire it to acme/y and close acme/x → acme/y → acme/x, is refused naming both pieces and nothing is installed or rewired
+AssertionError: alpha 2.0.0 installed and closed the cycle acme/x → acme/y → acme/x: [{"user":"acme/x","uses":"ext.alpha.level@1","interface":"ext.alpha.level@1","provider":"acme/y"},{"user":"acme/y","uses":"ext.x.lookup@1","interface":"ext.x.lookup@1","provider":"acme/x"}]: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/4476/cycle.test.ts:39:122
+     37|     ]);
+     38|     const got = await admit(h, await alpha(LEVEL_AS_TEXT, { level: 'on…
+     39|     expect(got.ok, `alpha 2.0.0 installed and closed the cycle ${X} → …
+       |                                                                                                                          ^
+     40|     if (got.ok) return;
+     41|     expect(got.reason, 'the refusal says it would close a cycle').toMa…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  tests/acceptance/4476/model.test.ts > #4476.e843b90f TLC checks formal/tla-ext/CompositionTypeAndPinSafety.tla with its .cfg and finds 0 violations of NoUnverifiedDigestBypass, NoSilentUntrustedFallback, NoIndirectCycle, UnloadedUserNeverMarkedPassed
+AssertionError: /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/4476-blind/formal/tla-ext/CompositionTypeAndPinSafety.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4476/model.test.ts:25:46
+     23|   const spec = join(FOLDER, `${MODEL}.tla`);
+     24|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     25|   expect(existsSync(spec), `${spec} exists`).toBe(true);
+       |                                              ^
+     26|   expect(existsSync(cfg), `${cfg} exists`).toBe(true);
+     27|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  tests/acceptance/4476/pinned.test.ts > #4476.61297360 #4476.6dc1e37f a use's preferred provider that stops matching or is removed never silently rewires the use to another provider > #4476.61297360 #4476.6dc1e37f a new version of the preferred provider whose row no longer matches the use is refused, naming the edge, the provider and /properties/cents/type, while another installed provider matches; 1.0.0 stays and the brief stays wired to it
+AssertionError: stocks 2.0.0, which no longer matches acme/brief uses ext.stocks.prices@1, installed and the brief was rewired silently: [{"user":"acme/brief","uses":"ext.stocks.prices@1","interface":"ext.stocks.prices@1","provider":"acme/quotes"}]: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/4476/pinned.test.ts:40:155
+     38|     const { h } = await briefWiredToStocksBesideQuotes();
+     39|     const got = await admit(h, await source(STOCKS, CENTS_AS_TEXT, { s…
+     40|     expect(got.ok, `stocks 2.0.0, which no longer matches ${EDGE}, ins…
+       |                                                                                                                                                           ^
+     41|     if (got.ok) return;
+     42|     expect(got.reason, 'names the edge').toContain(EDGE);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  tests/acceptance/4476/pinned.test.ts > #4476.61297360 #4476.6dc1e37f a use's preferred provider that stops matching or is removed never silently rewires the use to another provider > #4476.61297360 #4476.6dc1e37f removing the preferred provider of a required use while another provider matches asks you once, naming the brief, and rewires nothing before your yes
+AssertionError: acme/brief uses ext.stocks.prices@1 was rewired off acme/stocks with no ask: the removal done, and the brief now reads from [{"user":"acme/brief","uses":"ext.stocks.prices@1","interface":"ext.stocks.prices@1","provider":"acme/quotes"}]: expected 0 to be greater than 0
+ ❯ tests/acceptance/4476/pinned.test.ts:59:178
+     57|       return state === 'waiting' ? undefined : { asked, state };
+     58|     }, 30_000, `an ask naming ${BRIEF}, or the removal ending`);
+     59|     expect(first.asked.length, `${EDGE} was rewired off ${STOCKS} with…
+       |                                                                                                                                                                                  ^
+     60|     await sleep(1_000);
+     61|     const asked = await asksNaming(w, BRIEF);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  tests/acceptance/4476/unloaded.test.ts > #4476.090928df #4476.6dc1e37f upgrading a provider with an installed-but-unloaded dependent never records composition.tested passed: true without running that dependent's tests > #4476.090928df #4476.6dc1e37f stocks 2.0.0 halving every price, with the brief installed but never loaded, records no passed: true for the brief and is refused naming the edge; 1.0.0 stays
+AssertionError: no passed: true for the brief, whose own test fails against 2.0.0 or never ran: [{"user":"acme/brief","interface":"ext.stocks.prices@1","provider":"acme/stocks","version":"2.0.0","passed":true}]: expected [ { user: 'acme/brief', …(4) } ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   {
++     "interface": "ext.stocks.prices@1",
++     "passed": true,
++     "provider": "acme/stocks",
++     "user": "acme/brief",
++     "version": "2.0.0",
++   },
++ ]
+
+ ❯ tests/acceptance/4476/unloaded.test.ts:39:149
+     37|     const got = await admit(h, await stocks('2.0.0', 0.5));
+     38|     const rows = (await tested(w)).filter((t) => t.user === BRIEF && t…
+     39|     expect(rows.filter((t) => t.passed), `no passed: true for the brie…
+       |                                                                                                                                                     ^
+     40|     expect(rows, 'the contract test between the brief and 2.0.0 is rec…
+     41|     expect(got.ok, `stocks 2.0.0 isn't admitted: ${JSON.stringify(awai…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  4 failed | 1 passed (5)
+      Tests  5 failed | 1 passed (6)
+   Start at  22:31:26
+   Duration  7.65s (tests 94%, transform 4%, import 3%)
+

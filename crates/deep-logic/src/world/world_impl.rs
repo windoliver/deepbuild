@@ -311,8 +311,8 @@ impl World {
         let dirty: Vec<u32> = l.dirty.iter().copied().collect();
         let table = l.synced(whole, planted.checkpoint_aliases_mutable_pages);
         let memory = match whole {
-            true => Memory::Whole(table.to_vec()),
-            false => Memory::Pages(
+            true => Shared::Whole(table.to_vec()),
+            false => Shared::Pages(
                 dirty
                     .into_iter()
                     .map(|p| (p, table[p as usize].clone()))
@@ -349,8 +349,8 @@ impl World {
                 .iter()
                 .map(|s| {
                     let (whole, pages): (bool, Vec<u32>) = match &s.memory {
-                        Memory::Whole(m) => (true, (0..m.len() as u32).collect()),
-                        Memory::Pages(p) => (false, p.keys().copied().collect()),
+                        Shared::Whole(m) => (true, (0..m.len() as u32).collect()),
+                        Shared::Pages(p) => (false, p.keys().copied().collect()),
                     };
                     json!({"step": s.step, "whole": whole, "memory": pages.len() as u64 * PAGE, "pages": pages,
                         "globals": 8 * s.globals.len(), "bytes": s.bytes(), "ns": s.ns})
@@ -1345,16 +1345,16 @@ impl World {
             };
             let whole = (0..=j)
                 .rev()
-                .find(|&w| matches!(stored[w].memory, Memory::Whole(_)))
+                .find(|&w| matches!(stored[w].memory, Shared::Whole(_)))
                 .expect("the first checkpoint is whole");
-            let Memory::Whole(m) = &stored[whole].memory else {
+            let Shared::Whole(m) = &stored[whole].memory else {
                 unreachable!()
             };
             let mut table = m.clone();
             for s in &stored[whole + 1..=j] {
-                if let Memory::Pages(pages) = &s.memory {
+                if let Shared::Pages(pages) = &s.memory {
                     for (p, bytes) in pages {
-                        table[*p as usize] = bytes.clone();
+                        put(&mut table, *p, bytes.clone());
                     }
                 }
             }

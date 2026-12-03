@@ -1,5 +1,5 @@
 {
-  "schema": "adapter.facts@14",
+  "schema": "adapter.facts@16",
   "versions": ["2.1.299", "2.1.304", "2.1.308"],
   "agent": "claude",
   "hookTimeouts": {
@@ -345,6 +345,19 @@
             "agent_type": "string"
           }
         },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
+          }
+        },
         "SessionEnd": {
           "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "reason": "string" },
           "optional": {
@@ -538,6 +551,19 @@
             "effort": "object",
             "agent_id": "string",
             "agent_type": "string"
+          }
+        },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
           }
         },
         "SessionEnd": {
@@ -776,6 +802,19 @@
             "effort": "object",
             "agent_id": "string",
             "agent_type": "string"
+          }
+        },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
           }
         },
         "SessionEnd": {
@@ -1025,7 +1064,7 @@
     "entries": [
       {
         "versions": ["2.1.299", "2.1.304", "2.1.308"],
-        "source": "code.claude.com/docs/en/memory (How CLAUDE.md files load; AGENTS.md: When Claude Code reads AGENTS.md, Choose which instruction files load; Auto memory: How it works) and code.claude.com/docs/en/hooks (InstructionsLoaded), read Nov 18 2026 against 2.1.309. They hold from 2.1.285 on, before these versions: AGENTS.md is read directly from 2.1.277, the setting's plugin ID cc-plugin-agents-md@builtin is read from 2.1.285, and the memory index is measured past its front matter from 2.1.211; the size limit on files loaded on demand starts at 2.1.309, after them",
+        "source": "code.claude.com/docs/en/memory (How CLAUDE.md files load; AGENTS.md: When Claude Code reads AGENTS.md, Choose which instruction files load; Auto memory: How it works) and code.claude.com/docs/en/hooks (InstructionsLoaded), read Nov 18 2026 against 2.1.309. They hold from 2.1.285 on, before these versions: AGENTS.md is read directly from 2.1.277, the setting's plugin ID cc-plugin-agents-md@builtin is read from 2.1.285, and the memory index is measured past its front matter from 2.1.211; the size limit on files loaded on demand starts at 2.1.309, after them. Rule files with paths: globs are matched against the file a call touches through the ignore package at its default ignorecase, so ignoring case (globCase): read in the 2.1.318, 2.1.322 and 2.1.326 binaries on Dec 2 2026. The covered versions weren't read, so it is recorded from 2.1.318 and they match keeping case. InstructionsLoaded's payload (file_path, memory_type, load_reason) is as the 2.1.326 binary's hook schema names it and the 2.1.308 and 2.1.332 logs in docs/spikes/3406/logs show it",
         "home": { "dir": "~/.claude", "env": "CLAUDE_CONFIG_DIR" },
         "walk": { "from": "root" },
         "sets": [
@@ -1049,6 +1088,7 @@
         "cap": { "maxBytes": 4194304, "per": "file", "past": "skipped" },
         "memoryIndex": { "file": "~/.claude/projects/<project>/memory/MEMORY.md", "maxLines": 200, "maxBytes": 25000 },
         "stops": [],
+        "globCase": { "match": "insensitive", "from": "2.1.318" },
         "loadEvent": { "hook": "InstructionsLoaded", "file": "file_path", "reason": "load_reason", "silent": ["agents"] }
       }
     ]
@@ -1096,7 +1136,7 @@
     "conformance": "claude/stop/cause-and-usage",
     "turn": { "payload": "prompt_id", "transcript": "promptId", "elsewhere": "agent_id" },
     "cause": {
-      "readBy": "the first that names a cause: the StopFailure payload's error, then an API error entry of the turn (isApiErrorMessage, its error taking the same values), never the agent's text; Claude Code's hooks reference lists the values; billing_error, a spend limit or credits run out, is a rate limit (the hub places it as yours to raise, #85), and server_error, which is what a refused connection, an unknown host or a request timeout reads as (recorded live on 2.1.308), a timeout; it records rate limits only as those errors, with no reset time in any field, so a rate_limit stop reads the account's plan windows as spentWindow says, and every overloaded one stays rate_limited (#1532); every value the hooks reference lists for the error at a version (events.versions, StopFailure values) has its row here, and one whose cause stays unknown says why under reasons (#3160), and names no cause, so the search goes on to the next record; a value not listed, and a stop nothing names a cause for, is unknown",
+      "readBy": "the first that names a cause: the StopFailure payload's error, then an API error entry of the turn (isApiErrorMessage, its error taking the same values), never the agent's text; inside one value, the API's own error details name the cause first (details): a prompt past the context window, recorded live on 2.1.308 (corpus set context-limit), ends on invalid_request whose details, the StopFailure payload's error_details and the entry's errorDetails, hold the API's 400 body \"prompt is too long: N tokens > M maximum\", the phrase Claude Code itself reads as its context limit, and any other invalid_request stays unknown; Claude Code's hooks reference lists the values; billing_error, a spend limit or credits run out, is a rate limit (the hub places it as yours to raise, #85), and server_error, which is what a refused connection, an unknown host or a request timeout reads as (recorded live on 2.1.308), a timeout; it records rate limits only as those errors, with no reset time in any field, so a rate_limit stop reads the account's plan windows as spentWindow says, and every overloaded one stays rate_limited (#1532); every value the hooks reference lists for the error at a version (events.versions, StopFailure values) has its row here, and one whose cause stays unknown says why under reasons (#3160), and names no cause, so the search goes on to the next record; a value not listed, and a stop nothing names a cause for, is unknown",
       "payload": {
         "field": "error",
         "values": {
@@ -1115,7 +1155,7 @@
         },
         "reasons": {
           "account_on_hold": "an account on hold is cleared only with Anthropic, and no cause in the closed set names it, so the hub asks you as for any stop it can't place",
-          "invalid_request": "the API refused the request as malformed, which a prompt past the context window and a tool schema it rejects both read as; no session has been recorded ending on its context limit (#3160's first criterion), so neither cause is read from this value alone",
+          "invalid_request": "the API refused the request as malformed, which a prompt past the context window and a tool schema it rejects both read as; the value alone names neither, so a prompt past the window is read from its details (details, recorded on 2.1.308), and any other invalid request stays unknown",
           "model_not_found": "no cause in the closed set names a model the account can't reach",
           "max_output_tokens": "the answer was cut at its output cap, not its context window, and no cause in the closed set names that",
           "cloud_credential_error": "a cloud provider's credentials failed, not the agent's own sign-in, so sign_in_required's probe can't clear it",
@@ -1139,6 +1179,11 @@
           "cloud_credential_error": "unknown",
           "unknown": "unknown"
         }
+      },
+      "details": {
+        "payload": "error_details",
+        "errors": "errorDetails",
+        "values": { "invalid_request": [{ "contains": "prompt is too long", "cause": "context_overflow" }] }
       },
       "spentWindow": {
         "readBy": "at a stop whose error is listed here the hub reads the account's newest window reading: a window at or past share percent used, with its reset still ahead, makes the stop plan_window_spent with that reset, the later one when two qualify; with no such window, or no reading, the stop stays rate_limited, and a reading that shows room before the reset closes its task early (#1532)",

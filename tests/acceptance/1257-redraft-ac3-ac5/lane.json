@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo into this checkout's target/ and copies it out, as tests/acceptance/1217 does; ac5-session-hashes.test.ts also exports frames on the Metal GPU", "timed": [], "slow": [] }

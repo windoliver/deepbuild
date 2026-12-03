@@ -62,11 +62,7 @@ fn walk(share: &[u32], w: usize) -> Vec<bool> {
 fn linear_light() -> ([u64; 256], Vec<u8>) {
     let linear = |code: f64| {
         let c = code / 255.0;
-        let l = match c <= 0.04045 {
-            true => c / 12.92,
-            false => libm::pow((c + 0.055) / 1.055, 2.4),
-        };
-        l * 65_535.0
+        deep_canvas::color::srgb_decode(c) * 65_535.0
     };
     let mut codes = vec![0u8; 1 << 16];
     for code in 1..=255u8 {

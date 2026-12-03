@@ -1,0 +1,16 @@
+{
+  "packages/hub/src/hosts.ts": [
+    {
+      "find": [
+        "[ -s \"$d/state\" ] && { cat \"$d/state\"; exit 0; }",
+        "u=$(systemctl --user show -p LoadState --value \"$2\" 2>/dev/null) || { echo unknown; exit 0; }",
+        "if [ -e \"$d/began\" ] || [ -e \"$d/exit\" ] || [ \"$u\" = loaded ]; then echo started > \"$d/state\"; echo started",
+        "else rm -rf \"$d\" && echo not_started || echo unknown; fi`;"
+      ],
+      "wrong": [
+        "i=0; while [ ! -s \"$d/state\" ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done",
+        "cat \"$d/state\" 2>/dev/null || echo unknown`;"
+      ]
+    }
+  ]
+}
