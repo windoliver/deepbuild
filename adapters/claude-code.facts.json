@@ -1,5 +1,5 @@
 {
-  "schema": "adapter.facts@15",
+  "schema": "adapter.facts@16",
   "versions": ["2.1.299", "2.1.304", "2.1.308"],
   "agent": "claude",
   "hookTimeouts": {
@@ -345,6 +345,19 @@
             "agent_type": "string"
           }
         },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
+          }
+        },
         "SessionEnd": {
           "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "reason": "string" },
           "optional": {
@@ -538,6 +551,19 @@
             "effort": "object",
             "agent_id": "string",
             "agent_type": "string"
+          }
+        },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
           }
         },
         "SessionEnd": {
@@ -776,6 +802,19 @@
             "effort": "object",
             "agent_id": "string",
             "agent_type": "string"
+          }
+        },
+        "InstructionsLoaded": {
+          "required": { "session_id": "string", "transcript_path": "string", "cwd": "string", "hook_event_name": "string", "file_path": "string", "memory_type": "string", "load_reason": "string" },
+          "optional": {
+            "prompt_id": "string",
+            "scratchpad_dir": "string",
+            "permission_mode": "string",
+            "agent_id": "string",
+            "agent_type": "string",
+            "globs": "array",
+            "trigger_file_path": "string",
+            "parent_file_path": "string"
           }
         },
         "SessionEnd": {
@@ -1025,7 +1064,7 @@
     "entries": [
       {
         "versions": ["2.1.299", "2.1.304", "2.1.308"],
-        "source": "code.claude.com/docs/en/memory (How CLAUDE.md files load; AGENTS.md: When Claude Code reads AGENTS.md, Choose which instruction files load; Auto memory: How it works) and code.claude.com/docs/en/hooks (InstructionsLoaded), read Nov 18 2026 against 2.1.309. They hold from 2.1.285 on, before these versions: AGENTS.md is read directly from 2.1.277, the setting's plugin ID cc-plugin-agents-md@builtin is read from 2.1.285, and the memory index is measured past its front matter from 2.1.211; the size limit on files loaded on demand starts at 2.1.309, after them",
+        "source": "code.claude.com/docs/en/memory (How CLAUDE.md files load; AGENTS.md: When Claude Code reads AGENTS.md, Choose which instruction files load; Auto memory: How it works) and code.claude.com/docs/en/hooks (InstructionsLoaded), read Nov 18 2026 against 2.1.309. They hold from 2.1.285 on, before these versions: AGENTS.md is read directly from 2.1.277, the setting's plugin ID cc-plugin-agents-md@builtin is read from 2.1.285, and the memory index is measured past its front matter from 2.1.211; the size limit on files loaded on demand starts at 2.1.309, after them. Rule files with paths: globs are matched against the file a call touches through the ignore package at its default ignorecase, so ignoring case (globCase): read in the 2.1.318, 2.1.322 and 2.1.326 binaries on Dec 2 2026. The covered versions weren't read, so it is recorded from 2.1.318 and they match keeping case. InstructionsLoaded's payload (file_path, memory_type, load_reason) is as the 2.1.326 binary's hook schema names it and the 2.1.308 and 2.1.332 logs in docs/spikes/3406/logs show it",
         "home": { "dir": "~/.claude", "env": "CLAUDE_CONFIG_DIR" },
         "walk": { "from": "root" },
         "sets": [
@@ -1049,6 +1088,7 @@
         "cap": { "maxBytes": 4194304, "per": "file", "past": "skipped" },
         "memoryIndex": { "file": "~/.claude/projects/<project>/memory/MEMORY.md", "maxLines": 200, "maxBytes": 25000 },
         "stops": [],
+        "globCase": { "match": "insensitive", "from": "2.1.318" },
         "loadEvent": { "hook": "InstructionsLoaded", "file": "file_path", "reason": "load_reason", "silent": ["agents"] }
       }
     ]

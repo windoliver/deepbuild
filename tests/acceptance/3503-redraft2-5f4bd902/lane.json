@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: budgets.test.ts builds this checkout's deep-hook into target/debug and the merge base's deep-hook in a temp folder, then reads both servers' physical footprint against each other, so a neighbour building or running deep-hook would race the binary and skew the readings" }

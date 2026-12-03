@@ -389,7 +389,7 @@ fn seek(
         .collect();
     Ok(
         json!({"to": to, "from": from, "hashes": hashes(&w.piece, &rec), "checkpoint": {"step": next, "deep_hash": deep}, "probe": p,
-            "occurrences": baked.occurrences_after(&[&ran, &rec], &w.piece)}),
+            "occurrences": baked.occurrences_after(&[&ran, &rec], from..next, &w.piece)}),
     )
 }
 

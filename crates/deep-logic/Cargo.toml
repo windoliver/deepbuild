@@ -69,6 +69,10 @@ path = "../../tests/acceptance/2662/live_record.rs"
 name = "acceptance_2662_goldens"
 path = "../../tests/acceptance/2662/goldens.rs"
 
+[[test]]
+name = "acceptance_4471_rollback_occurrences"
+path = "../../tests/acceptance/4471/rollback_occurrences.rs"
+
 # deep-canvas-sandbox's one test of #2662, here because the canvas lint reads only files inside that crate.
 [[test]]
 name = "acceptance_2662_check_allocations"
