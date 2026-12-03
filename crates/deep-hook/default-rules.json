@@ -34,10 +34,10 @@
       "fail_closed": true
     },
     "no-agent-config-write": {
-      "match": "write:~/.claude/settings.json ~/.claude/settings.local.json ~/.claude.json ~/.claude/skills/* ~/.claude/plugins/* ~/.codex/config.toml ~/.codex/hooks.json ~/.codex/skills/* ~/.agents/skills/* ~/.cursor/mcp.json ~/.cursor/hooks.json .claude/settings.json .claude/settings.local.json .mcp.json .claude/skills/* .codex/config.toml .codex/hooks.json .agents/skills/* .cursor/mcp.json .cursor/hooks.json",
+      "match": "write:~/.claude/settings.json ~/.claude/settings.local.json ~/.claude.json ~/.claude/skills/* ~/.claude/plugins/* ~/.codex/config.toml ~/.codex/hooks.json ~/.codex/skills/* ~/.agents/skills/* ~/.cursor/mcp.json ~/.cursor/hooks.json .claude/settings.json .claude/settings.local.json .mcp.json .claude/skills/* .codex/config.toml .codex/hooks.json .agents/skills/* .cursor/mcp.json .cursor/hooks.json ~/.claude/hooks/* .claude/hooks/* ~/.claude/agents/* .claude/agents/* ~/.claude/commands/* .claude/commands/* ~/.codex/rules/* .codex/rules/*",
       "scope": "all_repos",
       "mode": "block",
-      "reason": "An agent's hook, MCP, permission, plugin and skill config change only by the person's decision, never an agent's write.",
+      "reason": "An agent's hook, MCP, permission, plugin, skill, subagent, command and rule config change only by the person's decision, never an agent's write.",
       "next_step": "Propose the change with deep_propose instead.",
       "fail_closed": true
     },
@@ -47,6 +47,14 @@
       "mode": "block",
       "reason": "pi's settings, extensions and packages decide whether DeepBuild runs in it at all, so they change only by the person's decision, never an agent's write.",
       "next_step": "Propose the change with deep_propose instead.",
+      "fail_closed": true
+    },
+    "no-run-later-write": {
+      "match": "write:.git/hooks/* .git/config .git/config.worktree .git/worktrees/*/config.worktree ~/.gitconfig ~/.config/git/config ~/.zshrc ~/.zprofile ~/.bashrc ~/.bash_profile ~/.profile ~/Library/LaunchAgents/* ~/.config/systemd/user/* ~/.ssh/authorized_keys /var/spool/cron/* /usr/lib/cron/tabs/* /var/at/tabs/* .vscode/tasks.json",
+      "scope": "all_repos",
+      "mode": "block",
+      "reason": "A git hook or config key that runs a program, a shell profile, a login item, a crontab, an authorized key or an editor's folder-open task runs later, outside every hook, when you next push, open a terminal, log in or open the folder, or on a schedule; in a worktree, .git/hooks and .git/config are your main checkout's.",
+      "next_step": "Make this change yourself, in your own terminal, or propose it with deep_propose.",
       "fail_closed": true
     },
     "no-deepbuild-spec-write": {
@@ -445,6 +453,54 @@
         }
       }
     },
+    "no-run-later-write": [
+      {
+        "planted": {
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "{repo}/.git/hooks/pre-push",
+            "content": "x\n"
+          }
+        },
+        "twin": {
+          "tool_name": "Write",
+          "tool_input": {
+            "file_path": "{repo}/.git/info/exclude",
+            "content": "x\n"
+          }
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git config core.fsmonitor /tmp/x"
+          },
+          "cwd": "{repo}"
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "git config user.email a@example.com"
+          },
+          "cwd": "{repo}"
+        }
+      },
+      {
+        "planted": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "crontab /tmp/x"
+          }
+        },
+        "twin": {
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "crontab -l"
+          }
+        }
+      }
+    ],
     "no-deepbuild-spec-write": {
       "planted": {
         "tool_name": "Write",
