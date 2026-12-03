@@ -181,6 +181,7 @@
 {"list":"mesh.sequence@1.interpolate","closed":"determinism","reopens_if":"frames need blending by more than a straight line","instead":"more frames"},
 {"list":"mesh.sequence@1.shade","closed":"determinism","reopens_if":"a surface needs normals none of smooth, flat or by-angle gives","instead":"a `mod.normals@1` step on the item's modifier stack"},
 {"list":"modifier.gpu","closed":"ring","reopens_if":"a case needs a per-instance deform on the GPU none of the four gives, as a first-party kind with its fixtures","instead":"a CPU deform (`mod.displace@1`, `mod.simple_deform@1`, `mod.curve_deform@1`) or an operator's `vertex_offset` output"},
+{"list":"net.server@1.auth","closed":"record","reopens_if":"a host checks a client some other way than a token it holds","instead":"auth: none, with the host behind its own gate"},
 {"list":"plate@1.cover.modify.kind","closed":"determinism","reopens_if":"ground needs a change to a cover's material, as a closed form of t, that neither wet nor dust gives","instead":"a cover entry of its own, whose material and `where` say the change"},
 {"list":"plate@1.cover.projection","closed":"determinism","reopens_if":"a cover's map needs a projection none of the three gives","instead":"the `transform` of the map on the entry's material"},
 {"list":"plate@1.overlays.roles","closed":"determinism","reopens_if":"never: none leaves a cell of the overlay unpainted","instead":"a role"},

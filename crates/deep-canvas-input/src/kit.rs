@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 
 use crate::session::{Behavior, Planted, Session, KINDS};
 
-mod device;
+pub(crate) mod device;
 pub(crate) mod game;
 
 pub const REGISTRY: &str = "control@1";
