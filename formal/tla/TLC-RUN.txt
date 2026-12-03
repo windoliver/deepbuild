@@ -28,3 +28,30 @@ Error: Invariant SafeFollowerReconnect is violated.
 ## RemoteHostAndRootPlan.group-kill.cfg
 Error: Invariant SafeFollowerReconnect is violated.
 28 states generated, 23 distinct states found, 6 states left on queue.
+
+# TLC on LeaseKernel.tla at 57d9d7a1a, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, Version 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> LeaseKernel.tla
+
+## LeaseKernel.cfg
+Model checking completed. No error has been found.
+3541835 states generated, 679694 distinct states found, 0 states left on queue.
+
+## LeaseKernel-two-hosts.cfg
+Model checking completed. No error has been found.
+552176 states generated, 113003 distinct states found, 0 states left on queue.
+
+## LeaseKernel.keyed-by-key.cfg
+Error: Invariant NoProjectionOverwrite is violated.
+486 states generated, 292 distinct states found, 195 states left on queue.
+
+## LeaseKernel.no-gate.cfg
+Error: Invariant MutualExclusion is violated.
+549 states generated, 335 distinct states found, 224 states left on queue.
+
+## LeaseKernel.ignores-refusal.cfg
+Error: Invariant MutualExclusion is violated.
+549 states generated, 335 distinct states found, 224 states left on queue.
+
+## LeaseKernel.release-while-starting.cfg
+Error: Invariant NoEarlyRelease is violated.
+479 states generated, 285 distinct states found, 189 states left on queue.
