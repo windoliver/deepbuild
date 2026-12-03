@@ -11,7 +11,14 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import type { ReplayPlan } from '@deepbuild/record';
 import { bubblewrap, seatbelt, type Grant, type SandboxBackend } from '@deepbuild/supervisor';
 import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made } from './index.js';
-import { openAnswering } from './recording.js';
+import { openAnswering, serve, type ListedTool } from './recording.js';
+
+/** The agent's whole view of a case on one side: that side's text, never which side it is. */
+export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[]; instructions?: string }
+export type Answer = (tool: string, input: unknown) => Promise<{ result: string; error?: boolean }>;
+/** The agent under test: by default Claude Code, on your plan. Every call it makes goes through `call`. */
+export interface CaseAgent { run(world: CaseWorld, call: Answer): Promise<{ ok: boolean }> }
+
 
 /** One agent run may take this long, and never past the eval's deadline, before it is stopped and counted failed. */
 const RUN_MS = 30 * 60_000;
@@ -139,11 +146,11 @@ function oauthOf(given: Record<string, string>): Record<string, unknown> | undef
  * the same server, which answers one that reaches the network from the recording or refuses it; every other command
  * runs in the sandbox. Its environment holds its PATH, its homes, its locale, its sign-in and its model endpoint.
  */
-async function replayRun(run: AgentRun, deadline: number, signal?: AbortSignal, execute?: EvalOptions['execute']): Promise<{ lines: unknown[]; calls: Made[] }> {
+async function replayRun(run: AgentRun, open: (model: string) => ReturnType<typeof serve>, deadline: number, signal?: AbortSignal, execute?: EvalOptions['execute'], allow: string[] = []): Promise<unknown[]> {
   const given = run.env;
   const model = modelEndpoint(given);
   const box = realpathSync(mkdtempSync(join(tmpdir(), 'dr-')));
-  const answering = await openAnswering(run.recording ?? [], model.target);
+  const answering = await open(model.target);
   try {
     // Seatbelt keeps every run from writing a folder named .claude, so the config home is named otherwise.
     const home = join(box, 'home');
@@ -158,14 +165,14 @@ async function replayRun(run: AgentRun, deadline: number, signal?: AbortSignal, 
     const hook = join(box, 'replay-hook.mjs');
     writeFileSync(hook, answering.hookScript);
     writeFileSync(join(config, 'settings.json'), JSON.stringify({
-      permissions: { allow: answering.servers.map((s) => `mcp__${s}`) },
+      permissions: { allow: [...answering.servers.map((s) => `mcp__${s}`), ...allow] },
       hooks: { PreToolUse: [{ matcher: 'Bash|WebFetch|WebSearch', hooks: [{ type: 'command', command: `"${process.execPath}" "${hook}"` }] }] },
     }, null, 2));
     const mcp = join(box, 'mcp.json');
     writeFileSync(mcp, JSON.stringify(answering.mcpConfig));
     const proxy = `http://127.0.0.1:${answering.port}`;
     const env: Record<string, string> = {
-      PATH: given.PATH ?? '/usr/bin:/bin', HOME: home, CLAUDE_CONFIG_DIR: config, TMPDIR: tmp,
+      PATH: given.PATH ?? '/usr/bin:/bin', HOME: home, CLAUDE_CONFIG_DIR: config, TMPDIR: tmp, CLAUDE_CODE_TMPDIR: tmp,
       ...Object.fromEntries([...PLAIN, ...SIGN_IN, 'ANTHROPIC_BASE_URL'].flatMap((k) => (given[k] ? [[k, given[k]]] : []))),
       // A model endpoint off this machine is reached through the answering server's tunnel, its one way out.
       ...(model.local ? {} : { HTTPS_PROXY: proxy, https_proxy: proxy, NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost' }),
@@ -181,10 +188,27 @@ async function replayRun(run: AgentRun, deadline: number, signal?: AbortSignal, 
     const launch = { argv, cwd: run.cwd, env };
     const confined = execute ? launch : await sandbox().confine(launch, grant, `run:replay-${box.slice(-6)}`);
     const lines = execute ? await execute(launch, grant, run.prompt, deadline) : await runCli(confined.argv, run.prompt, confined.cwd, confined.env, deadline, signal);
-    return { lines, calls: answering.calls };
+    return lines;
   } finally {
     await answering.close();
     rmSync(box, { recursive: true, force: true });
+  }
+}
+
+/** What an agent's runs need before any starts: a model endpoint they can reach, a sign-in that lasts them, and installs that hold nothing of yours. */
+function agentChecks(env: Record<string, string>, until: number): void {
+  const model = modelEndpoint(env);
+  if (model.plain && !model.local) throw Error(`the agent's model endpoint ${env.ANTHROPIC_BASE_URL} is off this machine over plain http, which the replay's one way out, a tunnel for https, can't carry; use an https endpoint or one on this machine`);
+  // A replay copies only your sign-in's access token, never its refresh token, so it must last the runs.
+  const expires = SIGN_IN.some((k) => env[k]) ? undefined : oauthOf(env)?.expiresAt;
+  if (typeof expires === 'number' && expires < until) throw Error(`your Claude sign-in expires at ${new Date(expires).toISOString()}, before the replay's runs end at ${new Date(until).toISOString()}, and a replay can't refresh it; sign in to Claude Code again, or pass CLAUDE_CODE_OAUTH_TOKEN, then rerun`);
+  // A replay reads its installs, and none may hold your home or Claude config home, with your credentials in them.
+  const cli = onPath('claude', env.PATH ?? '/usr/bin:/bin');
+  const yours = ([['home', env.HOME], ['Claude config home', env.CLAUDE_CONFIG_DIR]] as const).flatMap(([name, d]) => (d && existsSync(d) ? [{ name, at: realpathSync(d) }] : []));
+  // Each folder resolved, as your home is: a sandbox's grant of a link reads what it links to.
+  for (const folder of cli ? installReads(cli) : []) {
+    const held = yours.find((d) => within(d.at, realpathSync(folder)));
+    if (held) throw Error(`a replay's sandbox reads ${folder}, where Claude Code or the node it runs on is installed, and that holds your ${held.name} ${held.at} with its credentials; install them in a folder of their own, then rerun`);
   }
 }
 
@@ -200,19 +224,7 @@ export function defaultLauncher(plan: ReplayPlan, env: Record<string, string>, d
   if (!agent) throw Error(`no agent CLI runs ${plan.models.agent}: the eval runs claude-* models on Claude Code and gpt-* ones on Codex`);
   if (agent !== 'claude') throw Error(`a replay answers its agent's outside calls from the task's recording only on Claude Code, so ${plan.models.agent} can't be replayed yet (#1108)`);
   if (!judge) throw Error(`no CLI runs the judge ${plan.models.judge}: the eval runs claude-* models on Claude Code and gpt-* ones on Codex`);
-  const model = modelEndpoint(env);
-  if (model.plain && !model.local) throw Error(`the agent's model endpoint ${env.ANTHROPIC_BASE_URL} is off this machine over plain http, which the replay's one way out, a tunnel for https, can't carry; use an https endpoint or one on this machine`);
-  // A replay copies only your sign-in's access token, never its refresh token, so it must last the runs.
-  const expires = SIGN_IN.some((k) => env[k]) ? undefined : oauthOf(env)?.expiresAt;
-  if (typeof expires === 'number' && expires < deadlines.work) throw Error(`your Claude sign-in expires at ${new Date(expires).toISOString()}, before the replay's runs end at ${new Date(deadlines.work).toISOString()}, and a replay can't refresh it; sign in to Claude Code again, or pass CLAUDE_CODE_OAUTH_TOKEN, then rerun`);
-  // A replay reads its installs, and none may hold your home or Claude config home, with your credentials in them.
-  const cli = onPath('claude', env.PATH ?? '/usr/bin:/bin');
-  const yours = ([['home', env.HOME], ['Claude config home', env.CLAUDE_CONFIG_DIR]] as const).flatMap(([name, d]) => (d && existsSync(d) ? [{ name, at: realpathSync(d) }] : []));
-  // Each folder resolved, as your home is: a sandbox's grant of a link reads what it links to.
-  for (const folder of cli ? installReads(cli) : []) {
-    const held = yours.find((d) => within(d.at, realpathSync(folder)));
-    if (held) throw Error(`a replay's sandbox reads ${folder}, where Claude Code or the node it runs on is installed, and that holds your ${held.name} ${held.at} with its credentials; install them in a folder of their own, then rerun`);
-  }
+  agentChecks(env, deadlines.work);
   // The judge only reads.
   const read: Record<Cli, (model: string) => string[]> = {
     claude: (model) => ['-p', '--output-format', 'stream-json', '--verbose', '--model', model, '--strict-mcp-config', '--setting-sources', 'user', '--permission-mode', 'dontAsk'],
@@ -234,7 +246,8 @@ export function defaultLauncher(plan: ReplayPlan, env: Record<string, string>, d
   };
   return {
     async work(run) {
-      const { lines, calls } = await replayRun(run, deadlines.work, signal, execute);
+      let calls: Made[] = [];
+      const lines = await replayRun(run, async (model) => { const answering = await openAnswering(run.recording ?? [], model); calls = answering.calls; return answering; }, deadlines.work, signal, execute);
       return { ...resultOf(agent, note(lines)), calls };
     },
     async judge(request: JudgeRequest): Promise<Grade[]> {
@@ -253,6 +266,35 @@ export function defaultLauncher(plan: ReplayPlan, env: Record<string, string>, d
       if (!first && !probed) await (readJob ? readJob('claude-code', plan.models.agent, 'Reply with the single word ok.', deadlines.work)
         : inEmpty((dir) => runCli([agent, ...read[agent](plan.models.agent)], 'Reply with the single word ok.', dir, env, deadlines.work, signal))).then(note).finally(() => { probed = true; });
       return last && first && last.resets === first.resets ? last.used : null;
+    },
+  };
+}
+
+/**
+ * The real agent under an eval case (#1605): Claude Code, run as a replayed task runs, in an empty folder holding only
+ * the side's skill as a project skill, with the deep tools listed as the side describes them, and every call to them and
+ * every shell command answered by the case's world. Its runs stop at `deadline`.
+ */
+export function caseAgent(env: Record<string, string>, deadline: number): CaseAgent {
+  agentChecks(env, deadline);
+  return {
+    async run(world, call) {
+      if (cliOf(world.model) !== 'claude') throw Error(`a case's world is served only to Claude Code, so ${world.model} can't run it`);
+      const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dc-')));
+      try {
+        mkdirSync(join(cwd, '.claude', 'skills', 'deepbuild'), { recursive: true });
+        writeFileSync(join(cwd, '.claude', 'skills', 'deepbuild', 'SKILL.md'), world.skill);
+        const lookup = (tool: string, input: unknown) => call(tool.replace(/^mcp__deep__/, ''), input);
+        const lines = await replayRun({ model: world.model, prompt: world.prompt, cwd, env }, (model) => serve(lookup, model, { deep: world.tools }, { deep: world.instructions ?? '' }, true), deadline, undefined, undefined, ['Skill']);
+        // A run that never had the side's text to read proves nothing: the deep server connected, and the skill listed.
+        const init = lines.filter(isObj).find((l) => l.type === 'system' && l.subtype === 'init');
+        const servers = init && Array.isArray(init.mcp_servers) ? init.mcp_servers.filter(isObj) : [];
+        const skills = init ? [init.skills, init.slash_commands].flatMap((l) => (Array.isArray(l) ? l.map(String) : [])) : [];
+        if (!servers.some((s) => s.name === 'deep' && s.status === 'connected') || !skills.some((n) => /(^|:)deepbuild$/.test(n))) return { ok: false };
+        return { ok: resultOf('claude', lines).ok };
+      } finally {
+        rmSync(cwd, { recursive: true, force: true });
+      }
     },
   };
 }

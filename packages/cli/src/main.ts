@@ -282,6 +282,7 @@ const usage = [
   'deep debug bundle   redacted logs, versions and doctor output, for a bug report',
   'deep read <handle> [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   one slice of what a handle names',
   'deep find [<query>] [--file <path>] [--slice [<cursor>]] [--json] [--root <folder>] [-- <what>]   handles whose text holds it; with --file, of sessions that read or edited it',
+  'deep completions zsh | bash | fish   that shell\'s tab completion of every command, subcommand and flag listed here, printed for you to source',
 ];
 const commandsOf = (line: string) => /^deep ([a-z-]+(?: \| [a-z-]+)*)/.exec(line)![1]!.split(' | ');
 const commands = [...new Set(usage.flatMap(commandsOf))];
@@ -297,7 +298,7 @@ const help = asksHelp && !(args[0] === 'backup' && (await import('@deepbuild/hub
 const groups: [string, string[]][] = [
   ['Start here', ['status', 'inbox', 'doctor', 'off', 'setup']],
   ['Your work', ['status', 'inbox', 'install', 'memory', 'secret', 'update', 'open', 'fix', 'start', 'race', 'land', 'work', 'workspace', 'join', 'pair', 'person', 'gateway', 'gate', 'report', 'rules', 'guard', 'undo', 'numbers', 'backup', 'restore', 'debug', 'host', 'library', 'pack', 'job']],
-  ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find']],
+  ['For developers', ['explain', 'run', 'hub', 'mcp', 'env', 'lease', 'show', 'export', 'kinds', 'mcp-exec', 'read', 'find', 'completions']],
 ];
 const groupOf = (line: string): number => {
   const at = groups.findIndex(([, names]) => names.includes(commandsOf(line)[0]!));
@@ -518,6 +519,11 @@ if (help) {
     return answer;
   };
   process.exitCode = await (args[0] === 'read' ? readCommand(args.slice(1), hub, activePlant() === 'answers-variant-bytes') : findCommand(args.slice(1), hub));
+} else if (args[0] === 'completions') {
+  const { completionScript, shells } = await import('./completions.js');
+  const shell = shells.find((one) => one === args[1]);
+  if (args.length === 2 && shell) process.stdout.write(completionScript(shell, usage));
+  else unsupported(args[0]);
 } else if (args.length === 2 && args[0] === 'update' && args[1] === '--check') {
   process.exitCode = await updateCheck();
 } else if (args.length === 2 && args[0] === 'debug' && args[1] === 'bundle') {

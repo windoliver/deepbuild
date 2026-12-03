@@ -34,7 +34,7 @@ import type { JsonValue } from '@deepbuild/contracts';
 import { asCore, boundFor, isAgent, letters, TRUSTED, ulid } from '@deepbuild/record';
 import type { Connection, Event } from '@deepbuild/record';
 import { KINDS, place, remotesOf, targetsOf, type CardTarget } from './targets.js';
-import { AskRefused, bare, CANT_UNDO, cantUndo, HOLD_MS, isObj, normalize } from './model.js';
+import { AskRefused, bare, CANT_UNDO, cantUndo, isObj, normalize } from './model.js';
 import type { Ask, AskKind, BatchCard, BudgetLeft, Card, Decision, HeldDecision, Obj, Option, PlanStep, Refusal, Resolver, ResolverAsk, RuleState, Subject } from './model.js';
 import { blockKey, BLOCK_SOURCE, DecisionKeys, foldKey, FOLD_SOURCE, linesOf, nearOf, needsPerson, requestKey, REQUEST_SOURCE, subjectKey, SUBJECT_KINDS } from './decision-keys.js';
 import { ResolverGate } from './resolver-gate.js';
@@ -43,7 +43,7 @@ import { GoneAskers } from './gone-askers.js';
 import { duration } from './duration.js';
 export { duration } from './duration.js';
 
-export { AskRefused, CANT_UNDO, cantUndo, HAND_PLANTS, HOLD_MS, HOLD_PLANTS } from './model.js';
+export { AskRefused, CANT_UNDO, cantUndo, HAND_PLANTS, HOLD_CHANGE, HOLD_MAX_MS, HOLD_MS, HOLD_PLANTS } from './model.js';
 export type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, Handed, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, ResolverAnswer, ResolverAsk, RuleState, Subject, WindowReadings } from './model.js';
 export { subjectKey } from './decision-keys.js';
 
@@ -51,8 +51,8 @@ export type { CardTarget, Target } from './targets.js';
 export type { HandTargets } from './routes.js';
 import type { Asks, AsksOptions, DecisionScope, InboxRow, Judgment, PlanInput, Step, StepCheck, Tally } from './api.js';
 export type { AskSource, PlanInput, StepCheck, Step, Delivery, Tally, Judgment, DecisionScope, ThreadMessage, AsksOptions, InboxRow, Asks } from './api.js';
-import { askSources, doneYamlAsks, over, readJson } from './settings.js';
-export { askSources, draftAskSettings } from './settings.js';
+import { askSources, doneYamlAsks, holdMsFor, over, readJson } from './settings.js';
+export { askSources, draftAskSettings, yourHoldMs } from './settings.js';
 import { blockText, chatThread, CONTINUE_WINDOW, isTheirs, MOOT_V2, newer, sessionsInSight, shippedErrorTurnHook, SIGN_IN, signInProbe, signInSignature, signInText, TRANSIENT, unpin, windowHasRoomSince, type Continued, type Stop } from './stops.js';
 export { planWindowSignature, signInAgentOf, signInSignature, spentWindows } from './stops.js';
 import { ANSWER_FIELDS, channelMayAnswer, docOf, picturesOf, PROVISIONAL_KINDS, SHA256, TYPED_KINDS } from './answers.js';
@@ -433,7 +433,7 @@ class AsksCore implements Asks {
       }
       // A yes to a step that can't be undone is answered now, and the step starts only after the hub's hold (#1101):
       // this ask, and each member of the batch, whose plan holds one. The rest run at once.
-      const until = now + HOLD_MS;
+      const until = now + holdMsFor(this.options.home, this.options.plant, () => this.settingsFor(ask.session).hold);
       const holds = new Set(decision === 'allow' && via !== 'channel' ? [ask, ...others.map((o) => o.member)].filter((a) => this.holdsYes(a)) : []);
       // The fold's "answer them together" answers, with its recommended option, each open ask of its thread that
       // you've seen: the ones it holds and the ones already on their own cards. An ask still queued for a batch

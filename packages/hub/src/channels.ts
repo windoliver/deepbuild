@@ -43,7 +43,7 @@ interface Settings { channels: Record<string, Obj>; routes: Route[]; quiet: { fr
  */
 export interface ChannelAsk {
   handle: string; kind: string; may_answer: string | null; question: string; options: { id: string; label: string }[]; status: string; outcome: string; answer: string | null;
-  plan: CardPlan | null; revision: number; routes: string[]; handed?: { by: string; to: string }[];
+  plan: CardPlan | null; revision: number; routes: string[]; handed?: { by: string; to: string }[]; hold?: { seconds: number; ran: boolean } | null;
 }
 /** What the hub gives the channels: its clock and root, the loaded channels, the asks, the record and the answer path. */
 interface ChannelDeps {
@@ -329,7 +329,8 @@ export class Channels {
     const text = c.kind === 'text';
     if (ask.status === 'closed') {
       const chosen = ask.options.find((o) => o.id === ask.answer)?.label ?? ask.answer;
-      const said = ask.outcome === 'answered' && chosen ? `Answered: ${summaryOf(chosen)}` : `Closed: ${ask.outcome.replaceAll('_', ' ')}`;
+      const held = !ask.hold ? '' : ask.hold.ran ? ` · started after its ${ask.hold.seconds} s hold` : ` · Starts in ${ask.hold.seconds} s`;
+      const said = ask.outcome === 'answered' && chosen ? `Answered: ${summaryOf(chosen)}${held}` : `Closed: ${ask.outcome.replaceAll('_', ' ')}`;
       return { ...base, summary: text ? '' : said, answerable: 'closed', options: [], refused: null };
     }
     const refused = text ? null : c.threads.get(ask.handle)?.refused ?? null;
