@@ -68,7 +68,7 @@ interface SessionStateOptions {
     readonly stacks: Stacks;
     readonly replicas: Replicas;
     readonly archivedSessions: (() => Promise<Set<string>>) | undefined;
-    readonly archiveSession: ((session: string) => Promise<void>) | undefined;
+    readonly archiveSession: ((session: string, transcript?: string, ended?: boolean) => Promise<void>) | undefined;
     readonly runner: Runner;
     readonly root: Root;
     readonly siblings: Siblings;
@@ -511,7 +511,7 @@ export class SessionState {
     const archived = await this.options.services.archivedSessions!();
     for (const session of open) {
       if (!archived.has(letters(session.id)) || (session.ended && !session.interrupted)) continue;
-      await this.options.services.archiveSession!(session.id).catch(() => undefined);
+      await this.options.services.archiveSession!(session.id, undefined, true).catch(() => undefined);
       this.sessionOver(session);
       this.letGoLive(session.id);
       await this.options.events.appendSession(session.id, session.agent, 'session.archived', { transcript: session.transcript });

@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/sends.ts": [
+    {
+      "find": [
+        "        const stale = answer === 'yes' ? await f.grantStillValid(m.host) : null;"
+      ],
+      "wrong": [
+        "        const stale: string | null = null;"
+      ]
+    }
+  ]
+}
