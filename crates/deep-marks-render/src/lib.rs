@@ -110,6 +110,7 @@ struct Step {
     frames: u32,
     /// #417: the look the session is shown in from this step on.
     look: Option<Look>,
+    out: Option<String>,
 }
 
 #[cfg_attr(
@@ -1279,6 +1280,10 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                                 Ok((l, _)) => Some(l),
                                 Err(_) => return None,
                             },
+                        },
+                        out: match s.get("out") {
+                            None => None,
+                            Some(o) => Some(o.as_str()?.to_string()),
                         },
                     })
                 })

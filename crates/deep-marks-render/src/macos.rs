@@ -1635,6 +1635,7 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        deep_text_gpui::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
@@ -2539,6 +2540,7 @@ impl Renderer {
         let result = (|| -> Result<(), Value> {
             for step in steps {
                 let resampled_before = session.resamples;
+                let rasterized_before = deep_text_gpui::rasterized();
                 if let Some(d) = step.doc {
                     doc = d;
                     compile(&mut session, &doc)?;
@@ -2582,7 +2584,11 @@ impl Renderer {
                     "rebuild_key": session.rebuild_key.map(|k| k.hex()),
                     "dirty": dirty,
                     "resamples": session.resamples - resampled_before,
+                    "rasterized": deep_text_gpui::rasterized() - rasterized_before,
                 }));
+                if let Some(path) = &step.out {
+                    self.capture(&session, path)?;
+                }
             }
             Ok(())
         })();

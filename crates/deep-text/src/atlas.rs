@@ -17,14 +17,14 @@ use vello_cpu::{
 
 /// A page's side in pixels: 1,024² alpha bytes, 1 MB (canvas primitives: Text, Cost).
 pub const PAGE: u32 = 1024;
-/// How many changed rects a page remembers: a reader that fell further behind, or a page with more
-/// new glyphs than this since it last read, takes the whole page once (#1480).
+/// How many changed rects a page remembers: a reader further behind takes tile strips (docs/adr/0064).
 pub const RING: usize = 32;
 /// Clear pixels around each glyph, so a sprite's edge never samples its neighbor.
 const GUTTER: u32 = 1;
 /// The most pages the atlas holds: a glyph with no room on them waits for [`Atlas::make_room`],
 /// so varied sizes and texts over a long run cost 8 MB at most (canvas primitives: Text, Cost).
 pub const PAGES: usize = 8;
+const PINNED: u64 = 2;
 /// The largest device size the atlas rasterizes. Text above about 64 device px draws as paths
 /// from its outlines (#1479); a glyph with no outline draws from the atlas at this size, scaled.
 pub const MAX_DEVICE_SIZE: f32 = 256.;
@@ -42,13 +42,78 @@ const RASTER_STEP: f64 = 1.122_462_048_309_373;
 /// glyphs scaled by at most half a step between them. Multiplied out, never through a logarithm.
 pub fn raster_size(px: f64) -> f32 {
     let px = px.clamp(MIN_RASTER, f64::from(MAX_DEVICE_SIZE));
-    let mut s = 1.0;
-    while s * RASTER_STEP <= px {
-        s *= RASTER_STEP;
+    let Some(&(from, below, above)) = BANDS.get(band(px)) else {
+        return 1.;
+    };
+    if px >= from {
+        above
+    } else {
+        below
     }
-    let up = s * RASTER_STEP;
-    (if up / px < px / s { up } else { s }).min(f64::from(MAX_DEVICE_SIZE)) as f32
 }
+
+const RASTER_STEPS: usize = 50;
+const BAND_SHIFT: u32 = 46;
+const BANDS_LEN: usize = band(MAX_DEVICE_SIZE as f64) + 1;
+
+const fn band(px: f64) -> usize {
+    ((px.to_bits() >> BAND_SHIFT) - (MIN_RASTER.to_bits() >> BAND_SHIFT)) as usize
+}
+
+const STEPS: [f64; RASTER_STEPS] = {
+    let mut steps = [1.; RASTER_STEPS];
+    let mut k = 1;
+    while k < RASTER_STEPS {
+        steps[k] = steps[k - 1] * RASTER_STEP;
+        k += 1;
+    }
+    steps
+};
+
+const ROUNDS_UP_FROM: [f64; RASTER_STEPS - 1] = {
+    let mut from = [0.; RASTER_STEPS - 1];
+    let mut k = 0;
+    while k < RASTER_STEPS - 1 {
+        let (s, up) = (STEPS[k], STEPS[k + 1]);
+        let (mut lo, mut hi) = (s.to_bits(), up.to_bits());
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            let px = f64::from_bits(mid);
+            if up / px < px / s {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        from[k] = f64::from_bits(hi);
+        k += 1;
+    }
+    from
+};
+
+const fn rounded(k: usize) -> f32 {
+    STEPS[k].min(MAX_DEVICE_SIZE as f64) as f32
+}
+
+const BANDS: [(f64, f32, f32); BANDS_LEN] = {
+    let mut bands = [(0., 0., 0.); BANDS_LEN];
+    let mut i = 0;
+    while i < BANDS_LEN {
+        let low = f64::from_bits(((MIN_RASTER.to_bits() >> BAND_SHIFT) + i as u64) << BAND_SHIFT);
+        let high = f64::from_bits(
+            (((MIN_RASTER.to_bits() >> BAND_SHIFT) + i as u64 + 1) << BAND_SHIFT) - 1,
+        );
+        let mut k = 0;
+        while ROUNDS_UP_FROM[k] <= low {
+            k += 1;
+        }
+        let from = ROUNDS_UP_FROM[k];
+        assert!(k + 1 >= ROUNDS_UP_FROM.len() || ROUNDS_UP_FROM[k + 1] > high);
+        bands[i] = (from, rounded(k), rounded(k + 1));
+        i += 1;
+    }
+    bands
+};
 
 /// Where a rasterized glyph sits on a page, and how it hangs off its origin on the baseline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,8 +140,6 @@ pub struct Rect {
 /// One alpha page, packed in shelves.
 pub struct Page {
     bytes: Vec<u8>,
-    /// The tick the page was last drawn from ([`Atlas::tick`]).
-    used: u64,
     /// Changed only when the page starts over, to a number no page of this atlas had before; the
     /// GPUI side uploads a generation whole, once, and the rects after it (#1480).
     generation: u32,
@@ -84,22 +147,70 @@ pub struct Page {
     written: u64,
     /// The last [`RING`] rects written, oldest first.
     ring: VecDeque<Rect>,
-    shelf_y: u32,
-    shelf_h: u32,
-    cursor_x: u32,
+    dirty: Vec<u64>,
+    shelves: Vec<Shelf>,
+    top: u32,
+}
+
+const TILE_W: u32 = 32;
+const TILE_H: u32 = 8;
+const TILES_X: u32 = PAGE / TILE_W;
+const SHELF_STEP: u32 = TILE_H;
+
+struct Shelf {
+    y: u32,
+    h: u32,
+    free: Vec<(u32, u32)>,
+}
+
+impl Shelf {
+    fn new(y: u32, h: u32) -> Self {
+        Shelf {
+            y,
+            h,
+            free: vec![(0, PAGE)],
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.free == [(0, PAGE)]
+    }
+
+    fn take(&mut self, w: u32) -> Option<u32> {
+        let i = self.free.iter().position(|&(_, fw)| fw >= w)?;
+        let (x, fw) = self.free[i];
+        if fw == w {
+            self.free.remove(i);
+        } else {
+            self.free[i] = (x + w, fw - w);
+        }
+        Some(x)
+    }
+
+    fn give(&mut self, x: u32, w: u32) {
+        let i = self.free.partition_point(|&(fx, _)| fx < x);
+        self.free.insert(i, (x, w));
+        if i + 1 < self.free.len() && self.free[i].0 + self.free[i].1 == self.free[i + 1].0 {
+            self.free[i].1 += self.free[i + 1].1;
+            self.free.remove(i + 1);
+        }
+        if i > 0 && self.free[i - 1].0 + self.free[i - 1].1 == self.free[i].0 {
+            self.free[i - 1].1 += self.free[i].1;
+            self.free.remove(i);
+        }
+    }
 }
 
 impl Page {
     fn new(generation: u32) -> Self {
         Page {
             bytes: vec![0; (PAGE * PAGE) as usize],
-            used: 0,
             generation,
             written: 0,
             ring: VecDeque::with_capacity(RING),
-            shelf_y: 0,
-            shelf_h: 0,
-            cursor_x: 0,
+            dirty: vec![0; (TILES_X * (PAGE / TILE_H)) as usize],
+            shelves: Vec::new(),
+            top: 0,
         }
     }
 
@@ -118,31 +229,152 @@ impl Page {
         self.written
     }
 
-    /// The rects written since a reader that had read up to `read`, oldest first; `None` when it
-    /// fell more than [`RING`] behind, and takes the whole page.
-    pub fn changed_since(&self, read: u64) -> Option<impl Iterator<Item = Rect> + '_> {
-        let behind = usize::try_from(self.written.checked_sub(read)?).ok()?;
-        (behind <= self.ring.len())
-            .then(|| self.ring.iter().skip(self.ring.len() - behind).copied())
+    /// The rects written since a reader that had read up to `read`, oldest first, or the strips of
+    /// the tiles written since when it fell more than [`RING`] behind.
+    pub fn changed_since(&self, read: u64) -> Vec<Rect> {
+        let behind = self.written.saturating_sub(read);
+        if let Ok(behind @ ..=RING) = usize::try_from(behind) {
+            if behind <= self.ring.len() {
+                return self
+                    .ring
+                    .iter()
+                    .skip(self.ring.len() - behind)
+                    .copied()
+                    .collect();
+            }
+        }
+        let mut done = Vec::new();
+        let mut open: Vec<Rect> = Vec::new();
+        for (row, tiles) in self.dirty.chunks(TILES_X as usize).enumerate() {
+            let y = row as u32 * TILE_H;
+            let mut runs = Vec::new();
+            let mut c = 0;
+            while c < TILES_X {
+                if tiles[c as usize] <= read {
+                    c += 1;
+                    continue;
+                }
+                let from = c;
+                while c < TILES_X && tiles[c as usize] > read {
+                    c += 1;
+                }
+                runs.push((from * TILE_W, (c - from) * TILE_W));
+            }
+            let mut next = Vec::with_capacity(runs.len());
+            for (x, w) in runs {
+                match open.iter().position(|r| r.x == x && r.w == w) {
+                    Some(i) => {
+                        let mut r = open.swap_remove(i);
+                        r.h += TILE_H;
+                        next.push(r);
+                    }
+                    None => next.push(Rect { x, y, w, h: TILE_H }),
+                }
+            }
+            done.append(&mut open);
+            open = next;
+        }
+        done.append(&mut open);
+        done
     }
 
     fn reserve(&mut self, w: u32, h: u32) -> Option<(u32, u32)> {
-        let (w, h) = (w + 2 * GUTTER, h + 2 * GUTTER);
+        let w = w + 2 * GUTTER;
+        let h = (h + 2 * GUTTER).div_ceil(SHELF_STEP) * SHELF_STEP;
         if w > PAGE || h > PAGE {
             return None;
         }
-        if self.cursor_x + w > PAGE {
-            self.shelf_y += self.shelf_h;
-            self.shelf_h = 0;
-            self.cursor_x = 0;
+        let slack = h + (h / 2).max(SHELF_STEP);
+        let fits = self
+            .shelves
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.h >= h && s.h < slack && !s.is_empty())
+            .filter(|(_, s)| s.free.iter().any(|&(_, fw)| fw >= w))
+            .min_by_key(|(_, s)| s.h)
+            .map(|(i, _)| i);
+        let i = match fits {
+            Some(i) => i,
+            None if self.top + h <= PAGE => {
+                self.shelves.push(Shelf::new(self.top, h));
+                self.top += h;
+                self.shelves.len() - 1
+            }
+            None => {
+                let i = self
+                    .shelves
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, s)| s.h >= h && s.is_empty())
+                    .min_by_key(|(_, s)| s.h)
+                    .map(|(i, _)| i)?;
+                let rest = self.shelves[i].h - h;
+                if rest > 0 {
+                    let y = self.shelves[i].y + h;
+                    self.shelves[i].h = h;
+                    self.shelves.insert(i + 1, Shelf::new(y, rest));
+                }
+                i
+            }
+        };
+        let shelf = &mut self.shelves[i];
+        let x = shelf.take(w)?;
+        Some((x + GUTTER, shelf.y + GUTTER))
+    }
+
+    fn release(&mut self, p: &Placed) {
+        let y = p.y - GUTTER;
+        let Some(i) = self.shelves.iter().position(|s| s.y <= y && y < s.y + s.h) else {
+            return;
+        };
+        self.shelves[i].give(p.x - GUTTER, p.w + 2 * GUTTER);
+        if !self.shelves[i].is_empty() {
+            return;
         }
-        if self.shelf_y + h > PAGE {
-            return None;
+        let mut i = i;
+        if i > 0 && self.shelves[i - 1].is_empty() {
+            self.shelves[i - 1].h += self.shelves[i].h;
+            self.shelves.remove(i);
+            i -= 1;
         }
-        let slot = (self.cursor_x + GUTTER, self.shelf_y + GUTTER);
-        self.cursor_x += w;
-        self.shelf_h = self.shelf_h.max(h);
-        Some(slot)
+        if i + 1 < self.shelves.len() && self.shelves[i + 1].is_empty() {
+            self.shelves[i].h += self.shelves[i + 1].h;
+            self.shelves.remove(i + 1);
+        }
+        if i + 1 == self.shelves.len() {
+            self.top = self.shelves[i].y;
+            self.shelves.pop();
+        }
+    }
+
+    fn write(&mut self, slot: (u32, u32), (w, h): (u32, u32), alpha: impl Fn(u32, u32) -> u8) {
+        let padded = Rect {
+            x: slot.0 - GUTTER,
+            y: slot.1 - GUTTER,
+            w: w + 2 * GUTTER,
+            h: h + 2 * GUTTER,
+        };
+        for y in 0..padded.h {
+            for x in 0..padded.w {
+                let inside = (GUTTER..GUTTER + w).contains(&x) && (GUTTER..GUTTER + h).contains(&y);
+                let value = if inside {
+                    alpha(x - GUTTER, y - GUTTER)
+                } else {
+                    0
+                };
+                self.bytes[((padded.y + y) * PAGE + padded.x + x) as usize] = value;
+            }
+        }
+        if self.ring.len() == RING {
+            self.ring.pop_front();
+        }
+        self.ring.push_back(padded);
+        self.written += 1;
+        for ty in padded.y / TILE_H..(padded.y + padded.h).div_ceil(TILE_H) {
+            for tx in padded.x / TILE_W..(padded.x + padded.w).div_ceil(TILE_W) {
+                self.dirty[(ty * TILES_X + tx) as usize] = self.written;
+            }
+        }
     }
 }
 
@@ -172,6 +404,7 @@ pub struct Atlas {
     /// Counts frames for least-recently-used eviction; 0 until [`Atlas::tick`] is first called.
     tick: u64,
     placed: BTreeMap<Key, Option<Placed>>,
+    used: BTreeMap<Key, u64>,
     resources: Resources,
     settings: RenderSettings,
     rasterized: u64,
@@ -196,6 +429,7 @@ impl Atlas {
             current: 0,
             tick: 0,
             placed: BTreeMap::new(),
+            used: BTreeMap::new(),
             resources: Resources::new(),
             settings: RenderSettings {
                 level: Level::fallback(),
@@ -217,10 +451,9 @@ impl Atlas {
         self.rasterized
     }
 
-    /// Starts a frame. Once every page is full, a glyph with no room takes the page least recently
-    /// drawn from, if no glyph of this frame is on it: that page starts over at a new generation and
-    /// its glyphs are placed again when next drawn. A caller that never ticks never evicts, and
-    /// starts over whole with [`Atlas::make_room`].
+    /// Starts a frame: once every page is full, the least recently drawn glyphs older than
+    /// [`PINNED`] ticks give up their slots. A caller that never ticks never evicts, and starts
+    /// over whole with [`Atlas::make_room`].
     pub fn tick(&mut self) {
         self.tick += 1;
     }
@@ -234,6 +467,7 @@ impl Atlas {
         }
         self.pages.clear();
         self.placed.clear();
+        self.used.clear();
         self.current = 0;
         self.full = false;
         true
@@ -290,8 +524,8 @@ impl Atlas {
             coords: coords.clone(),
         };
         if let Some(placed) = self.placed.get(&key) {
-            if let Some(p) = placed {
-                self.pages[p.page as usize].used = self.tick;
+            if placed.is_some() {
+                self.used.insert(key, self.tick);
             }
             return *placed;
         }
@@ -302,6 +536,9 @@ impl Atlas {
         let placed = self.rasterize(font, (glyph, coords), device_size, phase, (skew, turn));
         if self.full {
             return None;
+        }
+        if placed.is_some() {
+            self.used.insert(key.clone(), self.tick);
         }
         self.placed.insert(key, placed);
         placed
@@ -375,23 +612,7 @@ impl Atlas {
         }
         let (w, h) = (x1 - x0, y1 - y0);
         let (page, slot) = self.reserve(w, h)?;
-        let target = &mut self.pages[page as usize];
-        for y in 0..h {
-            for x in 0..w {
-                let value = alpha(x0 + x, y0 + y);
-                target.bytes[((slot.1 + y) * PAGE + slot.0 + x) as usize] = value;
-            }
-        }
-        if target.ring.len() == RING {
-            target.ring.pop_front();
-        }
-        target.ring.push_back(Rect {
-            x: slot.0,
-            y: slot.1,
-            w,
-            h,
-        });
-        target.written += 1;
+        self.pages[page as usize].write(slot, (w, h), |x, y| alpha(x0 + x, y0 + y));
         Some(Placed {
             page,
             x: slot.0,
@@ -404,40 +625,42 @@ impl Atlas {
     }
 
     fn reserve(&mut self, w: u32, h: u32) -> Option<(u32, (u32, u32))> {
-        if let Some(page) = self.pages.get_mut(self.current) {
-            if let Some(slot) = page.reserve(w, h) {
-                page.used = self.tick;
-                return Some((self.current as u32, slot));
+        let order = (self.current..self.pages.len()).chain(0..self.current);
+        for i in order.collect::<Vec<_>>() {
+            if let Some(slot) = self.pages[i].reserve(w, h) {
+                self.current = i;
+                return Some((i as u32, slot));
             }
         }
         if self.pages.len() < PAGES {
             self.pages.push(Page::new(self.next_generation));
             self.next_generation += 1;
             self.current = self.pages.len() - 1;
-        } else {
-            // Every page is full: the one least recently drawn from starts over, unless this
-            // frame drew from it.
-            let Some(lru) = self
-                .pages
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| p.used < self.tick)
-                .min_by_key(|(i, p)| (p.used, *i))
-                .map(|(i, _)| i)
-            else {
-                self.full = true;
-                return None;
-            };
-            self.placed
-                .retain(|_, placed| placed.is_none_or(|p| p.page as usize != lru));
-            self.pages[lru] = Page::new(self.next_generation);
-            self.next_generation += 1;
-            self.current = lru;
+            let slot = self.pages[self.current].reserve(w, h)?;
+            return Some((self.current as u32, slot));
         }
-        let page = &mut self.pages[self.current];
-        let slot = page.reserve(w, h)?;
-        page.used = self.tick;
-        Some((self.current as u32, slot))
+        let pinned_from = self.tick.saturating_sub(PINNED - 1);
+        let mut stale: Vec<(u64, Key)> = self
+            .used
+            .iter()
+            .filter(|(_, &used)| used < pinned_from)
+            .map(|(key, &used)| (used, key.clone()))
+            .collect();
+        stale.sort_unstable();
+        for (_, key) in stale {
+            self.used.remove(&key);
+            let Some(Some(p)) = self.placed.remove(&key) else {
+                continue;
+            };
+            let page = &mut self.pages[p.page as usize];
+            page.release(&p);
+            if let Some(slot) = page.reserve(w, h) {
+                self.current = p.page as usize;
+                return Some((p.page, slot));
+            }
+        }
+        self.full = true;
+        None
     }
 }
 
