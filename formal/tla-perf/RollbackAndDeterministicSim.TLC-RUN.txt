@@ -1,0 +1,16 @@
+# TLC on RollbackAndDeterministicSim.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RollbackAndDeterministicSim.tla
+
+## RollbackAndDeterministicSim.cfg
+Model checking completed. No error has been found.
+5336 states generated, 2677 distinct states found, 0 states left on queue.
+
+## RollbackAndDeterministicSim.no-resize.cfg
+Error: Invariant SafeCheckpointMergeOnGrow is violated.
+996 states generated, 969 distinct states found, 36 states left on queue.
+
+## RollbackAndDeterministicSim.no-truncate.cfg
+Error: Invariant NoPhantomRollbackOccurrences is violated by the initial state:
+
+## RollbackAndDeterministicSim.no-v128.cfg
+Error: Invariant CompleteStateHashing is violated by the initial state:

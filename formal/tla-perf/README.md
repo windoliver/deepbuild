@@ -23,3 +23,25 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 ```
 
 `TLC-RUN.txt` holds one run of each config. #4433 runs this folder in the release preflight.
+
+# RollbackAndDeterministicSim
+
+A TLA+ model of three parts of the logic module's state (#4471), with each behavior moving one of them:
+
+- `mem`: the checkpoint ring (`crates/deep-logic/src/world.rs`, `merge` and `Live::thin`). Memory starts at 1 page and may grow to 2; the first checkpoint holds it whole, later ones the pages written since, and thinning merges the second into the first. `SafeCheckpointMergeOnGrow`: no merge reads past the whole memory, and the merged checkpoint restores the memory the later one saw.
+- `occ`: the occurrence lists after a rollback (`Record::occurrences_after`). The bake holds rows at some of steps 1 to 4, the rollback goes back to `back` and runs again only up to `rerunTo`. `NoPhantomRollbackOccurrences`: a row at or after `back` is one the run again made.
+- `hash`: the globals the step and full-state hashes take (`encode_globals`), an i32 and a v128. `CompleteStateHashing`: two states whose globals differ encode differently.
+
+`RollbackAndDeterministicSim.cfg` is the logic module's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-resize` | `merge` writes a page past the whole memory without growing it | `SafeCheckpointMergeOnGrow` |
+| `no-truncate` | the replaced steps the run again didn't reach keep their rows | `NoPhantomRollbackOccurrences` |
+| `no-v128` | a v128 global is left out of the encoding | `CompleteStateHashing` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RollbackAndDeterministicSim.cfg RollbackAndDeterministicSim.tla
+```
+
+`RollbackAndDeterministicSim.TLC-RUN.txt` holds one run of each config.

@@ -52,6 +52,7 @@ pub fn names(bytes: &[u8]) -> Names {
                         ValType::I32 => "i32",
                         ValType::I64 => "i64",
                         ValType::F32 => "f32",
+                        ValType::V128 => "v128",
                         _ => "f64",
                     });
                 }
@@ -208,10 +209,16 @@ impl Record {
         }
         out
     }
-    /// The occurrence lists as a seek leaves them: this record's, with each step `again` ran
-    /// replaced by that run's rows.
-    pub fn occurrences_after(&self, again: &[&Record], piece: &Piece) -> Map<String, Value> {
+    /// The occurrence lists as a run again leaves them: this record's, each step in `replaced`
+    /// from `again` alone, a step a closed branch ran (#860) kept unless `again` ran it.
+    pub fn occurrences_after(
+        &self,
+        again: &[&Record],
+        replaced: std::ops::Range<i64>,
+        piece: &Piece,
+    ) -> Map<String, Value> {
         let mut steps = self.steps.clone();
+        steps.retain(|k, _| !replaced.contains(k) || self.frozen.contains(k));
         for r in again {
             steps.extend(r.steps.iter().map(|(k, v)| (*k, v.clone())));
         }
@@ -437,7 +444,11 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
         (None, l) | (Some(_), l @ Memory::Whole(_)) => l,
         (Some(Memory::Whole(mut m)), Memory::Pages(p)) => {
             for (i, b) in p {
-                m[i as usize * PAGE as usize..][..PAGE as usize].copy_from_slice(&b);
+                let at = i as usize * PAGE as usize;
+                if m.len() < at + PAGE as usize {
+                    m.resize(at + PAGE as usize, 0);
+                }
+                m[at..][..PAGE as usize].copy_from_slice(&b);
             }
             Memory::Whole(m)
         }
@@ -475,29 +486,7 @@ impl Live {
             .collect()
     }
     fn encoded(&mut self) -> Vec<u8> {
-        let mut out = Vec::new();
-        for v in self.globals() {
-            match v {
-                Val::I32(x) => {
-                    out.push(1);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::I64(x) => {
-                    out.push(2);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::F32(x) => {
-                    out.push(3);
-                    out.extend(x.to_le_bytes());
-                }
-                Val::F64(x) => {
-                    out.push(4);
-                    out.extend(x.to_le_bytes());
-                }
-                _ => {}
-            }
-        }
-        out
+        encode_globals(&self.globals())
     }
     pub(crate) fn memory(&mut self) -> &[u8] {
         self.runner.memory("memory").unwrap_or(&[])
@@ -567,6 +556,37 @@ impl Live {
         }
         h.finalize().into()
     }
+}
+
+fn encode_globals(globals: &[Val]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for v in globals {
+        match v {
+            Val::I32(x) => {
+                out.push(1);
+                out.extend(x.to_le_bytes());
+            }
+            Val::I64(x) => {
+                out.push(2);
+                out.extend(x.to_le_bytes());
+            }
+            Val::F32(x) => {
+                out.push(3);
+                out.extend(x.to_le_bytes());
+            }
+            Val::F64(x) => {
+                out.push(4);
+                out.extend(x.to_le_bytes());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Val::V128(x) => {
+                out.push(5);
+                out.extend(x.as_u128().to_le_bytes());
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Lower-case hex, two digits a byte, written into one buffer (#3056: a string a byte made a
@@ -696,6 +716,8 @@ mod rewind;
 pub mod rollback;
 pub mod seats;
 pub mod step_blocks;
+#[cfg(test)]
+mod tests;
 mod world_impl;
 
 impl World {
