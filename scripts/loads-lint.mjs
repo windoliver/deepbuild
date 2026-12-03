@@ -9,17 +9,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { redrafted } from './lanes.mjs';
+import { lintRoot } from './lint-root.mjs';
 
 const ts = createRequire(import.meta.url)('typescript');
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED loads: --root takes a folder\n  Fix: node scripts/loads-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('loads', 'loads-lint');
 
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const path = join(dir, entry.name);
@@ -67,6 +62,7 @@ const parse = (name, text) => ts.createSourceFile(name, text, ts.ScriptTarget.La
 const lineOf = (source, position) => source.getLineAndCharacterOfPosition(position).line + 1;
 const count = (text, word) => text.split(word).length - 1;
 
+needs('tests/acceptance');
 const findings = [];
 const benchmarks = join(root, 'benchmarks');
 for (const path of [...files(join(root, 'tests', 'acceptance')), ...(existsSync(benchmarks) ? files(benchmarks) : [])]) {
