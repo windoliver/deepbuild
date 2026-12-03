@@ -11,7 +11,7 @@ const RULES = {
 } as const;
 const rules: SlotRule[] = Object.values(RULES).map(({ id, rule }) => ({ id, rule }));
 
-type Fault = 'none' | 'backwards' | 'shared-rows' | 'patch-unguarded' | 'secret-in-script' | 'secret-in-map' | 'no-sign-in' | 'own-row-unreadable' | 'static' | 'postgres-named';
+type Fault = 'none' | 'backwards' | 'shared-rows' | 'patch-unguarded' | 'secret-in-script' | 'secret-in-map' | 'secret-in-inline-map' | 'hidden-map' | 'no-sign-in' | 'own-row-unreadable' | 'static' | 'postgres-named';
 interface App { fault: Fault; accounts: Record<string, string>; table: string; owners: string[] }
 interface Expected { outcome: 'passed' | 'failed' | 'missing'; step?: ExposureStepName; names?: string[]; steps?: ExposureStepName[] }
 
@@ -33,8 +33,10 @@ function serve(app: App): Promise<{ address: string; close(): void }> {
     req.on('end', () => {
       const path = new URL(req.url ?? '/', 'http://kit').pathname;
       if (path === '/') return send(res, 200, '<!doctype html><title>Log</title><script src="/app.js"></script>', 'text/html');
-      if (path === '/app.js') return send(res, 200, `console.log(1);${app.fault === 'secret-in-script' ? `const k="${SECRET}";` : ''}\n//# sourceMappingURL=app.js.map\n`, 'text/javascript');
-      if (path === '/app.js.map') return send(res, 200, { version: 3, sources: ['a.ts'], sourcesContent: [app.fault === 'secret-in-map' ? `const k = "${MAP_SECRET}";` : 'console.log(1);'], mappings: '' });
+      const map = JSON.stringify({ version: 3, sources: ['a.ts'], sourcesContent: [app.fault.endsWith('map') ? `const k = "${MAP_SECRET}";` : 'console.log(1);'], mappings: '' });
+      const ref = app.fault === 'secret-in-inline-map' ? `data:application/json;base64,${Buffer.from(map).toString('base64')}` : 'app.js.map';
+      if (path === '/app.js') return send(res, 200, `console.log(1);${app.fault === 'secret-in-script' ? `const k="${SECRET}";` : ''}\n${app.fault === 'hidden-map' ? '' : `//# sourceMappingURL=${ref}\n`}`, 'text/javascript');
+      if (path === '/app.js.map') return send(res, 200, map);
       if (app.fault === 'static') return send(res, 404, {});
       if (req.method === 'POST' && path === '/signin') {
         let given: { user?: string; password?: string } = {};
@@ -83,6 +85,8 @@ const FIXED: Fixture[] = [
   kase('planted-patch-unguarded', { ...MEMBERS, fault: 'patch-unguarded' }, { outcome: 'failed', step: 'rows', names: ['PATCH /api/logs/1', 'table logs'] }),
   kase('planted-secret-in-script', { ...MEMBERS, fault: 'secret-in-script' }, { outcome: 'failed', step: 'served', names: ['/app.js holds'] }),
   kase('planted-secret-in-map', { ...MEMBERS, fault: 'secret-in-map' }, { outcome: 'failed', step: 'served', names: ['/app.js.map holds'] }),
+  kase('planted-secret-in-inline-map', { ...MEMBERS, fault: 'secret-in-inline-map' }, { outcome: 'failed', step: 'served', names: ['/app.js (its inline source map) holds'] }),
+  kase('planted-secret-in-hidden-map', { ...MEMBERS, fault: 'hidden-map' }, { outcome: 'failed', step: 'served', names: ['/app.js.map holds'] }),
   kase('sign-in-refused', { ...MEMBERS, fault: 'no-sign-in' }, { outcome: 'missing', step: 'sign-in' }),
   kase('postgres-unread', { ...MEMBERS, fault: 'postgres-named' }, { outcome: 'missing', step: 'database' }),
   kase('own-row-unreadable', { ...MEMBERS, fault: 'own-row-unreadable' }, { outcome: 'missing', step: 'rows' }),

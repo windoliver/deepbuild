@@ -8,7 +8,7 @@ const LOCAL = /\b(?:private|local(?:ly)?|offline|(?:this|our|my|home) computer)\
 
 export function exposureJoins(brief: Brief): { joins: boolean; because: string; ask: null } {
   const lines = brief.lines.filter((l) => l.field !== 'fact');
-  const local = lines.some((l) => l.field === 'goes' && !l.default && LOCAL.test(l.text));
+  const local = lines.some((l) => l.field === 'goes' && !l.default && LOCAL.test(l.text) && !PUBLIC.test(l.text.replace(NEGATED, ' ')));
   for (const line of lines) {
     const said = line.text.replace(NEGATED, ' ');
     const open = local ? null : PUBLIC.exec(said);

@@ -1,6 +1,6 @@
 import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec, KindBudget } from '@deepbuild/conformance';
 
-export type ExposureStepName = 'stranger' | 'sign-in' | 'rows' | 'served' | 'database' | 'files';
+export type ExposureStepName = 'stranger' | 'sign-in' | 'rows' | 'served' | 'database';
 export interface ExposureStep { step: ExposureStepName; outcome: 'passed' | 'failed' | 'blocked' }
 
 export interface Route { method: string; path: string }

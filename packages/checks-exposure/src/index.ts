@@ -5,7 +5,7 @@ import type { ExposureFill } from './types.js';
 
 export type { AuthorityAsk, FlowStep, ProjectCheck } from './project.js';
 export { changeChecks, exposureJoins, judgeFlow } from './project.js';
-export type { Account, ExposureFill, ExposureResult, ExposureSpec, ExposureStep, ExposureStepName, Route, Row } from './types.js';
+export type { ExposureFill, ExposureResult, ExposureSpec, ExposureStep, ExposureStepName } from './types.js';
 
 const BUDGET: KindBudget = { time_ms: 120_000, cost_usd: 0 };
 

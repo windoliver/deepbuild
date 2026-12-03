@@ -8,6 +8,7 @@ const SECRETS: [string, RegExp][] = [
   ['an API secret key', /\b(?:sk|rk)[-_](?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{20,}/],
   ['a webhook signing secret', /\bwhsec_[A-Za-z0-9+/=]{20,}/],
   ['a GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})/],
+  ['a Supabase secret key', /\bsb_secret_[A-Za-z0-9_-]{20,}/],
   ['a Slack token', /\bxox[abposr]-[A-Za-z0-9-]{10,}/],
 ];
 const TOKEN = /\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g;
@@ -15,6 +16,7 @@ const TOKEN = /\beyJ[\w-]+\.(eyJ[\w-]+)\.[\w-]+/g;
 interface Answer { status: number; body: string; cookie: string | null }
 class Unreached extends Error {}
 
+const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
 const masked = (s: string): string => `${s.slice(0, 4)}… (${s.length} characters)`;
 const ok = (status: number): boolean => status >= 200 && status < 300;
 const secretsIn = (text: string): [string, string][] => [
@@ -73,10 +75,13 @@ export async function runExposure(spec: ExposureSpec, ctx: CheckContext): Promis
       const read = async (path: string, map = false): Promise<string | null> => {
         seen.add(path);
         const a = await call({ method: 'GET', path }, null);
-        if (map && a.status === 404) return null;
+        if (map && !ok(a.status)) return null;
         if (!ok(a.status)) throw new Unreached(`GET ${path} answered ${a.status}, so what it serves couldn't be read`);
-        for (const [what, hit] of secretsIn(a.body)) finding('served', `${path} holds ${what} (${masked(hit)}); anyone who loads the site can read it`, path);
+        scan(path, a.body);
         return a.body;
+      };
+      const scan = (path: string, text: string): void => {
+        for (const [what, hit] of secretsIn(text)) finding('served', `${path} holds ${what} (${masked(hit)}); anyone who loads the site can read it`, path);
       };
       const scripts: string[] = [];
       const follow = (ref: string, from: string): void => {
@@ -95,8 +100,10 @@ export async function runExposure(spec: ExposureSpec, ctx: CheckContext): Promis
         const text = (await read(path))!;
         for (const [, ref] of text.matchAll(/\b(?:import\s*\(\s*|from\s*|import\s+)["']((?:\.{1,2})?\/[^"']+)["']/g)) follow(ref!, path);
         const maps = [...text.matchAll(/[#@]\s*sourceMappingURL=(\S+)/g)];
-        const map = maps.at(-1)?.[1];
-        if (map && !map.startsWith('data:')) {
+        const map = maps.at(-1)?.[1] ?? `${path}.map`;
+        const inline = /^data:[^,]*?(;base64)?,(.*)$/s.exec(map);
+        if (inline) scan(`${path} (its inline source map)`, inline[1] ? Buffer.from(inline[2]!, 'base64').toString('utf8') : decoded(inline[2]!));
+        else {
           const url = at(map, at(path).href);
           if (url.origin === origin && !seen.has(url.pathname)) await read(url.pathname, true);
         }
