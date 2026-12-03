@@ -52,7 +52,11 @@ const child = spawn(argv[0], argv.slice(1), { detached: true, stdio: 'ignore' })
 fs.appendFileSync(${JSON.stringify(pids)}, child.pid + '\\n'); child.unref();
 `);
   chmodSync(launcher, 0o755);
-  const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${node}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), XDG_CONFIG_HOME: join(home, '.config'), DEEP_HUB_LAUNCHER: launcher };
+  writeFileSync(join(node, 'claude'), '#!/bin/sh\ncase "$1" in --version) echo "2.0.0 (Claude Code)"; exit 0 ;; esac\nexit 1\n');
+  chmodSync(join(node, 'claude'), 0o755);
+  const installer = join(tmp, 'installer.sh');
+  writeFileSync(installer, '#!/bin/sh\necho "the fixture installs no agent" >&2\nexit 1\n');
+  const env: NodeJS.ProcessEnv = { HOME: home, PATH: `${node}:/usr/bin:/bin`, SHELL: '/bin/sh', DEEP_HUB_TEST_CONFIRM: join(tmp, 'confirm'), DEEP_HUB_TEST_INSTALLER: installer, XDG_CONFIG_HOME: join(home, '.config'), DEEP_HUB_LAUNCHER: launcher };
   const root = join(home, '.deepbuild');
   return { tmp, home, pids, env, settings: join(home, '.claude', 'settings.json'), userJson: join(home, '.claude.json'), root, record: join(root, 'claude-hooks.json') };
 }
