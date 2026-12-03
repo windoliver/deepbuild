@@ -68,7 +68,7 @@ const STALL_MS = 100;
 const ALLOWED = new Map<string, readonly Role[]>([
   // A promotion (#1334): the drain, the health check's fixture claim and the rollback's one notice.
   ['hub.drain', ['cli']], ['hub.check', ['cli']], ['build.rolled_back', ['cli']],
-  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['definition.add', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
+  ['hub.health', ['app', 'cli', 'person']], ['health', ['app', 'cli', 'person']], ['events.read', ['app', 'cli', 'person']], ['stream.subscribe', ['app', 'cli']], ['ask.answer', ['app', 'cli', 'person']], ['ask.hand_on', ['app', 'cli', 'person']], ['definition.add', ['app', 'cli']], ['ask.confirm', ['app']], ['views.installed', ['app']], ['command.run', ['app']],
   // The App API (#34): its reads, each with the log_pos it reflects and the hub's start ID, an overrule and pairing a device.
   ['inbox.read', ['app', 'cli', 'person']], ['ask.card', ['app', 'cli', 'person']], ['sessions.read', ['app', 'cli', 'person']], ['session.page', ['app', 'cli', 'person']], ['changes.read', ['app', 'cli']], ['evidence.read', ['app', 'cli']],
   // One slice of what a handle names, or one find, for a session whose sandbox closes the evidence store (#3229).
@@ -352,6 +352,11 @@ class Hub {
     await this.syncNetwork();
     this.gateway = new McpGateway({
       dir: this.root.dir, now: () => this.now(), skipsScope: this.plant === 'gateway-skips-scope',
+      held, memoryBuffer: this.plant === 'stream-memory-buffer', allowsLoopback: process.env.DEEP_HUB_TEST_WEBHOOK_LOOPBACK === '1',
+      read: (after, kinds) => this.core.request({ op: 'call', method: 'events.read', params: { after, kinds, limit: 500 }, context: { role: 'gateway' } }).then((got) => {
+        const { events, log_pos } = got as { events: string; log_pos: number };
+        return { events: JSON.parse(events) as Obj[], log_pos };
+      }),
       forward: (method, params) => this.core.request({ op: 'call', method, params, context: { role: 'gateway', session: null } }).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, value: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) })),
       audit: (entry) => this.core.request({ op: 'call', method: 'mcp.audit', params: { ...entry }, context: { role: 'gateway' } }).then(() => undefined),
     });

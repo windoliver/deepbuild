@@ -24,3 +24,47 @@ Error: Invariant NoCanvasWriterFloodHOL is violated.
 ## SchedulerFairnessAndHOL.no-coalesce.cfg
 Error: Invariant OneWaitingPerWriter is violated.
 321 states generated, 147 distinct states found, 86 states left on queue.
+
+# TLC on ExtensionSecretsAndSends.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> ExtensionSecretsAndSends.tla
+
+## ExtensionSecretsAndSends.cfg
+Model checking completed. No error has been found.
+206377 states generated, 43648 distinct states found, 0 states left on queue.
+
+## ExtensionSecretsAndSends.no-lock.cfg
+Error: Invariant NoticeAtMostOnce is violated.
+1987 states generated, 629 distinct states found, 520 states left on queue.
+
+## ExtensionSecretsAndSends.memory-cap.cfg
+Error: Invariant NoticeCapHolds is violated.
+19715 states generated, 5744 distinct states found, 3424 states left on queue.
+
+## ExtensionSecretsAndSends.no-recheck.cfg
+Error: Invariant NoSendAfterGrantRevoked is violated.
+9169 states generated, 2881 distinct states found, 1871 states left on queue.
+
+## ExtensionSecretsAndSends.no-filter.cfg
+Error: Invariant NoPrivateIpSSRF is violated.
+254 states generated, 204 distinct states found, 181 states left on queue.
+
+## ExtensionSecretsAndSends.no-pin.cfg
+Error: Invariant NoPrivateIpSSRF is violated.
+246 states generated, 119 distinct states found, 98 states left on queue.
+
+# TLC on RollbackAndDeterministicSim.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RollbackAndDeterministicSim.tla
+
+## RollbackAndDeterministicSim.cfg
+Model checking completed. No error has been found.
+5336 states generated, 2677 distinct states found, 0 states left on queue.
+
+## RollbackAndDeterministicSim.no-resize.cfg
+Error: Invariant SafeCheckpointMergeOnGrow is violated.
+996 states generated, 969 distinct states found, 36 states left on queue.
+
+## RollbackAndDeterministicSim.no-truncate.cfg
+Error: Invariant NoPhantomRollbackOccurrences is violated by the initial state:
+
+## RollbackAndDeterministicSim.no-v128.cfg
+Error: Invariant CompleteStateHashing is violated by the initial state:

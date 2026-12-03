@@ -11,6 +11,9 @@ pub(super) struct Closed {
 
 pub fn by_default(events: &[Value], handle: &str) -> bool {
     !states::is_open(events, handle)
+        && !events
+            .iter()
+            .any(|event| crate::handed::away(event, handle))
         && events
             .iter()
             .rev()
@@ -19,6 +22,9 @@ pub fn by_default(events: &[Value], handle: &str) -> bool {
 }
 
 fn words(events: &[Value], handle: &str) -> String {
+    if let Some(handed) = crate::handed::words(events, handle) {
+        return handed;
+    }
     let Some([how, answer, at, through, receipt]) = crate::open::how_closed(events, handle) else {
         return copy::text("question.closed_elsewhere").to_owned();
     };
@@ -32,6 +38,12 @@ impl Controller {
     pub fn follow(&mut self, events: &[Value], now: u64) {
         self.hold_changed(events, now);
         let open = states::is_open(events, &self.model.ask);
+        if !open && (self.ended.is_some() || states::ended(events, &self.model.ask).is_some()) {
+            if self.ended.is_none() {
+                self.record_changed(events, now);
+            }
+            return;
+        }
         match (&self.receipt, open) {
             (Some(receipt), true) if receipt.closed.is_some() => {
                 self.receipt = None;

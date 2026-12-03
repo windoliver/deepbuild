@@ -2349,7 +2349,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-scene3d",
- "naga",
+ "naga 30.0.1",
  "serde_json",
 ]
 
@@ -2559,7 +2559,7 @@ dependencies = [
  "deep-gpu",
  "deep-scene3d-render",
  "image",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde_json",
  "wgpu",
  "wgpu-profiler",
@@ -2621,7 +2621,7 @@ dependencies = [
  "image",
  "libc",
  "meshopt",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde_json",
  "sha2 0.11.1",
  "wgpu",
@@ -2651,7 +2651,7 @@ dependencies = [
  "deep-marks-render",
  "deep-scene3d-render",
  "image",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde_json",
  "wgpu",
 ]
@@ -2999,7 +2999,7 @@ dependencies = [
  "deep-canvas-scene3d",
  "deep-gpu",
  "meshopt",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde_json",
  "sha2 0.10.9",
  "web-time",
@@ -7250,6 +7250,30 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 [[package]]
 name = "naga"
 version = "30.0.1"
+dependencies = [
+ "arrayvec",
+ "bit-set 0.10.0",
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "codespan-reporting",
+ "half",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "libm",
+ "log",
+ "naga-types",
+ "num-traits",
+ "once_cell",
+ "pp-rs",
+ "rustc-hash 1.1.0",
+ "thiserror 2.0.21",
+ "unicode-ident",
+]
+
+[[package]]
+name = "naga"
+version = "30.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130"
 dependencies = [
@@ -7267,7 +7291,6 @@ dependencies = [
  "naga-types",
  "num-traits",
  "once_cell",
- "pp-rs",
  "rustc-hash 1.1.0",
  "spirv",
  "thiserror 2.0.21",
@@ -12556,7 +12579,7 @@ version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf14e175813d9ddefdf52d9430d075de46c1d72560e917575857c97d6fc74cc"
 dependencies = [
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "wesl",
  "wesl-macros",
  "wgsl-parse",
@@ -13205,7 +13228,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "js-sys",
  "log",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "parking_lot",
  "portable-atomic",
  "profiling",
@@ -13236,7 +13259,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
  "log",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "naga-types",
  "once_cell",
  "parking_lot",
@@ -13315,7 +13338,7 @@ dependencies = [
  "libc",
  "libloading",
  "log",
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "naga-types",
  "ndk-sys",
  "objc2 0.6.5",
@@ -13353,7 +13376,7 @@ version = "30.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2f62e73117bb7a62bfd9c5a5841438a823f6566c6442a808ee269d2d055c081"
 dependencies = [
- "naga",
+ "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "wgpu-types",
 ]
 

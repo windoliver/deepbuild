@@ -1,0 +1,24 @@
+{
+  "packages/extension-host/src/sends.ts": [
+    {
+      "find": [
+        "export class Notices {",
+        "  private readonly locks = new Map<string, Promise<unknown>>();"
+      ],
+      "wrong": [
+        "export class Notices {",
+        "  private readonly locks = new Map<string, Promise<unknown>>();",
+        "  private readonly sentAt = new Map<string, number[]>();"
+      ]
+    },
+    {
+      "find": [
+        "      const [{ n }] = (await this.options.record.raw(\"SELECT COUNT(*) AS n FROM events WHERE kind = 'notice.sent' AND writer = ? AND ts > ?\", [`ext:${id}`, since])) as [{ n: number }];"
+      ],
+      "wrong": [
+        "      const n = (this.sentAt.get(id) ?? []).filter((t) => t > since).length;",
+        "      this.sentAt.set(id, [...(this.sentAt.get(id) ?? []), this.options.now()]);"
+      ]
+    }
+  ]
+}

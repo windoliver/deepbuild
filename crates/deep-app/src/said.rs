@@ -347,7 +347,9 @@ pub(crate) fn tick(now: u64, key: bool, cx: &mut App) {
             let subject = event["subject"].as_str().unwrap_or_default();
             let kind = event["kind"].as_str().unwrap_or_default();
             // What the notifier reads may bring an ask in sight, and a close takes one out of it.
-            opens |= crate::notify::reads(event) || states::closing().iter().any(|k| k == kind);
+            opens |= crate::notify::reads(event)
+                || states::closing().iter().any(|k| k == kind)
+                || crate::handed::away(event, subject);
             match kind {
                 "ask.answered" if core && on_page(subject) => {
                     next.answered = Some(subject.to_owned())

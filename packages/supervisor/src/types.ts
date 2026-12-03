@@ -17,7 +17,7 @@ export interface Grant {
   listen?: string[];
   /** Run-as-you (Access): your files and programs, as you. Still no device, and no socket or host it doesn't name. */
   run_as_you?: boolean;
-  /** Folders under a guarded path that are this run's alone, which it may write: a hosted terminal's own, never its neighbours'. Bubblewrap only; Seatbelt's guards are one profile for every run. */
+  /** Folders under a guarded path that are this run's alone, which it may write: a hosted terminal's own, never its neighbours'. */
   own?: string[];
 }
 /** A process to start: what the supervisor would spawn. */

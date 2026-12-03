@@ -181,7 +181,6 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell(`deep setup: ${why}\n`);
     return said(stopped(root, 1, why, 'Set up again once that is fixed.', done));
   }
-  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its guard entries at ${join(root, 'rules.json')}.`);
   // Only a relation that doesn't hold needs you; deep doctor lists them all.
   if (!quiet) for (const r of relations(root)) if (!r.holds) console.log(`BROKEN ${r.text}`);
   const started = await startHub({ cli, quiet: true });
@@ -361,7 +360,7 @@ async function enrollConfirm(root: string, tell: (text: string) => void): Promis
   if (why) tell(`deep setup: ${process.platform === 'win32' ? "Windows Hello's" : "deep-confirm's"} key wasn't set up (${why}), so no answer from the CLI counts until it is; run deep setup again.\n`);
 }
 /** Your login shell's PATH, so the hub, started with a login service's short PATH, runs the same claude and codex. */
-function recordLoginPath(root: string, also: readonly string[] = []): void {
+export function recordLoginPath(root: string, also: readonly string[] = []): void {
   let path = process.env.PATH ?? '';
   try {
     const shown = execFileSync(process.env.SHELL || '/bin/sh', ['-l', '-c', 'printf %s "$PATH"'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });

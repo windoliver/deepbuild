@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show or deep-gpu and renders, exports and times six whole films on the GPU; budget.test.ts also builds deep-gpu at the merge base and times the frame budget against it, so a neighbour would skew both", "timed": ["budget.test.ts"], "slow": ["seek-play.test.ts", "exports.test.ts", "films.test.ts", "trim-twin.test.ts"] }

@@ -1353,8 +1353,7 @@ impl World {
             for s in &stored[whole + 1..=j] {
                 if let Memory::Pages(pages) = &s.memory {
                     for (p, bytes) in pages {
-                        memory[*p as usize * PAGE as usize..][..PAGE as usize]
-                            .copy_from_slice(bytes);
+                        put_page(&mut memory, *p, bytes);
                     }
                 }
             }
