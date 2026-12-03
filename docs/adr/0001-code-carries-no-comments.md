@@ -101,6 +101,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0061](0061-panel-copies-and-stopped-plays.md): an installed view's panel copy is keyed by package and name; a check a stopped play never ran reads INCONCLUSIVE.
 - [0062](0062-uploads-stage-through-wgpu-and-cache-keys-are-interned.md): uploads stage through wgpu's `write_buffer_with` rather than a persistent belt; a newer upload cuts what it covers out of pending ones; cache keys are interned so `retire` clones no string.
 - [0063](0063-camera-follow.md): the camera follow's shared step, the entity's sighting from its drawn boxes, the spring, the per-latch step, clearance along the view line, what ends it, and the camera-paths reading of followed frames
+- [0064](0064-config-eval-cases.md): config-eval's tool cases: their model, repeats and runs at once, which edits run every case, a case that isn't one, a merged case the change rewrites, the case's agent and what it must have read, the answering server's tunnels, and the hosted refusal
 
 ## Open
 

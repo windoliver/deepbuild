@@ -13,10 +13,8 @@ import { bubblewrap, seatbelt, type Grant, type SandboxBackend } from '@deepbuil
 import type { AgentResult, AgentRun, EvalOptions, Grade, JudgeRequest, Launcher, Made } from './index.js';
 import { openAnswering, serve, type ListedTool } from './recording.js';
 
-/** The agent's whole view of a case on one side: that side's text, never which side it is. */
 export interface CaseWorld { model: string; prompt: string; skill: string; tools: ListedTool[]; instructions?: string }
 export type Answer = (tool: string, input: unknown) => Promise<{ result: string; error?: boolean }>;
-/** The agent under test: by default Claude Code, on your plan. Every call it makes goes through `call`. */
 export interface CaseAgent { run(world: CaseWorld, call: Answer): Promise<{ ok: boolean }> }
 
 
@@ -195,7 +193,6 @@ async function replayRun(run: AgentRun, open: (model: string) => ReturnType<type
   }
 }
 
-/** What an agent's runs need before any starts: a model endpoint they can reach, a sign-in that lasts them, and installs that hold nothing of yours. */
 function agentChecks(env: Record<string, string>, until: number): void {
   const model = modelEndpoint(env);
   if (model.plain && !model.local) throw Error(`the agent's model endpoint ${env.ANTHROPIC_BASE_URL} is off this machine over plain http, which the replay's one way out, a tunnel for https, can't carry; use an https endpoint or one on this machine`);
@@ -270,11 +267,6 @@ export function defaultLauncher(plan: ReplayPlan, env: Record<string, string>, d
   };
 }
 
-/**
- * The real agent under an eval case (#1605): Claude Code, run as a replayed task runs, in an empty folder holding only
- * the side's skill as a project skill, with the deep tools listed as the side describes them, and every call to them and
- * every shell command answered by the case's world. Its runs stop at `deadline`.
- */
 export function caseAgent(env: Record<string, string>, deadline: number): CaseAgent {
   agentChecks(env, deadline);
   return {
@@ -286,7 +278,6 @@ export function caseAgent(env: Record<string, string>, deadline: number): CaseAg
         writeFileSync(join(cwd, '.claude', 'skills', 'deepbuild', 'SKILL.md'), world.skill);
         const lookup = (tool: string, input: unknown) => call(tool.replace(/^mcp__deep__/, ''), input);
         const lines = await replayRun({ model: world.model, prompt: world.prompt, cwd, env }, (model) => serve(lookup, model, { deep: world.tools }, { deep: world.instructions ?? '' }, true), deadline, undefined, undefined, ['Skill']);
-        // A run that never had the side's text to read proves nothing: the deep server connected, and the skill listed.
         const init = lines.filter(isObj).find((l) => l.type === 'system' && l.subtype === 'init');
         const servers = init && Array.isArray(init.mcp_servers) ? init.mcp_servers.filter(isObj) : [];
         const skills = init ? [init.skills, init.slash_commands].flatMap((l) => (Array.isArray(l) ? l.map(String) : [])) : [];
