@@ -183,10 +183,23 @@ it("one holder's two leases of one pool slot are two rows, and each release ends
   expect(await states()).toEqual({ [`lease:${ids[0]!}`]: 'released', [`lease:${ids[1]!}`]: 'released' });
 });
 
-it('a lease.acquired from before units were recorded is not refused for another holder of its key', async () => {
+it("an older build's lease.acquired@2 of another holder over an exclusive lease is refused too", async () => {
   const { record } = await open();
-  const stack = { host: 'local', kind: 'stack.slot', key: 'stack' };
-  for (const holder of ['session:A', 'session:B']) await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(stack, holder, 'exclusive') });
-  expect(await leaseRows(record)).toEqual(['local stack.slot/stack session:A exclusive held', 'local stack.slot/stack session:B exclusive held']);
+  const port = { host: 'local', kind: 'port', key: '4317' };
+  for (const holder of ['session:H1', 'session:H2']) {
+    const id = ulid(++t);
+    await record.append(core, { v: 2, id, kind: 'lease.acquired', subject: `lease:${id}`, ts: t, data: held(port, holder, 'exclusive') });
+  }
+  expect(await leaseRows(record)).toEqual(['local port/4317 session:H1 exclusive held']);
+  expect((await refusals(record)).length).toBe(1);
+});
+
+it("an older build's second lease.acquired of its holder's key, named by another lease ID, renews the holder's row", async () => {
+  const { record } = await open();
+  const port = { host: 'local', kind: 'port', key: '4317' };
+  await record.append(core, { v: 1, id: ulid(++t), kind: 'lease.acquired', ts: t, data: held(port, 'session:H1', 'exclusive') });
+  const named = ulid(++t);
+  await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${named}`, ts: t, data: held(port, 'session:H1', 'exclusive') });
+  expect(await leaseRows(record)).toEqual(['local port/4317 session:H1 exclusive held']);
   expect(await refusals(record)).toEqual([]);
 });

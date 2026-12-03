@@ -14,7 +14,7 @@ import { isAgent } from './rules.js';
 
 type Obj = { [key: string]: JsonValue };
 /** The event as the gate reads it. */
-interface Moving { id: string; v?: number; kind: string; ts: number; log_pos: number; writer: string; subject: string | null; data: JsonValue }
+interface Moving { id: string; kind: string; ts: number; log_pos: number; writer: string; subject: string | null; data: JsonValue }
 /** One refused move: what move.refused@1 records. */
 export interface Refusal { object: string; table: string; state: string; event: string; event_id: string; guard?: string }
 /** Reads one row of a projection, or undefined. */
@@ -29,13 +29,12 @@ const bare = (v: unknown): string | null => (typeof v === 'string' ? v.replace(/
 const cap = (text: string): string => (text.length > 8192 ? text.slice(0, 8192) : text);
 
 const CORE_POOLS = new Set(['cpu.slot', 'mem']);
-const UNITS_FROM = 3;
 const LIVE = "state IN ('held', 'stale')";
-export const isNewLease = (subject: string | null, read: ReadRow): boolean => subject?.startsWith('lease:') === true && read('SELECT 1 AS taken FROM leases WHERE id = ?', subject) === undefined;
-export function liveLeaseOfHolder(data: JsonValue, subject: string | null, read: ReadRow): Record<string, unknown> | undefined {
+export const isNewLease = (subject: string | null, event: string, read: ReadRow): boolean => subject === `lease:${event}` && read('SELECT 1 AS taken FROM leases WHERE id = ?', subject) === undefined;
+export function liveLeaseOfHolder(data: JsonValue, subject: string | null, event: string, read: ReadRow): Record<string, unknown> | undefined {
   const d: Obj = isObj(data) ? data : {};
   const r = isObj(d.resource) ? d.resource : {};
-  if (isNewLease(subject, read)) return undefined;
+  if (isNewLease(subject, event, read)) return undefined;
   const same = `host IS ? AND kind IS ? AND key IS ? AND holder IS ? AND ${LIVE}`;
   const named = subject?.startsWith('lease:') ? read(`SELECT id, state FROM leases WHERE id = ? AND ${same}`, subject, r.host, r.kind, r.key, d.holder) : undefined;
   return named ?? read(`SELECT id, state FROM leases WHERE ${same} ORDER BY rowid DESC LIMIT 1`, r.host, r.kind, r.key, d.holder);
@@ -65,7 +64,7 @@ const GUARDS: Readonly<Record<string, (e: Moving, row: Record<string, unknown>, 
   no_other_holder: (e, _row, read) => {
     const d: Obj = isObj(e.data) ? e.data : {};
     const r = isObj(d.resource) ? d.resource : {};
-    if ((e.v ?? UNITS_FROM) < UNITS_FROM || typeof d.units === 'number' || CORE_POOLS.has(String(r.kind))) return true;
+    if (typeof d.units === 'number' || CORE_POOLS.has(String(r.kind))) return true;
     const conflicting = d.mode === 'shared' ? " AND mode = 'exclusive'" : '';
     return read(`SELECT 1 AS found FROM leases WHERE host IS ? AND kind IS ? AND key IS ? AND holder IS NOT ? AND ${LIVE}${conflicting} LIMIT 1`, r.host, r.kind, r.key, d.holder) === undefined;
   },
@@ -105,7 +104,7 @@ function targets(e: Moving, read: ReadRow): Target[] {
     case 'lease.denied': {
       // One holder's lease of one resource. A key no one holds, or held by another holder, is a new lease.
       const r = isObj(d.resource) ? d.resource : {};
-      const own = e.kind === 'lease.denied' ? undefined : liveLeaseOfHolder(d, e.subject, read);
+      const own = e.kind === 'lease.denied' ? undefined : liveLeaseOfHolder(d, e.subject, e.id, read);
       return [{ table: 'lease', object: `lease:${String(r.kind)}/${String(r.key)}`, state: own ? String(own.state) : table('lease').initial, row: { holder: d.holder } }];
     }
     case 'open_item.opened':

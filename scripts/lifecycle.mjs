@@ -225,8 +225,8 @@ function replayLog(events, tables) {
       case 'decision.applied': if (known(`ask:${bare(d.ask)}`)) targets.push(`ask:${bare(d.ask)}`); break;
       case 'task.closed': case 'task.withdrawn': if (known(e.subject)) targets.push(e.subject); break;
       case 'lease.acquired': case 'lease.released': case 'lease.stale': case 'lease.denied': {
-        // Each lease its own object, by the ID its row has: a new lease ID is a new lease; an event naming none, or an
-        // older lease of another resource, is about its holder's newest live lease of this resource.
+        // Each lease its own object, by the ID its row has: an acquire named by its own ID is a new lease; any other is
+        // about its holder's newest live lease of this resource.
         const r = isObj(d.resource) ? d.resource : {};
         const at = `lease:${r.kind}/${r.key}`;
         const live = (o) => ['held', 'stale'].includes(o.state);
@@ -234,10 +234,10 @@ function replayLog(events, tables) {
         const leases = [...objects].filter(([, o]) => same(o) && live(o));
         // A denial of a held key is not about the lease that holds it.
         if (e.kind === 'lease.denied' && leases.length) break;
-        const fresh = typeof e.subject === 'string' && e.subject.startsWith('lease:') && !objects.has(e.subject);
+        const fresh = e.subject === `lease:${e.id}` && !objects.has(e.subject);
         const mine = leases.filter(([, o]) => o.holder === d.holder);
         const own = fresh || e.kind === 'lease.denied' ? undefined : mine.find(([id]) => id === e.subject) ?? mine.at(-1);
-        const blocked = (e.v ?? 3) >= 3 && typeof d.units !== 'number' && !CORE_POOLS.has(r.kind)
+        const blocked = typeof d.units !== 'number' && !CORE_POOLS.has(r.kind)
           && leases.some(([, o]) => o.holder !== d.holder && (d.mode === 'shared' ? o.mode === 'exclusive' : true));
         // A refused move leaves the lease that stood.
         const o = own ? own[1] : { table: 'lease', state: tables.get('lease').initial, holder: d.holder, host: r.host, kind: r.kind, key: r.key, mode: d.mode, blocked };
