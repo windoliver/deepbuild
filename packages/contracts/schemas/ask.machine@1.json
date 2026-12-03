@@ -1,6 +1,6 @@
 {
   "id": "ask.machine@1",
-  "description": "An ask's life, as the record's asks table holds it: open (or later) until it is answered, defaulted at its deadline, decided for you, escalated, or closed without an answer. The first of them to append decides; the core's undo reopens a defaulted ask.",
+  "description": "An ask's life, as the record's asks table holds it: open (or later) until it is answered, defaulted at its deadline, decided for you, escalated, closed without an answer, or unanswerable once its asker is gone (its thread ended with no task carrying it, #1584). The first of them to append decides; the core's undo reopens a defaulted ask.",
   "x-since": "R1",
   "x-stability": "stable",
   "states": [
@@ -12,7 +12,8 @@
     "decided",
     "cancelled",
     "moot",
-    "superseded"
+    "superseded",
+    "unanswerable"
   ],
   "initial": "open",
   "final": [
@@ -22,7 +23,8 @@
     "escalated",
     "cancelled",
     "moot",
-    "superseded"
+    "superseded",
+    "unanswerable"
   ],
   "moves": [
     {
@@ -143,6 +145,18 @@
       "from": "defaulted",
       "event": "default.undone",
       "to": "open"
+    },
+    {
+      "from": "open",
+      "event": "ask.unanswerable",
+      "guard": "core",
+      "to": "unanswerable"
+    },
+    {
+      "from": "later",
+      "event": "ask.unanswerable",
+      "guard": "core",
+      "to": "unanswerable"
     }
   ],
   "conflicts": [
@@ -291,6 +305,55 @@
       "events": [
         "ask.moot",
         "ask.superseded"
+      ]
+    },
+    {
+      "name": "first_to_close:answered_or_unanswerable",
+      "events": [
+        "ask.answered",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:defaulted_or_unanswerable",
+      "events": [
+        "ask.defaulted",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:applied_or_unanswerable",
+      "events": [
+        "decision.applied",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:escalated_or_unanswerable",
+      "events": [
+        "ask.escalated",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:cancelled_or_unanswerable",
+      "events": [
+        "ask.cancelled",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:moot_or_unanswerable",
+      "events": [
+        "ask.moot",
+        "ask.unanswerable"
+      ]
+    },
+    {
+      "name": "first_to_close:superseded_or_unanswerable",
+      "events": [
+        "ask.superseded",
+        "ask.unanswerable"
       ]
     },
     {

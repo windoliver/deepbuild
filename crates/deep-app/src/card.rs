@@ -305,6 +305,34 @@ pub fn tick(now: u64, cx: &mut App) {
         return;
     };
     let open = crate::record::with_view(|view| view.table().is_open(&ask)).unwrap_or(true);
+    let closed = shown
+        .read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(|controller| controller.state_name() == "closed");
+    if closed {
+        return;
+    }
+    let unanswerable = !open
+        && crate::record::with_view(|view| view.table().closed_by(&ask))
+            .flatten()
+            .is_some_and(|kind| kind == "ask.unanswerable");
+    if unanswerable {
+        let events = crate::record::history();
+        if crate::states::ended(&events, &ask).is_none() {
+            return;
+        }
+        shown.update(cx, |card, cx| {
+            let drawn = card.controller.as_ref().map(Controller::state_name);
+            if let Some(controller) = card.controller.as_mut() {
+                controller.record_changed(&events, now);
+            }
+            if card.controller.as_ref().map(Controller::state_name) != drawn {
+                cx.notify();
+            }
+        });
+        return;
+    }
     // Its receipt counts the hold down with Undo while the hub holds its steps, though the ask is answered (#1101).
     let counting = shown
         .read(cx)

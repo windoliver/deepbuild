@@ -95,7 +95,7 @@ const PASSED = 'passed';
 const RESOLVER = 'ext:resolver-decisions';
 const SCOPES = new Set<string>(['issue', 'resource', 'project', 'work']);
 /** The asks that close an ask; the first to append decides, and no agent closes one. */
-const CLOSE_KINDS = ['ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot'] as const;
+const CLOSE_KINDS = ['ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'ask.unanswerable'] as const;
 const CLOSES = new Set<string>(CLOSE_KINDS);
 /** The kinds `fold` reads: its switch is on this type, so a case for a kind left out of the list fails to compile. */
 const FOLDED = ['spend.approved', 'spend.reserved', 'spend.charged', 'spend.asked', 'run.finished', 'ask.created', 'decision.applied', ...CLOSE_KINDS] as const;

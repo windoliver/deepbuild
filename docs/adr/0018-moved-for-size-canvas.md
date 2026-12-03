@@ -20,6 +20,11 @@ Status: accepted (#3650, #3669). The size ratchet's fix moves one named concept 
 - **The transport's rates are whole numbers of flicks.** `crates/deep-canvas/src/document/check/transport.rs`. `frame_rate_of` reads the transport's `frame_rate` as `[p, q]`, as `p/q` text, or as a whole number `p` (p/1), when it is one. `check_transport` holds the valid-rates rule (#488; the design's Time and the flick): a frame rate whose frame, or a sample rate whose sample, isn't a whole number of flicks is refused with `bad_rate` naming the rate. A rate that isn't a rate at all is refused the same way.
 - **The expression parser's nesting is capped.** `crates/deep-canvas/src/document/packs/parser.rs`, `Parser`. `depth` is how deep the expression being read nests. `nest` runs `f` one level deeper, refused past the closed function list's nesting cap. An atom is read with its indexes and members, `a[i].b`. A word led by a digit, such as a stage's `3d` or a time's `0.5s`, is a bare word (#142). A call's arguments are read after its `(`, through its `)`.
 
+## deep-canvas-marks and deep-marks-render
+
+- **An ordinal scale's automatic legend (#1370 moved it).** `crates/deep-canvas-marks/src/data/legend.rs`, `ordinal`. `SWATCH`, `GAP` and `ENTRY_GAP` are a legend row's swatch length and the gaps after a swatch and after an entry, in u. An ordinal scale whose roles color mark sets gets one row across the top left (Scale and encode: legends are automatic). The row has an entry per category a set draws, in the domain's order: the set's mark in the category's role (a line, dashed as the set is, or a square) and the category's name in ink. Each category is drawn with the params of the first set that draws it. A scale no set colors by has no legend.
+- **What the periods and standing timings measure (#167 AC7; #1370 moved them).** `crates/deep-marks-render/src/raster/timing.rs`. `mix_ms` is the time a set's periods take, alone, to mix its rows for this t. `rank_ms` is the time standing takes, alone, to rank every period of `doc`'s mark sets.
+
 ## deep-gpu-layer and deep-scene3d-render
 
 - **#462's planted `status_in_look`.** `crates/deep-gpu-layer/src/view3d/in_look.rs`, `in_look_status`. It gives the status map of the look a render draws in, where it has one of its own; `None` for the shipped program, which draws the document's.

@@ -1,0 +1,28 @@
+{
+  "issue": 77,
+  "criterion": "#77.b55780b5",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's standing delegation of taste calls (AGENTS.md: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-02T15:10:00Z",
+  "screenshots": {
+    "strokes-and-paper.png": "c1276fac4c0c7db5a6cf7fa9d30abd4e03d481e33fefb546fba2960bb9f7c4e7",
+    "strokes-and-paper.mp4": "855c5b8a53c4ca87a6c26720b246828ad4e6a96a4da477a435639b6553db0859",
+    "camera-and-transitions.png": "51e07dfdb67dee9f5236e3aedef725a09195b5042d9ff21673ccebeb9a6be9e8",
+    "camera-and-transitions.mp4": "915fa9d58726fccc0665b13d71647dff9bf9a5c72c7b35891be5c78dfd4f036f",
+    "figure-with-controls.png": "46415906e9e3ba7d6dd2b542617899ca93e114eb0333af5ad9405a03e7440966",
+    "figure-with-controls.mp4": "00074ac91142b147ddce5da0d45ed92004b82c130c6aeb441123d0610e0c9595",
+    "physics-with-sound.png": "70cfabb3c1b9200ed21a65d6046c574f0fdd21ce77adf065d5543439e9331444",
+    "physics-with-sound.mp4": "57f7fdabc8aa073ac3951b1d52e39867000cde105b8d0a423763eab21a4add14",
+    "narration-with-captions.png": "f83150333e4392d2a23dfb67f1fb336aa4bfbba26067ee9d40effd8039480baa",
+    "narration-with-captions.mp4": "e461d3a862675c78dd4c903bfa3df533847b112f78a5f6c17f1e27d9ca6fd599",
+    "claims-film.png": "f6b340c34073beaede64d50b34f094fa23841ae69432c4d39f6119a69c1b6492",
+    "claims-film.mp4": "5ae0109417fdf7fc1a50caad6b6e9e0b287ac7f4659fc183eea1f9a2f402fd55"
+  },
+  "note": "Looked at each PNG at full size and eight evenly spaced frames of each recording (H.264 1280 x 720, 300 frames, 360 for narration; AAC 48 kHz). Strokes and paper: the spiral, house, sun and signature trim on in turn on the notebook's cream ground. Camera and transitions: title card, cross-fade to the bars, the pan, the wipe to the ring. Figure with controls: the four-part box on its floor, the lift raising body, lid and knob apart and back, then the cut to the close shot; the card's readout line was dropped after the first take showed 0.010000000000000002 m, since a card template prints the full f64 (follow-up). Physics with sound: two boxes falling onto the floor and settling, a sound peak at -8.9 dBFS on contact. Narration with captions: the Listen panel's playhead and progress bar move under three caption lines in turn. Claims film: the claim's six stations, the playhead moving from Task to Proven, now stepped by record.timeline@1 from the film's pinned record events onto each station, with the three check chips under Checks and a caption per step.",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  }
+}

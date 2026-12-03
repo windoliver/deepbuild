@@ -10,7 +10,6 @@
 // prints {"outcome": "PASS"|"FAIL", "reasons": [{code, detail}]} and exits 0 for PASS, 1 for FAIL, 3 when the file
 // can't be scored, and 2 on a usage error (the deep commands' exit-code table).
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 const TOOL = /\bdeep_[a-z_]*[a-z]\b/g;
 /** The installed DeepBuild's version, which the skill a session loaded must be pinned to. */
@@ -113,7 +112,7 @@ function verdict(run) {
   return reasons.length ? 1 : 0;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'run') {
     const options = { skill: true };

@@ -58,14 +58,19 @@ describe('#1355 the hub on Windows: where its files live, its local socket, and 
     let complained = '';
     started.stdout.setEncoding('utf8').on('data', (text: string) => { said += text; });
     started.stderr.setEncoding('utf8').on('data', (text: string) => { complained += text; });
-    for (const deadline = Date.now() + MINUTE / 2; !said.includes('\n') && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 100));
+    await new Promise<void>((done) => {
+      const look = (): void => { if (said.includes('\n')) done(); };
+      started.stdout.on('data', look);
+      look();
+      setTimeout(done, MINUTE / 2); // deadline: only bounds the wait for the hub's ready line
+    });
     const ready = parsed(said.split('\n')[0] ?? '');
     expect(ready?.ready, `the hub with no console says it is ready within half a minute: ${tilde(complained).slice(-600)}`).toBe(true);
     const hub = Number(ready?.pid);
     const runs = (): boolean => { try { process.kill(hub, 0); return true; } catch { return false; } };
     expect(runs(), 'the hub the ready line names is running').toBe(true);
     process.kill(started.pid!);
-    for (const deadline = Date.now() + MINUTE; runs() && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 100));
+    for (const deadline = Date.now() + MINUTE; runs() && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 100)); // deadline: the pause between two checks that the hub runs, a poll its own one-minute deadline ends
     expect(runs(), 'once the process the launcher started is gone, no hub of it is left running').toBe(false);
   }, 10 * MINUTE);
 });

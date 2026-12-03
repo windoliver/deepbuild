@@ -38,6 +38,12 @@ impl Controller {
     pub fn follow(&mut self, events: &[Value], now: u64) {
         self.hold_changed(events, now);
         let open = states::is_open(events, &self.model.ask);
+        if !open && (self.ended.is_some() || states::ended(events, &self.model.ask).is_some()) {
+            if self.ended.is_none() {
+                self.record_changed(events, now);
+            }
+            return;
+        }
         match (&self.receipt, open) {
             (Some(receipt), true) if receipt.closed.is_some() => {
                 self.receipt = None;
