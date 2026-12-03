@@ -20,3 +20,26 @@ Error: Invariant NoIndirectCycle is violated.
 ## CompositionTypeAndPinSafety.unloaded-passed.cfg
 Error: Invariant UnloadedUserNeverMarkedPassed is violated.
 266 states generated, 264 distinct states found, 260 states left on queue.
+
+# TLC on SelfExtendAtomicLifecycle.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> SelfExtendAtomicLifecycle.tla
+
+## SelfExtendAtomicLifecycle.cfg
+Model checking completed. No error has been found.
+18 states generated, 16 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.unlocked.cfg
+Error: Invariant GlobalGraphAcyclicUnderConcurrency is violated.
+24 states generated, 20 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.drops-previous.cfg
+Error: Invariant AtomicRollbackPreservesPrevious is violated.
+17 states generated, 16 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.forgets-on-restart.cfg
+Error: Invariant AtomicRollbackPreservesPrevious is violated.
+19 states generated, 18 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.save-per-package.cfg
+Error: Invariant NoPartialMultiReplace is violated.
+17 states generated, 15 distinct states found, 0 states left on queue.

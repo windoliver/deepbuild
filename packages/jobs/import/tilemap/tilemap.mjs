@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 import { atlasOf, GID } from './atlas.mjs';
 import { readMap, refusal } from './maps.mjs';
 
@@ -174,7 +173,7 @@ function answer(line) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (import.meta.main) {
   let held = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', (chunk) => {

@@ -1,0 +1,12 @@
+{
+  "formal/tla-ext/SelfExtendAtomicLifecycle.cfg": [
+    {
+      "find": [
+        "  Locked = TRUE"
+      ],
+      "wrong": [
+        "  Locked = FALSE"
+      ]
+    }
+  ]
+}
