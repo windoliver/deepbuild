@@ -265,7 +265,7 @@ export class Projector {
         // A session that ends while a prompt of its agent's showed waits on no one (#992).
         if (e.kind === 'session.end') this.stmt("UPDATE sessions SET status = 'finished', ended_log_pos = ?, status_at = ? WHERE id = ? AND status = 'waiting'").run(e.log_pos, e.log_pos, e.session);
         // The session's row shows its newest stop's cause, from the closed set (#85); NULL before any stop.
-        if (e.kind === 'agent.stop') this.up('sessions', { id: e.session, cause: d.cause === 'timed_out' && d.owner === 'you' ? 'offline' : str(d.cause) });
+        if (e.kind === 'agent.stop') this.up('sessions', { id: e.session, cause: str(d.cause) });
       }
       // A reading the hub took of a session is about it, never one of its turn's events.
       // Nor is a subagent's stop: it ends no turn of the session's.
