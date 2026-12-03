@@ -61,7 +61,7 @@ export interface JourneyRunOptions {
   environment?: { plant: 'swap-partway'; to: string };
   plant?: Plant;
 }
-export type Locator = JourneyLocator;
+type Locator = JourneyLocator;
 interface Control { role: string; name: string; testId?: string }
 type PageError =
   | { kind: 'uncaught'; message: string; step: string }
@@ -114,8 +114,8 @@ interface Feature { feature: string; name: string; files: string[]; journeys: st
 export interface Requirement { req: string; depth: Depth; oracle: 'code' | 'model' | 'person'; names?: { width?: number; theme?: 'light' | 'dark'; finding?: FindingKind } }
 interface TasteAsk { kind: 'taste'; screenshot: string; reading: string }
 /** What the core would make of the run for a requirement: the checks that count, and the verdict row that applies. */
-export interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean; failure?: Failure }
-export interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
+interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean; failure?: Failure }
+interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
 export interface LayoutProfile { name: ProfileName; width: number; height: number; theme: 'light' | 'dark'; environment: Record<string, string>; key: string; outcome: JourneyRun['outcome']; failures: Failure[]; steps: LayoutStep[] }
 export interface LayoutReading { journey: string; run: string; profiles: LayoutProfile[]; record: string | null }
 export interface ScreenOptions {

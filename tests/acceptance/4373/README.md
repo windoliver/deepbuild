@@ -34,7 +34,8 @@ unchanged against the new runner.
 - `no production dependency of packages/checks-journey is playwright`: none of `dependencies`,
   `optionalDependencies`, `peerDependencies` or the bundled lists names `playwright` or `playwright-core`.
 - `a real journey run starts a browser on --remote-debugging-pipe, no Node.js driver process, and the browser
-  listens on no TCP port`: `cart-total` passes while the test samples the process table every 25 ms. Among the
+  listens on no TCP port`: `cart-total` passes while the test samples the process table back to back, each sample
+  starting when the one before it ends. Among the
   processes the run started under this one, no Node.js process other than the stack's `server.mjs` appears, a
   browser appears with `--remote-debugging-pipe` on its command line, none has `--remote-debugging-port`, and
   `lsof -iTCP -sTCP:LISTEN` on the browser's PIDs lists nothing.
@@ -99,3 +100,14 @@ scripts/lease node node_modules/vitest/vitest.mjs run tests/acceptance/4373 --no
 `BASE-FAILURE.txt` is the output at the base, on a Mac17,10 (not a reference Mac): AC1's two tests and AC4's test
 fail at their assertions, AC3 fails `BLOCKED`, and AC2's two tests pass. Each AC2 twin, laid over the base by hand,
 fails its test at its assertion (`twins/README.md`).
+
+## Edit on December 3, 2026: the wait ratchet
+
+Made blind, at the base `b5dae8039`, by a job that never saw an implementation of #4373, before the folder landed.
+`node scripts/wait-ratchet.mjs` (the lint lane) flagged `helpers.ts:80`, the sampler's `await sleep(25)` between
+samples, and a new suite's ceiling is zero. The sampler now waits for each sample to finish (`ps`, then `lsof` when a
+browser is up) and starts the next one at once, until the run's promise settles. Each sample is an event the loop
+awaits, so there is no fixed wait and no `// deadline:` marker, which would be a comment. It samples at least as often
+as before, so it sees no less. At the base, `pipe.test.ts` still names the base's Node.js driver
+(`packages/checks-journey/runtime/driver.mjs`) among the processes the run started, and the run passes with a browser
+seen. Nothing else changed: criterion IDs, titles and every other check are as they were.

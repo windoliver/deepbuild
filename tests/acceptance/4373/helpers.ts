@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { checkout, sleep, type Flag } from '../37/helpers.ts';
+import { checkout, type Flag } from '../37/helpers.ts';
 
 const exec = promisify(execFile);
 const FIXTURES = fileURLToPath(new URL('./fixtures/journeys/', import.meta.url));
@@ -77,7 +77,6 @@ export async function watchWhileRunning<T>(start: () => Promise<T>): Promise<{ r
       const driverKb = started.filter((p) => !isBrowser(p) && !isStack(p) && !isSupervisorTooling(p)).reduce((kb, p) => kb + p.rssKb, 0);
       peakDriverKb = Math.max(peakDriverKb, driverKb);
     }
-    await sleep(25);
   }
   return { result: await work, seen: { nodeDrivers: [...nodeDrivers], browsers: [...browsers], listening: [...listening], peakDriverMb: peakDriverKb / 1024 } };
 }

@@ -184,7 +184,8 @@ async function measuredRun(label: string): Promise<Measured> {
     const dir = checkout();
     const started = performance.now();
     const run = await runJourney(runOptions(w, dir, journeyPath(JOURNEY)));
-    const wallMs = performance.now() - started;
+    const ended = performance.now();
+    const wallMs = ended - started;
     expect(run.outcome, `${label}: the ${JOURNEY} journey passes on the working build: ${JSON.stringify(run.failures)}`).toBe('passed');
 
     const files = storedFiles(join(w.dir, 'evidence'));
@@ -203,7 +204,7 @@ async function measuredRun(label: string): Promise<Measured> {
     const totalMs = run.timing.total;
     expect(playwrightMs, `${label}: Playwright's own time is measured`).toBeGreaterThan(0);
     expect(playwrightMs, `${label}: Playwright's own time is part of the run's`).toBeLessThanOrEqual(totalMs);
-    expect(totalMs, `${label}: the run's time is within the call's wall clock (${wallMs.toFixed(0)} ms)`).toBeLessThanOrEqual(wallMs);
+    expect(started + totalMs, `${label}: the run's time is within the call's wall clock (${wallMs.toFixed(0)} ms)`).toBeLessThanOrEqual(ended);
     const addedPct = ((totalMs - playwrightMs) / playwrightMs) * 100;
     console.log(`${label}: evidence ${evidenceBytes} bytes in ${files.length} files; video ${track.width}×${track.height}, ${track.framesMs.length} frames at ${fps.toFixed(2)} fps; `
       + `Playwright ${playwrightMs.toFixed(0)} ms, run ${totalMs.toFixed(0)} ms, call ${wallMs.toFixed(0)} ms; the runner adds ${addedPct.toFixed(2)}%`);

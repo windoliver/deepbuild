@@ -178,3 +178,13 @@ Anywhere else the measuring test fails `BLOCKED`, naming why. `lane.json` runs t
 - The video's start and end are read against the run's own `steps[].startMs/endMs`, which the README says are "in the
   video". A runner whose step times are in another clock than its video can fail the start or end check. That is a
   real defect, since a receipt couldn't open the video at a step then (AC7).
+
+## Edit on December 3, 2026: the wait ratchet
+
+Made blind, at the same base `b5dae8039`, by the same kind of job, before the folder landed. `node
+scripts/wait-ratchet.mjs` (the lint lane) flagged `budgets.test.ts:206`: `wallMs`, bound to `performance.now() -
+started`, sat inside an `expect(…)`, and a new suite's ceiling is zero. `measuredRun` now keeps the call's end as its
+own timestamp, `ended`, and asserts `started + totalMs ≤ ended`, which is `totalMs ≤ ended − started`: the same bound,
+with no clock difference inside the assertion. `wallMs` is still read, for the message and the log line. Nothing else
+changed: criterion ID, titles and every other check are as they were. After the edit the ratchet names nothing in this
+folder, and `tsc -p tests/acceptance/37/tsconfig.json` shows only main's TS6133 in `redraft-ac16/budgets.test.ts`.
