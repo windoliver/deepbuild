@@ -1,11 +1,11 @@
 {
-  "packages/checks-journey/runtime/driver.mjs": [
+  "crates/deep-journey-cdp/src/page.js": [
     {
       "find": [
-        "  if (l.role) return scope.getByRole(l.role, l.name === undefined ? {} : { name: l.name, exact: false });"
+        "      return all.filter((el) => roles.includes(el.computedRole) && !hiddenForAria(el) && (l.name === undefined || matches(el.computedName, l.name, false)));"
       ],
       "wrong": [
-        "  if (l.role) return scope.getByRole(l.role, l.name === undefined ? {} : { name: l.name, exact: false }).first();"
+        "      return all.filter((el) => roles.includes(el.computedRole) && !hiddenForAria(el) && (l.name === undefined || matches(el.computedName, l.name, false))).slice(0, 1);"
       ]
     }
   ]

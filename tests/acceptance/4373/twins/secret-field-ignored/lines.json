@@ -1,11 +1,11 @@
 {
-  "packages/checks-journey/runtime/driver.mjs": [
+  "crates/deep-journey-cdp/src/act.rs": [
     {
       "find": [
-        "        if (type !== 'password' && report.redaction.state === 'complete') report.redaction = { state: 'incomplete', since: step.id, sinceMs: now(), field: describe(target), secret: a.secret };"
+        "            if kind != \"password\" && r[\"redaction\"][\"state\"] == \"complete\" {"
       ],
       "wrong": [
-        "        void type;"
+        "            if false && kind != \"password\" && r[\"redaction\"][\"state\"] == \"complete\" {"
       ]
     }
   ]

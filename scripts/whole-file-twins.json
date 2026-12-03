@@ -225,7 +225,6 @@
   "tests/acceptance/19/twins/always-undo-reserializes",
   "tests/acceptance/19/twins/plants-ignored",
   "tests/acceptance/1904/twins/follows-redirects",
-  "tests/acceptance/1907/twins/keeps-no-video",
   "tests/acceptance/1981/twins/closes-unreached",
   "tests/acceptance/1981/twins/silent-record",
   "tests/acceptance/1981/twins/skips-unplaced",
