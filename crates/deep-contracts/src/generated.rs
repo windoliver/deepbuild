@@ -9784,6 +9784,41 @@ deep_contracts::record!(ExtensionManifest {
 
 deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
+pub struct ExtensionRolledBackKind;
+
+impl Contract for ExtensionRolledBackKind {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"extension.rolled_back\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"extension.rolled_back\"");
+    }
+}
+
+deep_contracts::record!(ExtensionRolledBackData {
+    pub id: String => req, RULE_212;
+    pub version: String => req, RULE_223;
+    pub restored: String => req, RULE_223;
+    pub why: String => req, RULE_6;
+} [req id, req restored, req version, req why]);
+
+deep_contracts::record!(ExtensionRolledBack {
+    pub v: AcceptanceStateV => req;
+    pub id: String => req, RULE_0;
+    pub kind: ExtensionRolledBackKind => req;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: ExtensionRolledBackData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
+#[derive(Debug, Clone, PartialEq)]
 pub struct FixRecordedKind;
 
 impl Contract for FixRecordedKind {
@@ -19642,6 +19677,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "extension.edges@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionEdges>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "extension.host@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionHost>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "extension.manifest@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionManifest>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "extension.rolled_back@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionRolledBack>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "fix.recorded@1" => deep_contracts::hub!({deep_contracts::encode::<FixRecorded>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "forge.refused@1" => deep_contracts::hub!({deep_contracts::encode::<ForgeRefused>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "guard.overridden@1" => deep_contracts::hub!({deep_contracts::encode::<GuardOverridden>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,

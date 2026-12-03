@@ -301,12 +301,12 @@ class Host implements ExtensionHost {
       supervisor: options.supervisor, home: options.home, now: options.now, dispatch: (ext, method, params, scope) => this.dispatch(ext, method, params, scope),
       gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
     });
-    this.files = new HostFiles(options.home);
+    this.files = new HostFiles(options.home, options.safe === true);
     this.keymap = new Keymap(this.files, options.plant);
     this.entries = this.read('installed.json');
-    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries));
+    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries), options.safe !== true);
     // An install recorded before #351 holds the check kinds its manifest declares.
-    for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
+    for (const e of Object.values(this.entries)) e.holds ??= options.safe ? [] : manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
     this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, ...(options.canvas ? { canvas: options.canvas } : {}) });
@@ -1531,7 +1531,7 @@ class Host implements ExtensionHost {
     }
     ext.resolverDrop?.();
     delete ext.resolverDrop;
-    this.routing.drop(ext);
+    this.routing.drop(ext); this.sourceHost.drop(ext); this.loadResults.delete(ext.entry.id);
     // Its routes close with the other ways in, before the drain.
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
@@ -3000,7 +3000,7 @@ class Host implements ExtensionHost {
     // The hub's own timer: schedules fire from it, never from the app's clock (#365).
     this.timed(TIMER_MS);
     this.starting = (async () => {
-      await this.firstPartyVersions();
+      if (!this.options.safe) await this.firstPartyVersions();
       const failed: string[] = [];
       for (const ext of [...this.exts.values()]) {
         if (this.closed) return;

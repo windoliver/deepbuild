@@ -154,6 +154,7 @@ export interface ExtensionHost {
   load(pkg: Installed): Promise<Load>;
   /** Stops a loaded package and loads it again, as a new load (#2402). */
   restart(id: string): Promise<Load>;
+  rollback(id: string): Promise<Load>;
   loaded(): Promise<Loaded[]>;
   tally(): Promise<Tally[]>;
   /** The installed packages started, their code run and what it fills registered, of those to start; undefined once none is loading (#1415). */
