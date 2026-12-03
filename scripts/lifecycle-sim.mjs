@@ -63,6 +63,7 @@ export async function simulate(seed) {
   const asks = [];
   const claims = [];
   const ends = [];
+  const leased = [];
   const bound = { S1: 'unbound', S2: 'unbound' };
   const task = `task:${ulid(t)}`;
   const item = { task_ref: task, text: 'Still open: the e2e run' };
@@ -93,9 +94,10 @@ export async function simulate(seed) {
     async () => asks.length && append(as('core'), 'deadline.moved', 1, { subject: `ask:${pick(asks)}`, data: { span: HOUR / 2, deadline: t + HOUR, because: 'away' } }),
     async () => append(as('core'), 'task.closed', 1, { subject: task, data: { by_verdict: `verdict:${ulid(t)}` } }),
     async () => append(pick(WRITERS), 'task.withdrawn', 1, { subject: task, data: {} }),
-    async () => append(as('core'), 'lease.acquired', 2, { subject: `lease:${ulid(t)}`, data: lease('session:S1') }),
-    async () => append(as('core'), 'lease.stale', 1, { data: lease('session:S1') }),
-    async () => append(as('core'), 'lease.released', 2, { subject: `lease:${ulid(t)}`, data: lease('session:S1', { proof: rand() < 0.7 ? ends.slice(-1) : [] }) }),
+    // Two holders lease one port, either mode; an end names one of the leases, or one never acquired.
+    async () => { const l = { subject: `lease:${ulid(t)}`, holder: pick(['session:S1', 'session:S2']), mode: pick(['exclusive', 'shared']) }; leased.push(l); await append(as('core'), 'lease.acquired', 3, { subject: l.subject, data: lease(l.holder, { mode: l.mode }) }); },
+    async () => { const l = leased.length && rand() < 0.8 ? pick(leased) : { subject: `lease:${ulid(t)}`, holder: 'session:S1', mode: 'exclusive' }; await append(as('core'), 'lease.stale', 1, { subject: l.subject, data: lease(l.holder, { mode: l.mode }) }); },
+    async () => { const l = leased.length && rand() < 0.8 ? pick(leased) : { subject: `lease:${ulid(t)}`, holder: 'session:S1', mode: 'exclusive' }; await append(as('core'), 'lease.released', 2, { subject: l.subject, data: lease(l.holder, { mode: l.mode, proof: rand() < 0.7 ? ends.slice(-1) : [] }) }); },
     async () => append(as('core'), 'lease.denied', 1, { data: lease('session:S2') }),
     async () => { const id = ulid(t); claims.push(id); await append(as('core', 'S1'), 'claim.made', 3, { id, data: { ...fixture('claim.made@3').data, task_ref: task, attempt: claims.length } }); },
     async () => claims.length && append(as('core'), 'run.started', 3, { subject: `run:${ulid(t)}`, data: { ...fixture('run.started@3').data, run: `run:${ulid(t)}`, claim: `claim:${pick(claims)}` } }),
@@ -128,12 +130,8 @@ export async function simulate(seed) {
     };
     for (const r of rows.asks) same(`ask:${r.id}`, r.status);
     for (const r of rows.tasks) same(r.task_ref, r.state);
-    const live = (state) => (state === 'held' || state === 'stale' ? state : 'not live');
-    const held = new Map(rows.leases.filter((r) => live(r.state) !== 'not live').map((r) => [`lease:${r.kind}/${r.key} ${r.host} ${r.holder}`, r.state]));
-    for (const id of new Set([...held.keys(), ...[...objects].filter(([, o]) => o.table === 'lease').map(([key]) => key)])) {
-      const moved = objects.get(id)?.state;
-      if (live(held.get(id)) !== live(moved)) problems.push(`the record holds ${id} ${live(held.get(id))}, and its table moved it to ${moved ?? 'nothing'}`);
-    }
+    for (const r of rows.leases) same(r.id, r.state);
+    for (const [id, o] of objects) if (o.table === 'lease' && !rows.leases.some((r) => r.id === id)) problems.push(`its table moved ${id} to ${o.state}, and the record has no row for it`);
     for (const r of rows.claims) if (r.state !== null) same(`claim:${r.id}`, r.state);
     for (const r of rows.open_items) same(`open_item:${r.task_ref}/${r.text}`, r.closed === null ? 'open' : 'closed');
     if (!backed || !restarted) problems.push(`the run ${!backed ? 'never stepped its clock back' : 'never restarted the hub'}`);

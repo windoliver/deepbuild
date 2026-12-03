@@ -166,3 +166,27 @@ it('acquiring exclusive a key a shared holder holds is refused', async () => {
   expect(await leaseRows(record)).toEqual(['local path/docs/** session:H1 shared held']);
   expect((await refusals(record)).length).toBe(1);
 });
+
+it("one holder's two leases of one pool slot are two rows, and each release ends only its own", async () => {
+  const { record } = await open();
+  const slot = { host: 'local', kind: 'cpu.slot', key: 'slow' };
+  const ids = [ulid(++t), ulid(++t)];
+  for (const id of ids) await record.append(core, { v: 3, id, kind: 'lease.acquired', subject: `lease:${id}`, ts: t, data: held(slot, 'core', 'exclusive', 1) });
+  expect(await leaseRows(record)).toEqual(['local cpu.slot/slow core exclusive held', 'local cpu.slot/slow core exclusive held']);
+  await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.released', subject: `lease:${ids[1]!}`, ts: t, data: { ...held(slot, 'core', 'exclusive'), proof: [] } });
+  const states = async () => Object.fromEntries((await record.table('leases')).rows.map((r) => [String(r.id), String(r.state)]));
+  expect(await states()).toEqual({ [`lease:${ids[0]!}`]: 'held', [`lease:${ids[1]!}`]: 'released' });
+  await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.released', subject: `lease:${ids[0]!}`, ts: t, data: { ...held(slot, 'core', 'exclusive'), proof: [] } });
+  expect(await states()).toEqual({ [`lease:${ids[0]!}`]: 'released', [`lease:${ids[1]!}`]: 'released' });
+  expect(await refusals(record)).toEqual([]);
+  await record.rebuild();
+  expect(await states()).toEqual({ [`lease:${ids[0]!}`]: 'released', [`lease:${ids[1]!}`]: 'released' });
+});
+
+it('a lease.acquired from before units were recorded is not refused for another holder of its key', async () => {
+  const { record } = await open();
+  const stack = { host: 'local', kind: 'stack.slot', key: 'stack' };
+  for (const holder of ['session:A', 'session:B']) await record.append(core, { v: 2, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(stack, holder, 'exclusive') });
+  expect(await leaseRows(record)).toEqual(['local stack.slot/stack session:A exclusive held', 'local stack.slot/stack session:B exclusive held']);
+  expect(await refusals(record)).toEqual([]);
+});

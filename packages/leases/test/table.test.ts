@@ -190,6 +190,20 @@ describe('a release and a grant race what the record has not yet read', () => {
     expect((await record.table('leases')).rows.filter((r) => r.state === 'held')).toHaveLength(1);
   });
 
+  it("tells a table's caller refused when the record refused its grant to another table's that came first", async () => {
+    const opened = [await openLeases({ record, now }), await openLeases({ record, now })];
+    let answer: (free: boolean) => void = () => undefined;
+    const free = new Promise<boolean>((resolve) => { answer = resolve; });
+    for (const table of opened) await table.declare('env-local', PORT, () => free);
+    const asked = opened.map((table, i) => table.lease({ holder: `session:${ulid(T0 + i)}` }, port, 'exclusive'));
+    answer(true);
+    const results = await Promise.all(asked);
+    expect(results.map((r) => r.status).sort()).toEqual(['granted', 'refused']);
+    const held = (await record.table('leases')).rows.filter((r) => r.state === 'held');
+    expect(held.map((r) => r.holder)).toEqual(results.flatMap((r) => (r.status === 'granted' ? [r.lease.holder] : [])));
+    expect((await Promise.all(opened.map((t) => t.leases()))).map((views) => views.map((v) => v.lease.holder))).toEqual([held.map((r) => r.holder), held.map((r) => r.holder)]);
+  });
+
   it('grants one exclusive holder when one table is asked twice across a slow free check', async () => {
     const table = await openLeases({ record, now });
     const answers: ((free: boolean) => void)[] = [];

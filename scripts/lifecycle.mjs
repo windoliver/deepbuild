@@ -225,21 +225,23 @@ function replayLog(events, tables) {
       case 'decision.applied': if (known(`ask:${bare(d.ask)}`)) targets.push(`ask:${bare(d.ask)}`); break;
       case 'task.closed': case 'task.withdrawn': if (known(e.subject)) targets.push(e.subject); break;
       case 'lease.acquired': case 'lease.released': case 'lease.stale': case 'lease.denied': {
-        // One holder's lease of one resource; a key no one holds, or held by another holder, is a new lease.
+        // Each lease its own object, by the ID its row has: a new lease ID is a new lease; an event naming none, or an
+        // older lease of another resource, is about its holder's newest live lease of this resource.
         const r = isObj(d.resource) ? d.resource : {};
         const at = `lease:${r.kind}/${r.key}`;
         const live = (o) => ['held', 'stale'].includes(o.state);
         const same = (o) => o.table === 'lease' && o.host === r.host && o.kind === r.kind && o.key === r.key;
+        const leases = [...objects].filter(([, o]) => same(o) && live(o));
         // A denial of a held key is not about the lease that holds it.
-        if (e.kind === 'lease.denied' && [...objects.values()].some((o) => same(o) && live(o))) break;
-        const id = `${at} ${r.host} ${d.holder}`;
-        const now = objects.get(id);
-        const own = now && live(now) && e.kind !== 'lease.denied';
-        const blocked = typeof d.units !== 'number' && !CORE_POOLS.has(r.kind)
-          && [...objects.values()].some((o) => same(o) && live(o) && o.holder !== d.holder && (o.mode === 'exclusive' || d.mode === 'exclusive'));
-        // Not this holder's lease: a new one, as the record reads it. A refused move leaves the lease that stood.
-        const o = own ? now : { table: 'lease', state: tables.get('lease').initial, holder: d.holder, host: r.host, kind: r.kind, key: r.key, mode: d.mode, blocked };
-        if (!own && !excused(e, at)) objects.set(id, o);
+        if (e.kind === 'lease.denied' && leases.length) break;
+        const fresh = typeof e.subject === 'string' && e.subject.startsWith('lease:') && !objects.has(e.subject);
+        const mine = leases.filter(([, o]) => o.holder === d.holder);
+        const own = fresh || e.kind === 'lease.denied' ? undefined : mine.find(([id]) => id === e.subject) ?? mine.at(-1);
+        const blocked = (e.v ?? 3) >= 3 && typeof d.units !== 'number' && !CORE_POOLS.has(r.kind)
+          && leases.some(([, o]) => o.holder !== d.holder && (d.mode === 'shared' ? o.mode === 'exclusive' : true));
+        // A refused move leaves the lease that stood.
+        const o = own ? own[1] : { table: 'lease', state: tables.get('lease').initial, holder: d.holder, host: r.host, kind: r.kind, key: r.key, mode: d.mode, blocked };
+        if (!own && !excused(e, at)) objects.set(fresh ? e.subject : `lease:${e.id}`, o);
         targets.push({ at, o });
         break;
       }

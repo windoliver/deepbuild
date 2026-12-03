@@ -172,7 +172,7 @@ export const MEM_KEPT_MB = 4096;
 /** The kinds a table with a fixed list of resources leases: the planted wrong program of AC4. */
 const FIXED = ['port', 'cpu.slot'];
 /** The kinds the table's state is folded from. */
-const FOLDED = ['lease.acquired', 'lease.stale', 'lease.released', 'session.start', 'session.end', 'session.gone', 'process.starting', 'process.tracked', 'process.ended', 'run.cleaned'];
+const FOLDED = ['lease.acquired', 'lease.stale', 'lease.released', 'move.refused', 'session.start', 'session.end', 'session.gone', 'process.starting', 'process.tracked', 'process.ended', 'run.cleaned'];
 
 interface Kind extends DeclaredKind { n?: number; free?: (key: string) => Promise<boolean> }
 interface Held { lease: Lease; run?: string; agent?: { pid: number; start: string }; stale: boolean }
@@ -278,6 +278,9 @@ class Table implements LeaseTable {
         }
         break;
       }
+      case 'move.refused':
+        if (e.writer === 'core' && d.event === 'lease.acquired') this.held.delete(`lease:${String(d.event_id)}`);
+        break;
       case 'process.starting':
         this.startingUntracked.add(d.run as string);
         break;
@@ -375,6 +378,12 @@ class Table implements LeaseTable {
     } catch (error) {
       for (const lease of leases) this.held.delete(lease.id);
       throw error;
+    }
+    await this.sync();
+    const lost = leases.filter((l) => !this.held.has(l.id));
+    if (lost.length) {
+      for (const lease of leases) { const h = this.held.get(lease.id); if (h) await this.end(h, []); }
+      return this.decideAll(caller, asks, kinds) ?? { status: 'refused', reason: 'held', holders: [], message: `the record refused ${names(lost)}: another holder's lease came first`, resource: lost[0]!.resource };
     }
     return { status: 'granted', leases: leases.map((l) => structuredClone(l)) };
   }
