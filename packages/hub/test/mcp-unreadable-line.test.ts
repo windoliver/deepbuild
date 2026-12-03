@@ -44,7 +44,7 @@ it('a hub line that is JSON but no object (#4407) fails the call in flight as no
   mcp.stdout.setEncoding('utf8').on('data', (text: string) => {
     out += text;
     for (let end = out.indexOf('\n'); end >= 0; end = out.indexOf('\n')) {
-      const line = JSON.parse(out.slice(0, end)) as { id: number };
+      const line = JSON.parse(out.slice(0, end)) as { id: number; result?: { isError?: boolean; content?: { text: string }[]; structuredContent?: Record<string, unknown> } };
       out = out.slice(end + 1);
       answers.set(line.id, line);
     }
