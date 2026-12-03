@@ -297,17 +297,17 @@ export function toolList(): (Listed & { _meta?: Obj })[] {
     .map(([name, inputSchema]) => ({ name, description: text[name]!, inputSchema, annotations: annotations(name), ...(upFront.has(name) ? { _meta: { 'anthropic/alwaysLoad': true } } : {}) }));
 }
 
-/**
- * A call's arguments held to its tool's schema, as strictly as the hub holds any request: a field it doesn't list, a
- * missing required one or a wrong type is refused at its path. A nullable field left out reads as null. A required
- * field left out is `missing_field`, carrying the tool's input schema so the agent reads every field it takes (#1415).
- */
 function hinted(tool: string, args: unknown): Obj {
   const fields = Object.keys((SCHEMAS[tool] as { properties?: Obj }).properties ?? {});
   const kept = isObj(args) ? Object.fromEntries(Object.entries(args).filter(([k]) => fields.includes(k))) : {};
   return JSON.stringify(kept).length <= 1024 ? kept : {};
 }
 
+/**
+ * A call's arguments held to its tool's schema, as strictly as the hub holds any request: a field it doesn't list, a
+ * missing required one or a wrong type is refused at its path. A nullable field left out reads as null. A required
+ * field left out is `missing_field`, carrying the tool's input schema so the agent reads every field it takes (#1415).
+ */
 export function checkArguments(tool: string, args: unknown): Obj {
   const schema = published()[tool] ?? ACTION_SCHEMAS[tool];
   if (!schema) {

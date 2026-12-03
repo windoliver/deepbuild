@@ -105,7 +105,8 @@ class FixtureHub {
             this.calls.push(message);
             const { tool, arguments: args, client } = message.params as Line;
             const refusal = this.refusing ? REFUSALS[tool] : undefined;
-            if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error: refusal })}\n`);
+            const { next, ...error } = refusal ?? {};
+            if (refusal) sock.write(`${JSON.stringify({ v: 1, id: message.id, error, ...(next ? { next } : {}) })}\n`);
             else if (this.holding.includes(tool)) this.held.set(message.id, sock);
             else sock.write(`${JSON.stringify({ v: 1, id: message.id, result: { tool, arguments: args, client, status: tool === 'deep_env' ? 'BLOCKED' : 'ok' } })}\n`);
           }

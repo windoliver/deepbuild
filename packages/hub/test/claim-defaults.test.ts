@@ -78,6 +78,40 @@ describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () 
     });
   }, 120_000);
 
+  it('never answers PASS for a batch that leaves some of the spec\'s checks unasked, naming them, and says which changes a claim at HEAD leaves out', async () => {
+    await withHub(async (root, home) => {
+      const work = join(home, 'counted');
+      mkdirSync(join(work, '.deepbuild'), { recursive: true });
+      writeFileSync(join(work, '.deepbuild', 'done.yaml'), 'checks:\n  unit: { type: command, run: "node --test ok.test.mjs" }\n  lint: { type: command, run: "node --test ok.test.mjs" }\n');
+      writeFileSync(join(work, 'ok.test.mjs'), "import test from 'node:test';\ntest('ok', () => {});\n");
+      git(work, 'init', '-q');
+      git(work, 'add', '-A');
+      git(work, 'commit', '-qm', 'work');
+      writeFileSync(join(home, '.claude.json'), JSON.stringify({ projects: { [work]: { hasTrustDialogAccepted: true } } }));
+      const session = '0b5e2c7d-41a9-4f3e-9d6c-3e8f1a2b4c57';
+      await opened(root, home, session, work);
+      const own = mcp(home, work, false);
+      await own.request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'kit', version: '0' } });
+      try {
+        const clean = await own.call('deep_claim', {});
+        expect(clean.value.uncommitted, 'a clean worktree leaves nothing out').toBeUndefined();
+        writeFileSync(join(work, 'ok.test.mjs'), "import test from 'node:test';\ntest('ok', () => {});\ntest('more', () => {});\n");
+        const dirty = await own.call('deep_claim', {});
+        expect(dirty.value.commit).toBe(git(work, 'rev-parse', 'HEAD'));
+        expect(String(dirty.value.uncommitted), JSON.stringify(dirty.value)).toMatch(/^1 tracked file changed in .* isn't in this claim/);
+        const some = await own.call('deep_run', { check: 'unit', claim: null });
+        expect(some.value.results.map((r: Obj) => r.outcome), JSON.stringify(some.value)).toEqual(['passed']);
+        expect(some.value.verdict, 'lint was never asked, so the batch is not PASS').toBe('INCONCLUSIVE');
+        expect(some.value.unasked).toEqual(['lint']);
+        const all = await own.call('deep_run', { check: 'all', claim: null });
+        expect(all.value.verdict, JSON.stringify(all.value)).toBe('PASS');
+        expect(all.value.unasked).toBeUndefined();
+      } finally {
+        own.close();
+      }
+    });
+  }, 120_000);
+
   it('still holds a commit given to its pattern, and refuses a claim with no commit to bind, naming the call that fixes it', async () => {
     await withHub(async (root, home) => {
       const work = repo(home, 'bare', false);

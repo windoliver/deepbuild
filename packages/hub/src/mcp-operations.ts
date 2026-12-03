@@ -56,7 +56,7 @@ import { HubCanvas } from './hub-canvas.js';
 import { docCommand, docSpec } from './doc-checks.js';
 import { checksIn } from './spec-entries.js';
 import { approvedSpec } from './approved-spec.js';
-import { headOf } from './session-facts.js';
+import { headOf, uncommittedIn } from './session-facts.js';
 import { QUOTE_METHODS, QuoteChecks } from './quote-checks.js';
 
 import { sql, letters, noWake, unseenTools, type Obj, isObj, isUnder, asRefused } from "./hub-shared.js";
@@ -840,6 +840,8 @@ export class McpOperations {
       }
       return defaulted;
     });
+    const cwd = this.options.state().sessions.get(session)?.cwd;
+    const dirty = typeof args.commit === 'string' || !cwd ? 0 : await uncommittedIn(cwd);
     this.options.judging().claimed(session, `claim:${id}`);
     // A claim in a loop's turn starts its stop's slow checks as any turn end does (#965).
     const live = this.options.state().live.get(session);
@@ -852,7 +854,7 @@ export class McpOperations {
     const task = sql(bound.task_ref);
     const answers = await this.options.schedule.queue(async () => this.options.delivery().deliver(await this.options.delivery().answers.waitingFor(session, `a.session_id IN (SELECT session_id FROM claims WHERE subject_ref = '${task}')
       AND EXISTS (SELECT 1 FROM events e INDEXED BY events_session_bounds WHERE e.session_id = a.session_id AND e.kind IN ('session.start', 'session.end') AND e.kind = 'session.end')`), 'next_prompt'));
-    return { session, claim: `claim:${id}`, event: id, ...bound, ...(answers ? { answers } : {}) };
+    return { session, claim: `claim:${id}`, event: id, ...bound, ...(dirty ? { uncommitted: `${dirty} tracked file${dirty === 1 ? '' : 's'} changed in ${cwd} since ${bound.commit} ${dirty === 1 ? 'is' : 'are'}n't in this claim: commit and claim again to have ${dirty === 1 ? 'it' : 'them'} checked.` } : {}), ...(answers ? { answers } : {}) };
   }
 
   private async claimDefaults(session: string, args: Obj): Promise<{ task_ref: string; attempt: number; commit: string; scope: string }> {
@@ -869,7 +871,7 @@ export class McpOperations {
     const raw = this.options.services.record.raw.bind(this.options.services.record);
     const [open] = (await raw(`SELECT task_ref FROM tasks WHERE state NOT IN ('closed', 'withdrawn') AND thread = (SELECT json_extract(data, '$.thread') FROM events WHERE session_id = ? AND kind = 'session.start' ORDER BY log_pos DESC LIMIT 1) ORDER BY created DESC LIMIT 1`, [session])) as { task_ref: string }[];
     if (open) return String(open.task_ref);
-    const [asked] = (await raw(`SELECT json_extract(data, '$.msg') AS msg FROM events WHERE session_id = ? AND kind = 'user.ask' AND json_extract(data, '$.msg') IS NOT NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { msg: number }[];
+    const [asked] = (await raw(`SELECT json_extract(data, '$.msg') AS msg FROM events WHERE session_id = ? AND kind = 'user.ask' AND COALESCE(json_extract(data, '$.from'), '') <> 'subagent' AND json_extract(data, '$.msg') IS NOT NULL ORDER BY log_pos DESC LIMIT 1`, [session])) as { msg: number }[];
     return asked ? `session:${letters(session)}#${String(asked.msg)}` : undefined;
   }
 
@@ -897,10 +899,11 @@ export class McpOperations {
       ? { check: s.value.check, run: s.value.run, outcome: s.value.outcome, tests_run: s.value.tests_run, failures: s.value.failures, evidence_hash: s.value.evidence }
       : { check: wanted[i]!, run: null, outcome: 'unrun', tests_run: null, failures: null, evidence_hash: [], remediation: this.forAgent(s.reason, 'deep_run').refusal.remediation });
     const outcomes = results.map((r) => r.outcome);
-    const verdict = outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') ? 'PASS' : 'INCONCLUSIVE';
+    const unasked = names.filter((name) => !wanted.includes(name));
+    const verdict = outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') && !unasked.length ? 'PASS' : 'INCONCLUSIVE';
     const [first] = settled;
     const one = settled.length === 1 && wanted[0] === asked && first?.status === 'fulfilled' ? first.value : undefined;
-    return { claim: `claim:${claim.id}`, ...(one ? { run: one.run, outcome: one.outcome, evidence: one.evidence } : {}), results, verdict };
+    return { claim: `claim:${claim.id}`, ...(one ? { run: one.run, outcome: one.outcome, evidence: one.evidence } : {}), results, verdict, ...(unasked.length ? { unasked } : {}) };
   }
 
   private deadlineOf(cwd: string, name: string): number | undefined {
