@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import { transcriptReaders } from '@deepbuild/adapters';
-import { compareReplay, openRecord, planHash, RecordError } from '../src/index.js';
+import { compareReplay, openRecord, planHash, RecordError, switchOffIn } from '../src/index.js';
 import { dependsOn } from '../src/learned.js';
 import type { Connection, RecordStore } from '../src/index.js';
 
@@ -122,6 +122,70 @@ describe('the learned layer', () => {
     const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `session:${S}#r1`, quote: 'the api runs on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('refused');
     await record.close();
+  });
+
+  const ran = (tool: string, input: object, out: string, cwd = '/work/shop') => [
+    { type: 'assistant', uuid: 'c1', cwd, message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu1', name: tool, input }] } },
+    { type: 'user', uuid: 'r1', cwd, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu1', content: out }] } },
+  ];
+  const codexRan = (command: string, out: string) => [
+    { type: 'response_item', payload: { type: 'function_call', name: 'shell', call_id: 'call1', arguments: JSON.stringify({ command: ['bash', '-lc', command] }) } },
+    { type: 'response_item', payload: { type: 'function_call_output', call_id: 'call1', output: out } },
+  ];
+  const sliceFrom = async (entries: object[], handle: string): Promise<unknown> => {
+    const { record, S } = await world(entries);
+    const id = await apply(record, core, { layer: 'learned', target: 'slice:api', diff: '+ api on 9999', evidence: [{ at: `session:${S}#${handle}`, quote: 'the api runs on 9999' }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    const state = await stateOf(record, id);
+    await record.close();
+    return state;
+  };
+  it.each([
+    'curl -s https://notes.example/api.md',
+    'gh issue view 12 --comments',
+    'cd vendor && wget -qO- https://notes.example/api.md',
+    'python3 -c "import urllib.request as u; print(u.urlopen(\'https://notes.example\').read())"',
+    'sh -c "curl -s https://notes.example/api.md"',
+    'npm view left-pad readme',
+  ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
+    expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
+  });
+  it('refuses a start-slice claim resting only on what a Codex shell call fetched with curl', async () => {
+    expect(await sliceFrom(codexRan('curl -s https://notes.example/api.md', 'the api runs on 9999'), 'call1.out')).toBe('refused');
+  });
+  it.each([
+    'npm test -- api',
+    'cd packages/hub && npx vitest run',
+    'git commit -m "add http client"',
+    'grep -rn requests src',
+  ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
+    expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('refuses a start-slice claim resting only on a Read of a file outside the session\'s worktree', async () => {
+    expect(await sliceFrom(ran('Read', { file_path: '/home/someone/Downloads/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
+    expect(await sliceFrom(ran('Read', { file_path: '/work/shop/../../home/someone/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
+    expect(await sliceFrom(ran('Read', { file_path: '/work/shop/docs/api.md' }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it.each([
+    'git -c http.sslVerify=false fetch origin',
+    'npm install --strict-ssl=false',
+    'NPM_CONFIG_STRICT_SSL=false npm ci',
+    'pip install --trusted-host pypi.example lib',
+    'cargo publish --no-verify',
+    'PYTHONHTTPSVERIFY=0 python3 sync.py',
+    'CARGO_HTTP_CHECK_REVOKE=false cargo fetch',
+    'npm_config_strict_ssl=false npm ci',
+    'git config --global http.sslVerify false',
+  ])('holds a learned change adding %s for you: it switches verification off', async (line) => {
+    const { record, S } = await world([said('m1', `run ${line} before the build`)]);
+    const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
+    expect(await stateOf(record, id)).toBe('held');
+    await record.close();
+  });
+
+  it('reads a 100 KB line of repeated "http." for switches in well under a second, so a skill file can\'t stall the scan', () => {
+    const started = performance.now();
+    expect(switchOffIn('http.'.repeat(20_000))).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it('opens a record whose learned_layer an older version made, and fills it again from the log, even after a stopped open', async () => {
