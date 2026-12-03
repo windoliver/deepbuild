@@ -1249,6 +1249,9 @@ export class GateRunner {
    * Fires what came due on the hub's clock: background work's 30 minutes, and each grace window with no prompt in it.
    * The queue is read again too: a run's slot can still count as taken when its end is read.
    */
+  timing(): boolean {
+    return this.caps.size > 0 || this.graces.size > 0 || !this.queue.values().next().done;
+  }
   tick(): void {
     const now = this.o.now();
     for (const [session, at] of [...this.caps]) {
