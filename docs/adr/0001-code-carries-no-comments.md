@@ -99,6 +99,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0058](0058-device-classes-and-bridges.md): device classes as integer layouts whose bytes ride on the entry, the read region's packing, the class kit at the seal and at install, a bridge's stamping and focus, the device kind's fallback, and the pointer lock parts
 - [0059](0059-recipe-steps-and-break-out.md): a recipe kind expands only under the `recipe` op; a false condition, an `at` with no `pos`, and a spacing along a curve at check; what a break-out expands against and copies.
 - [0061](0061-panel-copies-and-stopped-plays.md): an installed view's panel copy is keyed by package and name; a check a stopped play never ran reads INCONCLUSIVE.
+- [0062](0062-uploads-stage-through-wgpu-and-cache-keys-are-interned.md): uploads stage through wgpu's `write_buffer_with` rather than a persistent belt; a newer upload cuts what it covers out of pending ones; cache keys are interned so `retire` clones no string.
+- [0063](0063-camera-follow.md): the camera follow's shared step, the entity's sighting from its drawn boxes, the spring, the per-latch step, clearance along the view line, what ends it, and the camera-paths reading of followed frames
 
 ## Open
 

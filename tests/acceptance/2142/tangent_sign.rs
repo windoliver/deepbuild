@@ -59,7 +59,7 @@ fn count_bitangent_signs(
     indices: &[u32],
     signs: &mut BTreeMap<String, Signs>,
 ) {
-    for tri in indices.chunks_exact(3) {
+    for tri in indices.as_chunks::<3>().0 {
         let p: [V3; 3] = std::array::from_fn(|k| read::<3>(v, tri[k], POSITION));
         let uv: [[f64; 2]; 3] = std::array::from_fn(|k| read::<2>(v, tri[k], UV0));
         let (e1, e2) = (sub(p[1], p[0]), sub(p[2], p[0]));
