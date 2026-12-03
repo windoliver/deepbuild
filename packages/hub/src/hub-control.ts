@@ -15,7 +15,7 @@ import { homedir } from 'node:os';
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
 
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
-import { type ExtensionHost, type ViewShown } from '@deepbuild/extension-host';
+import { type ExtensionHost, type ProjectTrust, type ViewShown } from '@deepbuild/extension-host';
 import { lookup } from '@deepbuild/reading/lookup';
 import { type RecordStore, ulid } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
@@ -116,6 +116,7 @@ interface HubControlOptions {
     readonly store: EvidenceStore;
     readonly devices: Devices;
     readonly confirmer: Confirmer;
+    readonly trust: ProjectTrust;
     readonly teardowns: Teardowns;
     readonly openItems: OpenItems;
     readonly checkouts: Checkouts;
@@ -271,6 +272,8 @@ export class HubControl {
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
       case 'extension.restart': return this.authority.restartExtension(params, context);
+      case 'extension.disable': return this.authority.disableExtension(params, context);
+      case 'project.trust': return this.authority.answerTrust(params, context);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };

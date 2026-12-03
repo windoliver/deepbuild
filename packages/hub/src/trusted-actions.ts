@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 
 import { isAbsolute, join } from 'node:path';
 
-import { packageDigest, type ExtensionHost } from '@deepbuild/extension-host';
+import { packageDigest, type ExtensionHost, type ProjectTrust } from '@deepbuild/extension-host';
 import { type RecordStore } from '@deepbuild/record';
 
 import { atConsole, Confirmer } from './confirm.js';
@@ -44,6 +44,7 @@ interface TrustedActionsOptions {
 readonly devices: Devices;
 readonly now: () => number;
 readonly confirmer: Confirmer;
+readonly trust: ProjectTrust;
 readonly extensions: ExtensionHost | undefined;
 readonly channels: Channels | undefined;
 readonly people: People;
@@ -381,6 +382,44 @@ export class TrustedActions {
     // A load its restart refuses (an untrusted project, bytes changed since checked) leaves it stopped, and says why.
     const load = await extensions.restart(id);
     return load.status === 'refused' ? { status: 'refused', reason: load.reason } : { status: 'restarted', id, version: load.version };
+  }
+
+  /** From the CLI alone, outside any agent's process tree, once the OS confirms you with a prompt naming what changes. */
+  private async you(context: CallContext, method: string, unchanged: string, what: string, handle: string, revision: string): Promise<void> {
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', `${unchanged}: this counts from the CLI, once the OS confirms you.`, method));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `${unchanged}: this deep command runs inside agent session ${agent}'s process tree, and no agent does this. Run it from your own terminal.`, method));
+    const why = await this.options.services.confirmer.you(what, { handle, revision, process: context.peer });
+    if (why) throw new Refused(refusal('unconfirmed', '', `${unchanged}: ${why}`, method, true));
+  }
+
+  /**
+   * An extension disabled from your own terminal (#2315), once the OS confirms you: its loaded fills unload and each
+   * active handle of them is stopped once. No agent disables one.
+   */
+  async disableExtension(params: Obj, context: CallContext): Promise<Obj> {
+    const { id } = params;
+    if (typeof id !== 'string' || !id) throw new Refused(refusal('type', '/params/id', 'Name the extension by its ID, owner/name.', id));
+    const extensions = this.options.services.extensions;
+    if (!extensions) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', id, true));
+    if (!(await extensions.loaded()).some((l) => l.id === id)) throw new Refused(refusal('not_found', '/params/id', `No extension ${id} is loaded, so there is nothing to disable.`, id));
+    await this.you(context, 'extension.disable', `Nothing was disabled`, `disable the extension ${id}, stopping what it runs`, `extension:${id}`, id);
+    await extensions.disable(id);
+    return { status: 'disabled', id };
+  }
+
+  /**
+   * Your answer to whether a project is trusted (#2315), from your own terminal once the OS confirms you. Revoked, each
+   * extension loaded for that project unloads, its active handles stopped once.
+   */
+  async answerTrust(params: Obj, context: CallContext): Promise<Obj> {
+    const { folder, trusted } = params;
+    if (typeof folder !== 'string' || !isAbsolute(folder) || !existsSync(folder)) throw new Refused(refusal('type', '/params/folder', 'Give the project folder as an absolute path that exists.', folder));
+    if (typeof trusted !== 'boolean') throw new Refused(refusal('type', '/params/trusted', 'Say whether the project is trusted, true or false.', trusted));
+    await this.you(context, 'project.trust', `Your trust in ${folder} is unchanged`, `${trusted ? 'trust' : 'stop trusting'} the project ${folder}`, `project:${folder}`, String(trusted));
+    await this.options.services.trust.answer(this.options.events.connection('app'), folder, trusted);
+    if (!trusted) await this.options.services.extensions?.distrusted(folder);
+    return { folder, trusted };
   }
 
   /** Each view's panel held to panel@1 (#1454), its verdict kept for the app: what failed, in words, or undefined. */
