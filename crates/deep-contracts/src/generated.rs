@@ -917,6 +917,67 @@ impl Contract for AdapterCapsV2 {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct AdapterCapsV3 {
+    pub holdStop: bool,
+    pub wakeIdle: bool,
+    pub steer: bool,
+    pub followUp: bool,
+    pub answerPermission: bool,
+    pub nativeTools: bool,
+    pub mcp: bool,
+    pub rewrite: bool,
+    pub editInput: bool,
+    pub errorTurnHook: bool,
+    pub startTurn: bool,
+    pub versionFromProcess: bool,
+    pub replyUnseen: bool,
+    pub promptUnheld: bool,
+    pub stopNotifies: bool,
+}
+
+impl Contract for AdapterCapsV3 {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["holdStop", "wakeIdle", "steer", "followUp", "answerPermission", "nativeTools", "mcp", "rewrite", "editInput", "errorTurnHook", "startTurn", "versionFromProcess", "replyUnseen", "promptUnheld", "stopNotifies"])?;
+        Ok(Self {
+            holdStop: deep_contracts::required(members, at, "holdStop")?,
+            wakeIdle: deep_contracts::required(members, at, "wakeIdle")?,
+            steer: deep_contracts::required(members, at, "steer")?,
+            followUp: deep_contracts::required(members, at, "followUp")?,
+            answerPermission: deep_contracts::required(members, at, "answerPermission")?,
+            nativeTools: deep_contracts::required(members, at, "nativeTools")?,
+            mcp: deep_contracts::required(members, at, "mcp")?,
+            rewrite: deep_contracts::required(members, at, "rewrite")?,
+            editInput: deep_contracts::required(members, at, "editInput")?,
+            errorTurnHook: deep_contracts::required(members, at, "errorTurnHook")?,
+            startTurn: deep_contracts::required(members, at, "startTurn")?,
+            versionFromProcess: deep_contracts::required(members, at, "versionFromProcess")?,
+            replyUnseen: deep_contracts::required(members, at, "replyUnseen")?,
+            promptUnheld: deep_contracts::required(members, at, "promptUnheld")?,
+            stopNotifies: deep_contracts::required(members, at, "stopNotifies")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("holdStop".to_string(), self.holdStop.to_json()));
+        members.push(("wakeIdle".to_string(), self.wakeIdle.to_json()));
+        members.push(("steer".to_string(), self.steer.to_json()));
+        members.push(("followUp".to_string(), self.followUp.to_json()));
+        members.push(("answerPermission".to_string(), self.answerPermission.to_json()));
+        members.push(("nativeTools".to_string(), self.nativeTools.to_json()));
+        members.push(("mcp".to_string(), self.mcp.to_json()));
+        members.push(("rewrite".to_string(), self.rewrite.to_json()));
+        members.push(("editInput".to_string(), self.editInput.to_json()));
+        members.push(("errorTurnHook".to_string(), self.errorTurnHook.to_json()));
+        members.push(("startTurn".to_string(), self.startTurn.to_json()));
+        members.push(("versionFromProcess".to_string(), self.versionFromProcess.to_json()));
+        members.push(("replyUnseen".to_string(), self.replyUnseen.to_json()));
+        members.push(("promptUnheld".to_string(), self.promptUnheld.to_json()));
+        members.push(("stopNotifies".to_string(), self.stopNotifies.to_json()));
+        Value::Object(members)
+    }
+}
+
 static PATTERN_17: &[deep_contracts::Inst] = &[
     deep_contracts::Inst::Char(&[(97, 122)]),
     deep_contracts::Inst::Split(2, 4),
@@ -12343,6 +12404,48 @@ impl Contract for AdapterFactsV13OriginRule {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV13HookRuleMoment {
+    SessionStart,
+    UserPromptSubmit,
+    PreToolUse,
+    PostToolUse,
+    Stop,
+    SessionEnd,
+    PermissionRequest,
+}
+
+impl AdapterFactsV13HookRuleMoment {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::SessionStart, Self::UserPromptSubmit, Self::PreToolUse, Self::PostToolUse, Self::Stop, Self::SessionEnd, Self::PermissionRequest];
+}
+
+impl Contract for AdapterFactsV13HookRuleMoment {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "SessionStart" => Ok(Self::SessionStart),
+            "UserPromptSubmit" => Ok(Self::UserPromptSubmit),
+            "PreToolUse" => Ok(Self::PreToolUse),
+            "PostToolUse" => Ok(Self::PostToolUse),
+            "Stop" => Ok(Self::Stop),
+            "SessionEnd" => Ok(Self::SessionEnd),
+            "PermissionRequest" => Ok(Self::PermissionRequest),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::SessionStart => "SessionStart",
+            Self::UserPromptSubmit => "UserPromptSubmit",
+            Self::PreToolUse => "PreToolUse",
+            Self::PostToolUse => "PostToolUse",
+            Self::Stop => "Stop",
+            Self::SessionEnd => "SessionEnd",
+            Self::PermissionRequest => "PermissionRequest",
+        }.to_string())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV13HookRuleOriginJoin {
     pub payload: AdapterFactsV13Text,
@@ -12475,6 +12578,7 @@ impl Contract for AdapterFactsV13HookRuleBy {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV13HookRule {
+    pub moment: Option<AdapterFactsV13HookRuleMoment>,
     pub kind: String,
     pub data: Option<AdapterFactsV13DataTemplate>,
     pub origin: Option<AdapterFactsV13HookRuleOrigin>,
@@ -12486,10 +12590,11 @@ pub struct AdapterFactsV13HookRule {
 
 impl Contract for AdapterFactsV13HookRule {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["kind", "data", "origin", "call", "stop", "cause", "by"])?;
+        let members = deep_contracts::members(value, at, &["moment", "kind", "data", "origin", "call", "stop", "cause", "by"])?;
         deep_contracts::check_member(members, at, "kind", &RULE_20)?;
         deep_contracts::check_member(members, at, "data", &RULE_31)?;
         Ok(Self {
+            moment: deep_contracts::optional(members, at, "moment")?,
             kind: deep_contracts::required(members, at, "kind")?,
             data: deep_contracts::optional(members, at, "data")?,
             origin: deep_contracts::optional(members, at, "origin")?,
@@ -12501,6 +12606,9 @@ impl Contract for AdapterFactsV13HookRule {
     }
     fn to_json(&self) -> Value {
         let mut members = Vec::new();
+        if let Some(value) = &self.moment {
+            members.push(("moment".to_string(), value.to_json()));
+        }
         members.push(("kind".to_string(), self.kind.to_json()));
         if let Some(value) = &self.data {
             members.push(("data".to_string(), value.to_json()));
@@ -26847,6 +26955,48 @@ impl Contract for AdapterFactsV2OriginRule {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdapterFactsV2HookRuleMoment {
+    SessionStart,
+    UserPromptSubmit,
+    PreToolUse,
+    PostToolUse,
+    Stop,
+    SessionEnd,
+    PermissionRequest,
+}
+
+impl AdapterFactsV2HookRuleMoment {
+    /// Every value, in the schema's order (#2854: the handshake list's newest is its last).
+    pub const ALL: &'static [Self] = &[Self::SessionStart, Self::UserPromptSubmit, Self::PreToolUse, Self::PostToolUse, Self::Stop, Self::SessionEnd, Self::PermissionRequest];
+}
+
+impl Contract for AdapterFactsV2HookRuleMoment {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        match deep_contracts::string(value, at)? {
+            "SessionStart" => Ok(Self::SessionStart),
+            "UserPromptSubmit" => Ok(Self::UserPromptSubmit),
+            "PreToolUse" => Ok(Self::PreToolUse),
+            "PostToolUse" => Ok(Self::PostToolUse),
+            "Stop" => Ok(Self::Stop),
+            "SessionEnd" => Ok(Self::SessionEnd),
+            "PermissionRequest" => Ok(Self::PermissionRequest),
+            other => Err(format!("{at}: {other:?} is not one of the listed values")),
+        }
+    }
+    fn to_json(&self) -> Value {
+        Value::String(match self {
+            Self::SessionStart => "SessionStart",
+            Self::UserPromptSubmit => "UserPromptSubmit",
+            Self::PreToolUse => "PreToolUse",
+            Self::PostToolUse => "PostToolUse",
+            Self::Stop => "Stop",
+            Self::SessionEnd => "SessionEnd",
+            Self::PermissionRequest => "PermissionRequest",
+        }.to_string())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV2HookRuleOriginJoin {
     pub payload: AdapterFactsV2Text,
@@ -26955,6 +27105,7 @@ impl Contract for AdapterFactsV2HookRuleCause {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV2HookRule {
+    pub moment: Option<AdapterFactsV2HookRuleMoment>,
     pub kind: String,
     pub data: Option<AdapterFactsV2DataTemplate>,
     pub origin: Option<AdapterFactsV2HookRuleOrigin>,
@@ -26965,10 +27116,11 @@ pub struct AdapterFactsV2HookRule {
 
 impl Contract for AdapterFactsV2HookRule {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["kind", "data", "origin", "call", "stop", "cause"])?;
+        let members = deep_contracts::members(value, at, &["moment", "kind", "data", "origin", "call", "stop", "cause"])?;
         deep_contracts::check_member(members, at, "kind", &RULE_20)?;
         deep_contracts::check_member(members, at, "data", &RULE_31)?;
         Ok(Self {
+            moment: deep_contracts::optional(members, at, "moment")?,
             kind: deep_contracts::required(members, at, "kind")?,
             data: deep_contracts::optional(members, at, "data")?,
             origin: deep_contracts::optional(members, at, "origin")?,
@@ -26979,6 +27131,9 @@ impl Contract for AdapterFactsV2HookRule {
     }
     fn to_json(&self) -> Value {
         let mut members = Vec::new();
+        if let Some(value) = &self.moment {
+            members.push(("moment".to_string(), value.to_json()));
+        }
         members.push(("kind".to_string(), self.kind.to_json()));
         if let Some(value) = &self.data {
             members.push(("data".to_string(), value.to_json()));
@@ -144479,6 +144634,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "action.reported@1" => <ActionReported as Contract>::from_json(&value, "")?.to_json(),
         "adapter.caps@1" => <AdapterCaps as Contract>::from_json(&value, "")?.to_json(),
         "adapter.caps@2" => <AdapterCapsV2 as Contract>::from_json(&value, "")?.to_json(),
+        "adapter.caps@3" => <AdapterCapsV3 as Contract>::from_json(&value, "")?.to_json(),
         "adapter.event@1" => <AdapterEvent as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@1" => <AdapterFacts as Contract>::from_json(&value, "")?.to_json(),
         "adapter.facts@10" => <AdapterFactsV10 as Contract>::from_json(&value, "")?.to_json(),
