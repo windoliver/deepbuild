@@ -51,7 +51,9 @@ pub fn raster_size(px: f64) -> f32 {
     } else {
         FIRST_QUARTER
     };
-    let (from, below, above) = QUARTERS[i];
+    // Through a reference: indexing the const itself copies the whole table in a dev build.
+    let quarters = &QUARTERS;
+    let (from, below, above) = quarters[i];
     if px >= from {
         above
     } else {
@@ -98,7 +100,7 @@ const fn rounded(k: usize) -> f32 {
     STEPS[k].min(MAX_DEVICE_SIZE as f64) as f32
 }
 
-static QUARTERS: [(f64, f32, f32); LAST_QUARTER + 1] = {
+const QUARTERS: [(f64, f32, f32); LAST_QUARTER + 1] = {
     let mut quarters = [(0., 0., 0.); LAST_QUARTER + 1];
     let mut i = FIRST_QUARTER;
     while i <= LAST_QUARTER {
