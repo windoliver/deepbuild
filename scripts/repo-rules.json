@@ -826,6 +826,18 @@
         }
       }
     },
+    "packages/checks-exposure/package.json": {
+      "dependencies": {
+        "@deepbuild/briefs": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the Brief type of #1342, which the exposure check reads to join a project's checks with no question when the work goes public or holds other people's data; a type import only."
+        },
+        "@deepbuild/conformance": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the check.kind@1 slot's fill, context and result types, and the kit types and Finding the exposure kind's own kit is judged with by the one kit runner."
+        }
+      }
+    },
     "packages/checks-work/package.json": {
       "dependencies": {
         "@deepbuild/conformance": {
@@ -4053,6 +4065,12 @@
       "kind": "home path",
       "sha256": "82f268405af510a3b84d0b66d163dce7575b87350ed62b0dce148b4927c6572a",
       "why": "Issue #3502: a made-up Windows home (user User) in the path module's own test, in quickjs-jit-stdlib 0.14.1 as crates.io ships it; vendored unchanged, no real home."
+    },
+    {
+      "path": "tests/acceptance/1528/README.md",
+      "kind": "API key",
+      "sha256": "306fe581c397f6241b90802152ea6654c5fba2b5e697851fb6e8190cc8db3123",
+      "why": "Issue #1528: the blind suite's README names the shape of its planted fake API key, cut short; the fixture app builds the whole string from pieces at run time and it was never a key."
     }
   ]
 }
