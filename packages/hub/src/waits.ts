@@ -6,6 +6,8 @@
 // minutes without a line you can read gets one. Nothing here reads a clock, a file or a payload: the event loop
 // hands it each hook with the time, and asks what is due; so the line costs under a millisecond in the hook path.
 
+import type { Obj } from './hub-shared.js';
+
 /** The expected time of a call with no history, by its kind. */
 export const KIND_EXPECTED_MS: Readonly<Record<string, number>> = { shell: 60_000, read: 15_000, search: 15_000, edit: 15_000, write: 15_000, fetch: 30_000, mcp: 60_000, unknown: 60_000 };
 /** A wait expected to take longer than this is announced when it starts. */
@@ -366,4 +368,48 @@ export class Waits {
   }
   /** A session's end forgets its waits. */
   forget(session: string): void { this.sessions.delete(session); }
+}
+
+export function restoredWaits(events: { session: string; kind: string; ts: number; data: string | Obj; agent: string | null; worktree: string | null }[]): { history: [string, number][]; sessions: Restored[] } {
+  const history: [string, number][] = [];
+  const befores = new Map<string, { ts: number; key: string }>();
+  const state = new Map<string, Restored>();
+  for (const e of events) {
+    const d = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Obj;
+    let r = state.get(e.session);
+    if (!r) state.set(e.session, r = { session: e.session, agent: e.agent ?? 'agent', cwd: e.worktree ?? '', lastLine: e.ts, open: [] });
+    const call = typeof d.call === 'string' ? d.call : undefined;
+    switch (e.kind) {
+      case 'user.ask':
+        if (d.from === 'person' || !r.turnStart) { r.ask = excerpt(String(d.text ?? ''), 40) || 'your prompt'; r.turnStart = e.ts; }
+        r.lastLine = e.ts;
+        r.open = [];
+        break;
+      case 'agent.stop': if (typeof d.child !== 'string') { r.lastLine = e.ts; r.open = []; } break;
+      case 'session.end': state.delete(e.session); break;
+      case 'tool.before':
+        if (call) {
+          const kind = String(d.kind ?? 'unknown');
+          const tool = String(d.tool ?? '');
+          const command = typeof d.command === 'string' ? d.command : null;
+          befores.set(`${e.session}|${call}`, { ts: e.ts, key: historyKey(kind, command, tool) });
+          r.open.push({ call, kind, tool, command, started: e.ts, shown: e.ts });
+        }
+        break;
+      case 'tool.after': {
+        const before = call ? befores.get(`${e.session}|${call}`) : undefined;
+        if (before && d.outcome === 'ok' && e.ts >= before.ts) history.push([before.key, e.ts - before.ts]);
+        if (call) befores.delete(`${e.session}|${call}`);
+        r.open = r.open.filter((o) => o.call !== call);
+        break;
+      }
+      case 'call.overrun': for (const o of r.open) if (o.call === call) { o.overrun = e.ts; o.shown = e.ts; } break;
+      case 'session.reading':
+        r.lastLine = e.ts;
+        for (const o of r.open) o.shown = e.ts;
+        break;
+      default:
+    }
+  }
+  return { history, sessions: [...state.values()].filter((r) => r.turnStart !== undefined) };
 }

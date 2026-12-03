@@ -12,6 +12,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { RecordedRun } from '@deepbuild/gate';
 import type { Used } from '@deepbuild/supervisor';
+import type { Plant } from './plant.js';
 
 /** A run on a key, with the claim and session it ran for. */
 export interface Source { run: string; claim: string; session: string; withheld: boolean }
@@ -221,6 +222,11 @@ export const missingRun = (run: string, test: string, cause: string): RecordedRu
  * A kept run's record as run.finished holds it, for a claim that reads it after a restart: its outcome, counts, the
  * failures its findings name and the digests of its output.
  */
+export function shownOf(o: RecordedRun['output'], plant: Plant | undefined): string {
+  const parts = [o.stderr, o.stdout].filter((t) => t.trim());
+  const shown = plant === 'keeps-output-head' ? parts.map((t) => t.slice(0, 2000)).join('\n').slice(0, 2000) : parts.map((t) => t.slice(-2000)).join('\n').slice(-2000);
+  return JSON.parse(JSON.stringify(shown)) as string;
+}
 export function keptRecord(run: string, d: { outcome: string; tests_run: number; findings: string[]; evidence: string[]; key: KeyFacts }): RecordedRun {
   const failures = d.outcome === 'failed' ? d.findings.flatMap((f) => {
     const m = FINDING.exec(f);

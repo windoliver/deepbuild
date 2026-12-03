@@ -2,7 +2,8 @@
 // appended events back for subscribers.
 import './children.js';
 import { parentPort, workerData } from 'node:worker_threads';
-import type { Core, CallContext } from './core.js';
+import type { Core } from './core.js';
+import type { CallContext } from './session-types.js';
 import { createCore } from './hub-runtime.js';
 import type { Part } from './context-fit.js';
 import { ReadOnlyCore, unreadable } from './readonly-core.js';
