@@ -43,7 +43,7 @@ export interface StandIn { check: string; kind: string; hash: string; port?: num
 export interface BaseCheckout extends TempCheckout { standIns: StandIn[] }
 interface ClaimCheckInput { check: string; spec: CheckSpec; deadline: number; on_base: 'fails' | 'passes'; own: string[]; asserts?: string[] }
 export interface ClaimInput { claim: string; worktree: string; onto: string; checks: ClaimCheckInput[]; dependencies?: string[]; baseDependencies?: string[]; earlier?: ClaimRun[]; waivers?: Waiver[] }
-export interface Silenced { file: string; line: number; directive: string; hid: string[] }
+interface Silenced { file: string; line: number; directive: string; hid: string[] }
 interface BaseRun extends CheckResult { checkout: string; on_assertion: boolean }
 interface ClaimCheckRun { check: string; digest: string; carried: boolean; head: CheckResult; base: BaseRun | null; directives?: Silenced[] }
 export interface ClaimRun { claim: string; snapshot: string; verdict: Result; reasons: string[]; smallest: string | null; checks: ClaimCheckRun[]; directives?: Silenced[] }

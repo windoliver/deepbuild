@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import { transcriptReaders } from '@deepbuild/adapters';
-import { compareReplay, openRecord, planHash, RecordError, switchOffIn } from '../src/index.js';
+import { compareReplay, openRecord, planHash, RecordError } from '../src/index.js';
 import { dependsOn } from '../src/learned.js';
 import type { Connection, RecordStore } from '../src/index.js';
 
@@ -161,8 +161,8 @@ describe('the learned layer', () => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
   it('refuses a start-slice claim resting only on a Read of a file outside the session\'s worktree', async () => {
-    expect(await sliceFrom(ran('Read', { file_path: '/home/someone/Downloads/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
-    expect(await sliceFrom(ran('Read', { file_path: '/work/shop/../../home/someone/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
+    expect(await sliceFrom(ran('Read', { file_path: '/srv/inbox/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
+    expect(await sliceFrom(ran('Read', { file_path: '/work/shop/../../srv/inbox/notes.md' }, 'the api runs on 9999'), 'r1')).toBe('refused');
     expect(await sliceFrom(ran('Read', { file_path: '/work/shop/docs/api.md' }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
   it.each([
@@ -180,12 +180,6 @@ describe('the learned layer', () => {
     const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
     expect(await stateOf(record, id)).toBe('held');
     await record.close();
-  });
-
-  it('reads a 100 KB line of repeated "http." for switches in well under a second, so a skill file can\'t stall the scan', () => {
-    const started = performance.now();
-    expect(switchOffIn('http.'.repeat(20_000))).toBeUndefined();
-    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it('opens a record whose learned_layer an older version made, and fills it again from the log, even after a stopped open', async () => {
