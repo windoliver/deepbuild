@@ -1,0 +1,14 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "  return claim.waivers.some((w) => w.check === check && w.approved_by !== claim.agent",
+        "    && ('date' in w.ends ? w.ends.date > claim.now : !w.ends.met) && normalize(w.error) === normalize(f.message));"
+      ],
+      "wrong": [
+        "  return claim.waivers.some((w) => w.check === check && 'test' in w && w.test === f.test && w.approved_by !== claim.agent",
+        "    && ('date' in w.ends ? w.ends.date > claim.now : !w.ends.met) && normalize(w.error) === normalize(f.message));"
+      ]
+    }
+  ]
+}
