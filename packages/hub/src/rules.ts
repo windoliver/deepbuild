@@ -1,9 +1,9 @@
 // The rules page and the rules that reach every agent's sessions (#344; design: Your written rules, enforced). Every
 // rule you wrote for agents is a bullet of a rule file (a repo's AGENTS.md and CLAUDE.md at its root and below it,
-// Copilot's instructions with their `applyTo`, Cursor's rules with their `globs`, and your user-level files) or a rule
-// you typed in a session (`rule: <text>.`). Each keeps its file, its scope (`all`, a nested file's folder, or the glob
-// its file applies to), its size in tokens and what enforces it: a guard only while its planted call is denied and its
-// twin allowed, otherwise text only. A rule line an agent's edit removed stays in force here, held, as a proposal to you.
+// Copilot's with `applyTo`, Cursor's with `globs`, Claude Code's `.claude/rules` with `paths:` (#1292), and your user-level
+// files) or a rule you typed in a session (`rule: <text>.`). Each keeps its file, its scope (`all`, a nested file's folder,
+// or the glob its file applies to), its size in tokens and what enforces it: a guard only while its planted call is denied
+// and its twin allowed, otherwise text only. A rule line an agent's edit removed stays in force here, held, as a proposal.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,9 +12,9 @@ import type { RubricRule } from '@deepbuild/checks-review';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { callAsYou } from './client.js';
-import { indexFile, loaders, lostIn, marksOf, type Lost, type Marks } from './rule-load.js';
+import { foldsCase, indexFile, loaders, lostIn, marksOf, previewFolds, type Lost, type Marks } from './rule-load.js';
 import { visible } from './visible.js';
-import type { HookMeta, Scoped } from './wire.js';
+import type { Draft, HookMeta, Scoped } from './wire.js';
 
 type Raw = RecordStore['raw'];
 type Enforcer = { kind: 'guard'; name: string } | { kind: 'permission'; name: string } | { kind: 'text' };
@@ -34,6 +34,7 @@ export interface RuleFile {
   repo?: string;
   /** An agent's own memory index (#1514): its lines go to no other agent, and to its own only past the index limit. */
   index?: true;
+  fold?: true;
 }
 export interface Rule {
   id: string; text: string; file: string; scope: string; known: 'you' | 'repo'; tokens: number; enforcer: Enforcer;
@@ -49,6 +50,7 @@ export interface Rule {
   line?: number;
   index?: true;
   others?: string;
+  fold?: true;
 }
 export interface Held { id: string; text: string; file: string; scope: string; repo: string; proposal: string | null; ask: string | null; session: string }
 
@@ -61,8 +63,9 @@ export const tokensOf = (text: string): number =>
   (text.match(/[A-Za-z]+|\d+|[^\sA-Za-z\d]/g) ?? []).reduce((n, piece) => n + (/^[A-Za-z]+$/.test(piece) ? Math.ceil(piece.length / 5) : 1), 0);
 
 /** A glob as rule files write one: `**` any folders, `*` within a name, `?` one character; several apart by commas. */
-export function globMatches(glob: string, path: string): boolean {
-  let res = GLOBS.get(glob);
+export function globMatches(glob: string, path: string, fold = false): boolean {
+  const key = fold ? `i\u0000${glob}` : glob;
+  let res = GLOBS.get(key);
   if (!res) {
     res = glob.split(',').map((g) => g.trim()).filter(Boolean).map((g) => {
       let re = '';
@@ -75,10 +78,10 @@ export function globMatches(glob: string, path: string): boolean {
         else if (c === '?') re += '[^/]';
         else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
       }
-      return new RegExp(`^${re}$`);
+      return new RegExp(`^${re}$`, fold ? 'i' : '');
     });
     if (GLOBS.size >= 1024) GLOBS.clear();
-    GLOBS.set(glob, res);
+    GLOBS.set(key, res);
   }
   const p = path.replace(/^\.\//, '');
   return res.some((re) => re.test(p));
@@ -86,7 +89,7 @@ export function globMatches(glob: string, path: string): boolean {
 /** Each glob's compiled forms, kept for the next call; emptied at 1,024 globs, so a stream of new ones can't grow it. */
 const GLOBS = new Map<string, RegExp[]>();
 /** Whether a rule's scope covers a repo-relative path. */
-const covers = (scope: string, path: string): boolean => scope === 'all' || globMatches(scope, path);
+const covers = (scope: string, path: string, fold = false): boolean => scope === 'all' || globMatches(scope, path, fold);
 
 /** The folder of the git repo `cwd` is in, or undefined. */
 export function repoRoot(cwd: string | undefined): string | undefined {
@@ -101,9 +104,14 @@ export function repoRoot(cwd: string | undefined): string | undefined {
 function frontOf(text: string): { fields: Map<string, string>; body: string } {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text);
   const fields = new Map<string, string>();
+  const unquote = (v: string): string => v.trim().replace(/^["']|["']$/g, '');
+  let open: string | undefined;
   for (const line of (m?.[1] ?? '').split('\n')) {
+    const item = open === undefined ? undefined : /^\s*-\s+(.+)$/.exec(line);
+    if (item) { fields.set(open!, [fields.get(open!), unquote(item[1]!)].filter(Boolean).join(',')); continue; }
     const f = /^([A-Za-z]+):\s*(.*)$/.exec(line.trim());
-    if (f) fields.set(f[1]!, f[2]!.trim().replace(/^\[|\]$/g, '').split(',').map((v) => v.trim().replace(/^["']|["']$/g, '')).join(','));
+    open = f && !f[2]!.trim() ? f[1]! : undefined;
+    if (f) fields.set(f[1]!, f[2]!.trim().replace(/^\[|\]$/g, '').split(',').map(unquote).join(','));
   }
   return { fields, body: m ? text.slice(m[0].length) : text };
 }
@@ -129,7 +137,7 @@ export function rulesInFile(path: string): string[] {
 }
 
 const SKIP = new Set(['.git', 'node_modules', 'target', 'dist', 'build', 'vendor', '.venv']);
-/** The rule files under a repo, repo-relative: AGENTS.md and CLAUDE.md at any depth, Copilot's and Cursor's. */
+/** The rule files under a repo, repo-relative: AGENTS.md and CLAUDE.md at any depth, Copilot's, Cursor's, Claude Code's. */
 function repoFiles(repo: string): string[] {
   const out: string[] = [];
   let seen = 0;
@@ -148,7 +156,7 @@ function repoFiles(repo: string): string[] {
     try { return readdirSync(join(repo, dir)).filter((n) => n.endsWith(end)).sort().map((n) => `${dir}/${n}`); } catch { return []; }
   };
   if (existsSync(join(repo, '.github', 'copilot-instructions.md'))) out.push('.github/copilot-instructions.md');
-  return [...out.sort(), ...list('.github/instructions', '.instructions.md'), ...list('.cursor/rules', '.mdc')];
+  return [...out.sort(), ...list('.github/instructions', '.instructions.md'), ...list('.cursor/rules', '.mdc'), ...list('.claude/rules', '.md')];
 }
 function readFile(path: string, file: string, scopeOf: (fields: Map<string, string>) => string, native?: RuleFile['native'], repo?: string): RuleFile | undefined {
   let text: string;
@@ -161,7 +169,9 @@ function fileOf(text: string, path: string, file: string, scopeOf: (fields: Map<
   const before = text.slice(0, text.length - body.length).split('\n').length - 1;
   const at = new Map<string, number>();
   for (const b of bulletLines(body)) if (!at.has(b.text)) at.set(b.text, b.line + before);
-  return { file, path, scope: scopeOf(fields), tokens: tokensOf(text), rules: [...at.keys()], lines: [...at.values()], ...(native ? { native } : {}), ...(repo ? { repo } : {}) };
+  const scope = scopeOf(fields);
+  const own = file.startsWith('.claude/rules/') && scope !== 'all' ? undefined : native;
+  return { file, path, scope, tokens: tokensOf(text), rules: [...at.keys()], lines: [...at.values()], ...(own ? { native: own } : {}), ...(repo ? { repo } : {}), ...(foldsCase(file) ? { fold: true as const } : {}) };
 }
 /**
  * A repo's memory indexes (#1514): each agent's whose facts name one, as a rule file, its bullets the rules, so the
@@ -179,9 +189,10 @@ function repoScope(rel: string): { scopeOf: (fields: Map<string, string>) => str
   const name = basename(rel);
   const folder = dirname(rel);
   return {
-    native: name === 'CLAUDE.md' ? 'claude-code' : name === 'AGENTS.md' ? 'codex' : undefined,
+    native: name === 'CLAUDE.md' || rel.startsWith('.claude/rules/') ? 'claude-code' : name === 'AGENTS.md' ? 'codex' : undefined,
     scopeOf: (fields) => rel.startsWith('.github/instructions/') ? fields.get('applyTo') || 'all'
       : rel.startsWith('.cursor/rules/') ? (fields.get('alwaysApply') === 'true' ? 'all' : fields.get('globs') || 'all')
+        : rel.startsWith('.claude/rules/') ? fields.get('paths') || 'all'
         : folder === '.' || rel.startsWith('.github/') ? 'all' : `${folder}/**`,
   };
 }
@@ -194,7 +205,7 @@ export function ruleFilesAt(dir: string, commit: string, repo: string): RuleFile
   const tracked = git(['ls-tree', '-r', '-z', '--name-only', commit]).split('\0').filter(Boolean);
   const walked = tracked.filter((p) => /(^|\/)(AGENTS|CLAUDE)\.md$/.test(p) && !p.split('/').slice(0, -1).some((d) => SKIP.has(d) || d.startsWith('.')));
   const under = (folder: string, end: string): string[] => tracked.filter((p) => dirname(p) === folder && p.endsWith(end)).sort();
-  const listed = [...[...walked, ...tracked.filter((p) => p === '.github/copilot-instructions.md')].sort(), ...under('.github/instructions', '.instructions.md'), ...under('.cursor/rules', '.mdc')];
+  const listed = [...[...walked, ...tracked.filter((p) => p === '.github/copilot-instructions.md')].sort(), ...under('.github/instructions', '.instructions.md'), ...under('.cursor/rules', '.mdc'), ...under('.claude/rules', '.md')];
   return listed.map((rel) => {
     const { scopeOf, native } = repoScope(rel);
     return fileOf(git(['show', `${commit}:${rel}`]), join(repo, rel), rel, scopeOf, native, repo);
@@ -229,7 +240,7 @@ export function rulesOf(o: { files: readonly RuleFile[]; typed: readonly { targe
     f.rules.forEach((text, i) => {
       const id = ruleId(f.file, text);
       at.add(id);
-      out.push({ id, text, file: f.file, scope: f.scope, known: 'repo', tokens: tokensOf(text), enforcer: enforcer(text), ...(repo ? { repo } : {}), ...(f.native ? { native: f.native } : {}), path: f.path, ...(f.lines?.[i] ? { line: f.lines[i] } : {}), ...(f.index ? { index: true as const } : {}) });
+      out.push({ id, text, file: f.file, scope: f.scope, known: 'repo', tokens: tokensOf(text), enforcer: enforcer(text), ...(repo ? { repo } : {}), ...(f.native ? { native: f.native } : {}), path: f.path, ...(f.lines?.[i] ? { line: f.lines[i] } : {}), ...(f.index ? { index: true as const } : {}), ...(f.fold ? { fold: true as const } : {}) });
     });
   }
   for (const h of o.held) {
@@ -257,7 +268,7 @@ export const diffPaths = (dir: string, from: string, to: string): string[] =>
  */
 export function rubricLines(rules: readonly Rule[], paths: readonly string[]): RubricRule[] {
   const seen = new Set<string>();
-  return rules.filter((r) => r.enforcer.kind === 'text' && paths.some((p) => covers(r.scope, p)) && !seen.has(sameRule(r.text)) && seen.add(sameRule(r.text)))
+  return rules.filter((r) => r.enforcer.kind === 'text' && paths.some((p) => covers(r.scope, p, r.fold)) && !seen.has(sameRule(r.text)) && seen.add(sameRule(r.text)))
     .map((r) => ({ id: r.id, text: r.text, tokens: tokensOf(`- ${r.id}: ${r.text}`) }));
 }
 
@@ -302,7 +313,7 @@ export const RULE_EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit',
  */
 export function noticesFor(rules: readonly Rule[], paths: readonly string[], agent: string, heard: Set<string>, lost: readonly Lost[] = []): Rule[] {
   const own = agent === 'codex' ? 'codex' : 'claude-code';
-  const out = rules.filter((r) => r.scope !== 'all' && reaches(r, own, lost) && !heard.has(r.id) && paths.some((p) => covers(r.scope, p)));
+  const out = rules.filter((r) => r.scope !== 'all' && reaches(r, own, lost) && !heard.has(r.id) && paths.some((p) => covers(r.scope, p, r.fold)));
   for (const r of out) heard.add(r.id);
   return out;
 }
@@ -345,6 +356,7 @@ export const rulesAppendix = (dir: string) => (page: string): string[] => (page 
 export const readHeld = (dir: string): Held[] => readJson<Held[]>(heldFile(dir), []);
 export const saveHeld = (dir: string, held: readonly Held[]): void => writeJson(heldFile(dir), held);
 
+const noticed = (meta: HookMeta): boolean => Boolean(meta.session) && ['claude-code', 'claude', 'codex'].includes(meta.agent);
 const scopedFiles = new Map<string, { at: number; files: RuleFile[] }>();
 const scopedLost = new Map<string, { at: number; lost: Lost[] }>();
 /** The rules of a file list, built once for it and for the held file as it is: `saveHeld` renames a new file in. */
@@ -354,10 +366,11 @@ const scopedBuilt = new WeakMap<RuleFile[], { held: string; rules: Rule[] }>();
  * and builds no rule: the scoped rules that cover the paths, less the files the session's own agent reads by itself,
  * and an edited rule file's rules before the call runs. The event loop keeps which of them each session heard.
  */
-export function scopedAt(meta: HookMeta, dir: string): Scoped | undefined {
-  if (!meta.session || !['claude-code', 'claude', 'codex'].includes(meta.agent) || meta.event !== 'PreToolUse' || !meta.call) return undefined;
+export function scopedAt(meta: HookMeta, dir: string, drafts: readonly Draft[] = []): Scoped | undefined {
+  if (!noticed(meta) || meta.event !== 'PreToolUse' || !meta.call) return undefined;
   const repo = repoRoot(meta.cwd);
-  const paths = repo ? callPaths(meta.call.input, meta.cwd, repo) : [];
+  const mapped = drafts.flatMap((d) => (d.kind === 'tool.before' && Array.isArray(d.data.paths) ? d.data.paths.filter((p): p is string => typeof p === 'string') : []));
+  const paths = repo ? [...new Set([...callPaths(meta.call.input, meta.cwd, repo), ...mapped.flatMap((p) => inRepo(p, meta.cwd, repo) ?? [])])] : [];
   if (!repo || !paths.length) return undefined;
   try {
     const files = cachedRuleFiles(scopedFiles, repo);
@@ -365,11 +378,7 @@ export function scopedAt(meta: HookMeta, dir: string): Scoped | undefined {
       ? paths.filter(isRuleFile).map((file) => ({ file, scope: files.find((f) => f.file === file)?.scope ?? 'all', rules: rulesInFile(join(repo, file)) }))
       : [];
     if (before.length) scopedFiles.delete(repo);
-    let held = 'none';
-    try { const s = statSync(heldFile(dir)); held = `${s.ino}:${s.size}:${s.mtimeMs}`; } catch { /* no rule is held */ }
-    let built = scopedBuilt.get(files);
-    if (!built || built.held !== held) scopedBuilt.set(files, built = { held, rules: rulesOf({ files, typed: [], held: readHeld(dir), guards: [] }) });
-    const rules = noticesFor(built.rules, paths, meta.agent, new Set(), cachedLost(scopedLost, repo, files)).map(({ id, scope, file, text }) => ({ id, scope, file, text }));
+    const rules = noticesFor(builtRules(files, dir), paths, meta.agent, new Set(), cachedLost(scopedLost, repo, files)).map(({ id, scope, file, text, path }) => ({ id, scope, file, text, path: path ?? file }));
     return rules.length || before.length ? { rules, before } : undefined;
   } catch (error) {
     process.stderr.write(`deep hub: rules at ${meta.session}'s call: ${error instanceof Error ? error.message : String(error)}\n`);
@@ -377,20 +386,38 @@ export function scopedAt(meta: HookMeta, dir: string): Scoped | undefined {
   }
 }
 
+function builtRules(files: RuleFile[], dir: string): Rule[] {
+  let held = 'none';
+  try { const s = statSync(heldFile(dir)); held = `${s.ino}:${s.size}:${s.mtimeMs}`; } catch { /* no rule is held */ }
+  let built = scopedBuilt.get(files);
+  if (!built || built.held !== held) scopedBuilt.set(files, built = { held, rules: rulesOf({ files, typed: [], held: readHeld(dir), guards: [] }) });
+  return built.rules;
+}
+export function warmRules(meta: HookMeta, dir: string): void {
+  if (!noticed(meta) || meta.event === 'PreToolUse') return;
+  const repo = repoRoot(meta.cwd);
+  if (!repo) return;
+  try {
+    const files = cachedRuleFiles(scopedFiles, repo);
+    builtRules(files, dir);
+    cachedLost(scopedLost, repo, files);
+  } catch { return; }
+}
+
 /** The repo-relative paths a tool call names: a file, a notebook or a folder, absolute or from the session's folder. */
 export function callPaths(input: Record<string, unknown> | undefined, cwd: string, repo: string): string[] {
-  const out: string[] = [];
-  for (const key of ['file_path', 'notebook_path', 'path']) {
+  return ['file_path', 'notebook_path', 'path'].flatMap((key) => {
     const v = input?.[key];
-    if (typeof v !== 'string' || !v) continue;
-    const rel = relative(repo, isAbsolute(v) ? v : resolve(cwd, v));
-    if (rel && !rel.startsWith('..') && !isAbsolute(rel)) out.push(rel);
-  }
-  return out;
+    return (typeof v === 'string' && v && inRepo(v, cwd, repo)) || [];
+  });
+}
+function inRepo(path: string, cwd: string, repo: string): string | undefined {
+  const rel = relative(repo, isAbsolute(path) ? path : resolve(cwd, path));
+  return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : undefined;
 }
 /** Whether a repo-relative path is a rule file this page reads. */
 export const isRuleFile = (rel: string): boolean =>
-  /(^|\/)(AGENTS|CLAUDE)\.md$/.test(rel) || rel === '.github/copilot-instructions.md' || /^\.github\/instructions\/[^/]+\.instructions\.md$/.test(rel) || /^\.cursor\/rules\/[^/]+\.mdc$/.test(rel);
+  /(^|\/)(AGENTS|CLAUDE)\.md$/.test(rel) || rel === '.github/copilot-instructions.md' || /^\.github\/instructions\/[^/]+\.instructions\.md$/.test(rel) || /^\.(cursor\/rules\/[^/]+\.mdc|claude\/rules\/[^/]+\.md)$/.test(rel);
 
 // ---- What the record says about rules: the sessions a scope reached, the sessions a rule was given to, a session's set.
 const DAY = 86_400_000;
@@ -399,10 +426,11 @@ export async function reachOf(raw: Raw, repo: string, scope: string, since: numb
   const rows = (await raw(`SELECT e.session_id AS session, e.ts AS ts, json_extract(e.data, '$.paths') AS paths FROM events e JOIN sessions s ON s.id = e.session_id
     WHERE e.kind = 'tool.before' AND e.ts >= ? AND (s.worktree = ? OR s.worktree LIKE ?) ORDER BY e.log_pos`, [since, repo, `${repo}/%`])) as { session: string; ts: number; paths: string | null }[];
   const per = new Map<string, { calls: number; last: number }>();
+  const fold = previewFolds();
   for (const r of rows) {
     let paths: unknown;
     try { paths = JSON.parse(r.paths ?? '[]'); } catch { paths = []; }
-    const inside = Array.isArray(paths) && paths.some((p) => typeof p === 'string' && covers(scope, relative(repo, p)) && !relative(repo, p).startsWith('..'));
+    const inside = Array.isArray(paths) && paths.some((p) => typeof p === 'string' && covers(scope, relative(repo, p), fold) && !relative(repo, p).startsWith('..'));
     if (!inside) continue;
     const n = per.get(r.session) ?? { calls: 0, last: 0 };
     per.set(r.session, { calls: n.calls + 1, last: Math.max(n.last, r.ts) });
