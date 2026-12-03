@@ -196,6 +196,7 @@ export type Plant =
   // its usage tail, a permission prompt's ask, a gone session's routes), and a hub that reads a claim from memory alone.
   | 'churn-keeps-claim-lane' | 'churn-keeps-ended-claims' | 'churn-keeps-usage-tail' | 'churn-keeps-prompt-ask' | 'churn-keeps-gone-routes'
   | 'claim-reads-only-memory'
+  | 'keeps-every-hook'
   // #3389's: a state pass that reads only the session an append was made in, and a hub that forgets when the clock ends a
   // session's state with the session.
   | 'state-pass-own-session-only' | 'let-go-forgets-time'
@@ -286,6 +287,7 @@ export type Plant =
   // #1016's: a jobserver of its own for each build, a pipe topped up while a build runs, and a runner's share that
   // ignores the builds running beside it.
   | 'jobserver-per-build' | 'refills-while-running' | 'share-ignores-running-build'
+  | 'reclaims-only-when-idle' | 'runner-takes-every-token' | 'reads-pressure-sync'
   // #1411's: a pool that gives held-back tokens back only once no leased command runs, one that follows each pressure
   // reading at once, one that holds back the last token too, and a fixed job count joined to the pool as a build.
   | 'restores-only-when-idle' | 'no-hysteresis' | 'holds-back-every-token' | 'pool-holds-fixed-count'
@@ -453,7 +455,7 @@ const PLANTS: readonly string[] = [
   'churn-keeps-ended-session', 'churn-keeps-reload-listener', 'churn-leaves-socket', 'churn-leaves-timer', 'churn-leaves-child',
   'churn-no-full-collection', 'churn-no-resident-read',
   'churn-keeps-claim-lane', 'churn-keeps-ended-claims', 'churn-keeps-usage-tail', 'churn-keeps-prompt-ask', 'churn-keeps-gone-routes',
-  'claim-reads-only-memory',
+  'claim-reads-only-memory', 'keeps-every-hook',
   'state-pass-own-session-only', 'let-go-forgets-time',
   'churn-keeps-every-answer', 'churn-keeps-every-result', 'churn-keeps-every-output', 'churn-keeps-every-name-set',
   'failures-never-cleared',
@@ -491,6 +493,7 @@ const PLANTS: readonly string[] = [
   'reopens-every-item',
   'runner-passes-masked-exit', 'line-pass-without-verdict', 'status-from-model',
   'jobserver-per-build', 'refills-while-running', 'share-ignores-running-build',
+  'reclaims-only-when-idle', 'runner-takes-every-token', 'reads-pressure-sync',
   'restores-only-when-idle', 'no-hysteresis', 'holds-back-every-token', 'pool-holds-fixed-count',
   'ask-covers-every-effect', 'reads-every-from', 'defaults-match-text', 'auto-merge-unpinned', 'holds-every-program',
   'proceed-unrecorded', 'keys-ask-from-words', 'sends-back-held-stop', 'holds-every-ask', 'proceed-alone', 'sends-back-no-tool', 'records-switch-only', 'link-from-agent-url',
