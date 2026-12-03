@@ -98,6 +98,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0057](0057-an-answered-cards-receipt-keeps-its-page-ten-seconds.md): an answered card's receipt keeps its page 10 s while another ask is open, then the next ask opens; Undo drops the timer, and with no other ask open by then the receipt stays.
 - [0058](0058-device-classes-and-bridges.md): device classes as integer layouts whose bytes ride on the entry, the read region's packing, the class kit at the seal and at install, a bridge's stamping and focus, the device kind's fallback, and the pointer lock parts
 - [0059](0059-recipe-steps-and-break-out.md): a recipe kind expands only under the `recipe` op; a false condition, an `at` with no `pos`, and a spacing along a curve at check; what a break-out expands against and copies.
+- [0069](0069-access-game-reads-data.md): the `access.game` check kind: the replica reports and the plug-in judges, which run judges what, the look it reads, the color, size and tier thresholds, text sizes, captions, reduced motion's flashes and shakes, and its frames as evidence
 
 ## Open
 
