@@ -86,8 +86,10 @@ for the run it is still refused. After that process's `process.ended`, `release(
 one `lease.released` is recorded. On the base the first `release()` ends the lease.
 
 The race: two lease tables on one record, standing for two writers, each declaring `test.port` with a free check that
-answers true, the first after 20 ms and the second after 300 ms (the caller-supplied `free`, the one mock). Both ask
-for `8080` exclusive at once. Asserted: exactly one is granted, the first; the projection holds that one holder; a table
+the test answers itself (the caller-supplied `free`, the one mock), so no timer sets the order. Both ask for `8080`
+exclusive at once. Once the first table's check has been called, and the second's has too or its call has settled,
+the test answers the first check true, waits for the first call's result, then answers the second check true.
+Asserted: exactly one is granted, the first; the projection holds that one holder; a table
 opened afterwards on the record holds that one holder. On the base the second table decides again after its free
 check without reading the log, and both are granted.
 
@@ -122,8 +124,8 @@ planted configs, asserted by its second test, stand in for one.
   still listed. `run.ended` with no tracked processes, and the `KEPT` eviction, are in the Scope, not a criterion, and
   aren't read.
 - **"Concurrent `lease()` calls"** are two lease tables on one record, standing for two writers (the Scope's "external
-  record appends"). Two calls on one table already decide again after the free check on the base. The free checks
-  answer at different times so that which one wins is fixed.
+  record appends"). Two calls on one table already decide again after the free check on the base. The test answers
+  the first free check before the second, so which one wins is fixed.
 
 ## Not asserted
 
