@@ -21,6 +21,7 @@ import { prCommands } from './pr-commands.js';
 import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
+import { FileWatch } from './file-watch.js';
 import { reaches } from './memory.js';
 import { ASKING, asksOf } from './rule-asks.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
@@ -49,7 +50,6 @@ import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
 /** How often the hub checks that its lock file is still the one it holds (#909): the design says at least once a minute. */
-const LOCK_CHECK_MS = 5000;
 const MAX_LINE = 64 << 20;
 /**
  * A consumer more than this many frames behind is cut off with fell_behind, never dropped silently (#34): the
@@ -80,7 +80,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['staged.undo', ['app', 'cli']],
   // The Agents page (#148): a server or a skill proposed for the agents you choose, the page's model, Codex's daemon
   // restarted through an ask, a sync undone; and `deep mcp-exec`, a synced server's command with its secrets by handle.
-  ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['mcp.exec', ['cli']],
+  ['agents.propose', ['app', 'cli']], ['agents.read', ['app', 'cli']], ['agents.restart', ['app', 'cli']], ['agents.undo', ['app', 'cli']], ['box.say', ['app', 'cli']], ['box.read', ['app']], ['mcp.exec', ['cli']],
   ['gates.off', ['app', 'cli']], ['gates.on', ['app', 'cli']], ['you.confirm', ['cli']], ['status.read', ['app', 'cli', 'person']], ['rows.read', ['app', 'cli', 'person']], ['row.read', ['app']], ['card.used', ['app']], ['find.read', ['app']], ['hub.stop', ['app', 'cli']], ['hub.restart', ['cli']], ['run.start', ['app', 'cli']], ['run.output', ['app', 'cli']], ['host.list', ['app', 'cli']], ['host.facts', ['app', 'cli']], ['host.plan', ['cli']], ['host.ran', ['cli']], ['host.changes', ['app', 'cli']], ['host.remove', ['cli']], ['host.add', ['cli']], ['test.load', ['app', 'cli']],
   // A new secret, on the trusted path, and which are held; values never come back (#70).
   ['secret.enter', ['cli']], ['secret.list', ['app', 'cli']],
@@ -97,13 +97,13 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
   // `deep lease` (#1015): a heavy command's place in the queue, its process group once it starts, and its first process's exit.
-  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']], ['test.run', ['cli']],
+  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['extension.stage', ['cli']], ['extension.verify', ['cli']], ['extension.activate', ['cli']], ['extension.rollback', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']], ['test.run', ['cli']],
   ['hub.maintain', ['app', 'cli']], ['telemetry.start', ['cli']],
   ['mcp.call', ['mcp']], ['mcp.cancel', ['mcp']], ['mcp.tools', ['mcp']], ['evidence.paste', ['app']], ['eval.report', ['cli']],
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
   ['wiki.build', ['cli']], ['setup.report', ['cli']],
   // Every agent's memory: the ranked list, and your keep or remove of a lesson (#111).
-  ['memory.list', ['cli', 'person']], ['memory.act', ['cli']], ['learn.history', ['cli', 'person']], ['quote.pending', ['person']], ['quote.result', ['person']],
+  ['memory.list', ['app', 'cli', 'person']], ['memory.act', ['cli']], ['learn.history', ['cli', 'person']], ['quote.pending', ['person']], ['quote.result', ['person']],
   // The rules page (#344): written from your rule files, a scope's reach before you save it, who a rule reached, a session's set.
   ['rules.sync', ['app', 'cli']], ['rules.draft', ['app', 'cli']], ['rules.reach', ['app', 'cli']], ['rules.credit', ['app', 'cli']], ['session.rules', ['app', 'cli']],
   // The blind acceptance job (#1328).
@@ -231,6 +231,7 @@ class Hub {
   private stopping = false;
   /** The lock file was removed or replaced under this hub (#909): another start can take it, so no hook is acknowledged. */
   private lost = false;
+  private watching: FileWatch | undefined;
   /** The hook kinds some extension handles: only such a hook is held for the extensions' reply. */
   private hooks = new Set<string>();
   /** Whether the core has started: until then a deep mcp's hello is answered at once and bound once it has (#1415). */
@@ -344,8 +345,8 @@ class Hub {
     this.server.on('error', (error: NodeJS.ErrnoException) => {
       if (error.code !== 'EMFILE' && error.code !== 'ENFILE') process.stderr.write(`deep hub: ${error.message}\n`);
     });
-    // The lock is held and nothing listens there, so whatever is at the socket's path is a dead hub's: removed, then
-    // made again only you can open.
+    // The lock is held and nothing listens there, so whatever is at the socket's path is a dead hub's: one rename
+    // puts a socket only you can open in its place (#4404).
     // The private root denies other users from creation, including before chmod. Changing the process's umask
     // here would also strip the search bits from directories the core's worker is creating (#2594).
     this.ino = await listenOnlyToYou(this.server, this.root.socket);
@@ -368,16 +369,18 @@ class Hub {
     // Each added host's link (#999): its hooks come in on a listener of its own, and wait there while the core takes its spool.
     (this.links = new HostLinks({ root: this.root.dir, accept: (sock, host) => this.accept(sock, undefined, host), said: (host, state, why) => this.core.request({ op: 'host-link', host, state, why }).then(() => undefined, () => undefined) })).start();
     // Once lost, the lock stays lost: every gate turns watch-only, BLOCKED, and deep-hook spools what this hub won't take.
-    const checking = setInterval(() => {
+    const rulesFile = join(this.root.dir, 'rules.json');
+    const watched = () => this.watching?.set([this.root.lock, rulesFile]);
+    this.watching = new FileWatch(() => {
+      watched();
       // An entry installed since the last hook is in the copy a later rewrite of rules.json is made from (#2204).
       this.rules(false);
       if (this.lost || this.lock.held() || this.plant === 'lock-never-rechecked') return;
       this.lost = true;
-      clearInterval(checking);
       process.stderr.write(`deep hub: lock lost: ${this.root.lock} is no longer the file this hub holds locked\n`);
       void this.core.request({ op: 'lock-lost', path: this.root.lock }).catch(() => undefined);
-    }, LOCK_CHECK_MS);
-    checking.unref();
+    });
+    watched();
     mkdirSync(join(this.root.dir, 'tickers'), { recursive: true, mode: 0o700 });
     // The waits start where the last hub left them: how long each command took, and the turns and calls still running.
     await this.core.request({ op: 'waits' }).then((state) => {
@@ -1393,6 +1396,7 @@ class Hub {
     this.network?.close();
     this.gateway?.close();
     this.links?.close();
+    this.watching?.close();
     // The stop-answers-waiting plant (#823) keeps the connections until the core stops, so a waiting call is answered.
     const answers = this.plant === 'stop-answers-waiting';
     if (!answers) for (const conn of this.conns) if (conn.sock !== requester) conn.sock.destroy();

@@ -243,9 +243,35 @@ impl Record {
     }
 }
 
+pub(crate) type Page = std::sync::Arc<[u8; PAGE as usize]>;
+
 pub(crate) enum Memory {
     Whole(Vec<u8>),
     Pages(BTreeMap<u32, Vec<u8>>),
+}
+
+pub(crate) enum Shared {
+    Whole(Vec<Page>),
+    Pages(BTreeMap<u32, Page>),
+}
+
+pub(crate) fn page_of(memory: &[u8], p: u32) -> Page {
+    let bytes: std::sync::Arc<[u8]> = memory[p as usize * PAGE as usize..][..PAGE as usize].into();
+    bytes.try_into().expect("a page holds PAGE bytes")
+}
+
+pub(crate) fn pages_of(memory: &[u8]) -> Vec<Page> {
+    (0..(memory.len() as u64 / PAGE) as u32)
+        .map(|p| page_of(memory, p))
+        .collect()
+}
+
+pub(crate) fn flat(pages: &[Page]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(pages.len() * PAGE as usize);
+    for p in pages {
+        out.extend_from_slice(&p[..]);
+    }
+    out
 }
 
 /// A checkpoint as the ring keeps it.
@@ -259,7 +285,7 @@ pub(crate) struct Stored {
     cursor: BTreeMap<String, usize>,
     pending: BTreeMap<String, VecDeque<Entry>>,
     mirrors: Vec<Pending>,
-    pub(crate) memory: Memory,
+    pub(crate) memory: Shared,
     /// #211: its world pages' map (whole or changes), slots and move queue.
     pub(crate) paged: Option<crate::pages::Kept>,
     pub(crate) standing: Vec<crate::pages::cells::Standing>,
@@ -300,6 +326,7 @@ pub(crate) struct Live {
     /// #211: the CPU time the moves before the last step took, in ns; 0 with none.
     pages_ns: u64,
     dirty: BTreeSet<u32>,
+    table: Vec<Page>,
     /// The pages written since the last keyframe stored (crate::keyframes).
     pub(crate) kdirty: BTreeSet<u32>,
     /// #551: the pages written since the rollback ring's last match step.
@@ -348,12 +375,20 @@ impl Unfit {
 impl Stored {
     fn bytes(&self) -> u64 {
         let memory = match &self.memory {
-            Memory::Whole(m) => m.len(),
-            Memory::Pages(p) => p.len() * PAGE as usize,
+            Shared::Whole(m) => m.len() * PAGE as usize,
+            Shared::Pages(p) => p.len() * PAGE as usize,
         };
         let paged = self.paged.as_ref().map_or(0, crate::pages::Kept::bytes);
         (memory + self.arrays.len() + self.prev.len() + 8 * self.globals.len()) as u64 + paged
     }
+}
+
+pub(crate) fn put(table: &mut Vec<Page>, page: u32, bytes: Page) {
+    if table.len() <= page as usize {
+        let zero: Page = std::sync::Arc::new([0; PAGE as usize]);
+        table.resize(page as usize + 1, zero);
+    }
+    table[page as usize] = bytes;
 }
 
 pub(crate) fn put_page(memory: &mut Vec<u8>, page: u32, bytes: &[u8]) {
@@ -376,33 +411,31 @@ impl Live {
             if drops_oldest {
                 let oldest = self.stored.remove(0);
                 let next = &mut self.stored[0];
-                let later = std::mem::replace(&mut next.memory, Memory::Pages(BTreeMap::new()));
-                next.memory = merge(Some(oldest.memory), later);
+                let later = std::mem::replace(&mut next.memory, Shared::Pages(BTreeMap::new()));
+                next.memory = merge_shared(Some(oldest.memory), later);
                 next.paged = merged(oldest.paged, next.paged.take());
                 continue;
             }
             self.spacing *= 2;
             let mut kept: Vec<Stored> = Vec::new();
-            let mut carry: Option<Memory> = None;
+            let mut carry: Option<Shared> = None;
             let mut carry_map: Option<crate::pages::Kept> = None;
             for mut s in std::mem::take(&mut self.stored) {
                 if s.ran % self.spacing != 0 {
-                    carry = Some(merge(carry, s.memory));
+                    carry = Some(merge_shared(carry, s.memory));
                     carry_map = merged(carry_map, s.paged);
                     continue;
                 }
                 if let Some(c) = carry.take() {
-                    s.memory = merge(Some(c), s.memory);
+                    s.memory = merge_shared(Some(c), s.memory);
                 }
                 s.paged = merged(carry_map.take(), s.paged.take());
                 kept.push(s);
             }
             self.stored = kept;
             match carry {
-                Some(Memory::Whole(m)) => {
-                    self.dirty.extend(0..(m.len() as u64).div_ceil(PAGE) as u32)
-                }
-                Some(Memory::Pages(p)) => self.dirty.extend(p.into_keys()),
+                Some(Shared::Whole(m)) => self.dirty.extend(0..m.len() as u32),
+                Some(Shared::Pages(p)) => self.dirty.extend(p.into_keys()),
                 None => {}
             }
             // A dropped checkpoint's map changes go to the next one the ring stores; later
@@ -463,9 +496,25 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
     }
 }
 
+pub(crate) fn merge_shared(earlier: Option<Shared>, later: Shared) -> Shared {
+    match (earlier, later) {
+        (None, l) | (Some(_), l @ Shared::Whole(_)) => l,
+        (Some(Shared::Whole(mut m)), Shared::Pages(p)) => {
+            for (i, b) in p {
+                put(&mut m, i, b);
+            }
+            Shared::Whole(m)
+        }
+        (Some(Shared::Pages(mut e)), Shared::Pages(p)) => {
+            e.extend(p);
+            Shared::Pages(e)
+        }
+    }
+}
+
 impl Live {
     /// This state as a checkpoint holds it, with `memory`.
-    pub(crate) fn stored(&mut self, memory: Memory) -> Stored {
+    pub(crate) fn stored(&mut self, memory: Shared) -> Stored {
         Stored {
             step: self.last + 1,
             ran: self.ran,
@@ -480,6 +529,39 @@ impl Live {
             standing: self.standing.clone(),
             ns: 0,
         }
+    }
+    pub(crate) fn synced(&mut self, whole: bool, aliases: bool) -> &[Page] {
+        let dirty = std::mem::take(&mut self.dirty);
+        let m = self.runner.memory("memory").unwrap_or(&[]);
+        if self.table.len() as u64 != m.len() as u64 / PAGE {
+            self.table = pages_of(m);
+        } else {
+            if whole {
+                for (p, held) in self.table.iter_mut().enumerate() {
+                    let now = &m[p * PAGE as usize..][..PAGE as usize];
+                    if !dirty.contains(&(p as u32)) && held[..] != *now {
+                        *held = page_of(m, p as u32);
+                    }
+                }
+            }
+            for &p in &dirty {
+                let fresh = page_of(m, p);
+                let old = std::mem::replace(&mut self.table[p as usize], fresh.clone());
+                if aliases {
+                    for s in &mut self.stored {
+                        let held = match &mut s.memory {
+                            Shared::Whole(t) => t.get_mut(p as usize),
+                            Shared::Pages(t) => t.get_mut(&p),
+                        };
+                        if let Some(h) = held.filter(|h| std::sync::Arc::ptr_eq(h, &old)) {
+                            *h = fresh.clone();
+                        }
+                    }
+                }
+            }
+        }
+        self.dirty = dirty;
+        &self.table
     }
     pub(crate) fn globals(&mut self) -> Vec<Val> {
         let names = self.names.clone();
