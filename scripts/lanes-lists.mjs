@@ -1168,3 +1168,7 @@ const redraftedRefMacs = [
 ];
 Object.assign(redrafted, Object.fromEntries(redraftedRefMacs));
 byHand.push(...redraftedRefMacs.map(([path]) => path));
+
+const redrafted4481 = ['dependency', 'identical', 'budget', 'planted'].map((name) => [`tests/acceptance/4481/ac1-${name}.test.ts`, 'tests/acceptance/4481-redraft-ac1/']);
+Object.assign(redrafted, Object.fromEntries(redrafted4481));
+byHand.push(...redrafted4481.map(([path]) => path));
