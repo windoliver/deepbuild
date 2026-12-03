@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 68eaed8a1812e8af6de463dfaf0dc432c748f507e4181147eba34f64eaa3edc2; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 26aaa600c2b600d983be58ed409efc4ba75a3e35a91d29f30445e57521ca47fd; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 68eaed8a1812e8af6de463dfaf0dc432c748f507e4181147eba34f64eaa3edc2)
+## Kinds (module set 26aaa600c2b600d983be58ed409efc4ba75a3e35a91d29f30445e57521ca47fd)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -143,6 +143,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - spread@1: pages: [left: ID, right: ID]; size: [width: mm, height: mm]; angle: number deg [0, 180] = 0; spine_gap: number mm [0, …] = 2
 - card@1: outline: [[x, y]]; folds: [{line: [[x, y]], kind: valley | mountain}]; tabs: [{path: [[x, y]], to: ID}]; art: {front: sha256, back?: sha256 | blank}; paper: {caliper: mm}
 - salience@1: show: u8 = 9; fits: u32; items: [{id: ID, facts: {needs_you: bool, sent_back: bool, failing: bool, lacks_proof: bool, touched: bool, changed: bool, priority?: i16}, priority?: i16, file?: bool}] = []; evidence: bool = false
+- record.timeline@1: target: path; from: number; to: number
 - mark.box@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
 - mark.cylinder@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}
 - mark.sphere@1: size: m | [x, y, z]; size_space: string = "screen"; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}; status: {source: text, as_of?, legend?}; open: {at_px: px, doc: doc ID}

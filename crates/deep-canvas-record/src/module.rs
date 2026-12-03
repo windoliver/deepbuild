@@ -90,6 +90,7 @@ fn register(r: &mut Registrar) {
         "Give every item of the level its own id.",
         false,
     );
+    crate::timeline::register(r);
     r.fixture("level", board(), None).sidecar(json!({
         // It draws nothing yet, so its fixture is checked, not compared as pixels.
         "checks": [{"kind": "document.validate"}],
