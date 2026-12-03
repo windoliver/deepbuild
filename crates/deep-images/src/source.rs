@@ -198,7 +198,7 @@ impl Store {
 
     /// Whether the file named `hash` is there and hashes to its name, read in pieces so nothing
     /// as large as the file is allocated.
-    fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
+    pub fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
         use std::io::Read;
         if let Some(held) = self.held_bytes(hash) {
             let bytes = held.ok_or(refused("asset_missing"))?;

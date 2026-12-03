@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-drive (deep-replica) and #533's assembler with cargo into the shared target, then plays 80 runs of 120 s in fresh deep-drive processes, two at a time" }

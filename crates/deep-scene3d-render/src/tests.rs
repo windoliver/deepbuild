@@ -385,8 +385,16 @@ fn the_renderers_srgb_decodes_are_the_cores_for_every_code() {
     let sky = backdrop::equirect(&frame);
     for c in codes {
         let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
-        assert_eq!(decode(c).to_bits(), core.to_bits(), "lib.rs decode at code {c}");
+        assert_eq!(
+            decode(c).to_bits(),
+            core.to_bits(),
+            "lib.rs decode at code {c}"
+        );
         let texel = sky.rgb[usize::from(c)][0];
-        assert_eq!(texel.to_bits(), (core as f32).to_bits(), "backdrop.rs equirect at code {c}");
+        assert_eq!(
+            texel.to_bits(),
+            (core as f32).to_bits(),
+            "backdrop.rs equirect at code {c}"
+        );
     }
 }

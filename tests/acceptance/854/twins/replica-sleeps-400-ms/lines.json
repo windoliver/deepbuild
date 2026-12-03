@@ -1,0 +1,13 @@
+{
+  "crates/deep-gpu-layer/src/view3d.rs": [
+    {
+      "find": [
+        "                    let ms = crate::spawn::since_spawn_ms();"
+      ],
+      "wrong": [
+        "                    std::thread::sleep(std::time::Duration::from_millis(400));",
+        "                    let ms = crate::spawn::since_spawn_ms();"
+      ]
+    }
+  ]
+}

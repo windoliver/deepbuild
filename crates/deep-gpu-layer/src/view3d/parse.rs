@@ -1025,8 +1025,16 @@ mod tests {
     fn the_view_decode_and_encode_are_the_cores_for_every_code() {
         for c in 0..=255u8 {
             let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
-            assert_eq!(super::srgb_decode(c).to_bits(), core.to_bits(), "view3d srgb_decode at code {c}");
-            assert_eq!(super::srgb_encode(core), c, "view3d srgb_encode at code {c}");
+            assert_eq!(
+                super::srgb_decode(c).to_bits(),
+                core.to_bits(),
+                "view3d srgb_decode at code {c}"
+            );
+            assert_eq!(
+                super::srgb_encode(core),
+                c,
+                "view3d srgb_encode at code {c}"
+            );
         }
     }
 }

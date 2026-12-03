@@ -401,6 +401,7 @@ export class Projector {
       case 'ask.escalated':
       case 'ask.cancelled':
       case 'ask.moot':
+      case 'ask.unanswerable':
       case 'ask.superseded': {
         // An ask closed without an answer is never asked again; one already decided keeps its answer. No
         // agent closes an ask: a hook's or an MCP server's close leaves it as it was.
