@@ -2,7 +2,7 @@
   "packages/archive/src/copy-file.ts": [
     {
       "find": [
-        "  while (used > context && await flush(stable ? true : 'growing')) { /* retain an unfinished multi-line match */ }"
+        "  while (used > context && await flush(sessionEnded || (stable ? 'stable' : 'growing'))) { /* retain an unfinished multi-line match */ }"
       ],
       "wrong": [
         "  while (used > context && await flush(true)) { /* retain an unfinished multi-line match */ }"
