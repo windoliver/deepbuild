@@ -1,0 +1,10 @@
+{
+  "packages/supervisor/src/egress.ts": [
+    {
+      "find": [
+        "      if (named.some((h) => hostPort(h) !== target)) return deny('host-mismatch', owners.map((c) => c.env).join(' or '));"
+      ],
+      "wrong": []
+    }
+  ]
+}

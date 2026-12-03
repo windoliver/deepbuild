@@ -66,7 +66,10 @@ const keyId = (key: KeyObject): Buffer => createHash('sha1').update(key.export({
 /** An IPv4 or IPv6 address's bytes. */
 function ipBytes(ip: string): Buffer {
   if (isIP(ip) === 4) return Buffer.from(ip.split('.').map(Number));
-  const [head, tail] = ip.includes('::') ? ip.split('::') : [ip, undefined];
+  const mapped = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip);
+  const hex = (hi: string, lo: string): string => ((Number(hi) << 8) | Number(lo)).toString(16);
+  const groupsOnly = mapped ? `${mapped[1]}${hex(mapped[2]!, mapped[3]!)}:${hex(mapped[4]!, mapped[5]!)}` : ip;
+  const [head, tail] = groupsOnly.includes('::') ? groupsOnly.split('::') : [groupsOnly, undefined];
   const groups = (t: string | undefined) => (t ? t.split(':') : []);
   const all = tail === undefined ? groups(head) : [...groups(head), ...Array<string>(8 - groups(head).length - groups(tail).length).fill('0'), ...groups(tail)];
   return Buffer.concat(all.map((g) => { const b = Buffer.alloc(2); b.writeUInt16BE(parseInt(g, 16)); return b; }));
@@ -103,8 +106,15 @@ function certificate(subject: KeyObject, issuer: { key: KeyObject; id: Buffer },
 
 /** "Host" or "host:port" as `host:port`, lower-case, 443 when unnamed. */
 function hostPort(h: string): string {
-  const m = /^\[?([^\]]+?)\]?(?::(\d{1,5}))?$/.exec(h.trim().toLowerCase());
-  return m ? `${m[1]}:${m[2] ?? '443'}` : h;
+  const trimmed = h.trim().toLowerCase();
+  if (isIP(trimmed) === 6) return `[${trimmed}]:443`;
+  const m = /^(\[[^\]]+\]|[^:[\]]+)(?::(\d{1,5}))?$/.exec(trimmed);
+  return m ? `${m[1]}:${Number(m[2] ?? '443')}` : trimmed;
+}
+
+function hostAndPort(target: string): { host: string; port: number } {
+  const colon = target.lastIndexOf(':');
+  return { host: target.slice(0, colon).replace(/^\[|\]$/g, ''), port: Number(target.slice(colon + 1)) };
 }
 
 /** Counts `needle` in `hay`. */
@@ -126,9 +136,9 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
   const contextFor = (target: string): Promise<SecureContext> => {
     let c = contexts.get(target);
     if (!c) {
-      const host = target.slice(0, target.lastIndexOf(':'));
+      const { host, port } = hostAndPort(target);
       c = new Promise<string[]>((done, fail) => {
-        const probe = tlsConnect({ host, port: Number(target.slice(target.lastIndexOf(':') + 1)), ...(isIP(host) ? {} : { servername: host }), ALPNProtocols: ['http/1.1'], timeout: 10_000 }, () => {
+        const probe = tlsConnect({ host, port, ...(isIP(host) ? {} : { servername: host }), ALPNProtocols: ['http/1.1'], timeout: 10_000 }, () => {
           const alt = probe.getPeerCertificate().subjectaltname ?? '';
           probe.destroy();
           done([...new Set([host, ...alt.split(', ').flatMap((n) => { const m = /^(DNS|IP Address):(.+)$/.exec(n); return m ? [m[2]!] : []; })])]);
@@ -175,7 +185,8 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
         let seen = 0;
         let at = -1;
         for (let i = 0; i < headers.length; i += 2) {
-          const n = count(headers[i + 1]!, c.standIn) + count(headers[i]!, c.standIn);
+          if (count(headers[i]!, c.standIn)) return deny('stand-in-in-header-name', c.env);
+          const n = count(headers[i + 1]!, c.standIn);
           if (!n) continue;
           if (ROUTING.test(headers[i]!)) return deny('stand-in-in-routing-header', c.env);
           seen += n;
@@ -190,11 +201,15 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
       }
       const owners = held.filter((c) => c.hosts.has(target));
       if (!carried.size || (plant === 'wants-every-stand-in' && owners.some((c) => !carried.has(c.env)))) return deny('no-stand-in', owners.map((c) => c.env).join(' or '));
-      const out: string[] = [];
-      for (let i = 0; i < headers.length; i += 2) if (!HOP.test(headers[i]!)) out.push(headers[i]!, headers[i + 1]!);
+      const absolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(req.url ?? '') ? URL.parse(req.url!) : undefined;
+      const named: string[] = absolute === undefined ? [] : [absolute?.protocol === 'https:' ? absolute.host : ''];
+      for (let i = 0; i < headers.length; i += 2) if (/^host$/i.test(headers[i]!)) named.push(headers[i + 1]!);
+      if (named.some((h) => hostPort(h) !== target)) return deny('host-mismatch', owners.map((c) => c.env).join(' or '));
+      const { host, port } = hostAndPort(target);
+      const out: string[] = ['host', port === 443 ? target.slice(0, target.lastIndexOf(':')) : target];
+      for (let i = 0; i < headers.length; i += 2) if (!HOP.test(headers[i]!) && !/^host$/i.test(headers[i]!)) out.push(headers[i]!, headers[i + 1]!);
       if (body.length || req.headers['content-length'] !== undefined) out.push('content-length', String(body.length));
-      const host = target.slice(0, target.lastIndexOf(':'));
-      const upstream = https.request({ host, port: Number(target.slice(target.lastIndexOf(':') + 1)), servername: isIP(host) ? undefined : host, method: req.method, path: req.url, headers: out, agent: false }, (answer) => {
+      const upstream = https.request({ host, port, servername: isIP(host) ? undefined : host, method: req.method, path: absolute ? `${absolute.pathname}${absolute.search}` : req.url, headers: out, agent: false }, (answer) => {
         const back: string[] = [];
         for (let i = 0; i < answer.rawHeaders.length; i += 2) if (!/^(connection|keep-alive|transfer-encoding)$/i.test(answer.rawHeaders[i]!)) back.push(answer.rawHeaders[i]!, answer.rawHeaders[i + 1]!);
         res.writeHead(answer.statusCode ?? 502, back);
