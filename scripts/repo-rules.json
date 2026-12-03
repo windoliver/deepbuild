@@ -1038,6 +1038,30 @@
         }
       }
     },
+    "crates/deep-js-list/Cargo.toml": {
+      "dependencies": {
+        "memchr": {
+          "spec": "^2",
+          "why": "Issue #4481: the byte searches a listing makes of a source (line ends, `.only`, `skip(`), which the base did with regular expressions; already in the lockfile."
+        },
+        "oxc_allocator": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the arena oxc_parser builds each file's tree in, reset between files so the long-lived lister stays small."
+        },
+        "oxc_ast": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the tree oxc_parser returns, whose test, describe and option nodes the lister walks."
+        },
+        "oxc_parser": {
+          "spec": "^0.161",
+          "why": "Issue #4481: parses each Vitest, Jest and node:test file a command check ran, in place of the TypeScript compiler checks-command loaded; no regular-expression feature."
+        },
+        "oxc_span": {
+          "spec": "^0.161",
+          "why": "Issue #4481: a file's source type and each node's span, the offsets its line and its body's text are read by."
+        }
+      }
+    },
     "crates/deep-hook/Cargo.toml": {
       "dependencies": {
         "deep-contracts": {
@@ -3879,30 +3903,6 @@
         "sha2": {
           "spec": "^0.11.1",
           "why": "Issue #4482: the evidence store's SHA-256 through its raw compression, whose eight state words a continuation saves; 0.11 uses the ARMv8 and x86 SHA instructions, already in the lockfile."
-        }
-      }
-    },
-    "crates/deep-js-list/Cargo.toml": {
-      "dependencies": {
-        "memchr": {
-          "spec": "^2.8.3",
-          "why": "Issue #4481: the word scans the lister makes over a file's source (`.only`, `fit(`, `skip(`), oxc's own substring search, already in the lockfile."
-        },
-        "oxc_allocator": {
-          "spec": "^0.161.0",
-          "why": "Issue #4481: the arena oxc's parser builds each file's tree in, reset between files so the long-lived lister stays under 5 MB."
-        },
-        "oxc_ast": {
-          "spec": "^0.161.0",
-          "why": "Issue #4481: the tree the lister walks for test and suite calls, the types oxc_parser returns."
-        },
-        "oxc_parser": {
-          "spec": "^0.161.0",
-          "why": "Issue #4481: a JavaScript and TypeScript parser in Rust, which lists each test file's tests at 25 times the TypeScript compiler's speed, so the checks command no longer ships typescript."
-        },
-        "oxc_span": {
-          "spec": "^0.161.0",
-          "why": "Issue #4481: source positions and kinds (a test call's line, a body's text) of oxc's tree."
         }
       }
     }

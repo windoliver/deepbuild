@@ -9,8 +9,8 @@
 //               packages they load, bundled with what they don't need at run time left out. bin/deep.mjs is
 //               scripts/npm-launcher.mjs. This platform's deep-hook package is its optional dependency.
 //   deep-hook-<platform>-<arch>/  `@deepbuild/deep-hook-<platform>-<arch>`, for this host's platform and linux-x64 and
-//               linux-arm64: bin/deep-hook, bin/deep-js-list (the checks command's test lister), bin/deep-evidence (the evidence store's SHA-256) and SQLite's native module, and this host's also bin/deep-show, the canvas
-//               core `deep export` draws with; built-<platform>-<arch>/ holds the same files as built, for release-verify.
+//               linux-arm64: bin/deep-hook, bin/deep-js-list (checks-command's test lister), bin/deep-evidence (the evidence store's SHA-256) and SQLite's native module,
+//               and this host's bin/deep-show, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify.
 // <dir>/stage.json lists the package folders, each with its built tree when it has one.
 //   node scripts/release-stage.mjs --out <dir> --here
 // lays out the same two packages for this host alone, from this checkout as it is already built (no npm ci, no
@@ -65,7 +65,7 @@ if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-sh
 const HOST = `${process.platform}-${process.arch}`;
 // The release's platforms: this host's, and Linux on both architectures, whose deep-hook is a static musl build
 // linked by zig from any host. Each needs its rustup target (`rustup target add <triple>`) and zig.
-const builds = new Map([[HOST, join(REPO, 'target', 'release', program('deep-hook'))]]);
+const builds = new Map([[HOST, join(REPO, 'target', 'release')]]);
 const LINUX = { x64: ['x86_64-unknown-linux-musl', 'x86_64-linux-musl'], arm64: ['aarch64-unknown-linux-musl', 'aarch64-linux-musl'] };
 const zig = [...(process.env.PATH ?? '').split(':'), '/opt/homebrew/bin', '/usr/local/bin'].map((d) => join(d, 'zig')).find((p) => existsSync(p));
 for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
@@ -84,7 +84,7 @@ for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
   writeFileSync(ar, `#!/bin/sh\nexec '${zig}' ar "$@"\n`, { mode: 0o755 });
   const cc = triple.replaceAll('-', '_');
   run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
-  builds.set(`linux-${arch}`, join(REPO, 'target', triple, 'release', 'deep-hook'));
+  builds.set(`linux-${arch}`, join(REPO, 'target', triple, 'release'));
 }
 
 const root = readJson(REPO);
@@ -181,15 +181,14 @@ writeFileSync(join(pkg, 'package.json'), `${JSON.stringify({
   optionalDependencies: Object.fromEntries([...builds.keys()].sort().map((p) => [hookName(p), version])),
 }, null, 2)}\n`);
 
-// Each platform's deep-hook package (its deep-hook and SQLite's native module), and the built tree it must match.
+// Each platform's deep-hook package (deep-hook, deep-js-list, deep-evidence and SQLite's native module), and the built tree it matches.
 const staged = [{ dir: 'deepbuild' }];
-for (const [platform, hook] of builds) {
+for (const [platform, release] of builds) {
   const [os, cpu] = platform.split('-');
   const hookPkg = join(out, `deep-hook-${platform}`);
   const built = join(out, `built-${platform}`);
   const sources = {
-    [platform === HOST ? program('deep-hook') : 'deep-hook']: hook, [platform === HOST ? program('deep-js-list') : 'deep-js-list']: join(dirname(hook), platform === HOST ? program('deep-js-list') : 'deep-js-list'),
-    [platform === HOST ? program('deep-evidence') : 'deep-evidence']: join(dirname(hook), platform === HOST ? program('deep-evidence') : 'deep-evidence'),
+    ...Object.fromEntries(['deep-hook', 'deep-js-list', 'deep-evidence'].map((name) => [platform === HOST ? program(name) : name, join(release, platform === HOST ? program(name) : name)])),
     'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
     ...(platform === HOST && !WINDOWS && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
   };

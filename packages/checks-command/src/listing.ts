@@ -3,11 +3,11 @@
 // source by pytest's default rules. Each is a test a default run of the file runs: a call the source itself skips,
 // marks todo, makes conditional or names at run time isn't listed, nor, in a file that focuses some (.only, fit), one it doesn't focus. A listed test the run never ran was left out by
 // something other than its source, and the run can't pass, unless the check's own command left it out.
-import { spawn, type ChildProcessByStdio } from 'node:child_process';
-import { hash } from 'node:crypto';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
-import type { Readable, Writable } from 'node:stream';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import type { Socket } from 'node:net';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isControl } from './controls.js';
 
@@ -20,54 +20,69 @@ export interface Left { test: string; file: string; filter: string }
 /** A value the check's command gives an option that chooses tests. */
 export interface Filter { option: string; value: string }
 
-/** Listings by file, options and source digest; the oldest goes past LISTINGS. */
-const listings = new Map<string, Listed[]>();
+const listings = new Map<string, { source: string; result: Listed[] }>();
 const LISTINGS = 1024;
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const PROGRAM = process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list';
 
-function lister(): string {
-  const program = process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list';
-  const shipped = fileURLToPath(new URL(`./${program}`, import.meta.url));
-  if (existsSync(shipped)) return shipped;
-  const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, program)).filter((p) => existsSync(p));
-  if (!built.length) throw Error(`no deep-js-list is built under ${join(repo, 'target')}; run cargo build -p deep-js-list first`);
+function program(): string {
+  const beside = fileURLToPath(new URL(`./${PROGRAM}`, import.meta.url));
+  if (existsSync(beside)) return beside;
+  try {
+    const pkg = createRequire(join(ROOT, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`);
+    const shipped = join(dirname(pkg), 'bin', PROGRAM);
+    if (existsSync(shipped)) return shipped;
+  } catch { }
+  const built = ['release', 'debug'].map((p) => join(ROOT, 'target', p, PROGRAM)).filter((p) => existsSync(p));
+  if (!built.length) throw Error(`no deep-js-list is built under ${join(ROOT, 'target')}; run cargo build -p deep-js-list first`);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }
 
-interface Waiting { resolve: (line: string) => void; reject: (error: Error) => void }
-interface Pipe { ref(): void; unref(): void }
-let running: { child: ChildProcessByStdio<Writable, Readable, null>; waiting: Waiting[] } | undefined;
+interface Asked { resolve: (line: string) => void; reject: (error: Error) => void }
+let lister: { child: ChildProcessWithoutNullStreams; asked: Asked[]; held: string } | undefined;
 
-function ask(header: string, file: string, source: string): Promise<string> {
-  if (!running) {
-    const child = spawn(lister(), [], { stdio: ['pipe', 'pipe', 'inherit'] });
-    const started = { child, waiting: [] as Waiting[] };
-    let buffer = '';
-    const stop = (error: Error): void => {
-      if (running === started) running = undefined;
-      for (const w of started.waiting.splice(0)) w.reject(error);
-    };
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-      buffer += chunk;
-      for (let i = buffer.indexOf('\n'); i >= 0; i = buffer.indexOf('\n')) {
-        const line = buffer.slice(0, i);
-        buffer = buffer.slice(i + 1);
-        started.waiting.shift()?.resolve(line);
-      }
-      if (!started.waiting.length) (child.stdout as unknown as Pipe).unref();
-    });
-    child.on('error', stop);
-    child.on('exit', (code, signal) => stop(Error(`deep-js-list exited ${code ?? signal}`)));
-    child.stdin.on('error', () => undefined);
-    child.unref();
-    (child.stdin as unknown as Pipe).unref();
-    running = started;
-  }
-  const { child, waiting } = running;
+function started(): NonNullable<typeof lister> {
+  if (lister) return lister;
+  const child = spawn(program(), [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const own = { child, asked: [] as Asked[], held: '' };
+  let said = '';
+  const end = (error: Error): void => {
+    if (lister === own) lister = undefined;
+    for (const a of own.asked.splice(0)) a.reject(error);
+  };
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => {
+    own.held += chunk;
+    for (let at = own.held.indexOf('\n'); at >= 0; at = own.held.indexOf('\n')) {
+      const line = own.held.slice(0, at);
+      own.held = own.held.slice(at + 1);
+      own.asked.shift()?.resolve(line);
+    }
+    if (!own.asked.length) idle(own.child);
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk: string) => { said = (said + chunk).slice(-2000); });
+  child.on('error', (error) => end(error));
+  child.on('close', (code, signal) => end(Error(`deep-js-list ended (${code ?? signal})${said ? `: ${said.trim()}` : ''}`)));
+  child.stdin.on('error', () => { });
+  idle(child);
+  return (lister = own);
+}
+
+const pipes = (child: ChildProcessWithoutNullStreams): Socket[] => [child.stdout, child.stderr] as unknown[] as Socket[];
+
+function idle(child: ChildProcessWithoutNullStreams): void {
+  child.unref();
+  for (const pipe of pipes(child)) pipe.unref();
+}
+
+function ask(header: string, ...parts: string[]): Promise<string> {
+  const own = started();
+  own.child.ref();
+  for (const pipe of pipes(own.child)) pipe.ref();
   return new Promise((resolve, reject) => {
-    waiting.push({ resolve, reject });
-    (child.stdout as unknown as Pipe).ref();
-    child.stdin.write(`${header} ${Buffer.byteLength(file)} ${Buffer.byteLength(source)}\n${file}${source}`);
+    own.asked.push({ resolve, reject });
+    own.child.stdin.write(`${header} ${parts.map((p) => Buffer.byteLength(p)).join(' ')}\n${parts.join('')}`);
   });
 }
 
@@ -79,22 +94,22 @@ function ask(header: string, file: string, source: string): Promise<string> {
  */
 export async function listSource(source: string, file: string, joiner: string, how: { node?: boolean; focus?: boolean } = {}): Promise<Listed[]> {
   // A file run again unchanged is listed once: the listing is its source's, its name's and the options' alone.
-  const key = `${file}\0${joiner}\0${how.node ?? ''}\0${how.focus ?? ''}\0${hash('sha256', source)}`;
+  const key = `${file}\0${joiner}\0${how.node ?? ''}\0${how.focus ?? ''}`;
   const kept = listings.get(key);
-  if (kept) return kept;
-  const answer = JSON.parse(await ask(`list ${how.node ? 1 : 0} ${how.focus === undefined ? '-' : how.focus ? 1 : 0}`, file, source)) as [number, boolean, string[]][];
-  const result = answer.map(([line, tagged, names]): Listed => ({ test: names.join(joiner), file, line, tagged, ...(how.node ? { names } : {}) }));
+  if (kept?.source === source) return kept.result;
+  const result = JSON.parse(await ask(`list ${how.node ? 1 : 0} ${how.focus === undefined ? 2 : how.focus ? 1 : 0}`, file, joiner, source)) as Listed[];
   // A file a control was planted in holds its run's draw, so no other run's source is equal to it.
   if (isControl(source)) return result;
+  listings.delete(key);
   if (listings.size >= LISTINGS) listings.delete(listings.keys().next().value!);
-  listings.set(key, result);
+  listings.set(key, { source, result });
   return result;
 }
 
 /** Whether a Vitest file's source focuses a test or suite of its own, by a call at its top or in a suite's body (`.only`, `{ only: true }`): Vitest then runs that file's focused tests alone. A focus set any other way, as in a loop, isn't seen. */
 export async function focusesTests(source: string, file: string): Promise<boolean> {
   if (!/\.only\b|\bonly\s*:/.test(source)) return false;
-  return (await ask('focus', file, source)) === 'true';
+  return (await ask('focuses', file, source)) === 'true';
 }
 
 /** A run's name for a listed test: its own, or one of its parametrized cases (pytest's `test_x[1]`). */

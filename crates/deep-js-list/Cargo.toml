@@ -6,8 +6,8 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
-memchr = "2.8.3"
-oxc_allocator = "0.161.0"
-oxc_ast = "0.161.0"
-oxc_parser = "0.161.0"
-oxc_span = "0.161.0"
+oxc_allocator = "0.161"
+oxc_ast = "0.161"
+oxc_parser = { version = "0.161", default-features = false }
+oxc_span = "0.161"
+memchr = "2"

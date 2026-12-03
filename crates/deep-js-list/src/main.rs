@@ -1,137 +1,133 @@
-use deep_js_list::{Listed, Lister};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use deep_js_list::{push_json, How, Lister};
+use std::io::{BufRead, BufReader, Read, Write};
+
+fn field<'h>(fields: &mut impl Iterator<Item = &'h str>) -> Result<usize, String> {
+    fields
+        .next()
+        .and_then(|f| f.parse().ok())
+        .ok_or_else(|| "a request's header names fewer lengths than it needs".to_string())
+}
+
+fn take<'b, const N: usize>(
+    input: &mut impl Read,
+    lengths: [usize; N],
+    into: &'b mut Vec<u8>,
+) -> Result<[&'b str; N], String> {
+    into.clear();
+    into.resize(lengths.iter().sum(), 0);
+    input
+        .read_exact(into)
+        .map_err(|e| format!("a request ended early: {e}"))?;
+    let mut rest =
+        std::str::from_utf8(into).map_err(|_| "a request's text is not UTF-8".to_string())?;
+    let mut parts = [""; N];
+    for (part, length) in parts.iter_mut().zip(lengths) {
+        (*part, rest) = rest
+            .split_at_checked(length)
+            .ok_or_else(|| "a request's length splits a character".to_string())?;
+    }
+    Ok(parts)
+}
+
+fn answer(
+    lister: &mut Lister,
+    header: &str,
+    input: &mut impl Read,
+    bytes: &mut Vec<u8>,
+    out: &mut String,
+) -> Result<(), String> {
+    let mut fields = header.split(' ');
+    match fields.next() {
+        Some("list") => {
+            let node = field(&mut fields)? == 1;
+            let focus = match field(&mut fields)? {
+                0 => Some(false),
+                1 => Some(true),
+                _ => None,
+            };
+            let [file, joiner, source] = take(
+                input,
+                [
+                    field(&mut fields)?,
+                    field(&mut fields)?,
+                    field(&mut fields)?,
+                ],
+                bytes,
+            )?;
+            out.push('[');
+            for (i, listed) in lister
+                .list(source, file, joiner, How { node, focus })
+                .iter()
+                .enumerate()
+            {
+                out.push_str(if i == 0 { "{\"test\":" } else { ",{\"test\":" });
+                push_json(out, &listed.test);
+                out.push_str(",\"file\":");
+                push_json(out, file);
+                out.push_str(&format!(
+                    ",\"line\":{},\"tagged\":{}",
+                    listed.line, listed.tagged
+                ));
+                if let Some(names) = &listed.names {
+                    out.push_str(",\"names\":[");
+                    for (j, name) in names.iter().enumerate() {
+                        if j > 0 {
+                            out.push(',');
+                        }
+                        push_json(out, name);
+                    }
+                    out.push(']');
+                }
+                out.push('}');
+            }
+            out.push(']');
+        }
+        Some("focuses") => {
+            let [file, source] = take(input, [field(&mut fields)?, field(&mut fields)?], bytes)?;
+            out.push_str(if lister.focuses(source, file) {
+                "true"
+            } else {
+                "false"
+            });
+        }
+        _ => return Err(format!("unknown request {header:?}")),
+    }
+    Ok(())
+}
 
 fn main() {
-    let mut input = BufReader::with_capacity(1 << 16, io::stdin().lock());
-    let mut output = io::stdout().lock();
+    let mut input = BufReader::with_capacity(1 << 16, std::io::stdin().lock());
+    let mut output = std::io::stdout().lock();
     let mut lister = Lister::default();
-    let mut header = String::new();
-    let mut file = Vec::new();
-    let mut source = Vec::new();
-    let mut reply = Vec::new();
+    let (mut header, mut bytes, mut out) = (String::new(), Vec::new(), String::new());
     loop {
         header.clear();
         match input.read_line(&mut header) {
-            Ok(0) | Err(_) => return,
+            Ok(0) => return,
             Ok(_) => {}
-        }
-        let Some(request) = Request::parse(header.trim_end()) else {
-            eprintln!("deep-js-list: unreadable request {:?}", header.trim_end());
-            std::process::exit(2);
-        };
-        if read_into(&mut input, &mut file, request.file).is_err()
-            || read_into(&mut input, &mut source, request.source).is_err()
-        {
-            return;
-        }
-        let file = String::from_utf8_lossy(&file);
-        let source = String::from_utf8_lossy(&source);
-        reply.clear();
-        match request.op {
-            Op::List { node, focus } => {
-                write_listing(&mut reply, &lister.list(&file, &source, node, focus))
+            Err(e) => {
+                eprintln!("deep-js-list: {e}");
+                std::process::exit(1);
             }
-            Op::Focus => reply.extend_from_slice(if lister.focuses_tests(&file, &source) {
-                b"true"
-            } else {
-                b"false"
-            }),
         }
-        reply.push(b'\n');
+        out.clear();
+        if let Err(message) = answer(
+            &mut lister,
+            header.trim_end(),
+            &mut input,
+            &mut bytes,
+            &mut out,
+        ) {
+            eprintln!("deep-js-list: {message}");
+            std::process::exit(1);
+        }
+        out.push('\n');
         if output
-            .write_all(&reply)
+            .write_all(out.as_bytes())
             .and_then(|()| output.flush())
             .is_err()
         {
             return;
         }
     }
-}
-
-enum Op {
-    List { node: bool, focus: Option<bool> },
-    Focus,
-}
-
-struct Request {
-    op: Op,
-    file: usize,
-    source: usize,
-}
-
-impl Request {
-    fn parse(line: &str) -> Option<Request> {
-        let words: Vec<&str> = line.split(' ').collect();
-        let (op, sizes) = match words.as_slice() {
-            ["list", node, focus, sizes @ ..] => {
-                let focus = match *focus {
-                    "-" => None,
-                    "0" => Some(false),
-                    "1" => Some(true),
-                    _ => return None,
-                };
-                (
-                    Op::List {
-                        node: *node == "1",
-                        focus,
-                    },
-                    sizes,
-                )
-            }
-            ["focus", sizes @ ..] => (Op::Focus, sizes),
-            _ => return None,
-        };
-        let [file, source] = sizes else {
-            return None;
-        };
-        Some(Request {
-            op,
-            file: file.parse().ok()?,
-            source: source.parse().ok()?,
-        })
-    }
-}
-
-fn read_into(input: &mut impl Read, into: &mut Vec<u8>, len: usize) -> io::Result<()> {
-    into.resize(len, 0);
-    input.read_exact(into)
-}
-
-fn write_listing(out: &mut Vec<u8>, listed: &[Listed]) {
-    out.push(b'[');
-    for (i, l) in listed.iter().enumerate() {
-        if i > 0 {
-            out.push(b',');
-        }
-        out.extend_from_slice(format!("[{},{},[", l.line, l.tagged).as_bytes());
-        for (j, name) in l.names.iter().enumerate() {
-            if j > 0 {
-                out.push(b',');
-            }
-            write_string(out, name);
-        }
-        out.extend_from_slice(b"]]");
-    }
-    out.push(b']');
-}
-
-fn write_string(out: &mut Vec<u8>, units: &[u16]) {
-    out.push(b'"');
-    for c in char::decode_utf16(units.iter().copied()) {
-        match c {
-            Ok('"') => out.extend_from_slice(b"\\\""),
-            Ok('\\') => out.extend_from_slice(b"\\\\"),
-            Ok(c) if (c as u32) < 0x20 => {
-                out.extend_from_slice(format!("\\u{:04x}", c as u32).as_bytes())
-            }
-            Ok(c) => {
-                let mut buffer = [0; 4];
-                out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
-            }
-            Err(lone) => {
-                out.extend_from_slice(format!("\\u{:04x}", lone.unpaired_surrogate()).as_bytes())
-            }
-        }
-    }
-    out.push(b'"');
 }

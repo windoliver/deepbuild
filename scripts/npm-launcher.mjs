@@ -37,9 +37,7 @@ const sqlite = join(root, 'node_modules', 'better-sqlite3', 'prebuilds', `${proc
 // The canvas core `deep export` draws with, beside the hub's module where the hub looks for it (#1495); only a host's
 // own platform package carries one.
 const core = join(root, 'packages', 'hub', 'dist', 'deep-show');
-const lister = join(root, 'packages', 'checks-command', 'dist', process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list');
-const hasher = join(root, 'packages', 'evidence', 'dist', process.platform === 'win32' ? 'deep-evidence.exe' : 'deep-evidence');
-if (!existsSync(sqlite) || !existsSync(core) || !existsSync(lister) || !existsSync(hasher)) {
+if (!existsSync(sqlite) || !existsSync(core)) {
   let platform;
   try {
     platform = dirname(createRequire(join(root, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`));
@@ -49,8 +47,6 @@ if (!existsSync(sqlite) || !existsSync(core) || !existsSync(lister) || !existsSy
   }
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
   if (existsSync(join(platform, 'bin', 'deep-show'))) link(join(platform, 'bin', 'deep-show'), core);
-  link(join(platform, 'bin', process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list'), lister);
-  link(join(platform, 'bin', process.platform === 'win32' ? 'deep-evidence.exe' : 'deep-evidence'), hasher);
 }
 const git = join(root, 'git', 'cmd');
 if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;
