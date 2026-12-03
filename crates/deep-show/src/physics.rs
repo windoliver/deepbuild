@@ -462,7 +462,7 @@ impl Hub<'_> {
 
     /// `physics_bake` (#522): the bake of world `b.world` of the document `b.doc` presents, over
     /// its transport's span in its scene, on the core's input track `b.track` with every entry a
-    /// canvas module fires: its key, steps, step hashes and the entries it keeps.
+    /// canvas module fires: its key, steps, step hashes, bodies, occurrences and kept entries.
     pub(crate) fn physics_bake(&self, b: &Bake) -> Value {
         self.physics_bake_read(b, false)
     }
@@ -486,8 +486,8 @@ impl Hub<'_> {
         judged
     }
 
-    /// The bake `physics_bake` answers; with `bodies`, also every body's state after each step
-    /// and the occurrences (#540's `world`).
+    /// The bake `physics_bake` answers, every body's state after each step and the occurrences
+    /// with it; with `bodies`, also each output's values (#540's `world`).
     pub(crate) fn physics_bake_read(&self, b: &Bake, bodies: bool) -> Value {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
@@ -533,9 +533,8 @@ impl Hub<'_> {
         let derive_ms = derive_started.elapsed().as_secs_f64() * 1000.0;
         let steps = crate::stepped::steps_of(&doc, world, span, step_flicks(&w));
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
-                          "track": derive::track_of(&kept), "read": []});
+                          "track": derive::track_of(&kept)});
         if bodies {
-            call.as_object_mut().map(|c| c.remove("read"));
             call["values"] = json!(true);
         }
         let reply = Run::new(None)
@@ -581,9 +580,9 @@ impl Hub<'_> {
                 }
             }
         }
+        out["bodies"] = reply["bodies"].clone();
+        out["occurrences"] = reply["occurrences"].clone();
         if bodies {
-            out["bodies"] = reply["bodies"].clone();
-            out["occurrences"] = reply["occurrences"].clone();
             out["values"] = reply["values"].clone();
         }
         out

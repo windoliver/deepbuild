@@ -400,9 +400,51 @@ pub(crate) fn with_control(doc: &Value, id: &str, value: f64) -> Value {
         .pointer_mut(&format!("/controls/{id}"))
         .and_then(Value::as_object_mut)
     {
-        c.insert("default".into(), json!(value));
+        let named = |list: Vec<String>| {
+            let at = usize::try_from(value as i64).ok();
+            at.and_then(|i| list.get(i).cloned()).map(Value::String)
+        };
+        let set = match c.get("kind").and_then(Value::as_str) {
+            Some("toggle") => Some(Value::Bool(value != 0.0)),
+            Some("choice") => named(option_names(c.get("options"))),
+            Some("stages") => named(stage_names(c)),
+            _ => None,
+        };
+        c.insert("default".into(), set.unwrap_or_else(|| json!(value)));
     }
     out
+}
+
+fn angle_as_control(doc: &Value, spread: &str) -> (Value, String) {
+    let target = format!("items/{spread}/params/angle");
+    let id = format!("{spread}-angle");
+    let mut out = doc.clone();
+    for section in ["drivers", "channels"] {
+        if let Some(m) = out.get_mut(section).and_then(Value::as_object_mut) {
+            m.retain(|_, w| w["target"] != target.as_str());
+        }
+    }
+    if let Some(m) = out.as_object_mut() {
+        let controls = m.entry("controls").or_insert_with(|| json!({}));
+        controls[&id] = json!({"kind": "slider", "class": "document", "label": id, "range": [0, 180], "default": 0});
+        let drivers = m.entry("drivers").or_insert_with(|| json!({}));
+        drivers[&id] = json!({"target": target, "expr": "v", "vars": {"v": format!("controls/{id}/value")}, "fallback": 0});
+    }
+    (out, id)
+}
+
+fn option_names(options: Option<&Value>) -> Vec<String> {
+    let list = options.and_then(Value::as_array).into_iter().flatten();
+    list.filter_map(Value::as_str).map(str::to_string).collect()
+}
+
+fn stage_names(control: &serde_json::Map<String, Value>) -> Vec<String> {
+    let stages = control.get("stages").and_then(Value::as_object);
+    stages
+        .into_iter()
+        .flatten()
+        .map(|(k, _)| k.clone())
+        .collect()
 }
 
 /// How far any point of each part can move while control `id` runs over `[a, b]` at time `t`
@@ -705,15 +747,13 @@ fn values_of(control: &Value, samples: &Value) -> Option<(Vec<f64>, bool)> {
         .and_then(Value::as_str)
         .unwrap_or("slider");
     match kind {
-        "toggle" | "transport" => Some((vec![0.0, 1.0], false)),
+        "toggle" | "transport" | "press" => Some((vec![0.0, 1.0], false)),
         "choice" | "stages" => {
-            let n = control
-                .get("options")
-                .or_else(|| control.get("stages"))
-                .and_then(Value::as_array)
-                .map_or(0, Vec::len)
-                .max(1);
-            Some(((0..n).map(|k| k as f64).collect(), false))
+            let n = match control.as_object() {
+                Some(c) if kind == "stages" => stage_names(c).len(),
+                _ => option_names(control.get("options")).len(),
+            };
+            Some(((0..n.max(1)).map(|k| k as f64).collect(), false))
         }
         _ => {
             let r = control.get("range").and_then(Value::as_array)?;
@@ -1050,21 +1090,24 @@ impl Audit<'_> {
                             }
                         }
                     }
-                    let beside_folds: Vec<Solid> = if folds.spreads.is_empty() {
-                        Vec::new()
-                    } else {
-                        let folded: Vec<Solid> = crate::geometry::popup::solids(&folds, None);
-                        let mut all = solids_at(doc, t0, &moved).unwrap_or_default();
-                        all.retain(|s| !folded.iter().any(|f| f.id == s.id));
-                        all
-                    };
+                    let folded_ids: BTreeSet<String> = crate::geometry::popup::solids(&folds, None)
+                        .into_iter()
+                        .map(|s| s.id)
+                        .collect();
                     for (id, samples) in list {
                         if let Some(folded) = folds.spreads.iter().find(|f| f.spread.id == id) {
                             let n = samples.as_u64().unwrap_or(2).max(2);
                             let vs: Vec<f64> =
                                 (0..n).map(|k| 180.0 * k as f64 / (n - 1) as f64).collect();
+                            let (opened, angle) = angle_as_control(doc, &id);
+                            let mut failed: Option<String> = None;
                             let mut state_at = |v: f64| {
-                                let mut all = beside_folds.clone();
+                                let at = with_control(&opened, &angle, v);
+                                let mut all = solids_at(&at, t0, &moved).unwrap_or_else(|why| {
+                                    failed.get_or_insert(format!("{state}:{id} at {v}: {why}"));
+                                    Vec::new()
+                                });
+                                all.retain(|s| !folded_ids.contains(&s.id));
                                 all.extend(crate::geometry::popup::solids(&folds, Some((&id, v))));
                                 all
                             };
@@ -1072,7 +1115,20 @@ impl Audit<'_> {
                                 if self.samples_only {
                                     return vec![Some(0.0); solids.len()];
                                 }
-                                crate::geometry::popup::travel(&folds, &id, a, b, solids)
+                                let pages =
+                                    crate::geometry::popup::travel(&folds, &id, a, b, solids);
+                                let beside = reach_over(&opened, &angle, a, b, t0, solids);
+                                (solids.iter().zip(pages).zip(beside))
+                                    .map(
+                                        |((s, p), r)| {
+                                            if folded_ids.contains(&s.id) {
+                                                p
+                                            } else {
+                                                r
+                                            }
+                                        },
+                                    )
+                                    .collect()
                             };
                             let swept = deep_canvas::geometry_audit::sweep(
                                 &vs,
@@ -1111,6 +1167,7 @@ impl Audit<'_> {
                                     issues[before]["sweep"]["range"] = json!([below, above]);
                                 }
                             }
+                            out.not_run.extend(failed);
                             estimated(&swept, state, Some(&id), &vs, out);
                             issues.extend(crate::geometry::popup::closed_book(
                                 folded,
