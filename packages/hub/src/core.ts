@@ -886,7 +886,7 @@ export class Core {
     // The runner reaps or reports what a crash cut, and ticks itself.
     this.runner = await openRunner({
       record: this.record, asks, supervisor: this.supervisor, ledger, now: this.now, root: this.root.dir, loginPath: config.loginPath, env: process.env, keychain,
-      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } } },
+      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } }, ...(config.utilityModel ? { utility_model: config.utilityModel } : {}) },
       // #2650's planted runner, selected with the hub's variable.
       ...(this.options.plant === 'churn-keeps-every-output' ? { plant: this.options.plant } : {}),
     });
