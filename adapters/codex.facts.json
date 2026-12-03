@@ -22,7 +22,7 @@
     "readBy": "a run is BLOCKED until the agent is signed in",
     "conformance": "codex/signIn/login-status",
     "args": ["login", "status"],
-    "signedIn": "exit code 0; the output is never kept"
+    "signedIn": "exit code 0; the output is never kept", "files": ["~/.codex/auth.json"]
   },
   "launch": {
     "readBy": "how DeepBuild starts the agent headless: a scripted session in a pseudo-terminal, a read-only job on stdin",

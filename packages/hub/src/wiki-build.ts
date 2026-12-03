@@ -12,13 +12,14 @@ import { basename, dirname, join, relative } from 'node:path';
 import { cwdOf } from '@deepbuild/archive';
 import { scrubText } from '@deepbuild/evidence';
 import { claimId, openReading } from '@deepbuild/reading';
-import { transcriptReaders } from '@deepbuild/adapters';
+import { ADAPTERS, FOREIGN, transcriptReaders, type JsonObject } from '@deepbuild/adapters';
 import { openRecordReader, parseClaimLine, ulid, type Message } from '@deepbuild/record';
 import type { Agent } from '@deepbuild/runner';
 import { openWiki, type Candidate, type Wiki } from '@deepbuild/wiki';
 import { rulesAppendix } from './rules.js';
 import { writeJson } from './claude-settings.js';
 import { captureRejected } from './memory.js';
+import { adapterName, adapterOf, registry } from './adapter-facts.js';
 import type { WikiBuild, WikiBuildOptions, WikiBuilt } from './knowledge-port.js';
 import { openWikiLearning } from './wiki-learning.js';
 export type { WikiBuilt } from './knowledge-port.js';
@@ -36,7 +37,19 @@ const CHECK = /^curl\b.*\/(?:health|healthz|ready|status|ping)(?=[\s"'?]|$)|^(?:
 /** A variable that holds a credential, by its name. */
 const CREDENTIAL = /^(?:[A-Z][A-Z0-9]*_)+(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS?|URL)$/;
 const ENV_FILE = /(?:^|[\s=])(\.env(?:\.[\w-]+)*)(?=$|[\s;&|)])/;
-const AGENTS = ['claude-code', 'codex'] as const;
+const factsOf = (agent: string): JsonObject | undefined => (FOREIGN.has(agent) ? undefined : adapterOf(agent)?.facts as JsonObject | undefined);
+const agentNamed = (adapter: string): string => Object.keys(ADAPTERS).find((key) => ADAPTERS[key] === adapter && !FOREIGN.has(key)) ?? adapter;
+const readers = (): string[] => registry().names().filter((name) => {
+  const facts = registry().get(name).facts as JsonObject | undefined;
+  return facts?.signIn !== undefined && (facts.launch as JsonObject | undefined)?.readOnlyJob !== undefined;
+}).map(agentNamed);
+const countedAs = (recorded: string | null | undefined): string => {
+  if (!recorded) return readers()[0];
+  if (FOREIGN.has(recorded)) return recorded;
+  const adapter = adapterName(recorded);
+  return adapter === undefined ? recorded : agentNamed(adapter);
+};
+const heardByHooks = (agent: string): boolean => factsOf(agent)?.process !== undefined;
 /** The memory and instruction files you keep for every repo, one per agent: Claude Code's, Codex's, pi's and Cursor's rules. */
 function userMemory(home: string): string[] {
   const rules = join('.cursor', 'rules');
@@ -375,28 +388,32 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
    * the repos its sessions worked in. A value you set is never written over, and a file that doesn't parse is left as it
    * is. The test resources live journeys may use have no reader yet, so none is drafted. Resolves with the reading agent.
    */
-  function choose(repos: Map<Agent, string[]>): Agent {
+  function choose(repos: Map<string, string[]>): string {
     const file = join(root.dir, 'config.json');
+    const can = readers();
     let config: Record<string, unknown> = {};
-    try { config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>; } catch { if (existsSync(file)) return 'claude-code'; }
+    try { config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>; } catch { if (existsSync(file)) return can[0]; }
     const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {});
     const home = homedir();
-    const signedIn = (a: Agent): boolean => a === 'claude-code' ? existsSync(join(home, '.claude.json')) || existsSync(join(home, '.claude', '.credentials.json')) : existsSync(join(home, '.codex', 'auth.json'));
+    const signedIn = (a: string): boolean => {
+      const files = (factsOf(a)?.signIn as JsonObject | undefined)?.files;
+      return Array.isArray(files) && files.some((f) => existsSync(join(home, String(f).slice(2))));
+    };
     const plan = obj(config.plan);
     const reading = obj(config.reading);
     const accounts = obj(config.accounts);
     let changed = false;
     if (typeof plan.reserve_pct !== 'number') { config.plan = { ...plan, reserve_pct: 10 }; changed = true; }
-    if (reading.agent === undefined) { config.reading = { ...obj(config.reading), agent: AGENTS.find(signedIn) ?? 'claude-code' }; changed = true; }
+    if (reading.agent === undefined) { config.reading = { ...obj(config.reading), agent: can.find(signedIn) ?? can[0] }; changed = true; }
     if (reading.after_sessions === undefined) { config.reading = { ...obj(config.reading), after_sessions: 10 }; changed = true; }
     if (reading.every_hours === undefined) { config.reading = { ...obj(config.reading), every_hours: 6 }; changed = true; }
-    for (const agent of AGENTS) {
+    for (const agent of can) {
       const seen = repos.get(agent);
       if (accounts[agent] === undefined && seen?.length) { accounts[agent] = { repos: seen }; config.accounts = accounts; changed = true; }
     }
     if (changed) writeJson(file, config);
     const chosen = obj(config.reading).agent;
-    return AGENTS.find((a) => a === chosen) ?? 'claude-code';
+    return can.find((a) => a === chosen) ?? can[0];
   }
 
   async function proposed(wiki: Wiki): Promise<string[]> {
@@ -465,19 +482,19 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
       const rows = (await record.raw("SELECT s.id AS id, s.project_id AS project, s.transcript AS transcript, (SELECT agent FROM events WHERE kind = 'transcript.archived' AND replace(replace(json_extract(data, '$.session'), 'session:', ''), '-', '') = s.id ORDER BY log_pos DESC LIMIT 1) AS agent FROM sessions s WHERE s.transcript IS NOT NULL ORDER BY s.id")) as Row[];
       // The folder each repo's sessions worked in, by agent, read from the first of its transcripts.
       const folders = new Map<string, string>();
-      const homes = new Map<Agent, string[]>();
+      const homes = new Map<string, string[]>();
       for (const r of rows) {
         if (!r.project) continue;
-        const agent = r.agent === 'codex' || r.agent === 'pi' || r.agent === 'cursor' ? r.agent : 'claude-code';
+        const agent = countedAs(r.agent);
         const key = `${agent}\n${r.project}`;
         if (folders.has(key)) continue;
         const cwd = cwdOf(Buffer.from(await o.store.read(r.transcript.replace(/^ev:/, ''))).toString('utf8'));
         if (!cwd) continue;
         folders.set(key, cwd);
         // Only the agents DeepBuild can run for its own reading have accounts to choose.
-        if (agent === 'codex' || agent === 'claude-code') homes.set(agent, [...(homes.get(agent) ?? []), cwd].sort());
+        if (readers().includes(agent)) homes.set(agent, [...(homes.get(agent) ?? []), cwd].sort());
       }
-      const readingAgent = choose(homes);
+      const readingAgent = choose(homes) as Agent;
       // A gone folder you said is the live repo's: its sessions count as the live repo's, and what it holds moves there.
       const alias = await merged(await unclear(rows));
       await move(wiki, alias);
@@ -492,8 +509,8 @@ export function openWikiBuild(o: WikiBuildOptions): WikiBuild {
         if (from < messages.length && !reading.has(s.id)) unread.push({ session: s.id, project: s.project, messages, from });
       }
       await rules(wiki, projects);
-      // Not pi's or Cursor's: their files come with no adapter's facts, so what they say you said no hook ever saw.
-      const adapted = new Set(rows.filter((r) => r.agent !== 'pi' && r.agent !== 'cursor').map((r) => r.id));
+      // Only sessions whose adapter declares its agent's process: what an agent with none says you said no hook ever saw.
+      const adapted = new Set(rows.filter((r) => heardByHooks(countedAs(r.agent))).map((r) => r.id));
       await captureRejected(record, o.cli, now, unread.filter((u) => adapted.has(u.session)));
       // Pattern matching, claims that contradict an earlier one after the rest, so the older is on its page to be replaced.
       const found = [...patterns(unread), ...setup(unread)];
