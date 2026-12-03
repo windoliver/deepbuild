@@ -384,6 +384,7 @@ pub struct DocOps {
     textures: BTreeMap<(String, String), OutTex>,
     /// #149: each collection target this frame drew, by the (op, output) its readers name.
     pub collections: BTreeMap<(String, String), wgpu::TextureView>,
+    images: BTreeMap<(String, graph::Tex), wgpu::TextureView>,
     /// Each pass operator's own target, with its size; each iterate's two ping-pong targets.
     targets: BTreeMap<String, ([u32; 2], wgpu::Texture)>,
     /// Each pass operator's target in the last frame planned, by item.
@@ -581,6 +582,13 @@ pub fn compile_issue(op: &Op) -> Option<Value> {
         "evidence": evidence,
         "what": format!("the device rejected {}'s pipeline; its fallback draws", op.item),
     }))
+}
+
+fn image_inputs(c: &Checked) -> impl Iterator<Item = (String, graph::Tex)> + '_ {
+    c.op.inputs.values().filter_map(|i| match (&i.from, &i.ty) {
+        (From::Asset(sha), graph::Ty::Tex(kind)) => Some((sha.clone(), *kind)),
+        _ => None,
+    })
 }
 
 /// What an operator reads that another writes this frame: the items it must follow.

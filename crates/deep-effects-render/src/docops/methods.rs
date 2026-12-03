@@ -7,6 +7,7 @@ impl DocOps {
             storage: BTreeMap::new(),
             textures: BTreeMap::new(),
             collections: BTreeMap::new(),
+            images: BTreeMap::new(),
             targets: BTreeMap::new(),
             drawn: BTreeMap::new(),
             plans: BTreeMap::new(),
@@ -673,14 +674,14 @@ impl DocOps {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn view_of(
         &self,
-        from: &From,
+        input: &graph::Input,
         src: &wgpu::TextureView,
         ids: Option<&wgpu::TextureView>,
         depth: Option<&wgpu::TextureView>,
         iterated: &BTreeMap<String, wgpu::TextureView>,
         passes: &BTreeMap<String, wgpu::TextureView>,
     ) -> wgpu::TextureView {
-        match from {
+        match &input.from {
             From::Target { op, output } if op == "core" && output == "object_id" => {
                 ids.cloned().unwrap_or_else(|| src.clone())
             }
@@ -705,7 +706,30 @@ impl DocOps {
                     src.clone()
                 }
             }
+            From::Asset(sha) => match &input.ty {
+                graph::Ty::Tex(kind) => self.images.get(&(sha.clone(), *kind)),
+                _ => None,
+            }
+            .cloned()
+            .unwrap_or_else(|| src.clone()),
             _ => src.clone(),
+        }
+    }
+
+    pub fn hold_images(&mut self, device: &Device, images: &BTreeMap<String, interp::Image>) {
+        let wanted: BTreeSet<(String, graph::Tex)> = self
+            .ops
+            .iter()
+            .filter_map(|o| o.runner.as_ref())
+            .flat_map(|r| image_inputs(&r.compiled.checked))
+            .collect();
+        for (sha, kind) in wanted {
+            let Some(img) = images.get(&sha) else {
+                continue;
+            };
+            let (tex, _) = crate::reference::upload(device, kind, img);
+            self.images
+                .insert((sha, kind), tex.create_view(&Default::default()));
         }
     }
 
@@ -991,7 +1015,7 @@ impl DocOps {
                             .iter()
                             .map(|n| {
                                 self.view_of(
-                                    &c.op.inputs[n].from,
+                                    &c.op.inputs[n],
                                     color,
                                     ids,
                                     depth,
@@ -1128,7 +1152,7 @@ impl DocOps {
                                             t[prev].clone()
                                         } else {
                                             self.view_of(
-                                                &bc.op.inputs[n].from,
+                                                &bc.op.inputs[n],
                                                 &src,
                                                 ids,
                                                 depth,
@@ -1156,14 +1180,7 @@ impl DocOps {
                             .textures
                             .iter()
                             .map(|n| {
-                                self.view_of(
-                                    &c.op.inputs[n].from,
-                                    &src,
-                                    ids,
-                                    depth,
-                                    &iterated,
-                                    &passes,
-                                )
+                                self.view_of(&c.op.inputs[n], &src, ids, depth, &iterated, &passes)
                             })
                             .collect();
                         let refs: Vec<&wgpu::TextureView> = views.iter().collect();
