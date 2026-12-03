@@ -60,3 +60,23 @@ Error: Invariant SingleUseInviteAtomic is violated.
 ## MultiDeviceAndChannels.unsynced-redeem.cfg
 Error: Invariant SingleUseInviteAtomic is violated.
 103 states generated, 73 distinct states found, 24 states left on queue.
+
+## AgentEndToEndClosure.cfg
+Model checking completed. No error has been found.
+11 states generated, 6 distinct states found, 0 states left on queue.
+
+## AgentEndToEndClosure.bare-refusals.cfg
+Error: Invariant NoDeadEndOrLoop is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
+
+## AgentEndToEndClosure.default-runs-check.cfg
+Error: Invariant NoDeadEndOrLoop is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
+
+## AgentEndToEndClosure.needs-head.cfg
+Error: Invariant ZeroBoilerplateTurns is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## AgentEndToEndClosure.one-check-a-call.cfg
+Error: Invariant ZeroBoilerplateTurns is violated.
+11 states generated, 8 distinct states found, 0 states left on queue.
