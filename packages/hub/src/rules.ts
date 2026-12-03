@@ -67,11 +67,15 @@ export function globMatches(glob: string, path: string, fold = false): boolean {
   const key = fold ? `i\u0000${glob}` : glob;
   let res = GLOBS.get(key);
   if (!res) {
-    res = glob.split(',').map((g) => g.trim()).filter(Boolean).map((g) => {
+    res = globsOf(glob).map((g) => g.trim()).filter(Boolean).map((g) => {
       let re = '';
+      let depth = 0;
       for (let i = 0; i < g.length; i++) {
         const c = g[i]!;
-        if (c === '*' && g[i + 1] === '*') {
+        if (c === '{' && g.includes('}', i)) { depth++; re += '(?:'; }
+        else if (c === '}' && depth) { depth--; re += ')'; }
+        else if (c === ',' && depth) re += '|';
+        else if (c === '*' && g[i + 1] === '*') {
           i++;
           if (g[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
         } else if (c === '*') re += '[^/]*';
@@ -86,6 +90,7 @@ export function globMatches(glob: string, path: string, fold = false): boolean {
   const p = path.replace(/^\.\//, '');
   return res.some((re) => re.test(p));
 }
+const globsOf = (list: string): string[] => list.split(/,(?![^{]*\})/);
 /** Each glob's compiled forms, kept for the next call; emptied at 1,024 globs, so a stream of new ones can't grow it. */
 const GLOBS = new Map<string, RegExp[]>();
 /** Whether a rule's scope covers a repo-relative path. */
@@ -106,12 +111,12 @@ function frontOf(text: string): { fields: Map<string, string>; body: string } {
   const fields = new Map<string, string>();
   const unquote = (v: string): string => v.trim().replace(/^["']|["']$/g, '');
   let open: string | undefined;
-  for (const line of (m?.[1] ?? '').split('\n')) {
+  for (const line of (m?.[1] ?? '').split(/\r?\n/)) {
     const item = open === undefined ? undefined : /^\s*-\s+(.+)$/.exec(line);
     if (item) { fields.set(open!, [fields.get(open!), unquote(item[1]!)].filter(Boolean).join(',')); continue; }
     const f = /^([A-Za-z]+):\s*(.*)$/.exec(line.trim());
     open = f && !f[2]!.trim() ? f[1]! : undefined;
-    if (f) fields.set(f[1]!, f[2]!.trim().replace(/^\[|\]$/g, '').split(',').map(unquote).join(','));
+    if (f) fields.set(f[1]!, globsOf(f[2]!.trim().replace(/^\[|\]$/g, '')).map(unquote).join(','));
   }
   return { fields, body: m ? text.slice(m[0].length) : text };
 }
