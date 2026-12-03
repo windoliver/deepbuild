@@ -2,7 +2,7 @@
   "packages/supervisor/src/egress.ts": [
     {
       "find": [
-        "          if (count(headers[i]!, c.standIn)) return deny('stand-in-in-header-name', c.env);",
+        "          if (count(headers[i]!.toLowerCase(), c.standIn)) return deny('stand-in-in-header-name', c.env);",
         "          const n = count(headers[i + 1]!, c.standIn);"
       ],
       "wrong": [

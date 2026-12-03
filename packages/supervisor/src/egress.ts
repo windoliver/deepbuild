@@ -185,7 +185,7 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
         let seen = 0;
         let at = -1;
         for (let i = 0; i < headers.length; i += 2) {
-          if (count(headers[i]!, c.standIn)) return deny('stand-in-in-header-name', c.env);
+          if (count(headers[i]!.toLowerCase(), c.standIn)) return deny('stand-in-in-header-name', c.env);
           const n = count(headers[i + 1]!, c.standIn);
           if (!n) continue;
           if (ROUTING.test(headers[i]!)) return deny('stand-in-in-routing-header', c.env);
@@ -202,14 +202,14 @@ export async function openEgress(credentials: Credential[], refused: (r: Refusal
       const owners = held.filter((c) => c.hosts.has(target));
       if (!carried.size || (plant === 'wants-every-stand-in' && owners.some((c) => !carried.has(c.env)))) return deny('no-stand-in', owners.map((c) => c.env).join(' or '));
       const absolute = /^[a-z][a-z0-9+.-]*:\/\//i.test(req.url ?? '') ? URL.parse(req.url!) : undefined;
-      const named: string[] = absolute === undefined ? [] : [absolute?.protocol === 'https:' ? absolute.host : ''];
-      for (let i = 0; i < headers.length; i += 2) if (/^host$/i.test(headers[i]!)) named.push(headers[i + 1]!);
-      if (named.some((h) => hostPort(h) !== target)) return deny('host-mismatch', owners.map((c) => c.env).join(' or '));
+      const mismatch = (): void => deny('host-mismatch', owners.map((c) => c.env).join(' or '));
+      if (absolute !== undefined && (absolute?.protocol !== 'https:' || hostPort(absolute.host) !== target)) return mismatch();
+      for (let i = 0; i < headers.length; i += 2) if (/^host$/i.test(headers[i]!) && hostPort(headers[i + 1]!) !== target) return mismatch();
       const { host, port } = hostAndPort(target);
       const out: string[] = ['host', port === 443 ? target.slice(0, target.lastIndexOf(':')) : target];
       for (let i = 0; i < headers.length; i += 2) if (!HOP.test(headers[i]!) && !/^host$/i.test(headers[i]!)) out.push(headers[i]!, headers[i + 1]!);
       if (body.length || req.headers['content-length'] !== undefined) out.push('content-length', String(body.length));
-      const upstream = https.request({ host, port, servername: isIP(host) ? undefined : host, method: req.method, path: absolute ? `${absolute.pathname}${absolute.search}` : req.url, headers: out, agent: false }, (answer) => {
+      const upstream = https.request({ host, port, servername: isIP(host) ? undefined : host, method: req.method, path: absolute ? req.url!.replace(/^[^:]+:\/\/[^/?#]*\/?/, '/') : req.url, headers: out, agent: false }, (answer) => {
         const back: string[] = [];
         for (let i = 0; i < answer.rawHeaders.length; i += 2) if (!/^(connection|keep-alive|transfer-encoding)$/i.test(answer.rawHeaders[i]!)) back.push(answer.rawHeaders[i]!, answer.rawHeaders[i + 1]!);
         res.writeHead(answer.statusCode ?? 502, back);
