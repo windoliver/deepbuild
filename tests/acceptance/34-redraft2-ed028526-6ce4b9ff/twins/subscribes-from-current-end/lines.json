@@ -1,0 +1,14 @@
+{
+  "crates/deep-app/src/record.rs": [
+    {
+      "find": [
+        "        client.call(\"stream.subscribe\", json!({ \"after\": self.view.log_pos }))?;"
+      ],
+      "wrong": [
+        "        let end = client.call(\"inbox.read\", json!({}))?[\"log_pos\"].as_u64().unwrap_or(0);",
+        "        self.view.log_pos = self.view.log_pos.max(end);",
+        "        client.call(\"stream.subscribe\", json!({ \"after\": self.view.log_pos }))?;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds the app's record reader probe with cargo under target/, and the power-cut file starts real hubs, which run deep-hook from the checkout's target/" }
