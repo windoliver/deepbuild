@@ -1,6 +1,3 @@
 {
-  "failures": {
-    "tests/acceptance/490/redraft-2047/opening.test.ts › #490.ac6f64d6 opening the eases as ease@1 leaves the shipped fixtures byte for byte the same, and deep://registries lists it › #490.ac6f64d6 deep://registries lists ease@1 with since, digest, fill, each entry's origin and kit result; every content key, golden and corpus snapshot of the shipped fixtures and of a channel keyed with in_out_cubic is the merge base's; and a planted opening that renumbers the entries changes that channel's key and fails, naming the ease and the item": "fails on main ccafae68f: parity/logic/readers.board (#2363, 432dc15b8) gives logic.step|- and the nodes it feeds a new content key on every run of the same build, so its 27 keys differ from the merge base's at 0, 0.5 and 1.5 s; every other shipped fixture compares equal (#3278, added 2026-11-23)",
-    "tests/acceptance/490-redraft-2/opening.test.ts › #490 AC2 (redraft) opening the eases as ease@1 leaves the shipped fixtures byte for byte the same › AC2 every content key, golden and corpus snapshot of the shipped fixtures, and of a channel keyed with in_out_cubic, is the merge base's after the opening": "fails on main ccafae68f: parity/logic/readers.board (#2363, 432dc15b8) gives logic.step|- and the nodes it feeds a new content key on every run of the same build, so its 27 keys differ from the merge base's at 0, 0.5 and 1.5 s; every other shipped fixture compares equal (#3278, added 2026-11-23)"
-  }
+  "failures": {}
 }
