@@ -110,7 +110,7 @@ function segments(command: string): { parts: Segment[]; cased: boolean } {
       const from = ch === '$' ? i + 3 : i + 2, end = closing(command, from, ')');
       inner.push(command.slice(from, end)); word += SUBSTITUTED; open = true; i = command[end + 1] === ')' ? end + 1 : end;
     } else if (ch === '<' && next === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine, lines))) {
-      endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) inner.push(...substitutions(text, () => { cased = true; }));
+      endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) for (const sub of substitutions(text, () => { cased = true; })) inner.push(sub);
       skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
     } else if (ch === '<' && next !== '(') {
       endWord(); let to = i + 1;
