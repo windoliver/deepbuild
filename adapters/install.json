@@ -4,6 +4,7 @@
     "claude-code": {
       "name": "Claude Code",
       "darwin": { "installer": "https://claude.ai/install.sh", "shell": "/bin/bash", "lands": ".local/bin/claude" },
+      "linux": { "installer": "https://claude.ai/install.sh", "shell": "/bin/bash", "lands": ".local/bin/claude" },
       "win32": { "installer": "https://claude.ai/install.ps1", "shell": "powershell.exe", "lands": ".local/bin/claude.exe" },
       "plan": {
         "paid": true,
@@ -11,7 +12,7 @@
         "price": "Pro, $20 a month, or $17 a month billed yearly",
         "read": "2026-11-15"
       },
-      "source": "https://code.claude.com/docs/en/setup and https://claude.com/pricing, read 2026-11-15: the native installer for macOS, its program at ~/.local/bin/claude, and the free plan without Claude Code; https://code.claude.com/docs/en/setup, read 2026-11-29: the native installer for Windows PowerShell, and its program at .local/bin/claude.exe under your home, which the page's uninstall steps name"
+      "source": "https://code.claude.com/docs/en/setup and https://claude.com/pricing, read 2026-11-15: the native installer for macOS, its program at ~/.local/bin/claude, and the free plan without Claude Code; https://code.claude.com/docs/en/setup, read 2026-11-29: the native installer for Windows PowerShell, and its program at .local/bin/claude.exe under your home, which the page's uninstall steps name; https://code.claude.com/docs/en/setup, read 2026-12-02: the same install.sh for Linux (Ubuntu 20.04+, Debian 10+, Alpine 3.19+), piped to bash, and its program at ~/.local/bin/claude, which the uninstall steps for macOS, Linux and WSL name"
     }
   }
 }

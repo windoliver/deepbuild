@@ -58,6 +58,7 @@ export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
 import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { packsNamed } from './packs-named.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
 import type { Plant } from './plants.js';
@@ -211,15 +212,6 @@ const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** A package's manifest, as its folder holds it. */
-/** The packs a project names in `.deepbuild/packs.json` (#67): folders inside it. */
-function packsNamed(project: string): string[] {
-  const file = join(project, '.deepbuild', 'packs.json');
-  if (!existsSync(file)) return [];
-  const { packs } = JSON.parse(readFileSync(file, 'utf8')) as { packs?: unknown };
-  if (!texts(packs)) throw Error(`${file} names no list of packs`);
-  for (const pack of packs as string[]) if (isAbsolute(pack) || pack.split('/').includes('..')) throw Error(`${file} names ${pack}, which isn't a folder inside the project`);
-  return packs as string[];
-}
 const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Manifest;
 /** A piece as composition reads it (#103): its id and its manifest's rows. */
 const pieceOf = (id: string, m: Manifest): Piece => ({ id, provides: m.provides ?? [], uses: m.uses ?? [] });
