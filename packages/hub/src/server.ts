@@ -352,6 +352,11 @@ class Hub {
     await this.syncNetwork();
     this.gateway = new McpGateway({
       dir: this.root.dir, now: () => this.now(), skipsScope: this.plant === 'gateway-skips-scope',
+      held, memoryBuffer: this.plant === 'stream-memory-buffer', allowsLoopback: process.env.DEEP_HUB_TEST_WEBHOOK_LOOPBACK === '1',
+      read: (after, kinds) => this.core.request({ op: 'call', method: 'events.read', params: { after, kinds, limit: 500 }, context: { role: 'gateway' } }).then((got) => {
+        const { events, log_pos } = got as { events: string; log_pos: number };
+        return { events: JSON.parse(events) as Obj[], log_pos };
+      }),
       forward: (method, params) => this.core.request({ op: 'call', method, params, context: { role: 'gateway', session: null } }).then((value) => ({ ok: true as const, value }), (error: unknown) => ({ ok: false as const, value: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) })),
       audit: (entry) => this.core.request({ op: 'call', method: 'mcp.audit', params: { ...entry }, context: { role: 'gateway' } }).then(() => undefined),
     });

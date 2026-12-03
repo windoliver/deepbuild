@@ -269,7 +269,9 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 
 mod animated;
 mod held;
+mod lacks;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
+use lacks::{gpui_draws, gpui_lacks};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -1633,6 +1635,7 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        deep_text_gpui::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
@@ -2537,6 +2540,7 @@ impl Renderer {
         let result = (|| -> Result<(), Value> {
             for step in steps {
                 let resampled_before = session.resamples;
+                let rasterized_before = deep_text_gpui::rasterized();
                 if let Some(d) = step.doc {
                     doc = d;
                     compile(&mut session, &doc)?;
@@ -2580,7 +2584,11 @@ impl Renderer {
                     "rebuild_key": session.rebuild_key.map(|k| k.hex()),
                     "dirty": dirty,
                     "resamples": session.resamples - resampled_before,
+                    "rasterized": deep_text_gpui::rasterized() - rasterized_before,
                 }));
+                if let Some(path) = &step.out {
+                    self.capture(&session, path)?;
+                }
             }
             Ok(())
         })();
@@ -2763,21 +2771,6 @@ fn status_draws(
         ));
     }
     snapshot
-}
-
-/// R2's marks GPUI's paths can't draw: gradients past R1's two stops, gradient fills and strokes
-/// of paths, dashed strokes, masks, group opacity and blends, and adjusted images, which Vello GPU
-/// draws once its spike passed (#385). Where it can't, the live view refuses them, naming the item
-/// (technical design: Platform seams).
-fn gpui_lacks(item: &str) -> Value {
-    refused("module_missing", &format!("items/{item}"))
-}
-
-fn gpui_draws<'a>(marks: impl IntoIterator<Item = &'a Drawn>) -> Result<(), Value> {
-    match crate::layer::gpui_lacks(marks) {
-        Some(item) => Err(gpui_lacks(&item)),
-        None => Ok(()),
-    }
 }
 
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.

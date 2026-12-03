@@ -607,6 +607,10 @@
         "better-sqlite3": {
           "spec": "13.0.3",
           "why": "Issue #989: takes the hub's lock as the hub does (packages/hub/src/lock.ts) when no hub holds it, through SQLite alone so no other descriptor drops its fcntl locks; already in the tree."
+        },
+        "undici": {
+          "spec": "7.30.1",
+          "why": "Issue #4467: the Agent whose connect lookup refuses a loopback, link-local or private address and pins the address it checked, so a source's fetch can't reach one by DNS or rebinding; Node exposes fetch but not its Agent."
         }
       }
     },
@@ -819,6 +823,18 @@
         "@deepbuild/verdicts": {
           "spec": "0.0.0",
           "why": "Issue #87: the run record and claim check a review job's run is written as."
+        }
+      }
+    },
+    "packages/checks-exposure/package.json": {
+      "dependencies": {
+        "@deepbuild/briefs": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the Brief type of #1342, which the exposure check reads to join a project's checks with no question when the work goes public or holds other people's data; a type import only."
+        },
+        "@deepbuild/conformance": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the check.kind@1 slot's fill, context and result types, and the kit types and Finding the exposure kind's own kit is judged with by the one kit runner."
         }
       }
     },
