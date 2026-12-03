@@ -29,3 +29,20 @@ vello_cpu = { version = "0.3", default-features = false, features = ["std", "tex
 
 [dev-dependencies]
 deep-canvas-media = { path = "../deep-canvas-media" }
+
+# Issue #4389: the acceptance tests, written blind in tests/acceptance/4389 (README there).
+[[test]]
+name = "acceptance_4389_finite"
+path = "../../tests/acceptance/4389/finite.rs"
+
+[[test]]
+name = "acceptance_4389_indices"
+path = "../../tests/acceptance/4389/indices.rs"
+
+[[test]]
+name = "acceptance_4389_transforms"
+path = "../../tests/acceptance/4389/transforms.rs"
+
+[[test]]
+name = "acceptance_4389_hashes"
+path = "../../tests/acceptance/4389/hashes.rs"

@@ -142,3 +142,12 @@ path = "../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs"
 [[test]]
 name = "acceptance_1997_axis_shadow_fit"
 path = "../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs"
+
+# Issue #4390: the acceptance tests, written blind in tests/acceptance/4390 (README there).
+[[test]]
+name = "acceptance_4390_ellipsoid"
+path = "../../tests/acceptance/4390/ellipsoid.rs"
+
+[[test]]
+name = "acceptance_4390_mirror"
+path = "../../tests/acceptance/4390/mirror.rs"
