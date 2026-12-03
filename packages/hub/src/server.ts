@@ -214,6 +214,7 @@ interface Guard { match?: unknown; scope?: unknown; mode?: unknown; reason?: unk
 class Hub {
   private readonly server = net.createServer({ allowHalfOpen: false });
   private readonly conns = new Set<Conn>();
+  private readonly personConns = new Map<string, Set<Conn>>();
   /** The connection that last reported the app's notification setting. */
   private notifier: Conn | undefined;
   private readonly subs = new Map<string, Sub>();
@@ -463,6 +464,7 @@ class Hub {
     sock.on('close', () => {
       conn.done = true;
       this.conns.delete(conn);
+      if (conn.person) this.personConns.get(conn.person)?.delete(conn);
       for (const sub of conn.subs) this.unsubscribe(conn, sub);
       if (conn.waiter) this.core.post({ op: 'waiter-gone', key: conn.id });
       for (const call of conn.calls) this.core.post({ op: 'call-gone', call, closed: true });
@@ -475,6 +477,19 @@ class Hub {
     // A rules.json removed since the last hook is back before the hello: the deep-hook that connects reads it then (#1856).
     this.rules();
     sock.write(this.helloLine);
+  }
+
+  private holdAs(conn: Conn, person: string | undefined, credential: unknown): void {
+    conn.person = person;
+    if (!person || typeof credential !== 'string') return;
+    conn.credential = credential;
+    let held = this.personConns.get(person);
+    if (!held) this.personConns.set(person, held = new Set());
+    held.add(conn);
+  }
+  private sever(person: string): void {
+    for (const c of this.personConns.get(person) ?? []) c.sock.destroy();
+    this.personConns.delete(person);
   }
 
   private unsubscribe(conn: Conn, sub: string): void {
@@ -545,6 +560,10 @@ class Hub {
     const chunks = this.plant === 'hands-over-socket-chunk' ? parts : [Buffer.concat(parts)];
     const parsed = await this.parsers.parse(chunks, first);
     if (this.stopping) return;
+    if (conn.credential && !this.people.live(conn.credential)) {
+      if (conn.person) this.sever(conn.person);
+      return void conn.sock.destroy();
+    }
     if (parsed.kind === 'hook' && this.plant === 'log-raw-command') {
       // The planted wrong program: the command as the hook sent it, unscrubbed, in the hub's log.
       try { process.stderr.write(`deep hub: call ${String((JSON.parse(Buffer.concat(parts).toString('utf8')) as { payload?: { tool_input?: { command?: unknown } } }).payload?.tool_input?.command)}\n`); } catch { /* not JSON */ }
@@ -1102,7 +1121,7 @@ class Hub {
     if (!holder.key || holder.key !== key) {
       return refuse('/proof', `The credential's proof doesn't match: it is bound to key ${holder.key ? holder.key.slice(0, 16) : '(none: it was issued for this machine only)'}, and this connection's TLS handshake proved ${key ? `key ${key.slice(0, 16)}` : 'no key'}. A credential works only on the machine that holds its key.`);
     }
-    conn.person = holder.person;
+    this.holdAs(conn, holder.person, value.token);
     if (value.hello === 'hook') {
       conn.first = true;
       return;
@@ -1146,7 +1165,7 @@ class Hub {
         conn.write({ id: null, error: refusal('credential', '/token', "Present the control token or a person's credential this hub issued.") });
         return conn.end();
       }
-      conn.person = person;
+      this.holdAs(conn, person, value.token);
       // The next line is the hook's request, read as a first line is.
       conn.first = true;
       return;
@@ -1154,7 +1173,7 @@ class Hub {
     if (value.hello === 'cli' && person) {
       conn.role = 'person';
       conn.name = `person:${person}`;
-      conn.person = person;
+      this.holdAs(conn, person, value.token);
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'app' || value.hello === 'cli') {
@@ -1294,7 +1313,7 @@ class Hub {
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).then(async (result) => {
           this.people.load();
           // A revoked person's connections close now, so nothing they hold open outlives the credential (#1338).
-          if (method === 'person.revoke') for (const c of this.conns) if (c.person === params.person) c.sock.destroy();
+          if (method === 'person.revoke') this.sever(String(params.person));
           await this.syncNetwork();
           return result;
         }));

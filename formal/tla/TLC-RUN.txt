@@ -1,0 +1,34 @@
+# TLC on MultiDeviceAndChannels.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> MultiDeviceAndChannels.tla
+
+## MultiDeviceAndChannels.cfg
+Model checking completed. No error has been found.
+248 states generated, 124 distinct states found, 0 states left on queue.
+
+## MultiDeviceAndChannels.unlocked-redeem.cfg
+Error: Invariant SingleUseInviteAtomic is violated.
+146 states generated, 97 distinct states found, 24 states left on queue.
+
+## MultiDeviceAndChannels.unsynced-redeem.cfg
+Error: Invariant SingleUseInviteAtomic is violated.
+161 states generated, 101 distinct states found, 22 states left on queue.
+
+## MultiDeviceAndChannels.no-live-check.cfg
+Error: Invariant ImmediateRevocationDisconnect is violated.
+35 states generated, 28 distinct states found, 13 states left on queue.
+
+## MultiDeviceAndChannels.no-sever.cfg
+Error: Invariant ImmediateRevocationDisconnect is violated.
+39 states generated, 30 distinct states found, 15 states left on queue.
+
+## MultiDeviceAndChannels.ram-threads.cfg
+Error: Invariant NoDuplicateChannelSendOnRestart is violated.
+45 states generated, 33 distinct states found, 13 states left on queue.
+
+## MultiDeviceAndChannels.tried-after-send.cfg
+Error: Invariant NoDuplicateChannelSendOnRestart is violated.
+56 states generated, 40 distinct states found, 15 states left on queue.
+
+## MultiDeviceAndChannels.resends-timed-out.cfg
+Error: Invariant NoDuplicateChannelSendOnRestart is violated.
+130 states generated, 85 distinct states found, 21 states left on queue.
