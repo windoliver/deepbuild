@@ -300,7 +300,7 @@ function messages(idOf: (line: Obj, n: number) => string | undefined): Transcrip
               answers = calls.get(String(block.tool_use_id));
               failed = block.is_error === true;
               if (typeof block.content === 'string') parts.push(block.content);
-              else parts.push(...texts(block.content));
+              else for (const text of texts(block.content)) parts.push(text);
             }
           }
         }
