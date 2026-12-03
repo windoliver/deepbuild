@@ -21,7 +21,7 @@ Error: Invariant NoIndirectCycle is violated.
 Error: Invariant UnloadedUserNeverMarkedPassed is violated.
 266 states generated, 264 distinct states found, 260 states left on queue.
 
-# TLC on ModularCleanUnloadAndIsolation.tla, 2026-12-03 UTC, openjdk version "27.0.1.1" 2026-11-17, tla2tools 2.19 of 08 August 2024 (rev: 5a47802).
+# TLC on ModularCleanUnloadAndIsolation.tla, 2026-12-03 UTC, openjdk version "27.0.1.1" 2026-11-17, tla2tools 2.19
 # Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> ModularCleanUnloadAndIsolation.tla
 
 ## ModularCleanUnloadAndIsolation.cfg
@@ -51,6 +51,14 @@ Error: Invariant OrderIndependentComposition is violated.
 ## ModularCleanUnloadAndIsolation.safe-reads-corrupt.cfg
 Error: Invariant SafeModeRecoveryGuaranteed is violated.
 16 states generated, 16 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.saves-over-unreadable.cfg
+Error: Invariant SafeModeRecoveryGuaranteed is violated.
+57 states generated, 43 distinct states found, 26 states left on queue.
+
+## ModularCleanUnloadAndIsolation.asks-unanswered.cfg
+Error: Temporal properties were violated.
+39385 states generated, 4248 distinct states found, 0 states left on queue.
 
 # TLC on SelfExtendAtomicLifecycle.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
 # Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> SelfExtendAtomicLifecycle.tla

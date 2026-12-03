@@ -1,7 +1,7 @@
 ---- MODULE ModularCleanUnloadAndIsolation ----
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS TurnsOff, DropsSchedules, ReleasesLeases, HoldsRemoval, ClearsRoutesOnLoad, SafeReadsAsEmpty
+CONSTANTS TurnsOff, DropsSchedules, ReleasesLeases, HoldsRemoval, ClearsRoutesOnLoad, SafeReadsAsEmpty, KeepsUnreadable, AnswersAsks
 
 None == "none"
 
@@ -116,6 +116,14 @@ ProveGone(p) ==
 
 StopsOnCorruptFile == ~SafeReadsAsEmpty /\ \E f \in Files : disk[f] = "corrupt"
 
+Save(f) ==
+  /\ mode = "safe"
+  /\ core = "up"
+  /\ disk[f] = "corrupt"
+  /\ ~KeepsUnreadable
+  /\ disk' = [disk EXCEPT ![f] = "overwritten"]
+  /\ UNCHANGED <<mode, core, ask, LoadVars, asking, leftByYourYes, inside>>
+
 SafeStart ==
   /\ mode = "safe"
   /\ core = "starting"
@@ -129,6 +137,7 @@ RaiseAsk ==
   /\ UNCHANGED <<mode, disk, core, LoadVars, asking, leftByYourYes, inside>>
 
 AnswerAsk ==
+  /\ AnswersAsks
   /\ core = "up"
   /\ ask = "open"
   /\ ask' = "answered"
@@ -139,8 +148,11 @@ Next ==
   \/ AnswerRemoval
   \/ EnterProject \/ LeaveProject
   \/ SafeStart \/ RaiseAsk \/ AnswerAsk
+  \/ \E f \in Files : Save(f)
 
 Spec == Init /\ [][Next]_vars
+
+FairSpec == Spec /\ WF_vars(SafeStart) /\ WF_vars(RaiseAsk) /\ WF_vars(AnswerAsk)
 
 NoDanglingRequiredDependent == \A u \in loaded \cap Required : ProviderIn(loaded) # None \/ u \in leftByYourYes
 
@@ -155,4 +167,7 @@ SafeModeRecoveryGuaranteed ==
   mode = "safe" => /\ core # "stopped"
                    /\ loaded = {}
                    /\ \A p \in Packages : res[p] = {} /\ ~live[p]
+                   /\ \A f \in Files : disk[f] # "overwritten"
+
+SafeAsksAnswered == mode = "safe" ~> ask = "answered"
 ====
