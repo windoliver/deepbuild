@@ -988,6 +988,12 @@ fn one_shape(e: &mut Value, row: &Value, sealed: &Sealed, planted: Option<Plante
     }
     o.entry("available").or_insert(json!(pass && !retired));
     let registry = row["name"].as_str().unwrap_or_default();
+    if registry == deep_canvas_input::kit::REGISTRY {
+        let fields = crate::forms::of_control(o["name"].as_str().unwrap_or_default());
+        if !fields.is_empty() {
+            o.insert("fields".into(), json!(fields));
+        }
+    }
     if planted == Some(Planted::CountsGeneratedSentence) && !o.contains_key("description") {
         let from = o.get("module").and_then(Value::as_str).unwrap_or("core");
         o.insert(

@@ -112,7 +112,7 @@ pub fn run_step(d: &mut Driver, step: &Value, index: usize) -> bool {
     };
     let timeout = step["timeoutMs"].as_u64().unwrap_or(5000);
     let deadline_ms = step["deadlineMs"].as_u64().unwrap_or(30_000);
-    let entry = json!({ "id": step["id"], "index": index, "startMs": d.now(), "endMs": null, "outcome": "passed", "failure": null, "route": null, "controls": null, "screenshot": null, "snapshot": "", "dom": [], "animations": [], "firstFrame": null, "masks": [], "still": true, "unstable": null, "expects": [], "elements": [], "reached": true, "used": [], "layout": null });
+    let entry = json!({ "id": step["id"], "index": index, "startMs": d.now(), "endMs": null, "outcome": "passed", "failure": null, "route": null, "controls": null, "screenshot": null, "snapshot": "", "dom": [], "animations": [], "firstFrame": null, "masks": [], "still": true, "unstable": null, "expects": [], "elements": [], "reached": true, "used": [], "layout": null, "keys": [] });
     d.rep(|r| r["steps"].as_array_mut().map(|s| s.push(entry)));
     d.deadline = Some(Instant::now() + Duration::from_millis(deadline_ms));
     let body = (|| -> Result<(), Fail> {

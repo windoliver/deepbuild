@@ -188,6 +188,16 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.regalloc2]
 opt-level = 3
+# Issue #4371: a cold check-time provider compiles and runs on the fast tier, the wasmi interpreter, in under 2 ms,
+# read off the dev binaries the acceptance tests run, so the interpreter builds at release speed there.
+[profile.dev.package.wasmi]
+opt-level = 3
+[profile.dev.package.wasmi_core]
+opt-level = 3
+[profile.dev.package.wasmi_ir]
+opt-level = 3
+[profile.dev.package.wasmi_collections]
+opt-level = 3
 # Issue #4482: the evidence store's SHA-256 at 5x digest.ts's p50, read off the dev `deep-evidence` the
 # acceptance tests run.
 [profile.dev.package.deep-evidence]

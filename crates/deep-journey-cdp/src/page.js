@@ -243,8 +243,18 @@
     if (document.body) walk(document.body, 0);
     return lines.join('\n');
   };
+  const tabbable = () => {
+    const each = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? each(el.shadowRoot) : [])]);
+    return each(document).filter((el) => el.matches('a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]') && el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden').length;
+  };
+  const focused = (l) => {
+    const [el] = find(l);
+    for (let a = document.activeElement; el && a; a = a.shadowRoot?.activeElement ?? null) if (a === el) return true;
+    return false;
+  };
+  const role = (l) => { const [el] = find(l); return el ? roleOf(el) : ''; };
   const mark = (animations) => ({ controls: controls(), now: performance.now(), ...(animations ? (window.__deepCollect && window.__deepCollect(), { animations: window.__deepAnimations ?? [] }) : {}) });
-  Object.defineProperty(globalThis, '__deepJourney', { value: { controls, dom, elements, layout, probe, point, scrollTo, clear, empty, firstFrame, used, ready, until, snapshot, mark, count: (l) => find(l).length }, enumerable: false });
+  Object.defineProperty(globalThis, '__deepJourney', { value: { controls, dom, elements, layout, probe, point, scrollTo, clear, empty, firstFrame, used, ready, until, snapshot, mark, tabbable, focused, role, count: (l) => find(l).length }, enumerable: false });
   if (document.documentElement) recorder();
   else document.addEventListener('readystatechange', recorder, { once: true });
 })();

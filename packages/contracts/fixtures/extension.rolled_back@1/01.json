@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T7Z",
+  "kind": "extension.rolled_back",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760013451123,
+  "data": {
+    "id": "acme/tiny",
+    "version": "2.0.0",
+    "restored": "1.0.0",
+    "why": "acme/tiny@2.0.0 stopped within 5000 ms of loading"
+  }
+}

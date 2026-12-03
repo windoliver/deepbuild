@@ -247,6 +247,13 @@ fn act_inner(
 ) -> Result<(), Fail> {
     let line = a["line"].clone();
     let target = target_of(a);
+    if let (true, Some(t), false) = (
+        d.job["keys"].is_object(),
+        &target,
+        a["scrollIntoView"].is_object(),
+    ) {
+        return by_keys(d, step, a, t, timeout, index);
+    }
     if let (true, Some(t)) = (d.job["layout"] == true, &target) {
         let fact = d.aside(|d| used(d, t, timeout))?;
         let reached = fact["count"].as_u64().unwrap_or_default() > 0;
@@ -302,6 +309,18 @@ fn act_inner(
         }
         return Ok(());
     }
+    let text = typed(d, step, a, &t)?;
+    ready(d, &t, timeout, "editable")?.map_err(refused)?;
+    if text.is_empty() {
+        d.dj("empty", &t)?;
+    } else {
+        d.dj("clear", &t)?;
+        d.call("Input.insertText", json!({ "text": text }), ANSWER)?;
+    }
+    Ok(())
+}
+
+fn typed(d: &mut Driver, step: &Value, a: &Value, t: &Value) -> Result<String, Fail> {
     let name = a["secret"].as_str();
     let value = match name {
         Some(n) => std::env::var(format!("DEEP_JOURNEY_SECRET_{n}")).ok(),
@@ -311,14 +330,14 @@ fn act_inner(
         let m = format!("the secret {n} isn't leased to this run");
         return Err(Fail::Failure(failure(
             step,
-            &line,
+            &a["line"],
             false,
             &m,
             json!({ "outside": true }),
         )));
     }
     if let Some(n) = name {
-        let kind = d.aside(|d| probe(d, &t))?["type"]
+        let kind = d.aside(|d| probe(d, t))?["type"]
             .as_str()
             .unwrap_or("text")
             .to_owned();
@@ -326,17 +345,119 @@ fn act_inner(
         d.rep(|r| {
             r["secretTyped"] = json!(true);
             if kind != "password" && r["redaction"]["state"] == "complete" {
-                r["redaction"] = json!({ "state": "incomplete", "since": step["id"], "sinceMs": now, "field": describe(&t), "secret": n });
+                r["redaction"] = json!({ "state": "incomplete", "since": step["id"], "sinceMs": now, "field": describe(t), "secret": n });
             }
         });
     }
-    ready(d, &t, timeout, "editable")?.map_err(refused)?;
-    let text = value.unwrap_or_default();
-    if text.is_empty() {
-        d.dj("empty", &t)?;
+    Ok(value.unwrap_or_default())
+}
+
+const SPACE_ROLES: [&str; 6] = [
+    "checkbox",
+    "radio",
+    "switch",
+    "option",
+    "menuitemcheckbox",
+    "menuitemradio",
+];
+
+fn has_focus(d: &mut Driver, t: &Value, attached: bool) -> Result<bool, Fail> {
+    Ok(attached && d.dj("focused", t)? == Some(json!(true)))
+}
+
+fn tab_to(d: &mut Driver, t: &Value, timeout: u64, fact: &mut Value) -> Result<bool, Fail> {
+    let attached = d
+        .poll(timeout, |d| Ok((count(&probe(d, t)?) > 0).then_some(())))?
+        .is_some();
+    let unbounded = d.job["keys"]["unbounded"] == true;
+    let bound = if unbounded {
+        None
     } else {
-        d.dj("clear", &t)?;
-        d.call("Input.insertText", json!({ "text": text }), ANSWER)?;
+        d.dj("tabbable", &Value::Null)?
+            .and_then(|v| v.as_u64())
+            .map(|n| n + 1)
+            .or(Some(1))
+    };
+    fact["bound"] = json!(bound);
+    if has_focus(d, t, attached)? {
+        return Ok(true);
+    }
+    let mut stops = 0;
+    while bound.is_none_or(|b| stops < b) {
+        if d.overran() {
+            return Err(Fail::Overran);
+        }
+        press(d, "Tab")?;
+        stops += 1;
+        fact["stops"] = json!(stops);
+        if has_focus(d, t, attached)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn by_keys(
+    d: &mut Driver,
+    step: &Value,
+    a: &Value,
+    t: &Value,
+    timeout: u64,
+    index: usize,
+) -> Result<(), Fail> {
+    let mut fact = json!({ "locator": t, "line": a["line"], "stops": 0, "bound": null, "reached": false, "key": null });
+    let walked = keys_walk(d, step, a, t, timeout, &mut fact);
+    d.rep(|r| {
+        r["steps"][index]["keys"]
+            .as_array_mut()
+            .map(|k| k.push(fact))
+    });
+    walked
+}
+
+fn keys_walk(
+    d: &mut Driver,
+    step: &Value,
+    a: &Value,
+    t: &Value,
+    timeout: u64,
+    fact: &mut Value,
+) -> Result<(), Fail> {
+    let reached = tab_to(d, t, timeout, fact)?;
+    if !reached && d.job["keys"]["pointer"] == true && a["click"].is_object() {
+        let (x, y) = pointed(d, t, timeout)?.map_err(|m| refused(step, a, timeout, m))?;
+        mouse(d, "mouseMoved", x, y, false)?;
+        mouse(d, "mousePressed", x, y, true)?;
+        mouse(d, "mouseReleased", x, y, true)?;
+        fact["reached"] = json!(true);
+        return Ok(());
+    }
+    if !reached {
+        return Err(Fail::Unreached {
+            line: a["line"].clone(),
+            message: format!(
+                "{} took no focus after {} presses of Tab",
+                describe(t),
+                fact["stops"]
+            ),
+        });
+    }
+    fact["reached"] = json!(true);
+    if a["click"].is_object() {
+        let role = d.dj("role", t)?.unwrap_or_default();
+        let key = if SPACE_ROLES.iter().any(|r| role == *r) {
+            "Space"
+        } else {
+            "Enter"
+        };
+        fact["key"] = json!(key);
+        press(d, key)?;
+    } else if a["fill"].is_object() {
+        let text = typed(d, step, a, t)?;
+        d.dj("clear", t)?;
+        if !text.is_empty() {
+            d.call("Input.insertText", json!({ "text": text }), ANSWER)?;
+        }
     }
     Ok(())
 }
