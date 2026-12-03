@@ -17,14 +17,9 @@ fn to(events: &[Value], handle: &str) -> Option<String> {
     hand["data"]["to"].as_str().map(str::to_owned)
 }
 
-pub(crate) fn left_word(handle: &str) -> String {
-    let handed = crate::record::with_view(|view| view.events.iter().any(|e| away(e, handle)));
-    let word = if handed == Some(true) {
-        "list.handed"
-    } else {
-        "list.answered"
-    };
-    copy::text(word).to_owned()
+pub(crate) fn left(handle: &str) -> bool {
+    crate::record::with_view(|view| view.table().closed_by(handle) == Some("ask.handed"))
+        == Some(true)
 }
 
 pub(crate) fn words(events: &[Value], handle: &str) -> Option<String> {
@@ -373,7 +368,9 @@ mod tests {
         drawn
             .iter()
             .find_map(|item| match item {
-                Item::Row(row) if row.id == "ask:H" && row.left => Some(row.word.clone()),
+                Item::Row(row) if row.id == "ask:H" && row.left => {
+                    Some(format!("{}/{}", row.word, row.value))
+                }
                 _ => None,
             })
             .unwrap_or_default()
@@ -383,10 +380,41 @@ mod tests {
     fn the_row_of_an_ask_you_handed_on_keeps_its_slot_reading_handed_on_and_an_answered_one_reads_answered(
     ) {
         let handed_on = vec![created(), listed(), handed("you", "bob", "Bob wrote it")];
-        assert_eq!(row_word_after_it_leaves(handed_on), "handed on");
+        assert_eq!(
+            row_word_after_it_leaves(handed_on.clone()),
+            "handed on/handed"
+        );
+        let later = (0..300).map(
+            |n| json!({"kind": "turn.note", "writer": "core", "session": "S", "log_pos": 10 + n}),
+        );
+        let busy: Vec<Value> = handed_on.into_iter().chain(later).collect();
+        assert_eq!(
+            row_word_after_it_leaves(busy),
+            "handed on/handed",
+            "300 events on"
+        );
         assert_eq!(
             row_word_after_it_leaves(vec![created(), listed()]),
-            "answered"
+            "answered/answered"
         );
+    }
+    #[test]
+    fn a_card_you_handed_on_still_reads_handed_when_the_asker_stops_later() {
+        let mut events = vec![created()];
+        let mut card = card(&events);
+        events.push(handed("you", "maya", "Maya owns orders"));
+        card.follow(&events, NOW + 1_000);
+        events.push(json!({"kind": "ask.unanswerable", "id": "U", "writer": "core", "subject": "ask:H", "session": "S",
+            "log_pos": 5, "ts": NOW + 2_000, "data": {"session": "session:S"}}));
+        card.follow(&events, NOW + 3_000);
+        let mut late = self::card(&events[..1]);
+        late.follow(&events, NOW + 3_000);
+        for lines in [card.lines(), late.lines()] {
+            assert!(lines.contains(&"Handed to maya.".to_owned()), "{lines:?}");
+            assert!(
+                !lines.iter().any(|line| line.contains("stopped")),
+                "{lines:?}"
+            );
+        }
     }
 }

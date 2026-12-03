@@ -393,6 +393,12 @@ pub fn closing() -> &'static [String] {
 }
 
 pub fn ended(events: &[Value], handle: &str) -> Option<u64> {
+    if events
+        .iter()
+        .any(|event| crate::handed::away(event, handle))
+    {
+        return None;
+    }
     let at = events.iter().position(|event| closes(event, handle))?;
     let end = &events[at];
     if end["kind"] != "ask.unanswerable" {
