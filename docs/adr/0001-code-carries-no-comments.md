@@ -91,7 +91,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0049](0049-canvas-check-boundary.md): what a canvas check takes from its host: the pool, a module's planted program, read-only tables and scene3d's memo
 - [0050](0050-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
 - [0051](0051-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
-- [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; HEVC and ProRes 4444 are left to the platform
+- [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 or HEVC session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; ProRes 4444 is left to the platform
 - [0053](0053-the-example-ladder.md): where a ladder example lives, how its lines, uses and grade are read, what a corpus run plays and records, and how the listing and the coverage report read it.
 - [0054](0054-flow-diagrams.md): flow diagrams: what the sankey provider decides, where a band is drawn at each frame, what reaches a derived graph, and how flow@1's rules read a graph
 - [0055](0055-a-recess-in-a-part-and-anchored-text-overlays.md): a recess cut into a part's mesh, an inset's `proxy: auto` density and schema, one placement for frame, text and controls overlays, a text overlay's roles, runs, wrapping and `below`, and a leader's dashes and arrow
@@ -101,6 +101,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0061](0061-panel-copies-and-stopped-plays.md): an installed view's panel copy is keyed by package and name; a check a stopped play never ran reads INCONCLUSIVE.
 - [0062](0062-uploads-stage-through-wgpu-and-cache-keys-are-interned.md): uploads stage through wgpu's `write_buffer_with` rather than a persistent belt; a newer upload cuts what it covers out of pending ones; cache keys are interned so `retire` clones no string.
 - [0063](0063-camera-follow.md): the camera follow's shared step, the entity's sighting from its drawn boxes, the spring, the per-latch step, clearance along the view line, what ends it, and the camera-paths reading of followed frames
+- [0064](0064-glyph-atlas-uploads-eviction-and-zoom.md): a reader behind the glyph atlas's ring takes tile strips, shelves in 8 px steps, eviction by glyph with the last 2 ticks pinned, the 2D atlas tick, `raster_size`'s table, and zooming text from outlines.
+- [0065](0065-config-eval-cases.md): config-eval's tool cases: their model, repeats and runs at once, which edits run every case, a case that isn't one, a merged case the change rewrites, the case's agent and what it must have read, the answering server's tunnels, and the hosted refusal
 
 ## Open
 

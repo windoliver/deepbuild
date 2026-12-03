@@ -36,7 +36,9 @@ describe('a stated table judged as one set against its plan', () => {
   });
 
   it('is INVALID naming a measured cell that states no n', () => {
-    const r = checkTable(table({ cells: swap(table().cells, 'scene-1', 'ours', { n: undefined }) }), run());
+    const cells = structuredClone(table().cells);
+    delete cells.find((c) => c.row === 'scene-1' && c.column === 'ours')!.n;
+    const r = checkTable(table({ cells }), run());
     expect(r.verdict).toBe('INVALID');
     expect(named(r, 'INVALID', 'scene-1', 'ours')).toBe(true);
   });
