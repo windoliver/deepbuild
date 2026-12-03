@@ -176,7 +176,7 @@ fn a_session_settled_after_a_zoom_draws_text_as_render_does_and_rasterizes_only_
         &json!({"out": rendered, "doc": doc, "look": look, "view": {"zoom": 2.5, "theme": "light"}}),
     );
     assert_eq!(render["ok"], true, "{render}");
-    let pixels = |p: &Path| image::open(p).unwrap().to_rgba8().into_raw();
+    let pixels = |p: &Path| deep_pixels::open(p).unwrap().to_rgba8().into_raw();
     assert!(
         !pixels(&zooming).iter().all(|&v| v == 255),
         "the zooming frame shows the text"
