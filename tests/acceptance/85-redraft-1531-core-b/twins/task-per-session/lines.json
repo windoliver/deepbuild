@@ -1,0 +1,13 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "          if (joins) ask.pending.superseded = joins.handle;",
+        "          else this.blockTasks.set(ask.block.signature, ask);"
+      ],
+      "wrong": [
+        "          this.blockTasks.set(ask.block.signature, ask);"
+      ]
+    }
+  ]
+}

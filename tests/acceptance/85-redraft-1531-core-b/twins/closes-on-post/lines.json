@@ -1,0 +1,13 @@
+{
+  "packages/asks/src/chat-threads.ts": [
+    {
+      "find": [
+        "    if (posted < 0) { delete ask.missing; continue; }"
+      ],
+      "wrong": [
+        "    if (posted < 0) { delete ask.missing; continue; }",
+        "    if (posted >= 0) { ask.pending.moot = { because: 'thread_replied', link: thread.link }; continue; }"
+      ]
+    }
+  ]
+}

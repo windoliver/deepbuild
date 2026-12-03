@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "        if (!top || newer(stop, top)) {"
+      ],
+      "wrong": [
+        "        if (!top) {"
+      ]
+    }
+  ]
+}

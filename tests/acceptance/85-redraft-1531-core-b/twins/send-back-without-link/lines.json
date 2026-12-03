@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/chat-threads.ts": [
+    {
+      "find": [
+        "      check, link: thread.link,"
+      ],
+      "wrong": [
+        "      check, link: null,"
+      ]
+    }
+  ]
+}
