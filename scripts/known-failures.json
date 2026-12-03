@@ -60,6 +60,13 @@
       "reason": "retired by #1456's two blind redrafts: this test's hooks-cant-run session is a process gone mid-turn whose hooks can't run, and since 5b67bcf57 (PR 4052, #3925) the design's precedence shows a process gone mid-turn as flagged (rule gone) ahead of stuck (rule hooks), so it reads flagged where the test expects stuck; its other 7 sessions read as before. tests/acceptance/1456-redraft2-f70bc414/ and tests/acceptance/1456-redraft3-f70bc414/ are its tests (each passes at its head and each of its five twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
       "approval": "#1456, the owner's words typed in the parent session on 2026-12-03 (about 00:55Z, after the parent listed this ask by file name: \"Apply you recommendations as my decision . You do them\"); starting a second blind redraft was decided by the parent session's recommendation under those words, and two redrafts that pass retire the test by the design's Dogfooding swap rule",
       "redraft": "tests/acceptance/1456-redraft2-f70bc414/"
+    },
+    {
+      "id": "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back",
+      "note": "",
+      "reason": "retired by #668's two blind redrafts: this first draft expects deep doctor to exit 0 with every item OK or \"not checked\", and the design's exit-code table and the owner's decision on #1713 (2026-11-27) give 3 when an item is not checked; #3596 (closed 2026-12-02) rewords the criterion as no failed item and exit 0 or 3. tests/acceptance/668-redraft-1713/ and tests/acceptance/668-redraft2-3ee80c65/ are its tests (each passes at its head; each of the second's four twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#668, the parent session's order of 2026-12-03 03:27Z (\"go ahead with ONE second blind redraft … no third draft whatever it reads, and the retirement PR comes back to the owner through the merger's gate with the redrafts' results\"), given under the owner's words typed in the parent session on 2026-12-03 (about 00:55Z: \"Apply you recommendations as my decision . You do them\"); two redrafts that pass retire the test by the design's Dogfooding swap rule. The owner typed nothing about this test",
+      "redraft": "tests/acceptance/668-redraft-1713/"
     }
   ]
 }
