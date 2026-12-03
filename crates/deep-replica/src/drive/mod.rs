@@ -285,7 +285,11 @@ impl Replica {
             &["not_asked", "allowed", "denied", "alerts_none", ""],
             "",
         )?;
-        let hub_state = word("hub", &["answering", "stopped", "slow"], "answering")?;
+        let hub_state = word(
+            "hub",
+            &["answering", "stopped", "slow", "refusing"],
+            "answering",
+        )?;
         // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
         let runtime = match &args["runtime"] {
             Value::Null => None,
@@ -579,7 +583,7 @@ impl Replica {
             },
             shared_clock.clone(),
         );
-        let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents, args["reads"].clone());
         hub_copy.answers_as(&hub_state);
         if from == "record_copy" {
             hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
@@ -995,7 +999,9 @@ impl Replica {
             let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
             event["log_pos"] = json!(log_pos);
             event["ts"] = json!(now);
-            event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            if event["id"].is_null() {
+                event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            }
             self.notifier.saw(&event, now);
             self.events.push(event.clone());
             self.cx.update(|cx| deep_app::record::deliver(event, cx));
@@ -1667,10 +1673,10 @@ impl Replica {
     /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped` or `slow` (#1461); then a frame.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow"].contains(&state) {
+        if !["answering", "stopped", "slow", "refusing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped or slow, not {state:?}"),
+                format!("hub.state is answering, stopped, slow or refusing, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1684,7 +1690,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = self.hub_state == "answering";
+        let answering = ["answering", "refusing"].contains(&self.hub_state.as_str());
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),
