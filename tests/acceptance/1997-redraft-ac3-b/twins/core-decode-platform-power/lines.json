@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas/src/color.rs": [
+    {
+      "find": [
+        "        ops::pow((encoded + 0.055) / 1.055, 2.4)"
+      ],
+      "wrong": [
+        "        ((encoded + 0.055) / 1.055).powf(2.4)"
+      ]
+    }
+  ]
+}

@@ -1323,6 +1323,11 @@ pub(crate) fn register(
     }));
 }
 
+pub(crate) fn holds_relation(item: &Value) -> bool {
+    item.get("at")
+        .is_some_and(|a| a.get("place").is_some() || a.get("align").is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

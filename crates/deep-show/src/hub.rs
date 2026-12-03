@@ -1574,7 +1574,7 @@ impl<'a> Hub<'a> {
             Call::World { doc, world } => self.world_call(doc, world),
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
-            Call::Presented(panel) => self.presented(panel),
+            Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
             Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
             Call::Clip { panel, action } => self.player_action(panel, action),
             Call::Clips(panel) => self.clips_reply(panel),

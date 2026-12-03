@@ -8668,6 +8668,26 @@ export interface AskSuperseded {
   evidence?: Array<string>;
 }
 
+/** ask.unanswerable@1 */
+export interface AskUnanswerable {
+  v: 1;
+  id: string;
+  kind: "ask.unanswerable";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    because: "session_gone" | "session_ended";
+    session: string;
+    ended_at: number;
+  };
+  evidence?: Array<string>;
+}
+
 /** attempt.started@1 */
 export interface AttemptStarted {
   v: 1;
@@ -16643,6 +16663,31 @@ export interface UserAskV2 {
     server?: string;
     request?: string;
     disposition?: "handled";
+  };
+  evidence?: Array<string>;
+}
+
+/** utility.called@1 */
+export interface UtilityCalled {
+  v: 1;
+  id: string;
+  kind: "utility.called";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    run: string;
+    task: "title" | "summary";
+    endpoint: "http_chat" | "http_messages" | "local_http";
+    model: string;
+    usage: {
+      input: number;
+      output: number;
+    };
   };
   evidence?: Array<string>;
 }
