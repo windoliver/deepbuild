@@ -56,7 +56,7 @@ export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFil
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, Turns, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { packsNamed } from './packs-named.js';
 import { tally, type Tally } from './tally.js';
@@ -254,7 +254,8 @@ class Host implements ExtensionHost {
   private readonly terminals: Terminals;
   private readonly loading = new Map<string, Promise<void>>();
   /** The last package's lease kinds being declared (#44): each package's are read and declared after it. */
-  private declaring: Promise<void> = Promise.resolve();
+  private readonly declaring = new Turns();
+  private readonly installing = new Turns();
   /** Packages' calls under way. */
   private readonly calls = new Set<Promise<void>>();
   /** Conformance runs under way. */
@@ -484,6 +485,10 @@ class Host implements ExtensionHost {
     this.admit(manifest as Manifest, packageDigest(from.from), project);
     // An update that drops an interface an installed piece uses, with no adapter for it, asks you first (#139).
     await this.updateHeld(manifest as Manifest);
+    return this.installing.take(() => this.installNow(from, manifest as Manifest, project));
+  }
+  private async installNow(from: InstallFrom, manifest: Manifest, project: string | null): Promise<Installed> {
+    const { id, version } = manifest;
     // Its edges, typed (#103): every use it and the pieces it serves have matches a provider, with no cycle among them.
     const replacing = (manifest.replaces ?? []).filter((r) => r.includes('/') && r !== id && this.entries[r]);
     const after = [...this.pieces().filter((p) => p.id !== id && !replacing.includes(p.id)), pieceOf(id, manifest as Manifest)];
@@ -499,7 +504,7 @@ class Host implements ExtensionHost {
     mkdirSync(join(this.options.home, 'extensions', id), { recursive: true });
     const folder = mkdtempSync(join(this.options.home, 'extensions', id, `${version}-`));
     const before = this.entries[id];
-    let entry: Entry;
+    let entry: Entry, stale: Entry | undefined;
     try {
       cpSync(from.from, folder, { recursive: true });
       const hosts = from.grant?.hosts?.map((h) => ({ host: h.host, quota: { calls: h.quota.calls, per_ms: h.quota.per_ms } }));
@@ -523,7 +528,9 @@ class Host implements ExtensionHost {
       const gone = (k: string): boolean => manifest.replaces?.includes(k) ?? false;
       const replaced = Object.values(this.entries).filter((e) => e.id !== id && (e.holds.some(gone) || Object.keys(e.jobs?.kinds ?? {}).some(gone)))
         .map((e) => ({ ...e, holds: e.holds.filter((k) => !gone(k)), ...(e.jobs ? { jobs: { ...e.jobs, kinds: Object.fromEntries(Object.entries(e.jobs.kinds).filter(([k]) => !gone(k))) } } : {}) }));
-      this.save('installed.json', { ...this.entries, ...Object.fromEntries(replaced.map((e) => [e.id, e])), [id]: entry });
+      const next = Object.fromEntries(Object.entries({ ...this.entries, ...Object.fromEntries(replaced.map((e) => [e.id, e])), [id]: entry }).filter(([k]) => !replacing.includes(k)));
+      stale = this.versions.keep(id, before, entry);
+      this.save('installed.json', next);
       for (const e of replaced) Object.assign(this.entries[e.id]!, { holds: e.holds, ...(e.jobs ? { jobs: e.jobs } : {}) });
       if (entry.jobs?.tools.some((t) => t.build !== null)) {
         this.jobTools.keep(entry.jobs);
@@ -532,6 +539,7 @@ class Host implements ExtensionHost {
       rmSync(folder, { recursive: true, force: true });
       throw e;
     }
+    const removed = replacing.flatMap((gone) => { const e = this.entries[gone]; delete this.entries[gone]; return e ?? []; });
     this.entries[id] = entry;
     // AC10's wrong program (#139): each use of an interface of this provider is wired to the newest major it provides.
     if (this.options.plant === 'rewires-to-newest') {
@@ -549,7 +557,7 @@ class Host implements ExtensionHost {
       this.keys = { ...this.keys, [id]: manifest.publisher_key };
       this.save('keys.json', this.keys);
     }
-    this.versions.keep(id, before, entry);
+    if (stale) rmSync(stale.folder, { recursive: true, force: true });
     // The copy running is the install before: it stops, after any load of it under way. A read it still serves is
     // waited for when the copy is of the same version, and refused at its edge when the version changed (#103).
     await this.serial(id, async () => {
@@ -557,16 +565,11 @@ class Host implements ExtensionHost {
       if (running && running.entry !== entry) await this.unload(running, running.entry.version === entry.version);
     });
     // The packages it replaces are removed, and their users rewire to it by type (#103).
-    for (const gone of replacing) {
-      await this.serial(gone, async () => {
-        const running = this.exts.get(gone);
-        if (running) await this.unload(running, false);
-      });
-      const removed = this.entries[gone];
-      delete this.entries[gone];
-      this.save('installed.json', this.entries);
-      if (removed) rmSync(removed.folder, { recursive: true, force: true });
+    for (const e of removed) {
+      await this.serial(e.id, async () => { const running = this.exts.get(e.id); if (running) await this.unload(running, false); });
+      rmSync(e.folder, { recursive: true, force: true });
     }
+    this.versions.pruned();
     this.routes.clear();
     await this.reopen(id, entry.version, await this.models.reopens(graph(this.pieces(), this.namesAlone), id, before !== undefined && before.version !== entry.version, this.entries));
     return this.installedOf(entry);
@@ -1378,16 +1381,15 @@ class Host implements ExtensionHost {
     }
     const hub = this.hubBound(entry, folder, digest);
     const ext = this.ext(entry, folder, manifest, digest, hub ? 'hub' : 'sandbox', 'loaded');
-    const fresh = this.versions.first(entry);
     this.exts.set(entry.id, ext);
     // Before the hub is ready, it starts at ready: none of its code runs until then.
     if (this.isReady) {
       try {
         await this.start(ext);
+        this.versions.proven(entry);
       } catch (e) {
         await this.unload(ext);
-        const back = fresh ? this.versions.takeBack(entry.id) : undefined, again = back ? await this.loadNow(this.installedOf(back)) : null;
-        return refuse(`${entry.id} didn't load: ${message(e)}${!again ? '' : again.status === 'loaded' ? `; ${again.version} is loaded again` : `; ${again.version} didn't load again: ${again.reason}`}`);
+        return refuse(`${entry.id} didn't load: ${message(e)}${await this.takenBack(entry)}`);
       }
       if (this.closed) {
         await this.unload(ext);
@@ -1396,6 +1398,7 @@ class Host implements ExtensionHost {
     }
     return this.loadedOf(ext);
   }
+  private async takenBack(entry: Entry): Promise<string> { const back = this.versions.unproven(entry) ? this.versions.takeBack(entry.id) : undefined, again = back ? await this.loadNow(this.installedOf(back)) : null; return !again ? '' : again.status === 'loaded' ? `; ${again.version} is loaded again` : `; ${again.version} didn't load again: ${again.reason}`; }
   /**
    * Declares a manifest's lease kinds in the kernel's table under the package's id (#44). The table has no undeclare,
    * so every kind is held to lease.kind@1 and to the names others declared first, and only then is any declared. The
@@ -1403,9 +1406,7 @@ class Host implements ExtensionHost {
    * Packages declare one at a time across the host, so the names read are the names declared against.
    */
   private declareKinds(id: string, kinds: LeaseKind[]): Promise<void> {
-    const now = this.declaring.then(() => this.declareNow(id, kinds));
-    this.declaring = now.then(() => undefined, () => undefined);
-    return now;
+    return this.declaring.take(() => this.declareNow(id, kinds));
   }
   private async declareNow(id: string, kinds: LeaseKind[]): Promise<void> {
     if (!kinds.length || this.options.plant === 'skips-kind-declare') return;
@@ -2982,10 +2983,7 @@ class Host implements ExtensionHost {
       for (const ext of [...this.exts.values()]) {
         if (this.closed) return;
         if (!ext.ask && !ext.starts && this.exts.get(ext.entry.id) === ext) {
-          await this.start(ext).then(async () => { if (this.closed) await this.unload(ext); }, async (e) => {
-            failed.push(`${ext.entry.id}: ${message(e)}`);
-            await this.unload(ext);
-          });
+          await this.start(ext).then(async () => { this.versions.proven(ext.entry); if (this.closed) await this.unload(ext); }, async (e) => { await this.unload(ext); failed.push(`${ext.entry.id}: ${message(e)}${await this.takenBack(ext.entry)}`); });
         }
       }
       // The rest started; each that didn't is unloaded and named.
