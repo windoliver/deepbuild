@@ -2,8 +2,9 @@
 
 Redrafted blind at base `e78fd92d8` ("Merge pull request #4605 …") for the dispute the implementing session raised on
 criterion `#4446.1c9e4a2b`. The first draft in `../4446` is left as it is; this folder replaces its `refusals.test.ts`
-test of that criterion once the owner swaps it in. Its other test (`#4446.e15f9cb7`, unknown tools) is not disputed
-and stays in `../4446`.
+whole once the owner swaps it in. That file's other test (`#4446.e15f9cb7`, unknown tools) is not disputed and is
+carried over here unchanged, with the first draft's twin `routes-unknown-to-runcheck`, since a redraft retires a file,
+not a test.
 
 ## What was read
 
@@ -43,10 +44,11 @@ member of the reply line beside `error`. A hint found inside `error` fails, and 
 
 | | |
 |---|---|
-| Old test | `../4446/refusals.test.ts`, its `#4446.1c9e4a2b` test: reads `next` as a member of each refusal value |
+| Old file | `../4446/refusals.test.ts`: its `#4446.1c9e4a2b` test reads `next` as a member of each refusal value; its `#4446.e15f9cb7` test is carried over below |
 | New test | `refusals.test.ts`: the same six refusals (an unknown tool `deep_shell` on the hub's socket from a session bound to the test process; `deep_run` of an unknown check; `deep_run` of an unknown claim; `deep_claim` with `commit: "HEAD"`; `deep_open_item({})`; `deep_evidence` of a missing file) each carry a non-empty `remediation`, and a `next` read from the tool result's one `deep://next` resource block (beside exactly one text block, the refusal) or, on the socket, from the reply line beside `error`. `next` is `{ tool, example_args }` naming a tool deep mcp lists with an object of arguments, or `{ code_page: "deep://codes/<the refusal's code>" }` whose page reads through `resources/read` |
-| Criterion | `#4446.1c9e4a2b`: "Every `error@2` refusal across `mcp-operations.ts` includes a non-empty actionable `remediation` + structured `next` hint, and an unknown tool name never falls through to `runCheck`" (its second half is the first draft's `#4446.e15f9cb7` test, unchanged) |
-| Wrong program | The base: no refusal carries a hint anywhere, so each of the six fails "holds 0 resource blocks at deep://next" or "carries no next beside its error". A hint naming an unlisted tool, with no `example_args`, or a code page for another code, fails at `nextProblem`. No line twin is written: the hint's lines don't exist at the base, so a blind job can't name them |
+| Carried test | `refusals.test.ts`, `#4446.e15f9cb7`: `deep_shell`, `deep_rnu` and `run_check` with a `deep_run`'s arguments are refused by deep mcp and refused `not_found` on the hub's socket from a bound session, and no run starts. Unchanged from the first draft |
+| Criteria | `#4446.1c9e4a2b`: "Every `error@2` refusal across `mcp-operations.ts` includes a non-empty actionable `remediation` + structured `next` hint, and an unknown tool name never falls through to `runCheck`"; `#4446.e15f9cb7`: "A planted `mcp-operations.ts` routing unknown tool names into `default: runCheck` or requiring manual `HEAD` SHA on zero-arg `deep_claim({})` fails the acceptance test" |
+| Wrong programs | The base, for the hint: no refusal carries one anywhere, so each of the six fails "holds 0 resource blocks at deep://next" or "carries no next beside its error". A hint naming an unlisted tool, with no `example_args`, or a code page for another code, fails at `nextProblem`. `twins/routes-unknown-to-runcheck/lines.json`, the first draft's twin copied unchanged, mapped to both criteria in `twins.json` as the first draft maps it: `checkArguments` in `tools.ts` holds an unknown tool to `deep_run`'s schema and `mcpCall` in `mcp-operations.ts` sends it to `runCheck`, so the socket's `deep_shell` is no `not_found` refusal and starts a run. Each `find` line matches its file once at the base. No line twin is written for the hint itself: its lines don't exist at the base, so a blind job can't name them |
 | Run | as below |
 
 The world, the socket session and `refusalOf` are the first draft's (`../4446/helpers.ts`), and the hub and the agent

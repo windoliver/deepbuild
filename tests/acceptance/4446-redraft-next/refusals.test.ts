@@ -1,8 +1,9 @@
 import { afterAll, expect, test } from 'vitest';
 import { callTool, cleanup, listTools, ulid, type Line, type World } from '../26/helpers.ts';
-import { handleOf, refusalOf, sessionOfThisProcess, trustedWorld, type SocketSession } from '../4446/helpers.ts';
+import { handleOf, refusalOf, runsStarted, sessionOfThisProcess, trustedWorld, type SocketSession } from '../4446/helpers.ts';
 
 const AC3 = '#4446.1c9e4a2b';
+const AC4 = '#4446.e15f9cb7';
 const NEXT_URI = 'deep://next';
 
 let shared: Promise<World & { own: SocketSession; claim: string }> | undefined;
@@ -79,4 +80,16 @@ test(`${AC3} every refusal an agent meets carries a non-empty remediation and a 
     }
   }
   expect(problems, 'every refusal is actionable').toEqual([]);
+}, 300_000);
+
+test(`${AC4} an unknown tool name called with a deep_run's arguments is refused not_found, by deep mcp and on the hub's socket, and starts no run`, async () => {
+  const w = await world();
+  const before = (await runsStarted(w)).length;
+  for (const tool of ['deep_shell', 'deep_rnu', 'run_check']) {
+    const o = await callTool(w.agent, tool, { check: 'unit', claim: null });
+    expect(o.isError, `deep mcp refuses ${tool}: ${JSON.stringify(o.reply).slice(0, 600)}`).toBe(true);
+    const reply = await w.own.call(tool, { check: 'unit', claim: w.claim });
+    expect(reply.error?.code, `mcp.call of ${tool} on the hub's socket, bound to its session, is refused as not_found: ${JSON.stringify(reply).slice(0, 600)}`).toBe('not_found');
+  }
+  expect((await runsStarted(w)).slice(before).map((e) => `${e.data.check} for ${e.data.claim}`), 'no unknown tool started a run').toEqual([]);
 }, 300_000);
