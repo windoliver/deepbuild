@@ -21,10 +21,10 @@ export function prUrlIn(text: string): string | undefined {
 }
 /**
  * Whether a shell command is one `gh pr create` invocation and nothing else: its quoted strings and a heredoc
- * body (`--body "$(cat <<'TAG' … TAG)"`, or `--body-file - <<'TAG' … TAG`) may hold anything, but outside them
- * no `;`, `&`, `|`, backtick, newline, parenthesis or `$(` joins a second command, so an echoed URL never passes
- * for the one gh printed. Read left to right as the shell does: a quote inside the other kind of quotes never
- * hides an operator, and a heredoc ends at its terminator line alone (`<<-` lets it be indented by tabs).
+ * body (`--body "$(cat <<'TAG' … TAG)"`, or `--body-file - <<'TAG' … TAG`) may hold anything, bar an unescaped `$` or
+ * backtick in an unquoted one (`<<TAG`), which the shell runs; outside them no `;`, `&`, `|`, backtick, newline,
+ * parenthesis or `$(` joins a second command, so an echoed URL never passes for the one gh printed. Read left to right
+ * as the shell does: a quote inside the other kind never hides an operator; a heredoc ends at its terminator line alone.
  */
 export const isPrCreate = (command: string): boolean => isPrCommand(command, 'create');
 /** Whether a shell command is one `gh pr edit` invocation and nothing else, read as `gh pr create` is (#87). */
@@ -33,19 +33,20 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
   const cmd = command.trimEnd();
   if (!new RegExp(`^\\s*gh\\s+pr\\s+${verb}\\b`).test(cmd)) return false;
   const HEREDOC = /^<<(-?)[ \t]*(["']?)(\w+)\2/;
+  const EXPANDS = /(?:^|[^\\])(?:\\\\)*[$`]/;
   // The end of a heredoc body that starts after the newline at `from`: the index past its terminator line.
-  const bodyEnd = (from: number, tag: string, dash: boolean): number | undefined => {
+  const bodyEnd = (from: number, tag: string, dash: boolean, quoted: boolean): number | undefined => {
     for (let at = from + 1; at <= cmd.length;) {
       const nl = cmd.indexOf('\n', at);
       const line = cmd.slice(at, nl < 0 ? cmd.length : nl);
-      if ((dash ? line.replace(/^\t+/, '') : line) === tag) return nl < 0 ? cmd.length : nl + 1;
+      if ((dash ? line.replace(/^\t+/, '') : line) === tag) return quoted || !EXPANDS.test(cmd.slice(from + 1, at)) ? (nl < 0 ? cmd.length : nl + 1) : undefined;
       if (nl < 0) return undefined;
       at = nl + 1;
     }
     return undefined;
   };
   let quote: '"' | "'" | undefined;
-  let pending: { tag: string; dash: boolean } | undefined;
+  let pending: { tag: string; dash: boolean; quoted: boolean } | undefined;
   for (let i = 0; i < cmd.length; i++) {
     const c = cmd[i]!;
     if (quote === "'") { if (c === "'") quote = undefined; continue; }
@@ -55,7 +56,7 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
       // Only `$(cat <<TAG … TAG)` may run inside the command: the body ends at its terminator, then `)` must follow.
       const m = /^\$\([ \t]*cat[ \t]+<<(-?)[ \t]*(["']?)(\w+)\2[ \t]*\n/.exec(cmd.slice(i));
       if (!m) return false;
-      const end = bodyEnd(i + m[0].length - 1, m[3]!, m[1] === '-');
+      const end = bodyEnd(i + m[0].length - 1, m[3]!, m[1] === '-', m[2] !== '');
       if (end === undefined) return false;
       const close = /^[ \t]*\)/.exec(cmd.slice(end));
       if (!close) return false;
@@ -67,12 +68,12 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
     else if (c === '<' && cmd[i + 1] === '<') {
       const m = HEREDOC.exec(cmd.slice(i));
       if (!m || pending) return false;
-      pending = { tag: m[3]!, dash: m[1] === '-' };
+      pending = { tag: m[3]!, dash: m[1] === '-', quoted: m[2] !== '' };
       i += m[0].length - 1;
     } else if (c === '\n') {
       // A bare heredoc's body runs to its terminator, and the command ends there: a line after it is another command.
       if (!pending) return false;
-      const end = bodyEnd(i, pending.tag, pending.dash);
+      const end = bodyEnd(i, pending.tag, pending.dash, pending.quoted);
       if (end === undefined || end < cmd.length) return false;
       pending = undefined;
       i = end - 1;
@@ -163,7 +164,7 @@ export class Forge {
     if (!mergeSha) return false;
     let releases: Obj[];
     try {
-      releases = (await this.get(`/repos/${pr.owner}/${pr.repo}/releases`) as unknown[]).filter(isObj)
+      releases = (await this.all(`/repos/${pr.owner}/${pr.repo}/releases`)).filter(isObj)
         .filter((r) => r.draft !== true && (typeof r.published_at !== 'string' || Number.isNaN(mergedAt) || Date.parse(r.published_at) >= mergedAt));
     } catch { return false; }
     if (releases.some((r) => r.target_commitish === mergeSha)) return true;
@@ -214,7 +215,7 @@ export class Forge {
       try {
         // A review by the pull request's own author isn't anyone reviewing it.
         const author = isObj(p.user) ? p.user.login : undefined;
-        const reviews = (await this.get(`${root}/pulls/${String(p.number)}/reviews`) as unknown[]).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));
+        const reviews = (await this.all(`${root}/pulls/${String(p.number)}/reviews`)).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));
         const closing = closes(typeof p.body === 'string' ? p.body : '');
         // A closed issue that's gone leaves this one number missing, not the pull request.
         const issue = closing === undefined ? undefined : await this.get(`${root}/issues/${closing}`).catch(() => undefined);
