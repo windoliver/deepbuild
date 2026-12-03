@@ -1,8 +1,7 @@
 //! Issue #155: the shaper, crush and modulate processors (canvas primitives: Processor: shaper,
-//! crush and modulate). shaper shapes the synth node's curves at 2 or 4 times the rate and keeps the
-//! interpolator's history; crush keeps its held frame and its hold counter, and modulate its
-//! delay line and the sample it has reached, so a checkpoint restores each whole and a seek
-//! equals a play.
+//! crush and modulate). shaper runs the synth node's curves at 2 or 4 times the rate and keeps the
+//! interpolator's history; crush keeps its held frame and hold counter, and modulate its delay line
+//! and sample, so a checkpoint restores each whole and a seek equals a play.
 
 use deep_canvas::ops;
 use sha2::{Digest, Sha256};
