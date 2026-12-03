@@ -12,7 +12,7 @@
   "packages/supervisor/src/node-runtime.test.ts": 2,
   "packages/supervisor/src/procs.ts": 29,
   "packages/supervisor/src/seatbelt.test.ts": 2,
-  "packages/supervisor/src/seatbelt.ts": 27,
+  "packages/supervisor/src/seatbelt.ts": 26,
   "packages/supervisor/src/suite.ts": 5,
   "packages/supervisor/src/supervisor.test.ts": 26,
   "packages/supervisor/src/supervisor.ts": 289,

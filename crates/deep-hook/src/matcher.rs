@@ -84,7 +84,7 @@ use forge::merge_read;
 use paths::outermost;
 pub use peers::peer_of;
 use peers::{peer_pid, pgid};
-pub(crate) use written::written;
+pub(crate) use written::{config_written, written};
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
 pub struct Call {
@@ -253,7 +253,7 @@ impl Call {
                 Some(c) => Some(c.join(p)),
                 None => None,
             }));
-            // What an interpreter's inline program holds, it may read or write (#1503).
+            writes.extend(config_written(run, home, cwd));
             writes.extend(run.held.iter().cloned());
             reads.extend(run.held.iter().cloned());
             by.0.resize(writes.len(), Some((k, false)));

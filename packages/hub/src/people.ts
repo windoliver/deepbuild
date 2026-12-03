@@ -91,6 +91,9 @@ export class People {
   projects(person: string): Set<string> {
     return person === OWNER ? this.shared : new Set(this.list.filter((p) => p.person === person).flatMap((p) => p.projects.map(projectIdOf)));
   }
+  on(project: string): string[] {
+    return [OWNER, ...new Set(this.list.filter((p) => p.projects.some((forge) => projectIdOf(forge) === project)).map((p) => p.person))];
+  }
   private change<T>(work: (db: Database.Database) => T): T {
     const db = this.open(true)!;
     const result = db.transaction(() => work(db)).immediate();

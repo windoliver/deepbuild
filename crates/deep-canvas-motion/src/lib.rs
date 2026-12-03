@@ -34,6 +34,7 @@ pub mod modifier;
 pub mod module;
 pub mod morph;
 pub mod motif;
+pub mod motion_readings;
 pub mod occurrence;
 mod pace;
 mod param_at;
