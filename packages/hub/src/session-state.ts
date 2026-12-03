@@ -1016,8 +1016,8 @@ export class SessionState {
     const session = this.sessions.get(meta.session);
     // A Codex subagent's SubagentStart names the child's own rollout, whose file ends in its agent_id, with the root's session ID.
     const sub = keepsThreads(meta.agent) ? subagentField(meta.agent) : undefined;
-    const named = sub === undefined ? undefined : (meta.fields as Obj | undefined)?.[sub];
-    const child = Boolean(named) && transcript.endsWith(`-${String(named)}.jsonl`);
+    const childId = sub === undefined ? undefined : (meta.fields as Obj | undefined)?.[sub];
+    const child = Boolean(childId) && transcript.endsWith(`-${String(childId)}.jsonl`);
     if (!session) {
       // A child's rollout is no root's: the root's own next hook establishes the session.
       if (child) return false;
