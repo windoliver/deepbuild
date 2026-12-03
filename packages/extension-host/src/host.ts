@@ -209,6 +209,7 @@ const TEST_MS = 60_000;
 const NETWORK = /\b(fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(|\bnew\s+(XMLHttpRequest|WebSocket|EventSource)\b/;
 /** How often the hub's timer looks for a schedule's run that is due (#365). */
 const TIMER_MS = 250;
+const IDLE_TIMER_MS = 3_600_000;
 const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -285,6 +286,7 @@ class Host implements ExtensionHost {
   /** Each store's items as the record holds them, and their bytes in all, kept as they are put (#365): only this host writes them. */
   private readonly storeItems = new Map<string, { items: Map<string, { value: unknown; generation: number; bytes: number }>; bytes: number }>();
   private timer: NodeJS.Timeout | undefined;
+  private timerMs = 0;
   private readonly processes: PackageProcesses;
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
@@ -1123,6 +1125,14 @@ class Host implements ExtensionHost {
     await this.work.tick();
     await this.series?.tick();
     await this.processes.rest(this.exts.values());
+    this.timed(this.exts.size === 0 && this.series?.quiet() !== false ? IDLE_TIMER_MS : TIMER_MS);
+  }
+  private timed(ms: number): void {
+    if (!this.isReady || this.closed || this.timerMs === ms) return;
+    clearInterval(this.timer);
+    this.timerMs = ms;
+    this.timer = setInterval(() => void this.tick().catch(() => undefined), ms);
+    this.timer.unref();
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -1380,6 +1390,7 @@ class Host implements ExtensionHost {
     const hub = this.hubBound(entry, folder, digest);
     const ext = this.ext(entry, folder, manifest, digest, hub ? 'hub' : 'sandbox', 'loaded');
     this.exts.set(entry.id, ext);
+    this.timed(TIMER_MS);
     // Before the hub is ready, it starts at ready: none of its code runs until then.
     if (this.isReady) {
       try {
@@ -2975,8 +2986,7 @@ class Host implements ExtensionHost {
     this.isReady = true;
     this.terminals.attach();
     // The hub's own timer: schedules fire from it, never from the app's clock (#365).
-    this.timer = setInterval(() => void this.tick().catch(() => undefined), TIMER_MS);
-    this.timer.unref();
+    this.timed(TIMER_MS);
     this.starting = (async () => {
       await this.firstPartyVersions();
       const failed: string[] = [];

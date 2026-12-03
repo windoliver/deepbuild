@@ -41,6 +41,15 @@ export const toDriver = (l: Locator | undefined): DriverLocator | undefined => {
   if (l.within) out.container = { role: l.within.role, name: l.within.name };
   return out;
 };
+export const fromDriver = (l: DriverLocator): Locator => {
+  const out: Locator = {};
+  if (l.role !== undefined) out.role = l.role;
+  if (l.name !== undefined) out.name = l.name;
+  if (l.label !== undefined) out.label = l.label;
+  if (l.testId !== undefined) out.testId = l.testId;
+  if (l.container?.role !== undefined && l.container.name !== undefined) out.within = { role: l.container.role, name: l.container.name };
+  return out;
+};
 /** A locator; when `where` names it, its keys are checked, with the `extra` keys of the map that holds it (`what`). */
 const locatorOf = (v: unknown, where?: string, extra: readonly string[] = [], what = 'a locator key'): Locator | undefined => {
   if (!isObj(v)) return undefined;
