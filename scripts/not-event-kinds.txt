@@ -14,7 +14,6 @@ card.rs #1842
 archive.scene #2036
 user.pan #2056
 lease.gpu #2133
-layer.puffs #2142
 sandbox.relaxed_simd #3977
 sandbox.threads #3977
 ci.retry_cap #4032
