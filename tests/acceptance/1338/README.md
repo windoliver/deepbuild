@@ -9,11 +9,11 @@ The issue has five checkbox criteria, AC1 to AC5 in the body's order. Each test'
 
 | AC | ID | File | What it checks |
 |---|---|---|---|
-| AC1 | `#1338.0fcd9247` | `revoke.test.ts` | bob reads the project over the network; a client presenting nothing gets none of it; 5 s after maya revokes bob, his read is refused |
+| AC1 | `#1338.0fcd9247` | `../1338-redraft-2018/revoke.test.ts` (swapped in with the owner's approval after #2018 stopped `deep status` printing session IDs) | bob reads the project over the network; a client presenting nothing gets none of it; 5 s after maya revokes bob, his read is refused |
 | AC2 | `#1338.5dc7055b` | `hook.test.ts` | deep-hook on bob's machine over a 100 ms link stays within the network route's declared overhead, every hook recorded; a fail_closed fast rule decides the same with the link up and cut |
 | AC3 | `#1338.33efbf60` | `generation.test.ts` | the CLI and deep-hook, having seen generation 3, refuse the hub left behind at generation 2, naming both |
 | AC4 | `#1338.b9228a01` | `port.test.ts` | a hub with no members, told where to listen, opens no TCP port (and opens one once it has a member); the planted hub that listens fails, naming the port |
-| AC5 | `#1338.4e201b52` | `proof.test.ts` | bob's credential copied to a machine without his key is refused there, naming the proof |
+| AC5 | `#1338.4e201b52` | `../1338-redraft-2018/proof.test.ts` (swapped in with the owner's approval after #2018 stopped `deep status` printing session IDs) | bob's credential copied to a machine without his key is refused there, naming the proof |
 
 ## What was read
 
@@ -124,7 +124,7 @@ X", only that a message contains X.
 
 ## How each criterion is read
 
-- **AC1** (`revoke.test.ts`): bob's machine joins (2, 3); maya works in her clone; bob's `deep status` (4) must exit 0
+- **AC1** (`revoke.test.ts`, now `../1338-redraft-2018/revoke.test.ts`, which reads maya's session from `deep status --json`): bob's machine joins (2, 3); maya works in her clone; bob's `deep status` (4) must exit 0
   and list maya's session (the project's work is shared), over a new connection through the link. Then raw clients
   connect straight to the hub's port presenting nothing, one over plain TCP and one over TLS (no client credential, any
   server certificate), each sending a `cli` hello with no token and `events.read`, `sessions.read` and `status.read`; for
@@ -150,7 +150,7 @@ X", only that a message contains X.
   nor any process it started listens on a TCP port. Then bob is invited (2) and the same hub must open a port within
   15 s, or the test reads BLOCKED: a hub that never listens proves nothing about listening only with members. With
   `listen-without-members` (9) the same judgment must fail, naming a port lsof found.
-- **AC5** (`proof.test.ts`): bob's and carol's machines join, each with its own key (5). bob's `deep status` lists maya's
+- **AC5** (`proof.test.ts`, now `../1338-redraft-2018/proof.test.ts`, which reads maya's session from `deep status --json`): bob's and carol's machines join, each with its own key (5). bob's `deep status` lists maya's
   session (the control). Then carol's `~/.deepbuild` keeps only her `keys/` and gets everything else from bob's: bob's
   credential on a machine without bob's key, as a copied file would be. Its `deep status` must list none of the
   project's sessions, exit nonzero and name the proof (11).
