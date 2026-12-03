@@ -1,0 +1,21 @@
+{
+  "issue": 1257,
+  "criterion": "#1257.a74f6cad",
+  "verdict": "looks_right",
+  "who": "Claude (Opus 5.5), judging on the owner Tao Feng's delegation (AGENTS.md, Delivery: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-02T20:52:22.496Z",
+  "maker": {
+    "agent": {
+      "model": "eccn-claude-opus-5-5",
+      "session": null
+    }
+  },
+  "screenshots": {
+    "follow-close.png": "581e03c4d259208d85b42d89cb051f406b51af716e70a8a60e38b201e23ae828",
+    "follow-mid.png": "8f2552c0254167dea76e7e77f9ac99330990d074dce46681ea4925b166dd2856",
+    "follow-wide.png": "009b7745d7685e5b392ba149fd504151b25443c6f662d7e1c14781db5053ceba",
+    "bridge-pass.png": "a08626e37b1852e9b5257fbc22d6d804b25e2f828168922dae260e275afb930b",
+    "follow-and-drag.apng": "b3ff07715b8af34aafc760ba22389d408a1d9a848ed38b082d3551e0de30ea46"
+  },
+  "note": "The truck sits at the centre of the window in all four stills, largest at close, smaller at mid, smallest at wide, and still centred under the bridge at 6.54 s, drawn larger than at mid because the camera moved in along its view line to clear the deck; the deck itself is above the view, so the bridge does not show in that still. The recording opens at the pick (0.5 s, the truck still outside the 120 m orbit framing), has eased onto it by 1 s, holds it centred through 4.75 s, and after the drag at 5 s the camera stops and the truck drives out of frame. The ground reads as a flat grey because the fixture's 400 m asphalt plate fills the view under a 3 lx sun; that is the fixture, not the follow."
+}

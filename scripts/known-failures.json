@@ -32,6 +32,20 @@
       "reason": "retired by #3389's blind redrafts: the first draft's \"an ask answered\" step answers through a cli hello from a process under the agent its own tool hello names, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-63db82fc/ and tests/acceptance/3389-redraft2-63db82fc/ are its tests (each passes at its head and its twin touches-own-session-only fails it). It still runs and reads as LISTED.",
       "approval": "#3389, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the merging session's ruling on 2026-12-02 sent the test to its blind redraft",
       "redraft": "tests/acceptance/3389-redraft-63db82fc/"
+    },
+    {
+      "id": "tests/acceptance/1257/ac03-distance-switch.test.ts › AC3 #1257.fd3e2779 switching the follow from mid to close › AC3 #1257.fd3e2779 under reduced motion the switch from mid to close lands in the first frame after it",
+      "note": "",
+      "reason": "retired by #1257's blind redraft: the first draft counts frame 240 (t = 4.000 s) as after a switch sent at 4.000 s, but that frame latches 2 ms before its vsync (the frame clock's lead), so it still shows mid and the next frame shows close; tests/acceptance/1257-redraft-ac3-ac5/ac3-distance-switch.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/1257/ac05-hashes.test.ts › AC5 #1257.839013b1 a session with follow used and unused › AC5 #1257.839013b1 the input track's hash, every evaluated data hash and the export's frame hashes are the same with follow used and unused",
+      "note": "",
+      "reason": "retired by #1257's blind redraft: the first draft's fixture is about 98% one flat grey, so its export stops at film.blank before any hash is compared, the same on a deep-show built at base 513165b9d; tests/acceptance/1257-redraft-ac3-ac5/ac5-session-hashes.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     }
   ]
 }

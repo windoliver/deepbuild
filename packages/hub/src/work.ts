@@ -308,7 +308,7 @@ export class Work {
   /** The asks still open: who raised each, and its key. */
   private async openAsks(): Promise<OpenAsk[]> {
     const rows = (await this.o.raw(`SELECT c.id AS id, c.session_id AS session, c.writer AS writer, json_extract(c.data, '$.key') AS key, json_extract(c.data, '$.provisional') AS provisional FROM events c WHERE c.kind = 'ask.created'
-      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.subject = 'ask:' || c.id AND e.kind IN ('ask.answered', 'ask.defaulted', 'ask.cancelled', 'ask.moot', 'ask.superseded', 'decision.applied'))`)) as { id: string; session: string | null; writer: string; key: string | null; provisional: number | null }[];
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.subject = 'ask:' || c.id AND e.kind IN ('ask.answered', 'ask.defaulted', 'ask.cancelled', 'ask.moot', 'ask.superseded', 'ask.unanswerable', 'decision.applied'))`)) as { id: string; session: string | null; writer: string; key: string | null; provisional: number | null }[];
     return rows.map((r) => ({ handle: `ask:${r.id}`, session: r.session, key: r.key ?? '', writer: r.writer, provisional: r.provisional === 1 }));
   }
   /**
