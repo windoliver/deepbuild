@@ -897,7 +897,8 @@ export class McpOperations {
       : { check: wanted[i]!, run: null, outcome: 'unrun', tests_run: null, failures: null, evidence_hash: [], remediation: this.forAgent(s.reason, 'deep_run').refusal.remediation });
     const outcomes = results.map((r) => r.outcome);
     const verdict = outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') ? 'PASS' : 'INCONCLUSIVE';
-    const one = settled.length === 1 && wanted[0] === asked && settled[0]!.status === 'fulfilled' ? settled[0].value : undefined;
+    const [first] = settled;
+    const one = settled.length === 1 && wanted[0] === asked && first?.status === 'fulfilled' ? first.value : undefined;
     return { claim: `claim:${claim.id}`, ...(one ? { run: one.run, outcome: one.outcome, evidence: one.evidence } : {}), results, verdict };
   }
 
