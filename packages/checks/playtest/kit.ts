@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fail, Finding } from '@deepbuild/conformance';
 import type { CheckResult, CheckRunnerFill, Fixture, PlantedFill, SlotCase, SlotKitImpl, SlotRule } from '@deepbuild/conformance';
+import { runAccess, VIEWS, type AccessInput, type View } from './access.ts';
 import type { PlayIface } from './iface.ts';
 import { goalSteps, startOf, type Judged } from './judge.ts';
 import { OWN, PLANTED, runReach, type Cell, type ReachInput, type Runner } from './reach.ts';
@@ -231,4 +232,25 @@ export function reachKit(replica: (plant: string | null) => Play): SlotKitImpl<R
   ];
   const rules = Object.values(REACH_RULES).map(({ id, rule }) => ({ id, rule }));
   return { slot: SLOT, fills: 'one', revision: 1, rules, fixtures: reachFixtures(), planted, clean: () => [fill(OWN)], generate: () => [], judge: reachJudge };
+}
+
+const ACCESS_SLOT = 'check.kind@1';
+const ACCESS_RULES: SlotRule[] = [{ id: 'colors-in-every-view', rule: 'Sides stay the look\'s data distance apart as seen and under deuteranopia, protanopia and tritanopia, or access.color names both sides and the view.' }];
+export interface AccessFill extends CheckRunnerFill { kind: 'access.game' }
+
+function* accessJudge(fill: AccessFill, c: SlotCase): Generator<() => unknown, void, unknown> {
+  const want = (c.expected as { outcome: string }).outcome;
+  const r = (yield () => fill.run(c.input as never, CTX)) as CheckResult;
+  if (r.outcome !== want) throw fail(ACCESS_RULES[0]!.rule, ['access.color'], `${c.id} reported ${r.outcome}, not ${want}`);
+}
+
+export function accessKit(replica: (plant: string | null) => Play): SlotKitImpl<AccessFill> {
+  const fill = (views: readonly View[]): AccessFill => ({
+    slot: ACCESS_SLOT, revision: 1, kind: 'access.game',
+    run: async (spec) => runAccess((spec as unknown as { play: AccessInput }).play, replica(null), views),
+  });
+  const planted: PlantedFill<AccessFill>[] = [
+    { name: 'access_color_as_seen_only', message: 'passed sides told apart only as seen', codes: ['access.color'], breaks: 'colors-in-every-view', fill: fill(['seen']) },
+  ];
+  return { slot: ACCESS_SLOT, fills: 'one', revision: 1, rules: ACCESS_RULES, fixtures: [], planted, clean: () => [fill(VIEWS)], generate: () => [], judge: accessJudge };
 }

@@ -4,6 +4,7 @@
 // gets stuck, misses a goal, traps or passes its step ceiling fails; and every run's track replays exactly. Its input,
 // the spec's `play`, comes from the brief or definition, so the working agent can't change it or pick a lucky seed.
 import type { CheckResult } from '@deepbuild/conformance';
+import { runAccess, type AccessInput } from './access.ts';
 import { runFeel, type FeelInput } from './feel.ts';
 import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
 import { runEdges, type EdgesInput } from './edges.ts';
@@ -86,5 +87,9 @@ export default function register(deep: Deep): void {
     if (!spec.feel) return nothing('side.feel', 'the check gives no side.feel input in its spec\'s feel');
     if (!spec.play) return { ...nothing('side.feel', `BLOCKED: the playtest ${spec.feel.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runFeel(spec.play, play);
+  });
+  deep.registerCheck('access.game', async (spec) => {
+    if (!spec.play) return nothing('access.game', 'the check gives no access.game input in its spec\'s play');
+    return runAccess(spec.play as AccessInput, play);
   });
 }
