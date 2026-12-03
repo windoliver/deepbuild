@@ -32,7 +32,7 @@ export const isPrEdit = (command: string): boolean => isPrCommand(command, 'edit
 function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
   const cmd = command.trimEnd();
   if (!new RegExp(`^\\s*gh\\s+pr\\s+${verb}\\b`).test(cmd)) return false;
-  const HEREDOC = /^<<(-?)[ \t]*(["']?)(\w+)\2/;
+  const HEREDOC = /^<<(-?)[ \t]*(["']?)(\w+)\2(?=[ \t\n;&|<>()]|$)/;
   const EXPANDS = /(?:^|[^\\])(?:\\\\)*(?:[$`]|\\\n)/;
   // The end of a heredoc body that starts after the newline at `from`: the index past its terminator line.
   const bodyEnd = (from: number, tag: string, dash: boolean, quoted: boolean): number | undefined => {
@@ -68,6 +68,7 @@ function isPrCommand(command: string, verb: 'create' | 'edit'): boolean {
     if (quote === '"') { if (c === '"') quote = undefined; continue; }
     if (c === '"' || c === "'") quote = c;
     else if (c === '#' && /\s/.test(cmd[i - 1]!)) return false;
+    else if (c === '$' && cmd[i + 1] === "'") return false;
     else if (c === '<' && cmd[i + 1] === '<') {
       const m = HEREDOC.exec(cmd.slice(i));
       if (!m || pending) return false;

@@ -88,6 +88,10 @@ describe('isPrCreate', () => {
     for (const c of [`gh pr create --title t #'\necho https://github.com/a/b/pull/9 #'`, `gh pr create --body-file - <<EOF #'\n$(id)\nEOF\n#'\nEOF`, `gh pr create --body "$(cat <<EOF\nx\nEOF)" ; echo https://github.com/a/b/pull/9 ; : "\nEOF\n)"`, `gh pr create --body "$(cat <<'EOF'\nx\nEOF )" ; echo https://github.com/a/b/pull/9 ; : "\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(false);
     for (const c of ['gh pr create --title "fix #1" --body \'see #2\'', 'gh pr create --title fix#1 --fill', `gh pr create --body "$(cat <<'EOF'\nEOFs (two)\nEOF\n)"`]) expect(isPrCreate(c), c).toBe(true);
   });
+  it('is not a bare heredoc whose delimiter word runs on past the tag, or an ANSI-C $\'…\' string, both of which the shell reads apart from the reader', () => {
+    for (const c of [`gh pr create --body-file - <<EOF-x\nEOF-x\necho https://github.com/a/b/pull/1\nEOF`, `gh pr create --body-file - <<'EOF'x\nEOFx\necho https://github.com/a/b/pull/1\nEOF`, `gh pr create --body-file - <<EOF'x'\nEOFx\necho https://github.com/a/b/pull/1\nEOF`, `gh pr create --title $'\\'' ; echo https://github.com/a/b/pull/1 #'`]) expect(isPrCreate(c), c).toBe(false);
+    for (const c of [`gh pr create --body-file - <<'EOF' 2>&1\nx\nEOF`, `gh pr create --title "costs $'5'" --fill`]) expect(isPrCreate(c), c).toBe(true);
+  });
 });
 
 describe('Forge.merged', () => {
