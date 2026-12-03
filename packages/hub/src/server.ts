@@ -343,8 +343,8 @@ class Hub {
     this.server.on('error', (error: NodeJS.ErrnoException) => {
       if (error.code !== 'EMFILE' && error.code !== 'ENFILE') process.stderr.write(`deep hub: ${error.message}\n`);
     });
-    // The lock is held and nothing listens there, so whatever is at the socket's path is a dead hub's: removed, then
-    // made again only you can open.
+    // The lock is held and nothing listens there, so whatever is at the socket's path is a dead hub's: one rename
+    // puts a socket only you can open in its place (#4404).
     // The private root denies other users from creation, including before chmod. Changing the process's umask
     // here would also strip the search bits from directories the core's worker is creating (#2594).
     this.ino = await listenOnlyToYou(this.server, this.root.socket);
