@@ -92,10 +92,10 @@ export function descendants(...pids) {
   const procs = processes({ fresh: true });
   return [...procs].filter(([at]) => !pids.includes(at) && chain(procs, at).some((pid) => pids.includes(pid))).map(([at, { start }]) => ({ pid: at, start }));
 }
-/** SIGKILL to each of `tree` still listed with the start it had. */
-export function killTree(tree) {
+/** SIGKILL, or `signal`, to each of `tree` still listed with the start it had. */
+export function killTree(tree, signal = 'SIGKILL') {
   const procs = processes({ fresh: true });
-  for (const holder of tree) if (procs.get(holder.pid)?.start === holder.start) try { process.kill(holder.pid, 'SIGKILL'); } catch {}
+  for (const holder of tree) if (procs.get(holder.pid)?.start === holder.start) try { process.kill(holder.pid, signal); } catch {}
 }
 /** The command lines of `pids`, by pid. */
 function commands(pids) {
@@ -1032,7 +1032,7 @@ function claimSampler() {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === 'load') {
+if (import.meta.main && process.argv[2] === 'load') {
   const options = process.argv.slice(3);
   const write = () => appendFileSync(join(folder(), 'load.log'), `${JSON.stringify(sample())}\n`);
   try {
@@ -1072,7 +1072,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === 'l
   }, 60_000);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] !== 'load') {
+if (import.meta.main && process.argv[2] !== 'load') {
   const args = process.argv.slice(2);
   const split = args.indexOf('--');
   const [named, ...options] = split < 0 ? args : args.slice(0, split);

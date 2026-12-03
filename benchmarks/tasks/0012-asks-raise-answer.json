@@ -1,0 +1,11 @@
+{
+  "id": "asks-raise-answer",
+  "command": [
+    "node",
+    "benchmarks/asks.mjs",
+    "raise-answer"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #319 first measurement: the merge base has the asks core (#318) but no task for it. One process drafts ask settings into a temp home, opens a record and the asks core, and raises and answers 200 asks one after another, so p50 includes Node's start and the per-call limit (under 5 ms to create or answer) stays in tests/acceptance/319/budgets.test.ts; p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

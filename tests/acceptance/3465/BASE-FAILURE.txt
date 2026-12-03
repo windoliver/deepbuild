@@ -1,0 +1,36 @@
+The #3465 suite at the base: NOT RUN. INCONCLUSIVE, not a failure record.
+
+Base: 513165b9d (origin/main), nothing changed but tests/acceptance/3465/.
+
+Build, Dec 1, 2026, under the machine's throttle (load 12 to 14 on the 1-minute average):
+$ export PATH=/opt/homebrew/opt/rustup/bin:$PATH
+$ CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease cargo build --locked --bin deep-show --bin deep-canvas-render
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-show --bin deep-canvas-render` runs under the throttle's grant with no lease
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+An earlier try of the same command, from a shell with no cargo on PATH, was stopped by its PID while it still
+waited for a grant; it never built.
+
+So no binary of the base exists here, and no test file was run against one. What each file is expected to do at the
+base, read from the code (crates/deep-codecs/src/lib.rs `probe` and `decode`, crates/deep-show/src/media.rs), not run:
+- probe.test.ts: fails, "the probe's video stream holds no `depth` field" for each 10-bit fixture.
+- film.test.ts first: fails, the four patches apply (nothing reads a transfer at check). Second: fails at
+  "the planted program `checks_matrix_and_range_only` isn't in this binary" (bad_input).
+- decode.test.ts first: unknown; this is criterion 1's record, which this run doesn't hold. Second: fails at
+  "the planted program `reads_16bit_planes_as_8bit` isn't in this binary" (bad_input).
+- base.test.ts: with DEEP_BASE_BIN_DIR the same build, the first fails on "`depth` is null, not 8" and the second is
+  expected to pass (a no-regression guard).
+
+Run here without a binary, outside the suite (a throwaway test in a temporary folder, since deleted):
+- helpers.ts `fixtures` with /opt/homebrew/bin/ffmpeg 9.0.2 and libx265: all four fixtures came out as the README's
+  table says, by ffprobe, and the three 10-bit files hold the same 30 frames by FFmpeg's framemd5 (frame 0 md5
+  888353210798d083ac8ba1541b30f757 in a manual run of the same recipe). The `colr nclx` box carries transfer 1, 18
+  and 16.
+- `planesOffByMoreThanOne` passes FFmpeg's own 8-bit reduction against itself, and on 16-bit little-endian samples
+  read as bytes it fails naming the `Y`, `Cb` and `Cr` planes.
+
+tsc: node node_modules/typescript/bin/tsc -p tests/acceptance/3465/tsconfig.json, clean.
+repo-rules: node scripts/repo-rules.mjs (with cargo on PATH): every rule PASS but `physics-build`, BLOCKED because
+target/debug/deep-physics isn't built; it names no file of this change.

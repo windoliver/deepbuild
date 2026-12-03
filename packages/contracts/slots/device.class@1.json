@@ -1,0 +1,32 @@
+{
+  "title": "device.class@1",
+  "description": "A plug-in's device bridge: the class its entries carry, a registered device class or the plug-in's own ext.<plug-in>.<name>@major with a fixed layout of at most 256 B, which passes the class kit at install with a fixture recorded from the bridge. Its entries are stamped as the plug-in's, never with a gesture serial.",
+  "x-since": "R6",
+  "x-stability": "preview",
+  "x-tracking": "#207",
+  "x-preview_since": "R6",
+  "x-decide_by": "R9",
+  "type": "object",
+  "properties": {
+    "slot": {
+      "const": "device.class@1",
+      "description": "The hub slot the fill declares itself for."
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "The kit revision the fill was built against."
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^(ext\\.[a-z0-9][a-z0-9_-]*\\.)?[a-z][a-z0-9_]*@[1-9][0-9]*$"
+    }
+  },
+  "required": [
+    "slot",
+    "revision",
+    "name"
+  ],
+  "additionalProperties": false
+}

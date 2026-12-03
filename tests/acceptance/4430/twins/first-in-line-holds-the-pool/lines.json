@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/heavy.ts": [
+    {
+      "find": [
+        "    const passable = before.filter((x) => ((x.blockedOn === 'memory' && x.outside) || x.blockedOn === MEM) && x.memory && (x.passed ?? 0) < PASSES);"
+      ],
+      "wrong": [
+        "    const passable = before.filter((x) => ((x.blockedOn === 'memory' && x.outside)) && x.memory && (x.passed ?? 0) < PASSES);"
+      ]
+    }
+  ]
+}

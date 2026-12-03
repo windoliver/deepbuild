@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { holder, release, take } from '../3507/lease.mjs';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 if (globalThis.__vitest_worker__ !== undefined) throw Error('BLOCKED: tests/acceptance/152/ holds node:test files, run with `node --test <file>`, one at a time; vitest loaded this one, and nothing of it was run');
 
@@ -408,7 +409,7 @@ export async function timingProblem(loads, machine) {
   return v.status === 'PASS' ? '' : String(v.reason ?? v.status);
 }
 export function budgetsFile() {
-  const read = readJson(join(REPO, 'benchmarks', 'budgets.json'));
+  const read = (() => { try { return { value: JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) }; } catch (error) { return { error: error.code === 'ENOENT' ? 'missing' : error.message }; } })();
   if (!Array.isArray(read.value?.tasks)) blocked(`benchmarks/budgets.json holds no tasks: ${read.error ?? ''}`);
   return read.value;
 }
@@ -416,7 +417,7 @@ export function mergeBaseBudgets() {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
   const base = spawnSync('git', ['-C', REPO, 'merge-base', 'HEAD', 'origin/main'], { env, encoding: 'utf8' });
   if (base.status !== 0 || !base.stdout.trim()) blocked('git can\'t read this checkout\'s merge base with origin/main (git merge-base HEAD origin/main)');
-  const held = spawnSync('git', ['-C', REPO, 'show', `${base.stdout.trim()}:benchmarks/budgets.json`], { env, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const held = budgetsShownAt(undefined, base.stdout.trim());
   if (held.status !== 0) blocked(`git can't read the merge base's benchmarks/budgets.json: ${held.stderr.trim().slice(0, 300)}`);
   return JSON.parse(held.stdout);
 }

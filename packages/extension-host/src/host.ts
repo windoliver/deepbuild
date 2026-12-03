@@ -22,7 +22,6 @@
 // judged by what the hub recorded for it (./schedules.ts); a notice goes out only for a subscription you made and only
 // on fresh readings; and a send leaves only under your standing rule or your yes, its key claimed before it goes out
 // (./sends.ts).
-//
 // Live readings (#262): Read now re-reads what a view binds, each source through its quota; a while-shown cadence runs
 // once a period while a view that binds its source is shown, as the app reports it; and a series call lands as one
 // batch file named by one reading.batch event, its windows' rollups as files named by reading.rollup events
@@ -33,7 +32,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
-import type { Asks, Delivery, ResolverAnswer } from '@deepbuild/asks';
+import { HOLD_CHANGE, type Asks, type Delivery, type ResolverAnswer } from '@deepbuild/asks';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import type { StateSource, StateSourceFill } from '@deepbuild/conformance';
 import type { ChannelCtx, ChannelDelivered, ChannelFill, ChannelItem, ChannelReceived, CheckResult, CheckRunnerFill, CheckSpec, EnvironmentFill, EnvironmentHandle, EnvironmentLease, EnvironmentSpec, SlotFill, SlotKit } from '@deepbuild/conformance';
@@ -57,8 +56,9 @@ export type { HostGrant, KitRun, ProjectView, InstalledView, Installed, IndexFil
 import type { ViewShown } from './source-types.js';
 export type { ViewShown } from './source-types.js';
 import { actionRules, unchecked, rejected, declaredPath, type Action } from './action-schema.js';
-import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit } from './host-shared.js';
+import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
+import { packsNamed } from './packs-named.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
 import type { Plant } from './plants.js';
@@ -70,7 +70,7 @@ import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.j
 import { Sends, Notices, type SendRow, type SendRule, type NoticeRow } from './sends.js';
 export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
-import { AnswerTooLarge, declareSource, handleOf, nodeFetch, nodeHttp, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
+import { AnswerTooLarge, declareSource, handleOf, httpClient, nodeFetch, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
 import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
 import type { ProjectTrust } from './trust.js';
@@ -100,6 +100,7 @@ export interface ExtensionHostOptions {
   /** Methods this host answers `unsupported` to, as a shim that dropped them would: the contract step's planted twin (#139). */
   unsupported?: readonly string[];
   plant?: Plant;
+  triple?: string;
   /** The hosted-terminal host protocol this hub speaks, and the hosts it starts state (#989). Default: TERMINAL_PROTOCOL. */
   terminalProtocol?: number;
   /** The OS secret store a source's secret is read from (#364). Default: the Keychain on macOS, and none elsewhere. */
@@ -108,6 +109,7 @@ export interface ExtensionHostOptions {
   browse?: (url: string) => Promise<void>;
   /** The HTTP client every source call goes through; it never follows a redirect. Default: Node's fetch. */
   http?: HttpClient;
+  loopback?: boolean;
   /** Replay: each source call is answered from this recording, never through the client, and no secret is read. */
   replay?: Recording;
   /** False: this host keeps no source call's answer, so `recording()` stays empty, as the hub opens it (#2650). */
@@ -210,15 +212,6 @@ const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 /** A package's manifest, as its folder holds it. */
-/** The packs a project names in `.deepbuild/packs.json` (#67): folders inside it. */
-function packsNamed(project: string): string[] {
-  const file = join(project, '.deepbuild', 'packs.json');
-  if (!existsSync(file)) return [];
-  const { packs } = JSON.parse(readFileSync(file, 'utf8')) as { packs?: unknown };
-  if (!texts(packs)) throw Error(`${file} names no list of packs`);
-  for (const pack of packs as string[]) if (isAbsolute(pack) || pack.split('/').includes('..')) throw Error(`${file} names ${pack}, which isn't a folder inside the project`);
-  return packs as string[];
-}
 const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Manifest;
 /** A piece as composition reads it (#103): its id and its manifest's rows. */
 const pieceOf = (id: string, m: Manifest): Piece => ({ id, provides: m.provides ?? [], uses: m.uses ?? [] });
@@ -321,7 +314,7 @@ class Host implements ExtensionHost {
     for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
-    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, ...(options.canvas ? { canvas: options.canvas } : {}) });
+    this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, ...(options.canvas ? { canvas: options.canvas } : {}) });
     this.published = new Map((options.api ?? extensionApi()).map((e) => [e.method, e]));
     this.runAsYou = this.read('run-as-you.json');
     const plant = options.plant;
@@ -339,15 +332,16 @@ class Host implements ExtensionHost {
       record: options.record, evidence: options.evidence, now: options.now, connection: CORE, ...(plant === 'churn-keeps-every-name-set' ? { keepsEvery: true } : {}),
       timeoutOf: (name) => [...this.exts.values()].map((e) => e.live ? e.sources.get(name) : undefined).find((s): s is Polled => s?.variant === 'polled')?.timeout,
     }) : undefined;
+    const http = options.http ?? httpClient({ loopback: options.loopback === true });
     this.sources = new Sources({
-      now: options.now, http: options.http ?? nodeHttp, secrets: options.secrets ?? osSecrets(), ...(options.replay ? { replay: options.replay } : {}),
+      now: options.now, http, secrets: options.secrets ?? osSecrets(), ...(options.replay ? { replay: options.replay } : {}),
       ...(plant === 'churn-keeps-every-answer' ? { recording: 'every' as const } : options.recording === false ? { recording: false } : {}),
       ...(series ? { land: (source: Polled, asOf: number, values: Map<string, number>) => series.land(source, asOf, values) } : {}),
       // Each call's cost and each new reading, as the core: the hub makes every source call.
       append: async (kind, data) => { await options.record.append(CORE, { v: 1, id: ulid(options.now()), kind, ts: options.now(), data } as EventInput); },
     });
     this.sending = new Sends({
-      record: options.record, now: options.now, http: options.http ?? nodeHttp, asks: options.asks,
+      record: options.record, now: options.now, http, asks: options.asks,
       rules: () => this.read<SendRule>('send-rules.json'), saveRules: (rules) => this.save('send-rules.json', rules),
     });
     this.scheduler = new Schedules({
@@ -360,7 +354,7 @@ class Host implements ExtensionHost {
       saved: (name, settings) => this.save('schedules.json', { ...this.read('schedules.json'), [name]: settings }),
     });
     this.work = new WorkSources(this.workHost());
-    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
+    this.sourceHost = new HostSources({ record: options.record, now: options.now, files: this.files, exts: this.exts, ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), ...(options.loopback ? { loopback: true } : {}), ...(options.plant === 'reads-files-at-start-only' || options.plant === 'delivers-held-answer' ? { plant: options.plant } : {}) }, this.sources, series);
     this.scheduleHost = new HostSchedules({ record: options.record, exts: this.exts, sources: { holds: (id, name) => this.sources.holds(id, name), workExt: (source) => this.sourceHost.workExt(source) }, sending: this.sending }, this.scheduler);
     this.routing = new AdapterRouting({ usable: async (ext) => !(await this.revoked(ext)), ask: (ext, ms, what, method, params) => this.ask(ext, ms, what, method, params), plant: options.plant });
     this.models = new Models({ record: options.record, now: options.now, leases: options.leases, reach: options.models, key: (piece, secret) => this.sources.secret(piece, secret) });
@@ -1502,6 +1496,15 @@ class Host implements ExtensionHost {
     await this.unload(ext);
     return true;
   }
+  private async grantStillValid(ext: Ext, host: string): Promise<string | null> {
+    const id = ext.entry.id;
+    const entry = this.entries[id];
+    if (!entry) return `${id} was uninstalled while the send waited`;
+    if (await this.revoked(ext)) return `${id}'s project trust was revoked while the send waited`;
+    if (this.exts.get(id) !== ext || !ext.live) return `${id} was unloaded while the send waited`;
+    if (!(entry.grant.hosts ?? []).some((h) => h.host === host)) return `${id}'s grant no longer names ${host}`;
+    return null;
+  }
   /**
    * Every removal, a disable, a new install, a revoke, close or its connection gone: new calls stop, its users' uses
    * detach and their reads under way finish, then its handlers stop. A version replaced by a new install doesn't wait
@@ -1909,8 +1912,7 @@ class Host implements ExtensionHost {
       // #1853: an ask raised through the asks core as the package, held to the ask schema there; never one it answered.
       case 'deep.asks.create': {
         quiet();
-        const asks = this.options.asks;
-        if (!asks) throw Error(`${method}: this host has no asks core to raise ${id}'s ask`);
+        if (!this.options.asks) throw Error(`${method}: this host has no asks core to raise ${id}'s ask`);
         const [ask] = args;
         if (!isPlain(ask)) throw Error(`${method} takes the ask, an object`);
         const set = ANSWERED.find((field) => field in ask);
@@ -1918,8 +1920,9 @@ class Host implements ExtensionHost {
         // Only DeepBuild writes an allow option, as the asks core holds an agent to.
         const allow = Array.isArray(ask.options) ? (ask.options as unknown[]).find((o) => isPlain(o) && o.decision === 'allow') as { id?: unknown } | undefined : undefined;
         if (allow) throw Error(`${method}: ${id}'s option ${String(allow.id)} declares allow, which only DeepBuild writes`);
+        if (HOLD_CHANGE.test(String(ask.question ?? '')) && this.options.plant !== 'hold-applies-plugin') throw await this.refused(connection, method, 'grant', 'the hold before a step that can\'t be undone is your own setting, which no extension sets or asks to set', args).then(() => Error(`${method}: ${id}'s ask would set the hold before a step that can't be undone, which is your own setting; it was refused`));
         // What may answer it is DeepBuild's to declare (#1581), not the plug-in's: the trusted path alone.
-        return asks.raise(connection, 'extension.choice', { ...ask, may_answer: 'trusted_path' });
+        return this.options.asks.raise(connection, 'extension.choice', { ...ask, may_answer: 'trusted_path' });
       }
       // #1853: a file of the package's own folder, its files grant, into the evidence store, under the most cautious origin.
       case 'deep.evidence.put': {
@@ -2111,13 +2114,17 @@ class Host implements ExtensionHost {
         // #348's wrong program checks nothing here, as it checks no grant but deep.record.query's.
         const planted = this.options.plant === 'grants-only-in-record-query';
         const given = (isPlain(args[0]) ? args[0] : {}) as { readings?: unknown; key?: unknown };
-        const subject = planted ? undefined : await this.noticeAllowed(ext, args[0], scope);
-        if (subject?.sent) return subject.sent;
-        const notice = `notice:${ulid(this.options.now())}`;
-        const now = this.options.now();
-        await this.options.record.append(connection, {
-          v: 1, id: ulid(now), kind: 'notice.sent', ...(subject ? { subject: subject.subject } : {}), ts: now, data: { notice, cites: Array.isArray(given.readings) ? given.readings : [] },
-        });
+        const emit = async (subject: string | undefined): Promise<string> => {
+          const notice = `notice:${ulid(this.options.now())}`;
+          const now = this.options.now();
+          await this.options.record.append(connection, {
+            v: 1, id: ulid(now), kind: 'notice.sent', ...(subject ? { subject } : {}), ts: now, data: { notice, cites: Array.isArray(given.readings) ? given.readings : [] },
+          });
+          return notice;
+        };
+        const sent = planted ? { notice: await emit(undefined), fresh: true } : await this.noticeHost.sendOnce(ext, args[0], this.scheduleHost.context(scope), emit);
+        if (!sent.fresh) return sent.notice;
+        const notice = sent.notice;
         // Sent for an action call, it is part of what that call changed (#363); in a run, of what the run changed (#365).
         const call = scope === undefined ? undefined : ext.callOf.get(scope);
         if (call !== undefined) this.notices.get(call)?.push(notice);
@@ -2132,7 +2139,7 @@ class Host implements ExtensionHost {
         return this.scheduleHost.read(scope, args[0], this.sourceHost);
       case 'deep.send': {
         quiet();
-        return this.sending.dispatch(ext, args[0], scope, this.scheduleHost.context(scope));
+        return this.sending.dispatch(ext, args[0], scope, this.scheduleHost.context(scope), (host) => this.grantStillValid(ext, host));
       }
       // A view, its pages and its ⌘K commands (#366): its panel reads only what its sources read.
       case 'deep.registerView': {
@@ -2154,7 +2161,7 @@ class Host implements ExtensionHost {
         quiet();
         return this.readNow(ext, args[0]);
       default:
-        throw Error(`${method} isn't wired into this host yet`);
+        return registerDevice(ext, method, args);
     }
   }
   /**
@@ -2530,14 +2537,6 @@ class Host implements ExtensionHost {
     }
   }
 
-  /**
-   * Whether a notice may go out (#365), refused naming why: a notice kind its manifest declares (and, in a run, its job
-   * declares), for a cause you subscribed to, each reading it cites one the hub recorded that is still fresh, within the
-   * plug-in's limit a minute. Its subject keys its cause, so the notice already sent for one is answered again.
-   */
-  private async noticeAllowed(ext: Ext, given: unknown, scope: string | undefined): Promise<{ subject: string; sent?: string }> {
-    return this.noticeHost.noticeAllowed(ext, given, this.scheduleHost.context(scope));
-  }
   /** What keeps a schedule's run from starting (#365): a source it reads that no loaded plug-in registers, or a secret one needs that isn't held. */
   private async blockedRun(decl: ScheduleDecl): Promise<string | null> {
     return this.scheduleHost.blockedRun(decl);

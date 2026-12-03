@@ -14,12 +14,12 @@ writeFileSync(join(folder, 'tool', 'run.mjs'), '');
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 const format = (names: string[]) => ({ type: 'object', properties: { from: { enum: names } }, required: ['from'], additionalProperties: false });
-const kind = (expect: string) => ({
+const kind = (expect: string | string[]) => ({
   schema: { params: format(['text', 'table']), inputs: { file: {} } }, outputs: { out: {} }, key: ['tool', 'params', 'inputs'], output_checks: [],
-  qualification: { fixtures: [{ name: 'a-text', params: { from: 'text' }, inputs: { file: 'abc' }, expect: { out: expect } }] },
+  qualification: { fixtures: [expect].flat().map((out, i) => ({ name: i ? `text-${i}` : 'a-text', params: { from: 'text' }, inputs: { file: 'abc' }, expect: { out } })) },
 });
 /** The install of one tool of `test.read`, on a supervisor whose every run writes `answer`; and the runs it started. */
-function install(tool: string, from: string[], expect: string, answer = '') {
+function install(tool: string, from: string[], expect: string | string[], answer = '') {
   const started: unknown[] = [];
   const supervisor = {
     start: async (run: { output: { stdout(chunk: Buffer): void } }) => { started.push(run); run.output.stdout(Buffer.from(answer)); return { status: 'started' }; },
@@ -47,4 +47,20 @@ it('refuses a tool whose JSON output differs from a fixture\'s, naming the first
   const refusal = await done.then(() => 'installed', (e: Error) => e.message);
   expect(refusal).toMatch(/reads-text@1\.0\.0 fails test\.read's qualification at the fixture a-text: its out differs from the fixture's at \/rows\/b\/1: it wrote 3, where the fixture expects 2/);
   expect(refusal, 'what the two outputs share is left out').not.toContain('title');
+});
+
+it('refuses a tool whose CSV output differs from a fixture\'s, naming the first row by its leading values', async () => {
+  const wrote = JSON.stringify({ outputs: { out: Buffer.from('cx,cy,cell\n0,0,1\n1,0,2\n').toString('base64') } });
+  const { done } = install('reads-text@1.0.0', ['text'], 'cx,cy,cell\n0,0,1\n1,0,-536870910\n', wrote);
+  const refusal = await done.then(() => 'installed', (e: Error) => e.message);
+  expect(refusal).toMatch(/its out differs from the fixture's at row 2 \(1, 0\) of cx, cy: its cell is "2", where the fixture expects "-536870910"/);
+  expect(refusal, 'the rows that agree are left out').not.toContain('0,0,1');
+});
+
+it('refuses a tool that fails several fixtures, naming each fixture and where it differs', async () => {
+  const wrote = JSON.stringify({ outputs: { out: Buffer.from('{"a":1}').toString('base64') } });
+  const { done } = install('reads-text@1.0.0', ['text'], ['{"a":2}', '{"a":1}', '{"a":3}'], wrote);
+  const refusal = await done.then(() => 'installed', (e: Error) => e.message);
+  expect(refusal).toMatch(/at the fixture a-text: its out differs from the fixture's at \/a: it wrote 1, where the fixture expects 2; and at the fixture text-2: its out differs from the fixture's at \/a: it wrote 1, where the fixture expects 3, and it doesn't join test\.read/);
+  expect(refusal, 'the fixture it passes is left out').not.toContain('text-1');
 });

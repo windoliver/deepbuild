@@ -209,7 +209,7 @@ impl Hub<'_> {
             // The logic module's step ceilings (Logic: work across steps, #546).
             "step_ceilings" => json!({"step_ceilings": deep_logic::budget::ceilings(
                 self.kinds_planted() == Some(Planted::StepCeilingsCap)
-            )}),
+            ), "rests_on": deep_logic::budget::rests_on()}),
             "logic_threads" => deep_logic::world::step_blocks::logic_threads_table(
                 (self.kinds_planted() == Some(Planted::LogicThreadsCores))
                     .then(|| std::thread::available_parallelism().map_or(1, |n| n.get())),

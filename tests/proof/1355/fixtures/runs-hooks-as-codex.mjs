@@ -11,4 +11,4 @@ const handed = (event, fields) => {
 };
 const ran = [handed('SessionStart', { source: 'startup' }), handed('UserPromptSubmit', { prompt: 'Fix the cart total', turn_id: 'turn-1' })];
 writeFileSync(out, JSON.stringify({ pid: process.pid, ran }));
-setInterval(() => {}, 1000);
+process.stdin.resume();
