@@ -1,0 +1,141 @@
+Base commit: 307789637 (Merge pull request #4555), a clean checkout with npm ci, npm run build --workspaces and
+  target/debug/deep-hook built; no implementation of #1520.
+Command (Node 24, from the checkout's root):
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1520/ac2-redraft/
+Date: Wed Dec  2 22:40:27 PST 2026  darwin-arm64, shared with other sessions' hubs and suites; load averages at the start { 44.10 73.07 76.87 }.
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/1520/ac2-redraft/tsconfig.json exits 0 at the base.
+
+The precondition holds on the base: the record has the stop's two slow checks running side by side for 20.6 s
+(journey.sh +6.5 s to +27.1 s, soak.sh +6.5 s to +76.8 s, run.started 18 ms apart). The test fails at its first
+assertion about the assertion and child, for the criterion's reason: the base holds no PreventUserIdleSystemSleep and
+starts no caffeinate while both checks run.
+
+Two earlier drafts are not kept: with the #965 suite's DEEP_HUB_TEST_CORES=4 (two slots, one slow slot) the base ran
+the two journeys one after the other (journey.sh +6.4 s to +26.7 s, soak.sh +26.8 s to +97.1 s), and two unit-depth
+checks of one stop also ran one after the other; each test was BLOCKED at the overlap precondition. Hence 6 cores here.
+
+== the run ==
+
+ RUN  v5.0.5 <checkout>
+
+stdout | tests/acceptance/1520/ac2-redraft/overlap.test.ts > AC2 #1520.2f9bf4f3 two overlapping checks under the hub use one caffeinate child, held from the later start until the later one ends, and released within 30 s after
+AC2 #1520.2f9bf4f3
+  runs: .deepbuild/checks/journey.sh run:01M8XA4DYB4KCWPWVKPFEC1PS0 from +6.5 s to +27.1 s (passed); .deepbuild/checks/soak.sh run:01M8XA4DZ89WXX46FENFXGJCJJ from +6.5 s to +76.8 s (passed); readings:
+  +0.1 s: no assertion; caffeinate children: none
+  +1.6 s: no assertion; caffeinate children: none
+  +3.1 s: no assertion; caffeinate children: none
+  +4.6 s: no assertion; caffeinate children: none
+  +6.1 s: no assertion; caffeinate children: none
+  +7.6 s: no assertion; caffeinate children: none
+  +9.1 s: no assertion; caffeinate children: none
+  +10.6 s: no assertion; caffeinate children: none
+  +12.1 s: no assertion; caffeinate children: none
+  +13.6 s: no assertion; caffeinate children: none
+  +15.1 s: no assertion; caffeinate children: none
+  +16.6 s: no assertion; caffeinate children: none
+  +18.1 s: no assertion; caffeinate children: none
+  +19.6 s: no assertion; caffeinate children: none
+  +21.1 s: no assertion; caffeinate children: none
+  +22.7 s: no assertion; caffeinate children: none
+  +24.1 s: no assertion; caffeinate children: none
+  +25.6 s: no assertion; caffeinate children: none
+  +27.1 s: no assertion; caffeinate children: none
+  +28.6 s: no assertion; caffeinate children: none
+  +30.1 s: no assertion; caffeinate children: none
+  +31.6 s: no assertion; caffeinate children: none
+  +33.1 s: no assertion; caffeinate children: none
+  +34.6 s: no assertion; caffeinate children: none
+  +36.1 s: no assertion; caffeinate children: none
+  +37.6 s: no assertion; caffeinate children: none
+  +39.1 s: no assertion; caffeinate children: none
+  +40.6 s: no assertion; caffeinate children: none
+  +42.1 s: no assertion; caffeinate children: none
+  +43.6 s: no assertion; caffeinate children: none
+  +45.2 s: no assertion; caffeinate children: none
+  +46.6 s: no assertion; caffeinate children: none
+  +48.1 s: no assertion; caffeinate children: none
+  +49.6 s: no assertion; caffeinate children: none
+  +51.1 s: no assertion; caffeinate children: none
+  +52.6 s: no assertion; caffeinate children: none
+  +54.1 s: no assertion; caffeinate children: none
+  +55.6 s: no assertion; caffeinate children: none
+  +57.1 s: no assertion; caffeinate children: none
+  +58.6 s: no assertion; caffeinate children: none
+  +60.1 s: no assertion; caffeinate children: none
+  +61.6 s: no assertion; caffeinate children: none
+  +63.1 s: no assertion; caffeinate children: none
+  +64.6 s: no assertion; caffeinate children: none
+  +66.1 s: no assertion; caffeinate children: none
+  +67.6 s: no assertion; caffeinate children: none
+  +69.3 s: no assertion; caffeinate children: none
+  +70.7 s: no assertion; caffeinate children: none
+  +72.2 s: no assertion; caffeinate children: none
+  +73.7 s: no assertion; caffeinate children: none
+  +75.2 s: no assertion; caffeinate children: none
+  +76.8 s: no assertion; caffeinate children: none
+  +78.2 s: no assertion; caffeinate children: none
+  +79.7 s: no assertion; caffeinate children: none
+  +81.2 s: no assertion; caffeinate children: none
+  +82.7 s: no assertion; caffeinate children: none
+  +84.2 s: no assertion; caffeinate children: none
+  +85.7 s: no assertion; caffeinate children: none
+  +87.2 s: no assertion; caffeinate children: none
+  +88.7 s: no assertion; caffeinate children: none
+  +90.2 s: no assertion; caffeinate children: none
+  +91.7 s: no assertion; caffeinate children: none
+  +93.2 s: no assertion; caffeinate children: none
+  +94.7 s: no assertion; caffeinate children: none
+  +96.2 s: no assertion; caffeinate children: none
+  +97.7 s: no assertion; caffeinate children: none
+  +99.3 s: no assertion; caffeinate children: none
+  +100.7 s: no assertion; caffeinate children: none
+  +102.2 s: no assertion; caffeinate children: none
+  +103.7 s: no assertion; caffeinate children: none
+  +105.2 s: no assertion; caffeinate children: none
+  +106.7 s: no assertion; caffeinate children: none
+  +108.2 s: no assertion; caffeinate children: none
+  +109.7 s: no assertion; caffeinate children: none
+  +111.2 s: no assertion; caffeinate children: none
+  +112.8 s: no assertion; caffeinate children: none
+  +114.3 s: no assertion; caffeinate children: none
+  +115.7 s: no assertion; caffeinate children: none
+
+stdout | tests/acceptance/1520/ac2-redraft/overlap.test.ts > AC2 #1520.2f9bf4f3 two overlapping checks under the hub use one caffeinate child, held from the later start until the later one ends, and released within 30 s after
+AC2 #1520.2f9bf4f3 run and job events of the last 5 minutes: run.started .deepbuild/checks/unit.sh at 1796280035471; run.cleaned  at 1796280038156; run.finished .deepbuild/checks/unit.sh at 1796280038164; run.started .deepbuild/checks/journey.sh at 1796280039392; run.started .deepbuild/checks/soak.sh at 1796280039410; run.cleaned  at 1796280059966; run.finished .deepbuild/checks/journey.sh at 1796280060007; run.cleaned  at 1796280109717; run.finished .deepbuild/checks/soak.sh at 1796280109724
+
+ ❯ tests/acceptance/1520/ac2-redraft/overlap.test.ts (1 test | 1 failed) 120534ms
+   × AC2 #1520.2f9bf4f3 two overlapping checks under the hub use one caffeinate child, held from the later start until the later one ends, and released within 30 s after 120475ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1520/ac2-redraft/overlap.test.ts > AC2 #1520.2f9bf4f3 two overlapping checks under the hub use one caffeinate child, held from the later start until the later one ends, and released within 30 s after
+AssertionError: while .deepbuild/checks/journey.sh and .deepbuild/checks/soak.sh both ran, the hub must hold PreventUserIdleSystemSleep through exactly one caffeinate child of its own; readings that don't (runs: .deepbuild/checks/journey.sh run:01M8XA4DYB4KCWPWVKPFEC1PS0 from +6.5 s to +27.1 s (passed); .deepbuild/checks/soak.sh run:01M8XA4DZ89WXX46FENFXGJCJJ from +6.5 s to +76.8 s (passed)): expected [ …(9) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "+12.1 s: no assertion; caffeinate children: none",
++   "+13.6 s: no assertion; caffeinate children: none",
++   "+15.1 s: no assertion; caffeinate children: none",
++   "+16.6 s: no assertion; caffeinate children: none",
++   "+18.1 s: no assertion; caffeinate children: none",
++   "+19.6 s: no assertion; caffeinate children: none",
++   "+21.1 s: no assertion; caffeinate children: none",
++   "+22.7 s: no assertion; caffeinate children: none",
++   "+24.1 s: no assertion; caffeinate children: none",
++ ]
+
+ ❯ tests/acceptance/1520/ac2-redraft/overlap.test.ts:68:218
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  22:40:29
+   Duration  121.19s (tests 100%)
+
+exit 1

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "machine: overlap.test.ts starts a real hub whose two slow checks run 20 s and 70 s of real time and reads the Mac's power assertions (pmset -g assertions, read only) every 1.5 s until 40 s after they end; its time windows need the check slots and the machine to itself" }
