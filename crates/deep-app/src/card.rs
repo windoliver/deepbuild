@@ -774,6 +774,7 @@ impl Card {
             return;
         }
         self.failed = None;
+        let answered = !answers.is_empty();
         cx.spawn(async move |card, cx| {
             let sent = cx
                 .background_spawn(async move {
@@ -785,15 +786,17 @@ impl Card {
                         .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
                 })
                 .await;
-            if let Err(error) = sent {
-                let _ = card.update(cx, |card, cx| {
+            let _ = card.update(cx, |card, cx| match sent {
+                Err(error) => {
                     card.failed = Some(why(&error).into());
                     if let Some(controller) = card.controller.as_mut() {
                         controller.not_sent(crate::views::now());
                     }
                     cx.notify();
-                });
-            }
+                }
+                Ok(()) if answered => cx.emit(Sent),
+                Ok(()) => {}
+            });
         })
         .detach();
     }
@@ -957,6 +960,10 @@ impl Drop for Card {
 }
 
 impl EventEmitter<PromptResponse> for Card {}
+
+pub struct Sent;
+
+impl EventEmitter<Sent> for Card {}
 
 impl Focusable for Card {
     fn focus_handle(&self, _: &App) -> FocusHandle {

@@ -90,6 +90,18 @@ pub fn lists(held: impl Fn(&str) -> bool) -> Vec<deep_canvas::registry::fields::
     out
 }
 
+pub fn of_control(entry: &str) -> Vec<Value> {
+    match entry {
+        deep_canvas_input::actions::KIND => vec![field(
+            "toggle",
+            "string",
+            json!("none"),
+            "<logic>.<name> (i32, one slot an action: 1 toggles a held action) | none",
+        )],
+        _ => Vec::new(),
+    }
+}
+
 /// The fields `kind` holds past its params, in the listing's shape; none for any other kind.
 pub fn of(kind: &str) -> Vec<Value> {
     let glyphs = format!("[grapheme] ≤ {}", deep_canvas_cells::logic_grid::MAX_GLYPHS);

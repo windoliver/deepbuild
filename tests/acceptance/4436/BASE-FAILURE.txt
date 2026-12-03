@@ -1,0 +1,60 @@
+#4436's acceptance tests on the base, d1077698f (Merge pull request #4598), on an 18-core Mac at a 1-minute load average of
+about 124, Node 26.14.0, after `npm ci --ignore-scripts`, `npm run build --workspaces` and the two `deep-drive` builds
+(plain and env-plants, about 25 minutes cold under that load). TLC: openjdk 21.0.13.1 and tla2tools at the defaults.
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/4436 --no-file-parallelism --testTimeout=600000
+
+  Test Files  4 failed (4)
+       Tests  14 failed | 4 passed (18)
+    Duration  28.65s
+
+It ran twice with no edit between, the second time with `--reporter=verbose` to list each title; both runs gave the same
+14 failures and 4 passes. No test was edited after a base run.
+
+model.test.ts, criterion 1 #4436.61f26435: all 8 FAIL, the model missing
+  × the design config checks all five invariants and TLC finds no violation
+      "UniversalTypeBox.cfg does not check NoLostDraftOnRefusalOrError: it lists []" (and the other four)
+      "TLC on UniversalTypeBox.cfg exited null: no model at formal/tla-ux/UniversalTypeBox.tla"
+  × UniversalTypeBox.{clears-on-refusal,silent-return,send-reads-send,ask-starts-work,session-not-steered,
+    rule-as-new-project,draft-waits-for-click}.cfg makes TLC report its invariant violated
+      each: "<cfg> does not check …: it lists []" and "TLC on <cfg> did not report <invariant> violated: no model at …"
+
+draft.test.ts, criterion 2 #4436.72a5e178
+  ✓ Send pressed while the card is unarmed keeps every character in box-draft and answers nothing
+      PASSES at the base, as the owner's comment found (words.rs:325 keeps the words of a press the card refused).
+  × Send while the hub returns an error keeps every character in box-draft, on an ask's page and on a project page
+      Error: BLOCKED: the hub refusing writes (README, Pinned 3): {"code":"refused","message":"hub.state is answering,
+      stopped or slow, not \"refusing\""}
+  × wrong program: a planted box that clears its input on every Send fails, naming box-draft
+      AssertionError: expected '' to match /after Send on the unarmed card, box-draft holds "", not every character/
+      (the base reads no `box-clears-on-send`, so the planted run keeps the words; it fails until the plant exists)
+
+verbs.test.ts, criterion 3 #4436.b0c66c2f
+  × on a session's page the send control reads Steer before sending, and Send makes one session.note to that session and no box.say
+      "on the session's page the box's send control reads \"Send\" before sending, not \"Steer <session>\""
+      "Send on the session's page made 0 session.note calls to 1462e55a-7c1d-4f3e-9b2a-000000000001 with the words, not
+       one: [{\"method\":\"box.say\",\"params\":{\"words\":\"Also round the totals to whole cents\"}}]"
+      "Send on the session's page also made box.say {\"words\":\"Also round the totals to whole cents\"}"
+  × on a project page a rule change reads "Draft change" and plain task words read "New project" before sending
+      "on project/shop, \"turn sounds off\" in the box reads \"Send\" on its send control, not \"Draft change\""
+      "on project/shop, \"mute\" in the box reads \"Send\" on its send control, not \"Draft change\""
+      "on project/shop, \"Add a dark mode to the docs site\" in the box reads \"Send\" on its send control, not \"New project\""
+  ✓ wrong program: a planted send control that reads Send everywhere fails, naming each verb it missed
+      PASSES at the base: the base is that wrong program, and its plant name is unread.
+
+opens.test.ts, criterion 4 #4436.37b9332d
+  × Send on "turn sounds off" clears the box and opens the newly drafted question card with no further click
+      "after the drafted change was sent, box-draft holds \"turn sounds off\", not \"\""
+      "after the drafted change was sent, the window shows \"project/shop\", not the newly drafted ask's page"
+      "after the drafted change was sent, no question-card is drawn"
+      (the replica's hub answers box.say with "A replica drafts nothing."; README Pinned 6)
+  ✓ wrong program: a planted box that waits for "Open its card" fails, naming the box and the page
+      PASSES at the base, which is that wrong program.
+  × Return on an armed ask's page shows "Click Send to send words as reason — Enter never approves" and answers nothing
+      "Return on the ask's page showed no \"Click Send to send words as reason — Enter never approves\": the window draws
+       [\"Postgres\",\"No project\",\"Redis\",\"Cart totals\",…,\"Answers this ask only\",\"not yet, the store is still in
+       flux\",\"Answer\"]"
+  ✓ wrong program: a planted Return that does nothing on an ask's page fails, naming the missing hint
+      PASSES at the base, which is that wrong program.
+
+tsc -p tests/acceptance/4436/tsconfig.json: clean.
