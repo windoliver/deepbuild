@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 const SEEK: &str = "(() => { window.__deepAnchor = 0; const born = new WeakMap(); window.__deepSeek = () => { const now = Math.round(performance.now()) - (window.__deepSkew || 0); for (const a of document.getAnimations()) { if (!born.has(a)) { born.set(a, window.__deepAnchor); a.pause(); } a.currentTime = Math.max(0, now - born.get(a)); } return document.getAnimations().length; }; })()";
 
@@ -302,6 +302,7 @@ fn main() {
     }
     let job_file = PathBuf::from(std::env::var("DEEP_JOURNEY_JOB").unwrap_or_default());
     let launched = launch();
+    let launch_ended = SystemTime::now();
     let job = match wait_for_job(&job_file) {
         Ok(job) => job,
         Err(code) => {
@@ -312,7 +313,12 @@ fn main() {
     let out = PathBuf::from(job["out"].as_str().unwrap_or_default());
     let _ = std::fs::create_dir_all(&out);
     let mut report = blank_report();
-    report["playwright"]["started"] = json!(epoch_ms() as u64);
+    let launch_waited = std::fs::metadata(&job_file)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|written| launch_ended.duration_since(written).ok())
+        .unwrap_or_default();
+    report["playwright"]["started"] = json!((epoch_ms() - launch_waited.as_millis()) as u64);
     let done = |out: &Path| {
         let _ = std::fs::write(out.join("done"), "");
     };
@@ -345,7 +351,7 @@ fn main() {
         virtual_time: job["virtual_time"] == true,
         job,
         out: out.clone(),
-        own: driver::ms_since(launch_own),
+        own: driver::ms_since(launch_own) + launch_waited.as_secs_f64() * 1000.0,
         deadline: None,
         carried: None,
     };

@@ -347,7 +347,7 @@ async function runBrowser(o: JourneyRunOptions, journey: Journey, text: string, 
   run.tree = run.served.served === 'checkout' ? treeDigest(o.checkout) : null;
   try {
     await record(o, journey, text, stack.url, run, driven, writer, scrub);
-    return { report: driven.report, render: driven.report ? renderOf(driven) : null };
+    return { report: driven.report, render: driven.report && job.settle ? renderOf(driven) : null };
   } finally {
     // The driver's process is reaped with the stack's teardown, after the run's time: its report and files are read.
     reaping.push(driven.settled.then(() => discard(driven)));
