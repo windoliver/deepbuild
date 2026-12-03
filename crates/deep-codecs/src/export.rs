@@ -748,6 +748,9 @@ fn join(job: &Job, planted: &Planted) -> Result<Value, Value> {
         }
         held = Some(299);
     }
+    if planted.is("video_writer_drops_frame") && tracks[0].samples.len() > 2 {
+        held = Some(1);
+    }
     let first = &tracks[0];
     let keys: Vec<bool> = tracks
         .iter()
@@ -1214,6 +1217,42 @@ mod tests {
                     "round {round}: session {k}'s encode of the same frames differs from theirs alone"
                 );
             }
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn hevc_parts_at_a_quality_encode_beside_more_sessions_than_the_hardware_holds() {
+        let dir = folder("hevc-beside");
+        let frames: Vec<String> = (0..4u8)
+            .map(|k| {
+                std::fs::write(dir.join(format!("{k}.bgra")), drawn(k)).unwrap();
+                path(&dir, &format!("{k}.bgra"))
+            })
+            .collect();
+        let sessions = 48;
+        let gate = std::sync::Barrier::new(sessions);
+        let replies: Vec<Value> = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..sessions)
+                .map(|k| {
+                    let (gate, frames, out) = (&gate, &frames, path(&dir, &format!("{k}.mp4")));
+                    s.spawn(move || {
+                        gate.wait();
+                        ask(
+                            json!({"op": "export.part", "codec": "hevc", "frames": frames,
+                                "size": [64, 64], "rate": [24, 1], "out": out,
+                                "quality": "standard"}),
+                            "none",
+                        )
+                    })
+                })
+                .collect();
+            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        });
+        for (k, reply) in replies.iter().enumerate() {
+            assert_eq!(reply["frames"], 4, "session {k}: {reply}");
+            assert_eq!(reply["encoder"]["hardware"], true, "session {k}: {reply}");
         }
         std::fs::remove_dir_all(dir).unwrap();
     }

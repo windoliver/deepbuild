@@ -1279,7 +1279,7 @@ export class GateRunner {
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
-      this.queue.delete(key);
+      this.queue.started(key);
       this.leftQueue(e, { started_at: this.o.now(), started_by: 'slot' });
       e.running = true;
       void this.runPlace(key, e);

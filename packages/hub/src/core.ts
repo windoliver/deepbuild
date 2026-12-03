@@ -7,7 +7,7 @@ import { UsageTail } from '@deepbuild/readings';
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
+import { HAND_PLANTS, HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
 import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
@@ -111,7 +111,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, HOLDS_NO_PROMPT, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -214,7 +214,7 @@ export class Core {
   /** Only real questions reach you (#84): what a stop ends on, and the question cards a turn raises, sorted. */
   private questions!: Questions;
   /** One session's transcript copied into the record now; unset until the archive opens. */
-  private archiveSession?: (session: string, transcript?: string) => Promise<void>;
+  private archiveSession?: (session: string, transcript?: string, ended?: boolean) => Promise<void>;
   /** The sessions whose transcripts their agents moved to an archived folder; unset until the archive opens. */
   private archivedSessions?: () => Promise<Set<string>>;
   /** The archive pass under way, if one is: a stop waits for it before the record closes (#2573). */
@@ -717,7 +717,7 @@ export class Core {
       // The asks core plays its own planted programs: #2646's, and #1101's of the hold.
       errorTurnHook: (agent) => adapterOf(agent)?.caps.errorTurnHook === true,
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
-      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
+      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || this.options.plant === 'child-ask-unanswerable' || ([...HOLD_PLANTS, ...HAND_PLANTS] as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
     asks.registerResolver('resolver-decisions', this.providers.decisions.resolver({ record: this.record })); await asks.tick();
     await this.delivery.continues(); this.askingSoon();
@@ -732,7 +732,7 @@ export class Core {
     // While the Mac sleeps no beat runs: a beat that finds the wall clock far past the last one tells the asks core the
     // hub didn't run in between, which moves the deadline of each ask that hadn't shown (#908).
     let beat = { wall: Date.now(), mono: performance.now(), at: this.now(), beating: true };
-    const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made')`)) as { pos: number }[])[0]?.pos ?? 0);
+    const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made', 'session.gone', 'session.end')`)) as { pos: number }[])[0]?.pos ?? 0);
     let ticked = await landed();
     // An ask waiting for your next visit shows at its time, though nothing else lands then (#1345): while one waits,
     // the asks are read once a minute on the hub's clock.
@@ -902,7 +902,7 @@ export class Core {
     // The runner reaps or reports what a crash cut, and ticks itself.
     this.runner = await openRunner({
       record: this.record, asks, supervisor: this.supervisor, ledger, now: this.now, root: this.root.dir, loginPath: config.loginPath, env: process.env, keychain,
-      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } } },
+      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } }, ...(config.utilityModel ? { utility_model: config.utilityModel } : {}) },
       // #2650's planted runner, selected with the hub's variable.
       ...(this.options.plant === 'churn-keeps-every-output' ? { plant: this.options.plant } : {}),
     });
@@ -946,10 +946,10 @@ export class Core {
     // handler's failures, #2648's reads notices once and #1853's publishes a method it has no case for:
     // the host's plants, selected with the hub's variable.
     const plant = this.options.plant?.startsWith('job-build-') ? { plant: this.options.plant as 'job-build-entry-only' }
-      : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' || this.options.plant === 'restores-chords-then-loads' || this.options.plant === 'first-failed-unload-ends-close' || this.options.plant === 'stop-without-deadline' || this.options.plant === 'keeps-failed-leases' ? { plant: this.options.plant } : {};
+      : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' || this.options.plant === 'restores-chords-then-loads' || this.options.plant === 'first-failed-unload-ends-close' || this.options.plant === 'stop-without-deadline' || this.options.plant === 'keeps-failed-leases' || this.options.plant === 'hold-applies-plugin' ? { plant: this.options.plant } : {};
     // No package is in the hub's own release yet; a test may hand it one, which then loads in the hub (#2402).
     const release = this.options.release ? (JSON.parse(readFileSync(this.options.release, 'utf8')) as ReleaseEntry[]) : [];
-    const extensions = this.extensions = await openExtensionHost({ record: this.record, supervisor: this.supervisor, trust, home: this.root.dir, release, now: this.now, leases, runner: this.runner, evidence: this.store, asks: this.asks, point: () => this.durable.point('terminals_rewrite'),
+    const extensions = this.extensions = await openExtensionHost({ record: this.record, supervisor: this.supervisor, trust, home: this.root.dir, release, now: this.now, leases, runner: this.runner, evidence: this.store, asks: this.asks, point: () => this.durable.point('terminals_rewrite'), ...(this.options.confirm !== undefined ? { loopback: true } : {}),
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
@@ -1053,7 +1053,7 @@ export class Core {
     };
     archivePass();
     this.archiving = () => archiving;
-    this.archiveSession = (session, transcript) => archive.session(session, transcript);
+    this.archiveSession = (session, transcript, ended) => archive.session(session, transcript, ended);
     this.archivedSessions = () => archive.archived();
     this.beats.start('archived-threads', ARCHIVED_THREADS_MS, () => this.state.archivedThreads());
     // Setup's wiki build (#356) starts from a pass of its own, after the one at start has finished.
@@ -1395,7 +1395,7 @@ export class Core {
     if (drafts.some((d) => d.kind === 'session.end')) {
       void this.control.leftProject(meta.session);
       // Copied now, verified or not: a desktop app deletes what follows this hook (#342), and a copy changes nothing.
-      void this.archiveSession?.(meta.session, meta.transcript).then(() => this.wikiBuild.ended()).catch((error: unknown) => process.stderr.write(`deep hub: archive of ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`));
+      void this.archiveSession?.(meta.session, meta.transcript, true).then(() => this.wikiBuild.ended()).catch((error: unknown) => process.stderr.write(`deep hub: archive of ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`));
     }
     if (meta.printed) void this.sessionStarts.refusals(meta.session, meta.toolUse, meta.printed).catch(() => undefined);
     if (meta.ran && meta.cwd) void this.teardowns.saw({ session: meta.session, agent: meta.agent, cwd: meta.cwd, call: meta.toolUse ?? meta.id, ...meta.ran }).catch(() => undefined);
@@ -1610,7 +1610,7 @@ export class Core {
           if (typeof data.server === 'string') live.turnServer = data.server; else delete live.turnServer;
           this.siblings.turn(meta.session, draft.id, live.turnFrom, this.now(), live.turnServer);
           // An adapter with no route to hold a prompt leaves the loop rule watch-only for its session, which says so once (#352).
-          if (HOLDS_NO_PROMPT.has(meta.agent) && this.siblings.looping(meta.session) && !this.loopWatched.has(meta.session)) {
+          if (adapterOf(meta.agent)?.caps.promptUnheld && this.siblings.looping(meta.session) && !this.loopWatched.has(meta.session)) {
             this.loopWatched.add(meta.session);
             void this.appendReading(meta.session, meta.agent, `Another session's messages started more than 20 of this session's turns in 10 minutes with no prompt from you, but its adapter (${meta.agent}) has no route to hold a prompt, so the loop rule is watch-only for it: nothing was held.`, undefined, 'watch_only').catch(() => undefined);
           }
@@ -1752,11 +1752,11 @@ export class Core {
   denied(session: string, call: string, denial: { guard: string; label: string }): void {
     (this.denials.get(session) ?? this.denials.set(session, new Map()).get(session)!).set(call, { guard: denial.guard.slice(0, 2000), label: denial.label.slice(0, 2000) });
   }
-  /** The mods of the Claude Code home a session's transcript lives in, and the folders its command line loads; another agent loads none. */
+  private modsHome = (meta: HookMeta): string | undefined => ((adapterOf(meta.agent)?.facts as Obj | undefined)?.mods ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined);
   private async sessionMods(meta: HookMeta): Promise<HomeMods> {
-    if (meta.agent !== 'claude-code' && meta.agent !== 'claude') return { home: '', mods: [] };
+    const home = this.modsHome(meta);
+    if (home === undefined) return { home: '', mods: [] };
     const dirs = pluginDirs(await this.state.parentArgs(meta));
-    const home = homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0]!;
     // Read again only when what Claude Code lists them from changes, or after MODS_MS: each read starts claude several
     // times. A read in flight is shared, so starts that arrive together start claude once.
     const of = JSON.stringify([home, meta.cwd, dirs]);
@@ -1843,7 +1843,7 @@ export class Core {
         if (load) data.toolLoad = load;
         if (!foreign) void this.control.enteredProject(meta.session, meta.cwd);
         // Each server's tool list, read off this hook's path: recorded after the start, its changes held for you.
-        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, meta.agent === 'claude-code' || meta.agent === 'claude' ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
+        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, this.modsHome(meta)).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
         if (!foreign) await this.entries.recheck(meta.agent).catch(() => undefined);
         if (session) {
           data.thread = session.thread = await this.state.threadOf(session, meta.fields?.source);

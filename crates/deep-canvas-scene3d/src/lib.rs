@@ -24,6 +24,7 @@ pub mod field;
 pub mod fixtures;
 pub mod flare;
 pub mod flow;
+pub mod follow;
 pub mod frames;
 /// The look's finish in f64, which the look module owns (#418).
 pub use deep_canvas_marks::finish;
@@ -80,6 +81,7 @@ pub mod tints;
 pub mod tracks;
 pub mod trail;
 pub mod tree;
+mod unaimed;
 pub mod uv;
 pub mod vars;
 pub mod views;

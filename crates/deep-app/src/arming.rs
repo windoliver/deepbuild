@@ -75,6 +75,7 @@ pub enum State {
     Presented { seq: u64, t: u64 },
     Armed { seq: u64 },
     Answered { seq: u64 },
+    Closed { seq: u64 },
 }
 
 /// The slot a view reserved for the card, and whether it lies wholly inside the view's scroll area and the
@@ -367,6 +368,14 @@ impl Machine {
     pub fn withdrawn(&mut self) {
         if self.shown().is_some() {
             self.state = State::Hidden;
+            self.down = None;
+            self.confirming = None;
+        }
+    }
+
+    pub fn closed(&mut self) {
+        if let Some(seq) = self.shown() {
+            self.state = State::Closed { seq };
             self.down = None;
             self.confirming = None;
         }

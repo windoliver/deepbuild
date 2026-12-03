@@ -20,6 +20,13 @@
       "why": "COMPILED, a set's periods compiled once per content: a memo of a pure function, reused only when its whole input compares equal, at most 64 sets a thread."
     }
   ],
+  "crates/deep-canvas-marks/src/trim_twin.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "LAST_TRIMS, the trim windows the last frame drew, by item id, which #77's planted program trim_keeps_last_frame_length reads and nothing else does. The lint is right: a static item here is state a run could carry on. #77's change added it; the owner accepted it on 2026-12-03 as a planted program's static, like #164's three."
+    }
+  ],
   "crates/deep-canvas-marks/src/vector_field.rs": [
     {
       "finding": "a static item",

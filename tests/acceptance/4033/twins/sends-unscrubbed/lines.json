@@ -1,0 +1,12 @@
+{
+  "packages/runner/src/utility.ts": [
+    {
+      "find": [
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });"
+      ],
+      "wrong": [
+        "  const text = o.plant === 'utility-skips-scrub' || job.text.length > 0 ? job.text : scrubText(job.text, { held: key ? [key] : [], env });"
+      ]
+    }
+  ]
+}

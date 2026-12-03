@@ -24,6 +24,7 @@ const TESTS = {
   'tests/acceptance/212-redraft-3975/ac9-merge.test.ts': '#212.bc3751ef',
   'tests/acceptance/212-redraft-3975/ac9-worker-buffers.test.ts': '#212.bc3751ef',
   'tests/acceptance/1467/budget.test.ts': '#1467.41fa94ba',
+  'tests/acceptance/953-redraft-3442/budget.test.ts': '#953.7fa9a285',
 };
 const CHECKOUT = fileURLToPath(new URL('..', import.meta.url));
 

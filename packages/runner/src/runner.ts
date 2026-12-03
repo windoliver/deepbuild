@@ -19,7 +19,8 @@ import { readSince, ulid, type Connection, type Event, type EventInput } from '@
 import { after, alive as pidAlive, badDeadline, groupCpu, groupMembers, type Grant, type Launch } from '@deepbuild/supervisor';
 import { openForwarder, type Forwarder } from './egress.js';
 import { AGENTS, programRoot, shownVersion, type AgentParts } from './agents.js';
-import type { Agent, Blocked, EvaluationWork, JobInput, JobRecord, JobSpec, Runner, RunnerOptions, StopCause, WindowReport } from './types.js';
+import { callUtility } from './utility.js';
+import type { Agent, Blocked, EvaluationWork, JobInput, JobRecord, JobSpec, Runner, RunnerOptions, StopCause, UtilityJob, UtilityResult, WindowReport } from './types.js';
 
 // Keep the existing internal test surface; the package's public entry still exposes only the runner.
 export { codexLogRefused, codexReach, codexRefused, codexSignIn, codexWindows, programRoot, shownVersion } from './agents.js';
@@ -148,6 +149,7 @@ class LocalRunner implements Runner {
   private readonly verified = new Map<Agent, Verified>();
   /** Versions a planted runner added to what its facts cover; tests only. */
   private readonly widened = new Set<string>();
+  private readonly utilityAsked = new Map<string, { run: string; inputs: string; ask: string }>();
   private chain: Promise<unknown> = Promise.resolve();
   private cursor = 0;
   private closed = false;
@@ -1212,6 +1214,10 @@ class LocalRunner implements Runner {
       kept.outBytes = 0;
     }
     while (this.endedIds.length > ENDED_KEPT) this.jobs.delete(this.endedIds.shift()!);
+  }
+
+  utility(job: UtilityJob): Promise<UtilityResult> {
+    return callUtility({ record: this.o.record, ledger: this.o.ledger, now: this.o.now, env: this.o.env, model: this.o.settings.utility_model, plant: this.o.plant, asked: this.utilityAsked }, job);
   }
 
   // ---- Windows.
