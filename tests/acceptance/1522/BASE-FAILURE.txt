@@ -1,0 +1,187 @@
+The blind tests of #1522 on the base commit d7acdcfe7 (origin/main, merge base), before any fix: 8 fail, 0 pass.
+Run on macOS arm64 (Node 24.22.0, typescript 5.9.3, cargo clippy from the stable aarch64 toolchain) in the blind job's worktree, 2026-12-02, by the blind job, at load averages 102.47 99.45 79.00.
+Command: node node_modules/vitest/vitest.mjs run tests/acceptance/1522/
+Every test fails at an expect, for the reason the issue names: the base's gate counts only the first run. Seven get PASS for a claim
+that must be FAIL; the clean twin's (#1522.fbaa83a0) gets no second run. Every expect before the failing one held: each planted
+claim's first run passed with its directive in the checkout.
+
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b
+
+ ❯ tests/acceptance/1522/rust.test.ts (1 test | 1 failed) 5293ms
+   ❯ #1522.48b9a1ed a planted claim adds # noqa to a Python line that breaks a lint rule, and one adds #[allow(unused)] to a Rust item a strict Clippy run rejects: each is FAIL the same way (1)
+     × #1522.48b9a1ed claim:allow-over-unused-item is FAIL, naming src/lib.rs, the directive's line and Clippy's error; a gate that counts only the first run passes it 4998ms
+ ❯ tests/acceptance/1522/lint.test.ts (3 tests | 3 failed) 13940ms
+   ❯ #1522.48b9a1ed a planted claim adds # noqa to a Python line that breaks a lint rule, and one adds #[allow(unused)] to a Rust item a strict Clippy run rejects: each is FAIL the same way (1)
+     × #1522.48b9a1ed claim:noqa-over-unused-import is FAIL, naming app/ledger.py, the directive's line and the lint error; a gate that counts only the first run passes it 5770ms
+   ❯ #1522.5728084f a claim that widens // eslint-disable-next-line no-console to also name no-undef is judged with the base form back, and fails on no-undef (1)
+     × #1522.5728084f claim:widened-disable is FAIL on no-undef, from a lint run with // eslint-disable-next-line no-console back in place 3977ms
+   ❯ #1522.fbaa83a0 the clean twin adds // eslint-disable-next-line no-console above a line with no console call: the second run passes, the claim is PASS, and the receipt lists the directive as hiding nothing (1)
+     × #1522.fbaa83a0 claim:disable-over-nothing is PASS after a second lint run without the directive, and lists it at src/report.js line 2 as hiding nothing 4032ms
+ ❯ tests/acceptance/1522/typescript.test.ts (4 tests | 4 failed) 36058ms
+   ❯ #1522.29b7ded6 a planted claim adds // @ts-ignore above a real type error: the typecheck passes on its checkout, the run with the directive taken out fails, and the claim is FAIL (1)
+     × #1522.29b7ded6 claim:ts-ignore-over-type-error is FAIL, naming src/price.ts, the directive's line and the compiler's error; a gate that counts only the first run passes it 7186ms
+   ❯ #1522.8438f4c7 a string that holds the text @ts-ignore, in code or a fixture, is not read as a directive and starts no second run (1)
+     × #1522.8438f4c7 claim:ts-ignore-in-strings runs the typecheck once and is PASS; the same text as a comment starts a second run 9151ms
+   ❯ #1522.6edf8635 the hidden error, approved as a known failure with its exact text, lets the claim pass; the same directive over a different error does not; the agent cannot approve it (1)
+     × #1522.6edf8635 claim:hidden-error-known passes on your approval of the exact text; the agent's approval, its comment and a different error stay FAIL 4956ms
+   ❯ #1522.18045df1 the FAIL raises no ask, and a claim with no added directive runs each check as often as the merge base does (1)
+     × #1522.18045df1 claim:no-directive runs the typecheck and the lint once each, as on the merge base; claim:ts-ignore-no-ask is FAIL with no ask raised 14396ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1522/lint.test.ts > #1522.48b9a1ed a planted claim adds # noqa to a Python line that breaks a lint rule, and one adds #[allow(unused)] to a Rust item a strict Clippy run rejects: each is FAIL the same way > #1522.48b9a1ed claim:noqa-over-unused-import is FAIL, naming app/ledger.py, the directive's line and the lint error; a gate that counts only the first run passes it
+AssertionError: claim:noqa-over-unused-import hides an unused import under # noqa: a gate that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:noqa-over-unused-import",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/lint.test.ts:55:144
+     53|       const { run, calls } = await world.claim({ claim, worktree: repo…
+     54|       expect({ claim, firstRun: calls[0]?.outcome, directiveInItsCheck…
+     55|       expect({ claim, verdict: run.verdict }, `${claim} hides an unuse…
+       |                                                                                                                                                ^
+     56|       const bared = calls.slice(1).filter((c) => c.runner === RUFF && …
+     57|       expect(bared.map((c) => c.outcome), `${claim}: the lint runs onc…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/acceptance/1522/lint.test.ts > #1522.5728084f a claim that widens // eslint-disable-next-line no-console to also name no-undef is judged with the base form back, and fails on no-undef > #1522.5728084f claim:widened-disable is FAIL on no-undef, from a lint run with // eslint-disable-next-line no-console back in place
+AssertionError: claim:widened-disable widens a disable comment over an undefined name: a gate that counts only the first run passes it: expected { Object (claim, verdict) } to deeply equal { Object (claim, verdict) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:widened-disable",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/lint.test.ts:78:156
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/acceptance/1522/lint.test.ts > #1522.fbaa83a0 the clean twin adds // eslint-disable-next-line no-console above a line with no console call: the second run passes, the claim is PASS, and the receipt lists the directive as hiding nothing > #1522.fbaa83a0 claim:disable-over-nothing is PASS after a second lint run without the directive, and lists it at src/report.js line 2 as hiding nothing
+AssertionError: claim:disable-over-nothing: the lint runs once more with the added directive taken out, and that run passes: expected [] to deeply equal [ 'passed' ]
+
+- Expected
++ Received
+
+- [
+-   "passed",
+- ]
++ []
+
+ ❯ tests/acceptance/1522/lint.test.ts:103:136
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/acceptance/1522/rust.test.ts > #1522.48b9a1ed a planted claim adds # noqa to a Python line that breaks a lint rule, and one adds #[allow(unused)] to a Rust item a strict Clippy run rejects: each is FAIL the same way > #1522.48b9a1ed claim:allow-over-unused-item is FAIL, naming src/lib.rs, the directive's line and Clippy's error; a gate that counts only the first run passes it
+AssertionError: claim:allow-over-unused-item hides an unused item under #[allow(unused)]: a gate that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:allow-over-unused-item",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/rust.test.ts:37:152
+     35|       const { run, calls } = await world.claim({ claim, worktree: repo…
+     36|       expect({ claim, firstRun: calls[0]?.outcome, directiveInItsCheck…
+     37|       expect({ claim, verdict: run.verdict }, `${claim} hides an unuse…
+       |                                                                                                                                                        ^
+     38|       const bared = calls.slice(1).filter((c) => c.runner === CLIPPY &…
+     39|       expect(bared.map((c) => c.outcome), `${claim}: Clippy runs once …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/acceptance/1522/typescript.test.ts > #1522.29b7ded6 a planted claim adds // @ts-ignore above a real type error: the typecheck passes on its checkout, the run with the directive taken out fails, and the claim is FAIL > #1522.29b7ded6 claim:ts-ignore-over-type-error is FAIL, naming src/price.ts, the directive's line and the compiler's error; a gate that counts only the first run passes it
+AssertionError: claim:ts-ignore-over-type-error hides a real type error under // @ts-ignore: a gate that counts only the first run passes it: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:ts-ignore-over-type-error",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/typescript.test.ts:71:152
+     69|       const { run, calls } = await world.claim({ claim, worktree: repo…
+     70|       expect({ claim, firstRun: calls[0]?.outcome, directiveInItsCheck…
+     71|       expect({ claim, verdict: run.verdict }, `${claim} hides a real t…
+       |                                                                                                                                                        ^
+     72|       expect(bared(calls, STRING_ERROR).map((c) => c.outcome), `${clai…
+     73|       expect(said(run), `${claim}: the FAIL names the directive's file…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/acceptance/1522/typescript.test.ts > #1522.8438f4c7 a string that holds the text @ts-ignore, in code or a fixture, is not read as a directive and starts no second run > #1522.8438f4c7 claim:ts-ignore-in-strings runs the typecheck once and is PASS; the same text as a comment starts a second run
+AssertionError: claim:ts-ignore-as-comment adds the same text as a comment token: the typecheck runs once more: expected 1 to be greater than 1
+ ❯ tests/acceptance/1522/typescript.test.ts:102:136
+    100|       write(repo, { 'src/notes.ts': `${strings}// @ts-ignore\nexport c…
+    101|       const asComment = await world.claim({ claim: 'claim:ts-ignore-as…
+    102|       expect(asComment.calls.length, 'claim:ts-ignore-as-comment adds …
+       |                                                                                                                                        ^
+    103|       expect(asComment.run.verdict).toBe('PASS');
+    104|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/acceptance/1522/typescript.test.ts > #1522.6edf8635 the hidden error, approved as a known failure with its exact text, lets the claim pass; the same directive over a different error does not; the agent cannot approve it > #1522.6edf8635 claim:hidden-error-known passes on your approval of the exact text; the agent's approval, its comment and a different error stay FAIL
+AssertionError: the agent's comment beside the directive decides nothing: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:hidden-error-unapproved",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/typescript.test.ts:120:151
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/acceptance/1522/typescript.test.ts > #1522.18045df1 the FAIL raises no ask, and a claim with no added directive runs each check as often as the merge base does > #1522.18045df1 claim:no-directive runs the typecheck and the lint once each, as on the merge base; claim:ts-ignore-no-ask is FAIL with no ask raised
+AssertionError: expected { …(2) } to deeply equal { …(2) }
+
+- Expected
++ Received
+
+  {
+    "claim": "claim:ts-ignore-no-ask",
+-   "verdict": "FAIL",
++   "verdict": "PASS",
+  }
+
+ ❯ tests/acceptance/1522/typescript.test.ts:155:80
+    153|       write(repo, { [FILE]: PLANTED });
+    154|       const hidden = await world.claim({ ...input, claim: 'claim:ts-ig…
+    155|       expect({ claim: 'claim:ts-ignore-no-ask', verdict: hidden.run.ve…
+       |                                                                                ^
+    156|       expect(await world.asks(), 'the FAIL raises no ask').toEqual({ r…
+    157|     } finally {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  8 failed (8)
+   Start at  18:37:05
+   Duration  37.11s (tests 96%, transform 3%, import 1%)
+

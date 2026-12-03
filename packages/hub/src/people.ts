@@ -57,6 +57,9 @@ export class People {
   projects(person: string): Set<string> {
     return person === OWNER ? this.shared : new Set(this.list.filter((p) => p.person === person).flatMap((p) => p.projects.map(projectIdOf)));
   }
+  on(project: string): string[] {
+    return [OWNER, ...new Set(this.list.filter((p) => p.projects.some((forge) => projectIdOf(forge) === project)).map((p) => p.person))];
+  }
   private save(list: Person[], invites: Invite[]): void {
     const tmp = `${this.file}.${process.pid}`;
     writeFileSync(tmp, `${JSON.stringify({ v: 1, people: list, invites }, null, 2)}\n`, { mode: 0o600 });

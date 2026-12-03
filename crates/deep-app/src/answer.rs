@@ -65,6 +65,10 @@ fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
     }
 }
 
+pub fn hand_on(params: &Value) -> Result<Value, HubError> {
+    signed("ask.hand_on", params)
+}
+
 /// The OS confirming you for one press the card can't trust by itself: the hub asks, naming the ask and the option.
 #[cfg(not(feature = "test-confirm"))]
 pub fn confirm(ask: &str, reason: &str) -> Result<(), HubError> {
