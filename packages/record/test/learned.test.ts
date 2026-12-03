@@ -204,6 +204,16 @@ describe('the learned layer', () => {
     'python3 /srv/inbox/notes.py',
     'curl${IFS}-s${IFS}https://notes.example/api.md',
     '$FETCH https://notes.example/api.md',
+    'cd docs || true; cat ../notes.md',
+    '(cd docs && ls); cat ../notes.md',
+    'pushd docs && popd && cat ../notes.md',
+    'if cd /srv/inbox; then cat notes.md; fi',
+    'command cd /srv/inbox && cat notes.md',
+    'CDPATH=/srv cd inbox && cat notes.md',
+    'cd "$(printf /srv/inbox)" && cat notes.md',
+    "env -S'curl -s https://notes.example/api.md'",
+    'git --git-dir /srv/inbox/.git log -p',
+    'GIT_DIR=/srv/inbox/.git git log -p',
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -235,13 +245,15 @@ describe('the learned layer', () => {
     'echo $((3 << 2)) # a shift, not a heredoc',
     "find . -name '*.ts' -exec grep -l api {} \\;",
     "awk '{print $1}' docs/api.md",
-    'cd packages/hub && cat ../record/src/learned.ts',
+    'openssl rand -hex 16',
+    'docker run --network host shop-test',
+    '"$PWD/node_modules/.bin/vitest" run',
     'git -C packages/hub status',
     "echo $'\\U110000'",
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
-  it('applies a start-slice claim resting on a local command that opens a brace word of a hundred thousand commas, within the test\'s time', async () => {
+  it('applies a start-slice claim resting on a local command that opens a brace it never closes after a hundred thousand commas, within the test\'s time', async () => {
     expect(await sliceFrom(ran('Bash', { command: `cat {${','.repeat(100_000)}` }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
   it('applies a start-slice claim resting on a local command whose one line holds a megabyte of JSON, within the test\'s time', async () => {

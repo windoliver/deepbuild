@@ -12,7 +12,7 @@ interface TranscriptReader { start(): (line: unknown, n: number, piece: number) 
 
 const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
-const NETWORK = new Set(['curl', 'wget', 'gh', 'glab', 'hub', 'http', 'https', 'xh', 'aria2c', 'lynx', 'w3m', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'tftp', 'dig', 'nslookup', 'whois', 'host', 'ping', 'openssl', 'hg', 'svn', 'aws', 'gsutil', 'gcloud', 'az', 'Invoke-WebRequest', 'Invoke-RestMethod', 'iwr', 'irm']);
+const NETWORK = new Set(['curl', 'wget', 'gh', 'glab', 'hub', 'http', 'https', 'xh', 'aria2c', 'lynx', 'w3m', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'tftp', 'dig', 'nslookup', 'whois', 'ping', 'hg', 'svn', 'aws', 'gsutil', 'gcloud', 'az', 'Invoke-WebRequest', 'Invoke-RestMethod', 'iwr', 'irm']);
 const READS = new Set(['cat', 'head', 'tail', 'less', 'more', 'sed', 'awk', 'jq', 'bat', 'nl', 'tac', 'strings', 'xxd', 'od', 'grep', 'rg', 'cut', 'sort', 'diff', 'cp', 'base64', 'hexdump', 'zcat', 'bzcat', 'xzcat', 'paste', 'uniq', 'comm', 'fold', 'rev', 'wc', 'ls', 'tree', 'file', 'stat', 'source', '.', 'python', 'python3', 'node', 'ruby', 'perl']);
 const WRAPPERS = new Set(['sudo', 'doas', 'env', 'exec', 'time', 'nohup', 'xargs', 'command', 'timeout', 'nice', 'ionice', 'taskset', 'chroot', 'unshare', 'nsenter', 'setsid', 'flock', 'stdbuf', 'watch', 'busybox', 'find', 'npx', 'pnpx', 'bunx', 'uv', 'strace', 'ltrace', 'builtin', 'parallel', 'docker', 'podman', 'kubectl', 'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!']);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'su', 'script']);
@@ -20,6 +20,8 @@ const PACKAGE_VIEWS = new Set(['view', 'info', 'show', 'v', 'search', 'docs', 'r
 const GIT_REMOTE = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'remote', 'submodule', '--remote']);
 const STANDARD_STREAMS = /^\/dev\/(?:null|stdin|stdout|stderr|fd\/\d+)$/;
 const SCRIPT_FETCH = /\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b|XMLHttpRequest|open-uri|URI\.open|Net::HTTP)|LWP::|\bimport\s*\(\s*['"](?:node:)?(?:https?|net)['"]|\brequire\s*\(\s*['"](?:node:)?(?:https?|net)['"]|\bimport\s+requests\b|\bfrom\s+requests\s+import\b|\/dev\/(?:tcp|udp)\//;
+const SUBSTITUTED = '\0';
+const MOVES = new Set(['cd', 'pushd', 'popd']);
 const SEPARATORS = new Set(['\n', ';', '(', ')', '`']);
 const named = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 const inside = (path: string, cwd: string): boolean => `${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
@@ -85,7 +87,7 @@ function segments(command: string): Segment[] {
       if (ch === quote) quote = '';
       else if (quote === '"' && (ch === '`' || (ch === '$' && next === '('))) {
         const from = ch === '`' ? i + 1 : i + 2, end = closing(command, from, ch === '`' ? '`' : ')');
-        inner.push(command.slice(from, end)); word += '_'; i = end;
+        inner.push(command.slice(from, end)); word += SUBSTITUTED; i = end;
       } else if (ch === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
       else word += ch;
     } else if (ch === '"' || ch === "'") { quote = ch; open = true; }
@@ -97,7 +99,7 @@ function segments(command: string): Segment[] {
     else if (ch === '#' && !open) { const end = command.indexOf('\n', i); i = (end === -1 ? command.length : end) - 1; }
     else if ((ch === '$' && next === '(' && command[i + 2] === '(') || (ch === '(' && next === '(' && !open)) {
       const from = ch === '$' ? i + 3 : i + 2, end = closing(command, from, ')');
-      inner.push(command.slice(from, end)); word += '_'; open = true; i = command[end + 1] === ')' ? end + 1 : end;
+      inner.push(command.slice(from, end)); word += SUBSTITUTED; open = true; i = command[end + 1] === ')' ? end + 1 : end;
     } else if (ch === '<' && next === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine, lines))) {
       endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) inner.push(...substitutions(text));
       skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
@@ -117,53 +119,71 @@ function segments(command: string): Segment[] {
 }
 const isFlag = (word: string): boolean => /^-[A-Za-z]*$/.test(word);
 const braced = (word: string): string[] => (word.length > 2 && word.startsWith('{') && word.endsWith('}') && word.includes(',') && !/[{}]/.test(word.slice(1, -1)) ? word.slice(1, -1).split(',') : [word]);
-const pathOf = (word: string, here: string): string | undefined => {
+const pathOf = (word: string, cwd: string, moved: boolean): string | undefined => {
   const path = word.replace(/^(?:\d*<|-{1,2}[A-Za-z][A-Za-z-]*=?(?=\/))/, '');
   if (path.startsWith('~') || /^\$\{?HOME\b/.test(path)) return '/';
   if (path.startsWith('/')) return /[{}]/.test(path) && /(?:^|[/,{])\.\.(?:[/,}]|$)/.test(path) ? '/' : path;
-  return /(?:^|\/)\.\.(?:\/|$)/.test(path) ? posix.resolve(here, path) : undefined;
+  return !/(?:^|\/)\.\.(?:\/|$)/.test(path) ? undefined : moved ? '/' : posix.resolve(cwd, path);
 };
-function reachesOut(command: string, cwd: unknown, depth = 0, from = cwd): boolean {
+function moves(words: string[], at: number, cwd: string): 'outside' | 'inside' | undefined {
+  if (!MOVES.has(named(words[at] ?? ''))) return undefined;
+  if (words[at] === 'popd') return 'inside';
+  const to = words.slice(at + 1).find((w) => !w.startsWith('-'));
+  if (to === undefined || /[$~\0]/.test(to)) return 'outside';
+  return inside(to.startsWith('/') ? to : posix.resolve(cwd, to), cwd) ? 'inside' : 'outside';
+}
+function splitString(words: string[]): string | undefined {
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k]!, attached = /^-[A-Za-z]*S(.+)$/.exec(w)?.[1] ?? /^--split-string=(.*)$/s.exec(w)?.[1];
+    if (attached !== undefined) return [attached, ...words.slice(k + 1)].join(' ');
+    if (/^-[A-Za-z]*S$/.test(w) || w === '--split-string') return words.slice(k + 1).join(' ');
+  }
+  return undefined;
+}
+function reachesOut(command: string, cwd: unknown, depth = 0, moved = false): boolean {
   if (depth > 4) return true;
   if (SCRIPT_FETCH.test(command)) return true;
-  let here = typeof cwd === 'string' && typeof from === 'string' ? from : undefined;
-  return segments(command).some(({ words: all, inner, bodies, fed }) => {
-    if (inner.some((sub) => reachesOut(sub, cwd, depth + 1, here))) return true;
+  const parts = segments(command);
+  const prepared = parts.map(({ words: all }) => {
     const words = all.filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)).flatMap((w) => w.split(/\$\{?IFS\}?/)).filter((w) => w !== '').flatMap(braced);
-    if (words[0]?.startsWith('$')) return true;
-    if ((words[0] === 'cd' || words[0] === 'pushd') && here !== undefined) {
-      const to = words.slice(1).find((w) => !w.startsWith('-'));
-      if (to === undefined || to.startsWith('$')) return true;
-      const path = pathOf(to, here) ?? posix.resolve(here, to);
-      if (path.length > 4096 || !inside(path, cwd as string)) return true;
-      here = path;
-      return false;
-    }
     let at = 0;
     while (at < words.length && (WRAPPERS.has(named(words[at]!)) || words[at] === 'eval')) at++;
-    if (at > 0 && words[at - 1] === 'eval') return reachesOut([...words.slice(at), ...bodies].join('\n'), cwd, depth + 1, here);
+    return { all, words, at };
+  });
+  if (typeof cwd === 'string') {
+    const steps = prepared.map(({ all, words, at }) => (all.some((w) => w.startsWith('CDPATH=')) && MOVES.has(named(words[at] ?? '')) ? 'outside' : moves(words, at, cwd)));
+    if (steps.includes('outside')) return true;
+    moved ||= steps.includes('inside');
+  }
+  return parts.some(({ inner, bodies, fed }, n) => {
+    const { all, words, at } = prepared[n]!;
+    if (inner.some((sub) => reachesOut(sub, cwd, depth + 1, moved))) return true;
+    if (words[0] !== undefined && /^\$/.test(words[0]) && !/^\$\{?PWD\b/.test(words[0])) return true;
+    if (at > 0 && words[at - 1] === 'eval') return reachesOut([...words.slice(at), ...bodies].join('\n'), cwd, depth + 1, moved);
     const names = words.slice(at).map(named);
     const head = names[0];
-    if (head === undefined) return false;
+    if (head === undefined || MOVES.has(head)) return false;
     const runs = (set: Set<string>): boolean => (at > 0 ? names.some((n) => set.has(n)) : set.has(head));
     if (runs(NETWORK)) return true;
     const after = words.slice(at + 1);
     if (['npm', 'pnpm', 'yarn'].includes(head) && after.some((w) => PACKAGE_VIEWS.has(w))) return true;
     if (head === 'git' && after.some((w) => GIT_REMOTE.has(w) || w.startsWith('--remote='))) return true;
     if (head === 'cargo' && after.some((w) => w === 'search' || w === 'info')) return true;
-    if (words.slice(0, at).includes('env')) { const split = words.findIndex((w) => w === '-S' || w === '--split-string'); if (split !== -1 && split + 1 < words.length && reachesOut(words[split + 1]!, cwd, depth + 1, here)) return true; }
+    if (head === 'openssl' && after.includes('s_client')) return true;
+    const split = words.slice(0, at).includes('env') ? splitString(words.slice(words.indexOf('env') + 1)) : undefined;
+    if (split !== undefined && reachesOut(split, cwd, depth + 1, moved)) return true;
     const shell = at > 0 ? names.findIndex((n) => SHELLS.has(n)) : SHELLS.has(head) ? 0 : -1;
     if (shell !== -1) {
       const flag = words.findIndex((w, k) => k > at + shell && isFlag(w) && w.includes('c'));
       const script = flag === -1 ? undefined : words.slice(flag + 1).find((w) => !w.startsWith('-'));
       const fedIn = words.flatMap((w, k) => (w === '<<<' && k + 1 < words.length ? [words[k + 1]!] : w.startsWith('<<<') && w.length > 3 ? [w.slice(3)] : []));
-      if ([...(script === undefined ? [] : [script]), ...bodies, ...fedIn].some((text) => reachesOut(text, cwd, depth + 1, here))) return true;
+      if ([...(script === undefined ? [] : [script]), ...bodies, ...fedIn].some((text) => reachesOut(text, cwd, depth + 1, moved))) return true;
       if (fed && script === undefined && !words.slice(at + shell + 1).some((w) => !w.startsWith('-'))) return true;
     }
-    if (typeof cwd !== 'string' || here === undefined) return false;
-    const folder = here;
-    const outside = (w: string): boolean => { const path = pathOf(w, folder); return path !== undefined && !STANDARD_STREAMS.test(path) && !inside(path, cwd); };
-    if (head === 'git' && words.some((w, k) => (words[k - 1] === '-C' && outside(w)) || /^--(?:git-dir|work-tree)=/.test(w) && outside(w.replace(/^--[a-z-]+=/, '')))) return true;
+    if (typeof cwd !== 'string') return false;
+    const outside = (w: string): boolean => { const path = pathOf(w, cwd, moved); return path !== undefined && !STANDARD_STREAMS.test(path) && !inside(path, cwd); };
+    const located = (w: string): boolean => outside(w) || (!w.startsWith('/') && moved);
+    if (head === 'git' && (all.some((w) => /^GIT_(?:DIR|WORK_TREE)=/.test(w) && located(w.replace(/^[A-Z_]+=/, ''))) || words.some((w, k) => (['-C', '--git-dir', '--work-tree'].includes(words[k - 1]!) && located(w)) || (/^--(?:git-dir|work-tree)=/.test(w) && located(w.replace(/^--[a-z-]+=/, '')))))) return true;
     if (words.some((w, k) => k > 0 && /^\d*<[<>&-]*$/.test(words[k - 1]!) && words[k - 1] !== '<<<' && outside(w))) return true;
     return runs(READS) && words.slice(at).some((w, k, rest) => !/^(?:\d*|&)>>?$/.test(rest[k - 1] ?? '') && !/^(?:\d*|&)>/.test(w) && outside(w));
   });
