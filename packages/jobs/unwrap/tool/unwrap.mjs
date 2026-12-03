@@ -26,20 +26,30 @@ const turn = (points, angle) => {
   return points.map(([x, y]) => [c * x - s * y, s * x + c * y]);
 };
 
+function hull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const turns = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => list.reduce((rim, p) => {
+    while (rim.length > 1 && turns(rim.at(-2), rim.at(-1), p) <= 0) rim.pop();
+    rim.push(p);
+    return rim;
+  }, []);
+  const [lower, upper] = [half(sorted), half(sorted.reverse())];
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
+}
+
 function flatten(chart, mesh, world, normals, params) {
   const [u, v] = basis(normals[chart.faces[0]]);
   const origin = world[mesh.faces[chart.faces[0]][0]];
   let points = chart.vertices.map((i) => { const d = sub(world[i], origin); return [dot(d, u) * params.texel_density, dot(d, v) * params.texel_density]; });
   if (params.rotate_charts) {
     let best = { area: bounds(points).w * bounds(points).h, angle: 0 };
-    const at = new Map(chart.vertices.map((i, k) => [i, k]));
-    for (const f of chart.faces) {
-      for (let k = 0; k < 3; k += 1) {
-        const [a, b] = [points[at.get(mesh.faces[f][k])], points[at.get(mesh.faces[f][(k + 1) % 3])]];
-        const angle = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-        const box = bounds(turn(points, angle));
-        if (box.w * box.h < best.area - 1e-9) best = { area: box.w * box.h, angle };
-      }
+    const rim = hull(points);
+    for (let k = 0; k < rim.length; k += 1) {
+      const [a, b] = [rim[k], rim[(k + 1) % rim.length]];
+      const angle = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const box = bounds(turn(rim, angle));
+      if (box.w * box.h < best.area - 1e-9) best = { area: box.w * box.h, angle };
     }
     points = turn(points, best.angle);
   }
@@ -165,9 +175,9 @@ export function unwrap(params, bytes) {
       }
       const c = charts[chart[face]];
       const from = c.shared ?? c;
-      const at = new Map(from.vertices.map((i, n) => [i, n]));
+      from.at_vertex ??= new Map(from.vertices.map((i, n) => [i, n]));
       out.faces.push(f.map((i) => {
-        const [x, y] = from.points[at.get(i)];
+        const [x, y] = from.points[from.at_vertex.get(i)];
         return vertex(`${chart[face]} ${i}`, i, [(from.at[0] + x) / res, (from.at[1] + y) / res]);
       }));
     });

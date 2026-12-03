@@ -76,8 +76,40 @@ function triangleDistance(t1, t2) {
 }
 
 function boxOf(tris) {
-  const xs = tris.flatMap((t) => t.map((p) => p[0])), ys = tris.flatMap((t) => t.map((p) => p[1]));
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const t of tris) for (const [x, y] of t) {
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+  }
+  return box;
+}
+
+function nearPairs(boxes, owner, gap) {
+  const live = boxes.flatMap((b, k) => (owner[k] < 0 ? [] : [k]));
+  const spread = live.reduce((s, k) => s + Math.max(boxes[k][2] - boxes[k][0], boxes[k][3] - boxes[k][1]), 0) / Math.max(live.length, 1);
+  const all = boxOf(live.map((k) => [[boxes[k][0], boxes[k][1]], [boxes[k][2], boxes[k][3]]]));
+  const size = Math.max(spread * 2, gap * 2, (all[2] - all[0]) / 512, (all[3] - all[1]) / 512, EDGE);
+  const cell = (v) => Math.floor(v / size);
+  const cells = new Map();
+  for (const k of live) {
+    const b = boxes[k];
+    for (let x = cell(b[0] - gap); x <= cell(b[2] + gap); x += 1) for (let y = cell(b[1] - gap); y <= cell(b[3] + gap); y += 1) {
+      const key = `${x} ${y}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(k);
+    }
+  }
+  const pairs = [];
+  for (const [key, list] of cells) {
+    const [x, y] = key.split(' ').map(Number);
+    for (let a = 0; a < list.length; a += 1) for (let b = a + 1; b < list.length; b += 1) {
+      const [i, j] = [list[a], list[b]];
+      if (owner[i] === owner[j] || !near(boxes[i], boxes[j], gap)) continue;
+      const first = [Math.max(cell(boxes[i][0] - gap), cell(boxes[j][0] - gap)), Math.max(cell(boxes[i][1] - gap), cell(boxes[j][1] - gap))];
+      if (first[0] === x && first[1] === y) pairs.push(owner[i] < owner[j] ? [i, j] : [j, i]);
+    }
+  }
+  return pairs;
 }
 const near = (a, b, gap) => a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3];
 
@@ -152,8 +184,8 @@ export function checkCharts(params, input, outputs) {
   const res = params.resolution;
   const tri = faces.map((f) => f.map((v) => [uv[v][0] * res, uv[v][1] * res]));
   const chart = chartsOf(faces, live);
-  const n = Math.max(-1, ...chart) + 1;
-  const charts = Array.from({ length: n }, () => ({ faces: [], uvArea: 0, worldArea: 0, up: 0, down: 0 }));
+  const n = chart.reduce((most, c) => Math.max(most, c + 1), 0);
+  const charts = Array.from({ length: n }, () => ({ faces: [], uvArea: 0, worldArea: 0 }));
   chart.forEach((c, k) => {
     if (c < 0) return;
     const s = signed(tri[k]);
@@ -162,15 +194,10 @@ export function checkCharts(params, input, outputs) {
     ch.faces.push(k);
     ch.uvArea += Math.abs(s);
     ch.worldArea += area[k];
-    if (s > 0) ch.up += 1; else if (s < 0) ch.down += 1;
   });
   const name = (c) => `chart ${c} (item ${charts[c].item})`;
   charts.forEach((ch, c) => {
-    const up = ch.up >= ch.down;
-    for (const k of ch.faces) {
-      const s = signed(tri[k]);
-      if ((up && s < 0) || (!up && s > 0)) found.push(`${name(c)}: face ${k % F} is flipped`);
-    }
+    for (const k of ch.faces) if (signed(tri[k]) < 0) found.push(`${name(c)}: face ${k % F} is flipped`);
     const ratio = ch.uvArea / ch.worldArea;
     const stretch = percentile(ch.faces.map((k) => {
       const s = Math.abs(signed(tri[k])) / area[k] / ratio;
@@ -179,25 +206,27 @@ export function checkCharts(params, input, outputs) {
     if (!(stretch <= STRETCH_BOUND)) found.push(`${name(c)}: area stretch at the 99th percentile is ${fixed(stretch)}, past ${STRETCH_BOUND}`);
     const density = Math.sqrt(ratio);
     if (!(Math.abs(density - params.texel_density) <= DENSITY_TOLERANCE * params.texel_density)) found.push(`${name(c)}: texel density ${fixed(density)} px/m is more than 10% off ${params.texel_density} px/m`);
-    ch.box = boxOf(ch.faces.map((k) => tri[k]));
   });
   const padding = params.padding;
-  for (let a = 0; a < n; a += 1) {
-    for (let b = a + 1; b < n; b += 1) {
-      if (!near(charts[a].box, charts[b].box, padding)) continue;
-      let overlap = 0, gap = Infinity;
-      for (const i of charts[a].faces) for (const j of charts[b].faces) {
-        if (!near(boxOf([tri[i]]), boxOf([tri[j]]), padding)) continue;
-        overlap += clip(tri[i], tri[j]);
-        gap = Math.min(gap, triangleDistance(tri[i], tri[j]));
-      }
-      if (overlap > 1e-6) found.push(`${name(a)} and ${name(b)} overlap`);
-      else if (gap < padding - 1e-6) found.push(`${name(a)} and ${name(b)} lie ${fixed(gap)} px apart at ${res} px, under the padding of ${padding} px`);
-    }
+  const met = new Map();
+  for (const [i, j] of nearPairs(tri.map((t) => boxOf([t])), chart, padding)) {
+    const key = `${chart[i]} ${chart[j]}`;
+    const pair = met.get(key) ?? { a: chart[i], b: chart[j], overlap: 0, gap: Infinity };
+    pair.overlap += clip(tri[i], tri[j]);
+    pair.gap = Math.min(pair.gap, triangleDistance(tri[i], tri[j]));
+    met.set(key, pair);
   }
-  const used = faces.flatMap((f, k) => (live[k] ? f.map((v) => uv[v]) : []));
-  const lo = Math.min(...used.flat()), hi = Math.max(...used.flat());
-  if (used.length && (lo < -EDGE || hi > 1 + EDGE)) {
+  for (const { a, b, overlap, gap } of [...met.values()].sort((x, y) => x.a - y.a || x.b - y.b)) {
+    if (overlap > 1e-6) found.push(`${name(a)} and ${name(b)} overlap`);
+    else if (gap < padding - 1e-6) found.push(`${name(a)} and ${name(b)} lie ${fixed(gap)} px apart at ${res} px, under the padding of ${padding} px`);
+  }
+  let used = false, lo = Infinity, hi = -Infinity;
+  faces.forEach((f, k) => {
+    if (!live[k]) return;
+    used = true;
+    for (const v of f) for (const x of uv[v]) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  });
+  if (used && (lo < -EDGE || hi > 1 + EDGE)) {
     const extent = (hi - Math.min(0, lo)) * res;
     found.push(`the charts don't fit ${res} px: the smallest resolution that fits is ${Math.ceil(extent - 1e-6)} px`);
   }
