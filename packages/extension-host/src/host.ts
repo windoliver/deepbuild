@@ -42,7 +42,7 @@ import type { LeaseKind, LeaseResult, LeaseTable } from '@deepbuild/leases';
 import type { Runner } from '@deepbuild/runner';
 import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { API, extensionSide } from '../runtime/deep.mjs';
-import { cycleThrough, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
+import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, feelProbe, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, unprobed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
@@ -59,6 +59,7 @@ import { actionRules, unchecked, rejected, declaredPath, type Action } from './a
 import { CORE, CALL_MS, HostFiles, Overran, within, withinClock, stretchable, isPlain, texts, message, trustedPath, heldToKit, registerDevice } from './host-shared.js';
 import { LOAD_MS, PackageProcesses } from './package-process.js';
 import { packsNamed } from './packs-named.js';
+import { schemaBreak } from './schema-break.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
 import type { Plant } from './plants.js';
@@ -217,15 +218,6 @@ const manifestOf = (folder: string): Manifest => JSON.parse(readFileSync(join(fo
 const pieceOf = (id: string, m: Manifest): Piece => ({ id, provides: m.provides ?? [], uses: m.uses ?? [] });
 /** A use is optional when its manifest row or its `deep.use` says so. */
 const optional = (ext: Ext, use: UseRow): boolean => use.optional === true || ext.uses.get(use.interface) === true;
-/** Where a value first breaks a JSON Schema, or undefined when it holds (#103); a schema the host can't read breaks at its root. */
-function schemaBreak(name: string, schema: unknown, value: unknown): string | undefined {
-  try {
-    const held = registry([{ name, schema: schema as Schema }]).validate(name, value);
-    return held.ok ? undefined : `${held.issues[0]!.path || '/'} (${held.issues[0]!.code})`;
-  } catch (e) {
-    return `/ (its schema can't be read: ${message(e)})`;
-  }
-}
 const nothing = (outcome: CheckResult['outcome'], failure?: string): CheckResult => ({
   outcome, testsRun: 0, evidence: [], read: [], mask: null,
   failures: failure ? [{ test: 'extension host', file: '', line: 0, stack: null, assertion: false, message: failure }] : [],
@@ -591,7 +583,7 @@ class Host implements ExtensionHost {
   }
   /**
    * The install's type check (#103), on the pieces as they would be once it installs: each of its uses matches a
-   * provider of its interface, each use of the interfaces it provides still matches one, and no use closes a cycle.
+   * provider of its interface, each use of what it provides still matches one and the one it prefers, no cycle anywhere.
    * The first refusal throws, naming the edge and the first schema path that differs, or the cycle; nothing is wired.
    */
   private wireCheck(m: Manifest, after: Piece[]): void {
@@ -607,7 +599,7 @@ class Host implements ExtensionHost {
         if (why) throw Error(`${why}, so ${id}@${m.version} isn't installed`);
       }
     }
-    const cycle = cycleThrough(graph(after, this.namesAlone), id);
+    const cycle = cycleIn(graph(after, this.namesAlone));
     if (cycle) throw Error(`installing ${id} would close a cycle of uses, ${cycle.join(' → ')}, so it isn't installed and nothing is wired`);
   }
   /**
@@ -647,15 +639,8 @@ class Host implements ExtensionHost {
       const out = outputs.get(use.interface)!;
       let why = 'broke' in out ? out.broke : undefined;
       const ext = this.exts.get(user);
-      if (why === undefined && ext?.live && ext.ask) {
-        ext.replay = replay;
-        try {
-          const ran = await this.runTests(ext);
-          if (ran.failures.length) why = ran.failures.map((f) => `${f.test}: ${f.message}`).join('; ');
-        } finally {
-          delete ext.replay;
-        }
-      }
+      const ran = why ?? (await this.replayed(user, ext, replay));
+      why = typeof ran === 'string' ? ran : ran.failures.length ? ran.failures.map((f) => `${f.test}: ${f.message}`).join('; ') : undefined;
       const now = this.options.now();
       await this.options.record.append(CORE, {
         v: 1, id: ulid(now), kind: 'composition.tested', ts: now,
@@ -664,6 +649,19 @@ class Host implements ExtensionHost {
       if (why !== undefined) failed.push(`the edge ${user} uses ${use.interface} from ${entry.id}: its contract test against ${entry.version} failed: ${why}`);
     }
     if (failed.length) throw Error(`${failed.join('; ')}; so ${entry.id}@${entry.version} isn't installed, and the version in use stays`);
+  }
+  private async replayed(user: string, ext: Ext | undefined, replay: Map<string, unknown>): Promise<PackageTests | string> {
+    const entry = this.entries[user]!;
+    if (!ext?.live && entry.project && !(await this.options.trust.trusted(entry.project))) return `${user} comes with ${entry.project}, a project you haven't trusted, so its tests didn't run`;
+    const copy = ext?.live && ext.ask ? undefined : this.snapshot(entry);
+    const run = copy ? this.ext(entry, copy.folder, this.manifestAt(entry.folder), copy.digest, 'sandbox', 'conformance') : ext!;
+    run.replay = replay;
+    try {
+      return await (copy ? this.start(run) : Promise.resolve()).then(() => this.runTests(run), (e: unknown) => `${user} isn't loaded, and its staged copy didn't start: ${message(e)}`);
+    } finally {
+      delete run.replay;
+      if (copy) await run.stop?.().finally(() => rmSync(copy.folder, { recursive: true, force: true }));
+    }
   }
   /** Each first-party output's users, as the record keeps them (#103): one row per user, interface and provider. */
   private async firstPartyUses(): Promise<{ user: string; interface: string; provider: string }[]> {
@@ -1555,23 +1553,25 @@ class Host implements ExtensionHost {
   }
 
   /**
-   * Removing the provider of a required use that no other piece would serve asks you once, naming its users, and
-   * detaches nothing until you answer (#103): your yes goes on, anything else rejects. An optional use's provider is
-   * removed with no ask; that use then reads missing.
+   * Removing the provider of a required use that no other piece would serve, or the one a use prefers, asks you once,
+   * naming its users, and detaches nothing until you answer (#103): your yes goes on, anything else rejects. An
+   * optional use's provider no other piece serves is removed with no ask; that use then reads missing.
    */
   private async removalHeld(ext: Ext): Promise<void> {
     const id = ext.entry.id;
     const others = [...this.exts.values()].filter((p) => p !== ext && !p.detached);
     const rest = others.map((p) => pieceOf(p.entry.id, p.manifest));
-    const users = others.flatMap((u) => (u.manifest.uses ?? []).filter((use) => !optional(u, use) && this.providerOf(u, use, false) === ext && !resolve(u.entry.id, use, rest.filter((p) => p.id !== u.entry.id)))
-      .map((use) => ({ user: u.entry.id, uses: use.interface })));
+    const held = others.flatMap((u) => (u.manifest.uses ?? []).filter((use) => this.providerOf(u, use, false) === ext).flatMap((use) => {
+      const to = resolve(u.entry.id, use, rest.filter((p) => p.id !== u.entry.id))?.id;
+      return (to ? use.from === id : !optional(u, use)) ? [{ user: u.entry.id, uses: use.interface, ...(to ? { to } : {}) }] : [];
+    }));
     // AC10's wrong program detaches them with no ask.
-    if (!users.length || this.options.plant === 'detaches-silently') return;
-    const named = users.map((u) => `${u.user} uses ${u.uses}`).join('; ');
-    const yes = await this.yours('extension.remove', `Remove ${id}? ${named.replaceAll(' uses ', ' needs its ')}, and no other piece provides it.`,
-      { remove: id, users } as unknown as JsonValue, `Remove ${id}`, 'Keep it',
-      users.map((u) => ({ does: `Remove ${id}, leaving ${u.user}'s required use of ${u.uses} with no provider`, changes: [`${u.user} uses ${u.uses}`], undo: `Load ${id} again` })));
-    if (!yes) throw Error(`${id} isn't removed: you kept it, so ${named} keep${users.length > 1 ? '' : 's'} their provider`);
+    if (!held.length || this.options.plant === 'detaches-silently') return;
+    const said = held.map((u) => (u.to ? `${u.user} prefers it for ${u.uses}, and would read ${u.to}'s instead.` : `${u.user} needs its ${u.uses}, and no other piece provides it.`)).join(' ');
+    const yes = await this.yours('extension.remove', `Remove ${id}? ${said}`,
+      { remove: id, users: held } as unknown as JsonValue, `Remove ${id}`, 'Keep it',
+      held.map((u) => ({ does: u.to ? `Remove ${id}, rewiring ${u.user}'s use of ${u.uses} to ${u.to}` : `Remove ${id}, leaving ${u.user}'s required use of ${u.uses} with no provider`, changes: [`${u.user} uses ${u.uses}`], undo: `Load ${id} again` })));
+    if (!yes) throw Error(`${id} isn't removed: you kept it, so ${held.map((u) => `${u.user} uses ${u.uses}`).join('; ')} keep${held.length > 1 ? '' : 's'} their provider`);
   }
   /**
    * One authority ask of yours, raised once, waiting for your answer: true on your yes on record, false on anything

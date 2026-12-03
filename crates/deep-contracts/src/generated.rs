@@ -557,6 +557,26 @@ deep_contracts::record!(AdapterCapsV2 {
 } {}}
 
 deep_contracts::hub! {{
+deep_contracts::record!(AdapterCapsV3 {
+    pub holdStop: bool => req;
+    pub wakeIdle: bool => req;
+    pub steer: bool => req;
+    pub followUp: bool => req;
+    pub answerPermission: bool => req;
+    pub nativeTools: bool => req;
+    pub mcp: bool => req;
+    pub rewrite: bool => req;
+    pub editInput: bool => req;
+    pub errorTurnHook: bool => req;
+    pub startTurn: bool => req;
+    pub versionFromProcess: bool => req;
+    pub replyUnseen: bool => req;
+    pub promptUnheld: bool => req;
+    pub stopNotifies: bool => req;
+} [req answerPermission, req editInput, req errorTurnHook, req followUp, req holdStop, req mcp, req nativeTools, req promptUnheld, req replyUnseen, req rewrite, req startTurn, req steer, req stopNotifies, req versionFromProcess, req wakeIdle]);
+} {}}
+
+deep_contracts::hub! {{
 deep_contracts::record!(AdapterEvent {
     pub agent: String => req, RULE_18;
     pub kind: String => req, RULE_20;
@@ -1857,12 +1877,15 @@ pub type AdapterFactsV13CauseMap = std::collections::BTreeMap<String, AdapterFac
 
 pub type AdapterFactsV13OriginRule = AdapterFactsOriginRule;
 
+deep_contracts::enumeration!(AdapterFactsV13HookRuleMoment ["SessionStart" => Ok(Self::SessionStart), "UserPromptSubmit" => Ok(Self::UserPromptSubmit), "PreToolUse" => Ok(Self::PreToolUse), "PostToolUse" => Ok(Self::PostToolUse), "Stop" => Ok(Self::Stop), "SessionEnd" => Ok(Self::SessionEnd), "PermissionRequest" => Ok(Self::PermissionRequest)]);
+
 deep_contracts::record!(AdapterFactsV13HookRuleBy {
     pub field: String => req, RULE_3;
     pub values: std::collections::BTreeMap<String, AdapterFactsV13ValueRule> => req, RULE_33;
 } [req field, req values]);
 
 deep_contracts::record!(AdapterFactsV13HookRule {
+    pub moment: AdapterFactsV13HookRuleMoment => opt;
     pub kind: String => req, RULE_20;
     pub data: std::collections::BTreeMap<String, String> => opt, RULE_31;
     pub origin: AdapterFactsHookRuleOrigin => opt;
@@ -1870,7 +1893,7 @@ deep_contracts::record!(AdapterFactsV13HookRule {
     pub stop: bool => opt;
     pub cause: AdapterFactsHookRuleCause => opt;
     pub by: AdapterFactsV13HookRuleBy => opt;
-} [opt by, opt call, opt cause, opt data, req kind, opt origin, opt stop]);
+} [opt by, opt call, opt cause, opt data, req kind, opt moment, opt origin, opt stop]);
 
 pub type AdapterFactsV13ValueRule = AdapterFactsV10ValueRule;
 
@@ -2369,7 +2392,15 @@ pub type AdapterFactsV2CauseMap = std::collections::BTreeMap<String, AdapterFact
 
 pub type AdapterFactsV2OriginRule = AdapterFactsOriginRule;
 
-pub type AdapterFactsV2HookRule = AdapterFactsV10ValueRule;
+deep_contracts::record!(AdapterFactsV2HookRule {
+    pub moment: AdapterFactsV13HookRuleMoment => opt;
+    pub kind: String => req, RULE_20;
+    pub data: std::collections::BTreeMap<String, String> => opt, RULE_31;
+    pub origin: AdapterFactsHookRuleOrigin => opt;
+    pub call: AdapterFactsHookRuleCall => opt;
+    pub stop: bool => opt;
+    pub cause: AdapterFactsHookRuleCause => opt;
+} [opt call, opt cause, opt data, req kind, opt moment, opt origin, opt stop]);
 
 pub type AdapterFactsV2Operation = AdapterFactsOperation;
 
@@ -2391,39 +2422,39 @@ deep_contracts::record!(AdapterFactsV2Mapping {
     pub readBy: String => req, RULE_3;
     pub conformance: String => req, RULE_3;
     pub common: std::collections::BTreeMap<String, String> => req, RULE_31;
-    pub SessionStart: AdapterFactsV10ValueRule => opt;
-    pub UserPromptSubmit: AdapterFactsV10ValueRule => opt;
-    pub PreToolUse: AdapterFactsV10ValueRule => opt;
-    pub PermissionRequest: AdapterFactsV10ValueRule => opt;
-    pub PostToolUse: AdapterFactsV10ValueRule => opt;
-    pub PostToolUseFailure: AdapterFactsV10ValueRule => opt;
-    pub Stop: AdapterFactsV10ValueRule => opt;
-    pub StopFailure: AdapterFactsV10ValueRule => opt;
-    pub SessionEnd: AdapterFactsV10ValueRule => opt;
-    pub SubagentStart: AdapterFactsV10ValueRule => opt;
-    pub SubagentStop: AdapterFactsV10ValueRule => opt;
-    pub TaskCreated: AdapterFactsV10ValueRule => opt;
-    pub TaskCompleted: AdapterFactsV10ValueRule => opt;
-    pub TeammateIdle: AdapterFactsV10ValueRule => opt;
-    pub WorktreeCreate: AdapterFactsV10ValueRule => opt;
-    pub WorktreeRemove: AdapterFactsV10ValueRule => opt;
-    pub PreCompact: AdapterFactsV10ValueRule => opt;
-    pub PostCompact: AdapterFactsV10ValueRule => opt;
-    pub Interrupt: AdapterFactsV10ValueRule => opt;
-    pub sessionStart: AdapterFactsV10ValueRule => opt;
-    pub sessionEnd: AdapterFactsV10ValueRule => opt;
-    pub preToolUse: AdapterFactsV10ValueRule => opt;
-    pub postToolUse: AdapterFactsV10ValueRule => opt;
-    pub stop: AdapterFactsV10ValueRule => opt;
-    pub session_start: AdapterFactsV10ValueRule => opt;
-    pub session_shutdown: AdapterFactsV10ValueRule => opt;
-    pub input: AdapterFactsV10ValueRule => opt;
-    pub tool_call: AdapterFactsV10ValueRule => opt;
-    pub tool_result: AdapterFactsV10ValueRule => opt;
-    pub agent_start: AdapterFactsV10ValueRule => opt;
-    pub agent_end: AdapterFactsV10ValueRule => opt;
-    pub agent_before_settle: AdapterFactsV10ValueRule => opt;
-    pub agent_settled: AdapterFactsV10ValueRule => opt;
+    pub SessionStart: AdapterFactsV2HookRule => opt;
+    pub UserPromptSubmit: AdapterFactsV2HookRule => opt;
+    pub PreToolUse: AdapterFactsV2HookRule => opt;
+    pub PermissionRequest: AdapterFactsV2HookRule => opt;
+    pub PostToolUse: AdapterFactsV2HookRule => opt;
+    pub PostToolUseFailure: AdapterFactsV2HookRule => opt;
+    pub Stop: AdapterFactsV2HookRule => opt;
+    pub StopFailure: AdapterFactsV2HookRule => opt;
+    pub SessionEnd: AdapterFactsV2HookRule => opt;
+    pub SubagentStart: AdapterFactsV2HookRule => opt;
+    pub SubagentStop: AdapterFactsV2HookRule => opt;
+    pub TaskCreated: AdapterFactsV2HookRule => opt;
+    pub TaskCompleted: AdapterFactsV2HookRule => opt;
+    pub TeammateIdle: AdapterFactsV2HookRule => opt;
+    pub WorktreeCreate: AdapterFactsV2HookRule => opt;
+    pub WorktreeRemove: AdapterFactsV2HookRule => opt;
+    pub PreCompact: AdapterFactsV2HookRule => opt;
+    pub PostCompact: AdapterFactsV2HookRule => opt;
+    pub Interrupt: AdapterFactsV2HookRule => opt;
+    pub sessionStart: AdapterFactsV2HookRule => opt;
+    pub sessionEnd: AdapterFactsV2HookRule => opt;
+    pub preToolUse: AdapterFactsV2HookRule => opt;
+    pub postToolUse: AdapterFactsV2HookRule => opt;
+    pub stop: AdapterFactsV2HookRule => opt;
+    pub session_start: AdapterFactsV2HookRule => opt;
+    pub session_shutdown: AdapterFactsV2HookRule => opt;
+    pub input: AdapterFactsV2HookRule => opt;
+    pub tool_call: AdapterFactsV2HookRule => opt;
+    pub tool_result: AdapterFactsV2HookRule => opt;
+    pub agent_start: AdapterFactsV2HookRule => opt;
+    pub agent_end: AdapterFactsV2HookRule => opt;
+    pub agent_before_settle: AdapterFactsV2HookRule => opt;
+    pub agent_settled: AdapterFactsV2HookRule => opt;
 } [opt Interrupt, opt PermissionRequest, opt PostCompact, opt PostToolUse, opt PostToolUseFailure, opt PreCompact, opt PreToolUse, opt SessionEnd, opt SessionStart, opt Stop, opt StopFailure, opt SubagentStart, opt SubagentStop, opt TaskCompleted, opt TaskCreated, opt TeammateIdle, opt UserPromptSubmit, opt WorktreeCreate, opt WorktreeRemove, opt agent_before_settle, opt agent_end, opt agent_settled, opt agent_start, req common, req conformance, opt input, opt postToolUse, opt preToolUse, req readBy, opt sessionEnd, opt sessionStart, opt session_shutdown, opt session_start, opt stop, opt tool_call, opt tool_result]);
 
 deep_contracts::record!(AdapterFactsV2 {
@@ -19472,6 +19503,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "action.reported@1" => deep_contracts::hub!({deep_contracts::encode::<ActionReported>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.caps@1" => deep_contracts::hub!({deep_contracts::encode::<AdapterCaps>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.caps@2" => deep_contracts::hub!({deep_contracts::encode::<AdapterCapsV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "adapter.caps@3" => deep_contracts::hub!({deep_contracts::encode::<AdapterCapsV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.event@1" => deep_contracts::hub!({deep_contracts::encode::<AdapterEvent>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@1" => deep_contracts::hub!({deep_contracts::encode::<AdapterFacts>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "adapter.facts@10" => deep_contracts::hub!({deep_contracts::encode::<AdapterFactsV10>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,

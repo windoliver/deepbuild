@@ -4,8 +4,9 @@
 // actor of every event it sends. An event's own fields never name its actor. The people on a project are those this
 // hub holds credentials for; with none, the hub reads and writes exactly as a one-person hub always has.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { projectIdOf, shareProjects } from './paths.js';
 
 /** The hub's owner: the actor every event of a one-person hub names, and every event an older record holds. */
@@ -23,6 +24,8 @@ interface Invite { person: string; secret_sha256: string; project: string; expir
 const digest = (token: string): Buffer => createHash('sha256').update(token).digest();
 /** How long an invite stays good. */
 const INVITE_MS = 24 * 3_600_000;
+const SCHEMA = `CREATE TABLE IF NOT EXISTS people (token_sha256 TEXT PRIMARY KEY, person TEXT NOT NULL, projects TEXT NOT NULL, key TEXT) STRICT;
+CREATE TABLE IF NOT EXISTS invites (secret_sha256 TEXT PRIMARY KEY, person TEXT NOT NULL, project TEXT NOT NULL, expires INTEGER NOT NULL) STRICT`;
 
 export class People {
   private list: Person[] = [];
@@ -30,16 +33,42 @@ export class People {
   /** The IDs of every project people share here. */
   private shared = new Set<string>();
   private readonly file: string;
+  private readonly legacy: string;
+  private db: Database.Database | undefined;
   constructor(dir: string) {
-    this.file = join(dir, 'people.json');
+    this.file = join(dir, 'people.db');
+    this.legacy = join(dir, 'people.json');
     this.load();
   }
-  /** Reads people.json again, and names the forge repos they share for this thread's repoOf. */
-  load(): void {
+  private open(create: boolean): Database.Database | undefined {
+    if (this.db) return this.db;
+    if (!create && !existsSync(this.file) && !existsSync(this.legacy)) return undefined;
+    const db = new Database(this.file, { timeout: 5000 });
+    db.pragma('journal_mode = WAL');
+    db.pragma('synchronous = FULL');
+    if (process.platform === 'darwin') db.pragma('fullfsync = ON');
+    db.exec(SCHEMA);
+    this.db = db;
+    if (existsSync(this.legacy)) this.migrate(db);
+    return db;
+  }
+  private migrate(db: Database.Database): void {
     let read: { people?: unknown; invites?: unknown } = {};
-    try { read = JSON.parse(readFileSync(this.file, 'utf8')) as typeof read; } catch { /* none yet */ }
-    this.list = Array.isArray(read.people) ? (read.people as Person[]).filter((p) => typeof p?.person === 'string' && typeof p.token_sha256 === 'string' && /^[0-9a-f]{64}$/.test(p.token_sha256) && Array.isArray(p.projects)) : [];
-    this.invites = Array.isArray(read.invites) ? (read.invites as Invite[]).filter((i) => typeof i?.secret_sha256 === 'string' && typeof i.project === 'string' && i.expires > Date.now()) : [];
+    try { read = JSON.parse(readFileSync(this.legacy, 'utf8')) as typeof read; } catch { /* unreadable: nothing to move */ }
+    const people = Array.isArray(read.people) ? (read.people as Person[]).filter(valid) : [];
+    const invites = Array.isArray(read.invites) ? (read.invites as Invite[]).filter((i) => typeof i?.secret_sha256 === 'string' && typeof i.person === 'string' && typeof i.project === 'string' && typeof i.expires === 'number') : [];
+    db.transaction(() => {
+      for (const p of people) db.prepare('INSERT OR IGNORE INTO people (token_sha256, person, projects, key) VALUES (?, ?, ?, ?)').run(p.token_sha256, p.person, JSON.stringify(p.projects), p.key ?? null);
+      for (const i of invites) db.prepare('INSERT OR IGNORE INTO invites (secret_sha256, person, project, expires) VALUES (?, ?, ?, ?)').run(i.secret_sha256, i.person, i.project, i.expires);
+    }).immediate();
+    try { renameSync(this.legacy, `${this.legacy}.moved`); } catch { /* another process moved it first */ }
+  }
+  /** Reads the people again, and names the forge repos they share for this thread's repoOf. */
+  load(): void {
+    const db = this.open(false);
+    const rows = db ? db.prepare('SELECT person, token_sha256, projects, key FROM people').all() as { person: string; token_sha256: string; projects: string; key: string | null }[] : [];
+    this.list = rows.map((r) => ({ person: r.person, token_sha256: r.token_sha256, projects: JSON.parse(r.projects) as string[], ...(r.key ? { key: r.key } : {}) })).filter(valid);
+    this.invites = db ? db.prepare('SELECT person, secret_sha256, project, expires FROM invites WHERE expires > ?').all(Date.now()) as Invite[] : [];
     const forges = [...this.list.flatMap((p) => p.projects), ...this.invites.map((i) => i.project)];
     this.shared = new Set(forges.map(projectIdOf));
     shareProjects(forges);
@@ -53,6 +82,11 @@ export class People {
     const found = this.list.find((p) => timingSafeEqual(Buffer.from(p.token_sha256, 'hex'), given));
     return found && { person: found.person, key: found.key };
   }
+  live(token: unknown): boolean {
+    if (typeof token !== 'string' || !token) return false;
+    const db = this.open(false);
+    return Boolean(db?.prepare('SELECT 1 FROM people WHERE token_sha256 = ?').pluck().get(digest(token).toString('hex')));
+  }
   /** The IDs of the projects a person is on; the owner is on every shared project. */
   projects(person: string): Set<string> {
     return person === OWNER ? this.shared : new Set(this.list.filter((p) => p.person === person).flatMap((p) => p.projects.map(projectIdOf)));
@@ -60,11 +94,11 @@ export class People {
   on(project: string): string[] {
     return [OWNER, ...new Set(this.list.filter((p) => p.projects.some((forge) => projectIdOf(forge) === project)).map((p) => p.person))];
   }
-  private save(list: Person[], invites: Invite[]): void {
-    const tmp = `${this.file}.${process.pid}`;
-    writeFileSync(tmp, `${JSON.stringify({ v: 1, people: list, invites }, null, 2)}\n`, { mode: 0o600 });
-    renameSync(tmp, this.file);
+  private change<T>(work: (db: Database.Database) => T): T {
+    const db = this.open(true)!;
+    const result = db.transaction(() => work(db)).immediate();
     this.load();
+    return result;
   }
   /**
    * Adds a person to the project of a forge repo, with a new credential, returned once and kept only as its digest; a
@@ -73,38 +107,40 @@ export class People {
   add(person: string, forge: string): { person: string; token: string; project: string } {
     named(person);
     const token = randomBytes(32).toString('base64url');
-    const at = this.list.filter((p) => p.person === person);
-    const entry: Person = { person, token_sha256: digest(token).toString('hex'), projects: [...new Set([...at.flatMap((p) => p.projects), forge])] };
-    this.save([...this.list.filter((p) => !at.includes(p)), entry], this.invites);
+    this.change((db) => {
+      const had = (db.prepare('SELECT projects FROM people WHERE person = ?').all(person) as { projects: string }[]).flatMap((r) => JSON.parse(r.projects) as string[]);
+      db.prepare('DELETE FROM people WHERE person = ?').run(person);
+      db.prepare('INSERT INTO people (token_sha256, person, projects, key) VALUES (?, ?, ?, NULL)').run(digest(token).toString('hex'), person, JSON.stringify([...new Set([...had, forge])]));
+    });
     return { person, token, project: projectIdOf(forge) };
   }
   /** A one-time invite for a person to the project of a forge repo (#1338): its secret, returned once. */
   invite(person: string, forge: string): string {
     named(person);
     const secret = randomBytes(32).toString('base64url');
-    this.save(this.list, [...this.invites, { person, secret_sha256: digest(secret).toString('hex'), project: forge, expires: Date.now() + INVITE_MS }]);
+    this.change((db) => db.prepare('INSERT INTO invites (secret_sha256, person, project, expires) VALUES (?, ?, ?, ?)').run(digest(secret).toString('hex'), person, forge, Date.now() + INVITE_MS));
     return secret;
   }
-  /**
-   * Spends an invite (#1338): a new credential for its person, bound to the key `key` the joining machine proved, and
-   * the person on its project. An invite counts once; a spent, lapsed or unknown one is undefined.
-   */
+  /** Spends an invite (#1338) for a new credential bound to the key `key` the joining machine proved; undefined once spent, lapsed or unknown. */
   redeem(secret: unknown, key: string): { person: string; token: string; project: string } | undefined {
-    if (typeof secret !== 'string' || !secret) return undefined;
-    this.load();
-    const given = digest(secret);
-    const found = this.invites.find((i) => timingSafeEqual(Buffer.from(i.secret_sha256, 'hex'), given));
-    if (!found) return undefined;
+    if (typeof secret !== 'string' || !secret || !this.open(false)) return undefined;
     const token = randomBytes(32).toString('base64url');
-    this.save([...this.list, { person: found.person, token_sha256: digest(token).toString('hex'), projects: [found.project], key }], this.invites.filter((i) => i !== found));
-    return { person: found.person, token, project: found.project };
+    const spent = this.change((db) => {
+      const found = db.prepare('DELETE FROM invites WHERE secret_sha256 = ? AND expires > ? RETURNING person, project').get(digest(secret).toString('hex'), Date.now()) as { person: string; project: string } | undefined;
+      if (found) db.prepare('INSERT INTO people (token_sha256, person, projects, key) VALUES (?, ?, ?, ?)').run(digest(token).toString('hex'), found.person, JSON.stringify([found.project]), key);
+      return found;
+    });
+    return spent && { person: spent.person, token, project: spent.project };
   }
   /** Revokes every credential and open invite a person holds (#1338); how many there were. */
   revoke(person: string): number {
-    const gone = this.list.filter((p) => p.person === person).length + this.invites.filter((i) => i.person === person).length;
-    this.save(this.list.filter((p) => p.person !== person), this.invites.filter((i) => i.person !== person));
-    return gone;
+    if (!this.open(false)) return 0;
+    return this.change((db) => db.prepare('DELETE FROM people WHERE person = ?').run(person).changes + db.prepare('DELETE FROM invites WHERE person = ?').run(person).changes);
   }
+}
+
+function valid(p: Person): boolean {
+  return typeof p?.person === 'string' && typeof p.token_sha256 === 'string' && /^[0-9a-f]{64}$/.test(p.token_sha256) && Array.isArray(p.projects);
 }
 
 function named(person: string): void {

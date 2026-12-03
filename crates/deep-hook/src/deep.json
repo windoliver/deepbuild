@@ -565,6 +565,7 @@
        "sound_sources",
        "motion_paths",
        "pick_hierarchy",
+       "atlas_cells",
        null
       ],
       "description": "A diagnostic mode: the same frame at t drawn as a view in place of the look, with what it drew as numbers in drawn; with no document or patch, of the current revision. Display only, never evidence. null for none."
@@ -581,7 +582,7 @@
        "string",
        "null"
       ],
-      "description": "mode deviation: the item measured, by its ID."
+      "description": "mode deviation: the item measured, by its ID; mode atlas_cells: the atlas tile set whose cells it draws, by its ID."
      },
      "reference": {
       "type": [
@@ -617,6 +618,13 @@
        "null"
       ],
       "description": "mode pick_hierarchy: the deepest level drawn, the root's 0."
+     },
+     "from": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "mode atlas_cells: the first cell drawn, by its index, as an earlier reply's next gave it; null for 0."
      }
     },
     "required": [
@@ -637,7 +645,8 @@
      "reference",
      "select",
      "span",
-     "depth"
+     "depth",
+     "from"
     ],
     "additionalProperties": false
    },
@@ -1683,6 +1692,7 @@
        "search",
        "read",
        "gallery",
+       "coverage",
        "sheet",
        "step_ceilings",
        "field",
@@ -1690,7 +1700,7 @@
        "bindings",
        "assets"
       ],
-      "description": "list the registries and their entries; word for another tool's word; search the entries, guides and gallery; read an example by hash or a guide; gallery for the examples and whether each is verified here; sheet for every available name, on one page when it fits what your client keeps of a reply and else in pages by next; step_ceilings for the fuel one logic step may use in a live frame, by step rate, budget class and host; field for one line per field of a kind or of a patch, by path; closure for one list of words a document sets, by name: its words and its closure, a registry, open, or closed with its reason, what would reopen it and what to write instead; bindings for a logic item's typed bindings in Rust, each read, write and emit entry a field at its region map offset, with its layout digest as regions_digest; assets to search the enabled model libraries for models, HDRIs and textures, fetching nothing but thumbnails."
+      "description": "list the registries and their entries; word for another tool's word; search the entries, guides and gallery; read an example by hash or a guide; gallery for the examples and whether each is verified here, the ladder of short numbered examples among them, each with its grade, line count and hash; coverage for each kind and library export with the ladder examples that use it and the smallest of them; sheet for every available name, on one page when it fits what your client keeps of a reply and else in pages by next; step_ceilings for the fuel one logic step may use in a live frame, by step rate, budget class and host; field for one line per field of a kind or of a patch, by path; closure for one list of words a document sets, by name: its words and its closure, a registry, open, or closed with its reason, what would reopen it and what to write instead; bindings for a logic item's typed bindings in Rust, each read, write and emit entry a field at its region map offset, with its layout digest as regions_digest; assets to search the enabled model libraries for models, HDRIs and textures, fetching nothing but thumbnails."
      },
      "registry": {
       "type": [

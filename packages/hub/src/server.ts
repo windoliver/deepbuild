@@ -18,7 +18,7 @@ import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
-import { adapterOf, FOREIGN, registry } from './socket-adapters.js';
+import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { reaches } from './memory.js';
@@ -214,6 +214,7 @@ interface Guard { match?: unknown; scope?: unknown; mode?: unknown; reason?: unk
 class Hub {
   private readonly server = net.createServer({ allowHalfOpen: false });
   private readonly conns = new Set<Conn>();
+  private readonly personConns = new Map<string, Set<Conn>>();
   /** The connection that last reported the app's notification setting. */
   private notifier: Conn | undefined;
   private readonly subs = new Map<string, Sub>();
@@ -468,6 +469,7 @@ class Hub {
     sock.on('close', () => {
       conn.done = true;
       this.conns.delete(conn);
+      if (conn.person) this.personConns.get(conn.person)?.delete(conn);
       for (const sub of conn.subs) this.unsubscribe(conn, sub);
       if (conn.waiter) this.core.post({ op: 'waiter-gone', key: conn.id });
       for (const call of conn.calls) this.core.post({ op: 'call-gone', call, closed: true });
@@ -480,6 +482,19 @@ class Hub {
     // A rules.json removed since the last hook is back before the hello: the deep-hook that connects reads it then (#1856).
     this.rules();
     sock.write(this.helloLine);
+  }
+
+  private holdAs(conn: Conn, person: string | undefined, credential: unknown): void {
+    conn.person = person;
+    if (!person || typeof credential !== 'string') return;
+    conn.credential = credential;
+    let held = this.personConns.get(person);
+    if (!held) this.personConns.set(person, held = new Set());
+    held.add(conn);
+  }
+  private sever(person: string): void {
+    for (const c of this.personConns.get(person) ?? []) c.sock.destroy();
+    this.personConns.delete(person);
   }
 
   private unsubscribe(conn: Conn, sub: string): void {
@@ -550,6 +565,10 @@ class Hub {
     const chunks = this.plant === 'hands-over-socket-chunk' ? parts : [Buffer.concat(parts)];
     const parsed = await this.parsers.parse(chunks, first);
     if (this.stopping) return;
+    if (conn.credential && !this.people.live(conn.credential)) {
+      if (conn.person) this.sever(conn.person);
+      return void conn.sock.destroy();
+    }
     if (parsed.kind === 'hook' && this.plant === 'log-raw-command') {
       // The planted wrong program: the command as the hook sent it, unscrubbed, in the hub's log.
       try { process.stderr.write(`deep hub: call ${String((JSON.parse(Buffer.concat(parts).toString('utf8')) as { payload?: { tool_input?: { command?: unknown } } }).payload?.tool_input?.command)}\n`); } catch { /* not JSON */ }
@@ -655,7 +674,7 @@ class Hub {
         : this.waits.hook(this.seen(meta, parsed.drafts), now);
       if (meta.event === 'SessionEnd') rmSync(this.ticker(meta.session), { force: true });
       // An agent whose hooks take no context hears the words at its next prompt instead.
-      if (wait.context && meta.agent !== 'claude-code' && meta.agent !== 'claude') {
+      if (wait.context && !takesContext(meta.agent)) {
         this.core.post({ op: 'later', session: meta.session, cwd: meta.cwd, text: wait.context });
         delete wait.context;
       }
@@ -881,16 +900,16 @@ class Hub {
    */
   private holdFor(meta: HookMeta): number | null {
     const now = Date.now();
-    // pi takes no context from a hook: what waits for it comes through the package's own wait (#40).
-    if (meta.agent === 'pi' && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
+    const caps = adapterOf(meta.agent)?.caps;
+    if (caps?.promptUnheld && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
     if (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit') return now + CONTEXT_HOLD_MS;
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
     if (meta.event !== 'Stop') return null;
-    // A stop of a session paseo's plugin gates is held for its line and a send-back; paseo doesn't wait on it (#55).
-    if (meta.agent === 'paseo') return !meta.watchOnly && !this.off ? now + STOP_HOLD_MS : null;
-    // A pi stop that did work is held for its line and a send-back; an open ask never holds it, since pi takes the answer as a turn of its own (#40).
-    if (meta.agent === 'pi') return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
+    // A turn end the agent doesn't wait on, as paseo's plugin sends it (#55), is held for its line and a send-back.
+    if (caps?.stopNotifies) return !meta.watchOnly && !this.off ? now + STOP_HOLD_MS : null;
+    // A stop no ask can hold is held for its line and a send-back only when it did work: pi takes an answer as a turn of its own (#40).
+    if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
     // A Codex stop that did work is held for its line (#83): the core reads it from the record at once.
     // Its hold can run up to 5 s before the Stop entry's timeout, for a slow check that ends by then (#39); the core ends it early otherwise.
     if (meta.agent === 'codex') {
@@ -1011,7 +1030,7 @@ class Hub {
     }
     if (watching) return EMPTY_REPLY;
     const warns = matched.filter((n) => mode(n) === 'warn');
-    if (!warns.length || (meta.agent !== 'claude-code' && meta.agent !== 'claude')) return EMPTY_REPLY;
+    if (!warns.length || !takesContext(meta.agent)) return EMPTY_REPLY;
     const additionalContext = warns.map((n) => `DeepBuild warns: ${words(n)}`).join('\n');
     return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext } }), stderr: '' });
   }
@@ -1110,7 +1129,7 @@ class Hub {
     if (!holder.key || holder.key !== key) {
       return refuse('/proof', `The credential's proof doesn't match: it is bound to key ${holder.key ? holder.key.slice(0, 16) : '(none: it was issued for this machine only)'}, and this connection's TLS handshake proved ${key ? `key ${key.slice(0, 16)}` : 'no key'}. A credential works only on the machine that holds its key.`);
     }
-    conn.person = holder.person;
+    this.holdAs(conn, holder.person, value.token);
     if (value.hello === 'hook') {
       conn.first = true;
       return;
@@ -1154,7 +1173,7 @@ class Hub {
         conn.write({ id: null, error: refusal('credential', '/token', "Present the control token or a person's credential this hub issued.") });
         return conn.end();
       }
-      conn.person = person;
+      this.holdAs(conn, person, value.token);
       // The next line is the hook's request, read as a first line is.
       conn.first = true;
       return;
@@ -1162,7 +1181,7 @@ class Hub {
     if (value.hello === 'cli' && person) {
       conn.role = 'person';
       conn.name = `person:${person}`;
-      conn.person = person;
+      this.holdAs(conn, person, value.token);
       return conn.write({ role: conn.name });
     }
     if (value.hello === 'app' || value.hello === 'cli') {
@@ -1302,7 +1321,7 @@ class Hub {
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).then(async (result) => {
           this.people.load();
           // A revoked person's connections close now, so nothing they hold open outlives the credential (#1338).
-          if (method === 'person.revoke') for (const c of this.conns) if (c.person === params.person) c.sock.destroy();
+          if (method === 'person.revoke') this.sever(String(params.person));
           await this.syncNetwork();
           return result;
         }));

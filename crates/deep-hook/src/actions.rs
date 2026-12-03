@@ -127,6 +127,18 @@ fn list(value: Option<&Value>) -> &[Value] {
         _ => &[],
     }
 }
+fn taken(value: &Value, key: &str) -> Option<usize> {
+    match value {
+        Value::Object(members) => members.iter().position(|(k, _)| k == key),
+        _ => None,
+    }
+}
+fn take(value: Value, at: usize) -> Value {
+    match value {
+        Value::Object(mut members) => members.swap_remove(at).1,
+        _ => Value::Null,
+    }
+}
 fn string(value: Option<&Value>) -> &str {
     match value {
         Some(Value::String(s)) => s,
@@ -137,11 +149,23 @@ fn string(value: Option<&Value>) -> &str {
 /// JSON as `JSON.stringify` writes it, members in the order they came: the text an agent reads, and its hooks see,
 /// is `deep mcp actions`' to the byte, so a failure's signature (#26) doesn't change with the server.
 fn ordered(value: &Value) -> String {
+    let mut out = String::new();
+    ordered_into(&mut out, value);
+    out
+}
+
+fn ordered_into(out: &mut String, value: &Value) {
     match value {
-        Value::Array(items) => format!(
-            "[{}]",
-            items.iter().map(ordered).collect::<Vec<_>>().join(",")
-        ),
+        Value::Array(items) => {
+            out.push('[');
+            for (at, item) in items.iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                ordered_into(out, item);
+            }
+            out.push(']');
+        }
         Value::Object(members) => {
             // A JavaScript object lists its array-index keys first, in ascending order, then the rest as they came.
             let index = |k: &str| match k.parse::<u32>() {
@@ -152,15 +176,18 @@ fn ordered(value: &Value) -> String {
                 members.iter().filter(|(k, _)| index(k).is_some()).collect();
             keys.sort_by_key(|(k, _)| index(k));
             keys.extend(members.iter().filter(|(k, _)| index(k).is_none()));
-            format!(
-                "{{{}}}",
-                keys.iter()
-                    .map(|(k, v)| format!("{}:{}", quoted(k), ordered(v)))
-                    .collect::<Vec<_>>()
-                    .join(",")
-            )
+            out.push('{');
+            for (at, (k, v)) in keys.into_iter().enumerate() {
+                if at > 0 {
+                    out.push(',');
+                }
+                out.push_str(&quoted(k));
+                out.push(':');
+                ordered_into(out, v);
+            }
+            out.push('}');
         }
-        leaf => jcs(leaf),
+        leaf => out.push_str(&jcs(leaf)),
     }
 }
 
@@ -337,14 +364,10 @@ impl Hub {
                 let (id, reply) = match parse(line) {
                     Ok(reply) => {
                         let id = string(member(&reply, "id")).to_string();
-                        match member(&reply, "error") {
-                            Some(error) => (id, Reply::Refused(error.clone())),
-                            None => (
-                                id,
-                                Reply::Result(
-                                    member(&reply, "result").cloned().unwrap_or(Value::Null),
-                                ),
-                            ),
+                        match (taken(&reply, "error"), taken(&reply, "result")) {
+                            (Some(at), _) => (id, Reply::Refused(take(reply, at))),
+                            (None, Some(at)) => (id, Reply::Result(take(reply, at))),
+                            (None, None) => (id, Reply::Result(Value::Null)),
                         }
                     }
                     // The hub writes a reply's id first; past it is what this parser couldn't read.
@@ -488,10 +511,13 @@ impl Hub {
         );
         queue.send(request).ok()?;
         match rx.recv_timeout(UNREACHABLE).ok()? {
-            Reply::Result(result) => match member(&result, "tools") {
-                Some(Value::Array(tools)) => Some(tools.clone()),
-                _ => None,
-            },
+            Reply::Result(result) => {
+                let at = taken(&result, "tools")?;
+                match take(result, at) {
+                    Value::Array(tools) => Some(tools),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }
@@ -794,14 +820,20 @@ pub fn serve(rest: &[String]) -> ExitCode {
                 "ping" if !alone => send(&id, "result", empty.clone()),
                 "tools/list" => {
                     let listed = deep.then(|| hub.tools()).flatten();
-                    send(
-                        &id,
-                        "result",
-                        object(vec![(
-                            "tools",
-                            Value::Array(listed.unwrap_or_else(|| tools.clone())),
-                        )]),
-                    )
+                    let mut reply = format!(
+                        "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[",
+                        ordered(&id)
+                    );
+                    for (at, tool) in listed.as_deref().unwrap_or(&tools).iter().enumerate() {
+                        if at > 0 {
+                            reply.push(',');
+                        }
+                        ordered_into(&mut reply, tool);
+                    }
+                    reply.push_str("]}}");
+                    let mut out = out.lock().unwrap_or_else(|e| e.into_inner());
+                    let _ = writeln!(out, "{reply}");
+                    let _ = out.flush();
                 }
                 "resources/list" => {
                     let listed = codes.iter().map(|page| {
