@@ -59,7 +59,7 @@ export type Plant =
   | 'keeps-unshared-quote' | 'holder-finds-every-quote' | 'applies-unchecked' | 'refuses-while-away' | 'takes-proposal-word' | 'result-from-any-person' | 'drops-shared-quote' | 'history-prints-quote'
   // #1840: a person's deep_search that reads every decision, whatever scope it was saved at.
   | 'search-decisions-unfiltered'
-  | 'route-by-words' | 'note-as-owner-prompt'
+  | 'route-by-words' | 'note-as-owner-prompt' | 'second-ask' | 'notify-first-as-ask' | 'deadline-restart' | 'why-to-agent'
   | 'writer-from-payload' | 'unlink-before-lock' | 'accept-stops-at-emfile' | 'ends-binding' | 'git-in-hook-handler' | 'commit-on-event-loop'
   // #3220's: a scan that keeps a run's first sample as its peak, an unread tree's peak recorded as 0, a check run on a key
   // admitted on its class's constant, on no number, on the pool alone or on one run's peak, and an agent's heavy command
@@ -70,6 +70,7 @@ export type Plant =
   | 'env-kills-by-port' | 'env-leases-port-again' | 'env-holds-lease-for-helper' | 'compose-default-project' | 'env-clone-without-record'
   | 'stops-at-first-bad-line' | 'remove-spool-after-normal' | 'drops-post-tool-use' | 'replay-appends-twice'
   | 'answer-on-peer-check' | 'answer-on-token' | 'answer-inside-session' | 'skip-default-at-deadline'
+  | 'gone-card-stays-live' | 'child-ask-unanswerable' | 'gone-ask-row-stays'
   // #70's: a hub that starts kept runs and terminals with no user scope of their own, in its service's cgroup.
   | 'kept-in-service-cgroup'
   // #2199's: a `deep inbox` that shows each ask's options by their labels, never the IDs `deep inbox answer` takes.
@@ -168,6 +169,7 @@ export type Plant =
   | 'line-at-stop'
   // #1014's: the record's turn walk takes a subagent's stop as a turn end.
   | 'turn-closes-at-child-stop'
+  | 'commit-each'
   // #67's: a workspace verdict's key of only the commit, document revisions, check digests, environment and tools.
   | 'state-left-out-of-key'
   // #340's: a note the waiter delivered recorded as nothing, and the app's words taken for yours with no request ID.
@@ -195,6 +197,7 @@ export type Plant =
   // its usage tail, a permission prompt's ask, a gone session's routes), and a hub that reads a claim from memory alone.
   | 'churn-keeps-claim-lane' | 'churn-keeps-ended-claims' | 'churn-keeps-usage-tail' | 'churn-keeps-prompt-ask' | 'churn-keeps-gone-routes'
   | 'claim-reads-only-memory'
+  | 'keeps-every-hook'
   // #3389's: a state pass that reads only the session an append was made in, and a hub that forgets when the clock ends a
   // session's state with the session.
   | 'state-pass-own-session-only' | 'let-go-forgets-time'
@@ -285,6 +288,7 @@ export type Plant =
   // #1016's: a jobserver of its own for each build, a pipe topped up while a build runs, and a runner's share that
   // ignores the builds running beside it.
   | 'jobserver-per-build' | 'refills-while-running' | 'share-ignores-running-build'
+  | 'reclaims-only-when-idle' | 'runner-takes-every-token' | 'reads-pressure-sync'
   // #1411's: a pool that gives held-back tokens back only once no leased command runs, one that follows each pressure
   // reading at once, one that holds back the last token too, and a fixed job count joined to the pool as a build.
   | 'restores-only-when-idle' | 'no-hysteresis' | 'holds-back-every-token' | 'pool-holds-fixed-count'
@@ -352,10 +356,11 @@ export type Plant =
   | 'status-lists-every-ask'
   // #1577's: a request ID marked in progress where the mark outlives the hub, and an undo applied past a newer change.
   | 'pending-across-restart' | 'applies-stale-undo'
-  // #1101's, which the asks core plays: a yes that starts its step at the click, an Undo that lets the step run anyway or
-  // closes the ask as declined, a hub that runs held steps when it starts again, a batch that holds every step, and an
-  // Undo that withdraws a step that already ran.
+  // #1101's and #3252's: the asks core's hold plants (HOLD_PLANTS in @deepbuild/asks), then an agent's learned change
+  // and an extension's ask that set the hold with no refusal recorded, and a receipt from deep inbox answer that prints
+  // 10 s whatever the hold.
   | 'hold-starts-at-click' | 'undo-runs-anyway' | 'undo-closes-declined' | 'restart-runs-held' | 'batch-holds-all' | 'undo-withdraws-ran'
+  | 'hold-reads-repo-file' | 'hold-takes-five' | 'hold-applies-learned' | 'hold-applies-plugin' | 'receipt-prints-ten'
   // #2646's: a state pass that leaves out each session whose promise fell due, and an asks core whose reads of the log
   // leave tool.before out of their kinds.
   | 'pass-skips-due-promise' | 'state-pass-skips-due-promise' | 'asks-without-tool-before'
@@ -387,7 +392,7 @@ export type Plant =
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
   | 'fix-record-without-proving-check'
-  | 'gateway-skips-scope'
+  | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
@@ -439,6 +444,7 @@ const PLANTS: readonly string[] = [
   'new-run-is-evidence', 'counts-waiting-stops',
   'line-at-stop',
   'turn-closes-at-child-stop',
+  'commit-each',
   'state-left-out-of-key',
   'app-note-unrecorded', 'app-note-as-person',
   'brief-full-text', 'brief-at-startup-only', 'queue-shows-newest', 'continuation-as-person', 'continuation-by-likeness',
@@ -451,7 +457,7 @@ const PLANTS: readonly string[] = [
   'churn-keeps-ended-session', 'churn-keeps-reload-listener', 'churn-leaves-socket', 'churn-leaves-timer', 'churn-leaves-child',
   'churn-no-full-collection', 'churn-no-resident-read',
   'churn-keeps-claim-lane', 'churn-keeps-ended-claims', 'churn-keeps-usage-tail', 'churn-keeps-prompt-ask', 'churn-keeps-gone-routes',
-  'claim-reads-only-memory',
+  'claim-reads-only-memory', 'keeps-every-hook',
   'state-pass-own-session-only', 'let-go-forgets-time',
   'churn-keeps-every-answer', 'churn-keeps-every-result', 'churn-keeps-every-output', 'churn-keeps-every-name-set',
   'failures-never-cleared',
@@ -489,6 +495,7 @@ const PLANTS: readonly string[] = [
   'reopens-every-item',
   'runner-passes-masked-exit', 'line-pass-without-verdict', 'status-from-model',
   'jobserver-per-build', 'refills-while-running', 'share-ignores-running-build',
+  'reclaims-only-when-idle', 'runner-takes-every-token', 'reads-pressure-sync',
   'restores-only-when-idle', 'no-hysteresis', 'holds-back-every-token', 'pool-holds-fixed-count',
   'ask-covers-every-effect', 'reads-every-from', 'defaults-match-text', 'auto-merge-unpinned', 'holds-every-program',
   'proceed-unrecorded', 'keys-ask-from-words', 'sends-back-held-stop', 'holds-every-ask', 'proceed-alone', 'sends-back-no-tool', 'records-switch-only', 'link-from-agent-url',
@@ -511,7 +518,7 @@ const PLANTS: readonly string[] = [
   'fix-leaves-item-failing', 'fix-exit-code-trusted', 'second-item-list', 'starts-on-full-disk', 'offline-spends-attempts', 'clear-takes-record-file',
   'drafted-spec-only', 'bootstrap-commands-only', 'failures-as-fail',
   'edited-check-approved', 'verdict-from-exit-status', 'empty-commit-run-alone', 'own-files-test-folders-only',
-  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt',
+  'actor-from-payload', 'reads-unfiltered', 'listen-without-members', 'keeps-unshared-quote', 'holder-finds-every-quote', 'applies-unchecked', 'refuses-while-away', 'takes-proposal-word', 'result-from-any-person', 'drops-shared-quote', 'history-prints-quote', 'search-decisions-unfiltered', 'route-by-words', 'note-as-owner-prompt', 'second-ask', 'notify-first-as-ask', 'deadline-restart', 'why-to-agent',
   'job-key-params-text', 'job-key-no-version', 'job-build-entry-only', 'job-build-hashes-paths', 'job-build-hashes-mtimes',
   'job-host-asks-again', 'job-host-sends-early', 'job-weights-call-anyway', 'job-weights-not-keyed',
   'job-second-call', 'job-joiner-cancels-job', 'job-key-keeps-triple', 'job-key-no-triple', 'job-same-bytes-one-triple', 'job-same-bytes-unchecked', 'job-rerun-swapped', 'job-host-down-done', 'job-speech-tools-enum',
@@ -525,6 +532,7 @@ const PLANTS: readonly string[] = [
   'status-lists-every-ask',
   'pending-across-restart', 'applies-stale-undo',
   'hold-starts-at-click', 'undo-runs-anyway', 'undo-closes-declined', 'restart-runs-held', 'batch-holds-all', 'undo-withdraws-ran',
+  'hold-reads-repo-file', 'hold-takes-five', 'hold-applies-learned', 'hold-applies-plugin', 'receipt-prints-ten',
   'pass-skips-due-promise', 'state-pass-skips-due-promise', 'asks-without-tool-before',
   'hands-over-socket-chunk',
   'rubric-holds-every-rule', 'review-without-caller',
@@ -540,8 +548,9 @@ const PLANTS: readonly string[] = [
   'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
-  'gateway-skips-scope',
+  'gateway-skips-scope', 'stream-memory-buffer',
   'permissions-instruction-files-only', 'permissions-drop-unmapped', 'env-redact-only',
+  'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
 ];
 export function plantOf(value: string | undefined): Plant | undefined {
   if (!value) return undefined;

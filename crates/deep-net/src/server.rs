@@ -20,7 +20,13 @@ pub const SPOOFED_PLAYER: &str = "net.spoofed_player";
 pub const CLIENT_STATE: &str = "net.client_state";
 pub const UNAUTHENTICATED: &str = "net.unauthenticated";
 
+pub const VISIBILITY_LEAK: &str = "net.visibility_leak";
+
 pub const TRUSTS_CLIENT_POSITIONS: &str = "server_trusts_client_positions";
+pub const BROADCASTS_FULL_STATE: &str = "server_broadcasts_full_state";
+
+pub mod masks;
+use masks::{Masks, Scope};
 
 pub(crate) fn register(r: &mut Registrar) {
     let params = vec![
@@ -36,6 +42,18 @@ pub(crate) fn register(r: &mut Registrar) {
         param("auth", ParamType::Json("token | none"), "", json!("token")),
         ranged("auth_timeout", "s", 5.0, [0.05, 3600.0]),
         param("join_in_progress", ParamType::Json("bool"), "", json!(true)),
+        param(
+            "visibility",
+            ParamType::Json("{<logic>.<name> → all | owner | team | spatial}"),
+            "",
+            json!({}),
+        ),
+        param(
+            "interest",
+            ParamType::Json("{cell_size: m, radius: m}"),
+            "",
+            Value::Null,
+        ),
     ];
     let server = Entry {
         family: "net",
@@ -54,10 +72,19 @@ pub(crate) fn register(r: &mut Registrar) {
             "a host checks a client some other way than a token it holds",
             "auth: none, with the host behind its own gate",
         ),
+    )
+    .closes(
+        "visibility",
+        Closure::closed(
+            "record",
+            "a piece names who may see an element some other way than its owner, team or position",
+            "all, with the element's bytes left out of the piece's logic arrays",
+        ),
     );
     r.rule("net.server", host_rule);
     r.rule("net.server", players_rule);
     r.rule("net.server", snapshot_rule);
+    r.rule("net.server", visibility_rule);
 }
 
 fn refusal(id: &str, field: &str, what: String) -> Vec<Raised> {
@@ -109,6 +136,61 @@ fn snapshot_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
     }
 }
 
+fn visibility_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    let params = &item["params"];
+    let writes = |path: &str| {
+        let (logic, name) = path.split_once('.')?;
+        let l = doc["items"].get(logic).filter(|l| l["kind"] == "logic@1")?;
+        let w = &l["params"]["writes"][name];
+        Some((
+            w["type"].as_str()?.to_string(),
+            w["count"].as_u64().unwrap_or(1),
+        ))
+    };
+    for (path, word) in params["visibility"].as_object().into_iter().flatten() {
+        let Some(scope) = word.as_str().and_then(Scope::named) else {
+            continue;
+        };
+        let Some((_, count)) = writes(path) else {
+            return refusal(
+                id,
+                "visibility",
+                format!("`{path}` names no logic item's array"),
+            );
+        };
+        let logic = path.split_once('.').map_or("", |(l, _)| l);
+        let reads: &[(&str, &str)] = match scope {
+            Scope::All => &[],
+            Scope::Owner => &[("owner", "i32")],
+            Scope::Team => &[("team", "i32"), ("player_team", "i32")],
+            Scope::Spatial => &[("owner", "i32"), ("pos", "vec3")],
+        };
+        for (name, ty) in reads {
+            let ok = writes(&format!("{logic}.{name}"))
+                .is_some_and(|(t, n)| t == *ty && (*name == "player_team" || n == count));
+            if !ok {
+                return refusal(
+                    id,
+                    "visibility",
+                    format!("`{path}` scoped {word} reads `{logic}.{name}`, {ty} beside it, which the item doesn't write"),
+                );
+            }
+        }
+        if scope == Scope::Spatial
+            && params["interest"]["radius"]
+                .as_f64()
+                .is_none_or(|r| r <= 0.0)
+        {
+            return refusal(
+                id,
+                "interest",
+                format!("`{path}` scoped spatial needs an interest radius above 0 m"),
+            );
+        }
+    }
+    Vec::new()
+}
+
 pub fn item(form: &Value) -> Option<(&str, &Value)> {
     form.get("items")?
         .as_object()?
@@ -128,6 +210,8 @@ pub struct Server {
     pub auth_timeout: i64,
     pub join_in_progress: bool,
     pub controls: Value,
+    pub visibility: Vec<(String, Scope)>,
+    pub radius: f64,
 }
 
 impl Server {
@@ -152,6 +236,13 @@ impl Server {
             auth_timeout: (timeout.max(0.05) * FLICKS as f64).round() as i64,
             join_in_progress: p.get("join_in_progress") != Some(&json!(false)),
             controls: form.get("controls").cloned().unwrap_or(json!({})),
+            visibility: p["visibility"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(k, v)| Some((k.clone(), Scope::named(v.as_str()?)?)))
+                .collect(),
+            radius: p["interest"]["radius"].as_f64().unwrap_or(0.0),
         })
     }
 
@@ -170,7 +261,7 @@ pub enum Out {
         step: i64,
         baseline: bool,
         players: Vec<u8>,
-        state: Rc<[u8]>,
+        frame: Rc<[u8]>,
     },
     Refused(Value),
     Closed(Value),
@@ -244,6 +335,7 @@ pub struct Host<S: Stepper> {
     joins: Vec<(u8, i64)>,
     leaves: Vec<(u8, i64)>,
     pub trusts_positions: bool,
+    pub broadcasts_full_state: bool,
     pub trap: Option<Value>,
 }
 
@@ -262,6 +354,7 @@ impl<S: Stepper> Host<S> {
             joins: Vec::new(),
             leaves: Vec::new(),
             trusts_positions: false,
+            broadcasts_full_state: false,
             trap: None,
         }
     }
@@ -468,18 +561,28 @@ impl<S: Stepper> Host<S> {
         if wants.is_empty() {
             return Vec::new();
         }
-        let state: Rc<[u8]> = self.sim.state().into();
+        let masks = self.masks();
         let players: Vec<u8> = self.players.keys().copied().collect();
+        let whole = !masks.hides_any() || self.broadcasts_full_state;
+        let full: Rc<[u8]> = masks::frame(k, &players, &masks.body(None)).into();
         let mut out = Vec::new();
         for (c, baseline) in wants {
-            if let Some(Conn::Playing { snapped, .. }) = self.conns.get_mut(&c) {
-                *snapped = true;
-            }
+            let player = match self.conns.get_mut(&c) {
+                Some(Conn::Playing { snapped, player }) => {
+                    *snapped = true;
+                    *player
+                }
+                _ => continue,
+            };
+            let frame = match whole {
+                true => full.clone(),
+                false => masks::frame(k, &players, &masks.body(Some(&masks.eye(player)))).into(),
+            };
             let snapshot = Out::Snapshot {
                 step: k,
                 baseline,
                 players: players.clone(),
-                state: state.clone(),
+                frame,
             };
             out.push((c, snapshot));
         }
@@ -488,6 +591,10 @@ impl<S: Stepper> Host<S> {
 
     pub fn state(&mut self) -> Vec<u8> {
         self.sim.state()
+    }
+
+    pub fn masks(&mut self) -> Masks {
+        Masks::new(&self.cfg, self.sim.arrays())
     }
 
     pub fn hash(&mut self) -> u64 {

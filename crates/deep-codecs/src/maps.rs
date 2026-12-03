@@ -305,21 +305,13 @@ fn bc5(px: &[u8], w: u32, h: u32, out: &mut Vec<u8>) {
 }
 
 fn to_linear(c: u8) -> f32 {
-    let c = f32::from(c) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(c) / 255.0) as f32
 }
 
 fn from_linear(c: f32) -> u8 {
-    let c = if c <= 0.003_130_8 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    };
-    (c * 255.0).round().clamp(0.0, 255.0) as u8
+    (deep_canvas::color::srgb_encode(f64::from(c)) * 255.0)
+        .round()
+        .clamp(0.0, 255.0) as u8
 }
 
 /// RGBA8 texels with their full mip chain. Alpha that is 255 throughout, or that nothing draws,
@@ -385,4 +377,24 @@ fn boxed(w: u32, h: u32, top: Vec<u8>, srgb: bool) -> Vec<u8> {
         (lw, lh, level) = (nw, nh, next);
     }
     data
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_map_decode_and_encode_are_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
+            assert_eq!(
+                super::to_linear(c).to_bits(),
+                (core as f32).to_bits(),
+                "maps to_linear at code {c}"
+            );
+            assert_eq!(
+                super::from_linear(core as f32),
+                c,
+                "maps from_linear at code {c}"
+            );
+        }
+    }
 }

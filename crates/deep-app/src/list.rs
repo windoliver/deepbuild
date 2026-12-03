@@ -761,8 +761,13 @@ impl Kept {
                         row.loud = false;
                         // An ask's row that left is drawn answered, in its slot, until it goes.
                         if row.id.starts_with("ask:") {
-                            row.word = copy::text("list.answered").to_owned();
-                            row.value = "answered".to_owned();
+                            let state = if crate::handed::left(&row.id) {
+                                ("list.handed", "handed")
+                            } else {
+                                ("list.answered", "answered")
+                            };
+                            row.word = copy::text(state.0).to_owned();
+                            row.value = state.1.to_owned();
                         }
                     }
                     Some(kept)

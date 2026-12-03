@@ -426,7 +426,7 @@ fn by_angle(m: &Mesh, angle: f64) -> Mesh {
         keep_sharp: false,
     };
     let n = crate::bevel::normals(&p, &opts, &[], &std::collections::BTreeMap::new(), 1);
-    let mut at: std::collections::HashMap<(u32, u32), V3> = std::collections::HashMap::new();
+    let mut at: std::collections::BTreeMap<(u32, u32), V3> = std::collections::BTreeMap::new();
     for (f, row) in n.iter().enumerate() {
         let face = m.faces[p.origin[f] as usize];
         for (k, q) in row.iter().enumerate() {

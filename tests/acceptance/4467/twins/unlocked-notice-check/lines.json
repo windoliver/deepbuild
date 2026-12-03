@@ -1,0 +1,14 @@
+{
+  "packages/extension-host/src/sends.ts": [
+    {
+      "find": [
+        "    const id = ext.entry.id;",
+        "    const before = this.locks.get(id) ?? Promise.resolve();"
+      ],
+      "wrong": [
+        "    const id = ext.entry.id;",
+        "    const before = Promise.resolve();"
+      ]
+    }
+  ]
+}

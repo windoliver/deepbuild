@@ -237,7 +237,8 @@ export class HubControl {
         await this.authority.trusted(method, params, context, `put what ${source} added into the definition of ${task} as yours`, `definition:${task}#${source}`, source);
         return this.options.services.tasks.add(task, source).catch((e: Error) => { throw refuse('not_found', '/params/source_id', e.message); });
       }
-      case 'ask.card': return this.human.askCard(params);
+      case 'ask.card': return this.human.askCard(params, personOf(context.role));
+      case 'ask.hand_on': return this.human.hand(params, context);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);
       case 'ask.take_over': return this.human.takeOver(params, context);
@@ -533,7 +534,7 @@ export class HubControl {
     });
   }
   briefAnswered(delivery: Delivery): boolean { return this.briefs().answered(delivery); }
-  briefsDue(): Promise<void> { return this.briefs().due(); }
+  briefsDue(): Promise<boolean> { return this.briefs().due(); }
 
   async enteredProject(session: string, cwd: string): Promise<void> { return this.work.enteredProject(session, cwd); }
 

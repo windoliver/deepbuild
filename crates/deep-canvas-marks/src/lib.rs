@@ -64,6 +64,7 @@ pub mod sources;
 pub mod story;
 pub mod terrain;
 pub mod ticks;
+pub mod trim_twin;
 pub mod turn;
 pub mod vector_field;
 pub mod warp;

@@ -87,6 +87,7 @@ export async function simulate(seed) {
     async () => asks.length && append(pick([as('core'), as('app')]), 'ask.batched', 1, { data: { batch: ulid(t), asks: asks.filter(() => rand() < 0.5).map((a) => ({ ask: `ask:${a}`, plan_hash: null })) } }),
     async () => asks.length && append(pick(WRITERS), 'ask.cancelled', 1, { subject: `ask:${pick(asks)}`, data: fixture('ask.cancelled@1').data }),
     async () => asks.length && append(as('core'), 'ask.moot', 2, { subject: `ask:${pick(asks)}`, data: fixture('ask.moot@2').data }),
+    async () => asks.length && append(as('core'), 'ask.unanswerable', 1, { subject: `ask:${pick(asks)}`, data: fixture('ask.unanswerable@1').data }),
     async () => asks.length && append(as('core'), 'decision.applied', 1, { data: { decision: `decision:${ulid(t)}`, ask: `ask:${pick(asks)}` } }),
     async () => asks.length && append(as('core'), 'default.undone', 1, { subject: `ask:${pick(asks)}`, data: { deadline: t + HOUR } }),
     async () => asks.length && append(as('core'), 'deadline.moved', 1, { subject: `ask:${pick(asks)}`, data: { span: HOUR / 2, deadline: t + HOUR, because: 'away' } }),

@@ -1,0 +1,23 @@
+Base commit: 6616e1fa6 (origin/main, "Merge pull request #4523"), with #4578's design change uncommitted in docs/technical-design.md
+Date: 2026-12-03  vitest 5.0.5  darwin-arm64, Node 26.14.0 from /opt/homebrew/bin (no Node 24 on this machine; .node-version names 24.22.0)
+Built: npm ci, npm run build --workspaces, cargo build -p deep-hook --locked (rustc 1.99.1), all exit 0
+Type check: node node_modules/typescript/bin/tsc -p <folder>/tsconfig.json exits 0 for each of the three folders.
+Machine: 1-minute load 255 to 283 during the runs; the data volume had 462 GB or more free (over the 30 GB disk floor).
+Each file run once. An earlier run, with the volume under the disk floor, never started a leased build and is replaced.
+Trimmed to the result lines and the tests' own readings; no home folder appears.
+
+Result: main test FAILS at the per-build pipe check, after its 12 in-flight reads held (pool + build's pipe + 2 <= 4).
+The twin PASSES: refills-while-running fails at sample 2 while the build runs (4 in the pool's pipe, 6 in all).
+
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/2648-redraft-4578/pipe.test.ts --testTimeout=600000 --silent=false --reporter=verbose
+ 1:27  up 5 days,  2:23, 12 users, load averages: 261.37 173.34 128.98
+/dev/disk3s5   1.8Ti   1.2Ti   585Gi    68%     29M  6.1G    0%   /System/Volumes/Data
+AC4 on the planted refills-while-running: AC4 #2648.26092d61: while the leased build ran, holding 2 tokens, sample 2 (+0.25 s) read 4 tokens in the pool's pipe and 0 in the build's own, 6 in all, more than the pool's 4: the hub added tokens while a leased command ran
+ × tests/acceptance/2648-redraft-4578/pipe.test.ts > AC4 #2648.26092d61 the job pool's pipe holds its full count when the last leased command ends, each build on a pipe of its own, and nothing writes to it with none running (blind redraft for #4578) > AC4 #2648.26092d61 the pool's pipe holds its full count at once after the one leased command ends, and nothing writes to it for the next 60 s 6469ms
+   → AC4 #2648.26092d61: the leased build was given the job pool's pipe /private/tmp/dh2648-Ia0uxu/h/.deepbuild/jobserver itself; each build gets a make jobserver of its own, lent tokens from the pool (#4578)
+ ✓ tests/acceptance/2648-redraft-4578/pipe.test.ts > AC4 #2648.26092d61 the job pool's pipe holds its full count when the last leased command ends, each build on a pipe of its own, and nothing writes to it with none running (blind redraft for #4578) > AC4 #2648.26092d61 the planted refills-while-running still fails, naming the sample read while the leased command ran 3052ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed | 1 passed (2)
+   Duration  10.86s (tests 97%, transform 2%, import 1%)
+exit 1
+ 1:28  up 5 days,  2:24, 12 users, load averages: 282.98 182.26 132.93

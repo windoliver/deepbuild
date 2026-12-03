@@ -1,7 +1,8 @@
 #!/bin/bash
-# #2033 hand e2e: AC4's 16 m wall scene under a spot and a point light, drawn by a base deep-gpu and by this branch's.
+# #2033 hand e2e: AC4's wall scene and AC3's sphere (subdivision 4) and box under a shadowed spot and point light at
+# 1, 4 and 16 m, drawn by a base deep-gpu and by this branch's; leaks behind the wall and stripes on lit faces in magenta.
 # Usage: bash docs/evidence/2033/e2e.sh <base deep-gpu> <fix deep-gpu> <out dir>
-# The base binary is `cargo build --bin deep-gpu` in a checkout of 1b4929ae7; the fix binary the same at this branch.
+# Each binary is `cargo build --bin deep-gpu` in a checkout of its commit.
 set -u
 WT=$(/usr/bin/git -C "$(dirname "$0")" rev-parse --show-toplevel)
 BASE=$1 FIX=$2 OUT=$3
@@ -10,15 +11,20 @@ cd "$WT" || exit 2
 echo "#2033 e2e: head $(/usr/bin/git rev-parse --short HEAD), last code commit $(/usr/bin/git log -1 --format=%h -- crates)"
 echo "machine $(sysctl -n hw.model), $(date '+%Y-%m-%d %H:%M %Z'), load $(sysctl -n vm.loadavg)"
 echo
-for side in base fix; do
-  bin=$FIX; [ $side = base ] && bin=$BASE
+run() { DEEP_GPU_BIN=$1 E2E_OUT=$2 node --no-warnings --experimental-transform-types docs/evidence/2033/e2e.ts "${@:3}" 2>&1 | grep '^judged'; }
+for subject in wall sphere4 box; do
   for kind in spot point; do
-    line=$(DEEP_GPU_BIN=$bin E2E_OUT=$OUT/$side node --no-warnings --experimental-transform-types docs/evidence/2033/e2e.ts $kind 2>&1 | grep '^behind')
-    set -- $line
-    printf '%-4s  %-5s light at 16 m: %5s plane px behind the wall, %4s reached by the light\n' $side $kind $2 $4
-    sips -s format png $OUT/$side/$kind-leaks.ppm --out $OUT/$side-$kind-16m.png > /dev/null 2>&1
+    for d in 1 4 16; do
+      set -- $(run "$BASE" "$OUT/base" $kind $d $subject); b=$4 n=$2
+      set -- $(run "$FIX" "$OUT/fix" $kind $d $subject); f=$4
+      printf '%-7s %-5s at %2s m: %6s px judged, %3s: base %5s, fix %5s\n' $subject $kind $d $n "$3" "$b" "$f"
+    done
   done
 done
+for subject in wall sphere4 box; do
+  node --no-warnings --experimental-transform-types docs/evidence/2033/e2e.ts grid "$OUT/$subject.png" "$OUT/base" "$OUT/fix" \
+    spot-1-$subject.rgb spot-4-$subject.rgb spot-16-$subject.rgb point-1-$subject.rgb point-4-$subject.rgb point-16-$subject.rgb
+done
 echo
-echo "frames written (leaked px in magenta): base-spot-16m.png base-point-16m.png fix-spot-16m.png fix-point-16m.png"
+echo "grids written (rows spot 1/4/16 m, point 1/4/16 m; columns base, fix; marks in magenta): wall.png sphere4.png box.png"
 echo "e2e run finished"

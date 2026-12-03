@@ -7,7 +7,7 @@ import { UsageTail } from '@deepbuild/readings';
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
+import { HAND_PLANTS, HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
 import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
@@ -28,6 +28,7 @@ import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
 import { statKey } from './agent-files.js';
 import { Beats } from './beat.js';
+import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
 import { forgeAppIn, stackSlotsIn } from './root-config.js';
@@ -96,7 +97,7 @@ import { Starts } from './starts.js';
 import { Work } from './work.js';
 
 import { Replicas, REPLICA_LEASE } from './drive.js';
-import { plantedStop } from './plant.js';
+import { plantedKeeps, plantedStop } from './plant.js';
 import type { ReadingCode } from './reading-codes.js';
 import { draftedPools, entryMemory, HeavyQueue, JobPool, poolTokens } from './heavy.js';
 import { Products } from './products.js';
@@ -110,7 +111,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, HOLDS_NO_PROMPT, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -213,7 +214,7 @@ export class Core {
   /** Only real questions reach you (#84): what a stop ends on, and the question cards a turn raises, sorted. */
   private questions!: Questions;
   /** One session's transcript copied into the record now; unset until the archive opens. */
-  private archiveSession?: (session: string, transcript?: string) => Promise<void>;
+  private archiveSession?: (session: string, transcript?: string, ended?: boolean) => Promise<void>;
   /** The sessions whose transcripts their agents moved to an archived folder; unset until the archive opens. */
   private archivedSessions?: () => Promise<Set<string>>;
   /** The archive pass under way, if one is: a stop waits for it before the record closes (#2573). */
@@ -270,11 +271,13 @@ export class Core {
   private readonly promptItems = new PromptItems((text) => this.tasks.itemOf(text));
   /** Hooks and calls run in arrival order: a deep_* call finds the stamp its PreToolUse left. */
   private chain: Promise<unknown> = Promise.resolve();
+  private hooksIn = 0;
   /** Whether the start has finished: from then on, work waiting for it joins the queue at once. */
   private opened = false;
   /** Whether the start failed: nothing is replayed then, and the spool waits for the next start (#2783). */
   private unstarted = false;
   private blocked: string | undefined;
+  private probing: NodeJS.Timeout | undefined;
   /** The hub's lock file was removed or replaced under it (#909): appends stop for good, so `blocked` never clears. */
   private lost = false;
   /** Unset until the start opened it: a start that fails before has nothing to close or ask. */
@@ -332,6 +335,10 @@ export class Core {
   private readonly timers: NodeJS.Timeout[] = [];
   /** The background jobs whose beat stops while they have nothing to do, and an event wakes (#2648). */
   private readonly beats = new Beats((name, job) => this.run(name, job), (name) => this.jobs.set(name, null));
+  private readonly spoolWatch = new FileWatch(() => {
+    this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
+    this.beats.wake('spool');
+  });
   /**
    * Each background job's failures in a row, when the first of them was and the last one's error, cleared by its
    * next clean run (#909): one blip reads apart from a job that has failed for an hour.
@@ -658,10 +665,10 @@ export class Core {
 
     this.store = await openEvidenceStore({ root: this.root.evidence, now: this.now, sealer: variantSealer(this.root.dir) });
     const storage = this.durable.backend();
-    // Each event its own commit, but the core's own made in one turn, an answer and the decision it saves, share one
-    // (#22): the durable write points a run makes depend only on the events it appends, so a cut at any one can be replayed.
+    // Stream events commit in batches; each FULL one commits the batch before it, then itself, and the core's own made in
+    // one turn, an answer and the decision it saves, share one (#22, #4425).
     // Each read counted against the call it runs for, where one counts its queries (#1576).
-    this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, commitEach: true, ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
+    this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, ...(this.options.plant === 'commit-each' ? { commitEach: true } : { batched: { busy: () => this.hooksIn > 0 } }), ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
     if (process.env.DEEP_HUB_TEST_CRASH) this.record = crashing(this.record, process.env.DEEP_HUB_TEST_CRASH);
     if (process.env.DEEP_HUB_TEST_READS) this.record = readsLogged(this.record, process.env.DEEP_HUB_TEST_READS);
     const fixRecords = new FixRecords({ plant: this.options.plant, raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
@@ -672,6 +679,8 @@ export class Core {
       this.log.stream();
       this.flags.appended(kind, connection.session);
       this.state.appended(input, connection.session);
+      this.beats.wakeAll();
+      this.work?.wake();
       if (kind.startsWith('ask.') || kind === 'card.taken_over' || kind.startsWith('delivery.') || kind === 'session.start' || kind === 'session.end') this.askingSoon();
       if (kind === 'verdict.made') this.github?.verdicts();
       fixRecords.appended(kind, data);
@@ -708,7 +717,7 @@ export class Core {
       // The asks core plays its own planted programs: #2646's, and #1101's of the hold.
       errorTurnHook: (agent) => adapterOf(agent)?.caps.errorTurnHook === true,
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
-      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
+      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || this.options.plant === 'child-ask-unanswerable' || ([...HOLD_PLANTS, ...HAND_PLANTS] as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
     asks.registerResolver('resolver-decisions', this.providers.decisions.resolver({ record: this.record })); await asks.tick();
     await this.delivery.continues(); this.askingSoon();
@@ -722,8 +731,8 @@ export class Core {
     // so a backfill never feeds it. The hub takes each continue's route every beat, since an answer records them too.
     // While the Mac sleeps no beat runs: a beat that finds the wall clock far past the last one tells the asks core the
     // hub didn't run in between, which moves the deadline of each ask that hadn't shown (#908).
-    let beat = { wall: Date.now(), at: this.now() };
-    const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made')`)) as { pos: number }[])[0]?.pos ?? 0);
+    let beat = { wall: Date.now(), mono: performance.now(), at: this.now(), beating: true };
+    const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made', 'session.gone', 'session.end')`)) as { pos: number }[])[0]?.pos ?? 0);
     let ticked = await landed();
     // An ask waiting for your next visit shows at its time, though nothing else lands then (#1345): while one waits,
     // the asks are read once a minute on the hub's clock.
@@ -739,18 +748,24 @@ export class Core {
     };
     // The hook programs are checked at start and every 10 minutes on the hub's clock (#993): no hook arrives to say they can't run.
     await this.hookPrograms().catch(() => undefined);
-    this.every('hook-programs', 1000, () => this.hookPrograms());
+    this.beats.start('hook-programs', 1000, async () => { await this.hookPrograms(); return { dueInMs: this.hookCheckDue - this.now() }; });
     // A hook that missed its acknowledgement under load may be the last of its turn: its stop is judged without one to follow it (#580).
-    this.every('spool', 2000, async () => { this.replayLate(); });
-    if (this.options.plant !== 'skip-default-at-deadline') this.every('asks', 1000, async () => {
-      const now = { wall: Date.now(), at: this.now() };
-      if (now.wall - beat.wall > SLEPT) await asks.away(beat.at, now.at);
-      beat = now;
-      if (await due()) {
+    this.beats.start('spool', 2000, async () => { this.replayLate(); return this.spool.waiting(false); });
+    this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
+    if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
+      const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
+      const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
+      if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
+      const shown = await due();
+      if (shown) {
         await asks.tick();
         for (const { handle, data, resource } of await this.teardowns.defaulted()) void this.control.didIt(handle, resource.session, data).catch(() => undefined);
       }
       await this.delivery.continues();
+      const waiting = (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
+      const held = asks.heldUntil();
+      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) };
+      return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
     });
   }
 
@@ -772,7 +787,7 @@ export class Core {
     // so a replica lease an earlier hub left is released.
     await leases.declare('core', REPLICA_LEASE);
     for (const v of await leases.leases()) if (v.lease.resource.kind === REPLICA_LEASE.name) await leases.release(v.lease.id, []);
-    this.every('leases', 1000, () => leases.tick());
+    this.beats.start('leases', 1000, () => leases.tick());
     // Heavy commands' kinds beside cpu.slot (#1015): browsers and stacks as pools drafted from the machine; the GPU
     // is env-local's, shared or exclusive.
     const pools = draftedPools(CORES);
@@ -799,7 +814,7 @@ export class Core {
     await this.heavy.recover(this.raw);
     await this.heavy.tick();
     this.beats.start('heavy', 500, () => this.heavy.tick());
-    this.every('gone', 1000, () => this.state.goneSessions());
+    this.beats.start('gone', 1000, () => this.state.goneSessions());
     // The list's rows as last appended (#1463): a record with none yet is a backfill.
     for (const p of await listRows(this.raw)) this.state.rows.set(p.row.id, p);
     this.state.rowsFirst = this.state.rows.size === 0;
@@ -814,12 +829,12 @@ export class Core {
     this.beats.start('gates', 1000, () => this.flags.gatesWatched());
     this.beats.start('agents-reach', 1000, () => this.flags.agentsReached());
     // A live session's transcript is read between its hooks too: an agent retrying a model call fires none (#2019).
-    this.every('transcripts', 2000, () => this.flags.transcriptsRead());
+    this.beats.start('transcripts', 2000, () => this.flags.transcriptsRead());
     // A background command whose process group has ended no longer holds its session's slow checks (#907); one that
     // ends mid-turn leaves them to the turn's stop. A monitor's watch ends the same way, or at its timeout, and an idle
     // session's row then reads its stop again (#997). An idle session whose facts have emptied starts what they held, and
     // the gate runner's timers come due on the hub's clock (#965). The planted wrong program reads the facts only at stops.
-    this.every('background', 2000, async () => {
+    this.beats.start('background', 2000, async () => {
       for (const [id, live] of this.state.live) {
         for (const [call, b] of live.background) {
           let ended = b.watch?.expires != null && this.now() >= b.watch.expires ? 'its timeout passed' : undefined;
@@ -832,6 +847,7 @@ export class Core {
         if (live.state !== 'working' && this.options.plant !== 'rechecks-facts-at-stops-only') this.gate.idle(id, { background: live.background.size, crons: live.crons.size });
       }
       this.gate.tick();
+      return this.state.live.size > 0 || this.gate.timing();
     });
     return { port, compose, leases };
   }
@@ -866,7 +882,7 @@ export class Core {
       if (row?.run) await this.stacks.adopt(row.run, v.lease.id);
     }
     this.host = this.options.host ? await this.providers.environment.host(this.supervisor, this.options.host) : this.supervisor;
-    this.every('supervisor', 1000, () => this.supervisor.tick());
+    this.beats.start('supervisor', 1000, async () => (await this.supervisor.tick()) ?? true);
     // Shared build products (#1017): the store's index, its guard entry and its watch; session starts wait for it.
     await this.products.open();
   }
@@ -886,7 +902,7 @@ export class Core {
     // The runner reaps or reports what a crash cut, and ticks itself.
     this.runner = await openRunner({
       record: this.record, asks, supervisor: this.supervisor, ledger, now: this.now, root: this.root.dir, loginPath: config.loginPath, env: process.env, keychain,
-      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } } },
+      settings: { plan: { reserve_pct: this.options.plant === 'starts-inside-reserve' ? 0 : config.reservePct }, asks: { unblock: { deadline_ms: 2 * DAY } }, ...(config.utilityModel ? { utility_model: config.utilityModel } : {}) },
       // #2650's planted runner, selected with the hub's variable.
       ...(this.options.plant === 'churn-keeps-every-output' ? { plant: this.options.plant } : {}),
     });
@@ -930,10 +946,10 @@ export class Core {
     // handler's failures, #2648's reads notices once and #1853's publishes a method it has no case for:
     // the host's plants, selected with the hub's variable.
     const plant = this.options.plant?.startsWith('job-build-') ? { plant: this.options.plant as 'job-build-entry-only' }
-      : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' || this.options.plant === 'restores-chords-then-loads' || this.options.plant === 'first-failed-unload-ends-close' || this.options.plant === 'stop-without-deadline' || this.options.plant === 'keeps-failed-leases' ? { plant: this.options.plant } : {};
+      : this.options.plant === 'churn-keeps-every-answer' || this.options.plant === 'churn-keeps-every-result' || this.options.plant === 'churn-keeps-every-name-set' || this.options.plant === 'failures-never-cleared' || this.options.plant === 'reads-files-at-start-only' || this.options.plant === 'unwired-method' || this.options.plant === 'restores-chords-then-loads' || this.options.plant === 'first-failed-unload-ends-close' || this.options.plant === 'stop-without-deadline' || this.options.plant === 'keeps-failed-leases' || this.options.plant === 'hold-applies-plugin' ? { plant: this.options.plant } : {};
     // No package is in the hub's own release yet; a test may hand it one, which then loads in the hub (#2402).
     const release = this.options.release ? (JSON.parse(readFileSync(this.options.release, 'utf8')) as ReleaseEntry[]) : [];
-    const extensions = this.extensions = await openExtensionHost({ record: this.record, supervisor: this.supervisor, trust, home: this.root.dir, release, now: this.now, leases, runner: this.runner, evidence: this.store, asks: this.asks, point: () => this.durable.point('terminals_rewrite'),
+    const extensions = this.extensions = await openExtensionHost({ record: this.record, supervisor: this.supervisor, trust, home: this.root.dir, release, now: this.now, leases, runner: this.runner, evidence: this.store, asks: this.asks, point: () => this.durable.point('terminals_rewrite'), ...(this.options.confirm !== undefined ? { loopback: true } : {}),
       // A check runner's reads and plays of a canvas piece (#411, #184): the hub's canvas core, and a replica playing the
       // revision's canonical document, its programs from the evidence store. A job kind's qualification by the core
       // (#518) goes the same way, with the tools it names in the world.
@@ -1037,21 +1053,20 @@ export class Core {
     };
     archivePass();
     this.archiving = () => archiving;
-    this.archiveSession = (session, transcript) => archive.session(session, transcript);
+    this.archiveSession = (session, transcript, ended) => archive.session(session, transcript, ended);
     this.archivedSessions = () => archive.archived();
-    this.every('archived-threads', ARCHIVED_THREADS_MS, () => this.state.archivedThreads());
+    this.beats.start('archived-threads', ARCHIVED_THREADS_MS, () => this.state.archivedThreads());
     // Setup's wiki build (#356) starts from a pass of its own, after the one at start has finished.
     this.wikiBuild = this.providers.knowledge.wiki({
       record: this.record, root: this.root, store: this.store, runner: this.runner, asks, now: this.now, archive: async () => { await archiving; await archivePass(); },
       core: this.connection('core'), cli: this.connection('cli'), plant: this.options.plant, held: this.options.held, learning: { live: () => new Set([...this.state.sessions.values()].filter((x) => !x.ended).map((x) => letters(x.id))), settings: () => this.config().reading },
     });
     this.github = this.openGitHub();
-    this.timers.push(setInterval(archivePass, HOUR), setInterval(() => void this.github?.pass(), GITHUB_PASS_MS), setInterval(() => void this.spaces.driftAll(), DRIFT_MS));
+    this.beats.start('github', GITHUB_PASS_MS, async () => (await this.github?.pass()) ?? false);
+    this.timers.push(setInterval(archivePass, HOUR), setInterval(() => void this.spaces.driftAll(), DRIFT_MS));
     this.receiver.atStart();
-    // While appends fail, a small synced write is tried every quarter second; the gates come back with it.
-    this.timers.push(setInterval(() => { if (this.blocked && !this.lost && this.durable.probe(this.root.dir)) { this.blocked = undefined; this.replayLate(true); } }, 250));
     // Between session starts, a removed or weakened entry of ours in an agent's own file goes back at once.
-    this.timers.push(...this.entries.watch());
+    this.entries.watch();
     // A sync a stop cut short is recovered from its journal before anything else is synced (#148).
     void this.agents.recoverAtStart().catch((error: unknown) => process.stderr.write(`deep hub: agent syncs not recovered: ${error instanceof Error ? error.message : String(error)}\n`));
     // The promised checks the record still holds wait on, armed again (#120), and your notes no turn carried yet (#1577).
@@ -1116,7 +1131,7 @@ export class Core {
     try {
       await appended;
     } catch (error) {
-      if (error instanceof RecordError && error.code === 'storage') this.blocked = `BLOCKED: appends fail: ${error.message}`;
+      if (error instanceof RecordError && error.code === 'storage') this.appendsFail(error.message);
       throw error;
     } finally {
       this.inflight.delete(appended);
@@ -1125,6 +1140,22 @@ export class Core {
   private appendCore(kind: string, data: Obj, extra: { id?: string; subject?: string; evidence?: string[]; v?: number } = {}, who: Partial<Connection> = {}): Promise<void> {
     const ts = this.now();
     return this.append(this.connection('core', who), { v: 1, id: extra.id ?? ulid(ts), kind, ts, data: data as JsonValue, ...extra });
+  }
+  private appendsFail(why: string): void {
+    this.blocked = `BLOCKED: appends fail: ${why}`;
+    if (this.probing || this.stopping) return;
+    this.probing = setInterval(() => {
+      if (this.stopping || this.lost) return void this.probed();
+      if (!this.durable.probe(this.root.dir)) return;
+      this.blocked = undefined;
+      this.probed();
+      this.replayLate(true);
+    }, 250);
+    this.probing.unref();
+  }
+  private probed(): void {
+    clearInterval(this.probing);
+    this.probing = undefined;
   }
   /**
    * A background job, run every `ms`: no caller waits on it, so its last failure is kept for hub.health instead of
@@ -1240,6 +1271,7 @@ export class Core {
   /** Network reads precede the chain; once queued, hooks are checked and appended in order, without waiting on commits. */
   hook(drafts: Draft[], meta: HookMeta, writer: string): Promise<void> {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
+    plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
     // What deep-hook spooled ran before this hook, so a replay this hook starts, or one running, goes first.
     this.replayLate();
@@ -1247,10 +1279,11 @@ export class Core {
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
+    this.hooksIn++;
     const intake = Promise.all([prior, replayed, tried, item]).then(async () => {
       const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
       return this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
-    });
+    }).finally(() => { this.hooksIn--; });
     const handled = intake.then(({ settled }) => settled);
     return tried || item || prior ? this.promptItems.keep(handled, meta, item || prior ? intake : undefined, Boolean(replayed)) : handled;
   }
@@ -1363,7 +1396,7 @@ export class Core {
     if (drafts.some((d) => d.kind === 'session.end')) {
       void this.control.leftProject(meta.session);
       // Copied now, verified or not: a desktop app deletes what follows this hook (#342), and a copy changes nothing.
-      void this.archiveSession?.(meta.session, meta.transcript).then(() => this.wikiBuild.ended()).catch((error: unknown) => process.stderr.write(`deep hub: archive of ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`));
+      void this.archiveSession?.(meta.session, meta.transcript, true).then(() => this.wikiBuild.ended()).catch((error: unknown) => process.stderr.write(`deep hub: archive of ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`));
     }
     if (meta.printed) void this.sessionStarts.refusals(meta.session, meta.toolUse, meta.printed).catch(() => undefined);
     if (meta.ran && meta.cwd) void this.teardowns.saw({ session: meta.session, agent: meta.agent, cwd: meta.cwd, call: meta.toolUse ?? meta.id, ...meta.ran }).catch(() => undefined);
@@ -1392,6 +1425,7 @@ export class Core {
     if (meta.cantRun) {
       delete meta.watchOnly;
       this.hookCheckDue = 0;
+      this.beats.wake('hook-programs');
     }
     // A session on a version its facts don't cover is recorded unverified, with one reading naming the version.
     if (!meta.version && meta.watchOnly !== false && meta.transcript) {
@@ -1577,7 +1611,7 @@ export class Core {
           if (typeof data.server === 'string') live.turnServer = data.server; else delete live.turnServer;
           this.siblings.turn(meta.session, draft.id, live.turnFrom, this.now(), live.turnServer);
           // An adapter with no route to hold a prompt leaves the loop rule watch-only for its session, which says so once (#352).
-          if (HOLDS_NO_PROMPT.has(meta.agent) && this.siblings.looping(meta.session) && !this.loopWatched.has(meta.session)) {
+          if (adapterOf(meta.agent)?.caps.promptUnheld && this.siblings.looping(meta.session) && !this.loopWatched.has(meta.session)) {
             this.loopWatched.add(meta.session);
             void this.appendReading(meta.session, meta.agent, `Another session's messages started more than 20 of this session's turns in 10 minutes with no prompt from you, but its adapter (${meta.agent}) has no route to hold a prompt, so the loop rule is watch-only for it: nothing was held.`, undefined, 'watch_only').catch(() => undefined);
           }
@@ -1719,11 +1753,11 @@ export class Core {
   denied(session: string, call: string, denial: { guard: string; label: string }): void {
     (this.denials.get(session) ?? this.denials.set(session, new Map()).get(session)!).set(call, { guard: denial.guard.slice(0, 2000), label: denial.label.slice(0, 2000) });
   }
-  /** The mods of the Claude Code home a session's transcript lives in, and the folders its command line loads; another agent loads none. */
+  private modsHome = (meta: HookMeta): string | undefined => ((adapterOf(meta.agent)?.facts as Obj | undefined)?.mods ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined);
   private async sessionMods(meta: HookMeta): Promise<HomeMods> {
-    if (meta.agent !== 'claude-code' && meta.agent !== 'claude') return { home: '', mods: [] };
+    const home = this.modsHome(meta);
+    if (home === undefined) return { home: '', mods: [] };
     const dirs = pluginDirs(await this.state.parentArgs(meta));
-    const home = homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0]!;
     // Read again only when what Claude Code lists them from changes, or after MODS_MS: each read starts claude several
     // times. A read in flight is shared, so starts that arrive together start claude once.
     const of = JSON.stringify([home, meta.cwd, dirs]);
@@ -1810,7 +1844,7 @@ export class Core {
         if (load) data.toolLoad = load;
         if (!foreign) void this.control.enteredProject(meta.session, meta.cwd);
         // Each server's tool list, read off this hook's path: recorded after the start, its changes held for you.
-        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, meta.agent === 'claude-code' || meta.agent === 'claude' ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
+        if (!foreign && session) void this.holds.listed(meta.session, live.agent, meta.cwd, this.modsHome(meta)).catch((error: unknown) => process.stderr.write(`deep hub: tool lists for ${meta.session} not recorded: ${error instanceof Error ? error.message : String(error)}\n`));
         if (!foreign) await this.entries.recheck(meta.agent).catch(() => undefined);
         if (session) {
           data.thread = session.thread = await this.state.threadOf(session, meta.fields?.source);
@@ -2452,6 +2486,7 @@ export class Core {
     this.options.clock.start += step;
     this.stepped += step;
     this.gate.tick();
+    this.beats.wakeAll();
     void this.state.quietDue().catch(() => undefined);
     return { now: this.now() };
   }
@@ -2515,6 +2550,7 @@ export class Core {
     this.stopping = true;
     plantedStop();
     for (const timer of this.timers) clearInterval(timer);
+    this.probed();
     this.beats.stop();
     this.flags.close();
     this.siblings.stop();
@@ -2524,6 +2560,7 @@ export class Core {
     for (const live of this.state.live.values()) clearTimeout(live.quiet);
     for (const p of this.delivery.promises.values()) clearTimeout(p.timer);
     this.entries.close();
+    this.spoolWatch.close();
     for (const waits of [this.delivery.waiting, this.delivery.settling]) for (const set of [...waits.values()]) for (const wake of set) wake();
     const started = await this.ready.then(() => true, () => false);
     // The job pool a start made after the first pass found none, whether the start finished or failed (#2732).

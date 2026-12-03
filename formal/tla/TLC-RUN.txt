@@ -1,0 +1,62 @@
+# TLC on each model in this folder, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> <model>.tla
+
+## RemoteHostAndRootPlan.cfg
+Model checking completed. No error has been found.
+166 states generated, 98 distinct states found, 0 states left on queue.
+
+## RemoteHostAndRootPlan.group-kill.cfg
+Error: Invariant SafeFollowerReconnect is violated.
+31 states generated, 25 distinct states found, 6 states left on queue.
+
+## RemoteHostAndRootPlan.no-flock.cfg
+Error: Invariant SafeFollowerReconnect is violated.
+156 states generated, 97 distinct states found, 9 states left on queue.
+
+## RemoteHostAndRootPlan.no-pid.cfg
+Error: Invariant RanReadsRootPlan is violated.
+47 states generated, 38 distinct states found, 13 states left on queue.
+
+## RemoteHostAndRootPlan.no-read-back.cfg
+Error: Invariant NoStrandedRemoteToken is violated.
+98 states generated, 62 distinct states found, 2 states left on queue.
+
+## RemoteHostAndRootPlan.no-start-lock.cfg
+Error: Invariant StartsAtMostOnce is violated.
+404 states generated, 217 distinct states found, 51 states left on queue.
+
+## RemoteHostAndRootPlan.world-readable.cfg
+Error: Invariant RootPlanOutputsPrivate is violated.
+39 states generated, 32 distinct states found, 11 states left on queue.
+
+## MultiDeviceAndChannels.cfg
+Model checking completed. No error has been found.
+248 states generated, 124 distinct states found, 0 states left on queue.
+
+## MultiDeviceAndChannels.no-live-check.cfg
+Error: Invariant ImmediateRevocationDisconnect is violated.
+38 states generated, 29 distinct states found, 11 states left on queue.
+
+## MultiDeviceAndChannels.no-sever.cfg
+Error: Invariant ImmediateRevocationDisconnect is violated.
+42 states generated, 31 distinct states found, 13 states left on queue.
+
+## MultiDeviceAndChannels.ram-threads.cfg
+Error: Invariant NoDuplicateChannelSendOnRestart is violated.
+44 states generated, 33 distinct states found, 14 states left on queue.
+
+## MultiDeviceAndChannels.resends-timed-out.cfg
+Error: Invariant NoDuplicateChannelSendOnRestart is violated.
+114 states generated, 76 distinct states found, 19 states left on queue.
+
+## MultiDeviceAndChannels.tried-after-send.cfg
+Error: Invariant NoDuplicateChannelSendOnRestart is violated.
+42 states generated, 31 distinct states found, 14 states left on queue.
+
+## MultiDeviceAndChannels.unlocked-redeem.cfg
+Error: Invariant SingleUseInviteAtomic is violated.
+117 states generated, 79 distinct states found, 28 states left on queue.
+
+## MultiDeviceAndChannels.unsynced-redeem.cfg
+Error: Invariant SingleUseInviteAtomic is violated.
+103 states generated, 73 distinct states found, 24 states left on queue.

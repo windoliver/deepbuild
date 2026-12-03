@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { JsonValue } from '@deepbuild/contracts';
-import { AskRefused, isObj } from './model.js';
+import { AskRefused, HOLD_MAX_MS, HOLD_MS, isObj } from './model.js';
 import type { Obj } from './model.js';
 import type { AskSource } from './api.js';
 
@@ -17,6 +17,7 @@ const DRAFTED = {
   fold: 5,
   // A few visits a day, at 00:00, 08:00 and 16:00 UTC, showing at most 20 asks a day.
   batch: { every: '8h', cap: 20 },
+  hold: '10s',
 };
 
 /** Setup: drafts your own ask settings into <home>/config.json, keeping every value you already set. */
@@ -38,6 +39,23 @@ export async function draftAskSettings(home: string): Promise<void> {
   const next = `${file}.${process.pid}.tmp`;
   writeFileSync(next, `${JSON.stringify(config, null, 2)}\n`);
   renameSync(next, file);
+}
+
+const holdSeconds = (value: JsonValue | undefined): number | undefined => {
+  const m = typeof value === 'string' ? /^(\d+) ?s$/.exec(value) : null;
+  return m ? Number(m[1]) : undefined;
+};
+
+export function yourHoldMs(home: string | undefined): number {
+  const asks = home === undefined ? undefined : readJson(join(home, 'config.json')).asks;
+  const seconds = holdSeconds(isObj(asks) ? asks.hold : undefined);
+  return seconds === undefined ? HOLD_MS : Math.min(HOLD_MAX_MS, Math.max(HOLD_MS, seconds * 1000));
+}
+
+export function holdMsFor(home: string | undefined, plant: string | undefined, repos: () => JsonValue | undefined): number {
+  const raw = plant === 'hold-reads-repo-file' ? holdSeconds(repos())
+    : plant === 'hold-takes-five' || plant === 'hold-applies-learned' ? holdSeconds(home === undefined ? undefined : (readJson(join(home, 'config.json')).asks as Obj | undefined)?.hold) : undefined;
+  return raw === undefined ? yourHoldMs(home) : raw * 1000;
 }
 
 /** b over a, key by key, one level into each map: how a repo's done.yaml overrides your settings. */
@@ -131,5 +149,9 @@ function yamlScalar(text: string, unread: () => Error, nested = false): JsonValu
 
 let sources: AskSource[] | undefined;
 /** The ask.sources@2 table, as data beside the package. */
-export const askSources = (): AskSource[] =>
-  structuredClone((sources ??= JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8')) as AskSource[]));
+const table = (): AskSource[] => (sources ??= JSON.parse(readFileSync(new URL('../sources.json', import.meta.url), 'utf8')) as AskSource[]);
+export const askSources = (): AskSource[] => structuredClone(table());
+export const askSource = (source: string): AskSource | undefined => {
+  const row = table().find((r) => r.source === source);
+  return row && structuredClone(row);
+};

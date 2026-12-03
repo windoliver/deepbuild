@@ -299,3 +299,9 @@ path = "../../tests/acceptance/2661/app/main.rs"
 name = "acceptance_4157"
 path = "../../tests/acceptance/4157/app/setup.rs"
 harness = false
+
+# Issue #2135: an ask whose Later has ended is back in the app's Needs you, written blind in tests/acceptance/2135;
+# ac1-later.test.ts runs it.
+[[test]]
+name = "acceptance_2135"
+path = "../../tests/acceptance/2135/app/later.rs"

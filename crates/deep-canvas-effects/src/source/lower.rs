@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use naga::{
     BinaryOperator as B, Block, Expression as E, Function, Handle, Literal, LocalVariable,
@@ -50,7 +50,7 @@ pub struct Lower<'a> {
     pub markers: BTreeMap<String, String>,
     pub maxima: BTreeMap<String, f64>,
     pub plants: crate::source::Plants,
-    pub bind: HashMap<Handle<naga::GlobalVariable>, Val>,
+    pub bind: BTreeMap<Handle<naga::GlobalVariable>, Val>,
     pub steps: Vec<Map<String, Value>>,
     pub lines: BTreeMap<String, (u32, u32)>,
     pub issues: Vec<Issue>,
@@ -66,7 +66,7 @@ pub struct Lower<'a> {
 struct Frame<'f> {
     f: &'f Function,
     args: Vec<Val>,
-    memo: HashMap<Handle<E>, Val>,
+    memo: BTreeMap<Handle<E>, Val>,
     typ: naga::front::Typifier,
     at: (u32, u32),
 }
@@ -141,7 +141,7 @@ impl<'a> Lower<'a> {
             markers: BTreeMap::new(),
             maxima: BTreeMap::new(),
             plants: crate::source::Plants::default(),
-            bind: HashMap::new(),
+            bind: BTreeMap::new(),
             steps: vec![Map::new()],
             lines: BTreeMap::new(),
             issues: Vec::new(),
@@ -1059,7 +1059,7 @@ impl<'a> Lower<'a> {
         let mut fr = Frame {
             f: func,
             args,
-            memo: HashMap::new(),
+            memo: BTreeMap::new(),
             typ: naga::front::Typifier::new(),
             at,
         };

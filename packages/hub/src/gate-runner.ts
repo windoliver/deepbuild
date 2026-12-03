@@ -1249,6 +1249,9 @@ export class GateRunner {
    * Fires what came due on the hub's clock: background work's 30 minutes, and each grace window with no prompt in it.
    * The queue is read again too: a run's slot can still count as taken when its end is read.
    */
+  timing(): boolean {
+    return this.caps.size > 0 || this.graces.size > 0 || !this.queue.values().next().done;
+  }
   tick(): void {
     const now = this.o.now();
     for (const [session, at] of [...this.caps]) {
@@ -1276,7 +1279,7 @@ export class GateRunner {
       const working = [...this.claims.values()].flat().flatMap((c) => [...c.entries.values()]).filter((x) => x.lane === 'slow' && x.running);
       const { free, slow = Infinity } = this.o.slots();
       if (working.length >= slow || working.filter((x) => !x.runs.length && x.base === null).length >= free) break;
-      this.queue.delete(key);
+      this.queue.started(key);
       this.leftQueue(e, { started_at: this.o.now(), started_by: 'slot' });
       e.running = true;
       void this.runPlace(key, e);

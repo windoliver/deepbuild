@@ -29,6 +29,8 @@ symphonia = { version = "0.6.1", default-features = false, features = ["mp3", "v
 rusty_aac = "2.0.1"
 opuscule = { version = "0.2.2", default-features = false, features = ["libm"] }
 libm = "0.2.16"
+# Issue #1997: a map's mips averaged in linear light through the core's sRGB curve.
+deep-canvas = { path = "../deep-canvas" }
 # Issue #1967: terminal recordings, converted at import by the cells module's emulator.
 deep-canvas-cells = { path = "../deep-canvas-cells" }
 # Issue #194: a catalog's tables packed into table.layout@1 by the data module's probe, whose CSV

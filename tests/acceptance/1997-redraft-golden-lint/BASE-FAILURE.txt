@@ -1,0 +1,139 @@
+Base 762da65bf, one run of each test on 2026-12-02, Mac (arm64), node 24.22.2, Rust 1.99.1. Home paths written as ~.
+
+=== golden-decode.test.mjs
+✖ #1997.ef6987a4 every sRGB decode in deep-gpu-layer golden.rs returns the core srgb_decode value for all 256 codes, bit for bit after rounding to its own return type (1449.917958ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1495.787375
+
+✖ failing tests:
+
+test at tests/acceptance/1997-redraft-golden-lint/golden-decode.test.mjs:5:1
+✖ #1997.ef6987a4 every sRGB decode in deep-gpu-layer golden.rs returns the core srgb_decode value for all 256 codes, bit for bit after rounding to its own return type (1449.917958ms)
+  AssertionError [ERR_ASSERTION]: 34 of 256 decoded codes in crates/deep-gpu-layer/src/golden.rs differ from the core; first: filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 17: 0.005605391624202723, the core's 0.005605391624202722
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 18: 0.006048833022857054, the core's 0.006048833022857055
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 19: 0.006512090792594475, the core's 0.006512090792594474
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 25: 0.00972121732023785, the core's 0.009721217320237847
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 28: 0.011612245179743885, the core's 0.011612245179743887
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 29: 0.012286488356915872, the core's 0.01228648835691587
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 40: 0.021219010376003555, the core's 0.021219010376003558
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 44: 0.02518685962736163, the core's 0.025186859627361627
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 46: 0.027320891639074894, the core's 0.027320891639074897
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 56: 0.03954623527673284, the core's 0.03954623527673283
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 61: 0.046665086336880095, the core's 0.0466650863368801
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 62: 0.04817182422688942, the core's 0.048171824226889426
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 79: 0.07818742180518633, the core's 0.07818742180518634
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 80: 0.08021982031446832, the core's 0.08021982031446831
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 85: 0.09084171118340768, the core's 0.09084171118340767
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 86: 0.09305896284668745, the core's 0.09305896284668747
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 90: 0.10224173308810132, the core's 0.1022417330881013
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 95: 0.11443537382697373, the core's 0.11443537382697375
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 117: 0.17788841598362912, the core's 0.17788841598362914
+  filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 121: 0.19120168274079138, the core's 0.1912016827407914
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1997-redraft-golden-lint/golden-decode.test.mjs:14:28)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+=== lint-findings.test.mjs
+✖ #1997.8a4b28f2 the canvas lint findings in deep-canvas, deep-canvas-scene3d, deep-scene3d-render, deep-codecs and deep-gpu-layer are zero, or each is listed in scripts/known-failures.json with an issue (7802.274ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7844.931667
+
+✖ failing tests:
+
+test at tests/acceptance/1997-redraft-golden-lint/lint-findings.test.mjs:9:1
+✖ #1997.8a4b28f2 the canvas lint findings in deep-canvas, deep-canvas-scene3d, deep-scene3d-render, deep-codecs and deep-gpu-layer are zero, or each is listed in scripts/known-failures.json with an issue (7802.274ms)
+  AssertionError [ERR_ASSERTION]: 6 of the canvas lint's 6 findings in deep-canvas, deep-canvas-scene3d, deep-scene3d-render, deep-codecs, deep-gpu-layer are not listed with an issue:
+  deep-canvas-scene3d: crates/deep-canvas-scene3d/src/builders.rs:429:17 use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types) (not listed under lint in scripts/known-failures.json as "canvas-lint: crates/deep-canvas-scene3d/src/builders.rs use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types)")
+  deep-canvas-scene3d: crates/deep-canvas-scene3d/src/builders.rs:429:61 use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types) (not listed under lint in scripts/known-failures.json as "canvas-lint: crates/deep-canvas-scene3d/src/builders.rs use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types)")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/dead_export.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/dead_export.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/fast_path_print.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/fast_path_print.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/glb_borrow.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/glb_borrow.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/range_auto.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/range_auto.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1997-redraft-golden-lint/lint-findings.test.mjs:24:31)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+=== lint-reach.test.mjs
+✖ #1997.8a4b28f2 the canvas lint reaches the color paths in deep-canvas, deep-canvas-scene3d, deep-scene3d-render, deep-codecs and deep-gpu-layer: a platform power planted in each is a finding naming its file and line (52207.132209ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 52252.502375
+
+✖ failing tests:
+
+test at tests/acceptance/1997-redraft-golden-lint/lint-reach.test.mjs:18:1
+✖ #1997.8a4b28f2 the canvas lint reaches the color paths in deep-canvas, deep-canvas-scene3d, deep-scene3d-render, deep-codecs and deep-gpu-layer: a platform power planted in each is a finding naming its file and line (52207.132209ms)
+  AssertionError [ERR_ASSERTION]: the canvas lint finds no platform power planted in deep-scene3d-render (crates/deep-scene3d-render/src/backdrop.rs:350), deep-codecs (crates/deep-codecs/src/maps.rs:391), deep-gpu-layer (crates/deep-gpu-layer/src/golden.rs:647)
+  deep-canvas, planted at crates/deep-canvas/src/color.rs:370: FAIL canvas-lint: crates/deep-canvas/src/color.rs:370:27 use of a disallowed method `f64::powf` (clippy::disallowed_methods)
+  deep-canvas-scene3d, planted at crates/deep-canvas-scene3d/src/sky.rs:442: FAIL canvas-lint: crates/deep-canvas-scene3d/src/sky.rs:442:27 use of a disallowed method `f64::powf` (clippy::disallowed_methods)
+  deep-scene3d-render, planted at crates/deep-scene3d-render/src/backdrop.rs:350: no line names the file
+  deep-codecs, planted at crates/deep-codecs/src/maps.rs:391: no line names the file
+  deep-gpu-layer, planted at crates/deep-gpu-layer/src/golden.rs:647: no line names the file
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1997-redraft-golden-lint/lint-reach.test.mjs:36:31)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+=== twins, one run each (each laid over a copy of the base)
+--- golden-decodes-by-plain-2-2 on golden-decode.test.mjs
+  AssertionError [ERR_ASSERTION]: 254 of 256 decoded codes in crates/deep-gpu-layer/src/golden.rs differ from the core; first: filtered_lab and features (srgb_to_linear(f64::from(p[c]) / 255.0)) differs from deep_canvas::color::srgb_decode at code 1: 5.077051900661759e-6, the core's 0.0003035269835488375
+--- lint-skips-disallowed-methods on lint-reach.test.mjs
+  AssertionError [ERR_ASSERTION]: the canvas lint finds no platform power planted in deep-canvas (crates/deep-canvas/src/color.rs:370), deep-canvas-scene3d (crates/deep-canvas-scene3d/src/sky.rs:442), deep-scene3d-render (crates/deep-scene3d-render/src/backdrop.rs:350), deep-codecs (crates/deep-codecs/src/maps.rs:391), deep-gpu-layer (crates/deep-gpu-layer/src/golden.rs:647)
+  deep-canvas, planted at crates/deep-canvas/src/color.rs:370: no line names the file
+  deep-canvas-scene3d, planted at crates/deep-canvas-scene3d/src/sky.rs:442: no line names the file
+  deep-scene3d-render, planted at crates/deep-scene3d-render/src/backdrop.rs:350: no line names the file
+  deep-codecs, planted at crates/deep-codecs/src/maps.rs:391: no line names the file
+  deep-gpu-layer, planted at crates/deep-gpu-layer/src/golden.rs:647: no line names the file
+--- sky-decodes-by-platform-power on lint-findings.test.mjs
+  AssertionError [ERR_ASSERTION]: 7 of the canvas lint's 7 findings in deep-canvas, deep-canvas-scene3d, deep-scene3d-render, deep-codecs, deep-gpu-layer are not listed with an issue:
+  deep-canvas-scene3d: crates/deep-canvas-scene3d/src/builders.rs:429:17 use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types) (not listed under lint in scripts/known-failures.json as "canvas-lint: crates/deep-canvas-scene3d/src/builders.rs use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types)")
+  deep-canvas-scene3d: crates/deep-canvas-scene3d/src/builders.rs:429:61 use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types) (not listed under lint in scripts/known-failures.json as "canvas-lint: crates/deep-canvas-scene3d/src/builders.rs use of a disallowed type `std::collections::HashMap` (clippy::disallowed_types)")
+  deep-canvas-scene3d: crates/deep-canvas-scene3d/src/sky.rs:125:31 use of a disallowed method `f64::powf` (clippy::disallowed_methods) (not listed under lint in scripts/known-failures.json as "canvas-lint: crates/deep-canvas-scene3d/src/sky.rs use of a disallowed method `f64::powf` (clippy::disallowed_methods)")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/dead_export.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/dead_export.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/fast_path_print.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/fast_path_print.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/glb_borrow.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/glb_borrow.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+  deep-canvas-scene3d: deep-canvas-scene3d compiles ../../tests/acceptance/2142/range_auto.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory (not listed under lint in scripts/known-failures.json as "canvas-lint: deep-canvas-scene3d compiles ../../tests/acceptance/2142/range_auto.rs as a target's root, which the scan never reads: outside the crate, or under its target/ directory")
+      at TestContext.<anonymous> (file:///private<twin-copy>/tests/acceptance/1997-redraft-golden-lint/lint-findings.test.mjs:24:31)

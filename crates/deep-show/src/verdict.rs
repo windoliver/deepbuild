@@ -301,6 +301,7 @@ impl<'a> Hub<'a> {
         // #1781: each attribute table read back.
         shapes.extend(self.geometry_attributes_runs(c));
         shapes.extend(self.scene_relations_runs(c));
+        shapes.extend(self.film_motion_runs(c));
         shapes.extend(self.document_changes_runs(c));
         // #456: render.review's readings, each from its model in a fresh context.
         let reviews = self.review_rows(claim, c);
