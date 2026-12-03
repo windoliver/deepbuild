@@ -68,3 +68,41 @@ Error: Invariant NoPhantomRollbackOccurrences is violated by the initial state:
 
 ## RollbackAndDeterministicSim.no-v128.cfg
 Error: Invariant CompleteStateHashing is violated by the initial state:
+
+# TLC on CpuJobPoolAndPressure.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> CpuJobPoolAndPressure.tla
+
+## CpuJobPoolAndPressure.cfg
+Model checking completed. No error has been found.
+4191116 states generated, 729284 distinct states found, 0 states left on queue.
+
+## CpuJobPoolAndPressure.refill-when-idle.cfg
+Error: Invariant ZeroPermanentTokenLeak is violated.
+1740 states generated, 626 distinct states found, 332 states left on queue.
+
+## CpuJobPoolAndPressure.take-all.cfg
+Error: Invariant NoGreedyAllTokenStarvation is violated.
+9 states generated, 9 distinct states found, 5 states left on queue.
+
+## CpuJobPoolAndPressure.sync-sysctl.cfg
+Error: Invariant ZeroSyncEventLoopSysctl is violated.
+11 states generated, 11 distinct states found, 7 states left on queue.
+
+# TLC on HostMemoryAndSoakBounds.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2026.12.01.201816.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> HostMemoryAndSoakBounds.tla
+
+## HostMemoryAndSoakBounds.cfg
+Model checking completed. No error has been found.
+17458 states generated, 6696 distinct states found, 0 states left on queue.
+
+## HostMemoryAndSoakBounds.whole-buffer.cfg
+Error: Invariant BoundedScrubWindow is violated.
+614 states generated, 320 distinct states found, 145 states left on queue.
+
+## HostMemoryAndSoakBounds.no-carry.cfg
+Error: Invariant WindowedScrubEqualsWhole is violated.
+2714 states generated, 1450 distinct states found, 443 states left on queue.
+
+## HostMemoryAndSoakBounds.unbounded-map.cfg
+Error: Invariant BoundedSoakMaps is violated.
+456 states generated, 326 distinct states found, 146 states left on queue.

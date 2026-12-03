@@ -254,7 +254,7 @@ export const STAGE_HOLD_MS = 45_000;
  * What a PreToolUse's paths meet of your rules (#344), read on the parser's thread: the scoped rules that cover them,
  * and an edited rule file's rules before the call runs.
  */
-export interface Scoped { rules: { id: string; scope: string; file: string; text: string }[]; before: { file: string; scope: string; rules: string[] }[] }
+export interface Scoped { rules: { id: string; scope: string; file: string; text: string; path: string }[]; before: { file: string; scope: string; rules: string[] }[] }
 /** A parser's answer for one line. */
 export type Parsed =
   | { kind: 'control'; value: Record<string, unknown> }

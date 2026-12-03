@@ -50,12 +50,17 @@ export function getSchema(name: string): Schema {
   return JSON.parse(textOf(name)) as Schema;
 }
 
+const fixtureTexts = new Map<string, readonly string[]>();
 /** A schema's valid fixtures, fixtures/<name>/*.json, by file name. */
 export function fixtures(name: string): JsonValue[] {
   if (!published.has(name)) return [];
   const dir = new URL(`${encodeURIComponent(name)}/`, FIXTURES);
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((file) => file.endsWith('.json')).sort().map((file) => readJson(new URL(file, dir)));
+  let held = fixtureTexts.get(name);
+  if (held === undefined) {
+    held = existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith('.json')).sort().map((file) => readFileSync(new URL(file, dir), 'utf8')) : [];
+    fixtureTexts.set(name, held);
+  }
+  return held.map((text) => JSON.parse(text) as JsonValue);
 }
 
 /** The frozen digest of every published schema: digests.json. */
