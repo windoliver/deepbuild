@@ -7,7 +7,8 @@ import { numbersKit as kitFor } from './kit.js';
 import { runNumbers } from './run.js';
 import type { NumbersFill, NumbersSpec } from './types.js';
 
-export type { AddedTerm, NumbersFill, NumbersSpec, Side, SpeedClaim, SpeedPlant, SpeedResult, StatedNumber, TimingCheck, Toolchain } from './types.js';
+export type { AddedTerm, CellKind, NumbersFill, NumbersSpec, RunCell, RunFile, Side, SpeedClaim, SpeedPlant, SpeedResult, StatedCell, StatedNumber, StatedTable, TableColumn, TableFinding, TableResult, TimingCheck, Toolchain } from './types.js';
+export { checkTable } from './table.js';
 export { checkSpeed } from './speed.js';
 
 /** The numbers kind's runner, as the check.kind@1 fill deep.registerCheck registers: local queries, so no cost. */

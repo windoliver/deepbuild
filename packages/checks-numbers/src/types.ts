@@ -1,7 +1,7 @@
 // The shapes of the numbers check (#87): each number a claim states with the query behind it, the terms a change
 // adds with the sample they run on, and a stated speed with the timing check behind it.
 import type { CheckContext, CheckResult, CheckRunnerFill, CheckSpec, KindBudget } from '@deepbuild/conformance';
-import type { TimingReport } from '@deepbuild/verdicts';
+import type { Outcome, TimingReport } from '@deepbuild/verdicts';
 
 /** A query: a SQLite file in the checkout, opened read-only, and SQL whose one row's first column is the number. */
 interface Query { database: string; sql: string }
@@ -45,3 +45,17 @@ export interface Side {
 export interface SpeedResult extends CheckResult { timing: TimingReport; repeats: { baseline: number[]; change: number[] } }
 /** Planted wrong programs; tests only. */
 export type SpeedPlant = 'library-baseline' | 'any-toolchain';
+
+export type CellKind = 'measured' | 'failed' | 'projected' | 'carried';
+export interface TableColumn { name: string; kind: 'measured' | 'projected' | 'ratio'; ratio?: { over: string; under: string; tool?: string } }
+export interface StatedCell { row: string; column: string; kind: CellKind; printed: string; n?: number; spread?: { min: string; max: string }; build?: string; leavesOut?: string[] }
+export interface StatedTable {
+  build: string;
+  plan: { rows: string[]; columns: TableColumn[] };
+  cells: StatedCell[];
+  summaries?: { column: string; printed: string; equalQuality?: boolean }[];
+}
+export interface RunCell { row: string; column: string; build: string; settings: string; repeats: number[]; failed?: true; projected?: { sampled: number; scale: number } }
+export interface RunFile { cells: RunCell[]; quality?: { row: string; column: string; reference: string; met: boolean }[] }
+export interface TableFinding { verdict: Exclude<Outcome, 'PASS'>; reason: string }
+export interface TableResult { verdict: Outcome; findings: TableFinding[]; lines: string[] }
