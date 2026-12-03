@@ -69,3 +69,28 @@ A TLA+ model of three parts of the logic module's state (#4471), with each behav
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# CpuJobPoolAndPressure
+
+A TLA+ model of the hub's compile job pool and its memory-pressure reads (`packages/hub/src/heavy.ts`, #4578). The pool holds 17 tokens, an 18-core host's. Builds A and B each take one token for their first job, are lent tokens into a pipe of their own, and the hub takes back what they leave unread. Their jobs read tokens from it and give them back to it. A build may finish, or be killed holding tokens. A `jobs: n` runner takes its worker count of free tokens, and the hub reads memory pressure three times.
+
+- `ZeroPermanentTokenLeak`: a build that ended holds no token, in its pipe or its jobs, even while the other runs.
+- `NoGreedyAllTokenStarvation`: a runner that starts while a build runs takes at most half the pool, 8.
+- `ZeroSyncEventLoopSysctl`: no pressure read blocks the hub's loop.
+- `TokensConserved`: free, runner's and builds' tokens always add up to the pool.
+
+`CpuJobPoolAndPressure.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `refill-when-idle` | a killed build's tokens come back only once no leased command runs | `ZeroPermanentTokenLeak` |
+| `take-all` | the runner takes every free token | `NoGreedyAllTokenStarvation` |
+| `sync-sysctl` | each read waits on `execFileSync('/usr/sbin/sysctl')` | `ZeroSyncEventLoopSysctl` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config CpuJobPoolAndPressure.cfg CpuJobPoolAndPressure.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
