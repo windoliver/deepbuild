@@ -7,7 +7,7 @@ import { UsageTail } from '@deepbuild/readings';
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
+import { HAND_PLANTS, HOLD_PLANTS, openAsks, signInSignature, type Asks, type AsksPlant } from '@deepbuild/asks';
 import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
@@ -708,7 +708,7 @@ export class Core {
       // The asks core plays its own planted programs: #2646's, and #1101's of the hold.
       errorTurnHook: (agent) => adapterOf(agent)?.caps.errorTurnHook === true,
       // The pictures a taste call's evidence lists, from the manifest in the evidence store (#3234).
-      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || this.options.plant === 'child-ask-unanswerable' || (HOLD_PLANTS as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
+      pictures: (evidence) => picturesListed(this.root.evidence, evidence), labels: async (session) => (await this.work?.labelsOf(session)) ?? [], ...(this.options.plant === 'asks-without-tool-before' || this.options.plant === 'route-by-words' || this.options.plant === 'continues-before-reset' || this.options.plant === 'offline-spends-attempts' || this.options.plant === 'child-ask-unanswerable' || ([...HOLD_PLANTS, ...HAND_PLANTS] as readonly string[]).includes(this.options.plant ?? '') ? { plant: this.options.plant as AsksPlant } : {}),
     });
     asks.registerResolver('resolver-decisions', this.providers.decisions.resolver({ record: this.record })); await asks.tick();
     await this.delivery.continues(); this.askingSoon();
