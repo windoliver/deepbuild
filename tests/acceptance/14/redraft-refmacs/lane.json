@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times the record's appends per second, append p95 and a 100,000-event replay against #14's budgets, judged only on a reference Mac on mains with Low Power Mode off and the thermal state nominal; other suites running beside it would move the timings", "timed": ["budgets.test.ts"] }
