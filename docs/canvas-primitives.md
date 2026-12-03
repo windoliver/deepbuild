@@ -8425,7 +8425,7 @@ For: tape, toy and retro scores; a radio voice; a pixel film's bit-crushed blips
 - `crush {bits: u8 = 8 (1 to 16), hold_hz: Hz = 0 (0 is off), mix}`
 - `modulate {wow_hz: Hz = 0.5, flutter_hz: Hz = 8, depth: cents = 10, seed}`
 
-**Semantics:** shaper is memoryless per sample, oversampled through the limiter's filters; crush quantizes bits and holds a sample for its period, state that checkpoints like any processor's; modulate reads a fractional delay whose time follows two periodic curves of t and the seed, so seeking equals playing. Tails: shaper and crush 0; modulate its largest delay.
+**Semantics:** shaper is memoryless per sample at the oversampled rate, through the limiter's filters, 15 samples late, state that checkpoints like any processor's; crush quantizes bits and holds a sample for its period, state that checkpoints like any processor's; modulate reads a fractional delay whose time follows two periodic curves of t and the seed, so seeking equals playing. Tails: shaper its 15 samples, crush 0; modulate its largest delay.
 
 **Cost:** shaper about 10 multiply-adds per sample at 4×; crush 2; modulate a Lagrange-interpolated read, about 8. Budget class: as the media module.
 
