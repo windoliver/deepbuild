@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each file starts a dev hub whose leases pick ports for the stacks it starts through an installed environment@1 provider, and stops them by PID; a hub of another suite leasing beside it can take the same ports" }
