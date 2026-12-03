@@ -13,7 +13,7 @@ use deep_logic::piece::Ty;
 use deep_logic::world::rollback::{Plant, Ring};
 use deep_logic::world::{track_of, Entry, Record, World};
 use deep_net::play::Play;
-use deep_net::{Change, Defect, Stepper};
+use deep_net::{Array, Change, Defect, Stepper};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -390,6 +390,31 @@ impl Stepper for Logic {
 
     fn jump(&mut self, _step: i64, t: i64) {
         self.world.skip(t);
+    }
+
+    fn arrays(&mut self) -> Vec<Array> {
+        let number = |v: &Value| v.as_f64().or(v.as_bool().map(f64::from)).unwrap_or(0.0);
+        let mut out = Vec::new();
+        for (n, item) in self.piece.items.iter().enumerate() {
+            for w in &item.writes {
+                let Some(values) = self.world.array(n, &w.name) else {
+                    continue;
+                };
+                let values = values
+                    .iter()
+                    .flat_map(|v| match v.as_array() {
+                        Some(a) => a.iter().map(number).collect(),
+                        None => vec![number(v)],
+                    })
+                    .collect();
+                out.push(Array {
+                    path: format!("{}.{}", item.id, w.name),
+                    width: (w.ty.size() as usize / 8).max(1),
+                    values,
+                });
+            }
+        }
+        out
     }
 
     fn step_hash(&mut self) -> u64 {

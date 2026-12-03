@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Instant;
 
+use deep_canvas::base64;
 use deep_canvas::canon::sha256_hex;
-use deep_net::server::{self, Host, Out, Record, Server};
+use deep_net::server::{self, masks, Host, Out, Record, Server};
 use deep_net::FLICKS;
 use deep_play::net::Logic;
 use serde_json::{json, Map, Value};
@@ -17,6 +18,7 @@ pub struct ServeCall {
     peers: Vec<PeerAsk>,
     packets: Vec<(u32, i64, Value)>,
     visible_at: BTreeSet<i64>,
+    check: bool,
 }
 
 pub struct ServerReplayCall {
@@ -67,7 +69,15 @@ pub fn parse_serve(c: &Map<String, Value>) -> Option<ServeCall> {
             .map(|t| t.as_str().map(str::to_string))
             .collect::<Option<_>>()?,
     };
+    let check = match c.get("check") {
+        None | Some(Value::Null) => false,
+        Some(k) => match k.as_str()? {
+            server::VISIBILITY_LEAK => true,
+            _ => return None,
+        },
+    };
     Some(ServeCall {
+        check,
         doc: c.get("doc")?.as_str()?.to_string(),
         steps: c
             .get("steps")?
@@ -128,8 +138,9 @@ struct View {
     baseline: Option<Value>,
     known: BTreeSet<u8>,
     spawns: Vec<Value>,
-    held: Option<Rc<[u8]>>,
+    held: Option<(i64, Rc<[u8]>)>,
     visible: Vec<Value>,
+    wire: Vec<Value>,
 }
 
 impl View {
@@ -139,12 +150,15 @@ impl View {
                 step,
                 baseline,
                 players,
-                state,
+                frame,
             } => {
                 let kind = if baseline { "baseline" } else { "snapshot" };
                 self.received.push(json!({"type": kind, "step": step}));
+                self.wire
+                    .push(json!({"step": step, "bytes": base64::encode(&frame)}));
                 if baseline {
-                    self.baseline = Some(json!({"step": step, "visible_hash": visible(&state)}));
+                    let hash = visible(masks::body(&frame));
+                    self.baseline = Some(json!({"step": step, "visible_hash": hash}));
                 }
                 let now: BTreeSet<u8> = players.into_iter().collect();
                 for p in now.difference(&self.known) {
@@ -153,7 +167,7 @@ impl View {
                     }
                 }
                 self.known = now;
-                self.held = Some(state);
+                self.held = Some((step, frame));
                 None
             }
             Out::Refused(why) => {
@@ -195,8 +209,9 @@ impl Hub<'_> {
         };
         let len = cfg.step();
         let mut host = Host::new(cfg, sim, c.tokens.clone(), runtime.clone());
-        host.trusts_positions =
-            self.scenario.module_planted.as_deref() == Some(server::TRUSTS_CLIENT_POSITIONS);
+        let planted = self.scenario.module_planted.as_deref();
+        host.trusts_positions = planted == Some(server::TRUSTS_CLIENT_POSITIONS);
+        host.broadcasts_full_state = planted == Some(server::BROADCASTS_FULL_STATE);
         let mut views: BTreeMap<u32, View> =
             c.peers.iter().map(|p| (p.peer, View::default())).collect();
         let mut packets: BTreeMap<i64, Vec<(u32, Value)>> = BTreeMap::new();
@@ -206,8 +221,8 @@ impl Hub<'_> {
                 .or_default()
                 .push((*peer, packet.clone()));
         }
-        let (mut rejected, mut hashes, mut shown, mut ticks) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        let (mut rejected, mut hashes, mut shown, mut ticks, mut leaks) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for k in 0..c.steps {
             let now = k * len;
             let began = Instant::now();
@@ -277,11 +292,22 @@ impl Hub<'_> {
                     rejected.push(json!({"peer": conn, "step": k, "type": kind, "code": why["code"], "why": why}));
                 }
             }
-            if c.visible_at.contains(&k) {
-                shown.push(json!({"step": k, "hash": visible(&host.state())}));
+            if c.check {
+                let masks = host.masks();
                 for view in views.values_mut() {
-                    if let Some(held) = &view.held {
-                        view.visible.push(json!({"step": k, "hash": visible(held)}));
+                    if let (Some(player), Some((step, frame))) = (view.player, &view.held) {
+                        if *step == k {
+                            leaks.extend(masks::leaks(&masks.eye(player), frame));
+                        }
+                    }
+                }
+            }
+            if c.visible_at.contains(&k) {
+                shown.push(json!({"step": k, "hash": visible(&host.masks().body(None))}));
+                for view in views.values_mut() {
+                    if let Some((_, held)) = &view.held {
+                        let hash = visible(masks::body(held));
+                        view.visible.push(json!({"step": k, "hash": hash}));
                     }
                 }
             }
@@ -291,13 +317,19 @@ impl Hub<'_> {
             .map(|(peer, v)| {
                 json!({"peer": peer, "player": v.player, "code": v.code, "closed_at": v.closed_at,
                        "received": v.received, "baseline": v.baseline, "spawns": v.spawns,
-                       "visible": v.visible})
+                       "visible": v.visible, "wire": v.wire})
             })
             .collect();
         let record = host.record();
-        json!({"peers": peers, "rejected": rejected, "hashes": hashes, "visible": shown,
+        let mut reply = json!({"peers": peers, "rejected": rejected, "hashes": hashes, "visible": shown,
                "record": record.to_json(), "end_state_hash": server::hex(record.end_state_hash),
-               "tick_ms": ticks, "trap": host.trap})
+               "tick_ms": ticks, "trap": host.trap});
+        if c.check {
+            let verdict = if leaks.is_empty() { "PASS" } else { "FAIL" };
+            reply["check"] =
+                json!({"kind": server::VISIBILITY_LEAK, "verdict": verdict, "failures": leaks});
+        }
+        reply
     }
 
     pub(crate) fn server_replay(&mut self, c: &ServerReplayCall) -> Value {

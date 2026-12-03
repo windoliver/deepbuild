@@ -1,1 +1,1 @@
-{ "alone": true, "why": "each file builds deep-logic and #531's and #532's assemblers with cargo; ac02 times a bake against one second and ac03 reads the peak resident memory of 64 MiB items", "timed": ["ac02-tour-period.test.ts", "ac03-hash-in-place.test.ts"] }
+{ "alone": true, "why": "binary: each file builds deep-logic and #531's and #532's assemblers with cargo; ac02 times a bake against one second and ac03 reads the peak resident memory of 64 MiB items", "timed": ["ac02-tour-period.test.ts", "ac03-hash-in-place.test.ts"] }
