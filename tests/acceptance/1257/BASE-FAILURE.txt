@@ -1,0 +1,30 @@
+INCONCLUSIVE: the suite has not run at base 513165b9d.
+
+The base build, under a build grant:
+
+  node scripts/throttle.mjs build --wait 60 -- cargo build --locked --bin deep-show --no-default-features --features full
+
+was still compiling when its 60-minute bound ended it (exit 143). It had compiled 666 crates and reported no error,
+and the machine's load average was 29 to 40 on 12 sessions. The second attempt, with the compiled crates kept, got
+no grant:
+
+  INCONCLUSIVE no grant: no build grant came within 10 min
+
+Without a deep-show binary at the base, every file would stop at `deep-show builds`, a failure that says nothing
+about the criteria. So the base run below was not made:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1257 --no-file-parallelism --testTimeout=600000 --hookTimeout=600000
+
+What did run, at the base:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1257/tsconfig.json    exit 0
+  node node_modules/vitest/vitest.mjs list --root tests/acceptance/1257          8 tests in 7 files, collected
+
+Collecting the files runs each file's criterion(n, text), so each quoted criterion hashes to the issue's ID.
+
+Where the base is expected to fail once it builds, read from the base's code, not run:
+- ac02: the base answers the unknown `camera_paths` call with {"ok": false, "code": "bad_input"}, so ac02 fails at
+  "deep-show run takes the scenario (ok: true)".
+- The other files: the base doesn't know the `ride` control's verb `camera.follow`, so they fail at "... is
+  presented" if the base refuses the document. If it presents it, they fail at "state.following is held".
+Neither is a load error.

@@ -17,7 +17,7 @@ use vello_cpu::{
 
 /// A page's side in pixels: 1,024² alpha bytes, 1 MB (canvas primitives: Text, Cost).
 pub const PAGE: u32 = 1024;
-/// How many changed rects a page remembers: a reader further behind takes tile strips (docs/adr/0060).
+/// How many changed rects a page remembers: a reader further behind takes tile strips (docs/adr/0064).
 pub const RING: usize = 32;
 /// Clear pixels around each glyph, so a sprite's edge never samples its neighbor.
 const GUTTER: u32 = 1;

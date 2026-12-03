@@ -30,8 +30,11 @@ use crate::camera::{Offsets, Pivot, Pose, Projector, Refused, Rig, Spec};
 use crate::document::member;
 use crate::kinds::with_defaults;
 
+mod depth;
+pub mod follow;
 mod glide;
 mod picks;
+use depth::{face_depth, path_depth};
 pub use picks::{pick_targets, reading_sets, PickTarget, READING};
 
 /// The verb the full-screen button is bound to (Control: `verb`).
@@ -293,33 +296,6 @@ impl Bounds {
 const POINT_PX: f64 = 8.0;
 const LINE_PX: f64 = 6.0;
 
-/// The depth of a 3D line or point under the pixel `at`, or `None` when the pointer passes
-/// farther from it than a point's or a line's reach.
-fn path_depth(view: &Projector, points: &[[f64; 3]], at: [f64; 2]) -> Option<f64> {
-    let projected: Vec<_> = points.iter().filter_map(|p| view.project(*p)).collect();
-    if projected.len() != points.len() {
-        return None;
-    }
-    if let [only] = projected.as_slice() {
-        return (distance([only.x, only.y], at) <= POINT_PX).then_some(only.depth);
-    }
-    projected
-        .windows(2)
-        .filter_map(|w| {
-            let (a, b) = ([w[0].x, w[0].y], [w[1].x, w[1].y]);
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-            let len2 = dx * dx + dy * dy;
-            let k = if len2 > 0.0 {
-                (((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / len2).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let near = [a[0] + dx * k, a[1] + dy * k];
-            (distance(near, at) <= LINE_PX).then(|| w[0].depth + (w[1].depth - w[0].depth) * k)
-        })
-        .min_by(f64::total_cmp)
-}
-
 /// An item the scope can hit: where it sits, its parent and where it stacks.
 struct Target {
     /// #2660: shared with the hover that rests on it.
@@ -408,6 +384,7 @@ pub struct Scope {
     /// #1498: the text selection.
     text: Option<TextRange>,
     glide: glide::Glide,
+    follow: Option<follow::Follow>,
 }
 
 fn distance(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -505,42 +482,6 @@ fn targets(doc: &Value, flat: bool) -> Vec<Target> {
     out
 }
 
-/// The depth of the nearest face of a 3D box under the pixel `at` (panel px), or `None` when the
-/// pointer misses it or a corner lies behind the eye.
-fn face_depth(view: &Projector, centre: [f64; 3], half: [f64; 3], at: [f64; 2]) -> Option<f64> {
-    let corner = |bits: usize| {
-        let s = |axis: usize| if bits >> axis & 1 == 1 { 1.0 } else { -1.0 };
-        [0, 1, 2].map(|k| centre[k] + s(k) * half[k])
-    };
-    let projected: Vec<_> = (0..8)
-        .map(|b| view.project(corner(b)))
-        .collect::<Option<_>>()?;
-    // Each face as its four corners in order around it (bits: x 1, y 2, z 4).
-    let faces = [
-        [0, 2, 6, 4],
-        [1, 3, 7, 5],
-        [0, 1, 5, 4],
-        [2, 3, 7, 6],
-        [0, 1, 3, 2],
-        [4, 5, 7, 6],
-    ];
-    faces
-        .iter()
-        .filter(|face| {
-            let q: Vec<[f64; 2]> = face
-                .iter()
-                .map(|&i| [projected[i].x, projected[i].y])
-                .collect();
-            let side = |a: [f64; 2], b: [f64; 2]| {
-                (b[0] - a[0]) * (at[1] - a[1]) - (b[1] - a[1]) * (at[0] - a[0])
-            };
-            let signs: Vec<f64> = (0..4).map(|i| side(q[i], q[(i + 1) % 4])).collect();
-            signs.iter().all(|s| *s >= 0.0) || signs.iter().all(|s| *s <= 0.0)
-        })
-        .map(|face| face.iter().map(|&i| projected[i].depth).sum::<f64>() / 4.0)
-        .min_by(f64::total_cmp)
-}
-
 impl Scope {
     /// The scope of a canvas showing `doc` in `panel` (window px) on a display of `display` px:
     /// the document's own camera, or a flat one over its page when it names none.
@@ -602,6 +543,7 @@ impl Scope {
             focus: None,
             text: None,
             glide: Default::default(),
+            follow: None,
         })
     }
 
@@ -1203,6 +1145,7 @@ impl Scope {
             Hit::Item(id) => {
                 self.selection = vec![id.clone()];
                 self.details = Some(id.clone());
+                self.follow_picked(id);
             }
             Hit::Empty => {
                 self.selection.clear();
@@ -1256,6 +1199,7 @@ impl Scope {
     ) -> Done {
         let mut done = Done::default();
         let commit = |done: &mut Done| done.commits.push(serial);
+        self.follow_input(event);
         match event {
             Event::Down {
                 pos: p,
@@ -1386,7 +1330,7 @@ impl Scope {
                     ("Enter" | "Return", false) if self.palette.is_none() => {
                         done.pick = self.focused_target(doc);
                     }
-                    ("Escape", _) => self.back(),
+                    ("Escape", _) => self.unfollow_or_back(),
                     ("k", true) => self.palette = Some(String::new()),
                     ("c", true) => done.copy = self.text.is_some(),
                     ("Return", _) => {
@@ -1501,6 +1445,7 @@ impl Scope {
                 None => json!(control),
             }),
             "hover": self.hover.as_deref(),
+            "following": self.following_json(),
             "level": self.levels.iter().map(|l| &l.id).collect::<Vec<_>>(),
             "palette": {
                 "open": self.palette.is_some(),

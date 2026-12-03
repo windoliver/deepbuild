@@ -86,12 +86,7 @@ pub(crate) fn read_buffer(device: &Device, b: &wgpu::Buffer, words: u64) -> Vec<
 /// alpha dropped to opaque.
 fn srgb8(px: &[f32]) -> Vec<u8> {
     let enc = |x: f32| {
-        let x = x.clamp(0.0, 1.0);
-        let s = if x <= 0.003_130_8 {
-            x * 12.92
-        } else {
-            1.055 * x.powf(1.0 / 2.4) - 0.055
-        };
+        let s = deep_canvas::color::srgb_encode(f64::from(x.clamp(0.0, 1.0)));
         (s * 255.0).round() as u8
     };
     px.chunks(4)

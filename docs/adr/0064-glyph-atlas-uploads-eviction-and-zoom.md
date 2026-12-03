@@ -1,4 +1,4 @@
-# 0060: glyph atlas uploads, eviction and zoom
+# 0064: glyph atlas uploads, eviction and zoom
 
 Decisions in `crates/deep-text/src/atlas.rs`, `crates/deep-text-gpui/src/lib.rs` and `crates/deep-marks-render/src/macos.rs`, from #4428.
 

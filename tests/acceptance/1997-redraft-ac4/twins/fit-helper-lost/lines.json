@@ -1,0 +1,19 @@
+{
+  "crates/deep-scene3d-render/src/shadow.rs": [
+    {
+      "find": [
+        "    let x = normalize(cross(helper, z));",
+        "    let y = cross(z, x);",
+        "    [x, y, z]"
+      ],
+      "wrong": [
+        "    let across = cross([0.0, 1.0, 0.0], z);",
+        "    let length = (across[0] * across[0] + across[1] * across[1] + across[2] * across[2]).sqrt();",
+        "    let x = [across[0] / length, across[1] / length, across[2] / length];",
+        "    let _ = helper;",
+        "    let y = cross(z, x);",
+        "    [x, y, z]"
+      ]
+    }
+  ]
+}

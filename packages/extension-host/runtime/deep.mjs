@@ -296,12 +296,12 @@ export function extensionSide(call, load, imports = (file) => import(file)) {
   };
 }
 
-/** The longest line either side reads, in bytes. */
+/** The longest line the host reads from a package, in bytes (#348). */
 const FRAME = 16 * 1024 * 1024;
 /** The most requests from the other side left unanswered at once. */
 const INFLIGHT = 256;
-/** A JSON-RPC 2.0 peer on a duplex stream: `serve(method, params)` answers the other side's requests. */
-export function peer(stream, serve) {
+/** A JSON-RPC 2.0 peer on a duplex stream: `serve(method, params)` answers the other side's requests; `frame` caps a line. */
+export function peer(stream, serve, frame = FRAME) {
   let next = 0;
   /** The bytes of a line not yet ended, and how many. */
   let held = [];
@@ -332,7 +332,7 @@ export function peer(stream, serve) {
     let start = 0;
     for (let at = chunk.indexOf(10); at >= 0; at = chunk.indexOf(10, start)) {
       // A line no message needs: the other side is cut off rather than held in memory.
-      if (size + at - start > FRAME) return void stream.destroy();
+      if (size + at - start > frame) return void stream.destroy();
       held.push(chunk.subarray(start, at));
       const line = (held.length === 1 ? held[0] : Buffer.concat(held)).toString('utf8');
       held = [];
@@ -343,7 +343,7 @@ export function peer(stream, serve) {
     }
     held.push(chunk.subarray(start));
     size += chunk.length - start;
-    if (size > FRAME) stream.destroy();
+    if (size > frame) stream.destroy();
   });
   stream.on('error', () => undefined);
   stream.on('close', () => {

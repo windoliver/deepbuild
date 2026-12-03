@@ -11,7 +11,7 @@ const TYPES: Record<string, [number, number, number]> = {
 const CAP = 256;
 
 interface Layout { fields: Record<string, string>; bytes: number; range: Record<string, [number, number]> }
-export interface DeviceFill extends SlotFill {
+interface DeviceFill extends SlotFill {
   slot: 'device.class@1';
   name: string;
   layout: Layout;
