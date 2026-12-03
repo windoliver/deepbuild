@@ -19,11 +19,13 @@ const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'su', 'scrip
 const PACKAGE_VIEWS = new Set(['view', 'info', 'show', 'v', 'search', 'docs', 'repo']);
 const GIT_REMOTE = new Set(['clone', 'fetch', 'pull', 'ls-remote', 'remote', 'submodule', '--remote']);
 const STANDARD_STREAMS = /^\/dev\/(?:null|stdin|stdout|stderr|fd\/\d+)$/;
-const SCRIPT_FETCH = /\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b|XMLHttpRequest|open-uri|URI\.open|Net::HTTP)|LWP::|\bimport\s*\(\s*['"](?:node:)?(?:https?|net)['"]|\brequire\s*\(\s*['"](?:node:)?(?:https?|net)['"]|\bimport\s+requests\b|\bfrom\s+requests\s+import\b|\/dev\/(?:tcp|udp)\/|\bchdir\s*\(/;
+const SCRIPT_FETCH = /\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b|XMLHttpRequest|open-uri|URI\.open|Net::HTTP)|LWP::|\bimport\s*\(\s*['"](?:node:)?(?:https?|net)['"]|\brequire\s*\(\s*['"](?:node:)?(?:https?|net)['"]|\bimport\s+requests\b|\bfrom\s+requests\s+import\b|\/dev\/(?:tcp|udp)\/|\bchdir\b/;
 const SUBSTITUTED = '\0';
 const MOVES = new Set(['cd', 'pushd', 'popd']);
 const SEPARATORS = new Set(['\n', ';', '(', ')']);
 const CHDIR = /\b(?:CDPATH|cdable_vars)\b/;
+const CHANGES_DIRECTORY = /(?:^|[^\w-])(?:cd|pushd)\b/;
+const CASE = /(?:^|[^\w-])case\b/;
 const SUBDIR = /^\$(?:PWD|\{PWD\})(?=\/|$)/;
 const named = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
 const inside = (path: string, cwd: string): boolean => `${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
@@ -62,22 +64,25 @@ function closing(command: string, at: number, mark: string): number {
   }
   return command.length;
 }
-function substitutions(text: string): string[] {
+function substitutions(text: string, onTail: (tail: string) => void): string[] {
   const found: string[] = [];
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '\\') i++;
     else if (text[i] === '`' || (text[i] === '$' && text[i + 1] === '(')) {
       const from = text[i] === '`' ? i + 1 : i + 2, end = closing(text, from, text[i] === '`' ? '`' : ')');
-      found.push(text.slice(from, end)); i = end;
+      const sub = text.slice(from, end);
+      if (CASE.test(sub)) { onTail(text.slice(from)); break; }
+      found.push(sub); i = end;
     }
   }
   return found;
 }
 interface Segment { words: string[]; inner: string[]; bodies: string[]; fed: boolean }
-function segments(command: string): Segment[] {
+function segments(command: string): { parts: Segment[]; tail: string | undefined } {
   const out: Segment[] = [];
   let words: string[] = [], inner: string[] = [], bodies: string[] = [], word = '', open = false, quote = '', fed = false, skipFrom = -1, skipTo = -1, body: ReturnType<typeof heredoc>;
-  let index: Lines | undefined;
+  let index: Lines | undefined, tail: string | undefined;
+  const substitution = (from: number, end: number): string => { const sub = command.slice(from, end); if (tail !== undefined) return ''; if (!CASE.test(sub)) return sub; tail = command.slice(from); return ''; };
   const lastLine = command.lastIndexOf('\n');
   const lines = (): Lines => (index ??= linesOf(command));
   const endWord = (): void => { if (open) words.push(word); word = ''; open = false; };
@@ -89,7 +94,7 @@ function segments(command: string): Segment[] {
       if (ch === quote) quote = '';
       else if (quote === '"' && (ch === '`' || (ch === '$' && next === '('))) {
         const from = ch === '`' ? i + 1 : i + 2, end = closing(command, from, ch === '`' ? '`' : ')');
-        inner.push(command.slice(from, end)); word += SUBSTITUTED; i = end;
+        const sub = substitution(from, end); if (sub) inner.push(sub); word += SUBSTITUTED; i = end;
       } else if (ch === '\\' && quote === '"' && i + 1 < command.length) word += command[++i];
       else word += ch;
     } else if (ch === '"' || ch === "'") { quote = ch; open = true; }
@@ -103,7 +108,7 @@ function segments(command: string): Segment[] {
       const from = ch === '$' ? i + 3 : i + 2, end = closing(command, from, ')');
       inner.push(command.slice(from, end)); word += SUBSTITUTED; open = true; i = command[end + 1] === ')' ? end + 1 : end;
     } else if (ch === '<' && next === '<' && command[i + 2] !== '<' && skipFrom === -1 && (body = heredoc(command, i, lastLine, lines))) {
-      endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) inner.push(...substitutions(text));
+      endWord(); const text = command.slice(body.from + 1, body.to); bodies.push(text); if (body.expands) inner.push(...substitutions(text, (rest) => { tail ??= rest; }));
       skipFrom = body.from; skipTo = body.to; i += body.tag - 1;
     } else if (ch === '<' && next !== '(') {
       endWord(); let to = i + 1;
@@ -114,13 +119,13 @@ function segments(command: string): Segment[] {
     else if (ch === '&') { if (next === '>' || command[i - 1] === '>') { word += ch; open = true; } else endSegment(); }
     else if (ch === '`' || (ch === '$' && next === '(')) {
       const from = ch === '`' ? i + 1 : i + 2, end = closing(command, from, ch === '`' ? '`' : ')');
-      inner.push(command.slice(from, end)); word += SUBSTITUTED; open = true; i = end;
+      const sub = substitution(from, end); if (sub) inner.push(sub); word += SUBSTITUTED; open = true; i = end;
     }
     else if (/\s/.test(ch)) endWord();
     else { word += ch; open = true; }
   }
   endSegment();
-  return out;
+  return { parts: out, tail };
 }
 const isFlag = (word: string): boolean => /^-[A-Za-z]*$/.test(word);
 const braced = (word: string): string[] => (word.length > 2 && word.startsWith('{') && word.endsWith('}') && word.includes(',') && !/[{}]/.test(word.slice(1, -1)) ? word.slice(1, -1).split(',') : [word]);
@@ -148,8 +153,9 @@ function splitString(words: string[]): string | undefined {
 }
 function reachesOut(command: string, cwd: unknown, depth = 0, moved = false): boolean {
   if (depth > 4) return true;
-  if (SCRIPT_FETCH.test(command)) return true;
-  const parts = segments(command);
+  if (SCRIPT_FETCH.test(command) || (CHDIR.test(command) && CHANGES_DIRECTORY.test(command))) return true;
+  const { parts, tail } = segments(command);
+  if (tail !== undefined && reachesOut(tail, cwd, Math.max(depth + 1, 4), moved)) return true;
   const prepared = parts.map(({ words: all }) => {
     const words = all.filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)).flatMap((w) => w.split(/\$\{?IFS\}?/)).filter((w) => w !== '').flatMap(braced);
     let at = 0;
@@ -157,8 +163,8 @@ function reachesOut(command: string, cwd: unknown, depth = 0, moved = false): bo
     return { all, words, at };
   });
   if (typeof cwd === 'string') {
-    const steps = prepared.map(({ all, words, at }) => (all.some((w) => w.startsWith('CDPATH=')) && MOVES.has(named(words[at] ?? '')) ? 'outside' : moves(words, at, cwd)));
-    if (steps.includes('outside') || (steps.includes('inside') && CHDIR.test(command))) return true;
+    const steps = prepared.map(({ words, at }) => moves(words, at, cwd));
+    if (steps.includes('outside')) return true;
     moved ||= steps.includes('inside');
   }
   return parts.some(({ inner, bodies, fed }, n) => {
@@ -190,7 +196,7 @@ function reachesOut(command: string, cwd: unknown, depth = 0, moved = false): bo
     if (typeof cwd !== 'string') return false;
     const outside = (w: string): boolean => { const path = pathOf(w, cwd, moved); return path !== undefined && !STANDARD_STREAMS.test(path) && !inside(path, cwd); };
     const located = (w: string): boolean => outside(w) || (!w.startsWith('/') && moved);
-    if (['make', 'tar'].includes(head) && words.some((w, k) => (words[k - 1] === '-C' && located(w)) || (/^--directory=/.test(w) && located(w.slice(12))))) return true;
+    if (['make', 'tar'].includes(head) && words.some((w, k) => (['-C', '--directory'].includes(words[k - 1]!) && located(w)) || (/^-C./.test(w) && located(w.slice(2))) || (/^--directory=/.test(w) && located(w.slice(12))))) return true;
     if (head === 'git' && (all.some((w) => /^GIT_(?:DIR|WORK_TREE)=/.test(w) && located(w.replace(/^[A-Z_]+=/, ''))) || words.some((w, k) => (['-C', '--git-dir', '--work-tree'].includes(words[k - 1]!) && located(w)) || (/^--(?:git-dir|work-tree)=/.test(w) && located(w.replace(/^--[a-z-]+=/, '')))))) return true;
     if (words.some((w, k) => k > 0 && /^\d*<[<>&-]*$/.test(words[k - 1]!) && words[k - 1] !== '<<<' && outside(w))) return true;
     return runs(READS) && words.slice(at).some((w, k, rest) => !/^(?:\d*|&)>>?$/.test(rest[k - 1] ?? '') && !/^(?:\d*|&)>/.test(w) && outside(w));
