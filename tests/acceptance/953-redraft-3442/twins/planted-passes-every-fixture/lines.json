@@ -1,0 +1,14 @@
+{
+  "crates/deep-logic/src/interfaces.rs": [
+    {
+      "find": [
+        "                    r[0][\"planted\"] = json!(sha);",
+        "                    return Err(r);"
+      ],
+      "wrong": [
+        "                    r[0][\"planted\"] = json!(sha);",
+        "                    judged.push(json!({\"planted\": sha, \"fails\": r[0][\"what\"].clone()}));"
+      ]
+    }
+  ]
+}
