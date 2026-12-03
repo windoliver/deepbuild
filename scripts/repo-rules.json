@@ -631,10 +631,6 @@
         "@deepbuild/supervisor": {
           "spec": "0.0.0",
           "why": "Issue #30: host@1's types; every check run starts, is signalled and is waited for through the host it is given."
-        },
-        "typescript": {
-          "spec": "5.9.3",
-          "why": "Issue #30: TypeScript's parser lists the tests each Vitest or Jest file a run ran holds, from its source, so a test left out fails the run; the root's pinned version."
         }
       }
     },
@@ -823,6 +819,18 @@
         "@deepbuild/verdicts": {
           "spec": "0.0.0",
           "why": "Issue #87: the run record and claim check a review job's run is written as."
+        }
+      }
+    },
+    "packages/checks-exposure/package.json": {
+      "dependencies": {
+        "@deepbuild/briefs": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the Brief type of #1342, which the exposure check reads to join a project's checks with no question when the work goes public or holds other people's data; a type import only."
+        },
+        "@deepbuild/conformance": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the check.kind@1 slot's fill, context and result types, and the kit types and Finding the exposure kind's own kit is judged with by the one kit runner."
         }
       }
     },
@@ -1027,6 +1035,30 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #1431: the text cache's gauges, for the app's footprint."
+        }
+      }
+    },
+    "crates/deep-js-list/Cargo.toml": {
+      "dependencies": {
+        "memchr": {
+          "spec": "^2",
+          "why": "Issue #4481: the byte searches a listing makes of a source (line ends, `.only`, `skip(`), which the base did with regular expressions; already in the lockfile."
+        },
+        "oxc_allocator": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the arena oxc_parser builds each file's tree in, reset between files so the long-lived lister stays small."
+        },
+        "oxc_ast": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the tree oxc_parser returns, whose test, describe and option nodes the lister walks."
+        },
+        "oxc_parser": {
+          "spec": "^0.161",
+          "why": "Issue #4481: parses each Vitest, Jest and node:test file a command check ran, in place of the TypeScript compiler checks-command loaded; no regular-expression feature."
+        },
+        "oxc_span": {
+          "spec": "^0.161",
+          "why": "Issue #4481: a file's source type and each node's span, the offsets its line and its body's text are read by."
         }
       }
     },
@@ -2067,8 +2099,8 @@
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
         },
         "naga": {
-          "spec": "=30.0.1",
-          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only, and already in the tree."
+          "spec": "=30.0.1 path=../../vendor/naga",
+          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
         },
         "serde_json": {
           "spec": "^1",
@@ -3863,6 +3895,24 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-supervisor/Cargo.toml": {
+      "target.'cfg(unix)'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4483: macOS libproc/sysctl/kqueue/sandbox_check and Linux /proc/Landlock/seccomp syscalls for native supervisor process reads and sandbox confinement; already in the lockfile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4483: SHA-256 of DEEP_RUN_TOKEN in token_of so raw run tokens never cross the helper pipe; already in the lockfile."
+        }
+      },
+      "build-dependencies": {
+        "cc": {
+          "spec": "^1",
+          "why": "Issue #4483: compiles packages/supervisor/native/pty.c into deep-supervisor so helper pty keeps working until #4384 retires pty.c; already in the lockfile."
         }
       }
     }

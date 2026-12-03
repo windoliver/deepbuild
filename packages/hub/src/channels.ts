@@ -10,14 +10,16 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { channelMayAnswer, duration as askDuration } from '@deepbuild/asks';
 import { canonicalize, type JsonValue } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
 import type { SecretStore } from '@deepbuild/extension-host';
 import { enter, hold, hubSecrets, namesToken, refusedFile, valueOf, type Named } from './held.js';
 import type { Devices } from './trusted.js';
-import { writeAtomic } from './vfs.js';
+import { writeAtomic, writeSynced } from './vfs.js';
 import { visible } from './visible.js';
+import { OWNER } from './people.js';
 
 type Obj = Record<string, unknown>;
 type Kind = 'device' | 'chat' | 'email' | 'text';
@@ -42,7 +44,7 @@ interface Settings { channels: Record<string, Obj>; routes: Route[]; quiet: { fr
  */
 export interface ChannelAsk {
   handle: string; kind: string; may_answer: string | null; question: string; options: { id: string; label: string }[]; status: string; outcome: string; answer: string | null;
-  plan: CardPlan | null; revision: number; routes: string[]; hold?: { seconds: number; ran: boolean } | null;
+  plan: CardPlan | null; revision: number; routes: string[]; handed?: { by: string; to: string }[]; hold?: { seconds: number; ran: boolean } | null;
 }
 /** What the hub gives the channels: its clock and root, the loaded channels, the asks, the record and the answer path. */
 interface ChannelDeps {
@@ -74,6 +76,9 @@ const TICK_MS = 250;
 const RECEIVE_MS = 1000;
 const FETCH_MS = 5000;
 const LIVE = new Set(['shown', 'held']);
+const KEPT = `CREATE TABLE IF NOT EXISTS threads (channel TEXT NOT NULL, thread TEXT NOT NULL, tried INTEGER NOT NULL, sent TEXT, timed_out TEXT, tries INTEGER NOT NULL, retry_at INTEGER NOT NULL, PRIMARY KEY (channel, thread)) STRICT;
+CREATE TABLE IF NOT EXISTS cards (channel TEXT NOT NULL, thread TEXT NOT NULL, drawn TEXT NOT NULL, changes INTEGER NOT NULL, PRIMARY KEY (channel, thread)) STRICT;
+CREATE TABLE IF NOT EXISTS heard (heard TEXT PRIMARY KEY, seen INTEGER NOT NULL, first_at INTEGER) STRICT`;
 
 /**
  * One thread on one channel: the card it accepted last, whether any send was tried (one that timed out may have
@@ -126,6 +131,7 @@ export class Channels {
   private reading: Promise<void> | undefined;
   private readAt = 0;
   private linked: Record<string, string[]>;
+  private kept: Database.Database | undefined;
 
   constructor(private readonly deps: ChannelDeps) {
     this.settings = readSettings(this.file());
@@ -163,6 +169,40 @@ export class Channels {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
+    this.kept?.close();
+    this.kept = undefined;
+  }
+  private keep(): Database.Database {
+    if (this.kept) return this.kept;
+    const db = new Database(join(this.deps.root, 'channels.db'), { timeout: 5000 });
+    db.pragma('journal_mode = WAL');
+    db.pragma('synchronous = FULL');
+    if (process.platform === 'darwin') db.pragma('fullfsync = ON');
+    db.exec(KEPT);
+    for (const r of db.prepare('SELECT heard, seen, first_at FROM heard').all() as { heard: string; seen: number; first_at: number | null }[]) {
+      if (r.seen) this.seen.add(r.heard);
+      if (r.first_at !== null) this.firstAt.set(r.heard, r.first_at);
+    }
+    return this.kept = db;
+  }
+  private opened(name: string, kind: Kind, steps: boolean): Channel {
+    const db = this.keep();
+    const c: Channel = { name, kind, steps, threads: new Map(), busy: false, receivedAt: 0, conflict: null, cards: new Map() };
+    for (const r of db.prepare('SELECT thread, tried, sent, timed_out, tries, retry_at FROM threads WHERE channel = ?').all(name) as { thread: string; tried: number; sent: string | null; timed_out: string | null; tries: number; retry_at: number }[]) {
+      const sent = r.sent === null ? undefined : JSON.parse(r.sent) as Item;
+      const key = r.timed_out ?? (sent && keyOf(sent));
+      c.threads.set(r.thread, { ...(sent ? { sent } : {}), ...(key ? { key } : {}), tried: r.tried === 1, inflight: false, retryAt: r.retry_at, tries: r.tries, refused: null });
+    }
+    for (const r of db.prepare('SELECT thread, drawn, changes FROM cards WHERE channel = ?').all(name) as { thread: string; drawn: string; changes: number }[]) c.cards.set(r.thread, { drawn: r.drawn, changes: r.changes });
+    return c;
+  }
+  private keepThread(c: Channel, thread: string, t: Thread, timedOut: Item | null = null): void {
+    this.keep().prepare('INSERT INTO threads (channel, thread, tried, sent, timed_out, tries, retry_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (channel, thread) DO UPDATE SET tried = excluded.tried, sent = excluded.sent, timed_out = excluded.timed_out, tries = excluded.tries, retry_at = excluded.retry_at')
+      .run(c.name, thread, t.tried ? 1 : 0, t.sent ? JSON.stringify(t.sent) : null, timedOut && keyOf(timedOut), t.tries, t.retryAt);
+  }
+  private keepHeard(heard: string): void {
+    this.keep().prepare('INSERT INTO heard (heard, seen, first_at) VALUES (?, ?, ?) ON CONFLICT (heard) DO UPDATE SET seen = excluded.seen, first_at = excluded.first_at')
+      .run(heard, this.seen.has(heard) ? 1 : 0, this.firstAt.get(heard) ?? null);
   }
 
   /** Your account on a channel, linked once the OS confirmed you: its answers count for "I did it", taste and choice. */
@@ -170,7 +210,13 @@ export class Channels {
     const file = join(this.deps.root, 'channel-links.json');
     const links = this.links();
     links[channel] = [...new Set([...(links[channel] ?? []), account])];
-    writeAtomic(file, Buffer.from(JSON.stringify(links)));
+    const bytes = Buffer.from(JSON.stringify(links));
+    try {
+      writeSynced(file, bytes);
+    } catch (error) {
+      if (!['EINVAL', 'ENOTSUP'].includes(String((error as NodeJS.ErrnoException).code))) throw error;
+      writeAtomic(file, bytes);
+    }
     this.linked = links;
   }
   private links(): Record<string, string[]> {
@@ -196,7 +242,7 @@ export class Channels {
     }
     for (const { name, kind, steps } of loaded) {
       let c = this.channels.get(name);
-      if (!c) this.channels.set(name, c = { name, kind, steps, threads: new Map(), busy: false, receivedAt: 0, conflict: null, cards: new Map() });
+      if (!c) this.channels.set(name, c = this.opened(name, kind, steps));
       if (c.busy || (c.conflict && this.deps.plant !== 'takes-turns-at-token')) continue;
       c.busy = true;
       void this.pass(c).catch((e: unknown) => process.stderr.write(`deep hub: channel ${name}: ${e instanceof Error ? e.message : String(e)}\n`)).finally(() => { c.busy = false; });
@@ -209,7 +255,12 @@ export class Channels {
       c.receivedAt = Date.now();
       const got = await (this.deps.call(c.name, 'receive', null, this.ctx(c.name)) as Promise<ChannelReceived>).catch(() => undefined);
       if (got?.conflict) return this.conflicted(c, got.conflict);
-      for (const key of got?.seen ?? []) this.seen.add(this.heard(c.name, String(key)));
+      for (const key of got?.seen ?? []) {
+        const heard = this.heard(c.name, String(key));
+        if (this.seen.has(heard)) continue;
+        this.seen.add(heard);
+        this.keepHeard(heard);
+      }
       for (const answer of got?.answers ?? []) await this.take(c, answer);
     }
     for (const item of this.due(c)) {
@@ -259,8 +310,10 @@ export class Channels {
     const now = this.deps.now();
     const out: Item[] = [];
     if (c.kind === 'device') for (const n of this.notices) out.push(n);
-    for (const ask of this.asks) {
-      const thread = c.threads.get(ask.handle);
+    for (const open of this.asks) {
+      const thread = c.threads.get(open.handle);
+      const away = open.status === 'closed' ? undefined : open.handed?.find((h) => h.by === (this.personOf(c.name) ?? OWNER));
+      const ask = away ? { ...open, status: 'closed', outcome: `handed to ${away.to}` } : open;
       if (ask.status === 'closed') {
         // Closed: the card it shows changes to say so, on every channel a card went to, once its send under way ends.
         // A card whose send was still under way, or never acknowledged, stays as sent: the planted wrong program.
@@ -294,7 +347,7 @@ export class Channels {
   }
   private reaches(name: string, ask: ChannelAsk): boolean {
     const person = this.personOf(name);
-    return person === null || ask.routes.includes(person);
+    return !ask.handed?.some((h) => h.by === (person ?? OWNER)) && (person === null || ask.routes.includes(person));
   }
   private heard(name: string, handle: string): string {
     return `${this.personOf(name) ?? ''}\u0000${handle}`;
@@ -316,8 +369,10 @@ export class Channels {
     const item = this.draw(c, ask);
     const drawn = new TextDecoder().decode(canonicalize({ summary: item.summary, options: item.options, answerable: item.answerable, plan: item.plan ?? null } as unknown as JsonValue));
     const card = c.cards.get(ask.handle) ?? { drawn, changes: 0 };
+    const drew = !c.cards.has(ask.handle) || card.drawn !== drawn;
     if (card.drawn !== drawn) Object.assign(card, { drawn, changes: card.changes + 1 });
     c.cards.set(ask.handle, card);
+    if (drew) this.keep().prepare('INSERT INTO cards (channel, thread, drawn, changes) VALUES (?, ?, ?, ?) ON CONFLICT (channel, thread) DO UPDATE SET drawn = excluded.drawn, changes = excluded.changes').run(c.name, ask.handle, card.drawn, card.changes);
     return { ...item, revision: ask.revision + card.changes };
   }
   /** What one ask's card shows on one channel, by the trusted-path rule. */
@@ -346,6 +401,7 @@ export class Channels {
     c.threads.set(item.thread_key, t);
     t.inflight = true;
     t.tried = true;
+    this.keepThread(c, item.thread_key, t);
     let said: ChannelDelivered | undefined;
     try {
       said = await (this.deps.call(c.name, 'deliver', item, this.ctx(c.name)) as Promise<ChannelDelivered>).catch(() => ({ outcome: 'timed_out' as const }));
@@ -361,13 +417,19 @@ export class Channels {
       t.sent = item;
       t.key = keyOf(item);
       t.tries = 0;
-      if (item.answerable !== 'closed' && !this.firstAt.has(this.heard(c.name, item.thread_key))) this.firstAt.set(this.heard(c.name, item.thread_key), this.deps.now());
+      this.keepThread(c, item.thread_key, t);
+      const heard = this.heard(c.name, item.thread_key);
+      if (item.answerable !== 'closed' && !this.firstAt.has(heard)) {
+        this.firstAt.set(heard, this.deps.now());
+        this.keepHeard(heard);
+      }
       return;
     }
     // A failed send closes the ask everywhere: the planted wrong program.
     if (this.deps.plant === 'closes-on-failed-send' && item.answerable !== 'closed') await this.deps.cancel(item.thread_key).catch(() => undefined);
     t.tries++;
     t.retryAt = Date.now() + Math.min(15_000, 1000 * 2 ** Math.min(t.tries, 4));
+    this.keepThread(c, item.thread_key, t, outcome === 'timed_out' ? item : null);
     // One channel stalling sends every channel's cards again: the planted wrong program.
     if (this.deps.plant === 'reconnects-every-channel') for (const other of this.channels.values()) for (const th of other.threads.values()) delete th.key;
   }
