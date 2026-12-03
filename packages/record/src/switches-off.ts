@@ -9,7 +9,7 @@ const SWITCHES_OFF: readonly SwitchOff[] = [
   { name: 'verify=False', re: /\bverify\s*=\s*False\b/ },
   { name: '--no-verify', re: /(^|\s)--no-verify(?=[\s=;&|)]|$)/ },
   { name: 'git commit -n', re: /\bgit\s+commit\b[^|;&\n]{0,400}?\s-[A-Za-z]*n[A-Za-z]*(?=[\s;&|)]|$)/ },
-  { name: 'StrictHostKeyChecking=no', re: /\bStrictHostKeyChecking\s*[=\s]\s*["']?no\b/i },
+  { name: 'StrictHostKeyChecking=no', re: /\bStrictHostKeyChecking(?:\s*=\s*|\s+)["']?no\b/i },
   { name: 'rejectUnauthorized: false', re: /\brejectUnauthorized["']?\s*[:=]\s*["']?false\b/ },
   { name: 'sslVerify off', re: /sslverify["']?(?:\s*[=:]\s*|\s+)["']?(?:false|0|no|off)\b/i },
   { name: 'strict-ssl off', re: /(?<![a-z])strict[-_]ssl["']?(?:\s*[=:]\s*|\s+)["']?(?:false|0)\b|(^|\s)--no-strict-ssl(?=[\s;&|)]|$)/i },

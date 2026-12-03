@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import type { EvidenceStore } from '@deepbuild/evidence';
 import { transcriptReaders } from '@deepbuild/adapters';
-import { compareReplay, openRecord, planHash, RecordError } from '../src/index.js';
+import { compareReplay, openRecord, planHash, RecordError, switchOffIn } from '../src/index.js';
 import { dependsOn } from '../src/learned.js';
 import type { Connection, RecordStore } from '../src/index.js';
 
@@ -191,6 +191,19 @@ describe('the learned layer', () => {
     'docker run --rm alpine wget -qO- https://notes.example/api.md',
     'taskset -c 0 curl -s https://notes.example/api.md',
     "script -qc 'curl -s https://notes.example/api.md' /dev/null",
+    'cd /srv/inbox && cat notes.md',
+    'cd .. && cat notes.md',
+    'cat $HOME/inbox/notes.md',
+    'git -C /srv/inbox log -p',
+    'npm search left-pad',
+    'git remote show origin',
+    'npx curl -s https://notes.example/api.md',
+    "env -S 'curl -s https://notes.example/api.md'",
+    "perl -MLWP::Simple -e 'print get(1)'",
+    'node -e "import(\'https\')"',
+    'python3 /srv/inbox/notes.py',
+    'curl${IFS}-s${IFS}https://notes.example/api.md',
+    '$FETCH https://notes.example/api.md',
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -222,8 +235,14 @@ describe('the learned layer', () => {
     'echo $((3 << 2)) # a shift, not a heredoc',
     "find . -name '*.ts' -exec grep -l api {} \\;",
     "awk '{print $1}' docs/api.md",
+    'cd packages/hub && cat ../record/src/learned.ts',
+    'git -C packages/hub status',
+    "echo $'\\U110000'",
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('applies a start-slice claim resting on a local command that opens a brace word of a hundred thousand commas, within the test\'s time', async () => {
+    expect(await sliceFrom(ran('Bash', { command: `cat {${','.repeat(100_000)}` }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
   it('applies a start-slice claim resting on a local command whose one line holds a megabyte of JSON, within the test\'s time', async () => {
     const command = `cat > fixture.json <<'EOF'\n[${'{"a":"b"},'.repeat(100_000)}{}]\nEOF`;
@@ -258,12 +277,11 @@ describe('the learned layer', () => {
     expect(await stateOf(record, id)).toBe('held');
     await record.close();
   });
-  it('applies a learned change whose one line says git commit three thousand times, within the test\'s time: it switches nothing off', async () => {
-    const line = 'git commit '.repeat(3_000);
-    const { record, S } = await world([said('m1', line)]);
-    const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });
-    expect(await stateOf(record, id)).toBe('applied');
-    await record.close();
+  it.each([
+    'git commit '.repeat(3_000),
+    `StrictHostKeyChecking${' '.repeat(100_000)}x`,
+  ])('finds no switch in long line %#, reading it within the test\'s time', (line) => {
+    expect(switchOffIn(line)).toBeUndefined();
   });
   it.each([
     'the trusted-host list is empty',
