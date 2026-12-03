@@ -41,6 +41,7 @@ export interface Refusal {
 }
 const actualText = (actual: unknown): string => (typeof actual === 'string' ? actual : actual === undefined ? '' : JSON.stringify(actual) ?? String(actual));
 export const nextBlock = (next: Next) => ({ type: 'resource', resource: { uri: 'deep://next', mimeType: 'application/json', text: JSON.stringify({ next }) } });
+export const refusedLine = (id: unknown, { next, ...error }: Refusal) => ({ id, error, ...(next ? { next } : {}) });
 export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false, next?: Next): Refusal {
   return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [], ...(next ? { next } : {}) };
 }

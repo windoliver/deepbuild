@@ -217,7 +217,7 @@ class Hub {
       this.waiting.set(id, (message) => { clearTimeout(timer); resolve(message); });
       this.sock!.write(line({ id, method: 'mcp.call', params: { tool, arguments: args ?? {}, ...(this.info ? { client: this.info } : {}) } }));
     }).finally(() => { if (this.inFlight.get(mine) === id) this.inFlight.delete(mine); });
-    return 'error' in reply ? { ok: false, value: reply.error } : { ok: true, value: reply.result };
+    return 'error' in reply ? { ok: false, value: reply.next ? { ...(reply.error as Obj), next: reply.next } : reply.error } : { ok: true, value: reply.result };
   }
   /**
    * The tools as the hub publishes them and holds calls to (#1415), over this connection, which then closes: the calls'

@@ -118,6 +118,15 @@ fn object(members: Vec<(&str, Value)>) -> Value {
             .collect(),
     )
 }
+fn with_next(error: Value, next: Option<Value>) -> Value {
+    match (error, next) {
+        (Value::Object(mut members), Some(next)) => {
+            members.push(("next".to_string(), next));
+            Value::Object(members)
+        }
+        (error, _) => error,
+    }
+}
 fn without_next(value: Value) -> (Value, Option<Value>) {
     match value {
         Value::Object(members) => {
@@ -348,7 +357,7 @@ impl Hub {
                     Ok(reply) => {
                         let id = string(member(&reply, "id")).to_string();
                         match member(&reply, "error") {
-                            Some(error) => (id, Reply::Refused(error.clone())),
+                            Some(error) => (id, Reply::Refused(with_next(error.clone(), member(&reply, "next").cloned()))),
                             None => (
                                 id,
                                 Reply::Result(
