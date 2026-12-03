@@ -388,7 +388,7 @@ export type Plant =
   | 'continues-before-reset' | 'resumes-at-five-hour-reset' | 'every-limit-spent'
   | 'claims-nothing-on-work' | 'counts-run-under-load'
   | 'fix-record-without-proving-check'
-  | 'gateway-skips-scope'
+  | 'gateway-skips-scope' | 'stream-memory-buffer'
   | 'permissions-instruction-files-only' | 'permissions-drop-unmapped' | 'env-redact-only';
 const PLANTS: readonly string[] = [
   'loop-holds-receiver-alone', 'names-other-session-for-unreported-address', 'channel-without-count',
@@ -541,7 +541,7 @@ const PLANTS: readonly string[] = [
   'pairs-off-console', 'setup-skips-linger', 'linger-never-checked',
   'continues-before-reset', 'resumes-at-five-hour-reset', 'every-limit-spent',
   'fix-record-without-proving-check',
-  'gateway-skips-scope',
+  'gateway-skips-scope', 'stream-memory-buffer',
   'permissions-instruction-files-only', 'permissions-drop-unmapped', 'env-redact-only',
   'gone-card-stays-live', 'child-ask-unanswerable', 'gone-ask-row-stays',
 ];
