@@ -1,0 +1,27 @@
+{
+  "film": "claims-film",
+  "sections": [
+    "Timeline from the record",
+    "Narration and captions",
+    "Marker"
+  ],
+  "kinds": [
+    "text@1",
+    "rect@1",
+    "camera@1"
+  ],
+  "fields": [
+    "record/subject",
+    "record/read",
+    "record/fit_to",
+    "script/lines/*/text",
+    "markers/*/t"
+  ],
+  "modules": [
+    "marks2d",
+    "motion",
+    "media",
+    "record"
+  ],
+  "shot": "7s"
+}

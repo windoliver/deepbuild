@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: two Rust integration tests, zero_direction.rs a cargo test target of deep-canvas-scene3d and axis_fit.rs one of deep-scene3d-render, each built by cargo in the shared target dir, which a sibling's build would hold or rewrite; no file here is a vitest file, so none is timed or slow" }

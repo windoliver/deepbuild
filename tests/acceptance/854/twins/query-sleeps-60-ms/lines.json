@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/efficiency.rs": [
+    {
+      "find": [
+        "        let started = Instant::now();"
+      ],
+      "wrong": [
+        "        let started = Instant::now();",
+        "        std::thread::sleep(std::time::Duration::from_millis(60));"
+      ]
+    }
+  ]
+}

@@ -4,7 +4,7 @@ import http from 'node:http';
 import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it } from 'vitest';
-import { isOutside, openAnswering, reachesNetwork } from '../src/recording.js';
+import { isOutside, openAnswering, reachesNetwork, serve } from '../src/recording.js';
 
 const closers: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const c of closers.splice(0)) await c(); });
@@ -125,4 +125,16 @@ it("tunnels only to the agent's model endpoint", async () => {
   });
   expect(await through(model)).toBe('answered by 127.0.0.2');
   expect(await through(other)).toBe('refused 403');
+});
+
+it("a served world gives a session the server's instructions at initialize and its up-front mark in the tool list", async () => {
+  const served = await serve(async () => undefined, '127.0.0.1:9', { deep: [{ name: 'deep_status', description: 'Read where you stand.', _meta: { 'anthropic/alwaysLoad': true } }, { name: 'deep_claim', description: 'Claim.' }] }, { deep: 'Begin with deep_status.' }, true);
+  closers.push(() => served.close());
+  const rpc = async (method: string) => (await (await fetch(served.mcpConfig.mcpServers.deep!.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: {} }) })).json() as { result: Record<string, unknown> }).result;
+  expect((await rpc('initialize')).instructions).toBe('Begin with deep_status.');
+  expect((await rpc('tools/list')).tools).toMatchObject([{ name: 'deep_status', _meta: { 'anthropic/alwaysLoad': true } }, { name: 'deep_claim' }]);
+  const replayed = await openAnswering([{ tool: 'mcp__deep__deep_status', input: {}, result: '{}' }], '127.0.0.1:9');
+  closers.push(() => replayed.close());
+  const plain = await (await fetch(replayed.mcpConfig.mcpServers.deep!.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }) })).json() as { result: Record<string, unknown> };
+  expect(plain.result).not.toHaveProperty('instructions');
 });

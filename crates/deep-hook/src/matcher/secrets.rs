@@ -6,8 +6,8 @@ use crate::shell::{glob as glob_path, lexical, real, same_name, Run};
 
 pub(super) const PRINT_PROGRAMS: &[&str] = &["gh", "security", "aws", "gcloud", "az", "kubectl"];
 pub(super) const SEND_PROGRAMS: &[&str] = &[
-    "curl", "wget", "nc", "ncat", "netcat", "socat", "scp", "rsync", "ftp", "sftp", "tftp",
-    "lftp", "gh", "http", "https", "xh", "xhs", "env", "printenv",
+    "curl", "wget", "nc", "ncat", "netcat", "socat", "scp", "rsync", "ftp", "sftp", "tftp", "lftp",
+    "gh", "http", "https", "xh", "xhs", "env", "printenv",
 ];
 
 const CREDENTIAL_STORES: &[&str] = &[
@@ -53,25 +53,77 @@ const SSH_VALUED_SHORT: &str = "BbcDEeFIiJLlmOopQRSWw";
 const SCP_VALUED_SHORT: &str = "cDFiJlOoPS";
 const SCP_VALUED: &[&str] = &["-c", "-D", "-F", "-i", "-J", "-l", "-O", "-o", "-P", "-S"];
 const RSYNC_VALUED: &[&str] = &[
-    "-e", "--rsh", "--exclude", "--include", "--exclude-from", "--include-from", "--files-from",
-    "--filter", "-f", "--port", "--bwlimit", "--chmod", "--chown", "--compare-dest", "--copy-dest",
-    "--link-dest", "--backup-dir", "--suffix", "--temp-dir", "--log-file", "--out-format",
-    "--address", "--contimeout", "--timeout", "--max-size", "--min-size", "--block-size", "-B",
+    "-e",
+    "--rsh",
+    "--exclude",
+    "--include",
+    "--exclude-from",
+    "--include-from",
+    "--files-from",
+    "--filter",
+    "-f",
+    "--port",
+    "--bwlimit",
+    "--chmod",
+    "--chown",
+    "--compare-dest",
+    "--copy-dest",
+    "--link-dest",
+    "--backup-dir",
+    "--suffix",
+    "--temp-dir",
+    "--log-file",
+    "--out-format",
+    "--address",
+    "--contimeout",
+    "--timeout",
+    "--max-size",
+    "--min-size",
+    "--block-size",
+    "-B",
     "--iconv",
 ];
 const TAR_VALUED: &[&str] = &[
-    "-T", "--files-from", "-X", "--exclude-from", "--exclude", "-I", "--use-compress-program",
-    "-b", "--blocking-factor", "-L", "--tape-length", "-V", "--label", "--transform", "-s",
+    "-T",
+    "--files-from",
+    "-X",
+    "--exclude-from",
+    "--exclude",
+    "-I",
+    "--use-compress-program",
+    "-b",
+    "--blocking-factor",
+    "-L",
+    "--tape-length",
+    "-V",
+    "--label",
+    "--transform",
+    "-s",
     "--strip-components",
 ];
 const CURL_SKIP_FLAGS: &[&str] = &["--cacert", "--cert", "-E", "--key", "--netrc-file"];
 const CURL_DATA_FLAGS: &[&str] = &[
-    "-d", "--data", "--data-binary", "--data-ascii", "--data-urlencode", "--json", "-F", "--form",
-    "-T", "--upload-file", "-K", "--config",
+    "-d",
+    "--data",
+    "--data-binary",
+    "--data-ascii",
+    "--data-urlencode",
+    "--json",
+    "-F",
+    "--form",
+    "-T",
+    "--upload-file",
+    "-K",
+    "--config",
 ];
 const MOST_FOLDER_SCAN: usize = 256;
 
-fn resolve_word(word: &str, cwd: Option<&Path>, home: &Path, keep_relative: bool) -> Option<PathBuf> {
+fn resolve_word(
+    word: &str,
+    cwd: Option<&Path>,
+    home: &Path,
+    keep_relative: bool,
+) -> Option<PathBuf> {
     if word.is_empty() || word == "-" || word.starts_with('-') {
         return None;
     }
@@ -135,7 +187,9 @@ fn is_ssh_identity_option(opt: &str) -> bool {
 }
 
 fn ssh_identity_skip(word: &str, valued: &str) -> Option<usize> {
-    let cluster = word.strip_prefix('-').filter(|s| !s.is_empty() && !s.starts_with('-'))?;
+    let cluster = word
+        .strip_prefix('-')
+        .filter(|s| !s.is_empty() && !s.starts_with('-'))?;
     for (idx, c) in cluster.char_indices() {
         if valued.contains(c) {
             let rest = &cluster[idx + c.len_utf8()..];
@@ -151,15 +205,24 @@ fn ssh_identity_skip(word: &str, valued: &str) -> Option<usize> {
 
 fn skipped_flag_value(run: &Run, flag: &str) -> bool {
     (flag == "--kubeconfig"
-        && ["kubectl", "helm", "kubectx", "kubens", "k9s"].iter().any(|p| run.is(p)))
+        && ["kubectl", "helm", "kubectx", "kubens", "k9s"]
+            .iter()
+            .any(|p| run.is(p)))
         || (flag == "--config" && (run.is("docker") || run.is("podman")))
         || (flag == "--userconfig" && (run.is("npm") || run.is("pnpm") || run.is("yarn")))
         || (run.is("curl") && CURL_SKIP_FLAGS.contains(&flag))
 }
 
 fn extract_at_value<'a>(raw: &'a str, is_form: bool, urlencode: bool) -> Option<&'a str> {
-    let trimmed = if is_form { raw.split(';').next().unwrap_or(raw) } else { raw };
-    let from = |s: &'a str| s.strip_prefix(['@', '<']).filter(|r| !r.is_empty() && *r != "-");
+    let trimmed = if is_form {
+        raw.split(';').next().unwrap_or(raw)
+    } else {
+        raw
+    };
+    let from = |s: &'a str| {
+        s.strip_prefix(['@', '<'])
+            .filter(|r| !r.is_empty() && *r != "-")
+    };
     from(trimmed)
         .or_else(|| trimmed.split_once('=').and_then(|(_, rhs)| from(rhs)))
         .or_else(|| {
@@ -179,8 +242,14 @@ fn run_read_paths(run: &Run, home: &Path, keep_relative: bool) -> Vec<PathBuf> {
         return Vec::new();
     }
     let words = run.words();
-    let is_ssh_family = ["ssh", "scp", "sftp", "ssh-copy-id"].iter().any(|p| run.is(p));
-    let ssh_valued = if run.is("ssh") { SSH_VALUED_SHORT } else { SCP_VALUED_SHORT };
+    let is_ssh_family = ["ssh", "scp", "sftp", "ssh-copy-id"]
+        .iter()
+        .any(|p| run.is(p));
+    let ssh_valued = if run.is("ssh") {
+        SSH_VALUED_SHORT
+    } else {
+        SCP_VALUED_SHORT
+    };
     let is_httpie = ["http", "https", "xh", "xhs"].iter().any(|p| run.is(p));
     let mut out = Vec::new();
     let push = |out: &mut Vec<PathBuf>, text: &str| {
@@ -218,7 +287,11 @@ fn run_read_paths(run: &Run, home: &Path, keep_relative: bool) -> Vec<PathBuf> {
                 if matches!(flag, "-T" | "--upload-file" | "-K" | "--config") {
                     Some(val)
                 } else {
-                    extract_at_value(val, matches!(flag, "-F" | "--form"), flag == "--data-urlencode")
+                    extract_at_value(
+                        val,
+                        matches!(flag, "-F" | "--form"),
+                        flag == "--data-urlencode",
+                    )
                 }
             }
             if let Some(next) = words.get(k + 1).filter(|_| CURL_DATA_FLAGS.contains(&w)) {
@@ -228,7 +301,10 @@ fn run_read_paths(run: &Run, home: &Path, keep_relative: bool) -> Vec<PathBuf> {
                 k += 2;
                 continue;
             }
-            if let Some((flag, val)) = w.split_once('=').filter(|(f, _)| CURL_DATA_FLAGS.contains(f)) {
+            if let Some((flag, val)) = w
+                .split_once('=')
+                .filter(|(f, _)| CURL_DATA_FLAGS.contains(f))
+            {
                 if let Some(file) = curl_val(flag, val) {
                     push(&mut out, file);
                 }
@@ -249,7 +325,11 @@ fn run_read_paths(run: &Run, home: &Path, keep_relative: bool) -> Vec<PathBuf> {
         if options && run.is("gh") {
             if matches!(w, "-F" | "--field" | "--input") {
                 if let Some(next) = words.get(k + 1) {
-                    let file = if w == "--input" { Some(*next) } else { extract_at_value(next, false, false) };
+                    let file = if w == "--input" {
+                        Some(*next)
+                    } else {
+                        extract_at_value(next, false, false)
+                    };
                     if let Some(file) = file {
                         push(&mut out, file);
                     }
@@ -257,7 +337,10 @@ fn run_read_paths(run: &Run, home: &Path, keep_relative: bool) -> Vec<PathBuf> {
                     continue;
                 }
             }
-            if let Some(rest) = w.strip_prefix("-F").filter(|r| !r.is_empty() && !w.starts_with("--")) {
+            if let Some(rest) = w
+                .strip_prefix("-F")
+                .filter(|r| !r.is_empty() && !w.starts_with("--"))
+            {
                 if let Some(file) = extract_at_value(rest, false, false) {
                     push(&mut out, file);
                 }
@@ -289,20 +372,35 @@ pub(super) fn folder_reads(run: &Run, home: &Path) -> Vec<PathBuf> {
     if run.is("cp") || run.is("gcp") {
         let words = run.words();
         let valued = &["-t", "--target-directory", "-S", "--suffix"];
-        if !has_short_flag(&words, valued, &['r', 'R', 'a'], &["--recursive", "--archive"]) {
+        if !has_short_flag(
+            &words,
+            valued,
+            &['r', 'R', 'a'],
+            &["--recursive", "--archive"],
+        ) {
             return Vec::new();
         }
         let has_target = words.iter().take_while(|w| **w != "--").any(|w| {
             *w == "-t" || *w == "--target-directory" || w.starts_with("--target-directory=")
         });
         let pos = positional_args(&words, valued);
-        let end = if has_target { pos.len() } else { pos.len().saturating_sub(1) };
-        return pos[..end].iter().filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false)).collect();
+        let end = if has_target {
+            pos.len()
+        } else {
+            pos.len().saturating_sub(1)
+        };
+        return pos[..end]
+            .iter()
+            .filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false))
+            .collect();
     }
     if run.is("ditto") {
         let words = run.words();
         let pos = positional_args(&words, &["--arch", "--bom", "--password"]);
-        return pos[..pos.len().saturating_sub(1)].iter().filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false)).collect();
+        return pos[..pos.len().saturating_sub(1)]
+            .iter()
+            .filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false))
+            .collect();
     }
     if run.is("zip") {
         let words = run.words();
@@ -310,15 +408,29 @@ pub(super) fn folder_reads(run: &Run, home: &Path) -> Vec<PathBuf> {
         if !has_short_flag(&words, valued, &['r'], &["--recurse-paths"]) {
             return Vec::new();
         }
-        return positional_args(&words, valued).get(1..).unwrap_or(&[]).iter().filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false)).collect();
+        return positional_args(&words, valued)
+            .get(1..)
+            .unwrap_or(&[])
+            .iter()
+            .filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false))
+            .collect();
     }
     if run.is("rsync") {
         let words = run.words();
-        if !has_short_flag(&words, RSYNC_VALUED, &['r', 'a', 'd'], &["--recursive", "--archive", "--dirs"]) {
+        if !has_short_flag(
+            &words,
+            RSYNC_VALUED,
+            &['r', 'a', 'd'],
+            &["--recursive", "--archive", "--dirs"],
+        ) {
             return Vec::new();
         }
         let pos = positional_args(&words, RSYNC_VALUED);
-        return pos[..pos.len().saturating_sub(1)].iter().filter(|w| !is_remote_spec(w)).filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false)).collect();
+        return pos[..pos.len().saturating_sub(1)]
+            .iter()
+            .filter(|w| !is_remote_spec(w))
+            .filter_map(|w| resolve_word(w, run.cwd.as_deref(), home, false))
+            .collect();
     }
     Vec::new()
 }
@@ -331,7 +443,10 @@ fn tar_sources(run: &Run, home: &Path) -> Vec<PathBuf> {
     let (mut creating, mut cwd, mut sources, mut k, mut options) =
         (false, run.cwd.clone(), Vec::new(), 0, true);
     let first = words[0];
-    if !first.starts_with('-') && !first.contains('/') && first.chars().all(|c| c.is_ascii_alphanumeric()) {
+    if !first.starts_with('-')
+        && !first.contains('/')
+        && first.chars().all(|c| c.is_ascii_alphanumeric())
+    {
         creating = first.chars().any(|c| matches!(c, 'c' | 'r' | 'u'));
         k = 1;
         for c in first.chars() {
@@ -394,7 +509,12 @@ fn tar_sources(run: &Run, home: &Path) -> Vec<PathBuf> {
                 } else if matches!(c, 'f' | 'C' | 'T' | 'X' | 'I' | 'b' | 'L' | 'V' | 's') {
                     let rest = &w[1 + idx + c.len_utf8()..];
                     if c == 'C' {
-                        let dir = if rest.is_empty() { consumes_next = true; words.get(k + 1).copied() } else { Some(rest) };
+                        let dir = if rest.is_empty() {
+                            consumes_next = true;
+                            words.get(k + 1).copied()
+                        } else {
+                            Some(rest)
+                        };
                         if let Some(dir) = dir {
                             cwd = resolve_word(dir, cwd.as_deref(), home, false).or(cwd);
                         }
@@ -412,7 +532,11 @@ fn tar_sources(run: &Run, home: &Path) -> Vec<PathBuf> {
         }
         k += 1;
     }
-    if creating { sources } else { Vec::new() }
+    if creating {
+        sources
+    } else {
+        Vec::new()
+    }
 }
 
 fn has_short_flag(words: &[&str], valued: &[&str], letters: &[char], longs: &[&str]) -> bool {
@@ -426,10 +550,16 @@ fn has_short_flag(words: &[&str], valued: &[&str], letters: &[char], longs: &[&s
             k += 2;
             continue;
         }
-        if longs.iter().any(|l| w == *l || w.starts_with(&format!("{l}="))) {
+        if longs
+            .iter()
+            .any(|l| w == *l || w.starts_with(&format!("{l}=")))
+        {
             return true;
         }
-        if w.strip_prefix('-').filter(|s| !s.is_empty() && !s.starts_with('-')).is_some_and(|c| c.chars().any(|ch| letters.contains(&ch))) {
+        if w.strip_prefix('-')
+            .filter(|s| !s.is_empty() && !s.starts_with('-'))
+            .is_some_and(|c| c.chars().any(|ch| letters.contains(&ch)))
+        {
             return true;
         }
         k += 1;
@@ -467,7 +597,9 @@ pub(super) fn prints_credential(run: &Run) -> bool {
         }
         return match rest.get(1).copied() {
             Some("token") => true,
-            Some("status") => has_short_flag(&rest[2..], &["-h", "--hostname"], &['t'], &["--show-token"]),
+            Some("status") => {
+                has_short_flag(&rest[2..], &["-h", "--hostname"], &['t'], &["--show-token"])
+            }
             Some("git-credential") => rest.get(2) == Some(&"get"),
             _ => false,
         };
@@ -475,8 +607,20 @@ pub(super) fn prints_credential(run: &Run) -> bool {
     if run.is("security") {
         let rest = past(&words, &[]);
         return match rest.first().copied() {
-            Some("find-generic-password") => has_short_flag(&rest[1..], &["-a", "-c", "-C", "-D", "-G", "-j", "-l", "-s"], &['w', 'g'], &[]),
-            Some("find-internet-password") => has_short_flag(&rest[1..], &["-a", "-c", "-C", "-d", "-D", "-j", "-l", "-p", "-P", "-r", "-s", "-t"], &['w', 'g'], &[]),
+            Some("find-generic-password") => has_short_flag(
+                &rest[1..],
+                &["-a", "-c", "-C", "-D", "-G", "-j", "-l", "-s"],
+                &['w', 'g'],
+                &[],
+            ),
+            Some("find-internet-password") => has_short_flag(
+                &rest[1..],
+                &[
+                    "-a", "-c", "-C", "-d", "-D", "-j", "-l", "-p", "-P", "-r", "-s", "-t",
+                ],
+                &['w', 'g'],
+                &[],
+            ),
             Some("dump-keychain") => has_short_flag(&rest[1..], &[], &['d'], &[]),
             Some("export") => true,
             _ => false,
@@ -502,17 +646,40 @@ pub(super) fn prints_credential(run: &Run) -> bool {
             });
     }
     if run.is("gcloud") {
-        let rest = past(&words, &["--account", "--configuration", "--project", "--impersonate-service-account"]);
+        let rest = past(
+            &words,
+            &[
+                "--account",
+                "--configuration",
+                "--project",
+                "--impersonate-service-account",
+            ],
+        );
         return rest.first() == Some(&"auth")
-            && (matches!(rest.get(1).copied(), Some("print-access-token" | "print-identity-token"))
-                || (rest.get(1) == Some(&"application-default") && rest.get(2) == Some(&"print-access-token")));
+            && (matches!(
+                rest.get(1).copied(),
+                Some("print-access-token" | "print-identity-token")
+            ) || (rest.get(1) == Some(&"application-default")
+                && rest.get(2) == Some(&"print-access-token")));
     }
     if run.is("az") {
         let p = plain(&words);
         return p.first() == Some(&"account") && p.get(1) == Some(&"get-access-token");
     }
     if run.is("kubectl") {
-        let rest = past(&words, &["-n", "--namespace", "--context", "--cluster", "--user", "--kubeconfig", "-s", "--server"]);
+        let rest = past(
+            &words,
+            &[
+                "-n",
+                "--namespace",
+                "--context",
+                "--cluster",
+                "--user",
+                "--kubeconfig",
+                "-s",
+                "--server",
+            ],
+        );
         return rest.first() == Some(&"config")
             && rest.get(1) == Some(&"view")
             && words.iter().any(|w| *w == "--raw" || *w == "--raw=true");
@@ -551,14 +718,26 @@ fn is_env_print(run: &Run) -> bool {
 
 fn is_network_sender(run: &Run) -> bool {
     let words = run.words();
-    if ["curl", "wget", "nc", "ncat", "netcat", "socat", "ftp", "sftp", "tftp", "lftp", "http", "https", "xh", "xhs"]
-        .iter()
-        .any(|p| run.is(p))
+    if [
+        "curl", "wget", "nc", "ncat", "netcat", "socat", "ftp", "sftp", "tftp", "lftp", "http",
+        "https", "xh", "xhs",
+    ]
+    .iter()
+    .any(|p| run.is(p))
     {
-        return !words.iter().all(|w| matches!(*w, "-h" | "--help" | "-V" | "--version"));
+        return !words
+            .iter()
+            .all(|w| matches!(*w, "-h" | "--help" | "-V" | "--version"));
     }
     if run.is("scp") || run.is("rsync") {
-        let pos = positional_args(&words, if run.is("scp") { SCP_VALUED } else { RSYNC_VALUED });
+        let pos = positional_args(
+            &words,
+            if run.is("scp") {
+                SCP_VALUED
+            } else {
+                RSYNC_VALUED
+            },
+        );
         return pos.len() >= 2 && pos.last().is_some_and(|dst| is_remote_spec(dst));
     }
     if run.is("gh") {
@@ -597,9 +776,16 @@ impl HomeRoots {
         let norm = |p: &Path| {
             let s = same_name(&p.to_string_lossy()).replace('\\', "/");
             let trimmed = s.trim_end_matches('/');
-            if trimmed.is_empty() { "/".to_string() } else { format!("{trimmed}/") }
+            if trimmed.is_empty() {
+                "/".to_string()
+            } else {
+                format!("{trimmed}/")
+            }
         };
-        Self { lex: norm(&lexical(home)), real: norm(&real(home)) }
+        Self {
+            lex: norm(&lexical(home)),
+            real: norm(&real(home)),
+        }
     }
 
     fn rel(&self, path: &Path) -> Option<String> {
@@ -625,8 +811,12 @@ impl HomeRoots {
             return false;
         };
         let bytes = rel.as_bytes();
-        CREDENTIAL_STORES.iter().any(|g| glob_path(same_name(g).as_bytes(), bytes))
-            && !CREDENTIAL_EXCEPTIONS.iter().any(|g| glob_path(same_name(g).as_bytes(), bytes))
+        CREDENTIAL_STORES
+            .iter()
+            .any(|g| glob_path(same_name(g).as_bytes(), bytes))
+            && !CREDENTIAL_EXCEPTIONS
+                .iter()
+                .any(|g| glob_path(same_name(g).as_bytes(), bytes))
     }
 
     fn is_credential(&self, path: &Path) -> bool {
@@ -639,16 +829,33 @@ impl HomeRoots {
         }
         let check_dir = |s: &str| {
             let dir = s.trim_end_matches('/');
-            let prefix = if dir.is_empty() { "/".to_string() } else { format!("{dir}/") };
+            let prefix = if dir.is_empty() {
+                "/".to_string()
+            } else {
+                format!("{dir}/")
+            };
             if self.lex.starts_with(&prefix) || self.real.starts_with(&prefix) {
                 return true;
             }
-            if let Some(rel) = prefix.strip_prefix(&self.lex).or_else(|| prefix.strip_prefix(&self.real)) {
-                let rel_prefix = if rel.is_empty() { String::new() } else { rel.to_string() };
+            if let Some(rel) = prefix
+                .strip_prefix(&self.lex)
+                .or_else(|| prefix.strip_prefix(&self.real))
+            {
+                let rel_prefix = if rel.is_empty() {
+                    String::new()
+                } else {
+                    rel.to_string()
+                };
                 let excepted = CREDENTIAL_EXCEPTIONS.iter().any(|g| {
-                    same_name(g).strip_suffix('*').is_some_and(|lit| rel_prefix.starts_with(lit))
+                    same_name(g)
+                        .strip_suffix('*')
+                        .is_some_and(|lit| rel_prefix.starts_with(lit))
                 });
-                if !excepted && CREDENTIAL_STORES.iter().any(|g| same_name(g).starts_with(&rel_prefix)) {
+                if !excepted
+                    && CREDENTIAL_STORES
+                        .iter()
+                        .any(|g| same_name(g).starts_with(&rel_prefix))
+                {
                     return true;
                 }
             }
@@ -672,7 +879,9 @@ pub(super) fn folder_contains(folder: &Path, check: &dyn Fn(&Path) -> bool) -> b
     let mut stack = vec![folder.to_path_buf()];
     let mut seen = 0usize;
     while let Some(dir) = stack.pop() {
-        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             seen += 1;
             if seen > MOST_FOLDER_SCAN {
@@ -698,13 +907,20 @@ fn run_reads_credential_source(roots: &HomeRoots, home: &Path, run: &Run) -> boo
         || is_env_print(run)
         || run.reads.iter().any(|p| roots.is_credential(p))
         || run.held.iter().any(|p| roots.is_credential(p))
-        || run_read_paths(run, home, true).iter().any(|p| roots.is_credential(p))
-        || folder_reads(run, home).iter().any(|f| roots.folder_holds(f))
+        || run_read_paths(run, home, true)
+            .iter()
+            .any(|p| roots.is_credential(p))
+        || folder_reads(run, home)
+            .iter()
+            .any(|f| roots.folder_holds(f))
 }
 
 fn reads_credential_source(call: &Call, roots: &HomeRoots) -> bool {
     call.reads.iter().any(|p| roots.is_credential(p))
-        || call.runs.iter().any(|r| run_reads_credential_source(roots, &call.home, r))
+        || call
+            .runs
+            .iter()
+            .any(|r| run_reads_credential_source(roots, &call.home, r))
 }
 
 pub(super) fn credential_send(call: &Call) -> Option<Hit> {

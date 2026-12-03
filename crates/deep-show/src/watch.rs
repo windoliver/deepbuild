@@ -1113,7 +1113,10 @@ pub fn run(scenario: &'static Scenario, startup: &'static Startup, options: Opti
                     let reply = st.hub.call(&a.call);
                     // A read or a diagnostic mode touches nothing the window shows, so it asks
                     // for no frame (the planted mode draws on the live surface instead).
-                    let quiet = matches!(a.call, Call::Mode(..) | Call::Presented(_));
+                    let quiet = matches!(
+                        a.call,
+                        Call::Mode(..) | Call::Presented(_) | Call::CameraPaths(_)
+                    );
                     let planted_live = matches!(a.call, Call::Mode(..))
                         && st.hub.scenario.planted
                             == Some(crate::hub::Planted::ModeDrawsLiveSurface);

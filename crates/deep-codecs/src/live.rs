@@ -168,8 +168,10 @@ pub fn serve_live(args: &[String]) -> i32 {
                 }
                 let mut got = None;
                 for (i, smp) in t.samples.iter().enumerate().take(s + 1).skip(from) {
-                    let bytes =
-                        data.get(smp.offset as usize..smp.offset as usize + smp.size as usize)?;
+                    let bytes = data.get(
+                        smp.offset as usize
+                            ..(smp.offset as usize).saturating_add(smp.size as usize),
+                    )?;
                     let early = kept_ahead(place[i], k as usize, ahead.len());
                     let early = early && !base_rule && !every_key;
                     samples += 1;
@@ -236,7 +238,8 @@ mod tests {
     fn a_picture_not_kept_is_not_copied() {
         let (w, h) = (64usize, 64usize);
         let frames: Vec<Vec<u8>> = (0..3u8).map(|k| vec![40 + 60 * k; w * h * 3 / 2]).collect();
-        let (coded, avcc, _) = apple::encode_h264(&frames, w, h, &[0, 1, 2], 30, None).unwrap();
+        let (coded, avcc, _) =
+            apple::encode_h264(frames.into_iter().map(Ok), w, h, &[0, 1, 2], 30, None).unwrap();
         let config = (*b"avcC", avcc);
         let mut dec =
             apple::LiveDecoder::new(*b"avc1", &config, (64, 64), (w, h), false, 8).unwrap();

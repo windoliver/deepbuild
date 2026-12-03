@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/reading-codes.ts": [
+    {
+      "find": [
+        "  [(t) => `${like(t, '%watch-only%')} AND ${starts(t, CANT_RUN)}`, 'hooks_cant_run'],"
+      ],
+      "wrong": [
+        "  [(t) => `${like(t, '%watch-only%')} AND ${starts(t, CANT_RUN)}`, 'watch_only'],"
+      ]
+    }
+  ]
+}
