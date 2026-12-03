@@ -783,6 +783,10 @@ alone.push('tests/acceptance/211/');
 timed.push('tests/acceptance/211/ac8-budgets.test.ts');
 
 alone.push('tests/acceptance/2896/');
+redrafted['tests/acceptance/2896/refusals.test.ts'] = 'tests/acceptance/2896-redraft-4446/';
+byHand.push('tests/acceptance/2896/refusals.test.ts');
+redrafted['tests/acceptance/4446/refusals.test.ts'] = 'tests/acceptance/4446-redraft-next/';
+byHand.push('tests/acceptance/4446/refusals.test.ts');
 
 alone.push('tests/acceptance/981/');
 timed.push('tests/acceptance/981/ac8-budget.test.ts');
@@ -1173,6 +1177,11 @@ byHand.push('tests/acceptance/344/reach.test.ts');
 const redrafted3407 = ['answered', 'kinds', 'why'].map((name) => `tests/acceptance/3407/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3407.map((path) => [path, 'tests/acceptance/3407-redraft/'])));
 byHand.push(...redrafted3407);
+redrafted['tests/acceptance/4421/waivers.test.ts'] = 'tests/acceptance/4421-redraft-1/';
+byHand.push('tests/acceptance/4421/waivers.test.ts');
 const redrafted4481 = ['dependency', 'identical', 'budget', 'planted'].map((name) => [`tests/acceptance/4481/ac1-${name}.test.ts`, 'tests/acceptance/4481-redraft-ac1/']);
 Object.assign(redrafted, Object.fromEntries(redrafted4481));
 byHand.push(...redrafted4481.map(([path]) => path));
+const redrafted4009 = ['caps', 'cost', 'reference', 'planted'].map((name) => [`tests/acceptance/4009/${name}.test.ts`, 'tests/acceptance/4009-redraft-fixtures/']);
+Object.assign(redrafted, Object.fromEntries(redrafted4009));
+byHand.push(...redrafted4009.map(([path]) => path));

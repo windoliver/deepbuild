@@ -108,7 +108,13 @@ impl Hub<'_> {
                     .installed
                     .iter()
                     .filter(|i| i["slot"] == interface)
-                    .map(|i| json!({"name": i["fill"], "kit": i["kit"]}))
+                    .map(|i| {
+                        let mut f = json!({"name": i["fill"], "kit": i["kit"]});
+                        if let Some(codes) = i.get("codes") {
+                            f["codes"] = codes.clone();
+                        }
+                        f
+                    })
                     .collect();
                 if self.startup.listing == Some(Listing::FillAsEntry) {
                     // Planted: the slot's fills listed as entries of a registry.

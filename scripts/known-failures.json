@@ -74,6 +74,55 @@
       "reason": "retired by #668's two blind redrafts: this first draft expects deep doctor to exit 0 with every item OK or \"not checked\", and the design's exit-code table and the owner's decision on #1713 (2026-11-27) give 3 when an item is not checked; #3596 (closed 2026-12-02) rewords the criterion as no failed item and exit 0 or 3. tests/acceptance/668-redraft-1713/ and tests/acceptance/668-redraft2-3ee80c65/ are its tests (each passes at its head; each of the second's four twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
       "approval": "#668, the parent session's order of 2026-12-03 03:27Z (\"go ahead with ONE second blind redraft … no third draft whatever it reads, and the retirement PR comes back to the owner through the merger's gate with the redrafts' results\"), given under the owner's words typed in the parent session on 2026-12-03 (about 00:55Z: \"Apply you recommendations as my decision . You do them\"); two redrafts that pass retire the test by the design's Dogfooding swap rule. The owner typed nothing about this test",
       "redraft": "tests/acceptance/668-redraft-1713/"
+    },
+    {
+      "id": "tests/acceptance/1016/recovery.test.ts › AC3 #1016.4d1dc510 recovery after a kill › AC3 #1016.4d1dc510 a build killed with SIGKILL while it holds tokens: while another leased build runs no token is added; once none runs the pipe holds all 11 tokens again within 2 s",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires both builds to be given the same named pipe and no token added while B runs, where each build now gets a pipe of its own and A's tokens come back as soon as its group is gone (design, Lease); tests/acceptance/1016-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1016-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1016/recovery.test.ts › AC3 #1016.4d1dc510 recovery after a kill › AC3 #1016.4d1dc510 (wrong program) a refill that tops up the pipe while a build runs (DEEP_HUB_PLANT=refills-while-running) puts more than 11 jobs in flight and fails, naming the sample",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires both builds to be given the same named pipe and no token added while B runs, where each build now gets a pipe of its own and A's tokens come back as soon as its group is gone (design, Lease); tests/acceptance/1016-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1016-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1411/floor.test.ts › AC3 #1411.36f7169d a held-back pool keeps a token out, so a running build finishes › AC3 #1411.36f7169d a held-back pool never reaches 0 tokens, so a running build always finishes",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft reads the build's own pipe after the build ended, and that pipe now goes with the build (design, Lease); the redraft reads the pool's pipe; tests/acceptance/1411-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1411-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1411/floor.test.ts › AC3 #1411.36f7169d a held-back pool keeps a token out, so a running build finishes › AC3 #1411.36f7169d (wrong program) a pool that holds back every token at critical (DEEP_HUB_PLANT=holds-back-every-token) is left with none once the build ends, and fails",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft reads the build's own pipe after the build ended, and that pipe now goes with the build (design, Lease); the redraft reads the pool's pipe; tests/acceptance/1411-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1411-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/2648/pipe.test.ts › AC4 #2648.26092d61 the job pool's pipe is refilled when the last leased command ends, and not on a beat with nothing held › AC4 #2648.26092d61 the pipe holds its full count at once after the one leased command ends, and nothing writes to it for the next 60 s",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/2648/pipe.test.ts › AC4 #2648.26092d61 the job pool's pipe is refilled when the last leased command ends, and not on a beat with nothing held › AC4 #2648.26092d61 the planted refills-while-running still fails, naming the sample read while the leased command ran",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_4371_cow_checkpoints › ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu",
+      "note": "",
+      "reason": "retired by #4371's amended criterion 4: this first draft holds all 1,200 checkpoints to 20% of the CPU of full copies, and #547 criterion 1 needs each whole checkpoint (the first and every eighth) to check every unwritten page against live memory, which alone costs about 24% of them; the owner amended criterion 4 on 2026-12-03 so the CPU budget counts only the checkpoints of pages. tests/acceptance/4371-redraft-ac4/ is its blind redraft (it fails on the base 813bf1947 at 13.87% of the memory of full copies and on the unknown plant, and passes at its head at 2.01% memory and 11.17% CPU)",
+      "approval": "#4371, the owner's choice typed in the #4371 session on 2026-12-03 (\"Approve amendment, then close\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/4371-redraft-ac4/"
     }
   ]
 }

@@ -2622,7 +2622,15 @@
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "wasmtime": {
           "spec": "=49.0.5",
-          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only."
+          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only; #4371 adds its pooling allocator, which shared engines instantiate from."
+        },
+        "wasmi": {
+          "spec": "=1.1.0",
+          "why": "Issue #4371: the fast tier, an interpreter that runs a cold check-time program in under 2 ms with no Cranelift compile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4371: the AOT cache's key and its artifacts' digest, checked before any deserialized bytes run. Already in the workspace tree."
         }
       },
       "target.'cfg(target_arch = \"wasm32\")'.dependencies": {
@@ -3895,6 +3903,14 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-evidence/Cargo.toml": {
+      "dependencies": {
+        "sha2": {
+          "spec": "^0.11.1",
+          "why": "Issue #4482: the evidence store's SHA-256 through its raw compression, whose eight state words a continuation saves; 0.11 uses the ARMv8 and x86 SHA instructions, already in the lockfile."
         }
       }
     },

@@ -63,10 +63,10 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     cursor: maybe(str('Where to continue: the next a cut reply gave.')),
   }),
   deep_claim: object({
-    task_ref: str('The task: task:<id>, or the message that asked for it.', '^(task:[0-9A-Za-z]+|session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*)$'),
-    attempt: { type: 'integer', description: 'Which attempt at the task this is.' },
-    commit: str('The commit the work is at, by its full SHA.', '^[0-9a-f]{40}$'),
-    scope: { type: 'string', enum: ['session', 'child', 'task'] },
+    task_ref: maybe(str('The task: task:<id>, or the message that asked for it; null for your session\'s newest open task, else the last message you were sent.', '^(task:[0-9A-Za-z]+|session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*)$')),
+    attempt: maybe({ type: 'integer', description: 'Which attempt at the task this is; null for the one after the task\'s last claim.' }),
+    commit: maybe(str('The commit the work is at, by its full SHA; null for your worktree\'s HEAD, so commit your work first.', '^[0-9a-f]{40}$')),
+    scope: oneOf(['session', 'child', 'task'], 'null for session.'),
     predictions: maybe({ type: 'array', items: object({ check: str(), expects: { type: 'string', enum: ['passed', 'failed'] } }), description: 'What you expect each check to show, before it runs.' }),
   }),
   deep_evidence: object({
@@ -74,7 +74,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     kind: maybe(str('What the file is, such as screenshot.')),
     origin: maybe(str('Leave null: the file is stored with origin agent whatever this says, since origin comes from your connection.')),
   }),
-  deep_run: object({ check: str('A check the repo\'s spec names.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
+  deep_run: object({ check: str('A check the repo\'s spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone.'), claim: maybe(str('The claim the run is for; null for your newest.', HANDLE('claim'))) }),
   deep_show: object({
     doc: str('The document, by the doc ID the hub minted for your claim, ask or prompt.', '^[0-9A-Za-z]{26}$'),
     document: maybe(str('A whole revision, as one string holding its JSON text (serialize the object; an object here is refused): the envelope and its maps keyed by ID, with no id, no layers and no item layer, since your layer comes from your connection. null with patch or for a render-back.')),
@@ -297,6 +297,12 @@ export function toolList(): (Listed & { _meta?: Obj })[] {
     .map(([name, inputSchema]) => ({ name, description: text[name]!, inputSchema, annotations: annotations(name), ...(upFront.has(name) ? { _meta: { 'anthropic/alwaysLoad': true } } : {}) }));
 }
 
+function hinted(tool: string, args: unknown): Obj {
+  const fields = Object.keys((SCHEMAS[tool] as { properties?: Obj }).properties ?? {});
+  const kept = isObj(args) ? Object.fromEntries(Object.entries(args).filter(([k]) => fields.includes(k))) : {};
+  return JSON.stringify(kept).length <= 1024 ? kept : {};
+}
+
 /**
  * A call's arguments held to its tool's schema, as strictly as the hub holds any request: a field it doesn't list, a
  * missing required one or a wrong type is refused at its path. A nullable field left out reads as null. A required
@@ -306,7 +312,7 @@ export function checkArguments(tool: string, args: unknown): Obj {
   const schema = published()[tool] ?? ACTION_SCHEMAS[tool];
   if (!schema) {
     const near = nearest(tool, Object.keys(SCHEMAS));
-    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool);
+    throw refuse('not_found', '/params/tool', near ? `Call ${near} in place of ${tool}.` : `Call one of the deep_* tools: ${Object.keys(SCHEMAS).join(', ')}.`, tool, false, near ? { tool: near, example_args: hinted(near, args) } : { tool: 'deep_status', example_args: {} });
   }
   if (tool === 'deep_kinds' && isObj(args) && args.op === 'fetch') {
     throw refuse('enum', '/params/arguments/op', 'Call deep_job with op fetch and the same library and id, or pack and asset: deep_kinds only looks things up, and bringing an asset in is deep_job\'s fetch.', args.op);

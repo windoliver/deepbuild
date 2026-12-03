@@ -9,7 +9,7 @@
 //               packages they load, bundled with what they don't need at run time left out. bin/deep.mjs is
 //               scripts/npm-launcher.mjs. This platform's deep-hook package is its optional dependency.
 //   deep-hook-<platform>-<arch>/  `@deepbuild/deep-hook-<platform>-<arch>`, for this host's platform and linux-x64 and
-//               linux-arm64: bin/deep-hook, bin/deep-js-list (checks-command's test lister) and SQLite's native module,
+//               linux-arm64: bin/deep-hook, bin/deep-js-list (checks-command's test lister), bin/deep-evidence (the evidence store's SHA-256) and SQLite's native module,
 //               and this host's bin/deep-show, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify.
 // <dir>/stage.json lists the package folders, each with its built tree when it has one.
 //   node scripts/release-stage.mjs --out <dir> --here
@@ -58,7 +58,7 @@ const cargoHome = process.env.CARGO_HOME ?? join(home, '.cargo');
 const cargo = existsSync(join(cargoHome, 'bin', 'cargo')) ? join(cargoHome, 'bin', 'cargo') : 'cargo';
 // No compiler wrapper (a build cache your cargo config may name): the release compiles with rustc itself.
 const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(home, '.rustup'), RUSTC_WRAPPER: '' };
-run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
+run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
 if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
 const builds = new Map([[HOST, join(REPO, 'target', 'release')]]);
@@ -76,7 +76,7 @@ for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
   const ar = join(out, `.ar-${triple}`);
   writeFileSync(ar, `#!/bin/sh\nexec '${zig}' ar "$@"\n`, { mode: 0o755 });
   const cc = triple.replaceAll('-', '_');
-  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-supervisor', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
+  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', '-p', 'deep-supervisor', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
   builds.set(`linux-${arch}`, join(REPO, 'target', triple, 'release'));
 }
 
@@ -174,13 +174,13 @@ writeFileSync(join(pkg, 'package.json'), `${JSON.stringify({
   optionalDependencies: Object.fromEntries([...builds.keys()].sort().map((p) => [hookName(p), version])),
 }, null, 2)}\n`);
 
-// Each platform's deep-hook package (deep-hook, deep-js-list and SQLite's native module), and the built tree it matches.
+// Each platform's deep-hook package (deep-hook, deep-js-list, deep-evidence and SQLite's native module), and the built tree it matches.
 const staged = [{ dir: 'deepbuild' }];
 for (const [platform, release] of builds) {
   const [os, cpu] = platform.split('-');
   const hookPkg = join(out, `deep-hook-${platform}`);
   const built = join(out, `built-${platform}`);
-  const platformBins = os === 'win32' ? ['deep-hook', 'deep-js-list'] : ['deep-hook', 'deep-js-list', 'deep-supervisor'];
+  const platformBins = os === 'win32' ? ['deep-hook', 'deep-js-list', 'deep-evidence'] : ['deep-hook', 'deep-js-list', 'deep-evidence', 'deep-supervisor'];
   const sources = {
     ...Object.fromEntries(platformBins.map((name) => [platform === HOST ? program(name) : name, join(release, platform === HOST ? program(name) : name)])),
     'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
