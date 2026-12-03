@@ -134,6 +134,11 @@ export async function headOf(cwd: string): Promise<{ sha: string; branch: string
   const packed = loose || (((await text(join(dirs.common, 'packed-refs'))) ?? '').split('\n').find((l) => l.endsWith(` ${ref}`))?.slice(0, 40) ?? '');
   return /^[0-9a-f]{40}$/.test(packed) ? { sha: packed, branch: ref.replace(/^refs\/heads\//, '') } : undefined;
 }
+export async function uncommittedIn(cwd: string): Promise<number> {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+  const r = await run('git', ['-C', cwd, 'status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all'], { env, timeout: 10_000 });
+  return r.error ? 0 : r.stdout.split('\n').filter(Boolean).length;
+}
 /** The commits from `from` (exclusive) to `to`, oldest first; just `to` when `from` isn't one of its ancestors. */
 export async function commitsBetween(cwd: string, from: string, to: string): Promise<string[]> {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
