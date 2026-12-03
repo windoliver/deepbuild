@@ -143,7 +143,8 @@ class Selection {
   /**
    * Whether the claim's commit keeps a check's result from an earlier commit: the claim names the change, and no
    * changed path is an input of the check. A path is an input when the check declares none, matches one of its
-   * globs, was read by its runs there, or matches no glob any check on the claim declares.
+   * globs, was read by its runs there, is a lockfile, manifest or toolchain file (`SHARED`), or matches no glob any
+   * check on the claim declares.
    */
   private carry(c: ClaimCheck, from: string): boolean {
     const key = `${c.check}\0${from}`;
