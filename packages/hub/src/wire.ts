@@ -40,6 +40,7 @@ export interface Refusal {
   schema?: Record<string, unknown>; loaded?: number; total?: number; retry_after_ms?: number; next?: Next;
 }
 const actualText = (actual: unknown): string => (typeof actual === 'string' ? actual : actual === undefined ? '' : JSON.stringify(actual) ?? String(actual));
+export const nextBlock = (next: Next) => ({ type: 'resource', resource: { uri: 'deep://next', mimeType: 'application/json', text: JSON.stringify({ next }) } });
 export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false, next?: Next): Refusal {
   return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [], ...(next ? { next } : {}) };
 }

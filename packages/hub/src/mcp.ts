@@ -12,7 +12,7 @@ import { CODES, codePage } from './codes.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
-import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
+import { activePlant, line, nextBlock, refusal, startOf, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const UNREACHABLE_MS = 1000;
@@ -351,7 +351,7 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
           else {
             const { next, ...error } = value as Refusal;
-            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [{ type: 'text', text: JSON.stringify({ next }) }] : [])], isError: true } });
+            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } });
           }
         }));
         break;

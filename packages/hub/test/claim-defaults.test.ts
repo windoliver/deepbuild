@@ -33,7 +33,12 @@ function repo(home: string, name: string, commit: boolean): string {
   return work;
 }
 
-const hintOf = (reply: Obj): Obj => JSON.parse(reply.result.content[1]?.text ?? 'null') as Obj;
+const hintOf = (reply: Obj): Obj => {
+  const [, block, ...rest] = reply.result.content as Obj[];
+  expect(rest).toEqual([]);
+  expect(block).toMatchObject({ type: 'resource', resource: { uri: 'deep://next', mimeType: 'application/json' } });
+  return JSON.parse(block!.resource.text) as Obj;
+};
 
 describe('deep_claim and deep_run take the session\'s own defaults (#4446)', () => {
   it('claims with no arguments on the session\'s task, the next attempt and its worktree\'s HEAD, then runs all in one call, never PASS on checks that counted nothing', async () => {

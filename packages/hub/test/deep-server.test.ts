@@ -187,7 +187,7 @@ describe('each deep_* tool called once through both servers against one fixture 
 });
 
 describe('a refusal with a next hint', () => {
-  it('reaches the agent from both servers alike, the refusal first and its next hint beside it, never inside', async () => {
+  it('reaches the agent from both servers alike, the refusal its one text block and its next hint a resource beside it, never inside', async () => {
     const dir = home();
     new FixtureHub(dir, [], true);
     const servers = (['node', 'rust'] as const).map((side) => new Server(side, dir));
@@ -196,8 +196,9 @@ describe('a refusal with a next hint', () => {
       const [n, r] = await Promise.all(servers.map((s) => s.ask(300 + i, 'tools/call', { name: tool, arguments: {} })));
       expect(bytes(r), `${tool}: deep-hook mcp's refusal is deep mcp's`).toBe(bytes(n));
       const { next, ...error } = REFUSALS[tool]!;
-      const content = JSON.parse(r!).result.content.map((c: Line) => JSON.parse(c.text));
-      expect(content, `${tool}: the refusal as error@2 holds it, then its hint`).toEqual(next ? [error, { next }] : [error]);
+      const content = JSON.parse(r!).result.content as Line[];
+      expect(content.filter((c) => c.type === 'text').map((c) => JSON.parse(c.text)), `${tool}: the refusal's one text block is error@2`).toEqual([error]);
+      expect(content.filter((c) => c.type === 'resource').map((c) => JSON.parse(c.resource.text)), `${tool}: its hint is a resource beside it`).toEqual(next ? [{ next }] : []);
     }
   }, 60_000);
 });

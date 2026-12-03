@@ -928,8 +928,12 @@ pub fn serve(rest: &[String]) -> ExitCode {
                         let mut blocks = vec![content];
                         if let Some(next) = next {
                             blocks.push(object(vec![
-                                ("type", text("text")),
-                                ("text", Value::String(ordered(&object(vec![("next", next)])))),
+                                ("type", text("resource")),
+                                ("resource", object(vec![
+                                    ("uri", text("deep://next")),
+                                    ("mimeType", text("application/json")),
+                                    ("text", Value::String(ordered(&object(vec![("next", next)])))),
+                                ])),
                             ]));
                         }
                         let mut result = vec![
