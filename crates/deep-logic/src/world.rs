@@ -356,6 +356,14 @@ impl Stored {
     }
 }
 
+pub(crate) fn put_page(memory: &mut Vec<u8>, page: u32, bytes: &[u8]) {
+    let at = page as usize * PAGE as usize;
+    if memory.len() < at + PAGE as usize {
+        memory.resize(at + PAGE as usize, 0);
+    }
+    memory[at..][..PAGE as usize].copy_from_slice(bytes);
+}
+
 impl Live {
     /// Doubles the spacing while the ring passes its budget: each checkpoint off the new spacing
     /// is dropped, its pages merged into the next one kept (the pages it wrote are as they were
@@ -444,11 +452,7 @@ pub(crate) fn merge(earlier: Option<Memory>, later: Memory) -> Memory {
         (None, l) | (Some(_), l @ Memory::Whole(_)) => l,
         (Some(Memory::Whole(mut m)), Memory::Pages(p)) => {
             for (i, b) in p {
-                let at = i as usize * PAGE as usize;
-                if m.len() < at + PAGE as usize {
-                    m.resize(at + PAGE as usize, 0);
-                }
-                m[at..][..PAGE as usize].copy_from_slice(&b);
+                put_page(&mut m, i, &b);
             }
             Memory::Whole(m)
         }
