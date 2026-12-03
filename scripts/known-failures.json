@@ -53,6 +53,13 @@
       "reason": "retired by #3389's blind redraft: the first draft answers its ask through a cli hello from the process its own tool hello names as the agent's parent, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-c0c50375/ is its test (passes at its head; both twins fail it, BASE-FAILURE.txt). It still runs and reads as LISTED.",
       "approval": "#3389, the owner's words typed in the parent session on 2026-12-02 (23:31Z \"use your recommendation as my decisions\"; 23:33Z \"keep going until finish them. dont stop to wait on me\"); counting the second draft and retiring the first to it was decided by the parent session's recommendation under those words, after the two redrafts disagreed (Dogfooding: \"two that disagree, comes to you once\")",
       "redraft": "tests/acceptance/3389-redraft-c0c50375/"
+    },
+    {
+      "id": "tests/acceptance/1456-redraft-ac2-ac4/replay.test.ts › #1456.f70bc414 › #1456.f70bc414: a record the merge base wrote, replayed, gives every session the state the merge base read",
+      "note": "",
+      "reason": "retired by #1456's two blind redrafts: this test's hooks-cant-run session is a process gone mid-turn whose hooks can't run, and since 5b67bcf57 (PR 4052, #3925) the design's precedence shows a process gone mid-turn as flagged (rule gone) ahead of stuck (rule hooks), so it reads flagged where the test expects stuck; its other 7 sessions read as before. tests/acceptance/1456-redraft2-f70bc414/ and tests/acceptance/1456-redraft3-f70bc414/ are its tests (each passes at its head and each of its five twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#1456, the owner's words typed in the parent session on 2026-12-03 (about 00:55Z, after the parent listed this ask by file name: \"Apply you recommendations as my decision . You do them\"); starting a second blind redraft was decided by the parent session's recommendation under those words, and two redrafts that pass retire the test by the design's Dogfooding swap rule",
+      "redraft": "tests/acceptance/1456-redraft2-f70bc414/"
     }
   ]
 }
