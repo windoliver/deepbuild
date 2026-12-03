@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 export const REPO = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const DEEP_HOOK = join(REPO, 'target/debug/deep-hook');
 export const DEFAULT_RULES = join(REPO, 'crates/deep-hook/default-rules.json');
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 const made: string[] = [];
 export function tempDir(): string {
@@ -47,6 +46,7 @@ export function runProgram(command: string, args: readonly string[], o: { env: N
     let timedOut = false;
     child.stdout.setEncoding('utf8').on('data', (d: string) => (stdout += d));
     child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+    // deadline: kills a child that hangs past its bound, so the test fails on its reading instead of hanging
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, o.timeoutMs ?? 30_000);
     child.on('error', (error) => { clearTimeout(timer); resolve({ code: null, stdout, stderr: `${stderr}${String(error)}`, timedOut }); });
     child.on('close', (code) => { clearTimeout(timer); resolve({ code, stdout, stderr, timedOut }); });
@@ -155,6 +155,7 @@ export async function waitFor<T>(probe: () => Promise<T | undefined>, ms: number
   for (;;) {
     const value = await probe();
     if (value !== undefined || Date.now() > deadline) return value;
-    await sleep(200);
+    // deadline: the pause between two reads of the record, which has no event to await; the poll's own bound ends it
+    await new Promise<void>((resolve) => setTimeout(resolve, 200));
   }
 }
