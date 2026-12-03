@@ -24,17 +24,18 @@ export function groundDoc(id, size, items) {
   return { format: 1, id, profile: 'scene', title: id, description: `${id}: the #2017 budgets' fixture.`, size, camera: 'cam', seed: 2017,
     requires: { modules: { scene3d: '^1' } }, budget: { class: 'work_product' }, layers: { main: { writer: 'agent:alpha', title: 'Main', order: 'a0' } }, items };
 }
+const showpiece = (doc) => ({ ...doc, budget: { class: 'showpiece' } });
 export const groundStages = () => ({
   budget: groundDoc('budgets-2017', [640, 360], { cam: groundCamera([0, 30, 150], [0, 0, 0]), sun: groundSun, ...groundMaterials(),
     prop: groundProp(1000, [0, 0, 0]), mesh: groundMesh(100, [2, 0, 0]), field: groundFlat([200, 200], [0, 0, 0], 'soil'), ...groundProtos(),
     scatter: groundScatter('field', 100_000), path: groundPath(1000, [0, 1, 0]) }),
-  bare: groundDoc('still-2017-bare', [640, 360], { cam: groundCamera([0, 25, 300], [0, 0, 0]), sky: groundSky, sun: groundSun, turf: groundMaterial([0.3, 0.42, 0.2], 0.9),
-    ...groundMaterials(), block: groundBox([1, 1, 1], [0, 12.5, 230], 'clay') }),
-  still: groundDoc('still-2017', [640, 360], { cam: groundCamera([0, 25, 300], [0, 0, 0]), sky: groundSky, sun: groundSun, turf: groundMaterial([0.3, 0.42, 0.2], 0.9),
+  bare: showpiece(groundDoc('still-2017-bare', [640, 360], { cam: groundCamera([0, 25, 300], [0, 0, 0]), sky: groundSky, sun: groundSun, turf: groundMaterial([0.3, 0.42, 0.2], 0.9),
+    ...groundMaterials(), block: groundBox([1, 1, 1], [0, 12.5, 230], 'clay') })),
+  still: showpiece(groundDoc('still-2017', [640, 360], { cam: groundCamera([0, 25, 300], [0, 0, 0]), sky: groundSky, sun: groundSun, turf: groundMaterial([0.3, 0.42, 0.2], 0.9),
     ...groundMaterials(), ground: { kind: 'plate@1', params: { terrain: { ...GROUND_PLATE } }, material: 'turf' },
     lawn: groundFlat([10, 10], [0, 12, 230], 'soil'), ...groundProtos(), shrubs: groundScatter('lawn'), prop: groundProp(64, [-6, 12, 240]), mesh: groundMesh(16, [6, 12, 240]),
     path: groundPath(100, [0, 14, 200]),
-    rail: { kind: 'extrude@1', params: { outline: [[0, -0.05], [0.1, -0.05], [0.1, 0.05], [0, 0.05]], along: { curve: 'path', range: [0, 1], rings: 256 } }, material: 'clay' } }),
+    rail: { kind: 'extrude@1', params: { outline: [[0, -0.05], [0.1, -0.05], [0.1, 0.05], [0, 0.05]], along: { curve: 'path', range: [0, 1], rings: 256 } }, material: 'clay' } })),
   ...Object.fromEntries([true, false].map((swaying) => {
     const pos = Array.from({ length: 10_000 }, (_, k) => [3 * (k % 100), 0, 3 * Math.floor(k / 100)]);
     return [swaying ? 'forestOn' : 'forestOff', groundDoc(`forest-2017-${swaying}`, FLARE_SIZE, {

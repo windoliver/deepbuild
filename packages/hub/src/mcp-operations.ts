@@ -787,7 +787,7 @@ export class McpOperations {
   }
 
   async proposeRuleRemoval(session: string, repo: string, target: string, change: string): Promise<Obj> {
-    if (this.options.settings.plant === 'hold-raise-fails') throw Error('DEEP_HUB_PLANT=hold-raise-fails: the planted raise failed');
+    if (this.options.settings.plant === 'hold-raise-fails') throw Error('the planted program hold-raise-fails: the planted raise failed');
     const scrub = (text: string, max: number) => scrubText(text, { held: this.options.settings.held }).slice(0, max);
     return this.raiseProposal(session, repo, scrub(target, 1000), scrub(change, 4000), []);
   }

@@ -190,6 +190,7 @@ export interface SessionMemoryPort {
   sessionRules(params: Obj): Promise<Obj>;
   memoryAct(params: Obj, context: CallContext): Promise<Obj>;
   syncStanding(): Promise<void>;
+  permissionsAnswered(ask: string, decision: string): boolean;
 }
 
 /** The transcripts capabilities consumed by another hub domain. */

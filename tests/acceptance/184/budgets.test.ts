@@ -25,6 +25,7 @@ import {
 } from './helpers.ts';
 import { POLICY, mazePiece, mazeProgram, routeBot, routeBotProgram } from './programs.ts';
 import { bakeCall, onLogic } from '../533/helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const FILE = 'tests/acceptance/184/budgets.test.ts';
 const READINGS = 5;
@@ -37,7 +38,7 @@ const FLOOR_X = 50;
 /** The record's gaps: the task as given, naming its criterion and #184, valid by the lane's validator, this file timed. */
 async function recordGaps(task: Obj, criterion: string): Promise<string[]> {
   const gaps: string[] = [];
-  const budgets = readJson(join(REPO, 'benchmarks', 'budgets.json'));
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   const found = (budgets['tasks'] as Obj[] | undefined)?.find((t) => t['id'] === task['id']);
   if (!found) gaps.push(`benchmarks/budgets.json has no task ${String(task['id'])} for the perf lane and the budget window to compare with the merge base`);
   else {

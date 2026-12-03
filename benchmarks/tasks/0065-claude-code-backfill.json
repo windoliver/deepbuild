@@ -1,0 +1,11 @@
+{
+  "id": "claude-code-backfill",
+  "command": [
+    "node",
+    "benchmarks/claude-code.mjs",
+    "backfill"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #18 first measurement: the merge base has no Claude Code bench. One process writes 100 sessions' transcripts over 30 days, each 2,000 lines of the corpus's recorded tools transcript, starts the hub on a temp home under the test VFS and backfills each through test.load, then counts the events through events.read, so p50 includes the writing, the hub's start and Node's; the issue's 2 minutes stays in tests/acceptance/18/kit/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

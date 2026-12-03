@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { lstatSync } from 'node:fs';
 import { basename, dirname, join, posix } from 'node:path';
+import { knownFiles, KNOWN_PARTS, mergeKnown, partsIn } from './known-lists.mjs';
 import { LANE_FILE } from './lanes.mjs';
 import { APPROVERS, blobId, git, isTestFile, keyedStrings, listFiles, literals, named, outsideTests, readAll, relativeImports, removedLines, resolveModule, RUNNER_CONFIG, show, signersIn, sourceOf, spans, tagsIn, tagsWithImports, testImports, underTestPaths } from './proof-change.mjs';
 
@@ -24,9 +25,21 @@ const DECISIONS = {
 const LANES_CODE = /^scripts\/(?:(?:proof[^/]*|lanes|lanes-lists|throttle|perf|budget-window|benchmark|affected|bays|shards|lane-x86|lane-remote|main-watch|known-failures-check)\.mjs|lane-x86\.json)$/;
 // The skips the lanes let stand are a decision of the same weight, so that key is guarded: any change to it.
 const SKIPS_FILE = 'scripts/known-failures.json';
+const isKnownList = (path) => path === SKIPS_FILE || (path.startsWith(KNOWN_PARTS) && path.endsWith('.json') && !path.slice(KNOWN_PARTS.length).includes('/'));
+const knownText = (root, rev) => {
+  const parts = rev === null ? knownFiles(root).slice(1) : partsIn(git(root, ['ls-tree', rev, '--', KNOWN_PARTS]));
+  const texts = [SKIPS_FILE, ...parts].map((path) => show(root, rev, path));
+  if (!parts.length) return texts[0];
+  try {
+    return JSON.stringify(mergeKnown(texts.filter((text) => text !== null)));
+  } catch {
+    return texts.join('\n');
+  }
+};
 const skipsIn = (text) => {
   try {
-    return JSON.stringify(JSON.parse(text ?? '{}').skips ?? null);
+    const skips = JSON.parse(text ?? '{}').skips ?? null;
+    return JSON.stringify(Array.isArray(skips) ? skips.map((entry) => JSON.stringify(entry)).sort() : skips);
   } catch {
     return text;
   }
@@ -247,22 +260,25 @@ export function guard({ root, change, issue }, approvals, say) {
     for (const path of (commit.merge?.conflicts ?? []).filter(isLaneFile)) laneEdits(path, true, ' in resolving a merge conflict');
     if (commit.merge?.conflicts.includes(APPROVERS)) judge({ detail: `${APPROVERS}: changed in resolving a merge conflict` }, APPROVERS);
     // A conflict's resolution keeps either side's list, or it is an edit of its own.
-    if (lanesOnMain && commit.merge?.conflicts.includes(SKIPS_FILE) && !commit.merge.parents.some((parent) => skipsIn(show(root, parent, SKIPS_FILE)) === skipsIn(show(root, commit.sha, SKIPS_FILE)))) judge({ detail: `${SKIPS_FILE}: the skips key changed in resolving a merge conflict` }, SKIPS_FILE);
+    if (lanesOnMain && commit.merge?.conflicts.some(isKnownList) && !commit.merge.parents.some((parent) => skipsIn(knownText(root, parent)) === skipsIn(knownText(root, commit.sha)))) judge({ detail: `${SKIPS_FILE}: the skips key changed in resolving a merge conflict` }, SKIPS_FILE);
     // Every merge, clean or not: a clean one may keep a stale entry too, in a second copy of its key that parses last.
     // Against each merge base, as a criss-cross history has more than one.
     if (lanesOnMain && commit.merge) {
-      const [ours, theirs, result] = [...commit.merge.parents, commit.sha].map((rev) => show(root, rev, SKIPS_FILE));
-      const found = git(root, ['merge-base', '--all', ...commit.merge.parents]).split('\n').filter(Boolean).flatMap((base) => resolvedLooser(show(root, base, SKIPS_FILE), ours, theirs, result));
+      const [ours, theirs, result] = [...commit.merge.parents, commit.sha].map((rev) => knownText(root, rev));
+      const found = git(root, ['merge-base', '--all', ...commit.merge.parents]).split('\n').filter(Boolean).flatMap((base) => resolvedLooser(knownText(root, base), ours, theirs, result));
       judgeKnown(judge, found.filter((edit, at) => found.findIndex(({ key, id }) => key === edit.key && id === edit.id) === at), ' in merging');
     }
     if (lanesOnMain && commit.merge?.conflicts.includes(CARRIED_TABLE) && !commit.merge.parents.some((parent) => budgetsIn(show(root, parent, CARRIED_TABLE)) === budgetsIn(show(root, commit.sha, CARRIED_TABLE)))) judge({ detail: `${CARRIED_TABLE}: a budget number changed in resolving a merge conflict` }, CARRIED_TABLE);
+    if (lanesOnMain && commit.files.some((file) => isKnownList(file.path) && !commit.merge?.conflicts.includes(file.path))) {
+      const [before, after] = [knownText(root, commit.parent), knownText(root, commit.sha)];
+      if (skipsIn(before) !== skipsIn(after)) judge({ detail: `${SKIPS_FILE}: the skips key changed` }, SKIPS_FILE);
+      if (!commit.merge) judgeKnown(judge, loosened(before, after));
+    }
     for (const file of commit.files) {
       // The lanes read the file through a link, where the guard reads the link's own text, a conflict's resolution too.
-      if (lanesOnMain && file.path === SKIPS_FILE && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the lanes read other text than the guard does` }, file.path);
+      if (lanesOnMain && isKnownList(file.path) && (commit.sha ? /^1[26]0000 /.test(git(root, ['ls-tree', commit.sha, '--', file.path])) : isLink(join(root, file.path)))) judge({ hard: true, detail: `${file.path}: no longer a plain file, so the lanes read other text than the guard does` }, file.path);
       if (commit.merge?.conflicts.includes(file.path)) continue;
       if (lanesOnMain && isCheck(file.path) && file.hunks.length) judge(checkEdit(file.path, ''), file.path);
-      if (lanesOnMain && file.path === SKIPS_FILE && skipsIn(show(root, commit.parent, file.path)) !== skipsIn(show(root, commit.sha, file.path))) judge({ detail: `${file.path}: the skips key changed` }, file.path);
-      if (lanesOnMain && file.path === SKIPS_FILE && !commit.merge) judgeKnown(judge, loosened(show(root, commit.parent, file.path), show(root, commit.sha, file.path)));
       // Node resolves a bare import through each node_modules folder above the importing file, so a
       // package committed in one may stand in for the one installed.
       if (lanesOnMain && file.hunks.length && underTests(file.path)) judge({ detail: `${file.path}: a package committed under node_modules, which a test's import may resolve to in place of the one installed` }, file.path);

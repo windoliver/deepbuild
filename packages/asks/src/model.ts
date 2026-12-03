@@ -67,7 +67,7 @@ export interface Refusal { ask: string; resolver: string; decision: string | nul
  */
 export type AsksPlant = 'decision-exists-only'
   | 'origin-from-agent-message' | 'first-recipient-origin' | 'rule-by-recipient-kind' | 'push-target-as-repo' | 'wider-scope-offered'
-  | 'asks-without-tool-before' | 'route-by-words' | 'continues-before-reset' | 'offline-spends-attempts' | HoldPlant;
+  | 'asks-without-tool-before' | 'route-by-words' | 'continues-before-reset' | 'offline-spends-attempts' | 'child-ask-unanswerable' | HoldPlant;
 /**
  * #1101's and #3252's planted wrong programs of the hold, which the hub passes on: a yes that starts at the click, an Undo
  * that runs the step anyway or closes the ask declined, held steps run at a restart, a batch that holds every step, an Undo
@@ -165,7 +165,7 @@ export interface Ask {
   plan?: { hash: string; steps: PlanStep[] };
   /** Its plan's targets, placed when it was raised (#1098). */
   targets?: CardTarget[];
-  closed?: { outcome: string; at: number; answer?: string; decision?: string };
+  closed?: { outcome: string; at: number; answer?: string; decision?: string; ended?: number };
   /** Resolvers' answers that covered it and disagreed, when they were last asked. */
   conflict: Card['conflict'];
   /** The budget a resolver named for it that the core refused, when it was last asked. */
@@ -186,7 +186,7 @@ export interface Ask {
   /** For a provisional choice: the files its session edited while it went on with the recommended option. */
   decided: Set<string>;
   /** What the log calls for and the core hasn't appended yet. */
-  pending: { superseded?: string; moot?: Obj; typed?: string; dropped?: boolean };
+  pending: { superseded?: string; moot?: Obj; unanswerable?: Obj; typed?: string; dropped?: boolean };
   created: number;
   /** How long it waits, as raised: its deadline then, less when it was raised. */
   wait: number;

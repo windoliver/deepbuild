@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { cargoLane, CHECKOUT, elsewhere, HOURS, PLATFORM, run, sandbox, SPARK } from './helpers.mjs';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 // cargoResults and crates are what the lane itself reads a cargo test run with.
 const READER = `import { readFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ test('#1121.b915783e the workspace\'s cargo test on the Spark has no FAIL and no
   // A failure main already lists is main's, as the lane reads it (scripts/known-failures.json); every other FAIL, and
   // every BLOCKED, is the Spark's.
   const known = join(CHECKOUT, 'scripts/known-failures.json');
-  const listed = existsSync(known) ? JSON.parse(readFileSync(known, 'utf8')).failures ?? {} : {};
+  const listed = existsSync(known) ? JSON.parse(knownText(known)).failures ?? {} : {};
   const wrong = failures.filter(({ id, state }) => state === 'BLOCKED' || (state === 'FAIL' && !Object.hasOwn(listed, id)));
   assert.deepEqual(wrong.map(({ id, state, message }) => `${state} ${id}${message ? `: ${message}` : ''}`), [], `cargo test on ${PLATFORM} has ${wrong.length} FAIL or BLOCKED among ${passed.length + failures.length} results`);
 });

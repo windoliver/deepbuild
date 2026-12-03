@@ -15,6 +15,7 @@ import { openAsks } from '../../../packages/asks/src/index.ts';
 import { openRecord } from '../../../packages/record/src/index.ts';
 import { openSupervisor } from '../../../packages/supervisor/src/index.ts';
 import { AC9, allocBinary, cleanup, NODE, REPO, sleep, tempDir } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 afterAll(cleanup, 120_000);
 
@@ -27,9 +28,9 @@ interface Task { id: string; command: string[]; criteria?: string[]; initialReas
 describe(`${AC9} budgets on the reference Mac in the local preflight, compared with the merge base`, () => {
   it(`${AC9} the perf lane has a task naming ${ID}, valid against the merge base's budgets, and each such task runs`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26 })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     const tasks = current.tasks.filter((t) => t.criteria?.includes(ID));
     expect(tasks.length, `benchmarks/budgets.json must have a task whose criteria name ${ID}, timing a scan that keeps the peak and one admission with 10,000 keys kept against the merge base: it has none`).toBeGreaterThan(0);
     for (const t of tasks) {

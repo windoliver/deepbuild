@@ -1,0 +1,3 @@
+layer,id,name,type,x,y,width,height,rotation,gid
+Marks,1,chest,item,32,16,16,16,0,0
+Marks,2,"exit, east",door,80,48,16,16,90,0

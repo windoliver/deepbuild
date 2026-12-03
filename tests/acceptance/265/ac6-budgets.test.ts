@@ -30,6 +30,7 @@ import {
   CRITERIA, CROWD, REPO, TIMEOUT, ac, crowdDoc, drawn, framesOf, inconclusive, isObject, none, putPrograms, requireGpu, run, show, trailAt, trailFrames,
   useBins, useDir, view3d, writeJson, type JsonObject,
 } from './helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const bins = useBins(['deep-gpu']);
 const dir = useDir();
@@ -43,14 +44,14 @@ const TRAILS = Array.from({ length: CROWD }, (_, i) => `trail-${i}`);
 /** The perf lane's hold on this budget: its task, the validator against the merge base, the `timed` line. */
 function laneProblems(): string[] {
   const out: string[] = [];
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: JsonObject[] };
   const mine = current.tasks.filter((t) => Array.isArray(t['criteria']) && t['criteria'].includes(CRITERIA[6]));
   if (mine.length === 0) out.push(`benchmarks/budgets.json has no task whose criteria name ${CRITERIA[6]}`);
   for (const t of mine) if (!(Array.isArray(t['command']) && t['command'].length > 0)) out.push(`budgets.json task ${String(t['id'])} has no command the lane runs`);
   const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
   if (mergeBase.status !== 0) out.push(`git merge-base HEAD origin/main: ${mergeBase.stderr}`);
   else {
-    const base = spawnSync('git', ['show', `${mergeBase.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const base = budgetsShownAt(REPO, mergeBase.stdout.trim());
     const verdict = base.status === 0 ? lane('try { b.validateBudgets(input.current, input.base); return "valid"; } catch (e) { return String(e.message); }', { current: current as unknown as JsonObject, base: JSON.parse(base.stdout) as JsonObject }) : base.stderr;
     if (verdict !== 'valid') out.push(`the lane's validator refuses budgets.json against the merge base's: ${String(verdict)}`);
   }

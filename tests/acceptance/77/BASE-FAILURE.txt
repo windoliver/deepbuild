@@ -1,0 +1,1016 @@
+# tests/acceptance/77 at base 762da65bf (762da65bf7690ca812552d3afe1219e0762e31c4), 2026-12-02T02:00:29Z, on a Mac17,10
+# node node_modules/vitest/vitest.mjs run --root tests/acceptance/77 --testTimeout=600000 --no-file-parallelism
+# Summary: 7 files, 65 tests, 0 passed: 64 BLOCKED (four films missing; the two #239 films have no manifest.json), 1 INCONCLUSIVE (no docs/evidence/77/). No cargo build ran: each test reads its film and manifest first.
+# Counts by reason:
+#  14 AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing
+#  10 AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing
+#  10 AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing
+#  10 AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing
+#  10 AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing
+#  10 AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing
+#   1 AssertionError: INCONCLUSIVE: the check run's files are not in docs/evidence/77/: strokes-and-paper.png, strokes-and-paper.mp4, camera-and-transitions.png, camera-and-transitions.mp4, figure-with-controls.png, figure-with-controls.mp4, physics-with-sound.png, physics-with-sound.mp4, narration-with-captions.png, narration-with-captions.mp4, claims-film.png, claims-film.mp4
+
+
+ RUN  v5.0.5 ./tests/acceptance/77
+
+ ❯ budget.test.ts (12 tests | 12 failed) 10ms
+   ❯ AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB (12)
+     × AC3 #77.5cd99373 the strokes and paper film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading 6ms
+     × AC3 #77.5cd99373 the strokes and paper film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit 1ms
+     × AC3 #77.5cd99373 the camera and transitions film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading 0ms
+     × AC3 #77.5cd99373 the camera and transitions film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit 0ms
+     × AC3 #77.5cd99373 the figure with controls film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading 0ms
+     × AC3 #77.5cd99373 the figure with controls film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit 0ms
+     × AC3 #77.5cd99373 the physics with sound film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading 0ms
+     × AC3 #77.5cd99373 the physics with sound film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit 0ms
+     × AC3 #77.5cd99373 the narration with captions and ducking film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading 0ms
+     × AC3 #77.5cd99373 the narration with captions and ducking film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit 0ms
+     × AC3 #77.5cd99373 the claim's film built from the record: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading 0ms
+     × AC3 #77.5cd99373 the claim's film built from the record: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit 0ms
+ ❯ seek-play.test.ts (18 tests | 18 failed) 10ms
+   ❯ AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac (6)
+     × AC2 #77.2750eb98 the strokes and paper film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac 6ms
+     × AC2 #77.2750eb98 the camera and transitions film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac 0ms
+     × AC2 #77.2750eb98 the figure with controls film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac 0ms
+     × AC2 #77.2750eb98 the physics with sound film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac 0ms
+     × AC2 #77.2750eb98 the narration with captions and ducking film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac 0ms
+     × AC2 #77.2750eb98 the claim's film built from the record: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac 0ms
+   ❯ AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times (12)
+     × AC4 #77.821fb107 the strokes and paper film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the strokes and paper film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the camera and transitions film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the camera and transitions film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the figure with controls film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the figure with controls film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the physics with sound film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the physics with sound film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the narration with captions and ducking film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the narration with captions and ducking film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the claim's film built from the record: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's 0ms
+     × AC4 #77.821fb107 the claim's film built from the record: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's 0ms
+ ❯ shown.test.ts (1 test | 1 failed) 7ms
+   ❯ AC5 #77.b55780b5 the check run's screenshot and recording of each of the six films, and the one taste call on them (1)
+     × AC5 #77.b55780b5 one screenshot per film at its own size and one MP4 recording per film are in docs/evidence/77/, and the run reads INCONCLUSIVE unless a recorded taste call on exactly these files says they look right 5ms
+ ❯ films.test.ts (13 tests | 13 failed) 9ms
+   ❯ AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app (13)
+     × AC1 #77.8d9bc311 no source under crates/, packages/ or adapters/ names a fixture film or tests/fixtures/films 5ms
+     × AC1 #77.8d9bc311 the strokes and paper film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size 0ms
+     × AC1 #77.8d9bc311 the strokes and paper film under another document ID draws the same middle frame, so nothing is keyed on the film 0ms
+     × AC1 #77.8d9bc311 the camera and transitions film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size 0ms
+     × AC1 #77.8d9bc311 the camera and transitions film under another document ID draws the same middle frame, so nothing is keyed on the film 0ms
+     × AC1 #77.8d9bc311 the figure with controls film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size 0ms
+     × AC1 #77.8d9bc311 the figure with controls film under another document ID draws the same middle frame, so nothing is keyed on the film 0ms
+     × AC1 #77.8d9bc311 the physics with sound film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size 0ms
+     × AC1 #77.8d9bc311 the physics with sound film under another document ID draws the same middle frame, so nothing is keyed on the film 0ms
+     × AC1 #77.8d9bc311 the narration with captions and ducking film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size 0ms
+     × AC1 #77.8d9bc311 the narration with captions and ducking film under another document ID draws the same middle frame, so nothing is keyed on the film 0ms
+     × AC1 #77.8d9bc311 the claim's film built from the record holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size 0ms
+     × AC1 #77.8d9bc311 the claim's film built from the record under another document ID draws the same middle frame, so nothing is keyed on the film 0ms
+ ❯ trim-twin.test.ts (1 test | 1 failed) 8ms
+   ❯ AC4 #77.821fb107 a planted strokes film whose trim keeps the last frame's length fails, naming the time (1)
+     × AC4 #77.821fb107 the strokes and paper film passes document.determinism at times inside its trims, and under trim_keeps_last_frame_length it FAILs naming one of those times 6ms
+ ❯ exports.test.ts (12 tests | 12 failed) 10ms
+   ❯ AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault (12)
+     × AC2 #77.2750eb98 the strokes and paper film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity 5ms
+     × AC2 #77.2750eb98 the strokes and paper film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2 0ms
+     × AC2 #77.2750eb98 the camera and transitions film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity 0ms
+     × AC2 #77.2750eb98 the camera and transitions film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2 0ms
+     × AC2 #77.2750eb98 the figure with controls film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity 0ms
+     × AC2 #77.2750eb98 the figure with controls film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2 0ms
+     × AC2 #77.2750eb98 the physics with sound film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity 0ms
+     × AC2 #77.2750eb98 the physics with sound film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2 0ms
+     × AC2 #77.2750eb98 the narration with captions and ducking film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity 0ms
+     × AC2 #77.2750eb98 the narration with captions and ducking film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2 0ms
+     × AC2 #77.2750eb98 the claim's film built from the record exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity 0ms
+     × AC2 #77.2750eb98 the claim's film built from the record exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2 0ms
+ ❯ manifest.test.ts (8 tests | 8 failed) 11ms
+   ❯ AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it (8)
+     × AC4 #77.821fb107 the strokes and paper film's manifest names its group's design sections, kinds, fields and modules, each in the document 7ms
+     × AC4 #77.821fb107 the camera and transitions film's manifest names its group's design sections, kinds, fields and modules, each in the document 1ms
+     × AC4 #77.821fb107 the figure with controls film's manifest names its group's design sections, kinds, fields and modules, each in the document 0ms
+     × AC4 #77.821fb107 the physics with sound film's manifest names its group's design sections, kinds, fields and modules, each in the document 0ms
+     × AC4 #77.821fb107 the narration with captions and ducking film's manifest names its group's design sections, kinds, fields and modules, each in the document 0ms
+     × AC4 #77.821fb107 the claim's film built from the record's manifest names its group's design sections, kinds, fields and modules, each in the document 0ms
+     × AC4 #77.821fb107 the check run reads each of the six films as reaching every kind and field its manifest names 0ms
+     × AC4 #77.821fb107 the strokes film with particles@1 added to its manifest's kinds reads INVALID, naming particles@1 0ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 65 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the strokes and paper film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ budget.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the strokes and paper film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ budget.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the camera and transitions film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ budget.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the camera and transitions film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ budget.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the figure with controls film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the figure with controls film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the physics with sound film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the physics with sound film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the narration with captions and ducking film: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the narration with captions and ducking film: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the claim's film built from the record: the frame budget's five runs PASS the GPU limit of its class and the run peaks under 300 MB, beside the merge base's reading
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:16:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/65]⎯
+
+ FAIL  budget.test.ts > AC3 #77.5cd99373 on the reference Mac, compared with the merge base, each film plays within the canvas GPU budget and under 300 MB > AC3 #77.5cd99373 the claim's film built from the record: its over-budget twin, every frame read at 100 ms of GPU by the test meter under the reference Mac's fingerprint, FAILs naming the GPU limit
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ budget.test.ts:40:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the strokes and paper film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ exports.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the strokes and paper film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ exports.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the camera and transitions film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ exports.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the camera and transitions film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ exports.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the figure with controls film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the figure with controls film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the physics with sound film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the physics with sound film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the narration with captions and ducking film exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the narration with captions and ducking film exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the claim's film built from the record exports whole to H.264 with AAC, delivered past film.blank, frames.finite, export.color and export.fidelity
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:28:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/65]⎯
+
+ FAIL  exports.test.ts > AC2 #77.2750eb98 each film exports to H.264 with AAC past film.blank, frames.finite, export.color and export.fidelity, and its planted twin fails naming its fault > AC2 #77.2750eb98 the claim's film built from the record exported under the planted writer video_writer_drops_frame is not delivered, export.fidelity naming frame 2
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ exports.test.ts:34:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 no source under crates/, packages/ or adapters/ names a fixture film or tests/fixtures/films
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ films.test.ts:46:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the strokes and paper film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ films.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the strokes and paper film under another document ID draws the same middle frame, so nothing is keyed on the film
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ films.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[27/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the camera and transitions film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ films.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[28/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the camera and transitions film under another document ID draws the same middle frame, so nothing is keyed on the film
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ films.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[29/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the figure with controls film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[30/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the figure with controls film under another document ID draws the same middle frame, so nothing is keyed on the film
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[31/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the physics with sound film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[32/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the physics with sound film under another document ID draws the same middle frame, so nothing is keyed on the film
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[33/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the narration with captions and ducking film holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[34/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the narration with captions and ducking film under another document ID draws the same middle frame, so nothing is keyed on the film
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[35/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the claim's film built from the record holds its group's primitives, deep show presents it with no error, and its middle frame draws at its own size
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:52:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[36/65]⎯
+
+ FAIL  films.test.ts > AC1 #77.8d9bc311 each film renders from its document, with no film-specific code in the app > AC1 #77.8d9bc311 the claim's film built from the record under another document ID draws the same middle frame, so nothing is keyed on the film
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ films.test.ts:58:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[37/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the strokes and paper film's manifest names its group's design sections, kinds, fields and modules, each in the document
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ manifest.test.ts:11:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[38/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the camera and transitions film's manifest names its group's design sections, kinds, fields and modules, each in the document
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ manifest.test.ts:11:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[39/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the figure with controls film's manifest names its group's design sections, kinds, fields and modules, each in the document
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ manifest.test.ts:11:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[40/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the physics with sound film's manifest names its group's design sections, kinds, fields and modules, each in the document
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ manifest.test.ts:11:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[41/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the narration with captions and ducking film's manifest names its group's design sections, kinds, fields and modules, each in the document
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ manifest.test.ts:11:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[42/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the claim's film built from the record's manifest names its group's design sections, kinds, fields and modules, each in the document
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ manifest.test.ts:11:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[43/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the check run reads each of the six films as reaching every kind and field its manifest names
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ manifest.test.ts:16:31
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[44/65]⎯
+
+ FAIL  manifest.test.ts > AC4 #77.821fb107 each film's manifest names its group's kinds and fields, and a film that never reaches one reads INVALID naming it > AC4 #77.821fb107 the strokes film with particles@1 added to its manifest's kinds reads INVALID, naming particles@1
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ manifest.test.ts:23:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[45/65]⎯
+
+ FAIL  seek-play.test.ts > AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac > AC2 #77.2750eb98 the strokes and paper film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ seek-play.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[46/65]⎯
+
+ FAIL  seek-play.test.ts > AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac > AC2 #77.2750eb98 the camera and transitions film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ seek-play.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[47/65]⎯
+
+ FAIL  seek-play.test.ts > AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac > AC2 #77.2750eb98 the figure with controls film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[48/65]⎯
+
+ FAIL  seek-play.test.ts > AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac > AC2 #77.2750eb98 the physics with sound film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[49/65]⎯
+
+ FAIL  seek-play.test.ts > AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac > AC2 #77.2750eb98 the narration with captions and ducking film: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[50/65]⎯
+
+ FAIL  seek-play.test.ts > AC2 #77.2750eb98 each film seeks equal to play by pixel hash at 20 evenly spaced times on the reference Mac > AC2 #77.2750eb98 the claim's film built from the record: at 20 evenly spaced times, each reached from a later one, the seek's GPU pixel hash equals the play's, on the reference Mac
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:36:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[51/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the strokes and paper film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ seek-play.test.ts:47:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[52/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the strokes and paper film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ seek-play.test.ts:56:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[53/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the camera and transitions film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ seek-play.test.ts:47:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[54/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the camera and transitions film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the camera and transitions film's manifest isn't delivered: tests/fixtures/films/camera-and-transitions/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ seek-play.test.ts:56:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[55/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the figure with controls film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:47:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[56/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the figure with controls film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the figure with controls film isn't delivered: tests/fixtures/films/figure-with-controls/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:56:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[57/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the physics with sound film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:47:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[58/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the physics with sound film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the physics with sound film isn't delivered: tests/fixtures/films/physics-with-sound/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:56:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[59/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the narration with captions and ducking film: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:47:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[60/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the narration with captions and ducking film: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the narration with captions and ducking film isn't delivered: tests/fixtures/films/narration-with-captions/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:56:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[61/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the claim's film built from the record: at every cue and shot start and end and one flick either side, and at each occurrence's flick, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:47:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[62/65]⎯
+
+ FAIL  seek-play.test.ts > AC4 #77.821fb107 seeking equals playing at every cue edge, one flick either side, each occurrence's flick and 20 seeded off-grid times > AC4 #77.821fb107 the claim's film built from the record: at 20 off-grid times seeded 77, each reached from a later one, the seek's pixel hash equals the play's
+AssertionError: BLOCKED: the claim's film built from the record isn't delivered: tests/fixtures/films/claims-film/film.json is missing (README: Deliverables: the six films); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:109:26
+ ❯ seek-play.test.ts:56:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[63/65]⎯
+
+ FAIL  shown.test.ts > AC5 #77.b55780b5 the check run's screenshot and recording of each of the six films, and the one taste call on them > AC5 #77.b55780b5 one screenshot per film at its own size and one MP4 recording per film are in docs/evidence/77/, and the run reads INCONCLUSIVE unless a recorded taste call on exactly these files says they look right
+AssertionError: INCONCLUSIVE: the check run's files are not in docs/evidence/77/: strokes-and-paper.png, strokes-and-paper.mp4, camera-and-transitions.png, camera-and-transitions.mp4, figure-with-controls.png, figure-with-controls.mp4, physics-with-sound.png, physics-with-sound.mp4, narration-with-captions.png, narration-with-captions.mp4, claims-film.png, claims-film.mp4 (README: Deliverables: evidence); this is not a pass
+ ❯ inconclusive ../501/helpers.ts:90:17
+     88| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     89| export function inconclusive(reason: string): never {
+     90|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     91| }
+     92| /** A platform need is missing here: never a pass. */
+ ❯ shown.test.ts:12:25
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[64/65]⎯
+
+ FAIL  trim-twin.test.ts > AC4 #77.821fb107 a planted strokes film whose trim keeps the last frame's length fails, naming the time > AC4 #77.821fb107 the strokes and paper film passes document.determinism at times inside its trims, and under trim_keeps_last_frame_length it FAILs naming one of those times
+AssertionError: BLOCKED: the strokes and paper film's manifest isn't delivered: tests/fixtures/films/strokes-and-paper/manifest.json is missing (README: Deliverables: the manifest); this is not a pass
+ ❯ blocked ../501/helpers.ts:94:17
+     92| /** A platform need is missing here: never a pass. */
+     93| export function blocked(reason: string): never {
+     94|   return expect.fail(`BLOCKED: ${reason}; this is not a pass`);
+       |                 ^
+     95| }
+     96| export function none(failures: readonly string[], what: string): void {
+ ❯ film helpers.ts:110:34
+ ❯ trim-twin.test.ts:28:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[65/65]⎯
+
+
+ Test Files  7 failed (7)
+      Tests  65 failed (65)
+   Start at  18:00:07
+   Duration  1.40s (import 52%, transform 32%, tests 12%, worker 4%)
+
+    Isolate  7 workers spawned · ~97ms startup each (spawn + environment, per file)
+             at least ~584ms faster with isolate: false — reuses workers across files instead of one per file
+

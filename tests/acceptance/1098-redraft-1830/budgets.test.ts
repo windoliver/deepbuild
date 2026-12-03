@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type TestContext } from 'vitest';
 import type { Target } from '../../../packages/asks/src/index.ts';
 import { core, DAY, openWorld, repoWithOrigin, sha256, stepTo, tool, type Transcript, type World } from '../1098/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 const TASK = 'target-origins';
@@ -45,9 +46,9 @@ const benchmark = () => import(join(REPO, 'scripts/benchmark.mjs')) as Promise<B
 
 test(`AC5 #1098.4e407b8b the perf lane has the task ${TASK}, a #1098 first measurement, valid against the merge base's budgets, and it runs`, async () => {
   const { validateBudgets } = await benchmark();
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command: string[]; initialReason?: string }[] };
   const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-  validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+  validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
   const task = current.tasks.find((t) => t.id === TASK);
   expect(task, `benchmarks/budgets.json has a task ${TASK}`).toBeDefined();
   expect(String(task!.initialReason), `${TASK} says why, naming issue #1098`).toMatch(/#1098\b/);

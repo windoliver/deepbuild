@@ -509,6 +509,17 @@ export class Runs {
         // evidence names what run.finished names.
         const [stdout, stderr] = evidence;
         if (stdout !== undefined && stderr !== undefined) record = { ...record, output: { ...record.output, sha256: { stdout, stderr } } };
+        if (record.reading?.text) {
+          const sink = writer.text({ kind: held ? HELD_OUT : 'run.reading', ...label, ...(held ? { sealed: true as const } : {}) });
+          await sink.write(record.reading.text);
+          const put = await sink.close();
+          const sha = put.status === 'stored' ? (await this.o.stored(put, `${run.run}'s reading`)).sha256 : undefined;
+          if (sha !== undefined) {
+            evidence.push(sha);
+            const was = `reading ${record.reading.sha256}`;
+            record = { ...record, reading: { ...record.reading, sha256: sha }, evidence: record.evidence.map((e) => (e === was ? `reading ${sha}` : e)) };
+          }
+        }
         record = this.o.recorded(run.run, record);
         // Its key (#1018), once it has ended: kept with its finish, so any claim with an equal key reads it, after a restart too.
         const key = run.key ? await this.o.keyed(run.key, run.run, record, used) : undefined;

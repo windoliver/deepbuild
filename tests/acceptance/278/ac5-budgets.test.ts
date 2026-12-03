@@ -22,6 +22,7 @@ import { BASE_WORK, DOC, JOINED, JOINER, JOIN_STEP, WORK_PEOPLE, WORK_RELAY, WOR
 import {
   AC, FULL, REPO, TIMEOUT, attempt, benchmark, catchUpsOf, copyFor, loadNote, play, seatsOf, show, useBuilds, useChildren, useTemp, workOf, type Match, type Played, type Work,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const builds = useBuilds({ show: [FULL] });
 useChildren();
@@ -37,10 +38,10 @@ describe(`${AC[5]} budgets: a join's replay as a reading, and no new work for a 
     const f: string[] = [];
     await attempt(f, 'the budget window\'s task', async () => {
       const { validateBudgets } = await benchmark();
-      const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: { id: string; criteria?: string[] }[] };
+      const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: { id: string; criteria?: string[] }[] };
       if (!current.tasks.some((t) => (t.criteria ?? []).includes(CRITERION))) f.push(`benchmarks/budgets.json has no task naming ${CRITERION}, so no budget window measures a join's replay or the piece with one count against the merge base`);
       const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', env: gitEnv() }).trim();
-      validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', env: gitEnv(), maxBuffer: 1 << 28 })));
+      validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     });
     await attempt(f, 'a piece without open, finish or a {min, max} count', async () => {
       const m = matchOf(await play(builds.show(), temp(), 'AC5 one player count', {

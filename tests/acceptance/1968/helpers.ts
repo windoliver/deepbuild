@@ -14,6 +14,7 @@ import { expect } from 'vitest';
 import {
   FLICKS, REPO, arr, isObject, num, obj, presented, runShow, scenario, show, showCall, type JsonObject, type JsonValue,
 } from '../535/helpers.ts';
+import { budgetsShownAt, budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 export {
   FLICKS, REPO, binOf, decodePng, encodeApng, failsNaming, getEvidence, none, obj, prebuild, presented, putEvidence, runShow,
@@ -351,10 +352,10 @@ interface Bench { validateBudgets: (current: unknown, base: unknown) => void }
 const bench = async (): Promise<Bench> => (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as Bench;
 /** The checkout's benchmarks/budgets.json, and its merge base's (`git merge-base HEAD origin/main`). */
 export function budgetFiles(): { current: JsonObject; base: JsonObject } {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as JsonObject;
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as JsonObject;
   const mb = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' });
   expect(mb.status, `git merge-base HEAD origin/main: ${mb.stderr}`).toBe(0);
-  const base = spawnSync('git', ['show', `${mb.stdout.trim()}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const base = budgetsShownAt(REPO, mb.stdout.trim());
   expect(base.status, `the merge base's benchmarks/budgets.json: ${base.stderr}`).toBe(0);
   return { current, base: JSON.parse(base.stdout) as JsonObject };
 }
