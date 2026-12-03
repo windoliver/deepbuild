@@ -19,7 +19,6 @@ use gpui_kit::*;
 
 use crate::arming::{Client, Source};
 use crate::chrome::Chrome;
-use crate::hub::HubError;
 use crate::question::{self, Controller, Did, Input, Phase, Row, Target};
 use crate::trusted_input::{delivered, PressEdge};
 
@@ -27,6 +26,8 @@ use crate::trusted_input::{delivered, PressEdge};
 /// check, a moved pin or a replaced picture (#3234) presents it again unarmed, and a close shows how it closed.
 mod catch_up;
 mod hand_on;
+mod refusal;
+use refusal::why;
 mod look;
 pub(crate) use look::look;
 mod ask_page;
@@ -432,20 +433,6 @@ fn edge(kind: PressEdge) -> (u64, bool) {
     delivered(kind).map_or((now, false), |(age, hardware)| {
         (now.saturating_sub(age as u64), hardware)
     })
-}
-
-/// What the hub's refusal says, for the card's line.
-fn why(error: &HubError) -> String {
-    if crate::plain::planted("answer-error-debug-form") {
-        return format!("{error:?}");
-    }
-    match error {
-        HubError::Refused(refusal) => refusal["message"].as_str().map_or_else(
-            || crate::copy::text("card.not_sent").to_owned(),
-            |message| crate::copy::fill("card.not_sent_because", &[&message]),
-        ),
-        _ => crate::copy::text("card.not_sent").to_owned(),
-    }
 }
 
 impl Card {

@@ -79,8 +79,6 @@ const CORE = { writer: 'core' } as const;
 const PAGE = 100;
 /** The kinds `apply` reads, which the core's reads of the log name: an event of any other kind is never decoded (#2646). */
 const APPLIED = ['session.start', 'agent.stop', 'session.continued', 'session.end', 'session.gone', 'task.closed', 'ask.created', 'plan.proposed', 'decision.created', 'decision.revoked', 'decision.overruled', 'decision.judged', 'decision.applied', 'ask.answered', 'ask.defaulted', 'ask.escalated', 'ask.cancelled', 'ask.superseded', 'ask.moot', 'ask.unanswerable', 'default.undone', 'deadline.moved', 'doc.patched', 'ask.batched', 'ask.later', 'approval.held', 'approval.started', 'approval.withdrawn', 'ask.routed', 'ask.handed', 'tool.before', 'user.ask', 'verdict.made', 'claim.made', 'tool.after'];
-/** Time the hub didn't run, down or with the Mac asleep, moves deadlines once it is longer than this (#908). */
-const AWAY = 10_000;
 /** How many ended sessions' closed asks stay in memory; the record keeps them all. */
 const ENDED_KEPT = 64;
 
