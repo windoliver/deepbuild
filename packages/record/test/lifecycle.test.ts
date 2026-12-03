@@ -119,3 +119,50 @@ it('a verdict its claim refused marks nothing judged: the claim keeps no verdict
   expect([row?.state, row?.verdict_id]).toEqual(['stalled', null]);
   expect((await refusals(record)).length).toBe(1);
 });
+
+const held = (resource: Record<string, JsonValue>, holder: string, mode: string, units?: number) =>
+  ({ resource, holder, mode, expires: T0 + 60_000, ...(units !== undefined ? { units } : {}) });
+const leaseRows = async (record: RecordStore) => (await record.table('leases')).rows
+  .map((r) => `${String(r.host)} ${String(r.kind)}/${String(r.key)} ${String(r.holder)} ${String(r.mode)} ${String(r.state)}`).sort();
+
+it('two hosts on one port, two shared holders of one path and four holders of one pool slot are each a row of their own, live and rebuilt', async () => {
+  const { record } = await open();
+  const grants: [Record<string, JsonValue>, string, string, number?][] = [
+    [{ host: 'local', kind: 'port', key: '4317' }, 'session:A', 'exclusive'],
+    [{ host: 'spark', kind: 'port', key: '4317' }, 'session:B', 'exclusive'],
+    [{ host: 'local', kind: 'path', key: 'docs/**' }, 'session:C', 'shared'],
+    [{ host: 'local', kind: 'path', key: 'docs/**' }, 'session:D', 'shared'],
+    ...['E', 'F', 'G', 'H'].map((h): [Record<string, JsonValue>, string, string, number] => [{ host: 'local', kind: 'cpu.slot', key: 'slow' }, `session:${h}`, 'exclusive', 1]),
+  ];
+  for (const [resource, holder, mode, units] of grants) {
+    await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(resource, holder, mode, units) });
+  }
+  const live = await leaseRows(record);
+  expect(live).toHaveLength(8);
+  expect(live.every((row) => row.endsWith(' held'))).toBe(true);
+  expect(await refusals(record)).toEqual([]);
+  await record.rebuild();
+  expect(await leaseRows(record)).toEqual(live);
+});
+
+it("a second holder acquiring a key another holds exclusive, on the same host, is refused and leaves the holder's row", async () => {
+  const { record } = await open();
+  const port = { host: 'local', kind: 'port', key: '4317' };
+  await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(port, 'session:H1', 'exclusive') });
+  await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(port, 'session:H2', 'exclusive') });
+  await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(port, 'session:H3', 'shared') });
+  await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held({ ...port, host: 'spark' }, 'session:H2', 'exclusive') });
+  expect(await leaseRows(record)).toEqual(['local port/4317 session:H1 exclusive held', 'spark port/4317 session:H2 exclusive held']);
+  expect((await refusals(record)).map((e) => (e.data as { event: string; state: string }).state)).toEqual(['requested', 'requested']);
+  await record.rebuild();
+  expect(await leaseRows(record)).toEqual(['local port/4317 session:H1 exclusive held', 'spark port/4317 session:H2 exclusive held']);
+});
+
+it('acquiring exclusive a key a shared holder holds is refused', async () => {
+  const { record } = await open();
+  const docs = { host: 'local', kind: 'path', key: 'docs/**' };
+  await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(docs, 'session:H1', 'shared') });
+  await record.append(core, { v: 3, id: ulid(++t), kind: 'lease.acquired', subject: `lease:${ulid(t)}`, ts: t, data: held(docs, 'session:H2', 'exclusive') });
+  expect(await leaseRows(record)).toEqual(['local path/docs/** session:H1 shared held']);
+  expect((await refusals(record)).length).toBe(1);
+});

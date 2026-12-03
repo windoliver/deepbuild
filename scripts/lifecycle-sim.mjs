@@ -128,7 +128,12 @@ export async function simulate(seed) {
     };
     for (const r of rows.asks) same(`ask:${r.id}`, r.status);
     for (const r of rows.tasks) same(r.task_ref, r.state);
-    for (const r of rows.leases) same(`lease:${r.kind}/${r.key}`, r.state);
+    const live = (state) => (state === 'held' || state === 'stale' ? state : 'not live');
+    const held = new Map(rows.leases.filter((r) => live(r.state) !== 'not live').map((r) => [`lease:${r.kind}/${r.key} ${r.host} ${r.holder}`, r.state]));
+    for (const id of new Set([...held.keys(), ...[...objects].filter(([, o]) => o.table === 'lease').map(([key]) => key)])) {
+      const moved = objects.get(id)?.state;
+      if (live(held.get(id)) !== live(moved)) problems.push(`the record holds ${id} ${live(held.get(id))}, and its table moved it to ${moved ?? 'nothing'}`);
+    }
     for (const r of rows.claims) if (r.state !== null) same(`claim:${r.id}`, r.state);
     for (const r of rows.open_items) same(`open_item:${r.task_ref}/${r.text}`, r.closed === null ? 'open' : 'closed');
     if (!backed || !restarted) problems.push(`the run ${!backed ? 'never stepped its clock back' : 'never restarted the hub'}`);

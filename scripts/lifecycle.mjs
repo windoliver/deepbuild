@@ -49,10 +49,11 @@ const WORLD_GUARDS = {
   past_deadline: (env) => env.clock === 'past',
   proven_ended: (env, tables) => env.session !== null && tables.get('session_binding')?.final.includes(env.session),
   own_session: (env, tables) => env.session !== null && tables.get('session_binding')?.final.includes(env.session),
+  no_other_holder: () => true,
 };
 const LINKED = new Set(['proven_ended', 'own_session']);
 
-/** The world's objects: two sessions, two asks, a lease S1 holds, an attempt S2 runs, one of every other table. */
+/** The world's objects: two sessions, two asks, a lease S1 holds and no other holder does, an attempt S2 runs, one of every other table. */
 function objectsOf(tables) {
   const names = { session_binding: ['S1', 'S2'], ask: ['A1', 'A2'], lease: ['L1'], attempt: ['At1'] };
   const sessionOf = { L1: 'S1', At1: 'S2' };
@@ -190,7 +191,9 @@ const LOG_GUARDS = {
     const proof = Array.isArray(e.data?.proof) ? e.data.proof : [];
     return proof.length ? proof.every((id) => seen.has(id)) : e.writer === 'core' || e.writer === o.holder;
   },
+  no_other_holder: (e, o) => !o.blocked,
 };
+const CORE_POOLS = new Set(['cpu.slot', 'mem']);
 
 /**
  * Replays one log: each event finds the objects it would move, as the record does, and moves them by their
@@ -225,15 +228,19 @@ function replayLog(events, tables) {
         // One holder's lease of one resource; a key no one holds, or held by another holder, is a new lease.
         const r = isObj(d.resource) ? d.resource : {};
         const at = `lease:${r.kind}/${r.key}`;
-        const now = objects.get(at);
-        const live = now && ['held', 'stale'].includes(now.state);
-        const own = live && now.holder === d.holder && e.kind !== 'lease.denied';
+        const live = (o) => ['held', 'stale'].includes(o.state);
+        const same = (o) => o.table === 'lease' && o.host === r.host && o.kind === r.kind && o.key === r.key;
         // A denial of a held key is not about the lease that holds it.
-        if (live && e.kind === 'lease.denied') break;
+        if (e.kind === 'lease.denied' && [...objects.values()].some((o) => same(o) && live(o))) break;
+        const id = `${at} ${r.host} ${d.holder}`;
+        const now = objects.get(id);
+        const own = now && live(now) && e.kind !== 'lease.denied';
+        const blocked = typeof d.units !== 'number' && !CORE_POOLS.has(r.kind)
+          && [...objects.values()].some((o) => same(o) && live(o) && o.holder !== d.holder && (o.mode === 'exclusive' || d.mode === 'exclusive'));
         // Not this holder's lease: a new one, as the record reads it. A refused move leaves the lease that stood.
-        const fresh = { table: 'lease', state: tables.get('lease').initial, holder: d.holder };
-        if (!own && !excused(e, at)) objects.set(at, fresh);
-        targets.push(own || !excused(e, at) ? at : { at, o: fresh });
+        const o = own ? now : { table: 'lease', state: tables.get('lease').initial, holder: d.holder, host: r.host, kind: r.kind, key: r.key, mode: d.mode, blocked };
+        if (!own && !excused(e, at)) objects.set(id, o);
+        targets.push({ at, o });
         break;
       }
       case 'open_item.opened': case 'open_item.closed': {
