@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/service.ts": [
+    {
+      "find": [
+        "  if (launcher) {"
+      ],
+      "wrong": [
+        "  if (launcher && process.platform === 'win32') {"
+      ]
+    }
+  ]
+}

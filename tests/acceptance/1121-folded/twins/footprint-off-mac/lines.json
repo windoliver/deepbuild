@@ -1,0 +1,18 @@
+{
+  "crates/deep-app/lists_1477.rs": [
+    {
+      "find": [
+        "#[cfg(not(target_os = \"macos\"))]",
+        "fn footprint() -> Option<u64> {",
+        "    None",
+        "}"
+      ],
+      "wrong": [
+        "#[cfg(not(target_os = \"macos\"))]",
+        "fn footprint() -> Option<u64> {",
+        "    Some(0)",
+        "}"
+      ]
+    }
+  ]
+}

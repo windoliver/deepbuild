@@ -1,0 +1,10 @@
+{
+  "packages/extension-host/src/package-process.ts": [
+    {
+      "find": [
+        "      if (process.platform === 'linux') await within(LOAD_MS, `${ext.entry.id}'s start`, supervisor.lives(run));"
+      ],
+      "wrong": []
+    }
+  ]
+}
