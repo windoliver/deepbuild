@@ -3,9 +3,13 @@
 // source by pytest's default rules. Each is a test a default run of the file runs: a call the source itself skips,
 // marks todo, makes conditional or names at run time isn't listed, nor, in a file that focuses some (.only, fit), one it doesn't focus. A listed test the run never ran was left out by
 // something other than its source, and the run can't pass, unless the check's own command left it out.
-import { createHash } from 'node:crypto';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { existsSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { Socket } from 'node:net';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { isControl } from './controls.js';
-import type { Expression, FunctionLikeDeclaration, Statement } from 'typescript';
 
 /** `names`: a node:test test's suites' names and its own, which its report gives it by, at its line. */
 export interface Listed { test: string; file: string; line: number; tagged: boolean; names?: string[] }
@@ -16,24 +20,68 @@ export interface Left { test: string; file: string; filter: string }
 /** A value the check's command gives an option that chooses tests. */
 export interface Filter { option: string; value: string }
 
-type TS = typeof import('typescript');
-let loaded: TS | undefined;
-/** Listings by file, options and source digest; the oldest goes past LISTINGS. */
-const listings = new Map<string, Listed[]>();
+const listings = new Map<string, { source: string; result: Listed[] }>();
 const LISTINGS = 1024;
-const TESTS = new Set(['test', 'it', 'fit']);
-const SUITES = new Set(['describe', 'suite', 'fdescribe']);
-/** What makes a call's tests run only sometimes, or under names its source doesn't hold. */
-const UNSURE = new Set(['skip', 'todo', 'skipIf', 'runIf', 'each', 'for', '()']);
-const SKIPPING = new Set(['skip', 'todo', 'skipIf', 'runIf']);
-/** What runs a file's focused tests alone, wherever it is in the file. */
-const FOCUS = /\.only\b|\b(?:fit|fdescribe)\s*\(/;
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const PROGRAM = process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list';
 
-/** A call's callee as words, `test.concurrent.skip` as test, concurrent, skip, a call in it as `()`; null for anything else. */
-function chain(ts: TS, e: Expression): string[] | null {
-  if (ts.isIdentifier(e)) return [e.text];
-  const inner = ts.isPropertyAccessExpression(e) || ts.isCallExpression(e) ? chain(ts, e.expression) : null;
-  return inner && [...inner, ts.isPropertyAccessExpression(e) ? e.name.text : '()'];
+function program(): string {
+  try {
+    const pkg = createRequire(join(ROOT, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`);
+    const shipped = join(dirname(pkg), 'bin', PROGRAM);
+    if (existsSync(shipped)) return shipped;
+  } catch { }
+  const built = ['release', 'debug'].map((p) => join(ROOT, 'target', p, PROGRAM)).filter((p) => existsSync(p));
+  if (!built.length) throw Error(`no deep-js-list is built under ${join(ROOT, 'target')}; run cargo build -p deep-js-list first`);
+  return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
+}
+
+interface Asked { resolve: (line: string) => void; reject: (error: Error) => void }
+let lister: { child: ChildProcessWithoutNullStreams; asked: Asked[]; held: string } | undefined;
+
+function started(): NonNullable<typeof lister> {
+  if (lister) return lister;
+  const child = spawn(program(), [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  const own = { child, asked: [] as Asked[], held: '' };
+  let said = '';
+  const end = (error: Error): void => {
+    if (lister === own) lister = undefined;
+    for (const a of own.asked.splice(0)) a.reject(error);
+  };
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => {
+    own.held += chunk;
+    for (let at = own.held.indexOf('\n'); at >= 0; at = own.held.indexOf('\n')) {
+      const line = own.held.slice(0, at);
+      own.held = own.held.slice(at + 1);
+      own.asked.shift()?.resolve(line);
+    }
+    if (!own.asked.length) idle(own.child);
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk: string) => { said = (said + chunk).slice(-2000); });
+  child.on('error', (error) => end(error));
+  child.on('close', (code, signal) => end(Error(`deep-js-list ended (${code ?? signal})${said ? `: ${said.trim()}` : ''}`)));
+  child.stdin.on('error', () => { });
+  idle(child);
+  return (lister = own);
+}
+
+const pipes = (child: ChildProcessWithoutNullStreams): Socket[] => [child.stdout, child.stderr] as unknown[] as Socket[];
+
+function idle(child: ChildProcessWithoutNullStreams): void {
+  child.unref();
+  for (const pipe of pipes(child)) pipe.unref();
+}
+
+function ask(header: string, ...parts: string[]): Promise<string> {
+  const own = started();
+  own.child.ref();
+  for (const pipe of pipes(own.child)) pipe.ref();
+  return new Promise((resolve, reject) => {
+    own.asked.push({ resolve, reject });
+    own.child.stdin.write(`${header} ${parts.map((p) => Buffer.byteLength(p)).join(' ')}\n${parts.join('')}`);
+  });
 }
 
 /**
@@ -44,73 +92,22 @@ function chain(ts: TS, e: Expression): string[] | null {
  */
 export async function listSource(source: string, file: string, joiner: string, how: { node?: boolean; focus?: boolean } = {}): Promise<Listed[]> {
   // A file run again unchanged is listed once: the listing is its source's, its name's and the options' alone.
-  const key = `${file}\0${joiner}\0${how.node ?? ''}\0${how.focus ?? ''}\0${createHash('sha256').update(source).digest('hex')}`;
+  const key = `${file}\0${joiner}\0${how.node ?? ''}\0${how.focus ?? ''}`;
   const kept = listings.get(key);
-  if (kept) return kept;
-  const ts = (loaded ??= (await import('typescript')).default);
-  // No parent links: positions and text are read through the file itself.
-  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false);
-  const fileTagged = source.includes('@module-tag');
-  const listed: (Listed & { focused: boolean })[] = [];
-  const optionsOf = (call: import('typescript').CallExpression): string[] =>
-    call.arguments.find(ts.isObjectLiteralExpression)?.properties.map((p) => p.name?.getText(sf) ?? '') ?? [];
-  const focuses = (call: import('typescript').CallExpression, words: string[]): boolean =>
-    words.includes('only') || optionsOf(call).includes('only') || words[0] === 'fit' || words[0] === 'fdescribe';
-  // node:test's `skip(` or `todo(` in a test's body marks it; its `todo` alone ends a test's failure.
-  const marking = how.node ? /\b(?:skip|todo)\s*\(/ : /\bskip\s*\(/;
-  const walk = (statements: readonly Statement[], suites: string[], tagged: boolean, focused: boolean): void => {
-    const calls = statements.flatMap((s) => {
-      if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) return [];
-      const words = chain(ts, s.expression.expression);
-      return words ? [{ call: s.expression, words }] : [];
-    });
-    // In a focused suite with focused tests of its own, node:test runs those alone.
-    const narrowed = how.node && calls.some(({ call, words }) => focuses(call, words));
-    for (const { call, words } of calls) {
-      if (words.slice(1).some((w) => UNSURE.has(w))) continue;
-      const name = call.arguments[0];
-      if (!name || !(ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))) continue;
-      const options = optionsOf(call);
-      if (options.some((o) => SKIPPING.has(o))) continue;
-      const isFocused = (focused && !narrowed) || focuses(call, words);
-      const body = [...call.arguments].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)) as FunctionLikeDeclaration | undefined;
-      if (!body?.body) continue;
-      const names = [...suites, name.text];
-      const isTagged = tagged || options.includes('tags');
-      if (SUITES.has(words[0]!)) {
-        if (ts.isBlock(body.body)) walk(body.body.statements, names, isTagged, isFocused);
-      } else if (TESTS.has(words[0]!) && !marking.test(body.body.getText(sf))) {
-        const line = sf.getLineAndCharacterOfPosition(call.getStart(sf)).line + 1;
-        listed.push({ test: names.join(joiner), file, line, tagged: isTagged, focused: isFocused, ...(how.node ? { names } : {}) });
-      }
-    }
-  };
-  walk(sf.statements, [], fileTagged, false);
-  const focusing = how.focus ?? FOCUS.test(source);
-  const result = listed.filter((l) => !focusing || l.focused).map(({ focused: _, ...l }) => l);
+  if (kept?.source === source) return kept.result;
+  const result = JSON.parse(await ask(`list ${how.node ? 1 : 0} ${how.focus === undefined ? 2 : how.focus ? 1 : 0}`, file, joiner, source)) as Listed[];
   // A file a control was planted in holds its run's draw, so no other run's source is equal to it.
   if (isControl(source)) return result;
+  listings.delete(key);
   if (listings.size >= LISTINGS) listings.delete(listings.keys().next().value!);
-  listings.set(key, result);
+  listings.set(key, { source, result });
   return result;
 }
 
 /** Whether a Vitest file's source focuses a test or suite of its own, by a call at its top or in a suite's body (`.only`, `{ only: true }`): Vitest then runs that file's focused tests alone. A focus set any other way, as in a loop, isn't seen. */
 export async function focusesTests(source: string, file: string): Promise<boolean> {
   if (!/\.only\b|\bonly\s*:/.test(source)) return false;
-  const ts = (loaded ??= (await import('typescript')).default);
-  const only = (p: import('typescript').ObjectLiteralElementLike): boolean =>
-    ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'only' && p.initializer.kind === ts.SyntaxKind.TrueKeyword;
-  const walk = (statements: readonly Statement[]): boolean => statements.some((s) => {
-    if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) return false;
-    const { expression, arguments: given } = s.expression;
-    const words = chain(ts, expression);
-    const body = [...given].reverse().find((a) => ts.isArrowFunction(a) || ts.isFunctionExpression(a)) as FunctionLikeDeclaration | undefined;
-    if (!words || !body?.body) return false;
-    if (words.slice(1).includes('only') || given.some((a) => ts.isObjectLiteralExpression(a) && a.properties.some(only))) return true;
-    return SUITES.has(words[0]!) && ts.isBlock(body.body) && walk(body.body.statements);
-  });
-  return walk(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false).statements);
+  return (await ask('focuses', file, source)) === 'true';
 }
 
 /** A run's name for a listed test: its own, or one of its parametrized cases (pytest's `test_x[1]`). */

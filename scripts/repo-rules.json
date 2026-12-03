@@ -627,10 +627,6 @@
         "@deepbuild/supervisor": {
           "spec": "0.0.0",
           "why": "Issue #30: host@1's types; every check run starts, is signalled and is waited for through the host it is given."
-        },
-        "typescript": {
-          "spec": "5.9.3",
-          "why": "Issue #30: TypeScript's parser lists the tests each Vitest or Jest file a run ran holds, from its source, so a test left out fails the run; the root's pinned version."
         }
       }
     },
@@ -1023,6 +1019,30 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #1431: the text cache's gauges, for the app's footprint."
+        }
+      }
+    },
+    "crates/deep-js-list/Cargo.toml": {
+      "dependencies": {
+        "memchr": {
+          "spec": "^2",
+          "why": "Issue #4481: the byte searches a listing makes of a source (line ends, `.only`, `skip(`), which the base did with regular expressions; already in the lockfile."
+        },
+        "oxc_allocator": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the arena oxc_parser builds each file's tree in, reset between files so the long-lived lister stays small."
+        },
+        "oxc_ast": {
+          "spec": "^0.161",
+          "why": "Issue #4481: the tree oxc_parser returns, whose test, describe and option nodes the lister walks."
+        },
+        "oxc_parser": {
+          "spec": "^0.161",
+          "why": "Issue #4481: parses each Vitest, Jest and node:test file a command check ran, in place of the TypeScript compiler checks-command loaded; no regular-expression feature."
+        },
+        "oxc_span": {
+          "spec": "^0.161",
+          "why": "Issue #4481: a file's source type and each node's span, the offsets its line and its body's text are read by."
         }
       }
     },
