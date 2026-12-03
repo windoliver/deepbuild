@@ -9,7 +9,7 @@
 //               packages they load, bundled with what they don't need at run time left out. bin/deep.mjs is
 //               scripts/npm-launcher.mjs. This platform's deep-hook package is its optional dependency.
 //   deep-hook-<platform>-<arch>/  `@deepbuild/deep-hook-<platform>-<arch>`, for this host's platform and linux-x64 and
-//               linux-arm64: bin/deep-hook and SQLite's native module, and this host's also bin/deep-show, the canvas
+//               linux-arm64: bin/deep-hook, bin/deep-js-list (the checks command's test lister) and SQLite's native module, and this host's also bin/deep-show, the canvas
 //               core `deep export` draws with; built-<platform>-<arch>/ holds the same files as built, for release-verify.
 // <dir>/stage.json lists the package folders, each with its built tree when it has one.
 //   node scripts/release-stage.mjs --out <dir> --here
@@ -58,7 +58,7 @@ const cargoHome = process.env.CARGO_HOME ?? join(home, '.cargo');
 const cargo = existsSync(join(cargoHome, 'bin', 'cargo')) ? join(cargoHome, 'bin', 'cargo') : 'cargo';
 // No compiler wrapper (a build cache your cargo config may name): the release compiles with rustc itself.
 const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(home, '.rustup'), RUSTC_WRAPPER: '' };
-run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook'], cargoEnv);
+run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list'], cargoEnv);
 // The canvas core, which `deep export` draws a still with (#1495: the app download exports one from its own folder),
 // for this host's package only: it links the platform's graphics stack, which zig can't link for Linux.
 if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
@@ -83,7 +83,7 @@ for (const [arch, [triple, zigTarget]] of Object.entries(LINUX)) {
   const ar = join(out, `.ar-${triple}`);
   writeFileSync(ar, `#!/bin/sh\nexec '${zig}' ar "$@"\n`, { mode: 0o755 });
   const cc = triple.replaceAll('-', '_');
-  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
+  run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '--target', triple], { ...cargoEnv, [`CARGO_TARGET_${key}_LINKER`]: linker, [`CARGO_TARGET_${key}_RUSTFLAGS`]: '-C link-self-contained=no', [`CC_${cc}`]: compiler, [`AR_${cc}`]: ar });
   builds.set(`linux-${arch}`, join(REPO, 'target', triple, 'release', 'deep-hook'));
 }
 
@@ -160,7 +160,6 @@ for (const file of ['README.md', 'LICENSE', 'adapters', 'packs', 'skills/deepbui
 // platform package, which the launcher links in.
 const trims = {
   'better-sqlite3': (p) => !/^(deps|src|prebuilds|build|binding\.gyp)(\/|$)/.test(p),
-  typescript: (p) => ['package.json', 'LICENSE.txt', 'lib', 'lib/typescript.js'].includes(p),
   yaml: (p) => !/^browser(\/|$)/.test(p) && !/\.d\.ts$/.test(p),
 };
 const dependencies = {};
@@ -189,7 +188,8 @@ for (const [platform, hook] of builds) {
   const hookPkg = join(out, `deep-hook-${platform}`);
   const built = join(out, `built-${platform}`);
   const sources = {
-    [platform === HOST ? program('deep-hook') : 'deep-hook']: hook, 'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
+    [platform === HOST ? program('deep-hook') : 'deep-hook']: hook, [platform === HOST ? program('deep-js-list') : 'deep-js-list']: join(dirname(hook), platform === HOST ? program('deep-js-list') : 'deep-js-list'),
+    'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
     ...(platform === HOST && !WINDOWS && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
   };
   for (const [name, from] of Object.entries(sources)) {

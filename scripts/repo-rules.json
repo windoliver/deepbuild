@@ -627,10 +627,6 @@
         "@deepbuild/supervisor": {
           "spec": "0.0.0",
           "why": "Issue #30: host@1's types; every check run starts, is signalled and is waited for through the host it is given."
-        },
-        "typescript": {
-          "spec": "5.9.3",
-          "why": "Issue #30: TypeScript's parser lists the tests each Vitest or Jest file a run ran holds, from its source, so a test left out fails the run; the root's pinned version."
         }
       }
     },
@@ -3687,6 +3683,30 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-js-list/Cargo.toml": {
+      "dependencies": {
+        "memchr": {
+          "spec": "^2.8.3",
+          "why": "Issue #4481: the word scans the lister makes over a file's source (`.only`, `fit(`, `skip(`), oxc's own substring search, already in the lockfile."
+        },
+        "oxc_allocator": {
+          "spec": "^0.161.0",
+          "why": "Issue #4481: the arena oxc's parser builds each file's tree in, reset between files so the long-lived lister stays under 5 MB."
+        },
+        "oxc_ast": {
+          "spec": "^0.161.0",
+          "why": "Issue #4481: the tree the lister walks for test and suite calls, the types oxc_parser returns."
+        },
+        "oxc_parser": {
+          "spec": "^0.161.0",
+          "why": "Issue #4481: a JavaScript and TypeScript parser in Rust, which lists each test file's tests at 25 times the TypeScript compiler's speed, so the checks command no longer ships typescript."
+        },
+        "oxc_span": {
+          "spec": "^0.161.0",
+          "why": "Issue #4481: source positions and kinds (a test call's line, a body's text) of oxc's tree."
         }
       }
     }

@@ -65,3 +65,15 @@ test('a test inside the hub\'s package gets the hub\'s binaries, and a path endi
   });
   for (const file of ['packages/hub/test/core.test.ts', 'tests/acceptance/10/sentence.test.mjs']) assert.deepEqual(selectBinaries(dir, [file]).target, ['deep-hook', 'deep-show'], file);
 });
+
+test('a test reaching the checks command gets the test lister alone, and one reaching the hub gets it with the hub\'s binaries', (t) => {
+  const dir = repo(t, {
+    'packages/checks-command/test/listing.test.ts': "import { test } from 'vitest';\nimport { listSource } from '../src/listing.js';\ntest('lists', () => listSource('', 'a.test.ts', ' > '));\n",
+    'packages/checks-command/src/listing.ts': 'export const listSource = () => [];\n',
+    'tests/acceptance/11/hub.test.mjs': `${start}test('hub', () => spawnSync(process.execPath, ['packages/cli/dist/main.js', 'hub', 'run']));\n`,
+    'crates/deep-js-list/Cargo.toml': '[package]\nname = "deep-js-list"\nversion = "0.0.0"\nedition = "2021"\n',
+    'crates/deep-js-list/src/main.rs': 'fn main() {}\n',
+  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list"]\nresolver = "2"\n');
+  assert.deepEqual(selectBinaries(dir, ['packages/checks-command/test/listing.test.ts']).target, ['deep-js-list']);
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/11/hub.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list']);
+});
