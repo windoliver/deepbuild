@@ -12,10 +12,11 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { shellQuote } from './shell.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, lstatSync, openSync, readFileSync, readSync, rmSync, statSync, writeSync } from 'node:fs';
+import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readSync, rmSync, statSync, writeSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { Socket } from 'node:net';
 import { availableParallelism, homedir, loadavg, setPriority, totalmem } from 'node:os';
-import { delimiter, extname, isAbsolute, join, sep } from 'node:path';
+import { basename, delimiter, dirname, extname, isAbsolute, join, sep } from 'node:path';
 import type { Caller, Lease, LeaseTable, Mode, Resource } from '@deepbuild/leases';
 import { HELPER, memoryPressure as readMemoryPressure, mkfifo, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, type Admission } from './admission.js';
@@ -43,19 +44,21 @@ type Pressure = 'normal' | 'warn' | 'critical';
  */
 /**
  * macOS's own reading, kept a second: the hub's tick reads it while builds run (#1411) and every waiting `deep lease`
- * asks four times a second, so at most one sysctl runs a second, and the core never waits on its process.
+ * asks four times a second, so at most one sysctl runs a second, and the core never waits on its process or a file (#4578).
  */
 let macRead: { at: number; level: Pressure } | undefined;
 let macReading: Promise<Pressure> | undefined;
-async function memoryPressure(): Promise<Pressure> {
+const macLevel = (level: number): Pressure => (level >= 4 ? 'critical' : level >= 2 ? 'warn' : 'normal');
+async function memoryPressure(sync = false): Promise<Pressure> {
   const file = process.env.DEEP_TEST_MEMORY_PRESSURE_FILE;
   if (file) {
     try {
-      const word = readFileSync(file, 'utf8').trim();
+      const word = (await readFile(file, 'utf8')).trim();
       return word === 'critical' || word === 'warn' ? word : 'normal';
     } catch { return 'normal'; }
   }
   try {
+    if (process.platform === 'darwin' && sync) return macLevel(Number(execFileSync('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_vm_pressure_level'], { encoding: 'utf8', timeout: 2000 }).trim()));
     if (process.platform === 'darwin' || process.platform === 'linux') {
       if (macRead && Date.now() - macRead.at < 1000) return macRead.level;
       macReading ??= readMemoryPressure().then((level) => {
@@ -85,19 +88,24 @@ export function draftedPools(cores = availableParallelism(), memoryGb = totalmem
 
 // ---- The job pool (#1016).
 
+interface Lent { path: string; fd: number; lent: number; share: number; left: number; reader?: Socket }
+const ALL = 4096;
+const fifoOf = (path: string): Promise<void> => new Promise((resolve, reject) => execFile(HELPER, ['mkfifo', '600', path], (error) => (error ? reject(error) : resolve())));
+
 /**
- * One compile job pool per host: a make jobserver in its named-pipe form (`--jobserver-auth=fifo:<path>`), holding a
- * token per core less one kept for the app and the hub, a proposal until the dogfood week (#43). Every build `deep
- * lease` runs joins it, so all of them together run no more jobs than it holds. A jobserver client runs its first job
- * on a token it never reads from the pipe, so the hub takes one on each build's behalf before it starts, and gives it
- * back once the build's process group is proven gone. The tokens a build read itself it gives back as its jobs end;
- * one killed while it held some loses them until no leased command runs, when the hub fills the pipe to its count again.
+ * One compile job pool per host, a token per core less one kept for the app and the hub (#43), its free tokens in one
+ * named pipe. Each build `deep lease` runs gets a jobserver pipe of its own (`--jobserver-auth=fifo:<path>`), lent
+ * tokens from the pool, plus the one the hub takes for its first job; once its group is proven gone, all of them come
+ * back, whatever other builds still run (#4578). On Windows every build shares the pool's named semaphore.
  */
 export class JobPool {
   private readonly fd: number;
   private closed = false;
   private readonly name: string;
   private readonly kept: string = '';
+  private readonly builds = new Map<string, Lent>();
+  private out = 0;
+  private reserve = 0;
   constructor(readonly path: string, readonly tokens: number) {
     this.fd = -1;
     this.name = `deepbuild-jobserver-${createHash('sha256').update(path.toLowerCase()).digest('hex').slice(0, 16)}`;
@@ -114,72 +122,153 @@ export class JobPool {
     // Held open for reading and writing, so the pipe never reads as closed, and never blocking the hub.
     this.fd = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
   }
-  /** The MAKEFLAGS a build joins the pool by. */
+  sweep(keep: ReadonlySet<string>): void {
+    if (WINDOWS || this.closed) return;
+    const [dir, base] = [dirname(this.path), `${basename(this.path)}-`];
+    for (const name of readdirSync(dir)) if (name.startsWith(base) && !keep.has(name.slice(base.length))) rmSync(join(dir, name), { force: true });
+  }
+  /** The MAKEFLAGS a build joins the pool's own pipe by: on Windows every build's, elsewhere a planted program's. */
   get makeflags(): string { return `-j${this.tokens} --jobserver-auth=${WINDOWS ? this.name : `fifo:${this.path}`}`; }
-  /** Takes up to `max` free tokens from the pipe without waiting; how many it took. */
-  take(max: number): number {
-    if (this.closed) return 0;
-    if (WINDOWS) return Number(pooled('take', this.name, max));
+  async open(run: string): Promise<string | undefined> {
+    if (WINDOWS || this.closed) return undefined;
+    const path = `${this.path}-${run}`;
+    rmSync(path, { force: true });
+    await fifoOf(path);
+    if (this.closed) {
+      rmSync(path, { force: true });
+      return undefined;
+    }
+    this.builds.set(run, { path, fd: openSync(path, constants.O_RDWR | constants.O_NONBLOCK), lent: 0, share: 0, left: 0 });
+    return `-j${this.tokens} --jobserver-auth=fifo:${path}`;
+  }
+  drop(run: string): number {
+    const b = this.builds.get(run);
+    rmSync(`${this.path}-${run}`, { force: true });
+    if (!b) return 0;
+    this.builds.delete(run);
+    b.reader?.destroy();
+    try { closeSync(b.fd); } catch { /* closed */ }
+    return Math.max(0, b.lent);
+  }
+  private read(fd: number, max: number): number {
     let got = 0;
-    const buf = Buffer.alloc(Math.max(1, max));
+    const buf = Buffer.alloc(Math.max(1, Math.min(max, ALL)));
     while (got < max) {
       try {
-        const n = readSync(this.fd, buf, 0, max - got, null);
+        const n = readSync(fd, buf, 0, Math.min(buf.length, max - got), null);
         if (n <= 0) break;
         got += n;
       } catch { break; } // EAGAIN: the pipe is empty
     }
     return got;
   }
-  give(n: number): void {
-    if (n > 0 && !this.closed) {
-      if (WINDOWS) pooled('give', this.name, n);
-      else writeSync(this.fd, Buffer.alloc(n, '+'));
-    }
+  private put(fd: number, n: number): void {
+    if (n > 0) writeSync(fd, Buffer.alloc(n, '+'));
   }
-  /** The tokens the hub holds back for memory pressure (#1411): out of the pipe, and never one a job holds. */
+  private unread(): number {
+    let spare = 0;
+    for (const b of this.builds.values()) {
+      const u = Math.min(this.read(b.fd, ALL), Math.max(0, b.lent));
+      b.lent -= u;
+      b.left += u;
+      spare += u;
+    }
+    return spare;
+  }
+  /** Takes up to `max` free tokens without waiting, those builds left unread among them; how many it took. */
+  take(max: number): number {
+    if (this.closed || max <= 0) return 0;
+    if (WINDOWS) return Number(pooled('take', this.name, max));
+    const got = this.read(this.fd, max);
+    if (got >= max || !this.builds.size) return got;
+    const spare = this.unread();
+    const more = Math.min(spare, max - got);
+    this.put(this.fd, spare - more);
+    return got + more;
+  }
+  give(n: number): void {
+    if (n <= 0 || this.closed) return;
+    if (WINDOWS) {
+      pooled('give', this.name, n);
+      return;
+    }
+    const keep = Math.min(n, Math.max(0, this.want - this.held));
+    this.held += keep;
+    n -= keep;
+    for (const b of this.builds.values()) {
+      const k = Math.min(n, b.share - b.lent);
+      if (k <= 0) continue;
+      this.put(b.fd, k);
+      b.lent += k;
+      n -= k;
+    }
+    this.put(this.fd, n);
+  }
+  /** The tokens the hub holds back for memory pressure (#1411): out of every pipe, and never one a job holds. */
   private held = 0;
-  /** How many it means to hold back; it reads the rest as jobs give them back. */
+  /** How many it means to hold back; it takes the rest as jobs give them back past their build's share. */
   want = 0;
-  /**
-   * A reader the pipe's writes wake, open while the pool holds back fewer than it means to: a build's reader reads
-   * again as soon as one of its jobs ends, so only a reader already waiting gets a token a job gives back.
-   */
-  private reader?: Socket;
   /** Holds back `n` tokens in all: those free now at once, the rest as jobs give theirs back; any over `n` go back now. */
   holdBack(n: number): void {
     if (this.closed) return;
     this.want = n;
+    if (!WINDOWS) return this.balance();
     if (n > this.held) this.held += this.take(n - this.held);
     else if (n < this.held) {
       this.give(this.held - n);
       this.held = n;
     }
-    if (this.held >= this.want || WINDOWS) {
-      this.reader?.pause();
+  }
+  balance(out = this.out, reserve = this.reserve): void {
+    if (this.closed || WINDOWS) return;
+    this.out = out;
+    this.reserve = reserve;
+    let spare = this.unread();
+    if (this.held > this.want) {
+      spare += this.held - this.want;
+      this.held = this.want;
+    }
+    const keep = Math.min(spare, this.want - this.held);
+    spare -= keep;
+    this.held += keep;
+    this.held += this.read(this.fd, this.want - this.held);
+    const room = Math.max(0, this.tokens - this.want - out - reserve);
+    let i = 0;
+    for (const b of this.builds.values()) {
+      b.share = Math.floor(room / this.builds.size) + (i++ < room % this.builds.size ? 1 : 0);
+      const k = Math.max(0, Math.min(b.share - b.lent, b.left || Infinity));
+      const from = Math.min(k, spare);
+      spare -= from;
+      const got = from + this.read(this.fd, k - from);
+      this.put(b.fd, got);
+      b.lent += got;
+      b.left = 0;
+      this.watch(b);
+    }
+    this.put(this.fd, spare);
+  }
+  private watch(b: Lent): void {
+    if (b.lent <= b.share) {
+      b.reader?.pause();
       return;
     }
-    this.reader ??= new Socket({
-      fd: openSync(this.path, constants.O_RDONLY | constants.O_NONBLOCK), readable: true, writable: false,
+    b.reader ??= new Socket({
+      fd: openSync(b.path, constants.O_RDONLY | constants.O_NONBLOCK), readable: true, writable: false,
       onread: {
-        buffer: () => Buffer.alloc(Math.max(1, this.want - this.held)),
+        buffer: () => Buffer.alloc(Math.max(1, b.lent - b.share)),
         callback: (n: number) => {
-          this.held += n;
-          if (this.held > this.want) {
-            this.give(this.held - this.want);
-            this.held = this.want;
-          }
-          return this.held < this.want;
+          b.lent -= n;
+          this.give(n);
+          return b.lent > b.share;
         },
       },
     }).on('error', () => undefined).unref();
-    this.reader.resume();
+    b.reader.resume();
   }
   /** The pipe filled to its count again, less those held back, whatever was lost in it; only while no leased command runs. */
   refill(): void {
     this.take(this.tokens * 4 + 64);
     this.held = this.want;
-    this.reader?.pause();
     this.give(this.tokens - this.held);
   }
   /**
@@ -189,8 +278,8 @@ export class JobPool {
    */
   close(remove = false): void {
     if (this.closed) return;
+    for (const run of [...this.builds.keys()]) this.drop(run);
     this.closed = true;
-    this.reader?.destroy();
     try { if (WINDOWS) pooled('drop', process.pid, this.kept); else closeSync(this.fd); } catch { /* closed */ }
     if (remove) rmSync(this.path, { force: true });
   }
@@ -256,6 +345,7 @@ interface Held {
   draws?: boolean; asked?: number;
   /** The pool's tokens the hub took on its behalf, given back once its group is proven gone; and the pool it joined. */
   tokens: number; pool?: JobPool; workers?: number;
+  makeflags?: string;
   /** A command's own fixed job count, which the pool never holds back (#1411). */
   fixed?: number;
   /** What it was admitted on (#3220). */
@@ -277,7 +367,8 @@ export interface HeavyOptions {
   pool?: JobPool;
   /**
    * The planted wrong programs: `ignores-memory-pressure`, `exclusive-beside-shared`, `releases-on-parent-exit`;
-   * #1016's `jobserver-per-build`, `refills-while-running` and `share-ignores-running-build`; #1411's
+   * #1016's `jobserver-per-build`, `refills-while-running` and `share-ignores-running-build`; #4578's
+   * `reclaims-only-when-idle`, `runner-takes-every-token` and `reads-pressure-sync`; #1411's
    * `restores-only-when-idle`, `no-hysteresis`, `holds-back-every-token` and `pool-holds-fixed-count`; #3218's
    * `serves-whichever-fits`; and #3219's `shared-passes-waiting-exclusive` and `serves-most-asks`.
    */
@@ -420,7 +511,7 @@ export class HeavyQueue {
     }
     return {
       status: 'granted', ticket: h.ticket, secret: h.secret, run: h.run, leases: h.leases.map((l) => l.id),
-      ...(h.pool ? { makeflags: h.pool.makeflags } : {}), ...(h.workers !== undefined ? { workers: h.workers } : {}),
+      ...(h.pool ? { makeflags: h.pool.makeflags } : h.makeflags !== undefined ? { makeflags: h.makeflags } : {}), ...(h.workers !== undefined ? { workers: h.workers } : {}),
       // A command with a fixed job count runs as it is while the pool holds back for memory pressure, and says so.
       ...(h.fixed !== undefined && pool?.want ? { line: `deep lease: the job pool holds back ${pool.want} of its ${pool.tokens} tokens for ${this.followed} memory pressure; \`${h.command}\` runs its own ${h.fixed} jobs, outside the pool, so it runs as it is` } : {}),
     };
@@ -505,10 +596,11 @@ export class HeavyQueue {
     }
     const got = r.leases;
     // The pool's tokens: one backing a build's first job, or a runner's share of those free as its worker count.
-    const jobs = this.jobs(w, run);
+    const jobs = await this.jobs(w, run);
     if (!jobs) {
       for (const l of got) await this.o.table.release(l.id, []).catch(() => undefined);
       w.blockedOn = 'jobs';
+      this.balance();
       const by = [...new Set([...this.held.values()].filter((h) => h.tokens > 0).map((h) => this.who(h.holder)))].join(', ');
       return { kind: 'jobs', line: await this.line(w, 'jobs', by ? `held by ${by}` : 'all in use') };
     }
@@ -519,10 +611,11 @@ export class HeavyQueue {
     const waits = { ...w.waits };
     if (w.last) waits[w.last.reason] = (waits[w.last.reason] ?? 0) + (now - w.last.at);
     this.held.set(w.ticket, { ticket: w.ticket, secret: w.secret, holder: w.holder, ...(w.session ? { session: w.session } : {}), command: w.command, cwd: w.cwd, run, leases: got, granted: now, peer: w.peer, waits, ...(w.memory ? { memory: w.memory } : {}), ...jobs, ...(w.draws ? { draws: true, asked: w.queued } : {}) });
+    if (jobs.makeflags !== undefined || jobs.tokens) this.balance();
     return undefined;
   }
   private level(): Promise<Pressure> {
-    return this.o.pressure ? Promise.resolve(this.o.pressure()) : memoryPressure();
+    return this.o.pressure ? Promise.resolve(this.o.pressure()) : memoryPressure(this.o.plant === 'reads-pressure-sync');
   }
   /** When the pool last read each level above normal, and the level it follows (#1411). */
   private readonly lastRead: Partial<Record<Pressure, number>> = {};
@@ -556,8 +649,21 @@ export class HeavyQueue {
   private takes(w: Waiter): boolean {
     return w.jobs === 'jobserver' || w.jobs === 'n' || (typeof w.jobs === 'number' && this.o.plant === 'pool-holds-fixed-count');
   }
+  private runnerShare(pool: JobPool): number {
+    return Math.min(pool.tokens, Math.max(2, Math.floor(pool.tokens / 2)));
+  }
+  private others(w: Waiter): boolean {
+    return [...this.held.values()].some((h) => h.tokens > 0 || h.pool !== undefined) || this.waiting.some((x) => x !== w && this.takes(x));
+  }
+  private balance(): void {
+    const pool = this.o.pool;
+    if (!pool) return;
+    const out = [...this.held.values()].reduce((n, h) => n + h.tokens, 0);
+    const reserve = this.waiting.filter((x) => x.blockedOn === 'jobs' && this.takes(x)).reduce((n, x) => n + (x.jobs === 'n' ? this.runnerShare(pool) : 1), 0);
+    pool.balance(out, reserve);
+  }
   /** The tokens a granted command takes from the pool, or undefined while none is free for it. */
-  private jobs(w: Waiter, run: string): Pick<Held, 'tokens' | 'pool' | 'workers' | 'fixed'> | undefined {
+  private async jobs(w: Waiter, run: string): Promise<Pick<Held, 'tokens' | 'pool' | 'workers' | 'fixed' | 'makeflags'> | undefined> {
     const pool = this.o.pool;
     // A fixed job count is the command's own: it takes no token, so the pool never holds it back. The planted wrong
     // program for #1411's AC4 joins it to the pool as a build.
@@ -570,9 +676,14 @@ export class HeavyQueue {
         own.give(pool.tokens);
         return { tokens: 0, pool: own };
       }
-      return pool.take(1) === 1 ? { tokens: 1, pool } : undefined;
+      if (pool.take(1) !== 1) return undefined;
+      // The planted wrong program for #4578's AC2 joins every build to the pool's own pipe.
+      const own = this.o.plant === 'reclaims-only-when-idle' ? undefined : await pool.open(letters(run));
+      return { tokens: 1, makeflags: own ?? pool.makeflags };
     }
-    const free = pool.take(pool.tokens);
+    // The planted wrong program for #4578's AC3 takes every free token, whatever else takes tokens or waits for them.
+    const most = this.o.plant !== 'runner-takes-every-token' && this.others(w) ? this.runnerShare(pool) : pool.tokens;
+    const free = pool.take(most);
     if (!free) return undefined;
     // The planted wrong program for #1016's AC4 sets the worker count to the whole pool, whatever the builds beside it hold.
     return { tokens: free, workers: this.o.plant === 'share-ignores-running-build' ? pool.tokens : free };
@@ -651,6 +762,7 @@ export class HeavyQueue {
       this.held.set(h.ticket, h);
       if (!proc) await this.end(h);
     }
+    this.o.pool?.sweep(new Set([...this.held.values()].map((h) => letters(h.run))));
     // With no leased command running, nothing holds a token: the pipe starts at its full count, whatever the last hub left in it.
     if (!this.commands()) this.o.pool?.refill();
   }
@@ -671,6 +783,7 @@ export class HeavyQueue {
     // count when the last one ends (`end`), not on every tick with none running (#2648). The planted wrong program for
     // #1016's AC3 tops it up all the same.
     if (this.o.pool && this.o.plant === 'refills-while-running') this.o.pool.refill();
+    if (this.held.size || this.waiting.length) this.balance();
     return this.waiting.length > 0 || this.held.size > 0 || Boolean(this.o.pool?.want);
   }
   /** Ends a held command or drawing process: its leases released, and the last release's time, as the table holds it. */
@@ -685,8 +798,9 @@ export class HeavyQueue {
     for (const l of h.leases) released = (await this.o.table.release(l.id, early ? [] : proof).catch(() => undefined)) ?? released;
     // The tokens the hub took for it go back on the same proof; a planted pool of its own goes with it.
     if (h.pool && h.pool !== this.o.pool) h.pool.close(true);
-    else this.o.pool?.give(h.tokens);
+    else this.o.pool?.give(h.tokens + this.o.pool.drop(letters(h.run)));
     if (!this.commands()) this.o.pool?.refill();
+    else this.balance();
     // The command's reading: how long it waited, by reason, how long it ran, and the load when it started.
     if (h.session && h.started !== undefined) {
       const waited = Object.entries(h.waits).filter(([, ms]) => ms > 0).map(([why, ms]) => `${span(ms)} for ${why}`).join(', ');
