@@ -9,8 +9,9 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure } from '@deepbuild/conformance';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Supervisor } from '@deepbuild/supervisor';
-import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run } from '@deepbuild/verdicts';
+import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
 import { gitEnv } from './env.js';
+import { addedSilencers, bared, silences, type Added } from './silencers.js';
 
 export type CheckoutPlant =
   | 'base-in-command-check' | 'any-nonzero-base-exit' | 'any-failure-of-collected-test' | 'snapshot-through-index' | 'snapshot-into-repo' | 'keeps-skip-worktree'
@@ -41,10 +42,11 @@ export type DeclaredSurface =
 export interface StandIn { check: string; kind: string; hash: string; port?: number; run?: string; bin?: string }
 export interface BaseCheckout extends TempCheckout { standIns: StandIn[] }
 interface ClaimCheckInput { check: string; spec: CheckSpec; deadline: number; on_base: 'fails' | 'passes'; own: string[]; asserts?: string[] }
-export interface ClaimInput { claim: string; worktree: string; onto: string; checks: ClaimCheckInput[]; dependencies?: string[]; baseDependencies?: string[]; earlier?: ClaimRun[] }
+export interface ClaimInput { claim: string; worktree: string; onto: string; checks: ClaimCheckInput[]; dependencies?: string[]; baseDependencies?: string[]; earlier?: ClaimRun[]; waivers?: Waiver[] }
+export interface Silenced { file: string; line: number; directive: string; hid: string[] }
 interface BaseRun extends CheckResult { checkout: string; on_assertion: boolean }
-interface ClaimCheckRun { check: string; digest: string; carried: boolean; head: CheckResult; base: BaseRun | null }
-export interface ClaimRun { claim: string; snapshot: string; verdict: Result; reasons: string[]; smallest: string | null; checks: ClaimCheckRun[] }
+interface ClaimCheckRun { check: string; digest: string; carried: boolean; head: CheckResult; base: BaseRun | null; directives?: Silenced[] }
+export interface ClaimRun { claim: string; snapshot: string; verdict: Result; reasons: string[]; smallest: string | null; checks: ClaimCheckRun[]; directives?: Silenced[] }
 interface Cited { open_claims: string[]; open_asks: string[]; kept_evidence: { snapshot: string; behind_decision: boolean }[] }
 export interface Checkouts {
   /** A claim's budget, counted from now: `snapshot` and `checkout` under it share its 8 s of git work. */
@@ -64,6 +66,7 @@ const SNAPSHOTS = 'refs/deep/snapshots/';
 const BIG = 1 << 20;
 const FIXED = { GIT_AUTHOR_NAME: 'DeepBuild', GIT_AUTHOR_EMAIL: 'snapshot@deepbuild.invalid', GIT_COMMITTER_NAME: 'DeepBuild', GIT_COMMITTER_EMAIL: 'snapshot@deepbuild.invalid' };
 const FIXED_DATE = '2000-01-01T00:00:00Z';
+const GATE = 'session:gate';
 /** A link of these names is a shared install, not part of a claim: `node_modules/` as a pattern doesn't ignore a link. */
 const INSTALLS = ['node_modules', '.venv'];
 
@@ -479,7 +482,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
   const carried = async (c: ClaimCheckInput, digest: string, worktree: string, commit: string, earlier: ClaimRun[]): Promise<ClaimCheckRun | null> => {
     for (const e of [...earlier].reverse()) {
       const was = e.checks.find((x) => x.check === c.check && x.digest === digest);
-      if (!was || was.head.outcome !== 'passed') continue;
+      if (!was || was.head.outcome !== 'passed' || was.directives?.some((d) => d.hid.length)) continue;
       if (was.base && !['passed', 'failed', 'overran'].includes(was.base.outcome)) continue;
       if (!await inStore(['cat-file', '-e', `${e.snapshot}^{commit}`]).then(() => true, () => false)) continue;
       const diff = await git(worktree, ['diff', '--name-only', '--no-renames', '-z', e.snapshot, commit], await repoEnv(worktree)).catch(() => null);
@@ -490,6 +493,27 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
       return { ...was, carried: true };
     }
     return null;
+  };
+
+  const silencersOf = async (claim: ClaimInput, commit: string, dir: string): Promise<Added[]> => {
+    const worktree = await topOf(claim.worktree);
+    const env = await repoEnv(worktree);
+    const base = await git(worktree, ['merge-base', commit, claim.onto], env);
+    const diff = await git(worktree, ['-c', 'core.quotePath=false', 'diff', '-U0', '--no-renames', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', base, commit], env);
+    return addedSilencers(diff, (file) => (inside(file) && !linkOn(dir, file) && existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8') : null));
+  };
+  const unsilenced = async (dir: string, directives: Added[], run: () => Promise<CheckResult>): Promise<CheckResult> => {
+    const texts = new Map([...new Set(directives.map((d) => d.file))].map((file) => [file, readFileSync(join(dir, file), 'utf8')]));
+    try {
+      for (const [file, text] of texts) await writeFile(join(dir, file), bared(text, directives.filter((d) => d.file === file)));
+      return await run();
+    } finally {
+      for (const [file, text] of texts) await writeFile(join(dir, file), text);
+    }
+  };
+  const approvedByYou = (claim: ClaimInput, check: string, error: string): boolean => {
+    const same = (text: string): string => text.replace(/\s+/g, ' ').trim();
+    return (claim.waivers ?? []).some((w) => w.check === check && w.approved_by !== GATE && ('date' in w.ends ? w.ends.date > o.now() : !w.ends.met) && same(w.error) === same(error));
   };
 
   const runClaim: Checkouts['runClaim'] = async (claim) => {
@@ -520,17 +544,34 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
         ...(r.outcome === 'missing' ? { missing: { cause: r.failures[0]?.message ?? `${c.check} couldn't start`, owner: 'you', since: o.now() } } : {}),
       });
     };
+    const hidden: string[] = [];
     if (toDo.length) {
       const head = await checkout({ worktree: claim.worktree, commit, dependencies: claim.dependencies ?? [], runs: toDo.map((c) => c.check), budget: b });
       try {
+        const added = toDo.some((c) => c.spec.kind === 'command') ? await silencersOf(claim, commit, head.dir) : [];
         for (const c of toDo) {
           const outcomes: CheckResult['outcome'][] = [];
+          const first = records.length;
           let r: CheckResult;
           do {
             r = await runOne(c, head.dir);
             outcomes.push(r.outcome);
             record(c, r, outcomes.length);
           } while (r.outcome !== 'uncounted' && moreRuns({}, outcomes) > 0);
+          const mine = r.outcome === 'passed' && c.spec.kind === 'command' ? added.filter((d) => silences(c.spec.runner, d)) : [];
+          let directives: Silenced[] | undefined;
+          if (mine.length) {
+            const bare = await unsilenced(head.dir, mine, () => runOne(c, head.dir));
+            const texts = bare.outcome === 'passed' ? [] : bare.failures.map((f) => (f.test === '(run)' ? f.stack : null) ?? f.message);
+            directives = mine.map((d) => ({ file: d.file, line: d.line, directive: d.directive, hid: texts.some((t) => t.includes(d.file)) ? texts.filter((t) => t.includes(d.file)) : texts }));
+            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && texts.length && texts.every((t) => approvedByYou(claim, c.check, t)))) {
+              const named = mine.map((d) => `${d.file}:${d.line} ${d.directive}`).join(', ');
+              r = { ...bare, failures: bare.failures.map((f, i) => ({ ...f, test: named, file: mine[0]!.file, line: mine[0]!.line, message: texts[i]! })) };
+              records.length = first;
+              record(c, r, 1);
+              for (const d of directives) hidden.push(`${c.check}: ${d.directive} at ${d.file}:${d.line} hid ${d.hid.join('; ').slice(0, 2000) || `a run that ended ${bare.outcome}`}`);
+            }
+          }
           let base: BaseRun | null = null;
           const onBase = (c.on_base === 'fails' || r.outcome !== 'passed') && !(o.plant === 'base-in-command-check' && c.spec.kind !== 'command');
           if (onBase) {
@@ -540,7 +581,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
               base = { ...ran, checkout: b.dir, on_assertion: baseProof(ran, c, o.plant).on_assertion };
             } finally { await ended(b, c.check); }
           }
-          rows.push({ check: c.check, digest: digestOf(c), carried: false, head: r, base });
+          rows.push({ check: c.check, digest: digestOf(c), carried: false, head: r, base, ...(directives ? { directives } : {}) });
         }
       } finally {
         await Promise.all(toDo.map((c) => ended(head, c.check)));
@@ -549,7 +590,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
     for (const row of rows) if (row.carried) record(claim.checks.find((c) => c.check === row.check)!, row.head, 1);
     const whys: string[] = [];
     const judged = verdict({
-      claim: claim.claim, agent: 'session:gate', repo: claim.worktree, task: claim.claim, commit, changes: [], waivers: [], now: o.now(), runs: records,
+      claim: claim.claim, agent: GATE, repo: claim.worktree, task: claim.claim, commit, changes: [], waivers: [], now: o.now(), runs: records,
       requirements: claim.checks.map((c) => ({ req: c.check, depth: 'unit' as const, oracle: 'code' as const, on_base: c.on_base })),
       checks: claim.checks.map((c) => {
         const row = rows.find((x) => x.check === c.check)!;
@@ -561,7 +602,11 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
         return { check: c.check, digest: digestOf(c), source: 'definition' as const, depth: 'unit' as const, proof: 'test_run' as const, covers: [c.check], inputs: c.spec.inputs, environment: {}, tools: {}, state: 'ended' as const, ...(base ? { base } : {}) };
       }),
     });
-    return { claim: claim.claim, snapshot: commit, verdict: judged.outcome, reasons: judged.outcome === 'PASS' ? [] : judged.outcome === 'INVALID' ? [...whys, ...judged.reasons] : judged.reasons, smallest: judged.smallest, checks: claim.checks.map((c) => rows.find((x) => x.check === c.check)!) };
+    const listed = rows.flatMap((row) => row.directives ?? []);
+    return {
+      claim: claim.claim, snapshot: commit, verdict: judged.outcome, smallest: judged.smallest, checks: claim.checks.map((c) => rows.find((x) => x.check === c.check)!), ...(listed.length ? { directives: listed } : {}),
+      reasons: judged.outcome === 'PASS' ? [] : judged.outcome === 'INVALID' ? [...whys, ...judged.reasons] : [...hidden, ...judged.reasons],
+    };
   };
 
   const prune: Checkouts['prune'] = (cited) => {
