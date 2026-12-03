@@ -551,7 +551,7 @@ export function requirementCover(run: JourneyRun, requirement: Requirement, opti
   const reading = readings[0];
   const ask: TasteAsk | undefined = wouldBe === 'INCONCLUSIVE' && reading && !counted.length ? { kind: 'taste', screenshot: reading.screenshot ?? run.steps.map((s) => s.screenshot).filter(Boolean).at(-1) ?? '', reading: `the model read "${requirement.req}" as ${reading.reading!.answer}, quoting "${reading.reading!.quote}"` } : undefined;
   const named = requirement.names ?? (options.plant === 'gate-without-requirement' ? { width: NARROW.width } : options.plant === 'keys-gate-on-reading-alone' ? { keyboard: true as const } : undefined);
-  const layoutNamed = named && (named.width !== undefined || named.theme !== undefined || named.finding !== undefined);
+  const layoutNamed = named && (!named.keyboard || named.width !== undefined || named.theme !== undefined || named.finding !== undefined);
   const found = named && wouldBe === 'PASS' ? [named.keyboard ? keyboardFailure(options.keys) : null, layoutNamed ? layoutFailure(named, options.reading) : null].filter((f) => f !== null) : [];
   const failure = found.find((f) => 'message' in f) ?? found[0] ?? null;
   if (failure && 'message' in failure) { wouldBe = 'FAIL'; reasons.push(failure.message); }

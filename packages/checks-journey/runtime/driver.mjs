@@ -485,10 +485,11 @@ const holdsFocus = (el) => {
   for (let a = document.activeElement; a; a = a.shadowRoot?.activeElement ?? null) if (a === el) return true;
   return false;
 };
-async function tabTo(target, fact) {
+async function tabTo(target, fact, timeout) {
   const control = locate(page, target).first();
+  const attached = await control.waitFor({ state: 'attached', timeout }).then(() => true, () => false);
   fact.bound = job.keys.unbounded ? null : (await evaluate(TABBABLE, 0)) + 1;
-  const focused = () => control.evaluate(holdsFocus, undefined, { timeout: 1000 }).catch(() => false);
+  const focused = async () => attached && control.evaluate(holdsFocus, undefined, { timeout: 1000 }).catch(() => false);
   if (await focused()) return true;
   while (fact.bound === null || fact.stops < fact.bound) {
     await page.keyboard.press('Tab');
@@ -501,7 +502,7 @@ async function byKeys(step, a, timeout, entry) {
   const target = a.click ?? a.fill ?? a.hover;
   const fact = { locator: target, line: a.line ?? null, stops: 0, bound: null, reached: false, key: null };
   entry.keys.push(fact);
-  const reached = await tabTo(target, fact);
+  const reached = await tabTo(target, fact, timeout);
   if (!reached && job.keys.pointer && a.click) { await locate(page, target).click({ timeout }); fact.reached = true; return; }
   if (!reached) throw Object.assign(Error(`${describe(target)} took no focus after ${fact.stops} presses of Tab`), { unreached: true, line: a.line });
   fact.reached = true;

@@ -22,11 +22,10 @@ export function keysSteps(ran: Ran[], lines: Map<string, number | null>, dropsCo
 
 const why = (s: KeysStep): string => {
   if (s.state === 'reached and nothing happened') return s.failure?.message ?? 'its control was pressed and nothing happened';
-  if (s.stops === null) return `the walk stopped at an earlier step${s.locator ? `, so ${describeLocator(s.locator)} was never tried` : ''}`;
   return `${s.locator ? describeLocator(s.locator) : 'its control'} took no focus after ${s.stops} presses of Tab`;
 };
 export function keysFailure(journey: string, steps: KeysStep[]): Failure | null {
-  const missed = steps.find((s) => s.state !== 'reached');
+  const missed = steps.find((s) => s.state !== 'reached' && s.stops !== null);
   if (!missed) return null;
   const message = `from the keyboard, step ${missed.id} was ${missed.state}: ${why(missed)}`;
   return missed.state === 'reached and nothing happened' && missed.failure

@@ -61,3 +61,12 @@ it('checks a requirement naming both the keyboard and a width on each, failing o
   expect(cover.wouldBe).toBe('FAIL');
   expect(cover.failure?.message).toMatch(/outside-viewport/);
 });
+
+it('reads a keys run stopped before any step was missed as INCONCLUSIVE for a requirement naming the keyboard, never FAIL', () => {
+  const stopped = reading([{ id: 'open', line: 1, state: 'reached', stops: 0, locator: null, failure: null }, { id: 'pay', line: 8, state: 'not reached', stops: null, locator: { role: 'button', name: 'Pay' }, failure: null }], 'stopped');
+  expect(requirementCover(passed, KEYBOARD, { keys: stopped }).wouldBe).toBe('INCONCLUSIVE');
+});
+
+it('keeps a requirement whose names hold no keyboard, width, theme or finding at INCONCLUSIVE with no layout reading, as before the keys reading', () => {
+  expect(requirementCover(passed, { ...PAYING, names: {} }).wouldBe).toBe('INCONCLUSIVE');
+});
