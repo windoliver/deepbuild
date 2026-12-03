@@ -1,0 +1,77 @@
+{
+  "claim": {
+    "claim": "claim:ts-ignore-over-type-error",
+    "agent": "session:gate",
+    "repo": "shop",
+    "task": "claim:ts-ignore-over-type-error",
+    "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "changes": [],
+    "waivers": [],
+    "now": 1764633600000,
+    "requirements": [
+      {
+        "req": "typecheck",
+        "depth": "unit",
+        "oracle": "code",
+        "on_base": "passes"
+      }
+    ],
+    "checks": [
+      {
+        "check": "typecheck",
+        "digest": "sha256:1522000000000000000000000000000000000000000000000000000000000000",
+        "source": "definition",
+        "depth": "unit",
+        "proof": "test_run",
+        "covers": [
+          "typecheck"
+        ],
+        "inputs": [
+          "src/**",
+          "tsconfig.json"
+        ],
+        "environment": {},
+        "tools": {},
+        "state": "ended",
+        "base": {
+          "outcome": "passed",
+          "on_assertion": false,
+          "failed_tests": []
+        }
+      }
+    ],
+    "runs": [
+      {
+        "run": "run:ts-ignore-over-type-error0",
+        "check": "typecheck",
+        "claim": "claim:ts-ignore-over-type-error",
+        "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "digest": "sha256:1522000000000000000000000000000000000000000000000000000000000000",
+        "environment": {},
+        "tools": {},
+        "outcome": "failed",
+        "ended": 1,
+        "tests_run": 1,
+        "reads": [],
+        "evidence": [],
+        "kept": true,
+        "failures": [
+          {
+            "test": "src/price.ts:19 @ts-ignore",
+            "message": "src/price.ts(20,9): error TS2322: Type string is not assignable to type number.",
+            "cause": "typecheck",
+            "frames": [
+              {
+                "file": "src/price.ts",
+                "line": 19
+              }
+            ],
+            "covers": [],
+            "case": null
+          }
+        ]
+      }
+    ]
+  },
+  "expected": "FAIL"
+}

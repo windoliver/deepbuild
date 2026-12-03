@@ -822,6 +822,18 @@
         }
       }
     },
+    "packages/checks-exposure/package.json": {
+      "dependencies": {
+        "@deepbuild/briefs": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the Brief type of #1342, which the exposure check reads to join a project's checks with no question when the work goes public or holds other people's data; a type import only."
+        },
+        "@deepbuild/conformance": {
+          "spec": "0.0.0",
+          "why": "Issue #1528: the check.kind@1 slot's fill, context and result types, and the kit types and Finding the exposure kind's own kit is judged with by the one kit runner."
+        }
+      }
+    },
     "packages/checks-work/package.json": {
       "dependencies": {
         "@deepbuild/conformance": {
@@ -2063,8 +2075,8 @@
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
         },
         "naga": {
-          "spec": "=30.0.1",
-          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only, and already in the tree."
+          "spec": "=30.0.1 path=../../vendor/naga",
+          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
         },
         "serde_json": {
           "spec": "^1",
