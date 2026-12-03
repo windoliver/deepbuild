@@ -1,12 +1,6 @@
-// AC1 #1338.0fcd9247: "A client with a revoked credential is refused within 5 s of revocation, and a client with no
-// credential gets no data."
-//
-// bob's machine (a home of its own) joins acme/shop by the repo link and maya's invite, and reads the project's
-// sessions over the hub's network listener: maya's session in her clone is there (the control: his credential gets
-// data). A client presenting nothing, over plain TCP and over TLS, gets none of it. maya revokes bob; 5 s after the
-// hub answers, bob's read is refused and shows none of it.
 import { afterAll, describe, expect, it } from 'vitest';
-import { cleanup, hubPort, joined, mayaWorks, noCredential, readOn, revoke, shown, sleep, world } from './helpers.ts';
+import { cleanup, hubPort, joined, mayaWorks, noCredential, revoke, shown, sleep, world } from '../1338/helpers.ts';
+import { readRows, rowsNaming } from './helpers.ts';
 
 afterAll(cleanup, 60_000);
 
@@ -18,9 +12,9 @@ describe('AC1 #1338.0fcd9247 a revoked credential is refused within 5 s, and no 
     const prefix = session.id.slice(0, 8);
 
     const carried = w.link.carried;
-    const before = await readOn(bob);
+    const before = await readRows(bob);
     expect(before.code, `bob's machine, on the project, must read it over the network: ${shown(before)}`).toBe(0);
-    expect(before.stdout, `bob's read must list maya's session ${prefix} in acme/shop (the project's work is shared): ${shown(before)}`).toContain(prefix);
+    expect(rowsNaming(before, session.id), `bob's read must list maya's session ${session.id} in acme/shop (the project's work is shared): ${shown(before)}`).toHaveLength(1);
     expect(w.link.carried, "bob's read must reach the hub through the network link, not some other way").toBeGreaterThan(carried);
 
     const port = hubPort(w.hub.pid);
@@ -34,8 +28,8 @@ describe('AC1 #1338.0fcd9247 a revoked credential is refused within 5 s, and no 
 
     const revokedAt = await revoke(w, 'bob');
     await sleep(Math.max(0, revokedAt + 5000 - Date.now()));
-    const after = await readOn(bob);
-    expect(after.stdout.includes(prefix), `5 s after bob's credential was revoked his read still lists maya's session ${prefix}: ${shown(after)}`).toBe(false);
+    const after = await readRows(bob);
+    expect(after.stdout.includes(prefix), `5 s after bob's credential was revoked his read still lists maya's session ${session.id}: ${shown(after)}`).toBe(false);
     expect(after.code, `5 s after bob's credential was revoked his read must be refused (a nonzero exit): ${shown(after)}`).not.toBe(0);
   }, 600_000);
 });
