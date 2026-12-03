@@ -2,6 +2,7 @@ use crate::{
     format_lstart, path_under, sha256_hex, trim_dir, MemoryPressure, OpenProcess, ProcEntry,
     TokenRead,
 };
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString};
 use std::fs::OpenOptions;
@@ -112,48 +113,61 @@ fn vnode_path_bytes(vip: &libc::vnode_info_path) -> &[u8] {
     c_bytes_until_nul(raw)
 }
 
-fn sysctl_kinfo(mut mib: [c_int; 4], initial_bytes: usize) -> io::Result<Vec<u8>> {
-    let mut cap = initial_bytes;
-    for _ in 0..5 {
-        let mut buf = vec![0u8; cap];
-        let mut len = cap;
-        let rc = unsafe {
-            libc::sysctl(
-                mib.as_mut_ptr(),
-                4,
-                buf.as_mut_ptr() as *mut c_void,
-                &mut len,
-                ptr::null_mut(),
-                0,
-            )
-        };
-        if rc == 0 {
-            buf.truncate(len);
-            return Ok(buf);
-        }
-        let err = io::Error::last_os_error();
-        if err.raw_os_error() == Some(libc::ENOMEM) {
-            let mut need: usize = 0;
-            let rc2 = unsafe {
+fn with_sysctl_kinfo<T>(
+    mut mib: [c_int; 4],
+    initial_bytes: usize,
+    f: impl FnOnce(&[u8]) -> T,
+) -> io::Result<T> {
+    thread_local! {
+        static BUF: RefCell<Vec<u8>> = RefCell::new(Vec::with_capacity(1024 * 1024));
+    }
+    BUF.with(|cell| {
+        let mut buf = cell.borrow_mut();
+        let mut cap = buf.capacity().max(initial_bytes);
+        for _ in 0..5 {
+            if buf.capacity() < cap {
+                buf.reserve(cap);
+            }
+            let avail = buf.capacity();
+            let mut len = avail;
+            let rc = unsafe {
                 libc::sysctl(
                     mib.as_mut_ptr(),
                     4,
-                    ptr::null_mut(),
-                    &mut need,
+                    buf.as_mut_ptr() as *mut c_void,
+                    &mut len,
                     ptr::null_mut(),
                     0,
                 )
             };
-            if rc2 == 0 && need > 0 {
-                cap = need.saturating_add(KINFO_PROC_SIZE * 64);
-            } else {
-                cap = cap.saturating_mul(2);
+            if rc == 0 {
+                let slice = unsafe { std::slice::from_raw_parts(buf.as_ptr(), len) };
+                return Ok(f(slice));
             }
-            continue;
+            let err = io::Error::last_os_error();
+            if err.raw_os_error() == Some(libc::ENOMEM) {
+                let mut need: usize = 0;
+                let rc2 = unsafe {
+                    libc::sysctl(
+                        mib.as_mut_ptr(),
+                        4,
+                        ptr::null_mut(),
+                        &mut need,
+                        ptr::null_mut(),
+                        0,
+                    )
+                };
+                if rc2 == 0 && need > 0 {
+                    cap = need.saturating_add(KINFO_PROC_SIZE * 64);
+                } else {
+                    cap = avail.saturating_mul(2);
+                }
+                continue;
+            }
+            return Err(err);
         }
-        return Err(err);
-    }
-    Err(io::Error::from_raw_os_error(libc::ENOMEM))
+        Err(io::Error::from_raw_os_error(libc::ENOMEM))
+    })
 }
 
 fn kinfo_single_pid(pid: i32) -> io::Result<Option<[u8; KINFO_PROC_SIZE]>> {
@@ -222,32 +236,36 @@ pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {
             return Ok(out);
         }
         let set: HashSet<i32> = wanted.iter().copied().collect();
-        let raw = sysctl_kinfo(
+        return with_sysctl_kinfo(
             [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0],
             1024 * 1024,
-        )?;
-        let mut out = Vec::with_capacity(wanted.len());
-        for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-            let pid = read_i32_ne(chunk, P_PID_OFF);
-            if set.contains(&pid) {
-                out.push(entry_from_kinfo(chunk, &mut cache));
-            }
-        }
-        return Ok(out);
+            |raw| {
+                let mut out = Vec::with_capacity(wanted.len());
+                for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
+                    let pid = read_i32_ne(chunk, P_PID_OFF);
+                    if set.contains(&pid) {
+                        out.push(entry_from_kinfo(chunk, &mut cache));
+                    }
+                }
+                out
+            },
+        );
     }
-    let raw = sysctl_kinfo(
+    with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ALL, 0],
         1024 * 1024,
-    )?;
-    let count = raw.len() / KINFO_PROC_SIZE;
-    let mut out = Vec::with_capacity(count);
-    for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-        let pid = read_i32_ne(chunk, P_PID_OFF);
-        if pid > 0 {
-            out.push(entry_from_kinfo(chunk, &mut cache));
-        }
-    }
-    Ok(out)
+        |raw| {
+            let count = raw.len() / KINFO_PROC_SIZE;
+            let mut out = Vec::with_capacity(count);
+            for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
+                let pid = read_i32_ne(chunk, P_PID_OFF);
+                if pid > 0 {
+                    out.push(entry_from_kinfo(chunk, &mut cache));
+                }
+            }
+            out
+        },
+    )
 }
 
 pub fn start_now(pid: i32) -> io::Result<Option<String>> {
@@ -266,33 +284,39 @@ pub fn start_now(pid: i32) -> io::Result<Option<String>> {
 }
 
 pub fn group_members(pgid: i32) -> io::Result<Vec<i32>> {
-    let raw = sysctl_kinfo(
+    with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PGRP, pgid],
         16 * 1024,
-    )?;
-    let mut out = Vec::new();
-    for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-        let pid = read_i32_ne(chunk, P_PID_OFF);
-        let stat = chunk[P_STAT_OFF] as u32;
-        if pid > 0 && stat != libc::SZOMB {
-            out.push(pid);
-        }
-    }
-    Ok(out)
+        |raw| {
+            let mut out = Vec::new();
+            for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
+                let pid = read_i32_ne(chunk, P_PID_OFF);
+                let stat = chunk[P_STAT_OFF] as u32;
+                if pid > 0 && stat != libc::SZOMB {
+                    out.push(pid);
+                }
+            }
+            out
+        },
+    )
 }
 
 pub fn group_cpu(pgid: i32) -> io::Result<String> {
-    let raw = sysctl_kinfo(
+    let pids = with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_PGRP, pgid],
         16 * 1024,
+        |raw| {
+            raw.as_chunks::<KINFO_PROC_SIZE>()
+                .0
+                .iter()
+                .map(|c| read_i32_ne(c, P_PID_OFF))
+                .filter(|&pid| pid > 0)
+                .collect::<Vec<i32>>()
+        },
     )?;
     let (numer, denom) = timebase();
-    let mut fields = Vec::new();
-    for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-        let pid = read_i32_ne(chunk, P_PID_OFF);
-        if pid <= 0 {
-            continue;
-        }
+    let mut fields = Vec::with_capacity(pids.len());
+    for pid in pids {
         let mut ti: libc::proc_taskinfo = unsafe { zeroed() };
         let rc = unsafe {
             libc::proc_pidinfo(
@@ -520,7 +544,7 @@ fn check_pid_open_under(
 }
 
 struct OpenJob {
-    procs: Vec<(i32, String)>,
+    procs: Vec<(i32, [u8; P_COMM_LEN])>,
     dirs: Vec<Vec<u8>>,
     next: AtomicUsize,
     hits: Mutex<Vec<OpenProcess>>,
@@ -599,10 +623,9 @@ fn spawn_open_workers(pool: &'static OpenPool) {
                         }
                         let (pid, ref comm) = procs[idx];
                         if check_pid_open_under(pid, dirs, &mut fds, &mut path_buf) {
-                            local_hits.push(OpenProcess {
-                                pid,
-                                command: comm.clone(),
-                            });
+                            let command =
+                                String::from_utf8_lossy(c_bytes_until_nul(comm)).into_owned();
+                            local_hits.push(OpenProcess { pid, command });
                         }
                     }
                     if !local_hits.is_empty() {
@@ -634,20 +657,23 @@ pub fn open_under(dir: &str, exclude_pid: i32) -> io::Result<Vec<OpenProcess>> {
 
     let uid = unsafe { libc::geteuid() } as c_int;
     let self_pid = std::process::id() as i32;
-    let raw = sysctl_kinfo(
+    let mut procs = with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_UID, uid],
         768 * 1024,
+        |raw| {
+            let mut out = Vec::with_capacity(raw.len() / KINFO_PROC_SIZE);
+            for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
+                let pid = read_i32_ne(chunk, P_PID_OFF);
+                if pid <= 0 || pid == exclude_pid || pid == self_pid {
+                    continue;
+                }
+                let mut comm = [0u8; P_COMM_LEN];
+                comm.copy_from_slice(&chunk[P_COMM_OFF..P_COMM_OFF + P_COMM_LEN]);
+                out.push((pid, comm));
+            }
+            out
+        },
     )?;
-    let mut procs = Vec::with_capacity(raw.len() / KINFO_PROC_SIZE);
-    for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-        let pid = read_i32_ne(chunk, P_PID_OFF);
-        if pid <= 0 || pid == exclude_pid || pid == self_pid {
-            continue;
-        }
-        let comm_bytes = c_bytes_until_nul(&chunk[P_COMM_OFF..P_COMM_OFF + P_COMM_LEN]);
-        let comm = String::from_utf8_lossy(comm_bytes).into_owned();
-        procs.push((pid, comm));
-    }
     procs.sort_unstable_by_key(|(pid, _)| *pid);
 
     let pool = open_pool();
@@ -720,18 +746,22 @@ pub fn available_mb() -> io::Result<Option<u64>> {
 
 pub fn listening(port: u16) -> io::Result<Vec<i32>> {
     let uid = unsafe { libc::geteuid() } as c_int;
-    let raw = sysctl_kinfo(
+    let pids = with_sysctl_kinfo(
         [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_UID, uid],
         768 * 1024,
+        |raw| {
+            raw.as_chunks::<KINFO_PROC_SIZE>()
+                .0
+                .iter()
+                .map(|c| read_i32_ne(c, P_PID_OFF))
+                .filter(|&pid| pid > 0)
+                .collect::<Vec<i32>>()
+        },
     )?;
     let mut fds = vec![unsafe { zeroed::<libc::proc_fdinfo>() }; 256];
     let mut sfi = [0u8; SOCKET_FDINFO_SIZE];
     let mut found = Vec::new();
-    for chunk in raw.as_chunks::<KINFO_PROC_SIZE>().0 {
-        let pid = read_i32_ne(chunk, P_PID_OFF);
-        if pid <= 0 {
-            continue;
-        }
+    for pid in pids {
         let mut nbytes = unsafe {
             libc::proc_pidinfo(
                 pid,
@@ -1114,6 +1144,204 @@ pub fn watch_cmd() -> i32 {
                 have -= used;
             }
         }
+    }
+}
+
+#[link(name = "Security", kind = "framework")]
+extern "C" {
+    fn SecKeychainOpen(path_name: *const c_char, keychain: *mut *mut c_void) -> i32;
+    fn SecKeychainFindGenericPassword(
+        keychain_or_array: *const c_void,
+        service_name_length: u32,
+        service_name: *const c_char,
+        account_name_length: u32,
+        account_name: *const c_char,
+        password_length: *mut u32,
+        password_data: *mut *mut c_void,
+        item_ref: *mut *mut c_void,
+    ) -> i32;
+    fn SecKeychainAddGenericPassword(
+        keychain: *mut c_void,
+        service_name_length: u32,
+        service_name: *const c_char,
+        account_name_length: u32,
+        account_name: *const c_char,
+        password_length: u32,
+        password_data: *const c_void,
+        item_ref: *mut *mut c_void,
+    ) -> i32;
+    fn SecKeychainItemModifyAttributesAndData(
+        item_ref: *mut c_void,
+        attr_list: *const c_void,
+        length: u32,
+        data: *const c_void,
+    ) -> i32;
+    fn SecKeychainItemDelete(item_ref: *mut c_void) -> i32;
+    fn SecKeychainItemFreeContent(attr_list: *mut c_void, data: *mut c_void) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFRelease(cf: *const c_void);
+}
+
+const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
+const ERR_SEC_DUPLICATE_ITEM: i32 = -25299;
+
+struct KeychainHandle(*mut c_void);
+
+impl Drop for KeychainHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { CFRelease(self.0) };
+        }
+    }
+}
+
+fn open_keychain(path: Option<&str>) -> Result<KeychainHandle, i32> {
+    let Some(p) = path else {
+        return Ok(KeychainHandle(ptr::null_mut()));
+    };
+    let Ok(cp) = CString::new(p) else {
+        return Err(-50);
+    };
+    let mut kc: *mut c_void = ptr::null_mut();
+    let status = unsafe { SecKeychainOpen(cp.as_ptr(), &mut kc) };
+    if status != 0 {
+        return Err(status);
+    }
+    Ok(KeychainHandle(kc))
+}
+
+pub fn keychain_get(
+    service: &str,
+    account: Option<&str>,
+    keychain_path: Option<&str>,
+) -> Result<Option<Vec<u8>>, i32> {
+    let kc = open_keychain(keychain_path)?;
+    let (acct_len, acct_ptr) = match account {
+        Some(a) => (a.len() as u32, a.as_ptr() as *const c_char),
+        None => (0, ptr::null()),
+    };
+    let mut pw_len: u32 = 0;
+    let mut pw_data: *mut c_void = ptr::null_mut();
+    let status = unsafe {
+        SecKeychainFindGenericPassword(
+            kc.0,
+            service.len() as u32,
+            service.as_ptr() as *const c_char,
+            acct_len,
+            acct_ptr,
+            &mut pw_len,
+            &mut pw_data,
+            ptr::null_mut(),
+        )
+    };
+    if status == ERR_SEC_ITEM_NOT_FOUND {
+        return Ok(None);
+    }
+    if status != 0 {
+        return Err(status);
+    }
+    let out = if pw_data.is_null() || pw_len == 0 {
+        Vec::new()
+    } else {
+        unsafe { std::slice::from_raw_parts(pw_data as *const u8, pw_len as usize) }.to_vec()
+    };
+    if !pw_data.is_null() {
+        unsafe { SecKeychainItemFreeContent(ptr::null_mut(), pw_data) };
+    }
+    Ok(Some(out))
+}
+
+pub fn keychain_set(
+    service: &str,
+    account: &str,
+    value: &[u8],
+    keychain_path: Option<&str>,
+) -> Result<(), i32> {
+    let kc = open_keychain(keychain_path)?;
+    let status = unsafe {
+        SecKeychainAddGenericPassword(
+            kc.0,
+            service.len() as u32,
+            service.as_ptr() as *const c_char,
+            account.len() as u32,
+            account.as_ptr() as *const c_char,
+            value.len() as u32,
+            value.as_ptr() as *const c_void,
+            ptr::null_mut(),
+        )
+    };
+    if status == 0 {
+        return Ok(());
+    }
+    if status != ERR_SEC_DUPLICATE_ITEM {
+        return Err(status);
+    }
+    let mut item: *mut c_void = ptr::null_mut();
+    let find_status = unsafe {
+        SecKeychainFindGenericPassword(
+            kc.0,
+            service.len() as u32,
+            service.as_ptr() as *const c_char,
+            account.len() as u32,
+            account.as_ptr() as *const c_char,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut item,
+        )
+    };
+    if find_status != 0 {
+        return Err(find_status);
+    }
+    let _guard = KeychainHandle(item);
+    let mod_status = unsafe {
+        SecKeychainItemModifyAttributesAndData(
+            item,
+            ptr::null(),
+            value.len() as u32,
+            value.as_ptr() as *const c_void,
+        )
+    };
+    if mod_status == 0 {
+        Ok(())
+    } else {
+        Err(mod_status)
+    }
+}
+
+pub fn keychain_delete(
+    service: &str,
+    account: &str,
+    keychain_path: Option<&str>,
+) -> Result<(), i32> {
+    let kc = open_keychain(keychain_path)?;
+    let mut item: *mut c_void = ptr::null_mut();
+    let find_status = unsafe {
+        SecKeychainFindGenericPassword(
+            kc.0,
+            service.len() as u32,
+            service.as_ptr() as *const c_char,
+            account.len() as u32,
+            account.as_ptr() as *const c_char,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut item,
+        )
+    };
+    if find_status == ERR_SEC_ITEM_NOT_FOUND {
+        return Ok(());
+    }
+    if find_status != 0 {
+        return Err(find_status);
+    }
+    let _guard = KeychainHandle(item);
+    let del_status = unsafe { SecKeychainItemDelete(item) };
+    if del_status == 0 || del_status == ERR_SEC_ITEM_NOT_FOUND {
+        Ok(())
+    } else {
+        Err(del_status)
     }
 }
 

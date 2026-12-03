@@ -81,6 +81,7 @@ pub fn format_lstart(sec: i64) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
+    #[allow(deprecated)]
     let t = sec as libc::time_t;
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     let ptr = unsafe { libc::localtime_r(&t, &mut tm) };
@@ -303,7 +304,86 @@ pub fn listening(port: u16) -> io::Result<Vec<i32>> {
     }
 }
 
-fn decode_hex(hex: &str) -> Result<String, &'static str> {
+#[cfg(unix)]
+pub fn mkfifo(path: &str, mode: u32) -> io::Result<()> {
+    let cpath = std::ffi::CString::new(path)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "nul in fifo path"))?;
+    let rc = unsafe { libc::mkfifo(cpath.as_ptr(), mode as libc::mode_t) };
+    if rc == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(unix))]
+pub fn mkfifo(_path: &str, _mode: u32) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "unsupported platform",
+    ))
+}
+
+pub fn keychain_get(
+    service: &str,
+    account: Option<&str>,
+    keychain_path: Option<&str>,
+) -> Result<Option<Vec<u8>>, i32> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::keychain_get(service, account, keychain_path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (service, account, keychain_path);
+        Err(-1)
+    }
+}
+
+pub fn keychain_set(
+    service: &str,
+    account: &str,
+    value: &[u8],
+    keychain_path: Option<&str>,
+) -> Result<(), i32> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::keychain_set(service, account, value, keychain_path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (service, account, value, keychain_path);
+        Err(-1)
+    }
+}
+
+pub fn keychain_delete(
+    service: &str,
+    account: &str,
+    keychain_path: Option<&str>,
+) -> Result<(), i32> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::keychain_delete(service, account, keychain_path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (service, account, keychain_path);
+        Err(-1)
+    }
+}
+
+fn encode_hex(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0xf) as usize] as char);
+    }
+    out
+}
+
+fn decode_hex_bytes(hex: &str) -> Result<Vec<u8>, &'static str> {
     let bytes = hex.as_bytes();
     if !bytes.len().is_multiple_of(2) {
         return Err("odd hex length");
@@ -320,7 +400,19 @@ fn decode_hex(hex: &str) -> Result<String, &'static str> {
     for pair in bytes.as_chunks::<2>().0 {
         out.push((val(pair[0])? << 4) | val(pair[1])?);
     }
-    String::from_utf8(out).map_err(|_| "invalid utf-8")
+    Ok(out)
+}
+
+fn decode_hex(hex: &str) -> Result<String, &'static str> {
+    String::from_utf8(decode_hex_bytes(hex)?).map_err(|_| "invalid utf-8")
+}
+
+fn decode_opt_hex(tok: &str) -> Result<Option<String>, &'static str> {
+    if tok == "-" {
+        Ok(None)
+    } else {
+        decode_hex(tok).map(Some)
+    }
 }
 
 fn clean_single_line(text: &str) -> String {
@@ -466,6 +558,70 @@ pub fn serve_loop<R: BufRead, W: Write>(reader: R, writer: W) -> io::Result<()> 
                 },
                 None => writeln!(out, "ERR invalid port")?,
             },
+            "mkfifo" => {
+                let mode = parts.next().and_then(|s| u32::from_str_radix(s, 8).ok());
+                let path_hex = parts.next();
+                match (mode, path_hex) {
+                    (Some(m), Some(hex)) => match decode_hex(hex) {
+                        Ok(path) => match mkfifo(&path, m) {
+                            Ok(()) => writeln!(out, "OK 0")?,
+                            Err(e) => writeln!(out, "ERR {}", clean_single_line(&e.to_string()))?,
+                        },
+                        Err(msg) => writeln!(out, "ERR {}", msg)?,
+                    },
+                    _ => writeln!(out, "ERR invalid mkfifo args")?,
+                }
+            }
+            "kc-get" => match (parts.next(), parts.next(), parts.next()) {
+                (Some(s_hex), Some(a_tok), Some(k_tok)) => {
+                    match (
+                        decode_hex(s_hex),
+                        decode_opt_hex(a_tok),
+                        decode_opt_hex(k_tok),
+                    ) {
+                        (Ok(svc), Ok(acct), Ok(kc)) => {
+                            match keychain_get(&svc, acct.as_deref(), kc.as_deref()) {
+                                Ok(Some(bytes)) => writeln!(out, "OK 1\nV {}", encode_hex(&bytes))?,
+                                Ok(None) => writeln!(out, "OK 1\nN")?,
+                                Err(code) => writeln!(out, "ERR {}", code)?,
+                            }
+                        }
+                        _ => writeln!(out, "ERR invalid kc-get encoding")?,
+                    }
+                }
+                _ => writeln!(out, "ERR invalid kc-get args")?,
+            },
+            "kc-set" => match (parts.next(), parts.next(), parts.next(), parts.next()) {
+                (Some(s_hex), Some(a_hex), Some(v_hex), Some(k_tok)) => match (
+                    decode_hex(s_hex),
+                    decode_hex(a_hex),
+                    decode_hex_bytes(v_hex),
+                    decode_opt_hex(k_tok),
+                ) {
+                    (Ok(svc), Ok(acct), Ok(val), Ok(kc)) => {
+                        match keychain_set(&svc, &acct, &val, kc.as_deref()) {
+                            Ok(()) => writeln!(out, "OK 0")?,
+                            Err(code) => writeln!(out, "ERR {}", code)?,
+                        }
+                    }
+                    _ => writeln!(out, "ERR invalid kc-set encoding")?,
+                },
+                _ => writeln!(out, "ERR invalid kc-set args")?,
+            },
+            "kc-del" => match (parts.next(), parts.next(), parts.next()) {
+                (Some(s_hex), Some(a_hex), Some(k_tok)) => {
+                    match (decode_hex(s_hex), decode_hex(a_hex), decode_opt_hex(k_tok)) {
+                        (Ok(svc), Ok(acct), Ok(kc)) => {
+                            match keychain_delete(&svc, &acct, kc.as_deref()) {
+                                Ok(()) => writeln!(out, "OK 0")?,
+                                Err(code) => writeln!(out, "ERR {}", code)?,
+                            }
+                        }
+                        _ => writeln!(out, "ERR invalid kc-del encoding")?,
+                    }
+                }
+                _ => writeln!(out, "ERR invalid kc-del args")?,
+            },
             _ => writeln!(out, "ERR unknown command")?,
         }
         out.flush()?;
@@ -569,5 +725,16 @@ mod tests {
             pids.contains(&(std::process::id() as i32)),
             "expected self pid in listeners for port {port}, got {pids:?}"
         );
+    }
+
+    #[test]
+    fn mkfifo_creates_named_pipe() {
+        use std::os::unix::fs::FileTypeExt;
+        let path = std::env::temp_dir().join(format!("deep-sup-fifo-{}", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        mkfifo(path.to_str().unwrap(), 0o600).unwrap();
+        let meta = std::fs::symlink_metadata(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(meta.file_type().is_fifo());
     }
 }

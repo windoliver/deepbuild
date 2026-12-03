@@ -91,7 +91,7 @@
   "packages/hub/src/intake-port.ts": 11,
   "packages/hub/src/intake.ts": 139,
   "packages/hub/src/jobs.ts": 107,
-  "packages/hub/src/keychain.ts": 4,
+  "packages/hub/src/keychain.ts": 2,
   "packages/hub/src/kinds.ts": 56,
   "packages/hub/src/knowledge-port.ts": 2,
   "packages/hub/src/land-command.ts": 10,

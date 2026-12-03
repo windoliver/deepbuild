@@ -258,6 +258,18 @@ pub fn run() -> i32 {
             Err(_) => 1,
         };
     }
+    if args.len() >= 4 && args[1] == "mkfifo" {
+        let Ok(mode) = u32::from_str_radix(&args[2], 8) else {
+            return 2;
+        };
+        return match crate::mkfifo(&args[3], mode) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("helper mkfifo: {}", e);
+                1
+            }
+        };
+    }
     if args.len() >= 2 && args[1] == "scan" {
         #[cfg(target_os = "macos")]
         return crate::macos::scan_cmd(&args[2..]);

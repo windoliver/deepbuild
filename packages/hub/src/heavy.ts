@@ -17,7 +17,7 @@ import { Socket } from 'node:net';
 import { availableParallelism, homedir, loadavg, setPriority, totalmem } from 'node:os';
 import { delimiter, extname, isAbsolute, join, sep } from 'node:path';
 import type { Caller, Lease, LeaseTable, Mode, Resource } from '@deepbuild/leases';
-import { HELPER, memoryPressure as readMemoryPressure, type Supervisor, type Used } from '@deepbuild/supervisor';
+import { HELPER, memoryPressure as readMemoryPressure, mkfifo, type Supervisor, type Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, type Admission } from './admission.js';
 import { call, failure, type Reply } from './client.js';
 import { DISK_FLOOR, freeBytes } from './disk.js';
@@ -109,7 +109,7 @@ export class JobPool {
     try { fifo = lstatSync(path).isFIFO(); } catch { /* none yet */ }
     if (!fifo) {
       rmSync(path, { force: true });
-      execFileSync('mkfifo', ['-m', '600', path]);
+      mkfifo(path, 0o600);
     }
     // Held open for reading and writing, so the pipe never reads as closed, and never blocking the hub.
     this.fd = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);

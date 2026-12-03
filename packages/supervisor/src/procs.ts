@@ -278,3 +278,25 @@ export async function availableMemoryMb(): Promise<number | undefined> {
   const mb = Number(lines[0]);
   return Number.isFinite(mb) && mb >= 0 ? mb : undefined;
 }
+
+export function mkfifo(path: string, mode = 0o600): void {
+  execFileSync(HELPER, ['mkfifo', mode.toString(8), path]);
+}
+
+const hexOf = (value: string): string => Buffer.from(value, 'utf8').toString('hex');
+const optHexOf = (value: string | undefined): string => (value === undefined ? '-' : hexOf(value));
+
+export async function keychainGet(service: string, account?: string, keychain?: string): Promise<string | undefined> {
+  const [line = 'N'] = await askHelper(`kc-get ${hexOf(service)} ${optHexOf(account)} ${optHexOf(keychain)}`);
+  if (line === 'N') return undefined;
+  if (line.startsWith('V ')) return Buffer.from(line.slice(2), 'hex').toString('utf8');
+  return undefined;
+}
+
+export async function keychainSet(service: string, account: string, value: string, keychain?: string): Promise<void> {
+  await askHelper(`kc-set ${hexOf(service)} ${hexOf(account)} ${hexOf(value)} ${optHexOf(keychain)}`);
+}
+
+export async function keychainDelete(service: string, account: string, keychain?: string): Promise<void> {
+  await askHelper(`kc-del ${hexOf(service)} ${hexOf(account)} ${optHexOf(keychain)}`);
+}
