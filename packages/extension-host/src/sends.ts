@@ -30,7 +30,7 @@ interface NoticesOptions {
 }
 /** Subscription authority, cited-reading freshness and per-plugin notice rate state. */
 export class Notices {
-  private readonly noticeTimes = new Map<string, number[]>();
+  private readonly locks = new Map<string, Promise<unknown>>();
   constructor(private readonly options: NoticesOptions) {}
   async subscribeNotice(connection: Connection, kind: string, key: string, on?: { source: string; words: string; every?: number }): Promise<string> {
     trustedPath(connection, 'a notice is subscribed to');
@@ -85,7 +85,27 @@ export class Notices {
    * declares), for a cause you subscribed to, each reading it cites one the hub recorded that is still fresh, within the
    * plug-in's limit a minute. Its subject keys its cause, so the notice already sent for one is answered again.
    */
-  async noticeAllowed(ext: Ext, given: unknown, run: RunCtx | undefined): Promise<{ subject: string; sent?: string }> {
+  async sendOnce(ext: Ext, given: unknown, run: RunCtx | undefined, emit: (subject: string) => Promise<string>): Promise<{ notice: string; fresh: boolean }> {
+    const subject = await this.noticeSubject(ext, given, run);
+    const id = ext.entry.id;
+    const before = this.locks.get(id) ?? Promise.resolve();
+    const now = before.catch(() => undefined).then(async () => {
+      const [sent] = (await this.options.record.raw("SELECT json_extract(data, '$.notice') AS notice FROM events WHERE kind = 'notice.sent' AND subject = ? LIMIT 1", [subject])) as { notice: string }[];
+      if (sent) return { notice: sent.notice, fresh: false };
+      const since = this.options.now() - 60_000;
+      const [{ n }] = (await this.options.record.raw("SELECT COUNT(*) AS n FROM events WHERE kind = 'notice.sent' AND writer = ? AND ts > ?", [`ext:${id}`, since])) as [{ n: number }];
+      if (n >= NOTICES_PER_MINUTE) throw Error(`deep.notices.send: ${id} sent ${NOTICES_PER_MINUTE} notices in the last minute, its limit`);
+      return { notice: await emit(subject), fresh: true };
+    });
+    this.locks.set(id, now);
+    try {
+      return await now;
+    } finally {
+      if (this.locks.get(id) === now) this.locks.delete(id);
+    }
+  }
+
+  private async noticeSubject(ext: Ext, given: unknown, run: RunCtx | undefined): Promise<string> {
     const id = ext.entry.id;
     const n = (isPlain(given) ? given : {}) as { kind?: unknown; subscription?: unknown; key?: unknown; readings?: unknown };
     const refuse = (why: string): never => { throw Error(`deep.notices.send: ${why}`); };
@@ -111,18 +131,12 @@ export class Notices {
       if (!r || !source) return refuse(`${handle} is no reading of a loaded source the hub recorded`);
       if (now - r.as_of >= source.freshFor) refuse(`${handle} is past its freshness of ${source.freshFor} ms, so the notice would cite a stale reading`);
     }
-    const subject = `notice:${sub!.id}#${sha256Hex(new TextEncoder().encode(n.key as string)).slice(0, 40)}`;
-    const [sent] = (await this.options.record.raw("SELECT json_extract(data, '$.notice') AS notice FROM events WHERE kind = 'notice.sent' AND subject = ? LIMIT 1", [subject])) as { notice: string }[];
-    if (sent) return { subject, sent: sent.notice };
-    const times = (this.noticeTimes.get(id) ?? []).filter((t) => now - t < 60_000);
-    if (times.length >= NOTICES_PER_MINUTE) refuse(`${id} sent ${NOTICES_PER_MINUTE} notices in the last minute, its limit`);
-    this.noticeTimes.set(id, [...times, now]);
-    return { subject };
+    return `notice:${sub!.id}#${sha256Hex(new TextEncoder().encode(n.key as string)).slice(0, 40)}`;
   }
 }
 
 /** What a send is for: the piece, and the run or action call it is made in. */
-interface SendFor { piece: string; hosts: string[]; schedule: string | null; run: string | null; call: string | null; until: number; ended: () => boolean }
+interface SendFor { piece: string; hosts: string[]; schedule: string | null; run: string | null; call: string | null; until: number; ended: () => boolean; grantStillValid: (host: string) => Promise<string | null> }
 interface Made { key: string; piece: string; phase: 'asked' | 'claimed' | 'answered' | 'refused'; kind: string; to: string[]; plan: string; schedule: string | null; run: string | null; call: string | null; rule: string | null; ask: string | null; status?: number }
 
 const CORE: Connection = { writer: 'core', actor: 'you', scope: 'you' };
@@ -148,7 +162,7 @@ export class Sends {
     if (!entries[rule?.piece]) throw Error(`${String(rule?.piece)} isn't installed`);
     return this.setRule(rule);
   }
-  async dispatch(ext: Ext, given: unknown, scope: string | undefined, run: RunCtx | undefined): Promise<{ key: string; outcome: 'sent' }> {
+  async dispatch(ext: Ext, given: unknown, scope: string | undefined, run: RunCtx | undefined, grantStillValid: (host: string) => Promise<string | null>): Promise<{ key: string; outcome: 'sent' }> {
     const id = ext.entry.id;
     const kind = (given as { kind?: unknown } | undefined)?.kind;
     if (run && !run.decl.declares.sends.includes(kind as string)) throw Error(`deep.send: ${run.decl.name} doesn't declare ${String(kind)} among the sends it makes`);
@@ -156,7 +170,7 @@ export class Sends {
     const sent = await this.send(given, {
       piece: id, hosts: (ext.entry.grant.hosts ?? []).map((h) => h.host), schedule: run?.decl.name ?? null, run: run?.run ?? null,
       call: run || scope === undefined ? null : ext.callOf.get(scope) ?? null,
-      until: now + (run ? run.decl.deadline : CALL_MS), ended: () => (run ? run.ended : scope !== undefined && !ext.scopes.has(scope)),
+      until: now + (run ? run.decl.deadline : CALL_MS), ended: () => (run ? run.ended : scope !== undefined && !ext.scopes.has(scope)), grantStillValid,
     });
     run?.changes.push(`send:${sent.key}`);
     return sent;
@@ -233,9 +247,10 @@ export class Sends {
       try {
         await this.append({ ...base, phase: 'asked', rule: null, ask });
         const answer = await this.answer(ask, f);
-        if (answer !== 'yes') {
+        const stale = answer === 'yes' ? await f.grantStillValid(m.host) : null;
+        if (answer !== 'yes' || stale !== null) {
           await this.append({ ...base, phase: 'refused', rule: null, ask });
-          throw Error(`deep.send: ${key} wasn't sent: ${answer}`);
+          throw Error(`deep.send: ${key} wasn't sent: ${stale ?? answer}`);
         }
       } finally {
         this.waiting.delete(id);

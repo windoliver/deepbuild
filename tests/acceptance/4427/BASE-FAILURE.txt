@@ -1,0 +1,69 @@
+Run acc4427base, 2026-12-02, on the reference Mac (18 cores, one-minute load 16 to 35 during the runs): the suite on dc2d56347 (origin/main), with the three [[test]] entries the README names added to crates/deep-gpu/Cargo.toml for the run and reverted after.
+Each Rust file ran alone: cargo test --locked --no-fail-fast -p deep-gpu --test acceptance_4427_<name>. tla.test.mjs ran with JAVA_HOME at a local JRE 21 and tla2tools.jar at its default path.
+
+== acceptance_4427_uploads
+error[E0599]: no associated function or constant named `queue_range` found for struct `Uploads` in the current scope
+  --> crates/deep-gpu/../../tests/acceptance/4427/uploads.rs:64:18
+   |
+64 |         Uploads::queue_range(self, buffer, offset, bytes);
+   |                  ^^^^^^^^^^^ associated function or constant not found in `Uploads`
+   |
+note: if you're trying to build a new `Uploads`, consider using `Uploads::new` which returns `Uploads`
+  --> crates/deep-gpu/src/upload.rs:21:5
+   |
+21 |     pub fn new(upload_bytes_per_frame: usize) -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `deep-gpu` (test "acceptance_4427_uploads") due to 1 previous error
+
+== acceptance_4427_cache
+error[E0599]: no associated function or constant named `visited` found for struct `Cache<R>` in the current scope
+  --> crates/deep-gpu/../../tests/acceptance/4427/cache.rs:42:16
+   |
+42 |         Cache::visited(self)
+   |                ^^^^^^^ associated function or constant not found in `Cache<_>`
+   |
+note: if you're trying to build a new `Cache<_>`, consider using `Cache::<R>::new` which returns `Cache<_>`
+  --> crates/deep-gpu/src/cache.rs:45:5
+   |
+45 |     pub fn new(planted: Planted) -> Self {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+help: there is a method `visits` with a similar name, but with different arguments
+  --> crates/deep-gpu/../../tests/acceptance/4427/cache.rs:26:5
+   |
+26 |     fn visits(&self) -> usize;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0599`.
+error: could not compile `deep-gpu` (test "acceptance_4427_cache") due to 1 previous error
+
+== acceptance_4427_accounting
+    Finished `test` profile [unoptimized] target(s) in 0.18s
+     Running ../../tests/acceptance/4427/accounting.rs (<tmp>/acc4427-target/debug/deps/acceptance_4427_accounting-c6df3d1f7228fa8d)
+
+running 2 tests
+test ac3_2e833ae4_planted_index_retiring_shared_results_with_their_first_revision_fails_the_accounting_check ... ok
+test ac3_2e833ae4_cache_accounting_and_writer_charges_hold_as_379_and_420_define_them ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+
+== tla.test.mjs
+✖ #4427.30ca2f20 the model's cfg checks NoStaleBufferUploads, DirtyRangeUploadOnly, ZeroUploadHeapAllocs and RetireIsOTouched (1.152459ms)
+✖ #4427.30ca2f20 TLC checks GpuUploadAndCacheCost.tla with its cfg and finds no error (0.151917ms)
+✔ #4427.30ca2f20 planted model of the base's uploads and retire fails the TLC check (1140.105125ms)
+✔ #4427.30ca2f20 planted cfg that leaves RetireIsOTouched unchecked fails the cfg check (0.962209ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1190.937208
+✖ failing tests:
+✖ #4427.30ca2f20 the model's cfg checks NoStaleBufferUploads, DirtyRangeUploadOnly, ZeroUploadHeapAllocs and RetireIsOTouched (1.152459ms)
+    actual: 'GpuUploadAndCacheCost.tla and GpuUploadAndCacheCost.cfg are not both in formal/tla-perf',
+✖ #4427.30ca2f20 TLC checks GpuUploadAndCacheCost.tla with its cfg and finds no error (0.151917ms)
+    actual: 'GpuUploadAndCacheCost.tla and GpuUploadAndCacheCost.cfg are not both in formal/tla-perf',

@@ -462,7 +462,9 @@ export class HeavyQueue {
     const fits = this.o.plant === 'serves-whichever-fits';
     const passes = fits || this.o.plant === 'serves-most-asks' || (this.o.plant === 'shared-passes-waiting-exclusive' && w.needs.some((n) => n.kind === 'gpu' && n.mode === 'shared'));
     const inOrder = gpu(w) && !passes ? before.find(gpu) : undefined;
-    const passed = before.filter((x) => x.blockedOn === 'memory' && x.outside && (x.passed ?? 0) < PASSES);
+    const passable = before.filter((x) => ((x.blockedOn === 'memory' && x.outside) || x.blockedOn === MEM) && x.memory && (x.passed ?? 0) < PASSES);
+    const room = passable.length && this.o.memory ? Math.min((await this.o.memory.available()) ?? Infinity, await this.o.memory.free()) : Infinity;
+    const passed = passable.filter((x) => room < x.memory!.mb);
     const ahead = inOrder ?? (w.draws || fits ? undefined : before.find((x) => !passed.includes(x) && (x.blockedOn === 'memory' || x.blockedOn === 'disk' || w.needs.some((n) => n.kind === x.blockedOn) || (x.blockedOn === 'jobs' && this.takes(w)))));
     if (ahead && (inOrder || ahead.blockedOn)) {
       const kind = inOrder ? 'gpu' : ahead.blockedOn!;

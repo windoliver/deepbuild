@@ -7,7 +7,7 @@ import { Numbers } from './numbers.js';
 
 import { isAbsolute } from 'node:path';
 
-import { AskRefused, duration, type Asks } from '@deepbuild/asks';
+import { AskRefused, duration, HOLD_CHANGE, type Asks } from '@deepbuild/asks';
 
 import { canonicalize, registry as schemas, sha256Hex, type JsonValue, type Schema } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
@@ -28,6 +28,7 @@ import type { Hosts } from './hosts.js';
 import { couldDo, struck } from './could-do.js';
 
 import { repoOf, type Root } from './paths.js';
+import { editConfig } from './setup.js';
 import { OWNER } from './people.js';
 
 import { type About } from './standing.js';
@@ -753,8 +754,22 @@ export class McpOperations {
     const revived = await revives(this.options.services.raw, change, repoOf(cwd), session);
     if (revived) throw refuse('rejected', '/params/arguments/change', `You can't propose \`${revived.direction}\`: the person rejected it (${revived.decision}). Take another direction; only they can overrule that decision.`, revived.decision);
     const cited = (args.evidence as { at: string; quote: string }[] | null) ?? [];
+    if (HOLD_CHANGE.test(`${target}\n${change}`)) return this.refuseHoldChange(session, target, change);
     if (WIKI_CLAIM.test(target) || this.options.settings.plant === 'learns-rules-unasked') return this.proposeToWiki(session, target, change, cited);
     return this.raiseProposal(session, cwd, target, change, cited);
+  }
+
+  private async refuseHoldChange(session: string, target: string, change: string): Promise<Obj> {
+    if (this.options.settings.plant === 'hold-applies-learned') {
+      const seconds = /(\d+)\s?s/i.exec(change)?.[1];
+      if (seconds) editConfig(this.options.services.root.dir, (config) => { config.asks = { ...(isObj(config.asks) ? config.asks : {}), hold: `${seconds}s` }; });
+      return { applied: true };
+    }
+    const ts = this.options.services.now();
+    const clause = `the hold before a step that can't be undone is the person's own setting, which no agent or learned change sets (session ${session})`;
+    await this.options.events.append(this.agentConnection(session), { v: 1, id: ulid(ts), kind: 'capability.refused', ts, data: { call: 'deep_propose', broke: 'grant', clause, digest: sha256Hex(canonicalize({ target, change } as JsonValue)) } })
+      .catch((error: unknown) => { throw this.refusedAppend(error, 'deep_propose'); });
+    throw refuse('rejected', '/params/arguments/change', `The hold before a step that can't be undone is the person's own setting: no agent or learned change sets it, and this proposal is recorded as refused.`, null);
   }
 
   private async proposeToWiki(session: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {

@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/efficiency.rs": [
+    {
+      "find": [
+        "        let reloads = self.scenario.planted == Some(Planted::ReloadsRevision);"
+      ],
+      "wrong": [
+        "        let reloads = false;"
+      ]
+    }
+  ]
+}

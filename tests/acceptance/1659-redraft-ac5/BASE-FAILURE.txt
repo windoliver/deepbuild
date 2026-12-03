@@ -1,0 +1,14 @@
+Base failure of the #1659 criterion 5 redraft, at base commit 5a45d96cc.
+
+Not run: this job's machine rules forbid running vitest here. Read from the base instead:
+packages/checks-numbers/src/index.ts exists but exports no checkTable (grep finds no checkTable anywhere in
+packages/checks-numbers/src), and nothing else at the base judges a stated table, its cells' n or their spread.
+
+Each test calls checkTable through a lazy import of that entry, so at the base each of the three tests fails on its
+own with "checkTable is not a function" (TypeError) at its first call, the control included:
+
+  a cell stating n = 5 over a run file holding 5 timed repeats, its spread their minimum and maximum, passes
+  a cell stating n = 5 whose run file holds 4 timed repeats fails, naming the cell
+  a cell stating n = 0, otherwise a complete measured cell over 5 timed repeats, is INVALID, naming the cell
+
+Expected run: npx vitest run --root tests/acceptance/1659-redraft-ac5  ->  Test Files 1 failed (1), Tests 3 failed (3)
