@@ -10,11 +10,12 @@ DeepBuild's own headless jobs on your agent, apart from your sessions (#159): th
 - `src/agents.ts`: each agent's parts (confinement, sign-in, model hosts, version parsing, window readings, the variables its job's environment carries (`passes`), a read-only job's own home (`ownHome`) and its stream parser (`stream`)). Add agent-specific behavior here, not to job lifecycle code; `src/runner.ts` compares against no agent's name. It starts no processes and imports no runtime core packages.
 - A process or process group's liveness comes from the supervisor (`alive`, `groupMembers`, `groupCpu`), never a `ps` of the runner's own. Eval cancellation also cleans a held start, and sends no cancelled prompt. Final results trigger cleanup after the ordinary grace; a deadline is a refusal, and unconfirmed cleanup stays `stopping`. A failed cleanup or rejected window report aborts the evaluator's signal before its process call settles, so catching a failed sample cannot pass a signal-guarded application. Outstanding cleanup never permits success.
 - `src/egress.ts`: the job's only way out of its sandbox, a CONNECT tunnel to the hosts its agent names.
+- `src/utility.ts`: `utility()` (#4033), a title or summary from the `utility_model` endpoint with no agent session: priced through the ledger before any byte is sent, scrubbed by `@deepbuild/evidence`, sent with no tools, recorded as `utility.called` with its tokens. Unset, a title is the text's first line and nothing is sent.
 - Regression tests go in `test/`; acceptance tests live in `tests/acceptance/159` and are never edited.
 
 ## What it may import
 
-Hub-side core: only `@deepbuild/adapters` (`readFacts`, each agent's facts), `asks`, `budget`, `contracts`, `record`, `supervisor` and `node:` built-ins, through public entries. It never imports `@deepbuild/reading` (which stands on it), the hub, the CLI or the app.
+Hub-side core: only `@deepbuild/adapters` (`readFacts`, each agent's facts), `asks`, `budget`, `contracts`, `evidence` (`scrubText`), `record`, `supervisor` and `node:` built-ins, through public entries. It never imports `@deepbuild/reading` (which stands on it), the hub, the CLI or the app.
 
 ## Deviations
 

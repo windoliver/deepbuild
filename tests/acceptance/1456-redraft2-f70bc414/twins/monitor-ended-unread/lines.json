@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/reading-codes.ts": [
+    {
+      "find": [
+        "  [(t) => like(t, 'Its monitor%'), 'monitor_ended'],"
+      ],
+      "wrong": [
+        "  [(t) => like(t, 'Its monitor%'), 'other'],"
+      ]
+    }
+  ]
+}

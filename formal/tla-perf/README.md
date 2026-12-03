@@ -24,6 +24,30 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 
 `TLC-RUN.txt` holds one run of each config. #4433 runs this folder in the release preflight.
 
+# ExtensionSecretsAndSends
+
+A TLA+ model of three paths in the extension host (#4467):
+
+- Notices (`packages/extension-host/src/sends.ts`, `Notices.sendOnce`). Three callers each send a notice with one of three keys. `NoticeAtMostOnce`: each key's `notice.sent` lands once. `NoticeCapHolds`: the plug-in's sent notices stay within its cap (2 in the model, one minute's window), across one hub restart.
+- Sends (`Sends.sendNow`). An ask is answered yes while the grant may be revoked. `NoSendAfterGrantRevoked`: a send whose grant was revoked during its ask wait makes no HTTP request.
+- Source fetches (`httpClient` in `packages/extension-host/src/sources.ts`). A name resolves to any non-empty set of public, loopback and private addresses. `NoPrivateIpSSRF`: no connection reaches a loopback or private address.
+
+`ExtensionSecretsAndSends.cfg` is the host's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-lock` | the duplicate check and the append run unserialized | `NoticeAtMostOnce` |
+| `memory-cap` | the cap counts in memory, reset by a restart | `NoticeCapHolds` |
+| `no-recheck` | the grant is read once, before the ask | `NoSendAfterGrantRevoked` |
+| `no-filter` | resolved addresses go unchecked | `NoPrivateIpSSRF` |
+| `no-pin` | the socket resolves again after the check (DNS rebinding) | `NoPrivateIpSSRF` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config ExtensionSecretsAndSends.cfg ExtensionSecretsAndSends.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
+
 # RollbackAndDeterministicSim
 
 A TLA+ model of three parts of the logic module's state (#4471), with each behavior moving one of them:
@@ -44,4 +68,4 @@ A TLA+ model of three parts of the logic module's state (#4471), with each behav
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RollbackAndDeterministicSim.cfg RollbackAndDeterministicSim.tla
 ```
 
-`RollbackAndDeterministicSim.TLC-RUN.txt` holds one run of each config.
+`TLC-RUN.txt` holds one run of each config.

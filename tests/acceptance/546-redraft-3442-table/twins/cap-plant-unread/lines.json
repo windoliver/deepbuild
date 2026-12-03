@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/kinds/replies.rs": [
+    {
+      "find": ["                self.kinds_planted() == Some(Planted::StepCeilingsCap)"],
+      "wrong": ["                false"]
+    }
+  ]
+}

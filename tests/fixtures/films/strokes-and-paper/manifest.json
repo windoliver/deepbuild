@@ -1,0 +1,8 @@
+{
+  "film": "strokes-and-paper",
+  "sections": ["Path `path@1`: ops", "Paint (fill and stroke)", "Look `look@1`: paper", "Camera `camera@1`", "Text `text@1`"],
+  "kinds": ["path@1", "text@1", "rect@1", "camera@1"],
+  "fields": ["items/*/params/ops/*/trim", "items/*/params/paint/stroke", "look/asset", "channels/*/keys", "markers/*/kind", "strips/sound/src"],
+  "modules": ["marks2d", "motion", "media"],
+  "shot": "6s"
+}

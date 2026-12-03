@@ -416,11 +416,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 panel: c.get("panel")?.as_str()?.to_string(),
                 event: input::event(c.get("event")?)?,
                 t: optional(c.get("event")?.get("t"), Value::as_i64)?,
-                gesture: points::gesture_of(c)?,
+                gesture: Box::new(points::gesture_of(c)?),
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
-        "presented" => return Some(Call::Presented(c.get("panel")?.as_str()?.to_string())),
+        "presented" | "camera_paths" => return input::follow::presented_call(name, c),
         "pop_out" => {
             return Some(Call::PopOut {
                 panel: c.get("panel")?.as_str()?.to_string(),
@@ -1209,7 +1209,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
-                || deep_canvas_marks::warp::PLANTED.contains(p)
+                || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
                 || deep_net::Planted::named(p).is_some()
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()

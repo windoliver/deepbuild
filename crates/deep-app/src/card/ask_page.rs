@@ -90,6 +90,12 @@ impl Render for AskPage {
             .is_some()
             .then(|| card.as_ref().map(Entity::downgrade))
             .flatten();
+        let ended = card.as_ref().is_some_and(|card| {
+            card.read(cx)
+                .controller
+                .as_ref()
+                .is_some_and(|controller| controller.state_name() == "closed")
+        });
         let lane = crate::views::in_lane(
             None,
             title,
@@ -101,7 +107,7 @@ impl Render for AskPage {
                 .pt(sizes().space(4))
                 .text_color(chrome.ink_primary)
                 .children(card),
-            true,
+            !ended,
         );
         let lane = match evidence {
             Some(evidence) => div()
