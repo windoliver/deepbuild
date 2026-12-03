@@ -238,6 +238,7 @@ impl Driver {
                 .ok()?;
             let until = Instant::now() + ANSWER;
             let mut skew = 0;
+            let mut step = 16;
             let mut got = None;
             while got.is_none() && Instant::now() < until {
                 match self.browser.pipe.reply(
@@ -247,8 +248,9 @@ impl Driver {
                 ) {
                     Ok(r) => got = r["data"].as_str().map(str::to_owned),
                     Err(_) => {
-                        self.advance(16);
-                        skew += 16;
+                        self.advance(step);
+                        skew += step;
+                        step *= 2;
                     }
                 }
             }

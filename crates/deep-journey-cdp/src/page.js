@@ -7,7 +7,7 @@
 
   const recorder = () => {
     const seen = new WeakSet(); const log = []; window.__deepAnimations = log;
-    const take = () => {
+    const collect = () => {
       for (const a of document.getAnimations()) {
         if (seen.has(a)) continue; seen.add(a);
         const t = a.effect && a.effect.getTiming ? a.effect.getTiming() : {}; const target = a.effect && a.effect.target;
@@ -16,10 +16,11 @@
         const easing = t.easing && t.easing !== 'linear' ? t.easing : (frames[0] && frames[0].easing) || t.easing || 'linear';
         for (const p of props) log.push({ at: performance.now(), target: target ? control(target) : null, property: p, from: String(frames[0] ? frames[0][p] : ''), to: String(frames.length ? frames[frames.length - 1][p] : ''), duration: t.duration == null ? null : Number(t.duration), delay: t.delay == null ? 0 : Number(t.delay), easing });
       }
-      requestAnimationFrame(take);
     };
+    window.__deepCollect = collect;
+    const take = () => { collect(); requestAnimationFrame(take); };
     take();
-    document.addEventListener('animationstart', take, true); document.addEventListener('transitionstart', take, true);
+    document.addEventListener('animationstart', collect, true); document.addEventListener('transitionstart', collect, true);
   };
 
   const controls = () => {
@@ -242,7 +243,7 @@
     if (document.body) walk(document.body, 0);
     return lines.join('\n');
   };
-  const mark = (animations) => ({ controls: controls(), now: performance.now(), ...(animations ? { animations: window.__deepAnimations ?? [] } : {}) });
+  const mark = (animations) => ({ controls: controls(), now: performance.now(), ...(animations ? (window.__deepCollect && window.__deepCollect(), { animations: window.__deepAnimations ?? [] }) : {}) });
   Object.defineProperty(globalThis, '__deepJourney', { value: { controls, dom, elements, layout, probe, point, scrollTo, clear, empty, firstFrame, used, ready, until, snapshot, mark, count: (l) => find(l).length }, enumerable: false });
   if (document.documentElement) recorder();
   else document.addEventListener('readystatechange', recorder, { once: true });
