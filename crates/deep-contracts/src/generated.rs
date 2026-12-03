@@ -140565,9 +140565,9 @@ pub struct VerdictMadeV3RequirementsItemRuns {
 impl Contract for VerdictMadeV3RequirementsItemRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_168)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_168)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_370)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_169)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_169)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_371)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -140637,13 +140637,13 @@ pub struct VerdictMadeV3RequirementsItem {
 impl Contract for VerdictMadeV3RequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_369)?;
+        deep_contracts::check_member(members, at, "req", &RULE_370)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_204)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_111)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_205)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_112)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -140692,10 +140692,10 @@ pub struct VerdictMadeV3Key {
 impl Contract for VerdictMadeV3Key {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["commit", "doc_revisions", "check_digests", "state_digests", "environment", "tools"])?;
-        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_108)?;
         deep_contracts::check_member(members, at, "doc_revisions", &RULE_13)?;
-        deep_contracts::check_member(members, at, "check_digests", &RULE_371)?;
-        deep_contracts::check_member(members, at, "state_digests", &RULE_204)?;
+        deep_contracts::check_member(members, at, "check_digests", &RULE_372)?;
+        deep_contracts::check_member(members, at, "state_digests", &RULE_205)?;
         deep_contracts::check_member(members, at, "environment", &RULE_6)?;
         deep_contracts::check_member(members, at, "tools", &RULE_13)?;
         Ok(Self {
@@ -140819,9 +140819,9 @@ pub struct VerdictMadeV3DataPassRequirementsItemRuns {
 impl Contract for VerdictMadeV3DataPassRequirementsItemRuns {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["clean", "needed", "counted"])?;
-        deep_contracts::check_member(members, at, "clean", &RULE_168)?;
-        deep_contracts::check_member(members, at, "needed", &RULE_168)?;
-        deep_contracts::check_member(members, at, "counted", &RULE_370)?;
+        deep_contracts::check_member(members, at, "clean", &RULE_169)?;
+        deep_contracts::check_member(members, at, "needed", &RULE_169)?;
+        deep_contracts::check_member(members, at, "counted", &RULE_371)?;
         Ok(Self {
             clean: deep_contracts::required(members, at, "clean")?,
             needed: deep_contracts::required(members, at, "needed")?,
@@ -140891,13 +140891,13 @@ pub struct VerdictMadeV3DataPassRequirementsItem {
 impl Contract for VerdictMadeV3DataPassRequirementsItem {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["req", "outcome", "check", "depth", "oracle", "runs", "smallest", "points_to", "evidence", "proof", "ask"])?;
-        deep_contracts::check_member(members, at, "req", &RULE_369)?;
+        deep_contracts::check_member(members, at, "req", &RULE_370)?;
         deep_contracts::check_member(members, at, "check", &RULE_6)?;
         deep_contracts::check_member(members, at, "depth", &RULE_6)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "evidence", &RULE_204)?;
-        deep_contracts::check_member(members, at, "ask", &RULE_111)?;
+        deep_contracts::check_member(members, at, "evidence", &RULE_205)?;
+        deep_contracts::check_member(members, at, "ask", &RULE_112)?;
         Ok(Self {
             req: deep_contracts::required(members, at, "req")?,
             outcome: deep_contracts::required(members, at, "outcome")?,
@@ -141049,12 +141049,12 @@ pub struct VerdictMadeV3DataPass {
 impl Contract for VerdictMadeV3DataPass {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_124)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_158)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_108)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -141220,12 +141220,12 @@ pub struct VerdictMadeV3DataFail {
 impl Contract for VerdictMadeV3DataFail {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_124)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_158)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_108)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -141391,12 +141391,12 @@ pub struct VerdictMadeV3DataInvalid {
 impl Contract for VerdictMadeV3DataInvalid {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_124)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_158)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_108)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -141562,12 +141562,12 @@ pub struct VerdictMadeV3DataBlocked {
 impl Contract for VerdictMadeV3DataBlocked {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_124)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_158)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_108)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
@@ -141733,12 +141733,12 @@ pub struct VerdictMadeV3DataInconclusive {
 impl Contract for VerdictMadeV3DataInconclusive {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
         let members = deep_contracts::members(value, at, &["outcome", "verdict", "claim", "reasons", "requirements", "smallest", "points_to", "commit", "key", "why", "directives"])?;
-        deep_contracts::check_member(members, at, "verdict", &RULE_121)?;
-        deep_contracts::check_member(members, at, "claim", &RULE_157)?;
+        deep_contracts::check_member(members, at, "verdict", &RULE_124)?;
+        deep_contracts::check_member(members, at, "claim", &RULE_158)?;
         deep_contracts::check_member(members, at, "reasons", &RULE_13)?;
         deep_contracts::check_member(members, at, "smallest", &RULE_16)?;
         deep_contracts::check_member(members, at, "points_to", &RULE_16)?;
-        deep_contracts::check_member(members, at, "commit", &RULE_107)?;
+        deep_contracts::check_member(members, at, "commit", &RULE_108)?;
         Ok(Self {
             outcome: deep_contracts::required(members, at, "outcome")?,
             verdict: deep_contracts::required(members, at, "verdict")?,
