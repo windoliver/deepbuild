@@ -1,0 +1,63 @@
+The #4352 suite run once at base commit cf8c2e466189da37d93158171116284312a9282b (no implementation of #4352), on
+December 2, 2026, on macOS 27.2 arm64 (shared; 1-minute load about 3 while it ran), Node 24.22.2, vitest 5.0.5,
+cargo and rustc 1.99.1. The debug deep-physics was built first through scripts/lease (exit 0).
+
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4352 --no-file-parallelism --testTimeout=600000
+
+Result: Test Files 6 failed (6); Tests 9 failed (9); 6.4 s. Every test fails at its own assertion; none fails at an
+import, in a build or at a timeout, and none is BLOCKED or INCONCLUSIVE.
+
+- The six right-program tests fail for the issue's reasons: body B snaps 90° by step 3 (separate hinge, separate
+  slider), the turned hinge's local +Z leaves world +Y by 90°, the articulated hinge starts at 60° outside
+  [-30°, 30°] and turns 30° on its first step, no zero-length axis is refused, and the five new kit fixtures are
+  absent on both targets.
+- Criterion 6's merge-base half passes at the base: the eight equal-axes worlds give the merge base's step hashes and
+  bake bytes. That test fails only on the missing fixtures.
+- The three planted tests fail because the base lacks the planted name: `--planted joint_ignores_frame_b_axis`
+  exits 2 with {"ok":false,"code":"bad_input"}. The base binary run without the flag already behaves as that twin,
+  and its readings match what the planted tests expect: body B turned 90° (criteria 1 and 3) and q[0] = 60°
+  (criterion 4). Those are the failures recorded above.
+
+What couldn't be run at the base: the passing paths of the three planted tests, which need the planted name, and the
+passing paths of the right-program tests, which need the fix. Criterion 2's motor reading was checked at the base on
+the equal-axes world (body B at Ry(30°), both axes [0, 1, 0]), which a right program should match: 59.904° in 1 s,
+inside 60° ± 1%. The same world with the motor at hz 20 read 59.761°. No test, helper or fixture changed after this
+run. An earlier draft run had two AC6 tests and the AC2 motor at hz 20; it was not kept.
+
+Each failing test and its first lines:
+   FAIL  ac1-separate-hinge.test.ts > #4352.0e8581b9 a separate hinge with frame_a.axis [0, 1, 0] and frame_b.axis [0, 0, 1] holds body B rotated -90° about X > #4352.0e8581b9 in zero gravity body B holds its authored rotation within 0.01° over 1 s and joint_coo
+  AssertionError: body_b: at step 3 it is turned 90° from its authored rotation, more than 0.01°: expected [ Array(1) ] to deeply equal []
+   FAIL  ac1-separate-hinge.test.ts > #4352.0e8581b9 a separate hinge with frame_a.axis [0, 1, 0] and frame_b.axis [0, 0, 1] holds body B rotated -90° about X > #4352.0e8581b9 (planted: joint_ignores_frame_b_axis) a backend that ignores frame_b.axis snaps body B
+  AssertionError: expected 'deep-physics --planted joint_ignores_…' to be '' // Object.is equality
+   FAIL  ac2-turned-hinge.test.ts > #4352.33235061 the hinge pair with body B turned +30° about world +Y reads 30° and turns about world +Y under its motor > #4352.33235061 it reads joint_coordinate 30° within 0.01° as built, and a 60°/s velocity motor turns bod
+  AssertionError: body_b: it turns 59.23722858146983° about world +Y in 1 s, not 60° within 1%
+  body_b: at step 14 its local [0,0,1] is 90° from world [0,1,0], more than 0.1°: expected [ …(2) ] to deeply equal []
+   FAIL  ac3-separate-slider.test.ts > #4352.7d03334b a separate slider with frame_a.axis [0, 1, 0] and frame_b.axis [0, 0, 1] carries body B along world +Y as authored > #4352.7d03334b with a 1 m/s velocity motor body B translates along world +Y while holding i
+  AssertionError: body_b: at step 3 it is turned 90° from its authored rotation, more than 0.01°: expected [ Array(1) ] to deeply equal []
+   FAIL  ac3-separate-slider.test.ts > #4352.7d03334b a separate slider with frame_a.axis [0, 1, 0] and frame_b.axis [0, 0, 1] carries body B along world +Y as authored > #4352.7d03334b (planted: joint_ignores_frame_b_axis) a backend that ignores frame_b.axis sn
+  AssertionError: expected 'deep-physics --planted joint_ignores_…' to be '' // Object.is equality
+   FAIL  ac4-articulated.test.ts > #4352.354ab926 an articulated hinge whose frame_b.axis differs from frame_a.axis starts at 0° and holds still > #4352.354ab926 body B at Rx(-90°)·Ry(60°) with limits [-30°, 30°] reads joint_coordinate 0° within 0.05° and stays 
+  AssertionError: pin: its joint_coordinate reads 60° at sample 0, not 0° within 0.05°
+  pin: its joint_coordinate reads 60° at sample 0, outside its limits [-30°, 30°]
+  body_b: it turns 30° by step 1, more than 0.05°: expected [ …(3) ] to deeply equal []
+   FAIL  ac4-articulated.test.ts > #4352.354ab926 an articulated hinge whose frame_b.axis differs from frame_a.axis starts at 0° and holds still > #4352.354ab926 (planted: joint_ignores_frame_b_axis) a backend that ignores frame_b.axis starts the articulated hin
+  AssertionError: expected 'deep-physics --planted joint_ignores_…' to be '' // Object.is equality
+   FAIL  ac5-zero-axis.test.ts > #4352.b8710ab9 a hinge or slider with a zero-length axis is refused at check > #4352.b8710ab9 a hinge or a slider with frame_a.axis [0, 0, 0] or frame_b.axis [0, 0, 0] is refused with out_of_range, naming the field
+  AssertionError: hinge with frame_a.axis [0, 0, 0]: the check raises no out_of_range at joints/pin/frame_a/axis; its issues are []
+  hinge with frame_b.axis [0, 0, 0]: the check raises no out_of_range at joints/pin/frame_b/axis; its issues are []
+  slider with frame_a.axis [0, 0, 0]: the check raises no out_of_range at joints/pin/frame_a/axis; its issues are []
+  slider with frame_b.axis [0, 0, 0]: the check raises no out_of_range at joints/pin/frame_b/axis; its issues are []: expected [ …(4) ] to deeply equal []
+   FAIL  ac6-unchanged.test.ts > #4352.41db39c3 worlds whose joints have equal frame axes keep the merge base's bytes, and the new fixtures pass on both targets > #4352.41db39c3 every equal-axes hinge and slider world of the behavior kit bakes the merge base's s
+  AssertionError: aarch64-apple-darwin frames/hinge: the kit holds 0 fixtures and 0 results of that name, not one each
+  aarch64-apple-darwin frames/slider: the kit holds 0 fixtures and 0 results of that name, not one each
+  aarch64-apple-darwin articulated/frames/hinge: the kit holds 0 fixtures and 0 results of that name, not one each
+  aarch64-apple-darwin articulated/frames/slider: the kit holds 0 fixtures and 0 results of that name, not one each
+  aarch64-apple-darwin articulated/frames/robot: the kit holds 0 fixtures and 0 results of that name, not one each
+  wasm32-unknown-unknown frames/hinge: the kit holds 0 fixtures and 0 results of that name, not one each
+  wasm32-unknown-unknown frames/slider: the kit holds 0 fixtures and 0 results of that name, not one each
+  wasm32-unknown-unknown articulated/frames/hinge: the kit holds 0 fixtures and 0 results of that name, not one each
+  wasm32-unknown-unknown articulated/frames/slider: the kit holds 0 fixtures and 0 results of that name, not one each
+  wasm32-unknown-unknown articulated/frames/robot: the kit holds 0 fixtures and 0 results of that name, not one each: expected [ …(10) ] to deeply equal []
+
+  Test Files  6 failed (6)
+       Tests  9 failed (9)

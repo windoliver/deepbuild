@@ -5,7 +5,7 @@ import type { ProcessReading } from '@deepbuild/supervisor';
 
 interface Handle { type?: string; is_active?: boolean; is_referenced?: boolean; firesInMsFromNow?: number; repeat?: number; localEndpoint?: unknown; remoteEndpoint?: unknown; signal?: string }
 interface Report { header?: { processId?: number }; javascriptStack?: { stack?: string[] }; libuv?: Handle[]; workers?: Report[] }
-export interface Standing { text: string; quote: string | null; stacks: Map<number, string>; none: string[] }
+interface Standing { text: string; quote: string | null; stacks: Map<number, string>; none: string[] }
 
 const QUOTED = 3;
 const homes = (): string[] => [...new Set([homedir(), userInfo().homedir].flatMap((h) => [h, h.replace(/^\/private(?=\/)/, '')]))].sort((a, b) => b.length - a.length);

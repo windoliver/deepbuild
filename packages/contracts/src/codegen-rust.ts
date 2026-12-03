@@ -93,7 +93,7 @@ const utf16 = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
  * What every schema's types share: each schema's items, the type names they, or a schema, hold, the statics
  * written for rules and patterns, by their text, and each family's types by their shape.
  */
-interface Output { items: string[]; statics: string[]; taken: Set<string>; reserved: Set<string>; shared: Map<string, string>; shapes: Map<string, string> }
+interface Output { items: string[]; statics: string[]; taken: Set<string>; reserved: Set<string>; shared: Map<string, string>; shapes: Map<string, string>; aliases: Map<string, string> }
 
 /** Emits one schema's Rust types and their Contract impls into the shared output. */
 class Module {
@@ -181,15 +181,21 @@ class Module {
   private defineOncePerShape(name: string, exact: boolean, body: string): string {
     const shape = `${this.family} ${body}`;
     const first = this.output.shapes.get(shape);
-    if (first !== undefined && !exact) return first;
-    if (first === undefined) this.output.shapes.set(shape, name);
-    this.out.push(body.replaceAll(HOLE, name));
-    return name;
+    if (first === undefined) {
+      this.output.shapes.set(shape, name);
+      this.out.push(body.replaceAll(HOLE, name));
+      return name;
+    }
+    if (exact) this.exact = name;
+    return first;
   }
 
   /** The Rust type for a schema node, emitting any named type it needs under `name`. */
   type(schema: Schema, name: string): string {
-    if (typeof schema.$ref === 'string') return this.rootName + pascal(schema.$ref.slice('#/$defs/'.length));
+    if (typeof schema.$ref === 'string') {
+      const def = this.rootName + pascal(schema.$ref.slice('#/$defs/'.length));
+      return this.output.aliases.get(def) ?? def;
+    }
     if ('x-opaque' in schema) return 'deep_contracts::Value';
     if ('const' in schema) return this.constant(canonicalText(schema.const!), name);
     const inner = nonNull(schema);
@@ -304,6 +310,7 @@ ${fields.map((f) => `    pub ${f.ident}: ${f.type} => ${f.kind}${key(f)}${f.rule
       if (this.exact !== name) throw Error(`${this.schemaName}: the type ${name} would be written twice`);
       this.claim(name);
       this.out.push(`pub type ${name} = ${type};\n`);
+      this.output.aliases.set(name, type);
     }
     return name;
   }
@@ -316,7 +323,7 @@ ${fields.map((f) => `    pub ${f.ident}: ${f.type} => ${f.kind}${key(f)}${f.rule
  */
 export function generateRust(entries: readonly SchemaEntry[]): string {
   // Each schema's own and definitions' names first, so no nested type takes one and two schemas never share one.
-  const output: Output = { items: [], statics: [], taken: new Set(), reserved: new Set(), shared: new Map(), shapes: new Map() };
+  const output: Output = { items: [], statics: [], taken: new Set(), reserved: new Set(), shared: new Map(), shapes: new Map(), aliases: new Map() };
   const claim = nameClaims();
   for (const { name, schema } of entries) {
     const names = [typeName(name), ...Object.keys(isObject(schema.$defs) ? schema.$defs : {}).map((def) => typeName(name) + pascal(def))];

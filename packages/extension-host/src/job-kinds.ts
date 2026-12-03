@@ -9,7 +9,7 @@ import { packageDigest } from './digest.js';
 
 type Texts = Record<string, string>;
 type FixtureFile = string | { base64: string };
-interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile>; expect: Texts }
+interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
   schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean }>; tables?: string };
@@ -45,9 +45,10 @@ export interface Qualified { triple: string; fixtures: Record<string, Record<str
 export interface JobCall { provider: string; key: string; journal: string }
 /** A job's input files by name: one file each, or a list for an input declared `many` (#154). */
 export type JobBytes = Record<string, Uint8Array | Uint8Array[]>;
-/** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, and an empty list for a `many` input it leaves out. */
-export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile>): JobBytes {
-  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64')]));
+/** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
+export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>): JobBytes {
+  const file = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
+  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map(file) : file(t)]));
   for (const [n, d] of Object.entries(inputs)) if (d.many && !bytes[n]) bytes[n] = [];
   return bytes;
 }
@@ -81,7 +82,8 @@ export function counterOf(line: string): JobCounter | undefined {
 const TOOL = /^[a-z0-9][a-z0-9_-]*@\d+\.\d+\.\d+$/;
 const isPlain = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const texts = (v: unknown): v is Texts => isPlain(v) && Object.values(v).every((x) => typeof x === 'string');
-const fixtureFiles = (v: unknown): v is Record<string, FixtureFile> => isPlain(v) && Object.values(v).every((x) => typeof x === 'string' || (isPlain(x) && typeof x.base64 === 'string'));
+const fixtureFile = (x: unknown): x is FixtureFile => typeof x === 'string' || (isPlain(x) && typeof x.base64 === 'string');
+const fixtureFiles = (v: unknown): v is Record<string, FixtureFile | FixtureFile[]> => isPlain(v) && Object.values(v).every((x) => fixtureFile(x) || (Array.isArray(x) && x.every(fixtureFile)));
 const KEY_PARTS = ['tool', 'params', 'inputs'];
 
 /** The schema the contracts' validator reads: `default` taken out, and an enum of texts typed as text. */

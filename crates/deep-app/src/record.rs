@@ -338,6 +338,8 @@ impl View {
                 // When it comes back, which the list reads by its clock (#1462).
                 row["until"] = event["data"]["until"].clone();
             }
+        } else if kind == "ask.handed" {
+            crate::handed::close(&mut self.inbox, &event);
         } else if crate::states::closing().iter().any(|k| k == kind) {
             // The contract's close rule, and the first close to append decides, as in the core; the outcome is the
             // inbox's word for the kind, as the asks core names it.

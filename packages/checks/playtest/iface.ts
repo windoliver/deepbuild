@@ -131,8 +131,8 @@ export function outOfRange(values: unknown[], range: [number, number]): { step: 
   for (let k = 0; k < values.length; k++) {
     const list = Array.isArray(values[k]) ? (values[k] as unknown[]) : [values[k]];
     for (let row = 0; row < list.length; row++) {
-      const v = Number(list[row]);
-      if (v < range[0] || v > range[1]) return { step: k, row, value: v };
+      const v = Number(list[row] ?? NaN);
+      if (!Number.isFinite(v) || v < range[0] || v > range[1]) return { step: k, row, value: v };
     }
   }
   return undefined;
@@ -206,8 +206,13 @@ export function idents(e: Node): string[] {
 
 type Values = Record<string, unknown[]>;
 type At = (k: number) => number;
+const COMPARE: Record<string, (x: number, y: number) => boolean> = {
+  '==': (x, y) => x === y, '!=': (x, y) => x !== y, '<': (x, y) => x < y, '<=': (x, y) => x <= y, '>': (x, y) => x > y, '>=': (x, y) => x >= y,
+};
+const truth = (x: number): number => (Number.isFinite(x) ? (x ? 1 : 0) : NaN);
+const holds = (x: number): boolean => truth(x) === 1;
 
-/** The expression's value at a step, with each identifier read through `read`; true is 1 and false 0. */
+/** The expression's value at a step, with each identifier read through `read`; true is 1, false 0, and a comparison or logic over a non-finite value NaN. */
 function bound(e: Node, read: (id: string) => At): At {
   if ('n' in e) {
     const { n } = e;
@@ -216,18 +221,21 @@ function bound(e: Node, read: (id: string) => At): At {
   if ('id' in e) return read(e.id);
   const args = e.args.map((x) => bound(x, read));
   const [a, b, c] = args as [At, At, At];
+  const compare = COMPARE[e.op];
+  if (compare) return (k) => {
+    const x = a(k);
+    const y = b(k);
+    return Number.isFinite(x) && Number.isFinite(y) ? (compare(x, y) ? 1 : 0) : NaN;
+  };
   switch (e.op) {
     case 'neg': return (k) => -a(k);
-    case '!': return (k) => (a(k) ? 0 : 1);
-    case '||': return (k) => (a(k) || b(k) ? 1 : 0);
-    case '&&': return (k) => (a(k) && b(k) ? 1 : 0);
-    case '?': return (k) => (a(k) ? b(k) : c(k));
-    case '==': return (k) => (a(k) === b(k) ? 1 : 0);
-    case '!=': return (k) => (a(k) !== b(k) ? 1 : 0);
-    case '<': return (k) => (a(k) < b(k) ? 1 : 0);
-    case '<=': return (k) => (a(k) <= b(k) ? 1 : 0);
-    case '>': return (k) => (a(k) > b(k) ? 1 : 0);
-    case '>=': return (k) => (a(k) >= b(k) ? 1 : 0);
+    case '!': return (k) => 1 - truth(a(k));
+    case '||': return (k) => Math.max(truth(a(k)), truth(b(k)));
+    case '&&': return (k) => truth(a(k)) * truth(b(k));
+    case '?': return (k) => {
+      const x = truth(a(k));
+      return x === 1 ? b(k) : x === 0 ? c(k) : NaN;
+    };
     case '+': return (k) => a(k) + b(k);
     case '-': return (k) => a(k) - b(k);
     case '*': return (k) => a(k) * b(k);
@@ -245,7 +253,7 @@ interface Place { path: string; row: number }
 const placesOf = (play: PlayIface | undefined): Map<string, Place> => new Map((play ? declared(play) : []).map((d) => [d.name, { path: pathOf(d.at), row: d.row ?? 0 }]));
 function numberOf(v: unknown, row: number): number {
   const x = Array.isArray(v) ? v[row] : v;
-  return typeof x === 'boolean' ? Number(x) : Number(x ?? 0);
+  return typeof x === 'boolean' ? Number(x) : x === null ? NaN : Number(x ?? 0);
 }
 function boundTo(tree: Node, where: (id: string) => Place, values: Values): At {
   return bound(tree, (id) => {
@@ -268,7 +276,7 @@ export function goalTest(when: string, play: PlayIface | undefined): { reads: st
   let last: { values: Values; at: At } | undefined;
   return {
     reads: [...new Set(ids.map((id) => where(id).path))],
-    at: (values, k) => (last?.values === values ? last : (last = { values, at: boundTo(tree, where, values) })).at(k) !== 0,
+    at: (values, k) => holds((last?.values === values ? last : (last = { values, at: boundTo(tree, where, values) })).at(k)),
   };
 }
 
@@ -285,7 +293,7 @@ export function ruleTest(rule: string, expression: string, play: PlayIface | und
     reads: [...new Set(ids.map((id) => where(id).path))],
     over: (values) => {
       const at = boundTo(tree, where, values);
-      return { at: (k) => at(k) !== 0, named: (k) => Object.fromEntries(ids.map((id) => [id, numberOf(values[where(id).path]?.[k], where(id).row)])) };
+      return { at: (k) => holds(at(k)), named: (k) => Object.fromEntries(ids.map((id) => [id, numberOf(values[where(id).path]?.[k], where(id).row)])) };
     },
   };
 }

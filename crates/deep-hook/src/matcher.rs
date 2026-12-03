@@ -73,6 +73,7 @@ mod paths;
 mod peers;
 mod production;
 mod rewrite;
+mod secrets;
 mod workflow;
 mod written;
 
@@ -83,7 +84,7 @@ use forge::merge_read;
 use paths::outermost;
 pub use peers::peer_of;
 use peers::{peer_pid, pgid};
-pub(crate) use written::written;
+pub(crate) use written::{config_written, written};
 
 /// What deep-hook reads from one call: the runs of its shell command and the paths it writes.
 pub struct Call {
@@ -147,6 +148,8 @@ const EFFECTS: &[&str] = &[
     "commit",
     "wip-commit",
     "close",
+    "prints-credential",
+    "credential-send",
 ];
 
 /// How much of a line whose program it computes a match names, in characters.
@@ -242,17 +245,7 @@ impl Call {
             reads.extend(run.reads.iter().cloned());
             by.1.resize(reads.len(), Some((k, true)));
             // Any path a run names may be read: `cat`, `cp`, `base64`, an option's `=` value.
-            for word in run.words() {
-                let word = word.split_once('=').map_or(word, |(_, v)| v);
-                if word.is_empty() || word.starts_with('-') {
-                    continue;
-                }
-                match &run.cwd {
-                    _ if Path::new(word).is_absolute() => reads.push(PathBuf::from(word)),
-                    Some(c) => reads.push(c.join(word)),
-                    None => {}
-                }
-            }
+            reads.extend(secrets::run_reads(run, home));
             writes.extend(run.writes.iter().flat_map(|w| shell::reach::spread(w)));
             by.0.resize(writes.len(), Some((k, true)));
             writes.extend(written(run).iter().filter_map(|p| match &run.cwd {
@@ -260,7 +253,7 @@ impl Call {
                 Some(c) => Some(c.join(p)),
                 None => None,
             }));
-            // What an interpreter's inline program holds, it may read or write (#1503).
+            writes.extend(config_written(run, home, cwd));
             writes.extend(run.held.iter().cloned());
             reads.extend(run.held.iter().cloned());
             by.0.resize(writes.len(), Some((k, false)));
@@ -551,6 +544,9 @@ impl Call {
     fn has_effect(&self, run: &Run, class: &str) -> bool {
         if class == "unrestorable-delete" {
             return self.unrestorable(run);
+        }
+        if class == "credential-send" {
+            return secrets::probe_credential_send(self, run);
         }
         if class == "dispatch" {
             return self.asked_dispatch(run).is_some();
@@ -855,6 +851,9 @@ impl Call {
             return Some(Hit {
                 detail: Some(format!("It makes the top-level folder {}.", new.display())),
             });
+        }
+        if class == "credential-send" {
+            return secrets::credential_send(self);
         }
         // The hub reads the owner of a create from this note, as deep-hook reads it (#2134): only the first two
         // forms name one, and the profile is said whole, so the hub never splits the command again.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and window: each file builds deep-app or deep-relay with cargo before it runs it, and ac2-views.test.ts starts a real hub, deep install's sandboxed packages and the real deep-app window with its deep-panel-host children" }
