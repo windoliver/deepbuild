@@ -71,6 +71,7 @@ const HUB_BINARIES = ['deep-hook', 'deep-show', 'deep-js-list'];
 const LISTER_BINARIES = ['deep-js-list'];
 const COMPANIONS = { 'deep-app': 'deep-panel-host' };
 const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/(?:hub|cli)(?![\w-]|\.\w)/;
+const INSTALLED_TREE = /(?<![\w.-])install-prefix\.mjs\b/;
 const LISTER_ENTRY = /(?<![\w.@-])packages\/checks-command(?![\w-]|\.\w)|(?<![\w./@-])@deepbuild\/checks-command(?![\w-]|\.\w)/;
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
@@ -108,7 +109,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   const hubRoots = [], debugRoots = [];
   let reaches = false, lists = false, listerOnly = true, debugNames = new Set();
   const names = (text) => {
-    if (HUB_ENTRY.test(text)) reaches = true;
+    if (HUB_ENTRY.test(text) || INSTALLED_TREE.test(text)) reaches = true;
     if (LISTER_ENTRY.test(text)) lists = true;
     for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
   };

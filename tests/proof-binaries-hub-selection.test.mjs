@@ -77,3 +77,14 @@ test('a test reaching the checks command gets the test lister alone, and one rea
   assert.deepEqual(selectBinaries(dir, ['packages/checks-command/test/listing.test.ts']).target, ['deep-js-list']);
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/11/hub.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list']);
 });
+
+test('a test laying out the installed tree gets the binaries that tree copies from the checkout', (t) => {
+  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
+  const dir = repo(t, {
+    'tests/acceptance/12/installed.test.mjs': `${start}test('installs', () => spawnSync(process.execPath, [join(REPO, 'scripts', 'install-prefix.mjs'), '--prefix', 'p']));\n`,
+    'tests/acceptance/13/other.test.mjs': `${start}test('prefixes', () => spawnSync(process.execPath, ['scripts/my-install-prefix.mjs']));\n`,
+    ...crate('deep-js-list'),
+  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list"]\nresolver = "2"\n');
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/12/installed.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list']);
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/13/other.test.mjs']).target, []);
+});
