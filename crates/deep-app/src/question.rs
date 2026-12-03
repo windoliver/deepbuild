@@ -31,9 +31,12 @@ mod reads;
 pub use closed::by_default;
 mod faults;
 pub use faults::Faults;
+pub use hand_on::Offer;
 mod fix;
+mod hand_on;
 mod look;
 mod row;
+mod typed;
 pub use row::Row;
 mod took;
 
@@ -72,6 +75,7 @@ pub enum Target {
     /// A sign-in task's one button (#1349).
     SignIn,
     Fix,
+    HandOn(usize),
     /// A sign-in task's plan line, which opens the maker's price page (#1349).
     Page,
     /// The count the options past the ninth fold behind, which shows them (#1808).
@@ -114,6 +118,7 @@ pub enum Did {
     /// which answers nothing.
     SignIn(String),
     Fix(String, String),
+    HandOn(Value),
     /// The plan line was pressed (#1349): the shell opens the maker's price page, from the app's own facts.
     Page(String),
 }
@@ -182,6 +187,7 @@ enum SwitchWaiting {
     Step(usize),
     Undo,
     Fix,
+    HandOn(usize),
 }
 
 pub struct Controller {
@@ -215,6 +221,7 @@ pub struct Controller {
     /// What the window drew of the pictures the card's taste calls judge (#3234).
     pictures: crate::pictures::Pictures,
     diff: Vec<DiffFile>,
+    hand: hand_on::Hand,
     ended: Option<String>,
 }
 
@@ -283,6 +290,7 @@ impl Controller {
             now,
             pictures: Default::default(),
             diff: Vec::new(),
+            hand: Default::default(),
             ended: None,
         };
         controller.pictures = crate::pictures::Pictures::new(&controller.listed());
@@ -845,6 +853,7 @@ impl Controller {
         if !self.faults.no_default {
             rows.push(Row::Text(self.default_line()));
         }
+        rows.extend(self.hand_rows());
         if !self.words.is_empty() {
             rows.push(Row::Text(copy::fill("question.your_words", &[&self.words])));
         }
@@ -917,7 +926,12 @@ impl Controller {
         .map(|text| visible(&text))
         .collect();
         self.page_rows().into_iter().partition(|row| match row {
-            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn | Row::Fix => false,
+            Row::Option { .. }
+            | Row::Fold { .. }
+            | Row::Undo
+            | Row::SignIn
+            | Row::Fix
+            | Row::HandOn { .. } => false,
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
@@ -1009,6 +1023,7 @@ impl Controller {
                 _ => Did::Nothing,
             },
             Target::Fix => self.fix_press(phase, shown, source),
+            Target::HandOn(index) => self.hand_press(index, phase, shown, source),
             Target::Page => match (&self.model.price_page, phase) {
                 (Some(page), Phase::Up) if shown => Did::Page(page.clone()),
                 _ => Did::Nothing,
@@ -1177,23 +1192,11 @@ impl Controller {
         }
     }
 
-    pub fn type_words(&mut self, words: &str) {
-        self.words = words.to_owned();
-    }
-
     /// Attaches an image: it is kept by its SHA-256, which the answer carries.
     pub fn attach_image(&mut self, bytes: &[u8]) -> String {
         let digest = format!("{:x}", Sha256::digest(bytes));
         self.image = Some(digest.clone());
         digest
-    }
-
-    /// Turns a step's switch; a step that can't be undone runs only once its own switch is on.
-    pub fn toggle_step(&mut self, index: usize) {
-        if let Some(step) = self.model.steps.get(index) {
-            let on = !step.on;
-            self.model.switch(index, on);
-        }
     }
 
     /// The OS answered its prompt for the waiting press: confirmed, that press answers, once; cancelled, the ask
@@ -1213,6 +1216,7 @@ impl Controller {
                 (true, SwitchWaiting::Undo) if self.undoable() => self.undo_answer(now, now),
                 (true, SwitchWaiting::Undo) => Did::Nothing,
                 (true, SwitchWaiting::Fix) => self.fix_did().unwrap_or(Did::Nothing),
+                (true, SwitchWaiting::HandOn(to)) => self.hand_did(to).unwrap_or(Did::Nothing),
             };
         }
         // The ask's own steps were switched off while the OS asked: the approval waits for its switch again.

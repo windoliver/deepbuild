@@ -250,6 +250,7 @@ const usage = [
   'deep inbox [--json]   your open asks, each question first and its handle last',
   'deep open <address>   ask/<id>, session/<id>, project/<id> or page/<name> opened in the app, which opens and changes nothing; or a PR or issue URL, "#n", a commit SHA, a branch, a session ID, an agent app link or an ask handle, opening the newest thing the record ties to it',
   'deep inbox answer <ask> [--] <option>   answer one, with an option as deep inbox printed it *',
+  'deep inbox hand-on <ask> <person> --why <line>   hand one on to the person who should answer it, saying why in one line *',
   'deep race <issue>   its sessions race: they settle on the first PASS and raise no "keep which?" ask',
   'deep start approve --repo <path> --issues <n,...> --agents <agent,...> [--home <agent>=<folder> ...] [--mode <agent>=<mode> ...] --at-once <n> --plan-share <percent> [--until <ISO time>] [--host <host> ...] [--json]   ask to approve a run of sessions started without your Send',
   'deep start --repo <path> --issue <n> --agent <agent> [--mode <mode>] --prompt <words> [--json]   start one under it, in its own worktree',

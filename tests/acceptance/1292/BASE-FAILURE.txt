@@ -1,0 +1,130 @@
+#1292's acceptance tests on the base 30778963 (origin/main), nothing of #1292 implemented.
+Run 2026-12-02 on macOS, Node 24.22.0, after npm run build --workspaces and cargo build -p deep-hook, 1-minute load 22.7:
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1292 --no-file-parallelism
+All 5 tagged tests fail, each at its first assertion, none at an import, a helper or a timeout:
+  AC1 the page lists none of the 15 .claude/rules lines (only the root CLAUDE.md's), naming .claude/rules/gameplay-code.md first.
+  AC2 the Write that creates src/gameplay/combat.ts carries nothing: the hub leaves the rule to Claude Code's read-triggered load; names the session.
+  AC3 the Codex session's apply_patch of src/gameplay/x.ts carries nothing; names the Codex session.
+  AC4 the preview of Assets/**/UI/** counts 1 session, not 2: it matches case-sensitively (and the base's facts schema refuses globCase, quoted).
+  AC5 the gameplay rule reaches the session 0 times, not once; names the rule. A hub that ignores the native load fails here with 2.
+Home folders are written as ~.
+
+
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1584-unanswerable-14e4f9/tests/acceptance/1292
+
+ ❯ deliver.test.ts (3 tests | 3 failed) 6475ms
+   ❯ #1292 a path-scoped rule reaches each session at its scope's first touch (3)
+     × AC2 #1292.e62ed465 a Claude Code session whose third tool call is a Write that creates src/gameplay/combat.ts, with no earlier Read in scope, gets the gameplay rule once at that call and not again at its fourth call in scope 2106ms
+     × AC3 #1292.c49535f0 a Codex session that edits src/gameplay/x.ts in the same repo gets the same rule once 2181ms
+     × AC5 #1292.a19c78d5 a rule Claude Code loaded natively (an InstructionsLoaded event for the file) is not sent again as a notice in that session 2099ms
+ ❯ preview.test.ts (1 test | 1 failed) 2535ms
+   ❯ #1292 the scope preview matches globs as Claude Code's facts say (1)
+     × AC4 #1292.c1977569 where the facts record case-insensitive matching, Assets/**/UI/** counts a session that touched assets/ui/a.png 2513ms
+ ❯ page.test.ts (1 test | 1 failed) 2248ms
+   ❯ #1292 Claude Code path-scoped rules on the rules page (1)
+     × AC1 #1292.a6bd23aa in a fixture repo with 14 .claude/rules/*.md files, the rules page lists every rule with its file and globs 2219ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  deliver.test.ts > #1292 a path-scoped rule reaches each session at its scope's first touch > AC2 #1292.e62ed465 a Claude Code session whose third tool call is a Write that creates src/gameplay/combat.ts, with no earlier Read in scope, gets the gameplay rule once at that call and not again at its fourth call in scope
+AssertionError: AC2 session 44faae3b-d9d5-4f62-83b2-34c28631bb0b must get "Gameplay values come from data files, never from literals in code" (.claude/rules/gameplay-code.md) once, at its third call, the Write that creates src/gameplay/combat.ts, and not at its fourth, the Edit of that file (calls 1 to 4: Read README.md, Read data/gameplay/combat.json, Write, Edit); the PreToolUse replies were 1. Read README.md: "" | 2. Read data/gameplay/combat.json: "" | 3. Write src/gameplay/combat.ts: "" | 4. Edit src/gameplay/combat.ts: "": expected [ false, false, false, false ] to deeply equal [ false, false, true, false ]
+
+- Expected
++ Received
+
+  [
+    false,
+    false,
+-   true,
++   false,
+    false,
+  ]
+
+ ❯ deliver.test.ts:26:362
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  deliver.test.ts > #1292 a path-scoped rule reaches each session at its scope's first touch > AC3 #1292.c49535f0 a Codex session that edits src/gameplay/x.ts in the same repo gets the same rule once
+AssertionError: AC3 Codex session f3724b18-6c7e-479c-aa12-79dcc85d3da9 must get "Gameplay values come from data files, never from literals in code" (.claude/rules/gameplay-code.md) once, at its first apply_patch of src/gameplay/x.ts, and not at its second (calls 1 to 3: Bash git status, apply_patch, apply_patch); the PreToolUse replies were 1. Bash (no path): "" | 2. apply_patch src/gameplay/x.ts: "" | 3. apply_patch src/gameplay/x.ts: "": expected [ false, false, false ] to deeply equal [ false, true, false ]
+
+- Expected
++ Received
+
+  [
+    false,
+-   true,
++   false,
+    false,
+  ]
+
+ ❯ deliver.test.ts:49:308
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  deliver.test.ts > #1292 a path-scoped rule reaches each session at its scope's first touch > AC5 #1292.a19c78d5 a rule Claude Code loaded natively (an InstructionsLoaded event for the file) is not sent again as a notice in that session
+AssertionError: AC5 "Gameplay values come from data files, never from literals in code" (.claude/rules/gameplay-code.md) must reach session fc5d30d7-ebab-4f03-9d9e-f86d7d91f790 as a notice once, at the Write that creates src/gameplay/combat.ts: after the compaction Claude Code reported loading .claude/rules/gameplay-code.md natively (InstructionsLoaded, load_reason compact), so a notice at the Edit after it sends the rule twice. Heard at calls [false,false,false,false] (Write, Edit menu, Edit combat, Edit menu); the PreToolUse replies were 1. Write src/gameplay/combat.ts: "" | 2. Edit src/ui/menu.ts: "" | 3. Edit src/gameplay/combat.ts: "" | 4. Edit src/ui/menu.ts: "": expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ deliver.test.ts:75:499
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  page.test.ts > #1292 Claude Code path-scoped rules on the rules page > AC1 #1292.a6bd23aa in a fixture repo with 14 .claude/rules/*.md files, the rules page lists every rule with its file and globs
+AssertionError: AC1 the rules page must list every rule of the 14 .claude/rules/*.md files with its file; 15 of the 15 are not on it, starting with .claude/rules/gameplay-code.md ("Gameplay values come from data files, never from literals in code"): .claude/rules/gameplay-code.md ("Gameplay values come from data files, never from literals in code"), .claude/rules/ui-state.md ("UI never owns game state"), .claude/rules/network.md ("Network code is server-authoritative"), .claude/rules/network.md ("Clients send inputs, never positions"), .claude/rules/ui-assets.md ("UI art is exported at twice its display size"), .claude/rules/general.md ("Every pull request names the issue it closes"), .claude/rules/shaders.md ("Shaders declare their precision on the first line"), .claude/rules/save-data.md ("Save files carry a schema version"), .claude/rules/audio.md ("Audio clips stream from disk past ten seconds"), .claude/rules/physics.md ("Physics steps at a fixed rate of sixty per second"), .claude/rules/tests.md ("Tests seed every random generator they use"), .claude/rules/tools.md ("Editor tools never ship in the game build"), .claude/rules/localization.md ("Every player-facing string has a localization key"), .claude/rules/input.md ("Input is read once per frame, in one place"), .claude/rules/ai.md ("Enemy behavior trees load from data files"). The page holds 1 rule lines: "Run the formatter before every commit" [CLAUDE.md; "all"]; deep rules sync: exit 0, stdout "The rules page lists 1 rules from 1 files.\n", stderr "": expected [ …(15) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   ".claude/rules/gameplay-code.md (\"Gameplay values come from data files, never from literals in code\")",
++   ".claude/rules/ui-state.md (\"UI never owns game state\")",
++   ".claude/rules/network.md (\"Network code is server-authoritative\")",
++   ".claude/rules/network.md (\"Clients send inputs, never positions\")",
++   ".claude/rules/ui-assets.md (\"UI art is exported at twice its display size\")",
++   ".claude/rules/general.md (\"Every pull request names the issue it closes\")",
++   ".claude/rules/shaders.md (\"Shaders declare their precision on the first line\")",
++   ".claude/rules/save-data.md (\"Save files carry a schema version\")",
++   ".claude/rules/audio.md (\"Audio clips stream from disk past ten seconds\")",
++   ".claude/rules/physics.md (\"Physics steps at a fixed rate of sixty per second\")",
++   ".claude/rules/tests.md (\"Tests seed every random generator they use\")",
++   ".claude/rules/tools.md (\"Editor tools never ship in the game build\")",
++   ".claude/rules/localization.md (\"Every player-facing string has a localization key\")",
++   ".claude/rules/input.md (\"Input is read once per frame, in one place\")",
++   ".claude/rules/ai.md (\"Enemy behavior trees load from data files\")",
++ ]
+
+ ❯ page.test.ts:25:323
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  preview.test.ts > #1292 the scope preview matches globs as Claude Code's facts say > AC4 #1292.c1977569 where the facts record case-insensitive matching, Assets/**/UI/** counts a session that touched assets/ui/a.png
+AssertionError: AC4 Claude Code's facts record its rule globs matching case-insensitively from 2.1.299, so the scope preview of Assets/**/UI/** must count 2 sessions: session:01M8QZM2JSYTGKWVN5QDHH1SY0 touched assets/ui/a.png and session:01M8ND7BJSPCW8DD2JNR4A092P touched Assets/Game/UI/b.png. It counted 1: {"sessions":[{"handle":"session:01M8ND7BJSPCW8DD2JNR4A092P","tool_calls":1}],"tool_calls":1}. The hub refused the facts that record it and ran on the shipped facts: BLOCKED: the hub did not start: deep hub: a parser failed: ContractError: unlisted_field at /facts/ruleLoad/entries/0/globCase: {"match":"insensitive","from":"2.1.299"}: expected 1 to be 2 // Object.is equality
+
+- Expected
++ Received
+
+- 2
++ 1
+
+ ❯ preview.test.ts:31:362
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  5 failed (5)
+   Start at  21:00:37
+   Duration  11.99s (tests 97%, import 2%, transform 1%)
+
+exit 1

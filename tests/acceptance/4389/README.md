@@ -129,7 +129,7 @@ path = "../../tests/acceptance/4389/hashes.rs"
 ```sh
 export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
 DEEP_LEASE_WAIT=90 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 scripts/lease \
-  cargo test --locked -p deep-canvas-scene3d --no-fail-fast \
+  cargo test --locked -p deep-scene3d-render --no-fail-fast \
   --test acceptance_4389_finite --test acceptance_4389_indices \
   --test acceptance_4389_transforms --test acceptance_4389_hashes
 ```

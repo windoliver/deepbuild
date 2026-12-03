@@ -16,6 +16,7 @@ export class Conn {
   peer: { pid: number; start: string } | undefined;
   /** The person whose credential the connection presented (#1337); none for the owner. */
   person: string | undefined;
+  credential: string | undefined;
   /**
    * A connection over the network listener (#1338), with the ID of the key its TLS handshake proved, if any: it says
    * hello first, with a credential bound to that key, or it gets nothing.

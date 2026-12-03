@@ -235,6 +235,7 @@
       }
     },
     "agent.turn.after": {
+      "moment": "Stop",
       "kind": "agent.stop",
       "data": {
         "outcome": "outcome"
@@ -281,6 +282,7 @@
       }
     },
     "agent.permission.before": {
+      "moment": "PermissionRequest",
       "kind": "permission.request",
       "data": {
         "kind": "permission_kind",
