@@ -1686,6 +1686,10 @@
           "spec": "0.0.0",
           "why": "Issue #159: the canonical digest that keys each ask a job raises, so the same question is never asked twice."
         },
+        "@deepbuild/evidence": {
+          "spec": "0.0.0",
+          "why": "Issue #4033: scrubText, the scrub a utility job's text passes before its one HTTP call leaves the hub."
+        },
         "@deepbuild/record": {
           "spec": "0.0.0",
           "why": "Issue #159: each job is recorded before it starts and its end appended, so a restart finds it and never runs it twice."
