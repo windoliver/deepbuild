@@ -282,9 +282,9 @@ describe('the learned layer', () => {
   });
   it('applies a start-slice claim quoted from the last of two hundred thousand text blocks in one Read result', async () => {
     const blocks = [...Array.from({ length: 200_000 }, () => ({ type: 'text', text: 'a' })), { type: 'text', text: 'the api runs on 9999' }];
-    const entries = ran('Read', { file_path: '/work/shop/docs/api.md' }, '');
-    (entries[1] as { message: { content: { content: unknown }[] } }).message.content[0].content = blocks;
-    expect(await sliceFrom(entries, 'r1')).toBe('applied');
+    const call = { type: 'assistant', uuid: 'c1', cwd: '/work/shop', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu1', name: 'Read', input: { file_path: '/work/shop/docs/api.md' } }] } };
+    const result = { type: 'user', uuid: 'r1', cwd: '/work/shop', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu1', content: blocks }] } };
+    expect(await sliceFrom([call, result], 'r1')).toBe('applied');
   });
   it('applies a start-slice claim resting on a local command whose one line holds a megabyte of JSON, within the test\'s time', async () => {
     const command = `cat > fixture.json <<'EOF'\n[${'{"a":"b"},'.repeat(100_000)}{}]\nEOF`;
