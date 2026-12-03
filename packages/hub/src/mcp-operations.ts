@@ -245,7 +245,7 @@ export class McpOperations {
         case 'deep_propose': return await this.propose(session!, args);
         case 'deep_env': return await this.deepEnv(session!, String(args.action));
         case 'deep_drive': return await this.options.services.replicas.drive(session!, args);
-        case 'deep_run': return await this.runChecks(session!, args);
+        case 'deep_run': return await this.runCheck(session!, args);
         default: throw refuse('not_found', '/params/tool', `${tool} is no tool this hub answers; call deep_status to see where your session stands.`, tool, false, { tool: 'deep_status', example_args: {} });
       }
     } catch (error) {
@@ -865,7 +865,7 @@ export class McpOperations {
     return asked ? `session:${letters(session)}#${String(asked.msg)}` : undefined;
   }
 
-  private async runChecks(session: string, args: Obj): Promise<Obj> {
+  private async runCheck(session: string, args: Obj): Promise<Obj> {
     const cwd = this.options.state().sessions.get(session)!.cwd;
     const names = this.checkNames(cwd);
     const asked = String(args.check);
@@ -876,7 +876,7 @@ export class McpOperations {
     const unknown = wanted.find((name) => !names.includes(name));
     if (asked === 'fast' && names.length && !wanted.length) throw refuse('not_found', '/params/arguments/check', `None of this repo's checks has a clean run that fits the ${FAST_LANE_MS / 1000} s fast lane yet: run all, or name one of ${names.join(', ')}.`, asked, false, { tool: 'deep_run', example_args: { check: 'all', claim: null } });
     if (unknown !== undefined || !wanted.length) throw this.unknownCheck(names, unknown ?? asked, true);
-    const runs = await Promise.all(wanted.map((name) => this.runCheck(session, cwd, name, args.claim)));
+    const runs = await Promise.all(wanted.map((name) => this.runOne(session, cwd, name, args.claim)));
     const results = runs.map((r) => ({ check: r.check, run: r.run, outcome: r.outcome, tests_run: r.tests_run, failures: r.failures, evidence_hash: r.evidence }));
     const outcomes = results.map((r) => r.outcome);
     const verdict = outcomes.some((o) => o === 'failed' || o === 'overran') ? 'FAIL' : outcomes.some((o) => o === 'running') ? 'pending' : outcomes.every((o) => o === 'passed') ? 'PASS' : 'INCONCLUSIVE';
@@ -885,7 +885,7 @@ export class McpOperations {
   }
 
   /** One check the session's spec names, run for one of its claims (its newest by default) at that claim's commit, answered with its outcome. */
-  private async runCheck(session: string, cwd: string, name: string, claimed: unknown): Promise<{ check: string; run: unknown; claim: string; outcome: string; tests_run: number | null; failures: number | null; evidence: string[] }> {
+  private async runOne(session: string, cwd: string, name: string, claimed: unknown): Promise<{ check: string; run: unknown; claim: string; outcome: string; tests_run: number | null; failures: number | null; evidence: string[] }> {
     const args = { check: name, claim: claimed };
     const check = this.checksOf(cwd).get(name);
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
