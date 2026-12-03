@@ -52,11 +52,18 @@ async function committedRules(worktree: string): Promise<OwnerRule[]> {
   if (commit === undefined) return rulesIn(await said(worktree, 'show', `HEAD:${OWNERS_FILE}`).catch(() => ''));
   let rules = rulesAtCommit.get(commit);
   if (!rules) {
-    rules = said(worktree, 'show', `${commit}:${OWNERS_FILE}`).catch(() => '').then(rulesIn);
-    rulesAtCommit.set(commit, rules);
+    const reading = rulesGitReadsAt(worktree, commit);
+    rules = reading;
+    rulesAtCommit.set(commit, reading);
     if (rulesAtCommit.size > KEPT_COMMITS) rulesAtCommit.delete(rulesAtCommit.keys().next().value!);
+    reading.catch(() => { if (rulesAtCommit.get(commit) === reading) rulesAtCommit.delete(commit); });
   }
-  return rules;
+  return rules.catch(() => []);
+}
+
+async function rulesGitReadsAt(worktree: string, commit: string): Promise<OwnerRule[]> {
+  const commitHasOwnersFile = (await said(worktree, 'ls-tree', '--full-tree', commit, '--', OWNERS_FILE)).trim() !== '';
+  return commitHasOwnersFile ? rulesIn(await said(worktree, 'show', `${commit}:${OWNERS_FILE}`)) : [];
 }
 
 function rulesIn(text: string): OwnerRule[] {
