@@ -214,6 +214,7 @@ pub struct Controller {
     /// What the window drew of the pictures the card's taste calls judge (#3234).
     pictures: crate::pictures::Pictures,
     diff: Vec<DiffFile>,
+    ended: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -281,6 +282,7 @@ impl Controller {
             now,
             pictures: Default::default(),
             diff: Vec::new(),
+            ended: None,
         };
         controller.pictures = crate::pictures::Pictures::new(&controller.listed());
         controller.machine.hold(controller.held(), now);
@@ -311,6 +313,7 @@ impl Controller {
             State::Presented { .. } => "presented",
             State::Armed { .. } => "armed",
             State::Answered { .. } => "answered",
+            State::Closed { .. } => "closed",
         }
     }
 
@@ -512,6 +515,19 @@ impl Controller {
         self.hold_changed(events, now);
         // Answered on another device, decided for you or defaulted: the core refuses any answer now.
         if !states::is_open(events, &self.model.ask) {
+            if let Some(at) = states::ended(events, &self.model.ask) {
+                if crate::plain::planted("gone-card-stays-live") {
+                    return;
+                }
+                self.ended = Some(copy::fill(
+                    "question.agent_stopped",
+                    &[&states::moment(at, now)],
+                ));
+                self.machine.closed();
+                self.send_down = None;
+                self.send_waiting = None;
+                return;
+            }
             self.machine.withdrawn();
             self.send_down = None;
             self.send_waiting = None;
@@ -647,6 +663,10 @@ impl Controller {
             }),
             Row::Text(self.model.question.clone()),
         ];
+        if let Some(ended) = &self.ended {
+            rows.push(Row::Text(ended.clone()));
+            return rows;
+        }
         // #1348's planted card line, in a test build only.
         if crate::plain::planted("card-line-pr") {
             rows.push(Row::Text(crate::plain::PLANTED_PR_LINE.to_owned()));

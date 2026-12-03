@@ -1,0 +1,358 @@
+{
+  "format": 1,
+  "id": "narration-with-captions",
+  "profile": "film",
+  "title": "Listen",
+  "description": "A voice reads three lines over a chord pad; each word is captioned as it is said and the music dips under the voice.",
+  "size": [
+    1280,
+    720
+  ],
+  "locale": "en",
+  "camera": "cam",
+  "look": {
+    "asset": "clean@1",
+    "theme": "light"
+  },
+  "budget": {
+    "class": "showpiece"
+  },
+  "transport": {
+    "span": "12s",
+    "frame_rate": [
+      30,
+      1
+    ],
+    "sample_rate": 48000
+  },
+  "requires": {
+    "modules": {
+      "marks2d": "^1",
+      "motion": "^1",
+      "media": "^1"
+    }
+  },
+  "assets": {
+    "clean": {
+      "sha256": "0871a696920e76b6aed4753972137c9805e4f503844d154c883457a928954002",
+      "license": {
+        "id": "Apache-2.0",
+        "terms": "Apache License 2.0.",
+        "shareable": true,
+        "credit": "A look bundled with DeepBuild."
+      }
+    },
+    "music": {
+      "sha256": "33390a6e2343376367dfbd9fa3e7d39e950060e7b1a45f641ec1dc92a43d43f9",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      }
+    },
+    "voice_intro": {
+      "sha256": "e65f1ba1ff941fbdfb99196c689c2d6d26b103426baad84e28bb78bb80a000c5",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      },
+      "attached": [
+        "ddd3dc892ba187ab41945aa258ba4023551626fa0baf8f1df6ae61e24d30349e"
+      ]
+    },
+    "voice_dips": {
+      "sha256": "84f95a3fcb78fe6161117152014ea8d8bd68fa4c8fe18ecfa91982e4f85a47d8",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      },
+      "attached": [
+        "20c5394f79e562f44b9a0eed05c6c02b712d9f504107d5849359649c813a5b2e"
+      ]
+    },
+    "voice_follow": {
+      "sha256": "1453eb9c178243bf156d3c326ca35762723cd91f02d554dda1ffb4359566e5ec",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      },
+      "attached": [
+        "080474eb133d4e48c919f5f170909a4d71e5ddcb730bad3cfb5bb82f5dd3458a"
+      ]
+    }
+  },
+  "items": {
+    "cam": {
+      "id": "cam",
+      "kind": "camera@1",
+      "name": "Camera",
+      "order": "a00",
+      "params": {
+        "projection": "orthographic",
+        "target": [
+          640,
+          360,
+          0
+        ],
+        "view_width": 1280
+      }
+    },
+    "back": {
+      "id": "back",
+      "kind": "rect@1",
+      "name": "Back",
+      "order": "a01",
+      "params": {
+        "box": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "paint": {
+          "fill": {
+            "role": "ground"
+          }
+        }
+      }
+    },
+    "panel": {
+      "id": "panel",
+      "kind": "rect@1",
+      "name": "Panel",
+      "order": "a015",
+      "params": {
+        "box": [
+          80,
+          80,
+          1120,
+          400
+        ],
+        "paint": {
+          "fill": {
+            "role": "raised"
+          }
+        }
+      }
+    },
+    "rule": {
+      "id": "rule",
+      "kind": "rect@1",
+      "name": "Rule",
+      "order": "a016",
+      "params": {
+        "box": [
+          80,
+          80,
+          12,
+          400
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    },
+    "title": {
+      "id": "title",
+      "kind": "text@1",
+      "name": "Title",
+      "order": "a02",
+      "params": {
+        "text": "Listen",
+        "font": "body",
+        "size": 56,
+        "box": {
+          "w": 600,
+          "h": 80
+        },
+        "align": "start"
+      },
+      "at": {
+        "pos": [
+          120,
+          140,
+          0
+        ]
+      }
+    },
+    "track": {
+      "id": "track",
+      "kind": "rect@1",
+      "name": "Track",
+      "order": "a03",
+      "params": {
+        "box": [
+          120,
+          330,
+          1040,
+          8
+        ],
+        "paint": {
+          "fill": {
+            "role": "divider"
+          }
+        }
+      }
+    },
+    "mover": {
+      "id": "mover",
+      "kind": "rect@1",
+      "name": "Mover",
+      "order": "a04",
+      "params": {
+        "box": [
+          120,
+          290,
+          88,
+          88
+        ],
+        "paint": {
+          "fill": {
+            "role": "accent"
+          }
+        }
+      }
+    },
+    "bar": {
+      "id": "bar",
+      "kind": "rect@1",
+      "name": "Bar",
+      "order": "a05",
+      "params": {
+        "box": [
+          120,
+          420,
+          8,
+          16
+        ],
+        "paint": {
+          "fill": {
+            "role": "ink"
+          }
+        }
+      }
+    }
+  },
+  "channels": {
+    "slide": {
+      "target": "items/mover/params/box/0",
+      "type": "f32",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": 120,
+          "interp": "linear"
+        },
+        "k1": {
+          "t": "12s",
+          "value": 1072,
+          "interp": "linear"
+        }
+      }
+    },
+    "grow": {
+      "target": "items/bar/params/box/2",
+      "type": "f32",
+      "keys": {
+        "k0": {
+          "t": "0s",
+          "value": 8,
+          "interp": "linear"
+        },
+        "k1": {
+          "t": "12s",
+          "value": 1040,
+          "interp": "linear"
+        }
+      }
+    }
+  },
+  "strips": {
+    "music": {
+      "track": 1,
+      "src": "33390a6e2343376367dfbd9fa3e7d39e950060e7b1a45f641ec1dc92a43d43f9",
+      "start": "0s",
+      "in": 0,
+      "out": "12s",
+      "rate": 1,
+      "bus": "music"
+    }
+  },
+  "buses": {
+    "music": {}
+  },
+  "ducking": {
+    "duck": {
+      "target": "music",
+      "key": "narration",
+      "depth": -12,
+      "attack": 0.2,
+      "hold": 0.3,
+      "release": 0.8,
+      "merge_gap": 0.8
+    }
+  },
+  "script": {
+    "narrator": {
+      "name": "Tone voice",
+      "license": {
+        "id": "CC0-1.0",
+        "terms": "Public domain dedication.",
+        "shareable": true,
+        "credit": "Synthesized for the #77 fixture films."
+      },
+      "synthetic": true
+    },
+    "lines": {
+      "intro": {
+        "t": "0.6s",
+        "text": "A calm voice reads three short lines",
+        "recording": {
+          "asset": "voice_intro"
+        }
+      },
+      "dips": {
+        "t": "4.4s",
+        "text": "The music dips under every word",
+        "recording": {
+          "asset": "voice_dips"
+        }
+      },
+      "follow": {
+        "t": "8.2s",
+        "text": "Captions follow the voice",
+        "recording": {
+          "asset": "voice_follow"
+        }
+      }
+    },
+    "captions": {
+      "profile": "netflix-en-adult",
+      "font": "body",
+      "size": 28
+    }
+  },
+  "markers": {
+    "intro": {
+      "kind": "cue",
+      "name": "Intro",
+      "t": "0.6s",
+      "span": "3s"
+    },
+    "dips": {
+      "kind": "cue",
+      "name": "Dips",
+      "t": "4.4s",
+      "span": "3s"
+    }
+  }
+}

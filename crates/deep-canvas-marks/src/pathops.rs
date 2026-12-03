@@ -1029,6 +1029,39 @@ pub fn apply_lagged(ops: &[Op], verbs: &[Verb], lagged: &[Vec<Verb>]) -> Vec<Cop
 /// A planted wrong program's shift of an op's output (#160 AC5's `moved:<op>`), in u along +x.
 pub const MOVED: f64 = 0.02;
 
+pub const TRIM_KEEPS_LAST_FRAME_LENGTH: &str = "trim_keeps_last_frame_length";
+pub const PLANTED: [&str; 1] = [TRIM_KEEPS_LAST_FRAME_LENGTH];
+
+type Window = (f64, f64, f64);
+static LAST_TRIMS: std::sync::Mutex<std::collections::BTreeMap<String, Vec<Window>>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+pub fn keep_last_trims(item: &str, ops: &mut [Op]) {
+    let Ok(mut last) = LAST_TRIMS.lock() else {
+        return;
+    };
+    let windows: Vec<Window> = ops
+        .iter()
+        .filter_map(|op| match op {
+            Op::Trim {
+                start, end, offset, ..
+            } => Some((*start, *end, *offset)),
+            _ => None,
+        })
+        .collect();
+    if let Some(kept) = last.insert(item.to_string(), windows) {
+        let trims = ops.iter_mut().filter_map(|op| match op {
+            Op::Trim {
+                start, end, offset, ..
+            } => Some((start, end, offset)),
+            _ => None,
+        });
+        for ((start, end, offset), (s, e, o)) in trims.zip(kept) {
+            (*start, *end, *offset) = (s, e, o);
+        }
+    }
+}
+
 fn shift(piece: &mut Piece, by: f64) {
     for s in &mut piece.subs {
         for seg in &mut s.segs {
