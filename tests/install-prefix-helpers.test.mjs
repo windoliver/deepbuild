@@ -25,3 +25,13 @@ process.exit(0);`);
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout), ['adds']);
 });
+
+test('the installed tree continues a digest with its own SHA-256 helper', (t) => {
+  const tree = installed(t);
+  const digested = run(tree, `const { continueDigest } = await import(${JSON.stringify(join(tree, 'packages/evidence/dist/continuation.js'))});
+async function* bytes() { yield new TextEncoder().encode('abc'); }
+console.log((await continueDigest(undefined, bytes())).sha256);
+process.exit(0);`);
+  assert.equal(digested.status, 0, digested.stderr);
+  assert.equal(digested.stdout.trim(), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});

@@ -2600,6 +2600,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-evidence"
+version = "0.0.0"
+dependencies = [
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
