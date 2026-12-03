@@ -32,6 +32,7 @@
     "person": "held before #1814",
     "race": "held before #1814",
     "read": "held before #1814",
+    "report": "#49: it writes one self-contained HTML file for a change, with its verdict, screenshots, video and receipt, to open offline; deep status and deep read print to the terminal, and deep export writes a canvas document's still or movie, not a change's",
     "restore": "held before #1814",
     "rules": "held before #1814",
     "run": "held before #1814",
