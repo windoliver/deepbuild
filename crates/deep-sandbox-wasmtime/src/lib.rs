@@ -153,6 +153,8 @@ fn config(faults: Faults, pooled: bool) -> Config {
             .max_tables_per_module(4)
             .table_elements(deep_canvas_sandbox::check::MAX_TABLE as usize)
             .max_memory_size(1 << 32)
+            .linear_memory_keep_resident(1 << 32)
+            .table_keep_resident(1 << 32)
             .max_unused_warm_slots(64);
         config.allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
     }
