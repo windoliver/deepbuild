@@ -265,6 +265,27 @@ fn series(call: &Value, b: &Rapier, w: &World) -> Option<(Map<String, Value>, Ma
     Some((bodies, soft.map(|(id, s)| (id.clone(), empty(s))).collect()))
 }
 
+fn posed(call: &Value, b: &Rapier, rows: u64) -> Option<BTreeMap<String, Vec<u8>>> {
+    let Some(named) = call.get("poses") else {
+        return Some(BTreeMap::new());
+    };
+    let all: Vec<String> = b.read().bodies.into_iter().map(|s| s.id).collect();
+    named
+        .as_array()?
+        .iter()
+        .map(|id| {
+            let id = id.as_str().filter(|id| all.iter().any(|a| a == id))?;
+            Some((id.to_string(), Vec::with_capacity(28 * rows as usize)))
+        })
+        .collect()
+}
+
+fn pose_row(s: &BodyState, row: &mut Vec<u8>) {
+    for x in s.pos.iter().chain(&s.rot) {
+        row.extend_from_slice(&(*x as f32).to_le_bytes());
+    }
+}
+
 /// The call's `frame_rate` (60/1 when absent) as `p/q` and its frame in flicks, or its refusal.
 fn rate(call: &Value) -> Result<(String, i64), Value> {
     bake::frame_rate(call.get("frame_rate").unwrap_or(&json!("60/1"))).map_err(
@@ -349,6 +370,7 @@ struct Plan<'a> {
 #[derive(Default)]
 struct Trace {
     bodies: Map<String, Value>,
+    poses: BTreeMap<String, Vec<u8>>,
     step_hashes: Vec<String>,
     /// The checkpoint ring (#522), and the most bytes it held at any moment.
     ring: Ring,
@@ -661,11 +683,15 @@ impl Run {
         let bodies = c.iter().filter(|x| x.values.len() == FIELDS.len());
         t.fast
             .step(k, bodies.map(|x| (x.id.as_str(), x.values.as_slice())));
+        let poses_only = deep_canvas_physics::planted("play_bake_poses_only");
         for (id, o) in w.outputs.iter().filter(|(_, o)| !o.valued()) {
             let (Some(at), Some(x)) = (o.read.vec3_at(), c.iter().find(|x| x.id == o.from)) else {
                 continue;
             };
-            let p = [x.values[at], x.values[at + 1], x.values[at + 2]];
+            let p = match poses_only && at > 0 {
+                true => [0.0; 3],
+                false => [x.values[at], x.values[at + 1], x.values[at + 2]],
+            };
             t.positions.entry(id.clone()).or_default().push(p);
         }
         let walkers = walk::readings(b, w, &joints, t);
@@ -683,7 +709,16 @@ impl Run {
         centre::take(self, b, w, &c, t);
         if (k - start).is_multiple_of(plan.every) {
             let read = b.read();
+            let dropped = deep_canvas_physics::planted("play_bake_drops_read_body")
+                .then(|| t.poses.keys().next().cloned())
+                .flatten();
             for s in read.bodies {
+                if let Some(row) = t.poses.get_mut(&s.id) {
+                    match dropped.as_ref() == Some(&s.id) && !row.is_empty() {
+                        true => row.extend_from_within(..28),
+                        false => pose_row(&s, row),
+                    }
+                }
                 if let Some(Value::Array(v)) = t.bodies.get_mut(&s.id) {
                     v.push(walk::with_character(state(&s), &s.id, &walkers, w));
                 }
@@ -771,10 +806,11 @@ impl Run {
     ) -> Result<(String, Trace, Value), Value> {
         let (rate, frame) = rate(call)?;
         let (w, mut b) = self.build(world)?;
-        let (bodies, particles) =
-            series(call, &b, &w).ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
+        let bad = || json!({"ok": false, "code": "bad_input"});
+        let (bodies, particles) = series(call, &b, &w).ok_or_else(bad)?;
         let mut t = Trace {
             bodies,
+            poses: posed(call, &b, plan.steps / plan.every + 1).ok_or_else(bad)?,
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
@@ -912,6 +948,11 @@ impl Run {
                                            "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});
                     if with_checkpoints {
                         reply["checkpoints"] = record["checkpoints"].clone();
+                    }
+                    if call.get("poses").is_some() {
+                        let rows = t.poses.iter();
+                        let packed = rows.map(|(id, r)| (id.clone(), json!(deep_canvas::base64::encode(r))));
+                        reply["poses"] = Value::Object(packed.collect());
                     }
                     if call.get("occurrences") == Some(&json!(true)) {
                         reply["occurrences"] = Value::Array(t.shaped);

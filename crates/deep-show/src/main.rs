@@ -526,6 +526,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
         "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
+        "play_bake" => {
+            return points::parse_world(c).map(|(doc, world)| Call::PlayBake { doc, world })
+        }
         "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
             return net::parse(name, c)
         }
