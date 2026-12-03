@@ -372,7 +372,7 @@ export class GateRunner {
     if (this.onStack(e, dir) || this.spentOf(c, e).length || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'))) return null;
     const stem = await this.stemOf(c, e, null, dir);
     for (const g of await this.shared.find(e.check.check, stem, dir, this.take)) {
-      if (this.unread.has(g.id) || this.audits.withdrawn.has(g.id)) continue;
+      if (this.unread.has(g.id) || this.audits.barred(await c.repo, g)) continue;
       await this.prune(g.id);
       // Results are shared across sessions: a later claim of the session that ran a key runs its own, as it did before.
       if (!this.runsOn(g.id).some((s) => s.session !== sessionOf(c.session))) continue;
@@ -460,8 +460,10 @@ export class GateRunner {
     await Promise.all([this.readings.reading(c.repo, 'audits run', 1, 'runs'), ...e.runs.map((run) => this.readings.took(c.repo, run, 'slot time audits took'))]);
     if (!f) return;
     this.audits.found.set(g.id, f);
-    await this.readings.reading(c.repo, f.paths.length ? 'key faults found by audits' : 'differences found by audits', 1, 'runs');
-    for (const id of f.paths.length ? this.audits.withdraw(this.shared.every(), g.id, f) : []) await this.rejudge(id, c.claim);
+    await this.readings.reading(c.repo, f.paths?.length ? 'key faults found by audits' : 'differences found by audits', 1, 'runs');
+    if (!f.paths?.length) return;
+    const repo = await c.repo; this.audits.fault(repo, f);
+    for (const k of this.shared.every()) if (await this.claimOf(k.runs[0]?.claim ?? '')?.repo === repo && !this.audits.withdrawn.has(k.id) && this.audits.barred(repo, k)) await this.rejudge(k.id, c.claim);
   }
   /** The held-out variants of a check whose run ended: each a run of its own, on the key `id` when it landed on one, its output withheld. */
   private async variants(c: Claim, e: Entry, id: string | undefined, lane: 'fast' | 'slow'): Promise<void> {
@@ -599,7 +601,8 @@ export class GateRunner {
     }
     // The run under load stays attached to the verdict, with its reading (#352).
     const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed at a load of ${e.loaded.load} on ${e.loaded.cores} cores and counts as neither a pass nor a failure; its rerun alone decides`] : []));
-    const audits = [...c.entries.values()].flatMap((e) => [this.audits.found.get(e.group ?? ''), this.audits.withdrawn.get(e.group ?? '')].flatMap((x) => (x === undefined ? [] : [typeof x === 'string' ? `${e.check.check}: ${x}` : said(x)])));
+    const others = (id: string): boolean => (this.shared.group(id)?.runs ?? []).some((s) => s.claim !== c.claim), held = (id: string): boolean => !agreeing(this.shared.group(id)?.runs ?? [], (run) => this.records.get(run)?.outcome, CLEAN_RUNS);
+    const audits = [...c.entries.values()].flatMap((e) => (e.group === undefined ? [] : [held(e.group) ? this.audits.found.get(e.group) : undefined, others(e.group) ? this.audits.withdrawn.get(e.group) : undefined]).flatMap((x) => (x === undefined ? [] : [typeof x === 'string' ? `${e.check.check}: ${x}` : said(x)])));
     const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...audits];
     return reasons.length === v.reasons.length ? v : { ...v, reasons };
   }
@@ -609,7 +612,7 @@ export class GateRunner {
    * as its outcome and counts alone. Each run of another claim's is named in `carried`.
    */
   private runsOf(c: Claim, e: Entry, carried: string[]): { run: RecordedRun; withheld: boolean }[] {
-    const on = e.group ? this.runsOn(e.group).filter((s) => (this.o.plant !== 'empty-commit-run-alone' && !this.audits.withdrawn.has(e.group!)) || s.claim === c.claim) : [];
+    const on = e.group ? (this.shared.group(e.group)?.runs ?? []).filter((s) => this.runsOn(e.group!).includes(s) || (this.o.plant !== 'keeps-latest-result-per-key' && s.claim === c.claim)).filter((s) => (this.o.plant !== 'empty-commit-run-alone' && !this.audits.withdrawn.has(e.group!)) || s.claim === c.claim) : [];
     const loose = [...e.runs, ...e.variants ?? []].filter((run) => !this.keyOf.has(run) || (e.group !== undefined && this.keyOf.get(run) !== e.group)).map((run) => ({ run, claim: c.claim, session: sessionOf(c.session), withheld: (e.variants ?? []).includes(run) }));
     // The planted counter counts a shared run once for each claim that reads it.
     const readers = this.o.plant === 'counts-shared-run-per-claim' && e.group ? [...this.claims.values()].flat().filter((x) => [...x.entries.values()].some((y) => y.group === e.group)).length : 1;

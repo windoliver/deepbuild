@@ -53,7 +53,7 @@ export async function linkedIn(dir: string, read: readonly string[]): Promise<Se
   return linked;
 }
 
-export function differing(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): string[] {
+function differing(a: ReadonlyMap<string, string>, b: ReadonlyMap<string, string>): string[] {
   return [...new Set([...a.keys(), ...b.keys()])].filter((p) => a.get(p) !== b.get(p)).sort();
 }
 
@@ -68,20 +68,24 @@ export function agreeing<S extends { run: string; withheld: boolean }>(runs: S[]
   return after.filter((s) => !s.withheld && clean(outcome(s.run))).length >= needed ? after : null;
 }
 
-export interface Finding { check: string; runs: [string, string]; paths: string[] }
+export interface Finding { check: string; runs: [string, string]; paths: string[] | null }
 
 export function said(f: Finding): string {
   const [carried, audit] = f.runs;
+  if (f.paths === null) return `${f.check}'s audit run ${audit} differs from ${carried}, and the two runs' read sets aren't both known, so whether an input differs can't be told: the key carries nothing until its distinct clean runs agree again`;
   return f.paths.length
     ? `${f.check}'s audit run ${audit} differs from ${carried}: ${f.paths.join(', ')} was read with other contents, a fault in the key, so every result carried on a key built without it is withdrawn`
     : `${f.check}'s audit run ${audit} differs from ${carried}, and no input differs: the check is counted as flaky on this key, which carries nothing until its distinct clean runs agree again`;
 }
+
+interface Keyed { id: string; paths: string[]; runs: { run: string; claim: string }[] }
 
 export class Audits {
   readonly reads = new Map<string, Map<string, string>>();
   readonly found = new Map<string, Finding>();
   readonly withdrawn = new Map<string, string>();
   readonly runs = new Set<string>();
+  private readonly faults = new Map<string, Map<string, string>>();
 
   constructor(readonly config: AuditConfig) {}
 
@@ -93,18 +97,22 @@ export class Audits {
     if (!other) return undefined;
     const theirs = this.reads.get(other.run);
     const mine = this.reads.get(audit.run);
-    return { check, runs: [other.run, audit.run], paths: theirs && mine ? differing(theirs, mine) : [] };
+    return { check, runs: [other.run, audit.run], paths: theirs && mine ? differing(theirs, mine) : null };
   }
 
-  withdraw(groups: Iterable<{ id: string; paths: string[]; runs: { run: string }[] }>, faulted: string, finding: Finding): string[] {
-    const out: string[] = [];
-    for (const g of groups) {
-      if (g.id === faulted || this.withdrawn.has(g.id)) continue;
-      const left = finding.paths.filter((p) => !g.paths.includes(p) && g.runs.some((s) => this.reads.get(s.run)?.has(p)));
-      if (!left.length) continue;
-      this.withdrawn.set(g.id, `a result carried on its key is withdrawn: the key leaves out ${left.join(', ')}, which ${finding.runs[1]}'s audit found read with other contents`);
-      out.push(g.id);
-    }
-    return out;
+  fault(repo: string, finding: Finding): void {
+    const faults = this.faults.get(repo) ?? new Map<string, string>();
+    for (const p of finding.paths ?? []) faults.set(p, finding.runs[1]);
+    this.faults.set(repo, faults);
+  }
+
+  barred(repo: string, g: Keyed): boolean {
+    if (this.withdrawn.has(g.id)) return true;
+    if (this.found.has(g.id)) return false;
+    const faults = this.faults.get(repo);
+    const left = [...faults?.keys() ?? []].filter((p) => !g.paths.includes(p) && g.runs.some((s) => this.reads.get(s.run)?.has(p)));
+    if (!left.length) return false;
+    this.withdrawn.set(g.id, `a result carried on its key is withdrawn: the key leaves out ${left.join(', ')}, which ${faults!.get(left[0]!)}'s audit found read with other contents`);
+    return true;
   }
 }
