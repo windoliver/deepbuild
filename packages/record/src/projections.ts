@@ -604,7 +604,8 @@ export class Projector {
         // A release or a stale mark is about its own holder's lease: a late one leaves a newer holder's alone.
         const own = liveLeaseOfHolder(d, e.subject, read) ?? (e.kind === 'lease.acquired' ? undefined
           : read('SELECT id FROM leases WHERE host IS ? AND kind IS ? AND key IS ? AND holder IS ? ORDER BY rowid DESC LIMIT 1', row.host, row.kind, row.key, row.holder));
-        this.up('leases', { id: own ? String(own.id) : e.subject?.startsWith('lease:') ? e.subject : `lease:${e.id}`, ...row });
+        const fresh = e.subject?.startsWith('lease:') && !read('SELECT 1 AS taken FROM leases WHERE id = ?', e.subject) ? e.subject : `lease:${e.id}`;
+        this.up('leases', { id: own ? String(own.id) : fresh, ...row });
         break;
       }
       case 'learn.proposed':

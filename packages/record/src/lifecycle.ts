@@ -33,8 +33,9 @@ const LIVE = "state IN ('held', 'stale')";
 export function liveLeaseOfHolder(data: JsonValue, subject: string | null, read: ReadRow): Record<string, unknown> | undefined {
   const d: Obj = isObj(data) ? data : {};
   const r = isObj(d.resource) ? d.resource : {};
-  const named = subject?.startsWith('lease:') ? read(`SELECT id, state FROM leases WHERE id = ? AND ${LIVE}`, subject) : undefined;
-  return named ?? read(`SELECT id, state FROM leases WHERE host IS ? AND kind IS ? AND key IS ? AND holder IS ? AND ${LIVE} ORDER BY rowid DESC LIMIT 1`, r.host, r.kind, r.key, d.holder);
+  const same = `host IS ? AND kind IS ? AND key IS ? AND holder IS ? AND ${LIVE}`;
+  const named = subject?.startsWith('lease:') ? read(`SELECT id, state FROM leases WHERE id = ? AND ${same}`, subject, r.host, r.kind, r.key, d.holder) : undefined;
+  return named ?? read(`SELECT id, state FROM leases WHERE ${same} ORDER BY rowid DESC LIMIT 1`, r.host, r.kind, r.key, d.holder);
 }
 
 const TABLES = new Map<string, Machine>(machines().map((t) => [t.id.replace(/\.machine@\d+$/, ''), t]));
