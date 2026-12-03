@@ -194,11 +194,11 @@ pub fn cross(a: V3, b: V3) -> V3 {
 pub fn length(a: V3) -> f64 {
     sqrt(dot(a, a))
 }
-/// `a` at unit length, or +Y for a zero vector.
+/// `a` at unit length, or the zero vector for a zero vector.
 pub fn unit(a: V3) -> V3 {
     let l = length(a);
     if l < 1e-15 {
-        [0.0, 1.0, 0.0]
+        [0.0; 3]
     } else {
         scale(a, 1.0 / l)
     }

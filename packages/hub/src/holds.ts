@@ -151,7 +151,6 @@ export function pushTargets(line: string): Target[] {
   return [...new Set(refs)].map((ref): Target => ({ kind: 'remote', ref }));
 }
 
-type CallEffect = Exclude<Named, 'split'>;
 const DOES: Record<string, string> = { commit: 'commits', push: 'pushes', pr: 'opens a pull request', merge: 'merges', dispatch: 'dispatches', send: 'sends', delete: 'deletes' };
 const ANSWERS: Record<string, [string, string]> = {
   commit: ['Commit it', 'Hold the commit'], push: ['Push it', 'Hold the push'], pr: ['Open it', 'Hold the PR'], merge: ['Merge it', 'Hold the merge'], dispatch: ['Dispatch it', 'Hold the dispatch'],
@@ -323,8 +322,8 @@ export class Holds {
     // A call with more than one effect no request names, as `git town ship` pushes and merges, is one ask naming each.
     const special = await this.ruled(meta, call, sessions, named);
     if (special) return special;
-    const open: { rule: string; effect: CallEffect }[] = [];
-    for (const { rule, effect } of call.named!.filter((n): n is { rule: string; effect: CallEffect } => n.effect !== 'close' && n.effect !== 'split')) {
+    const open: { rule: string; effect: Exclude<Named, 'split'> }[] = [];
+    for (const { rule, effect } of call.named!.filter((n): n is { rule: string; effect: Exclude<Named, 'split'> } => n.effect !== 'close' && n.effect !== 'split')) {
       if (rule === 'merge-names-head' || rule === ONE_PR || rule === CLOSE_AFTER_PASS || every || named.has(effect)) continue;
       const offer = effect === 'delete' ? undefined : await this.askOf(this.offerKey(effect, sessions[0]!));
       if (offer?.decision === 'allow') continue;
@@ -332,7 +331,7 @@ export class Holds {
       open.push({ rule, effect });
     }
     if (open.length) {
-      const [{ effect }] = open as [{ rule: string; effect: CallEffect }];
+      const [{ effect }] = open as [{ rule: string; effect: Exclude<Named, 'split'> }];
       const does = [...new Set(open.map((o) => DOES[o.effect]!))].join(' and ');
       const why = open.some((o) => o.effect === 'delete') ? "what it deletes can't be restored, and only a yes to this call runs it" : 'no request in this thread names that';
       const source = `effect.${effect}`;

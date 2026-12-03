@@ -116,6 +116,15 @@ pub(super) fn expand_one(
         }
         inputs.insert(name.clone(), value);
     }
+    for (name, input) in recipe.inputs.iter().filter(|(_, i)| i.ty == passed::RECIPE) {
+        let value = &inputs[name];
+        if value.is_null() || passed::value_fault(value).is_some() {
+            continue;
+        }
+        let found = passed::value_faults(id, name, input, value, resolved, chain);
+        ok &= found.is_empty();
+        issues.extend(found);
+    }
     if let Some(walk) = planted.walk_inputs.filter(|_| !spent.ahead) {
         // Planted (#202): the inputs walked in another order than the recipe's.
         inputs = walk(inputs);
@@ -206,6 +215,10 @@ pub(super) fn expand_one(
     if let Some(s) = &stroke {
         key.bytes(&canonical(s));
     }
+    let versions = passed::versions(recipe, &inputs, resolved);
+    if !versions.is_empty() {
+        key.bytes(&canonical(&json!(versions)));
+    }
     let key = key.finish().hex();
     // The instance's own ID first, so a film recipe's shots, transitions and cue list can name
     // the items it derives (#142); an input of that name shadows it.
@@ -261,6 +274,10 @@ pub(super) fn expand_one(
             ));
             return None;
         }
+        let value = passed::bound(recipe, step, &inputs);
+        let kind = value
+            .as_ref()
+            .map_or(step.kind.as_str(), |(k, _)| k.as_str());
         if let Some(when) = step.when.as_ref().filter(|_| step.over.is_none()) {
             match when.eval_in(&scope[..base], spent) {
                 Ok(v) if !truthy(&v) => continue,
@@ -605,7 +622,7 @@ pub(super) fn expand_one(
             }
             let mut fields = Map::new();
             fields.insert("id".into(), json!(derived_id));
-            fields.insert("kind".into(), json!(step.kind));
+            fields.insert("kind".into(), json!(kind));
             fields.insert("layer".into(), layer.clone());
             fields.insert("name".into(), json!(derived_id));
             fields.insert("order".into(), order_key.clone());
@@ -617,6 +634,9 @@ pub(super) fn expand_one(
                 }
             }
             let mut params = params;
+            for (k, v) in value.iter().flat_map(|(_, given)| given) {
+                params.entry(k.clone()).or_insert_with(|| v.clone());
+            }
             if let Some(s) = &stroke {
                 if let Some(p) = params
                     .entry("paint")
@@ -748,12 +768,12 @@ pub(super) fn expand_one(
             // A recipe step nests: its item is an instance of the recipe it names, expanded here
             // with its own derived items under its ID, at most MAX_DEPTH recipes down.
             if step.op == "recipe" {
-                let Some((child_pack, child)) = resolved.recipe(&step.kind) else {
+                let Some((child_pack, child)) = resolved.recipe(kind) else {
                     issues.push(Issue::error(
                         "ref_unresolved",
                         id,
                         at(&format!("steps/{}/kind", step.id)),
-                        json!(step.kind),
+                        json!(kind),
                         "names no recipe of a pack the document names",
                     ));
                     return None;

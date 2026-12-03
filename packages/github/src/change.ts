@@ -9,7 +9,7 @@ type Obj = Record<string, unknown>;
 type Raw = (query: string, params?: (string | number | null)[]) => Promise<unknown[]>;
 type Evidence = ReportChange['evidence'][number];
 type Check = ReportChange['checks'][number];
-export type Held = (sha: string) => Promise<{ path: string; allows: Evidence['license']['allows'] } | undefined>;
+type Held = (sha: string) => Promise<{ path: string; allows: Evidence['license']['allows'] } | undefined>;
 interface Kept { sealed?: true; parts?: readonly string[]; license: { allows: Evidence['license']['allows'] } }
 export interface Store { get(sha: string): Promise<Kept | undefined> }
 export const heldIn = (store: Store, dir: string): Held => async (sha) => {

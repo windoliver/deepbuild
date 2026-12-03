@@ -32,6 +32,8 @@ meshopt = "0.7"
 
 [dev-dependencies]
 serde_json = "1"
+# Issue #1997: AC4's blind check test seals the core with the motion module, as the scene3d profile does.
+deep-canvas-motion = { path = "../deep-canvas-motion" }
 sha2 = "0.10"
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
@@ -123,3 +125,29 @@ path = "../../tests/acceptance/2142/proxy_store.rs"
 [[test]]
 name = "acceptance_2142_dead_export"
 path = "../../tests/acceptance/2142/dead_export.rs"
+
+# Issue #1997: AC4's blind redraft, written in tests/acceptance/1997-redraft-ac4 (README there).
+[[test]]
+name = "acceptance_1997_redraft_ac4_zero_direction"
+path = "../../tests/acceptance/1997-redraft-ac4/zero_direction.rs"
+
+[[test]]
+name = "acceptance_1997_redraft_ac4_axis_fit"
+path = "../../tests/acceptance/1997-redraft-ac4/axis_fit.rs"
+
+[[test]]
+name = "acceptance_1997_zero_direction_check"
+path = "../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs"
+
+[[test]]
+name = "acceptance_1997_axis_shadow_fit"
+path = "../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs"
+
+# Issue #4390: the acceptance tests, written blind in tests/acceptance/4390 (README there).
+[[test]]
+name = "acceptance_4390_ellipsoid"
+path = "../../tests/acceptance/4390/ellipsoid.rs"
+
+[[test]]
+name = "acceptance_4390_mirror"
+path = "../../tests/acceptance/4390/mirror.rs"

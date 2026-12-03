@@ -971,8 +971,11 @@ impl Env<'_> {
                 )
             }),
             "or" | "xor" if sc == Sc::U32 => lane2(&|a, b| {
-                let bits = deep_canvas::ops::log2(a.hi.max(b.hi) + 1.0).ceil();
-                Iv::new(0.0, deep_canvas::ops::pow(2.0, bits) - 1.0)
+                Iv::new(
+                    0.0,
+                    deep_canvas::ops::pow(2.0, deep_canvas::ops::log2(a.hi.max(b.hi) + 1.0).ceil())
+                        - 1.0,
+                )
             }),
             "clamp" => {
                 let (x, lo, hi) = (get("x"), get("lo"), get("hi"));

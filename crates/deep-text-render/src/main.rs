@@ -95,6 +95,7 @@ struct Request {
     frames: Option<Vec<FrameRequest>>,
     windows: usize,
     whole_page: bool,
+    ring32: bool,
 }
 
 #[cfg_attr(
@@ -172,9 +173,10 @@ impl Request {
             None => 1,
             Some(n) => usize::try_from(n.as_u64()?).ok().filter(|n| *n >= 1)?,
         };
-        let whole_page = match input.get("upload").and_then(Value::as_str) {
-            None | Some("rect") => false,
-            Some("whole_page") => true,
+        let (whole_page, ring32) = match input.get("upload").and_then(Value::as_str) {
+            None | Some("rect") => (false, false),
+            Some("whole_page") => (true, false),
+            Some("ring32") => (false, true),
             Some(_) => return None,
         };
         if let Some(frames) = &frames {
@@ -194,6 +196,7 @@ impl Request {
             frames,
             windows,
             whole_page,
+            ring32,
         })
     }
 }
@@ -356,6 +359,7 @@ mod macos {
                 }
             }
             deep_text_gpui::plant_whole_page_upload(request.whole_page);
+            deep_text_gpui::plant_ring32_upload(request.ring32);
             deep_text_gpui::watch_new_glyphs(true);
             let mut windows = Vec::new();
             for _ in 0..request.windows {
@@ -434,6 +438,7 @@ mod macos {
             }
             deep_text_gpui::watch_new_glyphs(false);
             deep_text_gpui::plant_whole_page_upload(false);
+            deep_text_gpui::plant_ring32_upload(false);
             json!({"ok": true, "frames": reports})
         }
 

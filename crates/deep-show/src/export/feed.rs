@@ -127,6 +127,7 @@ impl Part {
         })
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn by_surface(&mut self, tool: &mut Helper) -> Result<bool, Value> {
         self.ready(tool)?;
         Ok(self.ring.is_some())

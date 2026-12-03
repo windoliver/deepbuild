@@ -1,0 +1,30 @@
+{
+  "film": "narration-with-captions",
+  "sections": [
+    "Narration and captions",
+    "Ducking",
+    "Look `look@1`: captions",
+    "Strip and track"
+  ],
+  "kinds": [
+    "text@1",
+    "rect@1",
+    "camera@1"
+  ],
+  "fields": [
+    "script/narrator",
+    "script/lines/*/recording",
+    "script/captions/profile",
+    "ducking/*/key",
+    "ducking/*/target",
+    "strips/music/bus",
+    "buses/music",
+    "channels/*/keys"
+  ],
+  "modules": [
+    "marks2d",
+    "motion",
+    "media"
+  ],
+  "shot": "5s"
+}

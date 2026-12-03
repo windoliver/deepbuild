@@ -573,7 +573,7 @@ impl Track {
             for e in &self.edits {
                 let span = scale(e.duration, movie_timescale, self.timescale);
                 if e.media_time < 0 {
-                    at += span;
+                    at = at.saturating_add(span);
                     continue;
                 }
                 let end = if e.duration == 0 {
@@ -586,7 +586,7 @@ impl Track {
                         out.push((i, (s.cts - e.media_time).saturating_add(at)));
                     }
                 }
-                at += span;
+                at = at.saturating_add(span);
             }
         }
         out.sort_by_key(|(i, t)| (*t, *i));
@@ -599,7 +599,7 @@ impl Track {
         let mut at = 0i64;
         for e in &self.edits {
             if e.media_time < 0 {
-                at += scale(e.duration, movie_timescale, self.timescale);
+                at = at.saturating_add(scale(e.duration, movie_timescale, self.timescale));
                 continue;
             }
             return (e.media_time, at);
@@ -613,7 +613,7 @@ impl Track {
             .edits
             .iter()
             .map(|e| scale(e.duration, movie_timescale, self.timescale))
-            .sum();
+            .fold(0i64, i64::saturating_add);
         if self.edits.is_empty() || edited == 0 {
             self.duration as i64
         } else {
@@ -627,7 +627,7 @@ fn scale(v: u64, from: u32, to: u32) -> i64 {
     if from == 0 {
         return 0;
     }
-    (v as u128 * to as u128 / from as u128) as i64
+    (v as u128 * to as u128 / from as u128).min(i64::MAX as u128) as i64
 }
 
 #[cfg(test)]

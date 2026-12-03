@@ -43,6 +43,41 @@
       "note": "retired:",
       "reason": "retired by #1620: the loader refuses a Git dependency before it fetches, so this wrong program reaches no host; tests/acceptance/1620/planted_loader_proposal.rs is its blind replacement",
       "approval": "#2444, the owner's call in its session (this commit lands only with the owner's touch-key tag)"
+    },
+    {
+      "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
+      "note": "",
+      "reason": "retired by #3389's blind redrafts: the first draft's \"an ask answered\" step answers through a cli hello from a process under the agent its own tool hello names, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-63db82fc/ and tests/acceptance/3389-redraft2-63db82fc/ are its tests (each passes at its head and its twin touches-own-session-only fails it). It still runs and reads as LISTED.",
+      "approval": "#3389, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the merging session's ruling on 2026-12-02 sent the test to its blind redraft",
+      "redraft": "tests/acceptance/3389-redraft-63db82fc/"
+    },
+    {
+      "id": "tests/acceptance/1257/ac03-distance-switch.test.ts › AC3 #1257.fd3e2779 switching the follow from mid to close › AC3 #1257.fd3e2779 under reduced motion the switch from mid to close lands in the first frame after it",
+      "note": "",
+      "reason": "retired by #1257's blind redraft: the first draft counts frame 240 (t = 4.000 s) as after a switch sent at 4.000 s, but that frame latches 2 ms before its vsync (the frame clock's lead), so it still shows mid and the next frame shows close; tests/acceptance/1257-redraft-ac3-ac5/ac3-distance-switch.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/1257/ac05-hashes.test.ts › AC5 #1257.839013b1 a session with follow used and unused › AC5 #1257.839013b1 the input track's hash, every evaluated data hash and the export's frame hashes are the same with follow used and unused",
+      "note": "",
+      "reason": "retired by #1257's blind redraft: the first draft's fixture is about 98% one flat grey, so its export stops at film.blank before any hash is compared, the same on a deep-show built at base 513165b9d; tests/acceptance/1257-redraft-ac3-ac5/ac5-session-hashes.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/3389/passes.test.mjs › #3389 the state pass › #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it",
+      "note": "",
+      "reason": "retired by #3389's blind redraft: the first draft answers its ask through a cli hello from the process its own tool hello names as the agent's parent, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-c0c50375/ is its test (passes at its head; both twins fail it, BASE-FAILURE.txt). It still runs and reads as LISTED.",
+      "approval": "#3389, the owner's words typed in the parent session on 2026-12-02 (23:31Z \"use your recommendation as my decisions\"; 23:33Z \"keep going until finish them. dont stop to wait on me\"); counting the second draft and retiring the first to it was decided by the parent session's recommendation under those words, after the two redrafts disagreed (Dogfooding: \"two that disagree, comes to you once\")",
+      "redraft": "tests/acceptance/3389-redraft-c0c50375/"
+    },
+    {
+      "id": "tests/acceptance/1456-redraft-ac2-ac4/replay.test.ts › #1456.f70bc414 › #1456.f70bc414: a record the merge base wrote, replayed, gives every session the state the merge base read",
+      "note": "",
+      "reason": "retired by #1456's two blind redrafts: this test's hooks-cant-run session is a process gone mid-turn whose hooks can't run, and since 5b67bcf57 (PR 4052, #3925) the design's precedence shows a process gone mid-turn as flagged (rule gone) ahead of stuck (rule hooks), so it reads flagged where the test expects stuck; its other 7 sessions read as before. tests/acceptance/1456-redraft2-f70bc414/ and tests/acceptance/1456-redraft3-f70bc414/ are its tests (each passes at its head and each of its five twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#1456, the owner's words typed in the parent session on 2026-12-03 (about 00:55Z, after the parent listed this ask by file name: \"Apply you recommendations as my decision . You do them\"); starting a second blind redraft was decided by the parent session's recommendation under those words, and two redrafts that pass retire the test by the design's Dogfooding swap rule",
+      "redraft": "tests/acceptance/1456-redraft2-f70bc414/"
     }
   ]
 }

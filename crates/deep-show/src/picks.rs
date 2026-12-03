@@ -549,14 +549,17 @@ impl Hub<'_> {
     fn hit(&self, panel: &str, doc: &Value, rows: &[Drawn], pos: [f64; 2]) -> Option<Drawn> {
         let scope = &self.scopes.get(panel)?.scope;
         let quads = self.planted_is("hit_by_quad_bounds");
+        let placed = !self.planted_is(crate::spatial::ROWS_WITHOUT_DRAW_PLACE);
         let targets: Map<String, Value> = rows
             .iter()
-            .map(|r| {
+            .enumerate()
+            .map(|(place, r)| {
                 let order = &doc["items"][r.id.split('#').next().unwrap_or_default()]["order"];
                 let hull = r.hull.as_ref().filter(|_| !quads);
+                let place = placed.then_some(place);
                 (
                     r.id.clone(),
-                    crate::spatial::target(&r.id, order, r.b, hull),
+                    crate::spatial::target(&r.id, order, place, r.b, hull),
                 )
             })
             .collect();
@@ -1084,19 +1087,24 @@ impl Hub<'_> {
                 Some(ts) => ts
                     .iter()
                     .map(|t| {
-                        (t * deep_canvas::grammar::FLICKS_PER_SECOND as f64).round() as i64 / len
+                        ((t * deep_canvas::grammar::FLICKS_PER_SECOND as f64).round() as i64)
+                            .div_euclid(len)
                     })
                     .collect(),
                 None => vec![l.steps / 2],
             };
-            let (verdict, mut failures) =
-                match deep_logic::checks::determinism(&piece, &entries, l.steps, &at, planted) {
-                    Ok(v) => (
-                        "PASS",
-                        v["failures"].as_array().cloned().unwrap_or_default(),
-                    ),
-                    Err(e) => ("BLOCKED", vec![e]),
-                };
+            let ran = if at.is_empty() {
+                Err(json!({"ok": false, "code": "bad_input", "what": "at_times"}))
+            } else {
+                deep_logic::checks::determinism(&piece, &entries, l.steps, &at, planted)
+            };
+            let (verdict, mut failures) = match ran {
+                Ok(v) => (
+                    "PASS",
+                    v["failures"].as_array().cloned().unwrap_or_default(),
+                ),
+                Err(e) => ("BLOCKED", vec![e]),
+            };
             failures.extend(replay);
             let verdict = if verdict == "PASS" && !failures.is_empty() {
                 "FAIL"
