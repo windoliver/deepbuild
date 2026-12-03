@@ -409,7 +409,7 @@ async function runStep(step, index) {
   const { controls: before, now: mark } = carried ?? await evaluate(`({ controls: ${CONTROLS}, now: performance.now() })`, { controls: [], now: 0 });
   carried = null;
   const timeout = step.timeoutMs;
-  const entry = { id: step.id, index, startMs: now(), endMs: null, outcome: 'passed', failure: null, route: null, controls: null, screenshot: null, snapshot: '', dom: [], animations: [], firstFrame: null, masks: [], still: true, unstable: null, expects: [], elements: [], reached: true, used: [], layout: null };
+  const entry = { id: step.id, index, startMs: now(), endMs: null, outcome: 'passed', failure: null, route: null, controls: null, screenshot: null, snapshot: '', dom: [], animations: [], firstFrame: null, masks: [], still: true, unstable: null, expects: [], elements: [], reached: true, used: [], layout: null, keys: [] };
   report.steps.push(entry);
   let timer;
   const overran = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(Error(`step ${step.id} overran its deadline of ${step.deadlineMs} ms`), { overran: true })), step.deadlineMs); });
@@ -475,9 +475,46 @@ async function watchFirstFrame(l) {
     setTimeout(() => { io.disconnect(); done(null); }, 8000);
   }));
 }
+const TABBABLE = `(() => [...document.querySelectorAll('a[href],area[href],button,input:not([type=hidden]),select,textarea,iframe,summary,audio[controls],video[controls],[contenteditable]:not([contenteditable=false]),[tabindex]')]
+  .filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden').length)()`;
+const SPACE_ROLES = ['checkbox', 'radio', 'switch', 'option', 'menuitemcheckbox', 'menuitemradio'];
+const roleIn = new Function('el', `${IN_PAGE} return roleOf(el);`);
+const holdsFocus = (el) => el === document.activeElement;
+async function tabTo(target, fact, timeout) {
+  const handle = await locate(page, target).first().elementHandle({ timeout }).catch(() => null);
+  fact.bound = job.keys.unbounded ? null : (await evaluate(TABBABLE, 0)) + 1;
+  const focused = () => (handle ? handle.evaluate(holdsFocus).catch(() => false) : false);
+  if (await focused()) return handle;
+  while (fact.bound === null || fact.stops < fact.bound) {
+    await page.keyboard.press('Tab');
+    fact.stops += 1;
+    if (await focused()) return handle;
+  }
+  return null;
+}
+async function byKeys(step, a, timeout, entry) {
+  const target = a.click ?? a.fill ?? a.hover;
+  const fact = { locator: target, line: a.line ?? null, action: a.click ? 'click' : a.fill ? 'fill' : 'hover', stops: 0, bound: null, reached: false, key: null };
+  entry.keys.push(fact);
+  const handle = await tabTo(target, fact, timeout);
+  if (!handle && job.keys.pointer && a.click) { await locate(page, target).click({ timeout }); fact.reached = true; return; }
+  if (!handle) throw Object.assign(Error(`${describe(target)} took no focus after ${fact.stops} presses of Tab`), { unreached: true, line: a.line });
+  fact.reached = true;
+  if (a.click) {
+    fact.key = SPACE_ROLES.includes(await handle.evaluate(roleIn).catch(() => '')) ? 'Space' : 'Enter';
+    await page.keyboard.press(fact.key);
+  } else if (a.fill) {
+    const value = a.secret !== undefined ? secret(a.secret) : a.text;
+    if (a.secret !== undefined && value === undefined) throw Object.assign(Error(`the secret ${a.secret} isn't leased to this run`), { failure: failure(step, a.line, false, `the secret ${a.secret} isn't leased to this run`, { outside: true }) });
+    if (a.secret !== undefined) report.secretTyped = true;
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type(value ?? '');
+  }
+}
 async function act(step, a, timeout, entry) {
   const line = a.line;
   const target = a.click ?? a.fill ?? a.hover ?? a.scrollIntoView;
+  if (job.keys && (a.click || a.fill || a.hover)) return byKeys(step, a, timeout, entry);
   if (job.layout && target) {
     const fact = await aside(() => usedFact(target, timeout));
     entry.used.push(fact);
