@@ -1173,3 +1173,6 @@ byHand.push('tests/acceptance/344/reach.test.ts');
 const redrafted3407 = ['answered', 'kinds', 'why'].map((name) => `tests/acceptance/3407/${name}.test.ts`);
 Object.assign(redrafted, Object.fromEntries(redrafted3407.map((path) => [path, 'tests/acceptance/3407-redraft/'])));
 byHand.push(...redrafted3407);
+
+redrafted['tests/acceptance/37/redraft-ac16/budgets.test.ts'] = 'tests/acceptance/37/redraft-ac16-4373/';
+byHand.push('tests/acceptance/37/redraft-ac16/budgets.test.ts');
