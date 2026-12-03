@@ -409,9 +409,9 @@ export default function (deep: Deep) {
   deep.registerAdapter(name, adapter)  // install(), mapHook(), deliver(answer, session), start(task), doctor(), facts
                                      // facts: adapter.facts@1 data that names the agent versions it covers, each field naming the core rule that reads it
                                      // optional, each only with its conformance test: readUsage() · classifyStop() · skills()
-                                     // adapter.caps: { holdStop, wakeIdle, steer, followUp, answerPermission, nativeTools, mcp, rewrite, editInput, errorTurnHook, startTurn, versionFromProcess, replyUnseen }
-                                     // rewrite: a command can be rewritten before it runs · editInput: a permission reply may carry edited input · errorTurnHook: a turn that ends in an error runs a hook
-                                     // startTurn: a hook can start a turn · versionFromProcess: its version is read from its process · replyUnseen: no transcript shows a hook's reply
+                                     // adapter.caps: { holdStop, wakeIdle, steer, followUp, answerPermission, nativeTools, mcp, rewrite, editInput, errorTurnHook, startTurn, versionFromProcess, replyUnseen, promptUnheld, stopNotifies }
+                                     // rewrite: a command is rewritten before it runs · editInput: a permission reply edits input · errorTurnHook: an error-ended turn runs a hook
+                                     // startTurn: a hook starts a turn · versionFromProcess: version read from its process · replyUnseen: no transcript shows a reply
                                      // adapter.unsupported: the operations it names as missing, per surface; each returns { outcome: "unsupported", operation, surface }, never a no-op success
                                      // start(task) → a driven session: startTurn · steer(turn) · followUp · interrupt · respond(permission) · history() · handle
   deep.startSession(task)              // { agent, repo, worktree, home, mode, prompt } through that agent's adapter, on your own sign-in, in the home picked (R2)
