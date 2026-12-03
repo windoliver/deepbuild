@@ -5,7 +5,7 @@ Every test fails at an expect, for the reason the issue names: the base's gate c
 that must be FAIL; the clean twin's (#1522.fbaa83a0) gets no second run. Every expect before the failing one held: each planted
 claim's first run passed with its directive in the checkout.
 
- RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/issue-1858-closed-keys-29393b
 
  ❯ tests/acceptance/1522/rust.test.ts (1 test | 1 failed) 5293ms
    ❯ #1522.48b9a1ed a planted claim adds # noqa to a Python line that breaks a lint rule, and one adds #[allow(unused)] to a Rust item a strict Clippy run rejects: each is FAIL the same way (1)
