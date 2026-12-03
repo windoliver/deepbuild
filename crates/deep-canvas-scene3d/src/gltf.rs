@@ -133,6 +133,35 @@ fn accessor_in(
         .collect())
 }
 
+const UNSIGNED: [u64; 3] = [5121, 5123, 5125];
+
+fn index_rows(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    i: usize,
+) -> Result<Vec<u32>, Fault> {
+    let a = doc.pointer(&format!("/accessors/{i}"));
+    let component = a
+        .and_then(|a| a.get("componentType"))
+        .and_then(Value::as_u64);
+    let normalized = a.and_then(|a| a.get("normalized")).and_then(Value::as_bool) == Some(true);
+    if let Some(c) = component.filter(|c| !UNSIGNED.contains(c) || normalized) {
+        let what = if normalized {
+            "normalized"
+        } else {
+            "not an unsigned integer"
+        };
+        return Err(bad(&format!(
+            "indices of component type {c}, {what}, in accessor {i}"
+        )));
+    }
+    Ok(numbers_in(doc, bin, ext, i, 1)?
+        .into_iter()
+        .map(|x| x as u32)
+        .collect())
+}
+
 fn component_bytes(component: u64) -> Result<usize, Fault> {
     match component {
         5120 | 5121 => Ok(1),
@@ -215,6 +244,11 @@ fn numbers_in(
         .pointer("/indices/componentType")
         .and_then(Value::as_u64)
         .ok_or_else(|| bad("a component type"))?;
+    if !UNSIGNED.contains(&index_type) {
+        return Err(bad(&format!(
+            "sparse indices of component type {index_type}, not an unsigned integer, in accessor {i}"
+        )));
+    }
     let indices = rows(&sparse["indices"], replaced, 1, index_type, false)?;
     let values = rows(&sparse["values"], replaced, width, component, normalized)?;
     for (index, value) in indices.iter().zip(values.chunks(width)) {
@@ -283,6 +317,9 @@ fn accessor_rows(
                 5125 => f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
                 _ => f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
             };
+            if !v.is_finite() {
+                return Err(bad(&format!("a non-finite number {v} at row {r}")));
+            }
             out.push(match (normalized, component) {
                 (true, 5120) => (v / 127.0).max(-1.0),
                 (true, 5121) => v / 255.0,
@@ -344,10 +381,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             .map(|r| [r[0], r[1], r[2]])
             .collect();
         let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
-            Some(i) => accessor(&doc, &bin, i as usize, 1)?
-                .into_iter()
-                .map(|r| r[0] as u32)
-                .collect(),
+            Some(i) => index_rows(&doc, &bin, &[], i as usize)?,
             None => (0..positions.len() as u32).collect(),
         };
         if indices.iter().any(|i| *i as usize >= positions.len()) {
@@ -387,9 +421,9 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
                 else {
                     return Err(bad("a level without indices or error"));
                 };
-                let idx: Vec<u32> = accessor(&doc, &bin, acc as usize, 1)?
+                let idx: Vec<u32> = index_rows(&doc, &bin, &[], acc as usize)?
                     .into_iter()
-                    .map(|r| base + r[0] as u32)
+                    .map(|r| base + r)
                     .collect();
                 if !idx.len().is_multiple_of(3)
                     || idx.iter().any(|i| (*i - base) as usize >= positions.len())
@@ -477,7 +511,7 @@ pub struct Primitives {
 }
 
 /// Node `n`'s world matrix in the file: its parents' matrices times its own.
-fn world(doc: &Value, n: usize) -> [[f64; 4]; 3] {
+fn world(doc: &Value, n: usize) -> Result<[[f64; 4]; 3], Fault> {
     let nodes = doc.get("nodes").and_then(Value::as_array);
     let parent = |c: usize| {
         nodes?.iter().position(|p| {
@@ -486,13 +520,13 @@ fn world(doc: &Value, n: usize) -> [[f64; 4]; 3] {
                 .is_some_and(|ch| ch.iter().any(|x| x.as_u64() == Some(c as u64)))
         })
     };
-    let mut m = local(&doc["nodes"][n]);
+    let mut m = local(&doc["nodes"][n], n)?;
     let (mut at, mut steps) = (n, 0);
     while let Some(p) = parent(at).filter(|_| steps < 1024) {
-        m = mul(&local(&doc["nodes"][p]), &m);
+        m = mul(&local(&doc["nodes"][p], p)?, &m);
         (at, steps) = (p, steps + 1);
     }
-    m
+    Ok(m)
 }
 
 /// Whether node `n`'s skin holds every joint at its bind pose: the joint's world matrix times its
@@ -513,7 +547,7 @@ fn at_bind_pose(doc: &Value, bin: &[u8], skin: &Value) -> Result<bool, Fault> {
         None => Vec::new(),
     };
     for (k, j) in joints.iter().enumerate() {
-        let w = world(doc, *j);
+        let w = world(doc, *j)?;
         let ibm = inverse.get(k).map_or_else(
             || {
                 [
@@ -607,10 +641,7 @@ pub fn primitives(bytes: &[u8], node: &Value) -> Result<Primitives, Fault> {
         let pos_i = pos_i.ok_or_else(|| bad("a primitive without positions"))? as usize;
         let positions: Vec<V3> = numbers(&doc, &bin, pos_i, 3)?.as_chunks().0.to_vec();
         let indices: Vec<u32> = match idx_i {
-            Some(i) => numbers(&doc, &bin, i as usize, 1)?
-                .into_iter()
-                .map(|x| x as u32)
-                .collect(),
+            Some(i) => index_rows(&doc, &bin, &[], i as usize)?,
             None => (0..positions.len() as u32).collect(),
         };
         if indices.iter().any(|i| *i as usize >= positions.len()) {
@@ -762,29 +793,36 @@ pub struct ImportedMaterial {
 }
 
 /// A node's local matrix: its `matrix` (column-major), or T × R × S.
-fn local(n: &Value) -> [[f64; 4]; 3] {
-    let f = |k: &str, d: &[f64]| -> Vec<f64> {
-        n.get(k)
-            .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_f64).collect())
-            .filter(|v: &Vec<f64>| v.len() == d.len())
-            .unwrap_or_else(|| d.to_vec())
+fn local(n: &Value, i: usize) -> Result<[[f64; 4]; 3], Fault> {
+    let read = |k: &str, len: usize| -> Result<Option<Vec<f64>>, Fault> {
+        let Some(a) = n.get(k).and_then(Value::as_array) else {
+            return Ok(None);
+        };
+        let v: Vec<f64> = a
+            .iter()
+            .map(Value::as_f64)
+            .collect::<Option<_>>()
+            .ok_or_else(|| {
+                bad(&format!(
+                    "node {i}'s {k} holds an entry that isn't a finite number"
+                ))
+            })?;
+        Ok(Some(v).filter(|v| v.len() == len))
     };
-    if let Some(c) = n
-        .get("matrix")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
-        .filter(|c| c.len() == 16)
-    {
-        return [
+    let finite = |m: [[f64; 4]; 3]| match m.iter().flatten().all(|x| x.is_finite()) {
+        true => Ok(m),
+        false => Err(bad(&format!("node {i}'s transform isn't finite"))),
+    };
+    if let Some(c) = read("matrix", 16)? {
+        return finite([
             [c[0], c[4], c[8], c[12]],
             [c[1], c[5], c[9], c[13]],
             [c[2], c[6], c[10], c[14]],
-        ];
+        ]);
     }
-    let t = f("translation", &[0.0; 3]);
-    let q = f("rotation", &[0.0, 0.0, 0.0, 1.0]);
-    let sc = f("scale", &[1.0; 3]);
+    let t = read("translation", 3)?.unwrap_or_else(|| vec![0.0; 3]);
+    let q = read("rotation", 4)?.unwrap_or_else(|| vec![0.0, 0.0, 0.0, 1.0]);
+    let sc = read("scale", 3)?.unwrap_or_else(|| vec![1.0; 3]);
     let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
     let r = [
         [
@@ -803,7 +841,7 @@ fn local(n: &Value) -> [[f64; 4]; 3] {
             1.0 - 2.0 * (x * x + y * y),
         ],
     ];
-    [0, 1, 2].map(|i| [r[i][0] * sc[0], r[i][1] * sc[1], r[i][2] * sc[2], t[i]])
+    finite([0, 1, 2].map(|i| [r[i][0] * sc[0], r[i][1] * sc[1], r[i][2] * sc[2], t[i]]))
 }
 
 fn mul(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
@@ -986,7 +1024,7 @@ pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {
         for c in listed(n.get("children"), &mut reached)? {
             stack.push((c, Some(name(i))));
         }
-        out.insert(name(i), (parent, local(n)));
+        out.insert(name(i), (parent, local(n, i)?));
     }
     Ok(out)
 }
@@ -1181,7 +1219,7 @@ pub fn import(
         if depth > 64 {
             return Err(bad("a node tree deeper than 64"));
         }
-        let world = mul(&parent, &local(n));
+        let world = mul(&parent, &local(n, i)?);
         // KHR_lights_punctual: a node's light at its world transform (#428).
         if let Some(l) = n
             .pointer("/extensions/KHR_lights_punctual/light")
@@ -1262,10 +1300,7 @@ fn primitive(
         .map(|r| [r[0], r[1], r[2]])
         .collect();
     let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
-        Some(i) => accessor_in(doc, bin, ext, i as usize, 1)?
-            .into_iter()
-            .map(|r| r[0] as u32)
-            .collect(),
+        Some(i) => index_rows(doc, bin, ext, i as usize)?,
         None => (0..positions.len() as u32).collect(),
     };
     if indices.iter().any(|i| *i as usize >= positions.len()) {
@@ -1438,6 +1473,27 @@ mod tests {
     fn tree(children: &[&[u64]]) -> Vec<u8> {
         let nodes: Vec<Value> = children.iter().map(|c| json!({"children": c})).collect();
         serde_json::to_vec(&json!({"nodes": nodes, "scenes": [{"nodes": [0]}]})).unwrap()
+    }
+
+    #[test]
+    fn normalized_indices_and_float_sparse_indices_are_refused_naming_the_accessor() {
+        let doc = json!({
+            "buffers": [{"byteLength": 8}],
+            "bufferViews": [{"buffer": 0, "byteLength": 4}, {"buffer": 0, "byteOffset": 4, "byteLength": 4}],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5123, "normalized": true, "count": 2},
+                {"componentType": 5126, "count": 2, "sparse": {"count": 1,
+                    "indices": {"bufferView": 0, "componentType": 5126},
+                    "values": {"bufferView": 1}}},
+            ],
+        });
+        let fault = index_rows(&doc, &[0; 8], &[], 0).unwrap_err();
+        assert!(fault.contains("normalized, in accessor 0"), "{fault}");
+        let fault = numbers(&doc, &[0; 8], 1, 1).unwrap_err();
+        assert!(
+            fault.contains("not an unsigned integer, in accessor 1"),
+            "{fault}"
+        );
     }
 
     #[test]
