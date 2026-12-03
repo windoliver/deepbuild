@@ -127,7 +127,6 @@ fn list(value: Option<&Value>) -> &[Value] {
         _ => &[],
     }
 }
-/// Where `member` finds `key` in an object; `take` moves that member's value out of it.
 fn taken(value: &Value, key: &str) -> Option<usize> {
     match value {
         Value::Object(members) => members.iter().position(|(k, _)| k == key),
@@ -155,8 +154,6 @@ fn ordered(value: &Value) -> String {
     out
 }
 
-/// `ordered`, written onto one text: a reply as long as the tool list is built once, with no copy of it per level
-/// of its nesting, so what an idle server keeps of having listed its tools stays small (#3504).
 fn ordered_into(out: &mut String, value: &Value) {
     match value {
         Value::Array(items) => {
@@ -367,7 +364,6 @@ impl Hub {
                 let (id, reply) = match parse(line) {
                     Ok(reply) => {
                         let id = string(member(&reply, "id")).to_string();
-                        // The reply's own members, moved: a result as long as the tool list is held once.
                         match (taken(&reply, "error"), taken(&reply, "result")) {
                             (Some(at), _) => (id, Reply::Refused(take(reply, at))),
                             (None, Some(at)) => (id, Reply::Result(take(reply, at))),
@@ -823,7 +819,6 @@ pub fn serve(rest: &[String]) -> ExitCode {
                 }
                 "ping" if !alone => send(&id, "result", empty.clone()),
                 "tools/list" => {
-                    // Written from the list where it lies, the hub's or the compiled-in one, never from a copy.
                     let listed = deep.then(|| hub.tools()).flatten();
                     let mut reply = format!(
                         "{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":{{\"tools\":[",
