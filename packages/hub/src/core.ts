@@ -1719,14 +1719,7 @@ export class Core {
   denied(session: string, call: string, denial: { guard: string; label: string }): void {
     (this.denials.get(session) ?? this.denials.set(session, new Map()).get(session)!).set(call, { guard: denial.guard.slice(0, 2000), label: denial.label.slice(0, 2000) });
   }
-  /**
-   * The home a session's mods load from, where its adapter's facts declare mods: the Claude Code home its transcript
-   * lives in. Undefined for an agent that loads none (#1689: read from the facts, never the agent's name).
-   */
-  private modsHome(meta: HookMeta): string | undefined {
-    return (adapterOf(meta.agent)?.facts as Obj | undefined)?.mods ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined;
-  }
-  /** The mods of the home a session's transcript lives in, and the folders its command line loads; another agent loads none. */
+  private modsHome = (meta: HookMeta): string | undefined => ((adapterOf(meta.agent)?.facts as Obj | undefined)?.mods ? homeOfTranscript(meta.transcript) ?? claudeHomes(process.env)[0] : undefined);
   private async sessionMods(meta: HookMeta): Promise<HomeMods> {
     const home = this.modsHome(meta);
     if (home === undefined) return { home: '', mods: [] };

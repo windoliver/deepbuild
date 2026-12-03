@@ -881,9 +881,7 @@ class Hub {
    */
   private holdFor(meta: HookMeta): number | null {
     const now = Date.now();
-    // The caps of the adapter the hook maps through decide the hold, never the agent's name (#1689).
     const caps = adapterOf(meta.agent)?.caps;
-    // An agent no hook holds at its start or prompt takes its words another way, as pi's package's own wait (#40).
     if (caps?.promptUnheld && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
     if (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit') return now + CONTEXT_HOLD_MS;
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).

@@ -42,8 +42,4 @@ let adapters: AdapterRegistry | undefined;
 /** The event loop's adapters, read once. */
 export const registry = (): AdapterRegistry => (adapters ??= widened(shipped(), emptyRegistry));
 export const adapterOf = adapterIn(registry);
-/**
- * Whether an agent's hooks take words as context: its adapter has a contextReply part, and it isn't a foreign tool
- * that maps through another agent's adapter (#1689: read from the part, never the agent's name).
- */
 export const takesContext = (agent: string): boolean => !FOREIGN.has(agent) && adapterOf(agent)?.contextReply !== undefined;

@@ -38,7 +38,6 @@ const momentOf = (name: string, event: string): string => {
   const entry = Object.hasOwn(mappingOf(name), event) ? mappingOf(name)[event] : undefined;
   return isObj(entry) && typeof entry.moment === 'string' ? entry.moment : event;
 };
-/** The agent's own event name for a hub moment: the mapping entry whose `moment` it is, else the moment's own name. */
 const ownEvent = (name: string, moment: string): string =>
   Object.entries(mappingOf(name)).find(([, entry]) => isObj(entry) && entry.moment === moment)?.[0] ?? moment;
 
@@ -241,7 +240,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   if (!name) return { kind: 'refused', id, error: refusal('enum', '/agent', `No adapter maps ${request.agent}; send one of ${Object.keys(ADAPTERS).join(', ')}.`, request.agent) };
   if (!isObj(request.payload)) return { kind: 'refused', id, error: refusal('type', '/payload', "Send the agent's hook JSON object as the payload.", request.payload) };
   const payload = request.payload;
-  // The hub's moment an agent's own event name stands for, as its facts' mapping entry names it (#1689).
   const event = momentOf(name, request.event);
   // Who is calling: a payload that carries another tool's own fields is that tool's, whatever command or variable
   // named it; a name its fields contradict is recorded as a reading (#993), and a tool that isn't Claude Code is kept.
