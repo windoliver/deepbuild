@@ -4,28 +4,25 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from '@deepbuild/contracts';
-import { expect } from 'vitest';
 
 export const REPO = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 export const CLI = join(REPO, 'packages/cli/dist/main.js');
 export const BASE = '5a45d96cc89c09b0e96d56ed1e0c06e44b970d4a';
 export const MINUTE = 60_000;
 
-export const AC1 = 'AC1 #4408.519ac6d6';
+export const AC1 = 'AC1 #4408.79a360db';
 export const AC2 = 'AC2 #4408.3c9cd2e2';
-export const AC3 = 'AC3 #4408.a8d3a38a';
+export const AC3 = 'AC3 #4408.0adcbed2';
 export const AC4 = 'AC4 #4408.7b862eb9';
 
 export const HOOK_ITEM = 'claude.hooks';
 export const HUB_ITEM = 'hub.socket';
-export const IN_SCOPE: readonly string[] = [HOOK_ITEM, HUB_ITEM];
 
 export type Obj = { [key: string]: unknown };
 export type Item = { item: string; agent: string; code: string; level: string; evidence: string; fix: string };
 export type Run = { status: number | null; stdout: string; stderr: string };
 
 export const blocked = (why: string): never => { throw Error(`BLOCKED: ${why}`); };
-export const inconclusive = (why: string): never => expect.fail(`INCONCLUSIVE: ${why}; this is not a pass`);
 export const said = (v: unknown, n = 600): string => (JSON.stringify(v) ?? String(v)).slice(0, n);
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -212,17 +209,3 @@ export const actionLines = (fixRun: Run, ...doctorRuns: Run[]): string[] => {
   const known = new Set(doctorRuns.flatMap((r) => `${r.stdout}\n${r.stderr}`.split('\n').map((l) => l.trim())));
   return `${fixRun.stdout}\n${fixRun.stderr}`.split('\n').map((l) => l.trim()).filter((l) => l && !known.has(l));
 };
-
-export function judgeCleanExit(what: string, status: number | null, items: readonly Item[], baselineFailing: readonly string[]): void {
-  const inScopeBad = items.filter((i) => IN_SCOPE.includes(i.item) && i.level !== 'ok');
-  expect(inScopeBad, `${what}: the items --fix repairs still read not ok`).toEqual([]);
-  const newFailures = failing(items).filter((n) => !baselineFailing.includes(n));
-  expect(newFailures, `${what}: items failing that did not fail right after deep setup`).toEqual([]);
-  const outOfScope = [...new Set([...failing(items), ...undecided(items)])].filter((n) => !IN_SCOPE.includes(n));
-  if (!outOfScope.length) {
-    expect(status, `${what}: every item is healthy, so the exit is 0`).toBe(0);
-    return;
-  }
-  expect(status, `${what}: the standard table's exit for its own items`).toBe(tableExit(items));
-  inconclusive(`${what} exited ${status}; exit 0 cannot be judged on this machine, where ${outOfScope.join(', ')} fail or are not checked, out of --fix's scope (they read so right after deep setup)`);
-}

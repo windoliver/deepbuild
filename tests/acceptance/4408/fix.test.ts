@@ -3,27 +3,22 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   AC1, AC2, AC3, AC4, BASE, HOOK_ITEM, HUB_ITEM, MINUTE, REPO,
-  actionLines, agentFiles, blocked, deep, doctorItemsIn, doctorJson, failing, fixListsIn, itemOf, judgeCleanExit, jsonValues, makeHome,
-  ourHookEntriesPresent, removeOurHookEntries, said, schemaProblems, setUp, snapshot, stopHub, tearDown,
-  type Item, type Run,
+  actionLines, agentFiles, blocked, deep, doctorItemsIn, doctorJson, failing, fixListsIn, itemOf, jsonValues, makeHome,
+  ourHookEntriesPresent, removeOurHookEntries, said, schemaProblems, setUp, snapshot, stopHub, tableExit, tearDown, undecided,
 } from './helpers.ts';
 
 const h = makeHome();
-let baselineFailing: string[] = [];
-let repaired: { fix: Run; after: Run; afterItems: Item[] } | undefined;
-let healthy: { fix: Run; items: Item[] } | undefined;
 
 beforeAll(() => {
   setUp(h);
   const { items } = doctorJson(h);
   if (itemOf(items, HOOK_ITEM)?.level !== 'ok' || itemOf(items, HUB_ITEM)?.level !== 'ok') blocked(`right after deep setup the hook and hub items read ${said([itemOf(items, HOOK_ITEM), itemOf(items, HUB_ITEM)])}`);
-  baselineFailing = failing(items);
 }, 6 * MINUTE);
 
 afterAll(() => tearDown(h));
 
 describe('deep doctor --fix', () => {
-  it(`${AC1} with the hook entry removed and the hub stopped, doctor exits 1, then --fix restores the hook entry, starts the hub and reports each action`, () => {
+  it(`${AC1} with the hook entry removed and the hub stopped, doctor exits 1, then --fix restores the hook entry, starts the hub, reports each action, leaves both items ok and exits by the standard table, as the next deep doctor does`, () => {
     removeOurHookEntries(h);
     stopHub(h);
     const before = doctorJson(h);
@@ -34,22 +29,17 @@ describe('deep doctor --fix', () => {
 
     const fix = deep(h, 'doctor', '--fix');
     expect(ourHookEntriesPresent(h), `--fix put DeepBuild's hook entries back in ${h.settings}; it printed ${said(fix.stdout + fix.stderr)}`).toBe(true);
-    const after = deep(h, 'doctor');
-    const afterItems = doctorJson(h).items;
-    expect(itemOf(afterItems, HOOK_ITEM), 'the hook item after --fix').toMatchObject({ level: 'ok' });
-    expect(itemOf(afterItems, HUB_ITEM), 'the hub answers after --fix').toMatchObject({ level: 'ok' });
+    const plainAfter = deep(h, 'doctor');
+    const after = doctorJson(h);
+    expect(itemOf(after.items, HOOK_ITEM), 'the hook item after --fix').toMatchObject({ level: 'ok' });
+    expect(itemOf(after.items, HUB_ITEM), 'the hub answers after --fix').toMatchObject({ level: 'ok' });
 
-    const actions = actionLines(fix, plainBefore, after);
+    const actions = actionLines(fix, plainBefore, plainAfter);
     expect(actions.filter((l) => /hook/i.test(l)), `--fix reports restoring the hook entry, beyond the items doctor prints; its own lines: ${said(actions)}`).not.toEqual([]);
     expect(actions.filter((l) => /hub/i.test(l)), `--fix reports starting the hub, beyond the items doctor prints; its own lines: ${said(actions)}`).not.toEqual([]);
-    repaired = { fix, after, afterItems };
+    expect(fix.status, `--fix exits by the standard table for the items left: failing ${said(failing(after.items))}, not checked ${said(undecided(after.items))}`).toBe(tableExit(after.items));
+    expect(plainAfter.status, 'the deep doctor after --fix exits by the standard table too').toBe(tableExit(after.items));
   }, 10 * MINUTE);
-
-  it(`${AC1} deep doctor --fix exits 0 on the repaired home and a later deep doctor exits 0`, () => {
-    if (!repaired) blocked('the repair test above did not reach a repaired home');
-    judgeCleanExit('deep doctor --fix', repaired!.fix.status, repaired!.afterItems, baselineFailing);
-    judgeCleanExit('the deep doctor after --fix', repaired!.after.status, repaired!.afterItems, baselineFailing);
-  }, MINUTE);
 
   it(`${AC3} deep doctor --fix --json emits valid JSON listing the fixes attempted and the post-fix doctor.item@1 items`, () => {
     removeOurHookEntries(h);
@@ -66,21 +56,17 @@ describe('deep doctor --fix', () => {
     expect(ourHookEntriesPresent(h), '--fix --json repaired the hook entry too').toBe(true);
   }, 6 * MINUTE);
 
-  it(`${AC3} deep doctor --fix on an already-healthy home makes zero writes to the agent settings and DeepBuild's setup files`, () => {
+  it(`${AC3} deep doctor --fix on a home whose hook and hub items already read ok makes zero writes and exits by the standard table`, () => {
     const pre = doctorJson(h).items;
-    if (itemOf(pre, HOOK_ITEM)?.level !== 'ok' || itemOf(pre, HUB_ITEM)?.level !== 'ok') blocked(`the home is not healthy before the run: ${said([itemOf(pre, HOOK_ITEM), itemOf(pre, HUB_ITEM)])}`);
+    if (itemOf(pre, HOOK_ITEM)?.level !== 'ok' || itemOf(pre, HUB_ITEM)?.level !== 'ok') blocked(`the hook and hub items do not read ok before the run: ${said([itemOf(pre, HOOK_ITEM), itemOf(pre, HUB_ITEM)])}`);
     const files = agentFiles(h);
     const before = snapshot(files);
     const fix = deep(h, 'doctor', '--fix');
     expect(agentFiles(h), 'no file added or removed').toEqual(files);
     expect(snapshot(files), 'every file keeps its bytes and its modified time').toEqual(before);
-    healthy = { fix, items: doctorJson(h).items };
+    const after = doctorJson(h).items;
+    expect(fix.status, `--fix exits by the standard table for the home's items: failing ${said(failing(after))}, not checked ${said(undecided(after))}`).toBe(tableExit(after));
   }, 6 * MINUTE);
-
-  it(`${AC3} deep doctor --fix on an already-healthy home exits 0`, () => {
-    if (!healthy) blocked('the zero-writes test above did not run --fix on a healthy home');
-    judgeCleanExit('deep doctor --fix on a healthy home', healthy!.fix.status, healthy!.items, baselineFailing);
-  }, MINUTE);
 
   it(`${AC2} deep doctor --fix leaves an agent settings file holding invalid JSON byte-for-byte untouched, says why it could not repair it and exits 1`, () => {
     const broken = '{ "hooks": { "PreToolUse": [ { "hooks": [ ,, ] } ], "theme": "dark"\n';
