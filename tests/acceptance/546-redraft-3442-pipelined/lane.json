@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-logic with cargo in the checkout's target (frames.test.ts a release build it times), budget.test.ts builds deep-show, and each builds #544's assembler; frames.test.ts times render-worker frames", "timed": ["frames.test.ts"], "slow": ["frames.test.ts", "budget.test.ts"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its file builds deep-drive with cargo into this checkout's target/ and copies it out, builds #533's assembler into target/acceptance-184-redraft-3442-over-wat, and plays pieces in two real replicas" }

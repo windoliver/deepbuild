@@ -1,11 +1,3 @@
-// Eval cases for the text every agent session reads (#1605): each deep_* tool's description (packages/hub/tools.json),
-// its schema's descriptions (packages/hub/src/tools.ts) and the skill (skills/deepbuild/SKILL.md). A case sits beside
-// the text it tests, in packages/hub/evals/ or skills/deepbuild/evals/, as a short scripted world: a prompt, the
-// recorded results its calls get, served as a replay serves them (#112, #1108), and a check on the agent's calls, never
-// its words. A `bad` case is a situation the base's text leads the agent wrong in, a `guard` one it handles, and a
-// `control` one where the tool shouldn't be used. A change to a tool's text runs the cases naming that tool, each side
-// repeated and judged by the record's one comparison rule. It makes model calls only when you run it, never in a hosted
-// workflow (design: The learned layer, How we know version 0 works).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -14,21 +6,15 @@ import type { RecordedCall } from './index.js';
 import { caseAgent, type Answer, type CaseAgent } from './launcher.js';
 import { answerFrom, type ListedTool } from './recording.js';
 
-/** A case: `<name>.json` in one of the two case folders. */
 export interface ToolCase {
   kind: 'bad' | 'guard' | 'control';
-  /** The deep_* tools it names: a change to one's text runs it. */
   tools: string[];
   prompt: string;
-  /** The results its world serves, a deep tool named bare (`deep_claim`). */
   recording: RecordedCall[];
-  /** Each tool in `called` was called at least once, and none in `not_called` was. */
   expect: { called: string[]; not_called: string[] };
 }
 export interface ToolCaseOptions {
-  /** A git checkout: the change is its working tree. */
   root: string;
-  /** The merge base, a revision of root. */
   base: string;
   env: Record<string, string | undefined>;
   agent?: CaseAgent;
@@ -36,25 +22,18 @@ export interface ToolCaseOptions {
 export interface ToolCaseReport {
   outcome: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'refused';
   reason: string;
-  /** The first guard or control that regressed, with each tool it wanted and never called, and each it called unwanted. */
   regressed?: { case: string; kind: ToolCase['kind']; missing: string[]; extra: string[] };
 }
 
 const TOOLS = 'packages/hub/tools.json';
 const SCHEMAS = 'packages/hub/src/tools.ts';
-/** The deep server's instructions and the tools it loads up front, as deep mcp serves them (#2897). */
 const INSTRUCTIONS = 'packages/hub/instructions.json';
 const SKILL = 'skills/deepbuild/SKILL.md';
 const FOLDERS = ['packages/hub/evals', 'skills/deepbuild/evals'];
-/** The model the cases run on: the eval's agent (scripts/config-eval.mjs plan). */
 const MODEL = 'claude-haiku-5-5';
-/** Runs of each side per case: each pair is one sample of the comparison rule, which can't bound fewer than two. */
 const REPEATS = 5;
-/** Runs at once, as the eval's replays. */
 const AT_ONCE = 4;
-/** The whole run's time; a run cut short at it reads INCONCLUSIVE. */
 const BUDGET_MS = 2 * 60 * 60_000;
-/** A sentence of the tested text this long, held in a case, is a copy of it. */
 const COPY_WORDS = 8;
 
 interface Side { tools: Record<string, string>; schemas: string; skill: string; instructions: string; cases: Map<string, string> }
@@ -63,7 +42,6 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 const strings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const sentences = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
-/** A side's text and case files: the merge base from git, the change from the working tree. */
 function sideOf(root: string, base?: string): Side {
   const read = (path: string): string => {
     if (!base) return existsSync(join(root, path)) ? readFileSync(join(root, path), 'utf8') : '';
@@ -75,7 +53,7 @@ function sideOf(root: string, base?: string): Side {
   const cases = new Map<string, string>();
   for (const folder of FOLDERS) {
     let files: string[] = [];
-    try { files = list(folder).filter((f) => f.endsWith('.json')); } catch { /* no such folder at the base */ }
+    try { files = list(folder).filter((f) => f.endsWith('.json')); } catch { }
     for (const file of files) {
       const name = file.slice(0, -'.json'.length);
       if (cases.has(name)) throw Error(`the case ${name} is in two folders; a case's name is its own`);
@@ -88,10 +66,6 @@ function sideOf(root: string, base?: string): Side {
   return side;
 }
 
-/**
- * Each tool's schema in tools.ts, as its source text, and the rest of the file under the empty name: an edit there,
- * such as to a helper that builds descriptions, may reach any tool, so it runs every case.
- */
 function schemaBlocks(source: string): Map<string, string> {
   const blocks = new Map<string, string>([['', '']]);
   let at = '';
@@ -106,27 +80,22 @@ function schemaBlocks(source: string): Map<string, string> {
   return blocks;
 }
 
-/** The tools whose text the change edits; `*` when an edit names no one tool. */
 function edited(base: Side, change: Side): Set<string> {
   const out = new Set<string>();
   for (const name of new Set([...Object.keys(base.tools), ...Object.keys(change.tools)])) if (base.tools[name] !== change.tools[name]) out.add(name);
   const [b, c] = [schemaBlocks(base.schemas), schemaBlocks(change.schemas)];
   for (const name of new Set([...b.keys(), ...c.keys()])) if (b.get(name) !== c.get(name)) out.add(name || '*');
-  // The skill tells the agent how to use every tool, so an edit to it reaches every case.
   if (base.skill !== change.skill) out.add('*');
-  // So does an edit to the server's instructions, which every session gets when it connects.
   if (base.instructions !== change.instructions) out.add('*');
   return out;
 }
 
-/** Why a case file isn't a case, or undefined. */
 function invalid(c: unknown, known: Set<string>): string | undefined {
   if (!isObj(c)) return 'it is not a JSON object';
   if (!['bad', 'guard', 'control'].includes(c.kind as string)) return 'its kind is none of bad, guard and control';
   if (!strings(c.tools) || !(c.tools as string[]).length || typeof c.prompt !== 'string') return 'it names no tools or no prompt';
   if (!Array.isArray(c.recording) || !c.recording.every((r) => isObj(r) && typeof r.tool === 'string' && typeof r.result === 'string')) return 'its recording is not a list of calls with results';
   if (!isObj(c.expect) || !strings(c.expect.called) || !strings(c.expect.not_called)) return 'its expect has no called and not_called lists';
-  // A deep tool it names that the text doesn't list, or by a client's prefix, is a typo: a check on it could never fire.
   const named = [...(c.tools as string[]), ...(c.expect.called as string[]), ...(c.expect.not_called as string[]), ...c.recording.map((r) => (r as { tool: string }).tool)];
   const unknown = named.find((t) => t.startsWith('mcp__') || (t.startsWith('deep_') ? !known.has(t) : (c.tools as string[]).includes(t)));
   if (unknown !== undefined) return `it names ${unknown}, which is no deep tool the text lists`;
@@ -136,7 +105,6 @@ function invalid(c: unknown, known: Set<string>): string | undefined {
   return undefined;
 }
 
-/** A sentence of the text the case tests, on either side, that the case holds: a copy where it should import. */
 function copied(c: ToolCase, sides: Side[]): string | undefined {
   const held: string[] = [];
   const walk = (v: unknown): void => { if (typeof v === 'string') held.push(v.replace(/\s+/g, ' ')); else if (Array.isArray(v)) v.forEach(walk); else if (isObj(v)) Object.values(v).forEach(walk); };
@@ -145,7 +113,6 @@ function copied(c: ToolCase, sides: Side[]): string | undefined {
   return tested.flatMap(sentences).find((s) => s.split(' ').length >= COPY_WORDS && held.some((h) => h.includes(s)));
 }
 
-/** The deep server's instructions on a side, and the tools it loads up front; none where the file isn't there. */
 function serverText(side: Side): { text: string; upFront: string[] } {
   let given: unknown = {};
   try { if (side.instructions) given = JSON.parse(side.instructions); } catch { given = undefined; }
@@ -156,7 +123,6 @@ function serverText(side: Side): { text: string; upFront: string[] } {
   return { text, upFront: upFront.map(String) };
 }
 
-/** The tools as deep mcp lists them on a side: each one tools.json describes, with its schema's source text. */
 function listed(side: Side): ListedTool[] {
   const blocks = schemaBlocks(side.schemas);
   const upFront = new Set(serverText(side).upFront);
@@ -166,14 +132,8 @@ function listed(side: Side): ListedTool[] {
   }));
 }
 
-/** Whether a run's calls pass the case's check, with what it missed and what it made unwanted. */
 const checked = (c: ToolCase, made: Set<string>) => ({ missing: c.expect.called.filter((t) => !made.has(t)), extra: c.expect.not_called.filter((t) => made.has(t)) });
 
-/**
- * Runs the cases the change reaches: those naming a tool whose text it edits, and those it adds or changes. Each case
- * runs REPEATS times a side; a guard or control regresses when the comparison rule finds its change side worse, and the
- * run stops at the first. A bad case it adds must fail on the merge base and pass on the change, or it is refused.
- */
 export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseReport> {
   const { root, base, env } = options;
   if (env.GITHUB_ACTIONS === 'true') return { outcome: 'refused', reason: `eval cases make model calls on your plan, so they never run in a hosted workflow (here on ${env.GITHUB_EVENT_NAME ?? 'an event'}); run them on your machine` };
@@ -192,8 +152,6 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     if (copy) return { outcome: 'FAIL', reason: `the case ${name} holds a copy of the text it tests ("${copy}"); a case imports its text from its source, so an edit to it can't leave the case behind` };
     cases.set(name, c as ToolCase);
   }
-  // A merged case the change deletes or rewrites always runs as the merge base has it, a bad case as a guard, and the run
-  // can't pass: a change can't weaken its own check, and a merged case changes only by a change you approve.
   const kept = new Set<string>();
   const rewritten: string[] = [];
   for (const [name, text] of sides.base.cases) {
@@ -208,7 +166,6 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
   const order = { guard: 0, control: 1, bad: 2 };
   const run = [...cases].filter(([name, c]) => kept.has(name) || touched.has('*') || c.tools.some((t) => touched.has(t)) || changed(name))
     .sort(([a, x], [b, y]) => order[x.kind] - order[y.kind] || a.localeCompare(b));
-  // An edit to a tool no case names is unchecked, never passed.
   const uncovered = [...touched].filter((t) => t !== '*' && ![...cases.values()].some((c) => c.tools.includes(t)));
   const unsure: string[] = [
     ...(uncovered.length ? [`no case names ${uncovered.join(', ')}, whose text the change edits`] : []),
@@ -226,7 +183,6 @@ export async function runToolCases(options: ToolCaseOptions): Promise<ToolCaseRe
     const plan: ReplayPlan = {
       id: `case-${name}`, cutoff: 0, tasks: Array.from({ length: REPEATS }, (_, i) => `${name}#${i + 1}`), fitted: [],
       variants: { base: { name: `at ${base}`, files: {} }, change: { name: 'working tree', files: {} } },
-      // No judge: the check is on the agent's calls.
       models: { agent: MODEL, judge: 'none' }, repeats: 1, measures: [{ name: 'pass', better: 'higher' }],
       rule: 'paired-mean-one-sided-95', budget: { ms: BUDGET_MS, plan_share: 1 },
     };
