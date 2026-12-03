@@ -219,7 +219,7 @@ export async function subscribe(st: Streams, t: Token, s: Subscription): Promise
 }
 export const subscribed = (r: Reply): boolean => r.status >= 200 && r.status < 300 && typeof SURFACE.subId(r.json ?? {}) === 'string';
 export const refusedWith = (r: Reply, code: string): boolean => !subscribed(r) && r.text.includes(code);
-export const blockedUnlessSubscribed = (r: Reply): void => {
+export const blockIfNoSubscriptionRoute =(r: Reply): void => {
   if (r.status === 404) throw Error(`BLOCKED: the gateway takes no webhook subscription at POST ${SURFACE.subscribePath}: ${shown(r)}`);
 };
 
