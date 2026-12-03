@@ -94,11 +94,13 @@ pub const TABLE: &[Def] = &[
     tex("backdrop@1", &["uv", "lod"], false, MATERIAL),
     d("bitcast@1", X, 0.0, true, ALL),
     d("blend@1", &["base", "over"], 20.0, false, MATERIAL | PASS),
+    d("brick_3d@1", NOISE, 40.0, false, ALL),
     d("camera@1", NONE, 0.0, false, MATERIAL | PASS),
     d("ceil@1", X, 1.0, true, ALL),
     // Cellular noise in 2D or 3D: its 9 or 27 cells' hashes and distances.
     d("cells@1", NOISE, 180.0, false, ALL),
     d("clamp@1", &["x", "lo", "hi"], 2.0, true, ALL),
+    d("color_ramp@1", X, 8.0, false, ALL),
     d("compose@1", &["x", "y", "z", "w"], 0.0, true, ALL),
     d("const@1", NONE, 0.0, true, ALL),
     d("convert@1", X, 1.0, true, ALL),
@@ -117,6 +119,7 @@ pub const TABLE: &[Def] = &[
     d("exp@1", X, 8.0, false, ALL),
     // Fractal noise: `octaves` (1 to 8, a literal) of noise@1, so its weight is per octave.
     d("fbm@1", NOISE, 180.0, false, ALL),
+    d("fbm_3d@1", NOISE, 360.0, false, ALL),
     d("first_leading_bit@1", X, 1.0, true, ALL),
     d("first_trailing_bit@1", X, 1.0, true, ALL),
     d("floor@1", X, 1.0, true, ALL),
@@ -161,6 +164,7 @@ pub const TABLE: &[Def] = &[
     tex("read@1", &["buf", "i"], true, ALL),
     d("rem@1", A, 4.0, true, ALL),
     d("repeat@1", NONE, 0.0, true, ALL),
+    d("ridge_3d@1", NOISE, 360.0, false, ALL),
     // A look role's color, theme-resolved: the check binds it as an input (`x`); status roles are
     // never reachable.
     d("role@1", X, 0.0, false, MATERIAL | PASS),
@@ -182,15 +186,27 @@ pub const TABLE: &[Def] = &[
     d("split@1", X, 0.0, true, ALL),
     d("sqrt@1", X, 4.0, false, ALL),
     d("sub@1", A, 1.0, true, ALL),
+    d("surface.curvature@1", NONE, 0.0, false, MATERIAL),
+    d("surface.pointiness@1", NONE, 0.0, false, MATERIAL),
     d("t@1", NONE, 0.0, false, ALL),
     d("tan@1", X, 8.0, false, ALL),
     // The surface's tangent in world space, its frame's handedness in w (#486).
     d("tangent@1", NONE, 0.0, false, MATERIAL),
     d("to_hsl@1", &["rgb"], 12.0, false, MATERIAL | PASS),
     d("transpose@1", X, 4.0, false, ALL),
+    Def {
+        name: "triplanar_sample@1",
+        ports: &["tex", "p", "n"],
+        weight: 40.0,
+        fetches: 12,
+        exact: false,
+        kinds: ALL,
+    },
     d("trunc@1", X, 1.0, true, ALL),
     // The mesh's first texture coordinates (#486).
     d("uv0@1", NONE, 0.0, false, MATERIAL),
+    d("voronoi_3d@1", NOISE, 540.0, false, ALL),
+    d("wave_3d@1", &["p"], 12.0, false, ALL),
     d("write@1", W, 1.0, true, COMPUTE),
     d("xor@1", A, 1.0, true, ALL),
 ];
@@ -333,6 +349,9 @@ fn base(step: &str, a: &[V], env: &Value, to: Option<&str>) -> Result<V, String>
             }
         })
     };
+    if let Some(v) = procedural::base(name, a, env) {
+        return v;
+    }
     Ok(match name {
         "abs" => match arg(0)? {
             I(x) => I(x.wrapping_abs()),
@@ -1464,5 +1483,6 @@ pub fn base_entries() -> Vec<(&'static str, Value)> {
         .collect()
 }
 
+pub mod procedural;
 #[cfg(test)]
 mod tests;

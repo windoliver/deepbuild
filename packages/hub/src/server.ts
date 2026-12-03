@@ -21,6 +21,7 @@ import { prCommands } from './pr-commands.js';
 import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
+import { FileWatch } from './file-watch.js';
 import { reaches } from './memory.js';
 import { ASKING, asksOf } from './rule-asks.js';
 import { handleOf as ruleHandle, noticeText } from './rules.js';
@@ -49,7 +50,6 @@ import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
 
 /** How often the hub checks that its lock file is still the one it holds (#909): the design says at least once a minute. */
-const LOCK_CHECK_MS = 5000;
 const MAX_LINE = 64 << 20;
 /**
  * A consumer more than this many frames behind is cut off with fell_behind, never dropped silently (#34): the
@@ -231,6 +231,7 @@ class Hub {
   private stopping = false;
   /** The lock file was removed or replaced under this hub (#909): another start can take it, so no hook is acknowledged. */
   private lost = false;
+  private watching: FileWatch | undefined;
   /** The hook kinds some extension handles: only such a hook is held for the extensions' reply. */
   private hooks = new Set<string>();
   /** Whether the core has started: until then a deep mcp's hello is answered at once and bound once it has (#1415). */
@@ -368,16 +369,18 @@ class Hub {
     // Each added host's link (#999): its hooks come in on a listener of its own, and wait there while the core takes its spool.
     (this.links = new HostLinks({ root: this.root.dir, accept: (sock, host) => this.accept(sock, undefined, host), said: (host, state, why) => this.core.request({ op: 'host-link', host, state, why }).then(() => undefined, () => undefined) })).start();
     // Once lost, the lock stays lost: every gate turns watch-only, BLOCKED, and deep-hook spools what this hub won't take.
-    const checking = setInterval(() => {
+    const rulesFile = join(this.root.dir, 'rules.json');
+    const watched = () => this.watching?.set([this.root.lock, rulesFile]);
+    this.watching = new FileWatch(() => {
+      watched();
       // An entry installed since the last hook is in the copy a later rewrite of rules.json is made from (#2204).
       this.rules(false);
       if (this.lost || this.lock.held() || this.plant === 'lock-never-rechecked') return;
       this.lost = true;
-      clearInterval(checking);
       process.stderr.write(`deep hub: lock lost: ${this.root.lock} is no longer the file this hub holds locked\n`);
       void this.core.request({ op: 'lock-lost', path: this.root.lock }).catch(() => undefined);
-    }, LOCK_CHECK_MS);
-    checking.unref();
+    });
+    watched();
     mkdirSync(join(this.root.dir, 'tickers'), { recursive: true, mode: 0o700 });
     // The waits start where the last hub left them: how long each command took, and the turns and calls still running.
     await this.core.request({ op: 'waits' }).then((state) => {
@@ -1393,6 +1396,7 @@ class Hub {
     this.network?.close();
     this.gateway?.close();
     this.links?.close();
+    this.watching?.close();
     // The stop-answers-waiting plant (#823) keeps the connections until the core stops, so a waiting call is answered.
     const answers = this.plant === 'stop-answers-waiting';
     if (!answers) for (const conn of this.conns) if (conn.sock !== requester) conn.sock.destroy();
