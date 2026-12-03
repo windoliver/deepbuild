@@ -1,7 +1,8 @@
 // The asks core's interface (#318): what it answers, what it is opened with, and what it hands an agent's adapter.
 import type { JsonValue } from '@deepbuild/contracts';
 import type { Connection, RecordStore } from '@deepbuild/record';
-import type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, RuleState } from './model.js';
+import type { AskKind, AsksPlant, BatchCard, BudgetLeft, Card, Decision, Handed, HeldWindows, InboxStatus, Missing, PlanStep, Refusal, Resolver, RuleState } from './model.js';
+import type { HandTargets } from './routes.js';
 
 /** One row of ask.sources@2: a place that raises asks, the one kind it raises, and its fixture, an ask as the place raises it. */
 export interface AskSource {
@@ -99,6 +100,7 @@ export interface InboxRow {
   closed_at: number | null;
   owner: string;
   routes: string[];
+  handed: Handed[];
   next: { to: string; at: number } | null;
   answered_by: string | null;
   /** How long since it was raised, in ms. */
@@ -144,6 +146,8 @@ export interface Asks {
   batchDue(): Promise<boolean>;
   routeDue(): Promise<boolean>;
   card(ask: string): Promise<Card>;
+  handTo(ask: string, person: string, people: readonly string[]): Promise<HandTargets>;
+  handOn(connection: Connection, ask: string, to: string, why: string, people: readonly string[]): Promise<void>;
   needsYou(): Promise<Card[]>;
   holds(session: string, step: Step): Promise<string[]>;
   authorized(ask: string, planHash: string): Promise<string | null>;

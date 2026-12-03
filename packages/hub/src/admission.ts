@@ -4,11 +4,9 @@
 // median of its last clean runs; one on a key with fewer expects what its check declares, or its class's constant. An
 // agent's heavy command has no key, so its own last run never sets its next: its heavy.command@1 entry's number does,
 // or its class's constant. What every run used is still recorded, read only off the supervisor's scan of its tree.
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { totalmem } from 'node:os';
 import { contents, keyId, type KeyRows } from './shared-runs.js';
-import type { Used } from '@deepbuild/supervisor';
+import { availableMemoryMb, type Used } from '@deepbuild/supervisor';
 
 /** The clean runs a key needs before its own peaks admit it (drafted). */
 export const CLEAN_RUNS = 3;
@@ -112,28 +110,20 @@ export const cleanPeak = (outcome: string, used: Used | undefined): number | und
 let read: { at: number; mb: number | undefined } | undefined;
 let reading: Promise<number | undefined> | undefined;
 export async function availableMb(now = Date.now()): Promise<number | undefined> {
-  // DEEP_TEST_MEMORY_AVAILABLE_FILE names a file holding the reading in MB instead, read each time (tests only).
   const file = process.env.DEEP_TEST_MEMORY_AVAILABLE_FILE;
   if (file) {
     try { const mb = Number(readFileSync(file, 'utf8').trim()); return Number.isFinite(mb) && mb >= 0 ? mb : undefined; } catch { return undefined; }
   }
   if (read && now - read.at < 1000) return read.mb;
-  if (process.platform === 'linux') {
-    let mb: number | undefined;
-    try {
-      const kb = Number(/^MemAvailable:\s+(\d+) kB$/m.exec(readFileSync('/proc/meminfo', 'utf8'))?.[1]);
-      if (kb > 0) mb = Math.floor(kb / 1024);
-    } catch { /* no reading */ }
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return undefined;
+  reading ??= availableMemoryMb().then((mb) => {
+    reading = undefined;
     read = { at: now, mb };
     return mb;
-  }
-  if (process.platform !== 'darwin') return undefined;
-  reading ??= new Promise<number | undefined>((resolve) => execFile('/usr/sbin/sysctl', ['-n', 'kern.memorystatus_level'], { encoding: 'utf8', timeout: 2000 }, (error, out) => {
+  }, () => {
     reading = undefined;
-    const level = Number(out.trim());
-    const mb = error || !out.trim() || !(level >= 0 && level <= 100) ? undefined : Math.floor((level * totalmem()) / 100 / 2 ** 20);
-    read = { at: now, mb };
-    resolve(mb);
-  }));
+    read = { at: now, mb: undefined };
+    return undefined;
+  });
   return reading;
 }

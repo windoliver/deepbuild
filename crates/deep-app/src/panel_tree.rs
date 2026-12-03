@@ -113,6 +113,7 @@ pub fn unmark(text: &str) -> Lines {
                 .and_then(|(digits, after)| Some((digits.parse().ok()?, after)));
             if let Some((signal, after)) = marked {
                 read.marked.push((read.lines.len(), made(signal)));
+                // copy-exception: a tree line in the panel format, parsed, never drawn
                 kept = format!("{indent}text \"{after}");
             }
         }
@@ -126,11 +127,14 @@ pub fn refused_op(op: &serde_json::Value) -> String {
     match (op["prop"].as_str(), op["key"].as_str()) {
         (Some("text"), Some(key)) if !op["value"].is_string() => {
             format!(
+                // copy-exception: a refusal's reason, the words the table's sentence quotes
                 "node {key}: a text's value is a string, not {}",
                 op["value"]
             )
         }
+        // copy-exception: a refusal's reason, the words the table's sentence quotes
         (Some("text"), Some(key)) => format!("no text node {key} in the last good tree"),
+        // copy-exception: a refusal's reason, the words the table's sentence quotes
         _ => format!("an op is {{key, prop: \"text\", value}}, not {op}"),
     }
 }
@@ -147,6 +151,7 @@ pub fn relabel(line: &str, text: &str) -> Option<String> {
     let body = line.trim_start_matches(' ');
     let (_, after) = string(body.strip_prefix("text ")?).ok()?;
     Some(format!(
+        // copy-exception: a tree line in the panel format, parsed, never drawn
         "{}text {text:?}{after}",
         &line[..line.len() - body.len()]
     ))

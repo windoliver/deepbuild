@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: each test starts a project hub with a network listener and people joined over a TCP link this suite runs, and runs the hub's deep-hook from this checkout's target/; parallel files would lease the same hub ports and links" }
