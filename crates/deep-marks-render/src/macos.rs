@@ -269,7 +269,9 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 
 mod animated;
 mod held;
+mod lacks;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
+use lacks::{gpui_draws, gpui_lacks};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -2763,21 +2765,6 @@ fn status_draws(
         ));
     }
     snapshot
-}
-
-/// R2's marks GPUI's paths can't draw: gradients past R1's two stops, gradient fills and strokes
-/// of paths, dashed strokes, masks, group opacity and blends, and adjusted images, which Vello GPU
-/// draws once its spike passed (#385). Where it can't, the live view refuses them, naming the item
-/// (technical design: Platform seams).
-fn gpui_lacks(item: &str) -> Value {
-    refused("module_missing", &format!("items/{item}"))
-}
-
-fn gpui_draws<'a>(marks: impl IntoIterator<Item = &'a Drawn>) -> Result<(), Value> {
-    match crate::layer::gpui_lacks(marks) {
-        Some(item) => Err(gpui_lacks(&item)),
-        None => Ok(()),
-    }
 }
 
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.
