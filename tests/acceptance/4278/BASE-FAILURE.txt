@@ -58,3 +58,16 @@ ac7-no-share.test.ts > #4278.16c87294 a check with no share plays 20 runs and it
   "evidence by hash: here b6d83ff37c99730b098fd5d8d386acbfd18b0746f4b3639bbcdfba29c1b0b90b, merge base b6d83ff37c99730b098fd5d8d386acbfd18b0746f4b3639bbcdfba29c1b0b90b".
 
 Typecheck: node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/4278 exits 0.
+
+Redraft after a dispute (criterion 1's interval, see README: Readings): the assertion now takes the issue's interval as
+figures rounded to three decimals, each bound within 0.001 of 0.815 and 0.949, since the Wilson interval at 1.96 of
+72 of 80 is 0.8148912 to 0.9484530. Rerun at the same base, same command:
+
+ Test Files  5 failed | 2 passed (7)
+      Tests  7 failed | 6 passed (13)
+
+ac1-fails-at-80.test.ts > #4278.2901d5c0 16 of 20, 36 of 40 and 72 of 80 against [0.3, 0.8] fails playtest.band at 80
+runs naming 72 of 80 and the interval 0.815 to 0.949 to within 0.001 at three decimals
+  AssertionError: the bot plays runs 0 to 79: [0,1,…,19]: expected [ Array(20) ] to deeply equal [ Array(80) ]
+
+Every other result is as above. Typecheck exits 0.

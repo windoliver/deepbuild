@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { AC, SIXTEEN_36_72, allText, band, bandBot, bandInput, counted, failuresWith, firstN, interval, mergeBaseRunPlaytest, replicaReaching, runPlaytest, runsPlayed, show } from './helpers.ts';
+import { AC, SIXTEEN_36_72, allText, band, bandBot, bandInput, counted, failuresWith, firstN, mergeBaseRunPlaytest, replicaReaching, runPlaytest, runsPlayed, show } from './helpers.ts';
+
+function intervalsAtThreeDecimals(message: string): [number, number][] {
+  const pairs = message.matchAll(/(?<![\d.])(\d\.\d{3})(?![\d.])(?=\D{1,8}(?<![\d.])(\d\.\d{3})(?![\d.]))/g);
+  return [...pairs].map((m) => [Math.round(Number(m[1]) * 1000), Math.round(Number(m[2]) * 1000)]);
+}
+
+const namesIntervalWithinAThousandthOf = (lo: number, hi: number) => (message: string): boolean =>
+  intervalsAtThreeDecimals(message).some(([a, b]) => Math.abs(a - lo) <= 1 && Math.abs(b - hi) <= 1);
 
 describe(`${AC[1]} a band read with its error fails a share that its runs tell from the band`, () => {
-  it(`${AC[1]} 16 of 20, 36 of 40 and 72 of 80 against [0.3, 0.8] fails playtest.band at 80 runs naming 72 of 80 and 0.815 to 0.949`, async () => {
+  it(`${AC[1]} 16 of 20, 36 of 40 and 72 of 80 against [0.3, 0.8] fails playtest.band at 80 runs naming 72 of 80 and the interval 0.815 to 0.949 to within 0.001 at three decimals`, async () => {
     const replica = replicaReaching(SIXTEEN_36_72);
     const result = await runPlaytest(bandInput(bandBot([0.3, 0.8])), replica.play);
     expect(runsPlayed(replica), `the bot plays runs 0 to 79: ${show(runsPlayed(replica))}`).toEqual(firstN(80));
@@ -12,7 +20,7 @@ describe(`${AC[1]} a band read with its error fails a share that its runs tell f
     expect(bands.length, `one playtest.band failure: ${allText(result)}`).toBe(1);
     const message = bands[0]!.message;
     expect(message).toMatch(counted(72, 80));
-    expect(message).toMatch(interval('0.815', '0.949'));
+    expect(namesIntervalWithinAThousandthOf(815, 949)(message), `names an interval within 0.001 of 0.815 to 0.949 at three decimals: ${message}`).toBe(true);
     expect(message).toMatch(band('0.3', '0.8'));
   });
 

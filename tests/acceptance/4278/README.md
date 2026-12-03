@@ -11,7 +11,8 @@ implementer doesn't edit these files (AGENTS.md, Proof).
 - At the base, only the surfaces called: `packages/checks/playtest/{run.ts (runPlaytest, runSeed, held), types.ts,
   index.ts, judge.ts, iface.ts, bots.ts}`, and `tests/acceptance/{184,555,557,1048}` for conventions.
 - Every expected figure is the issue's. The Wilson intervals at 1.96 were worked again by hand from k and n and match the
-  issue: 72/80 → 0.8149 to 0.9485, 11/20 → 0.3421 to 0.7418, 20/20 → 0.8389 to 1, 0/20 → 0 to 0.1611, 120/160 → 0.6776
+  issue at three decimals except one bound: 72/80 → 0.8148912 to 0.9484530, which is 0.815 to 0.948, where the issue
+  says 0.949 (see Readings); 11/20 → 0.3421 to 0.7418, 20/20 → 0.8389 to 1, 0/20 → 0 to 0.1611, 120/160 → 0.6776
   to 0.8107; the fewest runs with any k whose interval lies in [0.45, 0.55] is 382 (k = 191).
 
 ## Run them
@@ -72,6 +73,12 @@ What is mine, where the issue gives no spelling:
   the odd runs 1 to 17 and wins every run after 19; criterion 4 loses every fourth run (15 of 20 … 120 of 160);
   criterion 5 wins the even runs, so with `runs: 50` it reads 200 of 400, inside.
 - "Plays no more" and "fails at n runs" are read as the replica getting first plays of exactly runs 0 to n − 1.
+- Criterion 1's interval (redrafted after a dispute): the Wilson interval at 1.96 of 72 of 80 is 0.8148912 to
+  0.9484530 (0.8148931 to 0.9484524 at z = 1.959964), so 0.815 to 0.948 at three decimals; the issue's 0.949 rounds
+  twice. The test reads the issue's interval as figures rounded to three decimals: the message names two numbers
+  spelled with three decimals, lower then upper, at most 8 non-digit characters apart, each within 0.001 of the issue's
+  figure (0.814 to 0.816, then 0.948 to 0.950), so both 0.815 to 0.948 and 0.815 to 0.949 pass. Every other interval
+  the issue names matches plain rounding and is still matched as spelled.
 - Criterion 2's interval is not asserted: a pass names no failure and the issue names no other field for it. That test
   passes at the base (BASE-FAILURE.txt); its planted twin carries its proof.
 - Criterion 6's "naming that run" is read as `run 57` in the failure's `test` or message, and only one `playtest.always`
