@@ -17261,6 +17261,31 @@ export interface UserAskV2 {
   evidence?: Array<string>;
 }
 
+/** utility.called@1 */
+export interface UtilityCalled {
+  v: 1;
+  id: string;
+  kind: "utility.called";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    run: string;
+    task: "title" | "summary";
+    endpoint: "http_chat" | "http_messages" | "local_http";
+    model: string;
+    usage: {
+      input: number;
+      output: number;
+    };
+  };
+  evidence?: Array<string>;
+}
+
 /** variant.spent@1 */
 export interface VariantSpent {
   v: 1;

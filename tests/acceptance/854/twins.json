@@ -1,0 +1,24 @@
+{
+  "#854.ad11ae91": [
+    "scheduler-ignores-runs-every-node",
+    "times-a-debug-build"
+  ],
+  "#854.926cdce7": [
+    "times-a-debug-build"
+  ],
+  "#854.0393e70f": [
+    "replica-sleeps-400-ms",
+    "times-a-debug-build"
+  ],
+  "#854.3f8dbc12": [
+    "query-sleeps-60-ms",
+    "times-a-debug-build"
+  ],
+  "#854.022ea575": [
+    "clock-arms-each-vsync",
+    "times-a-debug-build"
+  ],
+  "#896.b89e4aff": [
+    "session-spins-per-item"
+  ]
+}
