@@ -18,7 +18,7 @@ const ONE: &[(&str, fn(f64) -> f64, f64, f64)] = &[
     ("log2", ops::log2, 0.01, 100.0),
 ];
 
-const STEPS: u32 = 97;
+const STEPS: u32 = 4095;
 
 fn at(lo: f64, hi: f64, i: u32) -> f64 {
     lo + (hi - lo) * f64::from(i) / f64::from(STEPS)
