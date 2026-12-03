@@ -1,0 +1,51 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "    Ok((json.ok_or_else(|| bad(\"no JSON chunk\"))?, bin))"
+      ],
+      "wrong": [
+        "    let mut json: Value = json.ok_or_else(|| bad(\"no JSON chunk\"))?;",
+        "    let indices: Vec<usize> = json[\"meshes\"]",
+        "        .as_array()",
+        "        .into_iter()",
+        "        .flatten()",
+        "        .flat_map(|m| m[\"primitives\"].as_array().into_iter().flatten())",
+        "        .filter_map(|p| p[\"indices\"].as_u64())",
+        "        .map(|i| i as usize)",
+        "        .collect();",
+        "    for i in indices {",
+        "        let a = json[\"accessors\"][i].clone();",
+        "        let size = match a[\"componentType\"].as_u64() {",
+        "            Some(5120 | 5122 | 5126) => component_bytes(a[\"componentType\"].as_u64().unwrap())?,",
+        "            _ => continue,",
+        "        };",
+        "        let view = &json[\"bufferViews\"][a[\"bufferView\"].as_u64().unwrap_or(0) as usize];",
+        "        let at = view[\"byteOffset\"].as_u64().unwrap_or(0) + a[\"byteOffset\"].as_u64().unwrap_or(0);",
+        "        let stride = view[\"byteStride\"].as_u64().unwrap_or(size as u64) as usize;",
+        "        let count = a[\"count\"].as_u64().unwrap_or(0) as usize;",
+        "        let cast: Vec<u8> = (0..count)",
+        "            .map(|r| at as usize + r * stride)",
+        "            .filter_map(|from| bin.get(from..from + size))",
+        "            .map(|b| match size {",
+        "                1 => b[0] as i8 as u32,",
+        "                2 => i16::from_le_bytes([b[0], b[1]]) as u32,",
+        "                _ => f32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u32,",
+        "            })",
+        "            .flat_map(u32::to_le_bytes)",
+        "            .collect();",
+        "        let owned = bin.to_mut();",
+        "        let from = owned.len();",
+        "        owned.extend(cast);",
+        "        let views = json[\"bufferViews\"]",
+        "            .as_array_mut()",
+        "            .ok_or_else(|| bad(\"no buffer views\"))?;",
+        "        views.push(json!({\"buffer\": 0, \"byteOffset\": from, \"byteLength\": 4 * count}));",
+        "        let new_view = views.len() - 1;",
+        "        json[\"accessors\"][i] = json!({\"bufferView\": new_view, \"componentType\": 5125, \"count\": count, \"type\": \"SCALAR\"});",
+        "    }",
+        "    Ok((json, bin))"
+      ]
+    }
+  ]
+}
