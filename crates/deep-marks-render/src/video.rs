@@ -152,25 +152,30 @@ impl Player {
         let mut stdout = child.stdout.take().ok_or("no stdout")?;
         let mut head = [0u8; 4 + 24 + 8 + 4];
         let started = stdout.read_exact(&mut head).is_ok() && &head[..4] == deep_codecs::LIVE_MAGIC;
-        if !started {
+        let mut stop = |e: String| {
             let _ = stdin.write_all(&u32::MAX.to_le_bytes());
             let _ = child.kill();
             let _ = child.wait();
-            return Err("the decode worker didn't open the video".into());
+            e
+        };
+        if !started {
+            return Err(stop("the decode worker didn't open the video".into()));
         }
         let out = (u32_at(&head, 12) as usize, u32_at(&head, 16) as usize);
         let (matrix, full) = (u32_at(&head, 20), u32_at(&head, 24) == 1);
         let timescale = i64::from_le_bytes(head[28..36].try_into().unwrap_or([0; 8]));
         let n = u32_at(&head, 36) as usize;
         let mut pts = vec![0u8; n * 8];
-        stdout.read_exact(&mut pts).map_err(|e| e.to_string())?;
+        stdout
+            .read_exact(&mut pts)
+            .map_err(|e| stop(e.to_string()))?;
         let pts = pts
             .as_chunks::<8>()
             .0
             .iter()
             .map(|c| i64::from_le_bytes(*c))
             .collect();
-        let buffer = pixel_buffer(out.0, out.1, full, matrix)?;
+        let buffer = pixel_buffer(out.0, out.1, full, matrix).map_err(&mut stop)?;
         Ok(Player {
             child,
             stdin,

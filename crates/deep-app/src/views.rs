@@ -32,10 +32,12 @@ pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
 mod cached_panels;
+mod decided_page;
 mod layout;
 mod read;
 mod terminal;
 use cached_panels::CachedPanels;
+use decided_page::decided_page;
 pub use layout::Layout;
 use read::read;
 
@@ -1882,37 +1884,6 @@ pub(crate) fn control(
             )
             .child(words),
     }
-}
-
-fn decided_page(now: u64, chrome: &chrome::Chrome) -> Div {
-    let settled = crate::decided::read(&crate::record::history());
-    let content = div().flex().flex_col().gap(sizes().space(0));
-    if settled.is_empty() {
-        return content.child(
-            label("decided-empty", copy::text("views.decided_empty"))
-                .text_color(chrome.ink_secondary),
-        );
-    }
-    content.children(settled.into_iter().map(|settled| {
-        let outcome = crate::codes::outcome(settled.outcome, settled.outcome);
-        let when = settled
-            .at
-            .map(|at| states::moment(at, now))
-            .unwrap_or_default();
-        let said = copy::fill("views.decided_row", &[&settled.question, &outcome, &when]);
-        let address = Address::ask(&settled.handle);
-        control(
-            ElementId::Name(
-                format!("decided-row:{}", settled.handle.trim_start_matches("ask:")).into(),
-            ),
-            Control::Plain,
-            said,
-            chrome,
-        )
-        .on_click(move |_, window, cx| {
-            crate::open::open(&address, window, cx).ok();
-        })
-    }))
 }
 
 /// What a view draws from the one record reader, read in its borrow so no event is copied to draw a frame, and only

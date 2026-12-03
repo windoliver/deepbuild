@@ -148,12 +148,27 @@ function gate() {
   return 0;
 }
 
+async function cases(args) {
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    console.error(`refused tool cases: they make model calls on your plan, so they never run in a hosted workflow (here on ${process.env.GITHUB_EVENT_NAME ?? 'an event'}); run them on your machine`);
+    return 3;
+  }
+  const { values } = parseArgs({ args, options: { base: { type: 'string' } } });
+  const top = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
+  const base = values.base ?? tryGit(top, 'merge-base', 'HEAD', 'origin/main');
+  if (!base) { console.log('BLOCKED tool cases: no merge base with origin/main; name one with --base'); return 1; }
+  const { runToolCases } = await import('@deepbuild/config-eval');
+  const report = await runToolCases({ root: top, base, env: process.env });
+  console.log(`${report.outcome} tool cases: ${report.reason}`);
+  return report.outcome === 'PASS' ? 0 : report.outcome === 'refused' ? 3 : 1;
+}
+
 function usage(message) {
-  console.error(`config-eval: ${message}\n  node scripts/config-eval.mjs plan --cutoff <date> [options] | run <input.json> | gate`);
+  console.error(`config-eval: ${message}\n  node scripts/config-eval.mjs plan --cutoff <date> [options] | run <input.json> | gate | cases [--base <ref>]`);
   return 2;
 }
 
 if (import.meta.main) {
   const [command, ...rest] = process.argv.slice(2);
-  process.exitCode = command === 'plan' ? await plan(rest) : command === 'run' ? await run(rest) : command === 'gate' ? gate() : usage(`unknown command ${command ?? '(none)'}`);
+  process.exitCode = command === 'plan' ? await plan(rest) : command === 'run' ? await run(rest) : command === 'gate' ? gate() : command === 'cases' ? await cases(rest) : usage(`unknown command ${command ?? '(none)'}`);
 }

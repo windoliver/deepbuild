@@ -1,0 +1,30 @@
+# TLC on RemoteHostAndRootPlan.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools Version 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RemoteHostAndRootPlan.tla
+
+## RemoteHostAndRootPlan.cfg
+Model checking completed. No error has been found.
+166 states generated, 98 distinct states found, 0 states left on queue.
+
+## RemoteHostAndRootPlan.no-read-back.cfg
+Error: Invariant NoStrandedRemoteToken is violated.
+98 states generated, 62 distinct states found, 2 states left on queue.
+
+## RemoteHostAndRootPlan.no-start-lock.cfg
+Error: Invariant StartsAtMostOnce is violated.
+412 states generated, 220 distinct states found, 52 states left on queue.
+
+## RemoteHostAndRootPlan.world-readable.cfg
+Error: Invariant RootPlanOutputsPrivate is violated.
+23 states generated, 20 distinct states found, 7 states left on queue.
+
+## RemoteHostAndRootPlan.no-pid.cfg
+Error: Invariant RanReadsRootPlan is violated.
+50 states generated, 40 distinct states found, 13 states left on queue.
+
+## RemoteHostAndRootPlan.no-flock.cfg
+Error: Invariant SafeFollowerReconnect is violated.
+155 states generated, 96 distinct states found, 9 states left on queue.
+
+## RemoteHostAndRootPlan.group-kill.cfg
+Error: Invariant SafeFollowerReconnect is violated.
+28 states generated, 23 distinct states found, 6 states left on queue.

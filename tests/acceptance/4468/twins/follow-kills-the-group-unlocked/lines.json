@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/hosts.ts": [
+    {
+      "find": [
+        "exec 9>>\"$d/follower.lock\"; flock -w 30 9 || { echo 'another follower holds follower.lock' >&2; exit 6; }",
+        "p=$(cat \"$d/follower\" 2>/dev/null) && t=$(cat \"$d/follower.began\" 2>/dev/null) && [ -n \"$t\" ] && [ \"$(began \"$p\")\" = \"$t\" ] && tr '\\0' ' ' < \"/proc/$p/cmdline\" 2>/dev/null | grep -qF -- \"$1\" && kill \"$p\" 2>/dev/null"
+      ],
+      "wrong": [
+        "p=$(cat \"$d/follower\" 2>/dev/null) && t=$(cat \"$d/follower.began\" 2>/dev/null) && [ -n \"$t\" ] && [ \"$(began \"$p\")\" = \"$t\" ] && tr '\\0' ' ' < \"/proc/$p/cmdline\" 2>/dev/null | grep -qF -- \"$1\" && { kill -- \"-$p\" 2>/dev/null || kill \"$p\"; }"
+      ]
+    }
+  ]
+}

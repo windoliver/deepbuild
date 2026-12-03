@@ -120,7 +120,14 @@ export interface WindowReport { agent: Agent; account: string; rate_limits: unkn
 /** The planted wrong programs the acceptance tests select; tests only. */
 export type Plant = 'records-launched-model' | 'checkout-of-session-head' | 'worktree-of-mirror' | 'widens-range-on-smoke' | 'first-model-listed'
   // #2650's: a runner that keeps every ended job with its output, and one that answers '' for an ended job still inside the bound.
-  | 'churn-keeps-every-output' | 'empty-output-inside-bound';
+  | 'churn-keeps-every-output' | 'empty-output-inside-bound'
+  | 'utility-passes-tools' | 'utility-skips-scrub';
+export interface UtilityModel { kind: 'http_chat' | 'http_messages' | 'local_http'; url: string; model: string; secret_handle?: string; max_tokens?: number; timeout_ms?: number }
+export interface UtilityJob { task: 'title' | 'summary'; text: string; issue: string }
+export type UtilityResult =
+  | { status: 'done'; text: string; run?: string; usage?: { input: number; output: number } }
+  | { status: 'BLOCKED'; cause: 'budget' | 'price'; run: string; ask?: string; why: string }
+  | { status: 'failed'; run?: string; why: string };
 export interface RunnerOptions {
   record: RecordStore;
   asks: Asks;
@@ -134,7 +141,7 @@ export interface RunnerOptions {
   loginPath: string;
   /** The hub's environment, which the allowlist filters; HOME is your sign-in home. */
   env: Readonly<Record<string, string | undefined>>;
-  settings: { plan: { reserve_pct: number }; asks: { unblock: { deadline_ms: number } } };
+  settings: { plan: { reserve_pct: number }; asks: { unblock: { deadline_ms: number } }; utility_model?: UtilityModel };
   /** A generic password from your login Keychain by service name, or undefined: where an agent keeps its sign-in
    * on macOS (Claude Code does), which a job's sandbox refuses. Read fresh for each job that bills your plan. */
   keychain?: (service: string) => Promise<string | undefined>;
@@ -172,6 +179,7 @@ export interface Runner {
   takesSubagents(agent: Agent): boolean;
   /** The most used of the live plan windows of the account `agent` runs on in `home`, in percent, or undefined with no reading (#1330's plan share). */
   windowUsed(agent: Agent, home: string): number | undefined;
+  utility(job: UtilityJob): Promise<UtilityResult>;
   /** Re-reads the clock, windows, answers and budgets, and starts what may start. */
   tick(): Promise<void>;
   close(): Promise<void>;
