@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "  async rollback(id: string): Promise<Load> { return this.serial(id, async () => { const [running, back] = [this.exts.get(id), this.versions.takeBack(id)]; return !back ? { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: `${id} has no version installed before this one to roll back to` } : running && this.options.plant === 'rollback-keeps-registered' ? this.loadedOf(Object.assign(running, { entry: back })) : this.loadNow(this.installedOf(back)); }); }"
+      ],
+      "wrong": [
+        "  async rollback(id: string): Promise<Load> { return { status: 'refused', id, version: this.entries[id]?.version ?? '', reason: 'planted: no rollback' }; }"
+      ]
+    }
+  ]
+}

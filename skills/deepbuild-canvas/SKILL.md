@@ -200,7 +200,8 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### control@1
 
-- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, actions, text, scroll, device
+- actions: toggle: string = "none"
+- slider, toggle, choice, stages, transport, drag_along, turn, press, hover, point, text, scroll, device
 
 ### data.layout@1
 
@@ -228,7 +229,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### gpu.step@1
 
-- abs@1, acos@1, add@1, adjust@1, all@1, and@1, any@1, asin@1, atan2@1, atan@1, atomic_add@1, atomic_and@1, atomic_max@1, atomic_min@1, atomic_or@1, atomic_xor@1, backdrop@1, bitcast@1, blend@1, camera@1, ceil@1, cells@1, clamp@1, compose@1, const@1, convert@1, cos@1, count_ones@1, cross@1, ddx@1, ddy@1, discard_if@1, distance@1, div@1, dot@1, element@1, eq@1, exp2@1, exp@1, fbm@1, first_leading_bit@1, first_trailing_bit@1, floor@1, fract@1, from_hsl@1, fwidth@1, ge@1, gt@1, hash@1, homography@1, index@1, inverse_sqrt@1, le@1, length@1, load@1, log2@1, log@1, lt@1, luminance@1, max@1, min@1, mix@1, mod@1, mul@1, ne@1, neg@1, noise3@1, noise@1, normal@1, normalize@1, not@1, or@1, pixel@1, position@1, pow@1, rand@1, read@1, rem@1, repeat@1, role@1, round@1, sample@1, sample_grad@1, screen_size@1, screen_uv@1, seed@1, select@1, shl@1, shr@1, sign@1, sin@1, size@1, smoothstep@1, spline@1, split@1, sqrt@1, sub@1, t@1, tan@1, tangent@1, to_hsl@1, transpose@1, trunc@1, uv0@1, write@1, xor@1, compact@1, iterate@1, load3d@1, sample3d@1, scan@1, sort_by_key@1, store@1, with@1
+- abs@1, acos@1, add@1, adjust@1, all@1, and@1, any@1, asin@1, atan2@1, atan@1, atomic_add@1, atomic_and@1, atomic_max@1, atomic_min@1, atomic_or@1, atomic_xor@1, backdrop@1, bitcast@1, blend@1, brick_3d@1, camera@1, ceil@1, cells@1, clamp@1, color_ramp@1, compose@1, const@1, convert@1, cos@1, count_ones@1, cross@1, ddx@1, ddy@1, discard_if@1, distance@1, div@1, dot@1, element@1, eq@1, exp2@1, exp@1, fbm@1, fbm_3d@1, first_leading_bit@1, first_trailing_bit@1, floor@1, fract@1, from_hsl@1, fwidth@1, ge@1, gt@1, hash@1, homography@1, index@1, inverse_sqrt@1, le@1, length@1, load@1, log2@1, log@1, lt@1, luminance@1, max@1, min@1, mix@1, mod@1, mul@1, ne@1, neg@1, noise3@1, noise@1, normal@1, normalize@1, not@1, or@1, pixel@1, position@1, pow@1, rand@1, read@1, rem@1, repeat@1, ridge_3d@1, role@1, round@1, sample@1, sample_grad@1, screen_size@1, screen_uv@1, seed@1, select@1, shl@1, shr@1, sign@1, sin@1, size@1, smoothstep@1, spline@1, split@1, sqrt@1, sub@1, surface.curvature@1, surface.pointiness@1, t@1, tan@1, tangent@1, to_hsl@1, transpose@1, triplanar_sample@1, trunc@1, uv0@1, voronoi_3d@1, wave_3d@1, write@1, xor@1, compact@1, iterate@1, load3d@1, sample3d@1, scan@1, sort_by_key@1, store@1, with@1
 
 ### graph.layout@1
 

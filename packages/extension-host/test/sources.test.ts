@@ -329,3 +329,40 @@ export default function (deep) {
     for (const name of names) expect(await w.h.readStream(name, 2), `${name}'s next page`).toMatchObject({ status: 'events', events: pushes(4).slice(2) });
   });
 });
+
+describe('#4479 a disable leaves no while-shown cadence behind', () => {
+  const SHOWN = { window: 'w1', visible: true, minimized: false, display_awake: true, session_locked: false, replica: false };
+  const glance = (): { folder: string; digest: string } => {
+    const { folder } = pkgOf('deepbuild/glance', GLANCE, GLANCE_FIELDS);
+    mkdirSync(join(folder, 'panel'));
+    writeFileSync(join(folder, 'panel', 'main.js'), 'export default class Board {}\n');
+    const manifest = { ...JSON.parse(readFileSync(join(folder, 'deepbuild.json'), 'utf8')) as Record<string, unknown>, digest: '' };
+    writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
+    writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify({ ...manifest, digest: packageDigest(folder) }));
+    return { folder, digest: packageDigest(folder) };
+  };
+  const GLANCE = `export default async function (deep) {
+  await deep.registerSource('ext.glance.errors', {
+    variant: 'polled', host: 'api.market.example', path: '/e', quota: { per_minute: 600, per_day: 100000 }, timeout: 300, freshFor: 1,
+    while_shown: { every: 60000 },
+    parse(answer) { return { value: Number(JSON.parse(answer.body).price), unit: '%' }; },
+  });
+  await deep.registerView('ext.glance.board', 'panel', 'home', { binds: ['reading:ext.glance.errors'] });
+}
+`;
+  const GLANCE_FIELDS = { sources: [{ name: 'ext.glance.errors', variant: 'polled' }], requires: { preview: ['deep.registerSource', 'deep.registerView'] } };
+
+  it('loaded again after a disable, its shown source is called on the first tick, as on its first load', async () => {
+    const market = provider(() => price(1));
+    const w = await world(glance(), { client: market.client });
+    await w.h.viewsShown(YOU, { view: 'ext.glance.board', ...SHOWN });
+    await w.h.tick();
+    expect(market.asked.length, 'the first load calls the shown source on its first tick').toBe(1);
+    await w.h.disable('deepbuild/glance');
+    const [pkg] = await w.h.installed();
+    expect((await w.h.load(pkg!)).status).toBe('loaded');
+    await w.h.viewsShown(YOU, { view: 'ext.glance.board', ...SHOWN });
+    await w.h.tick();
+    expect(market.asked.length, 'the load after the disable calls it on its first tick too').toBe(2);
+  });
+});

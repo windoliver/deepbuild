@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: app-safe.test.ts builds deep-app with cargo into this checkout's target/ and starts a real deep hub run --safe in a home of its own, which runs deep-hook from this checkout's target/", "timed": [], "slow": ["app-safe.test.ts"] }

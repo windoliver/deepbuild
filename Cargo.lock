@@ -2610,6 +2610,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-evidence"
+version = "0.0.0"
+dependencies = [
+ "sha2 0.11.1",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
@@ -3027,7 +3034,9 @@ dependencies = [
  "deep-canvas-sandbox",
  "js-sys",
  "serde_json",
+ "sha2 0.10.9",
  "wasm-bindgen",
+ "wasmi",
  "wasmparser 0.258.3",
  "wasmtime",
  "wat",
@@ -11247,6 +11256,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "string-interner"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "23de088478b31c349c9ba67816fa55d9355232d63c3afea8bf513e31f0f1d2c0"
+dependencies = [
+ "hashbrown 0.15.5",
+ "serde",
+]
+
+[[package]]
 name = "string_cache"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13088,6 +13107,9 @@ name = "wasmi_collections"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8a8c42a2a76148d43097b1d7cc2a5bf33d5c23bd4dd69015fc887e311767884"
+dependencies = [
+ "string-interner",
+]
 
 [[package]]
 name = "wasmi_core"
@@ -13114,6 +13136,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c9d90bb93e764f6beabf1d02028c70a2156a6583e63ac4218dd07ef733368b0"
 dependencies = [
  "bitflags 2.13.2",
+ "indexmap",
 ]
 
 [[package]]

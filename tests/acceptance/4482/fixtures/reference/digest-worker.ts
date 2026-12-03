@@ -1,7 +1,5 @@
-// The evidence store's continuation work, never on the hub's event loop.
 import { parentPort, type MessagePort } from 'node:worker_threads';
 import { Digest, type DigestState } from './digest.ts';
-
 parentPort!.on('message', ({ state, port }: { state?: DigestState; port: MessagePort }) => {
   try {
     const hash = new Digest(state);

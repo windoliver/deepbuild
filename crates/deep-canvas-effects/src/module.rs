@@ -1000,6 +1000,8 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
         ("operator_type", "A step's or field's type doesn't fit."),
         ("operator_unbounded", "A loop whose count isn't fixed at check."),
         ("operator_unknown_op", "A step names an op the op table lacks."),
+        ("op.octaves_cap", "A 3D fractal noise step asks for more than 8 octaves."),
+        ("op.ramp_stops_cap", "A color_ramp step holds more than 16 stops."),
         ("operator.value", "A step can make a NaN or an infinity from the ranges its inputs declare: a divide by zero, a negative root, a log or acos out of its domain, a zero normalized, or an overflow."),
     ] {
         r.code(code, meaning, "Change the operator or the check as the message says.", false);
@@ -1318,6 +1320,26 @@ fn planted_tints() -> Vec<(&'static str, Value, f64)> {
             "operator_unknown_op",
             base(json!({
                 "out": {"op": "magic@1", "args": {"a": "c"}}
+            })),
+            50.0,
+        ),
+        (
+            "op.octaves_cap",
+            base(json!({
+                "p": {"op": "split@1", "args": {"x": "c", "pick": "xyz"}},
+                "n": {"op": "fbm_3d@1", "args": {"p": "p", "seed": 1, "octaves": 12}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "n"}}
+            })),
+            50.0,
+        ),
+        (
+            "op.ramp_stops_cap",
+            base(json!({
+                "x": {"op": "split@1", "args": {"x": "c", "pick": "x"}},
+                "v": {"op": "color_ramp@1", "args": {"x": "x", "stops": (0..20)
+                    .map(|i| json!({"at": f64::from(i) / 19.0, "color": [0.5, 0.5, 0.5, 1.0]}))
+                    .collect::<Vec<_>>()}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "v"}}
             })),
             50.0,
         ),

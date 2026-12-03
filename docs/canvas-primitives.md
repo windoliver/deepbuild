@@ -10744,6 +10744,8 @@ The math group reuses the drivers' closed function list, so a field on the CPU a
 | Structural | `iterate`; `sort_by_key`, `scan`, `compact`; `index` and `with` on `array<T, n ≤ 16>`; `load3d`, `sample3d` (Step and the closed step list: structural steps) | `sort_by_key`, `scan`, `compact`, `index` and `load3d` on integers yes; `iterate` if its body is | `iterate`: pass; `sort_by_key`, `scan`, `compact`: compute; the rest all |
 | Left out | Shader text and spliced strings; JavaScript callbacks; accumulated time and frame counters; previous-frame inputs; randomness tied to platform sine or creation order; subgroups; scenes rendered inside a graph; lights, shadows, environment maps and tone mapping (the core's own); debug and inspector hooks | n/a | n/a |
 
+The closed operator table adds bounded 3D procedural steps (`voronoi_3d`, `fbm_3d`, `ridge_3d`, `wave_3d`, `brick_3d`, `triplanar_sample`, `color_ramp`) and `surface.curvature`/`surface.pointiness`, each with a CPU reference and upfront cost.
+
 ### Operator budgets by class
 
 | Budget class | Extension operators | Operator GPU time | Pass resolution | Compute elements | Operator storage |

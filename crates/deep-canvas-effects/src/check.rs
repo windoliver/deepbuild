@@ -504,6 +504,9 @@ impl Ctx<'_> {
                 )),
             }
         };
+        if let Some(r) = self.procedural(id, s, def, &args, trips) {
+            return r;
+        }
         let out: Ty = match name {
             "const" => const_type(s).map_err(bad)?,
             "convert" | "bitcast" => {
@@ -691,40 +694,6 @@ impl Ctx<'_> {
                 }
                 seeded_fields(s).map_err(bad)?;
                 Ty::F32
-            }
-            "noise3" | "cells" => {
-                let p = float(&need("p")?).map_err(bad)?;
-                let dims = match p {
-                    Ty::V(Sc::F32, 2) => 2,
-                    Ty::V(Sc::F32, 3) if name == "cells" => 3,
-                    _ if name == "cells" => {
-                        return Err(bad("cells' p is a vec2 or a vec3<f32>".into()))
-                    }
-                    _ => return Err(bad("noise3's p is a vec2<f32>".into())),
-                };
-                match need("seed")? {
-                    Ty::Int | Ty::V(Sc::U32, 1) => {}
-                    t => return Err(bad(format!("{} takes a u32 seed, not {}", s.op, t.wgsl()))),
-                }
-                seeded_fields(s).map_err(bad)?;
-                if name == "noise3" {
-                    Ty::V(Sc::F32, 3)
-                } else {
-                    cell_fields(s).map_err(bad)?;
-                    self.cost(
-                        id,
-                        def,
-                        &args,
-                        &Ty::F32,
-                        trips * if dims == 3 { 3 } else { 1 },
-                    );
-                    return Ok(vec![
-                        (Some("f1".into()), Ty::F32),
-                        (Some("f2".into()), Ty::F32),
-                        (Some("id".into()), Ty::U32),
-                        (Some("center".into()), Ty::V(Sc::F32, dims)),
-                    ]);
-                }
             }
             "spline" => {
                 if float(&need("x")?).map_err(bad)? != Ty::F32 {
@@ -1610,6 +1579,7 @@ fn reads_of(
 
 mod inner;
 pub use inner::*;
+mod procedural;
 
 /// Reads and checks an operator's JSON.
 pub fn read_and_check(v: &Value) -> Result<Checked, Vec<Issue>> {
