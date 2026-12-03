@@ -1,16 +1,30 @@
 use serde_json::{json, Value};
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
+
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+pub fn stop() {
+    STOPPED.store(true, Ordering::SeqCst);
+}
+
+pub fn stopped() -> bool {
+    STOPPED.load(Ordering::SeqCst)
+}
+
+const TICK: Duration = Duration::from_millis(20);
 
 #[derive(Debug)]
 pub enum Error {
     Closed,
     Deadline(String),
     Refused { method: String, message: String },
+    Stopped,
 }
 
 impl fmt::Display for Error {
@@ -19,8 +33,16 @@ impl fmt::Display for Error {
             Error::Closed => write!(f, "the browser closed its pipe"),
             Error::Deadline(what) => write!(f, "no answer to {what} in time"),
             Error::Refused { method, message } => write!(f, "{method}: {message}"),
+            Error::Stopped => write!(f, "stopped"),
         }
     }
+}
+
+pub type Outbox = Vec<(Option<String>, &'static str, Value)>;
+
+pub trait Watcher {
+    fn event(&mut self, event: &Value, out: &mut Outbox) -> bool;
+    fn tick(&mut self, out: &mut Outbox);
 }
 
 pub struct Pipe {
@@ -28,6 +50,9 @@ pub struct Pipe {
     rx: Receiver<Value>,
     next: u64,
     events: VecDeque<Value>,
+    replies: HashMap<u64, Value>,
+    unwanted: HashSet<u64>,
+    watcher: Option<Box<dyn Watcher>>,
 }
 
 impl Pipe {
@@ -57,10 +82,17 @@ impl Pipe {
             rx: rx_messages,
             next: 0,
             events: VecDeque::new(),
+            replies: HashMap::new(),
+            unwanted: HashSet::new(),
+            watcher: None,
         }
     }
 
-    pub(crate) fn send(
+    pub fn watch(&mut self, watcher: Option<Box<dyn Watcher>>) -> Option<Box<dyn Watcher>> {
+        std::mem::replace(&mut self.watcher, watcher)
+    }
+
+    pub fn send(
         &mut self,
         session: Option<&str>,
         method: &str,
@@ -80,6 +112,17 @@ impl Pipe {
         Ok(self.next)
     }
 
+    pub fn post(
+        &mut self,
+        session: Option<&str>,
+        method: &str,
+        params: Value,
+    ) -> Result<(), Error> {
+        let id = self.send(session, method, params)?;
+        self.unwanted.insert(id);
+        Ok(())
+    }
+
     pub fn call(
         &mut self,
         session: Option<&str>,
@@ -87,8 +130,8 @@ impl Pipe {
         params: Value,
         within: Duration,
     ) -> Result<Value, Error> {
-        let mut answers = self.calls(session, vec![(method, params)], within)?;
-        Ok(answers.pop().unwrap_or_default())
+        let id = self.send(session, method, params)?;
+        self.reply(id, method, within)
     }
 
     pub fn calls(
@@ -97,34 +140,37 @@ impl Pipe {
         calls: Vec<(&str, Value)>,
         within: Duration,
     ) -> Result<Vec<Value>, Error> {
-        let mut waiting = Vec::with_capacity(calls.len());
+        let mut ids = Vec::with_capacity(calls.len());
         for (method, params) in calls {
-            waiting.push((method, self.send(session, method, params)?, None));
+            ids.push((method, self.send(session, method, params)?));
         }
-        let until = Instant::now() + within;
-        while let Some(method) = waiting.iter().find(|w| w.2.is_none()).map(|w| w.0) {
-            let message = self.receive(until, method)?;
-            let Some(slot) = waiting
-                .iter_mut()
-                .find(|w| message["id"].as_u64() == Some(w.1))
-            else {
-                if message.get("method").is_some() {
-                    self.events.push_back(message);
+        let mut out = Vec::with_capacity(ids.len());
+        let mut failed = None;
+        for (method, id) in ids {
+            match self.reply(id, method, within) {
+                Ok(v) => out.push(v),
+                Err(e) => {
+                    failed.get_or_insert(e);
                 }
-                continue;
-            };
-            if let Some(e) = message.get("error") {
-                return Err(Error::Refused {
-                    method: slot.0.into(),
-                    message: e["message"].as_str().unwrap_or("refused").into(),
-                });
             }
-            slot.2 = Some(message["result"].clone());
         }
-        Ok(waiting
-            .into_iter()
-            .map(|w| w.2.unwrap_or_default())
-            .collect())
+        failed.map_or(Ok(out), Err)
+    }
+
+    pub fn reply(&mut self, id: u64, method: &str, within: Duration) -> Result<Value, Error> {
+        let until = Instant::now() + within;
+        loop {
+            if let Some(message) = self.replies.remove(&id) {
+                if let Some(e) = message.get("error") {
+                    return Err(Error::Refused {
+                        method: method.into(),
+                        message: e["message"].as_str().unwrap_or("refused").into(),
+                    });
+                }
+                return Ok(message["result"].clone());
+            }
+            self.receive(until, method)?;
+        }
     }
 
     pub fn wait(
@@ -133,30 +179,95 @@ impl Pipe {
         method: &str,
         within: Duration,
     ) -> Result<Value, Error> {
-        let matches = |e: &Value| e["method"] == method && e["sessionId"].as_str() == session;
-        if let Some(i) = self.events.iter().position(matches) {
-            return Ok(self.events.remove(i).unwrap_or_default());
-        }
+        self.wait_for(
+            |e| e["method"] == method && e["sessionId"].as_str() == session,
+            method,
+            within,
+        )
+    }
+
+    pub fn wait_for(
+        &mut self,
+        matches: impl Fn(&Value) -> bool,
+        what: &str,
+        within: Duration,
+    ) -> Result<Value, Error> {
         let until = Instant::now() + within;
+        let mut seen = 0;
         loop {
-            let message = self.receive(until, method)?;
-            if matches(&message) {
-                return Ok(message);
+            if let Some(i) = self.events.iter().skip(seen).position(&matches) {
+                return Ok(self.events.remove(seen + i).unwrap_or_default());
             }
-            if message.get("method").is_some() {
-                self.events.push_back(message);
+            seen = self.events.len();
+            self.receive(until, what)?;
+        }
+    }
+
+    pub fn events(&mut self) -> Vec<Value> {
+        while let Ok(message) = self.rx.try_recv() {
+            self.file(message);
+        }
+        self.events.drain(..).collect()
+    }
+
+    pub fn forget(&mut self, session: Option<&str>, method: &str) {
+        while let Ok(message) = self.rx.try_recv() {
+            self.file(message);
+        }
+        self.events
+            .retain(|e| !(e["method"] == method && e["sessionId"].as_str() == session));
+    }
+
+    fn receive(&mut self, until: Instant, what: &str) -> Result<(), Error> {
+        loop {
+            if stopped() {
+                return Err(Error::Stopped);
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            match self.rx.recv_timeout(left.min(TICK)) {
+                Ok(message) => {
+                    self.file(message);
+                    self.tick();
+                    return Ok(());
+                }
+                Err(RecvTimeoutError::Timeout) if left <= TICK => {
+                    return Err(Error::Deadline(what.into()))
+                }
+                Err(RecvTimeoutError::Timeout) => self.tick(),
+                Err(RecvTimeoutError::Disconnected) => return Err(Error::Closed),
             }
         }
     }
 
-    fn receive(&mut self, until: Instant, what: &str) -> Result<Value, Error> {
-        match self
-            .rx
-            .recv_timeout(until.saturating_duration_since(Instant::now()))
-        {
-            Ok(message) => Ok(message),
-            Err(RecvTimeoutError::Timeout) => Err(Error::Deadline(what.into())),
-            Err(RecvTimeoutError::Disconnected) => Err(Error::Closed),
+    fn file(&mut self, message: Value) {
+        if let Some(id) = message["id"].as_u64() {
+            if !self.unwanted.remove(&id) {
+                self.replies.insert(id, message);
+            }
+            return;
+        }
+        let mut out = Outbox::new();
+        let taken = self
+            .watcher
+            .as_mut()
+            .is_some_and(|w| w.event(&message, &mut out));
+        self.flush(out);
+        if !taken {
+            self.events.push_back(message);
+        }
+    }
+
+    fn tick(&mut self) {
+        let mut out = Outbox::new();
+        if let Some(w) = self.watcher.as_mut() {
+            w.tick(&mut out);
+        }
+        self.flush(out);
+    }
+
+    fn flush(&mut self, out: Outbox) {
+        for (session, method, params) in out {
+            let _ = self.post(session.as_deref(), method, params);
         }
     }
 }

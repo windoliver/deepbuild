@@ -321,7 +321,7 @@ async function runBrowser(o: JourneyRunOptions, journey: Journey, text: string, 
   const plantedDeadline = o.plant === 'deadline-under-expect';
   const deadlineOf = (s: Journey['steps'][number]): number => stepDeadline(o, s);
   const job: Job = {
-    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? false, settleMs: 4000, hold: o.environment?.plant === 'swap-partway', masks: journey.masks.map((m) => toDriver(m)!),
+    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? false, settleMs: 4000, hold: o.environment?.plant === 'swap-partway', ...(journey.virtualTime ? { virtual_time: true } : {}), masks: journey.masks.map((m) => toDriver(m)!),
     // The planted runner sets each step's deadline under its expect's timeout, so an element that never shows overruns the step.
     steps: journey.steps.map((s) => ({ id: s.id, line: s.line, deadlineMs: deadlineOf(s), timeoutMs: plantedDeadline ? s.timeoutMs : timeoutUnder(s.deadlineMs, s.timeoutMs), actions: s.actions, expects: s.expects })),
     endState: journey.endState.filter((c) => !c.readback).map((c) => ({ id: c.id, line: c.line, oracle: c.oracle, ...(c.driverLocator ? { locator: c.driverLocator } : {}), ...(c.text !== undefined ? { text: c.text } : {}), ...(c.visible !== undefined ? { visible: c.visible } : {}) })),

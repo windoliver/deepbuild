@@ -152,6 +152,10 @@
           "spec": "30.5.2",
           "why": "Issue #30: AC3's Jest run, which the acceptance tests run from the repo's node_modules; the user approved adding it."
         },
+        "playwright": {
+          "spec": "1.64.1",
+          "why": "Issue #4373: development only now that journeys run on the direct CDP engine (crates/deep-journey-cdp); acceptance tests, spikes and evidence scripts still drive a browser with it, and `npx playwright install chromium` fills the browser cache the engine finds Chromium in."
+        },
         "vitest": {
           "spec": "5.0.5",
           "why": "Issue #12: the unit lane's TypeScript tests."
@@ -1051,6 +1055,10 @@
         "libc": {
           "spec": "^0.2",
           "why": "Issue #4373: the pipe pair Chromium is controlled over, placed at its descriptors 3 and 4 between fork and exec; already in the lockfile."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #4373: inflates a screenshot's PNG so a settled screen is two frames equal outside the masks, as the Node driver did with zlib; already in the lockfile."
         },
         "serde_json": {
           "spec": "^1",
@@ -2741,10 +2749,6 @@
         "@deepbuild/verdicts": {
           "spec": "0.0.0",
           "why": "Issue #37: the Depth type a run and a requirement carry (journey or live), types only."
-        },
-        "playwright": {
-          "spec": "1.64.1",
-          "why": "Issue #37: the browser driver journeys run on; the design names Playwright, and its Chromium is the fixed browser build of the environment profile."
         },
         "yaml": {
           "spec": "2.9.1",
