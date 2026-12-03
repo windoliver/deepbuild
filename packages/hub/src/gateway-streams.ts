@@ -149,7 +149,7 @@ export class GatewayStreams {
   private async serve(res: ServerResponse, tokenId: string, after: number, kinds: readonly string[]): Promise<void> {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
     res.write(': deep-gateway milestones\n\n');
-    let gone = false;
+    let gone = res.destroyed;
     res.on('close', () => { gone = true; });
     let at = after;
     let wrote = Date.now();
