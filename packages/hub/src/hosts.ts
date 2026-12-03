@@ -73,7 +73,7 @@ else echo failed > "$d/state"; echo failed; fi`;
 /** The planted wrong program's resend: no lock and a unit of another name, so the run really starts again. */
 const RESEND = String.raw`d="$HOME/.deepbuild/runs/$1"
 ${UNIT} --unit="$2-again" /bin/sh "$d/cmd" && echo started`;
-/** What became of a start: absent (never reached the host), its state once written, or not_started (ADR 0065). */
+/** What became of a start: absent (never reached the host), its state once written, or not_started (ADR 0066). */
 const READ_BACK = String.raw`${RUNS}
 exec 9<"$HOME/.deepbuild/runs" 2>/dev/null && flock -w 60 9 || { [ -d "$d" ] && echo unknown || echo absent; exit 0; }
 [ -d "$d" ] || { echo absent; exit 0; }

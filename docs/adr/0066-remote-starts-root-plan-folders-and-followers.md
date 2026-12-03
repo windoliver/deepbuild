@@ -1,4 +1,4 @@
-# 0065: remote starts, root plan folders and followers
+# 0066: remote starts, root plan folders and followers
 
 Decisions in `packages/hub/src/hosts.ts`, from #4468. `formal/tla/RemoteHostAndRootPlan.tla` models each one.
 
