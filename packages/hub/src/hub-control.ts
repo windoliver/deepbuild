@@ -535,7 +535,7 @@ export class HubControl {
     });
   }
   briefAnswered(delivery: Delivery): boolean { return this.briefs().answered(delivery); }
-  briefsDue(): Promise<void> { return this.briefs().due(); }
+  briefsDue(): Promise<boolean> { return this.briefs().due(); }
 
   async enteredProject(session: string, cwd: string): Promise<void> { return this.work.enteredProject(session, cwd); }
 

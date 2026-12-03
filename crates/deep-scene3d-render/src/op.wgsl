@@ -21,7 +21,7 @@ fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
     let world = normalize(in.normal);
     let toward = cross(frame.right.xyz, frame.up.xyz);
     let view = vec3<f32>(dot(world, frame.right.xyz), dot(world, frame.up.xyz), dot(world, toward));
-    return op_material(MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent));
+    return op_material(MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5));
 }
 
 // The operator's outputs over the mesh's tangent, or under the planted bump_ignores_handedness

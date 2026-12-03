@@ -609,6 +609,12 @@ pub(crate) const LITERAL_FIELDS: &[&str] = &[
     "quad",
     "jitter",
     "metric",
+    "feature",
+    "stops",
+    "axis",
+    "profile",
+    "phase",
+    "scale",
 ];
 /// The look's status roles: no operator reads or writes one (Status guard).
 pub const STATUS_ROLES: &[&str] = &[

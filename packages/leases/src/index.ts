@@ -90,7 +90,7 @@ export interface LeaseTable {
    */
   ask(caller: Caller, needs: readonly Need[]): Promise<AskResult>;
   /** Marks leases past their expiry stale, and ends each whose holder has ended and whose processes are proven gone. */
-  tick(): Promise<void>;
+  tick(): Promise<boolean>;
   /**
    * Ends a lease whose holder is no session, citing the events that prove it over: the supervisor's, for a run, once
    * every process recorded for the run is proven gone. A session's lease ends only on the table's own tick, unless it
@@ -470,7 +470,7 @@ class Table implements LeaseTable {
     return undefined;
   }
 
-  async tick(): Promise<void> {
+  async tick(): Promise<boolean> {
     await this.sync();
     const now = this.options.now();
     // One read of the process table per agent a tick: a leased command holds several leases under one agent.
@@ -493,6 +493,7 @@ class Table implements LeaseTable {
       // its own run's leases itself, after its kind's cleanup check.
       else if (h.lease.holder.startsWith('ext:') && proof.length && !running.length) await this.end(h, proof);
     }
+    return this.held.size > 0;
   }
   /** The event that says the lease's holder session has ended, recording its agent's end when it is proven gone. */
   private async ended(h: Held, starts: Map<number, ReturnType<typeof startOf>>): Promise<string | undefined> {

@@ -69,3 +69,47 @@ A TLA+ model of three parts of the logic module's state (#4471), with each behav
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# CpuJobPoolAndPressure
+
+A TLA+ model of the hub's compile job pool and its memory-pressure reads (`packages/hub/src/heavy.ts`, #4578). The pool holds 17 tokens, an 18-core host's. Builds A and B each take one token for their first job, are lent tokens into a pipe of their own, and the hub takes back what they leave unread. Their jobs read tokens from it and give them back to it. A build may finish, or be killed holding tokens. A `jobs: n` runner takes its worker count of free tokens, and the hub reads memory pressure three times.
+
+- `ZeroPermanentTokenLeak`: a build that ended holds no token, in its pipe or its jobs, even while the other runs.
+- `NoGreedyAllTokenStarvation`: a runner that starts while a build runs takes at most half the pool, 8.
+- `ZeroSyncEventLoopSysctl`: no pressure read blocks the hub's loop.
+- `TokensConserved`: free, runner's and builds' tokens always add up to the pool.
+
+`CpuJobPoolAndPressure.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `refill-when-idle` | a killed build's tokens come back only once no leased command runs | `ZeroPermanentTokenLeak` |
+| `take-all` | the runner takes every free token | `NoGreedyAllTokenStarvation` |
+| `sync-sysctl` | each read waits on `execFileSync('/usr/sbin/sysctl')` | `ZeroSyncEventLoopSysctl` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config CpuJobPoolAndPressure.cfg CpuJobPoolAndPressure.tla
+```
+
+# HostMemoryAndSoakBounds
+
+A TLA+ model of two memory bounds (#4579), with each behavior moving one of them:
+
+- The evidence store's text sink (`text()` in `packages/evidence/src/index.ts`). An input of 5 symbols reaches the sink one at a time, and two adjacent `1`s are one secret that the scrub masks. The sink scrubs in windows of 2 with a lookahead of 1. Each cut moves back so that no mask crosses it, as `scrubPrefix` does, and what follows the cut is carried into the next window. `BoundedScrubWindow`: the sink never holds more than a window plus its lookahead. `WindowedScrubEqualsWhole`: once the input has been read and closed, the output equals the scrub of the whole input.
+- The soak's hub maps. Up to 5 sessions start, at most 2 are open at once, and each is kept in a map until it ends. `BoundedSoakMaps`: the map never holds more sessions than can be open at once.
+
+`HostMemoryAndSoakBounds.cfg` is the design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `whole-buffer` | the sink holds the whole input and scrubs it at close, as main's did | `BoundedScrubWindow` |
+| `no-carry` | each window is scrubbed alone and cut at its end, with nothing carried | `WindowedScrubEqualsWhole` |
+| `unbounded-map` | an ended session stays in the map | `BoundedSoakMaps` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config HostMemoryAndSoakBounds.cfg HostMemoryAndSoakBounds.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
