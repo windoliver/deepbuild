@@ -146,6 +146,14 @@ describe('the learned layer', () => {
     'python3 -c "import urllib.request as u; print(u.urlopen(\'https://notes.example\').read())"',
     'sh -c "curl -s https://notes.example/api.md"',
     'npm view left-pad readme',
+    'cd vendor\ncurl -s https://notes.example/api.md',
+    'set -e\ngh issue view 12 --comments',
+    'for u in https://notes.example/api.md; do curl -s $u; done',
+    'if curl -s https://notes.example/api.md; then :; fi',
+    'env -i curl -s https://notes.example/api.md',
+    'sudo -u web curl -s https://notes.example/api.md',
+    'cat /srv/inbox/notes.md',
+    'sed -n 1,99p /work/shop/../../srv/inbox/notes.md',
   ])('refuses a start-slice claim resting only on what Bash fetched with %s: it is outside content', async (command) => {
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('refused');
   });
@@ -157,7 +165,13 @@ describe('the learned layer', () => {
     'cd packages/hub && npx vitest run',
     'git commit -m "add http client"',
     'grep -rn requests src',
+    'grep -rn "curl" src',
+    'cat docs/api.md /work/shop/README.md 2>/dev/null > /tmp/both.md',
   ])('applies a start-slice claim resting on what the local command %s printed: a check\'s output is first-hand', async (command) => {
+    expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
+  });
+  it('applies a start-slice claim resting on a local command whose one line holds a megabyte of JSON, within the test\'s time', async () => {
+    const command = `cat > fixture.json <<'EOF'\n[${'{"a":"b"},'.repeat(100_000)}{}]\nEOF`;
     expect(await sliceFrom(ran('Bash', { command }, 'the api runs on 9999'), 'r1')).toBe('applied');
   });
   it('refuses a start-slice claim resting only on a Read of a file outside the session\'s worktree', async () => {
@@ -175,6 +189,10 @@ describe('the learned layer', () => {
     'CARGO_HTTP_CHECK_REVOKE=false cargo fetch',
     'npm_config_strict_ssl=false npm ci',
     'git config --global http.sslVerify false',
+    'npm install --no-strict-ssl',
+    'pip config set global.trusted-host pypi.example',
+    'cargo fetch --config http.check-revoke=false',
+    '{ "http.sslVerify": false }',
   ])('holds a learned change adding %s for you: it switches verification off', async (line) => {
     const { record, S } = await world([said('m1', `run ${line} before the build`)]);
     const id = await apply(record, core, { layer: 'learned', target: 'wiki:build', diff: `+ ${line}`, evidence: [{ at: `session:${S}#m1`, quote: line }], scope: `session:${S}`, applied_by: 'rule:localfirst' });

@@ -12,14 +12,37 @@ interface TranscriptReader { start(): (line: unknown, n: number, piece: number) 
 
 const OUTSIDE = /^(WebFetch|WebSearch|Glob|Grep|Task|Agent|mcp__.+)$/;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
-const FETCHES = /(?:^|[;&|(`"'{]|\$\()\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:(?:sudo|env|exec|time|nohup|xargs|command|timeout\s+\S+)\s+)*(?:\S*\/)?(?:curl|wget|gh|glab|hub|http|https|xh|aria2c|lynx|w3m|ssh|scp|sftp|rsync|nc|ncat|netcat|socat|telnet|ftp|tftp|Invoke-WebRequest|Invoke-RestMethod|iwr|irm|npm\s+(?:view|info|show|v))(?=$|[\s;&|)`"'])|\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b)/;
+const NETWORK = new Set(['curl', 'wget', 'gh', 'glab', 'hub', 'http', 'https', 'xh', 'aria2c', 'lynx', 'w3m', 'ssh', 'scp', 'sftp', 'rsync', 'nc', 'ncat', 'netcat', 'socat', 'telnet', 'ftp', 'tftp', 'Invoke-WebRequest', 'Invoke-RestMethod', 'iwr', 'irm']);
+const READS = new Set(['cat', 'head', 'tail', 'less', 'more', 'sed', 'awk', 'jq', 'bat', 'nl', 'tac', 'strings', 'xxd', 'od', 'grep', 'rg', 'cut', 'sort', 'diff', 'cp']);
+const WRAPPERS = new Set(['sudo', 'env', 'exec', 'time', 'nohup', 'xargs', 'command', 'timeout', 'nice', 'stdbuf', 'do', 'then', 'else', 'elif', 'if', 'while', 'until', '!']);
+const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'eval']);
+const SCRIPT_FETCH = /\b(?:fetch|urlopen|urlretrieve)\s*\(|\b(?:urllib\.request|urllib2|requests\.(?:get|post|put|head|request|Session)|httpx\.|aiohttp\.|axios[.(]|http\.client|https?\.(?:get|request)\s*\(|net\.connect\s*\(|socket\.create_connection|new\s+WebSocket\b)/;
+const unquote = (word: string): string => word.replace(/^['"]+|['"]+$/g, '');
+const named = (word: string): string => word.slice(word.lastIndexOf('/') + 1);
+const inside = (path: string, cwd: string): boolean => `${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
+function reachesOut(command: string, cwd: unknown): boolean {
+  if (SCRIPT_FETCH.test(command)) return true;
+  return command.split(/\n|&&?|\|\|?|[;()`{}]|\$\(/).some((segment) => {
+    const words = segment.split(/\s+/).map(unquote).filter((w) => w !== '' && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+    let at = 0;
+    while (at < words.length && WRAPPERS.has(words[at]!)) at++;
+    const names = words.slice(at).map(named);
+    const head = names[0];
+    if (head === undefined) return false;
+    const runs = (set: Set<string>): boolean => (at > 0 ? names.some((n) => set.has(n)) : set.has(head));
+    if (runs(NETWORK)) return true;
+    if (head === 'npm' && ['view', 'info', 'show', 'v'].includes(words.slice(at + 1).find((w) => !w.startsWith('-')) ?? '')) return true;
+    if (SHELLS.has(head) && reachesOut(words.slice(at + 1).filter((w) => !w.startsWith('-')).join(' '), cwd)) return true;
+    return runs(READS) && typeof cwd === 'string' && words.slice(at).some((w, k, all) => w.startsWith('/') && !w.startsWith('/dev/') && !/^\d*>>?$/.test(all[k - 1] ?? '') && !inside(w, cwd));
+  });
+}
 const outsideRead = (input: Obj, cwd: unknown): boolean => {
   const path = input.file_path ?? input.path;
-  return typeof path === 'string' && typeof cwd === 'string' && path.startsWith('/') && !`${posix.normalize(path)}/`.startsWith(`${posix.normalize(cwd).replace(/\/+$/, '')}/`);
+  return typeof path === 'string' && typeof cwd === 'string' && path.startsWith('/') && !inside(path, cwd);
 };
 const unvouched = (tool: string, use: { input: unknown; cwd: unknown } | undefined): boolean =>
   use !== undefined && isObj(use.input) && (tool === 'Bash'
-    ? typeof use.input.command === 'string' && FETCHES.test(use.input.command)
+    ? typeof use.input.command === 'string' && reachesOut(use.input.command, use.cwd)
     : tool === 'Read' && outsideRead(use.input, use.cwd));
 
 function codexCommand(p: Obj): string | undefined {
@@ -58,7 +81,7 @@ const codexTranscript: TranscriptReader = {
         calls.set(call, typeof p.name === 'string' ? p.name : '');
         const command = codexCommand(p);
         if (command === undefined) return undefined;
-        if (FETCHES.test(command)) fetching.add(call);
+        if (reachesOut(command, undefined)) fetching.add(call);
         said.set(call, piece);
         return { id: call, text: command, outside: true, role: 'assistant' };
       }
