@@ -124,7 +124,6 @@ import { SessionFlags } from './session-flags.js';
 import { McpOperations } from './mcp-operations.js';
 import { HubControl } from './hub-control.js';
 import { loopAt, loopsOfTurn, turnFrom } from './turn-loops.js';
-export type { CallContext } from './session-types.js';
 
 type HookReply = { context?: string; block?: string; message?: string };
 /** Internal kernel. Production constructs it through hub-runtime.createCore; package entry points stay unchanged. */
