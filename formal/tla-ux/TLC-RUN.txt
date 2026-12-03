@@ -3,32 +3,40 @@
 
 ## UniversalTypeBox.cfg
 Model checking completed. No error has been found.
-3196 states generated, 536 distinct states found, 0 states left on queue.
+8260 states generated, 1292 distinct states found, 0 states left on queue.
 
 ## UniversalTypeBox.clears-on-refusal.cfg
 Error: Invariant NoLostDraftOnRefusalOrError is violated.
-126 states generated, 62 distinct states found, 48 states left on queue.
+186 states generated, 122 distinct states found, 108 states left on queue.
 
 ## UniversalTypeBox.silent-return.cfg
 Error: Invariant NoSilentDeadKey is violated.
-30 states generated, 20 distinct states found, 16 states left on queue.
+42 states generated, 32 distinct states found, 28 states left on queue.
 
 ## UniversalTypeBox.send-reads-send.cfg
 Error: Invariant ExplicitActionPreview is violated.
-44 states generated, 24 distinct states found, 18 states left on queue.
+56 states generated, 36 distinct states found, 30 states left on queue.
 
 ## UniversalTypeBox.ask-starts-work.cfg
 Error: Invariant UniversalRouting is violated.
-472 states generated, 143 distinct states found, 88 states left on queue.
+948 states generated, 320 distinct states found, 219 states left on queue.
 
 ## UniversalTypeBox.session-not-steered.cfg
 Error: Invariant UniversalRouting is violated.
-222 states generated, 74 distinct states found, 49 states left on queue.
+412 states generated, 162 distinct states found, 124 states left on queue.
 
 ## UniversalTypeBox.rule-as-new-project.cfg
 Error: Invariant UniversalRouting is violated.
-316 states generated, 102 distinct states found, 66 states left on queue.
+588 states generated, 212 distinct states found, 153 states left on queue.
+
+## UniversalTypeBox.link-as-new-project.cfg
+Error: Invariant UniversalRouting is violated.
+668 states generated, 238 distinct states found, 170 states left on queue.
+
+## UniversalTypeBox.question-starts-work.cfg
+Error: Invariant UniversalRouting is violated.
+724 states generated, 252 distinct states found, 177 states left on queue.
 
 ## UniversalTypeBox.draft-waits-for-click.cfg
 Error: Invariant DraftedProposalOpensCard is violated.
-747 states generated, 187 distinct states found, 88 states left on queue.
+1644 states generated, 432 distinct states found, 224 states left on queue.

@@ -46,6 +46,9 @@ enum Read {
     Unknown,
     Change,
     Project,
+    Known,
+    Link,
+    Question,
 }
 
 /// The box: your words, what a ⌘K preference word drafted them beside, and what came back.
@@ -64,6 +67,145 @@ pub struct WordsBox {
 
 fn steering(cx: &App) -> Option<String> {
     crate::open::opened_session(cx).filter(|_| crate::card::showing(cx).is_none())
+}
+
+fn link_in(words: &str) -> Option<String> {
+    repo_key(words).filter(|_| !crate::plain::planted("link-as-new-project"))
+}
+
+fn is_question(words: &str) -> bool {
+    (words.trim().ends_with('?') || question_read(words).is_some())
+        && !crate::plain::planted("question-as-new-project")
+}
+
+fn repo_key(url: &str) -> Option<String> {
+    let url = url.trim();
+    let rest = ["https://", "http://", "ssh://git@", "git@"]
+        .iter()
+        .find_map(|scheme| url.strip_prefix(scheme))?;
+    let rest = rest.replacen(':', "/", usize::from(url.starts_with("git@")));
+    let mut parts = rest.trim_end_matches('/').split('/');
+    let host = parts.next()?.to_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let (owner, name) = (parts.next()?, parts.next()?);
+    let name = name.strip_suffix(".git").unwrap_or(name);
+    let word = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c))
+    };
+    (["github.com", "gitlab.com", "codeberg.org"].contains(&host)
+        && parts.next().is_none()
+        && word(owner)
+        && word(name))
+    .then(|| format!("{host}/{owner}/{name}").to_lowercase())
+}
+
+fn checkouts() -> Vec<(String, String)> {
+    crate::record::with_history(|events| {
+        events
+            .iter()
+            .filter(|event| event["kind"] == "session.start")
+            .filter_map(|event| {
+                let project = event["project"].as_str().filter(|p| !p.is_empty())?;
+                Some((
+                    project.to_owned(),
+                    event["data"]["worktree"].as_str()?.to_owned(),
+                ))
+            })
+            .collect()
+    })
+}
+
+fn project_at(link: &str, checkouts: &[(String, String)]) -> Option<String> {
+    checkouts.iter().find_map(|(project, worktree)| {
+        let origin = origin_of(std::path::Path::new(worktree))?;
+        (repo_key(&origin).as_deref() == Some(link)).then(|| project.clone())
+    })
+}
+
+fn origin_of(worktree: &std::path::Path) -> Option<String> {
+    let dot = worktree.join(".git");
+    let mut dir = if dot.is_dir() {
+        dot
+    } else {
+        let linked = std::fs::read_to_string(&dot).ok()?;
+        worktree.join(linked.strip_prefix("gitdir:")?.trim())
+    };
+    if let Ok(common) = std::fs::read_to_string(dir.join("commondir")) {
+        dir = dir.join(common.trim());
+    }
+    let config = std::fs::read_to_string(dir.join("config")).ok()?;
+    let mut origin = false;
+    config.lines().map(str::trim).find_map(|line| {
+        if line.starts_with('[') {
+            origin = line == "[remote \"origin\"]";
+            return None;
+        }
+        let (key, value) = line.split_once('=')?;
+        (origin && key.trim() == "url").then(|| value.trim().to_owned())
+    })
+}
+
+fn question_read(words: &str) -> Option<&'static str> {
+    let said = words.trim().to_lowercase();
+    let said: Vec<&str> = said
+        .trim_end_matches(['?', '!', '.'])
+        .split_whitespace()
+        .collect();
+    match said.join(" ").as_str() {
+        "what did you learn" => Some("memory.list"),
+        "what costs me most" => Some("numbers.read"),
+        _ => None,
+    }
+}
+
+fn answer(read: Option<&str>, heard: &Value) -> String {
+    let rows = |key: &str| heard[key].as_array().cloned().unwrap_or_default();
+    match read {
+        Some("memory.list") => {
+            let lessons: Vec<String> = rows("lessons")
+                .iter()
+                .filter_map(|lesson| lesson["text"].as_str().map(crate::question::visible))
+                .collect();
+            if lessons.is_empty() {
+                copy::text("words.learned_nothing").to_owned()
+            } else {
+                copy::fill("words.learned", &[&lessons.join("; ")])
+            }
+        }
+        Some("numbers.read") => {
+            let rows = rows("rows");
+            let most = rows
+                .iter()
+                .filter(|row| row["id"] == "spend.usd")
+                .filter_map(|row| Some((row["subject"].as_str()?, row["value"].as_f64()?)))
+                .max_by(|a, b| a.1.total_cmp(&b.1));
+            match most {
+                Some((subject, usd)) => copy::fill(
+                    "words.costs_most",
+                    &[&part_named(subject), &format!("${usd:.2}")],
+                ),
+                None => copy::text("words.costs_nothing").to_owned(),
+            }
+        }
+        _ => copy::text("words.questions").to_owned(),
+    }
+}
+
+fn part_named(subject: &str) -> String {
+    crate::record::with_history(|events| {
+        events.iter().find_map(|event| {
+            (event["kind"] == "task.created" && event["data"]["task_ref"] == subject)
+                .then(|| {
+                    event["data"]["title"]
+                        .as_str()
+                        .map(crate::question::visible)
+                })
+                .flatten()
+        })
+    })
+    .unwrap_or_else(|| subject.to_owned())
 }
 
 fn read_words(words: &str) -> Read {
@@ -183,6 +325,12 @@ impl WordsBox {
         if words.is_empty() || answering(cx).is_some() || steering(cx).is_some() {
             return;
         }
+        if is_question(&words) {
+            self.read.1 = Read::Question;
+            return;
+        }
+        let link = link_in(&words);
+        let checkouts = link.as_ref().map(|_| checkouts()).unwrap_or_default();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(READ_AFTER).await;
             let asked = words.clone();
@@ -192,7 +340,16 @@ impl WordsBox {
             {
                 return;
             }
-            let read = cx.background_spawn(async move { read_words(&asked) }).await;
+            let read = cx
+                .background_spawn(async move {
+                    match link {
+                        Some(link) => {
+                            project_at(&link, &checkouts).map_or(Read::Link, |_| Read::Known)
+                        }
+                        None => read_words(&asked),
+                    }
+                })
+                .await;
             let _ = this.update(cx, |this, cx| {
                 if this.read.0 == words {
                     this.read.1 = read;
@@ -235,6 +392,12 @@ impl WordsBox {
         }
         if let Some(session) = steering(cx) {
             return self.steer(session, words, window, cx);
+        }
+        if let Some(link) = link_in(&words) {
+            return self.open_repo(link, window, cx);
+        }
+        if is_question(&words) {
+            return self.ask(words, window, cx);
         }
         let say = self.say.clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -295,6 +458,54 @@ impl WordsBox {
         cx.defer_in(window, move |_, window, cx| {
             crate::open::open(&address, window, cx).ok();
         });
+    }
+
+    fn open_repo(&mut self, link: String, window: &mut Window, cx: &mut Context<Self>) {
+        let checkouts = checkouts();
+        cx.spawn_in(window, async move |this, cx| {
+            let project = cx
+                .background_spawn(async move { project_at(&link, &checkouts) })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match project {
+                    Some(project) => {
+                        this.said = Said::Nothing;
+                        this.clear(window, cx);
+                        let address =
+                            crate::address::Address::new(crate::address::Place::Project, &project);
+                        cx.defer_in(window, move |_, window, cx| {
+                            crate::open::open(&address, window, cx).ok();
+                        });
+                    }
+                    None => this.said = Said::Unread(copy::text("words.repo_not_built").to_owned()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn ask(&mut self, words: String, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            let read = question_read(&words);
+            let heard = cx
+                .background_spawn(async move {
+                    match read {
+                        Some(method) => crate::hub::call_app(method, json!({}))
+                            .map_err(|error| crate::hub::why(&error)),
+                        None => Ok(Value::Null),
+                    }
+                })
+                .await;
+            let _ = this.update_in(cx, |this, _, cx| {
+                this.said = Said::Unread(match heard {
+                    Ok(heard) => answer(read, &heard),
+                    Err(error) => copy::fill("words.hub_didnt_take", &[&error]),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn steer(
@@ -594,6 +805,9 @@ impl WordsBox {
         match self.read {
             (ref read, Read::Change) if read == draft.trim() => copy::text("words.draft_change"),
             (ref read, Read::Project) if read == draft.trim() => copy::text("words.new_project"),
+            (ref read, Read::Known) if read == draft.trim() => copy::text("words.open_project"),
+            (ref read, Read::Link) if read == draft.trim() => copy::text("words.add_repo"),
+            (ref read, Read::Question) if read == draft.trim() => copy::text("words.ask_deepbuild"),
             _ => copy::text("words.send"),
         }
     }

@@ -2116,6 +2116,10 @@
     "text": "设置在说明原因之前就停止了。请再按“开始设置”重试。",
     "source": "39ba999aff25440414c75fb3bdc722f00e36d41b07d1ff041af7c73b8f46314f"
   },
+  "words.add_repo": {
+    "text": "添加仓库",
+    "source": "e8ca77db4f78b100e44c6478d353c44ae1d2ee7d9220d4085bc0342f89508bef"
+  },
   "words.appearance": {
     "text": "外观",
     "source": "3907fa7f80722a6fc58cd8c1bd30abf7638095d6774f183b6e831b7093957d1b"
@@ -2123,6 +2127,18 @@
   "words.appearance_now": {
     "text": "主题跟随 macOS 的浅色或深色外观，使用系统字体的默认大小。",
     "source": "e3f86c60daecf9b6d1a4bc6f1536a0347c3211d48d85e5e6ca11de975bab3b06"
+  },
+  "words.ask_deepbuild": {
+    "text": "询问 DeepBuild",
+    "source": "bb108b5feb3c94cadf633722c10c64e0738a4ee7d40bf864b2ac551eaf95157a"
+  },
+  "words.costs_most": {
+    "text": "{0} 花费最多：{1}。",
+    "source": "d9a30d4f294f7986268c1492398bfbc4b973682cfe343f0cb9ce333ce8ad0b19"
+  },
+  "words.costs_nothing": {
+    "text": "记录中还没有任何花费。",
+    "source": "323da71ed53581783349ba559fdd74e8886bf58feb8f122ca9c41b866806a42c"
   },
   "words.draft_change": {
     "text": "起草更改",
@@ -2144,6 +2160,14 @@
     "text": "⌘K 打开命令和页面；按 Return 发送输入框中的文字。",
     "source": "0b764cedf91ee9099b103458a45cc5c2ccef8a0db036dbefc3c2a3979b0091cf"
   },
+  "words.learned": {
+    "text": "我学到的：{0}",
+    "source": "5080e07c28b33c73deaf13bf5a205bae94e8e71a6f238e49a074db073bbd3b6f"
+  },
+  "words.learned_nothing": {
+    "text": "还没有学到任何内容。",
+    "source": "f9834acf78b208c0a7bb53541d56956f5fa494f30c9ef96f29ebe83135176fec"
+  },
   "words.new_project": {
     "text": "新项目",
     "source": "a41eb2bf7245d3bcca0c66f7b9a2c8b30a6cf975fc4bed8297811b2777956280"
@@ -2155,6 +2179,18 @@
   "words.open_its_card": {
     "text": "打开它的卡片",
     "source": "5ba8b4c1e948c84a75dd9668976b6e77fd0f516efff22ec714e76fa4d986bd61"
+  },
+  "words.open_project": {
+    "text": "打开项目",
+    "source": "5e5eba7f41abfe4ca8626fed02d332b15460bdec03f3313290986aa31a44ef05"
+  },
+  "words.questions": {
+    "text": "输入框能回答 what did you learn? 和 what costs me most?",
+    "source": "ada35101056936d47ad6c1d182d7a83d60f6091a7bb15f168b55e586d0052780"
+  },
+  "words.repo_not_built": {
+    "text": "从仓库链接开始项目尚未实现（#1341）；没有创建任何内容。",
+    "source": "e4b69d4489ebd4ebd6d1ec310f84f7c35d4c5ad28be3bae1b982992c6f7eaf5b"
   },
   "words.return_answers_nothing": {
     "text": "点击发送，将文字作为理由发送——回车键从不批准",

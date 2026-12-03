@@ -4,25 +4,33 @@ EXTENDS Naturals
 CONSTANTS KeepUntilAccepted, HintOnReturn, VerbFromRoute, Routing, OpenDrafted
 
 Pages == {"ask", "session", "project", "none"}
-Kinds == {"change", "task"}
+Kinds == {"change", "task", "known-link", "unknown-link", "question"}
 Words == {1, 2}
 
 Route(p, k) ==
   CASE p = "ask" -> "answer"
     [] p = "session" -> "steer"
     [] k = "change" -> "draft"
+    [] k = "known-link" -> "open"
+    [] k = "unknown-link" -> "say"
+    [] k = "question" -> "read"
     [] OTHER -> "project"
 
 Verb(r) ==
   CASE r = "answer" -> "Answer"
     [] r = "steer" -> "Steer"
     [] r = "draft" -> "Draft change"
+    [] r = "open" -> "Open project"
+    [] r = "say" -> "Add repo"
+    [] r = "read" -> "Ask DeepBuild"
     [] OTHER -> "New project"
 
 SentTo(p, k) ==
   CASE Routing = "ask-starts-work" /\ p = "ask" -> "project"
     [] Routing = "session-not-steered" /\ p = "session" -> IF k = "change" THEN "draft" ELSE "project"
-    [] Routing = "rule-as-new-project" /\ p = "project" -> "project"
+    [] Routing = "rule-as-new-project" /\ p = "project" /\ k = "change" -> "project"
+    [] Routing = "link-as-new-project" /\ p \in {"project", "none"} /\ k \in {"known-link", "unknown-link"} -> "project"
+    [] Routing = "question-starts-work" /\ p \in {"project", "none"} /\ k = "question" -> "project"
     [] OTHER -> Route(p, k)
 
 Shown(p, k) ==
@@ -108,8 +116,16 @@ Reply ==
   /\ pending # None
   /\ pending' = None
   /\ key' = "none"
-  /\ IF hub = "down"
-     THEN /\ UNCHANGED <<page, card, draft, accepted, label, drafted>>
+  /\ IF hub = "down" \/ pending.to \in {"say", "read"}
+     THEN /\ drafted' = FALSE
+          /\ UNCHANGED <<page, card, draft, accepted, label>>
+     ELSE IF pending.to = "open"
+     THEN /\ accepted' = accepted \cup {pending.w}
+          /\ drafted' = FALSE
+          /\ page' = "project"
+          /\ draft' = IF draft = pending.w THEN 0 ELSE draft
+          /\ label' = Shown("project", kind)
+          /\ UNCHANGED card
      ELSE /\ accepted' = accepted \cup {pending.w}
           /\ IF pending.to = "draft"
              THEN /\ drafted' = TRUE

@@ -30,6 +30,7 @@ pub struct HubCopy {
     /// #1498: the hub's canvas core, as a session's page reads it.
     core: Mutex<Option<Core>>,
     agents: Option<Value>,
+    reads: Value,
     lookups: Mutex<Option<Result<Lookups, String>>>,
     held_reads: Mutex<HeldReads>,
     turn: Condvar,
@@ -88,10 +89,11 @@ impl Drop for Lookups {
 }
 
 impl HubCopy {
-    pub fn new(events: &[Value], core: Core, agents: Option<Value>) -> Arc<HubCopy> {
+    pub fn new(events: &[Value], core: Core, agents: Option<Value>, reads: Value) -> Arc<HubCopy> {
         let copy = HubCopy {
             core: Mutex::new(Some(core)),
             agents,
+            reads,
             ..HubCopy::default()
         };
         for event in events {
@@ -302,6 +304,9 @@ impl HubCopy {
                 Ok(json!({"session": session, "request": params["request"]}))
             }
             "agents.read" => Ok(self.agents.clone().unwrap_or_else(|| json!({}))),
+            "memory.list" | "numbers.read" => {
+                Ok(self.reads.get(method).cloned().unwrap_or_else(|| json!({})))
+            }
             "find.read" => {
                 let refused =
                     |why: String| HubError::Refused(json!({"code": "lookup", "message": why}));

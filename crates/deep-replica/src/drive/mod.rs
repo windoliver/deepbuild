@@ -582,7 +582,7 @@ impl Replica {
             },
             shared_clock.clone(),
         );
-        let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents, args["reads"].clone());
         hub_copy.answers_as(&hub_state);
         if from == "record_copy" {
             hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
