@@ -91,7 +91,7 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0049](0049-canvas-check-boundary.md): what a canvas check takes from its host: the pool, a module's planted program, read-only tables and scene3d's memo
 - [0050](0050-document-changes.md): the `document.changes` check kind: which entries it reads, where `since` comes from and what a row says
 - [0051](0051-goto-edge-pan-and-mouse-look.md): the camera's goto and edge pan in the scope, the router's pointer lock apart from a look's step sums, what releases a lock, and the four game kinds in `control@1`
-- [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; HEVC and ProRes 4444 are left to the platform
+- [0052](0052-h264-encodes-only-on-the-hardware-encoder.md): an H.264 or HEVC session requires the hardware encoder and waits for one to come free rather than fall back to the software encoder; ProRes 4444 is left to the platform
 - [0053](0053-the-example-ladder.md): where a ladder example lives, how its lines, uses and grade are read, what a corpus run plays and records, and how the listing and the coverage report read it.
 - [0054](0054-flow-diagrams.md): flow diagrams: what the sankey provider decides, where a band is drawn at each frame, what reaches a derived graph, and how flow@1's rules read a graph
 - [0055](0055-a-recess-in-a-part-and-anchored-text-overlays.md): a recess cut into a part's mesh, an inset's `proxy: auto` density and schema, one placement for frame, text and controls overlays, a text overlay's roles, runs, wrapping and `below`, and a leader's dashes and arrow
