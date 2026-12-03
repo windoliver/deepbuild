@@ -225,8 +225,7 @@ function replayLog(events, tables) {
       case 'decision.applied': if (known(`ask:${bare(d.ask)}`)) targets.push(`ask:${bare(d.ask)}`); break;
       case 'task.closed': case 'task.withdrawn': if (known(e.subject)) targets.push(e.subject); break;
       case 'lease.acquired': case 'lease.released': case 'lease.stale': case 'lease.denied': {
-        // Each lease its own object, by the ID its row has: an acquire named by its own ID is a new lease; any other is
-        // about its holder's newest live lease of this resource.
+        // Each lease its own object, by its row's ID; an acquire named by its own ID is a new lease.
         const r = isObj(d.resource) ? d.resource : {};
         const at = `lease:${r.kind}/${r.key}`;
         const live = (o) => ['held', 'stale'].includes(o.state);

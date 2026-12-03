@@ -94,7 +94,6 @@ export async function simulate(seed) {
     async () => asks.length && append(as('core'), 'deadline.moved', 1, { subject: `ask:${pick(asks)}`, data: { span: HOUR / 2, deadline: t + HOUR, because: 'away' } }),
     async () => append(as('core'), 'task.closed', 1, { subject: task, data: { by_verdict: `verdict:${ulid(t)}` } }),
     async () => append(pick(WRITERS), 'task.withdrawn', 1, { subject: task, data: {} }),
-    // Two holders lease one port, either mode; an end names one of the leases, or one never acquired.
     async () => { const id = ulid(t); const l = { subject: `lease:${id}`, holder: pick(['session:S1', 'session:S2']), mode: pick(['exclusive', 'shared']) }; leased.push(l); await append(as('core'), 'lease.acquired', 3, { id, subject: l.subject, data: lease(l.holder, { mode: l.mode }) }); },
     async () => { const l = leased.length && rand() < 0.8 ? pick(leased) : { subject: `lease:${ulid(t)}`, holder: 'session:S1', mode: 'exclusive' }; await append(as('core'), 'lease.stale', 1, { subject: l.subject, data: lease(l.holder, { mode: l.mode }) }); },
     async () => { const l = leased.length && rand() < 0.8 ? pick(leased) : { subject: `lease:${ulid(t)}`, holder: 'session:S1', mode: 'exclusive' }; await append(as('core'), 'lease.released', 2, { subject: l.subject, data: lease(l.holder, { mode: l.mode, proof: rand() < 0.7 ? ends.slice(-1) : [] }) }); },
