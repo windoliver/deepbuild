@@ -18,6 +18,7 @@ mod capture;
 use call_fields::{eval_rows, rect, strings};
 mod clip;
 mod clock;
+mod cost_file;
 mod costs;
 mod counting;
 mod data_hash;
@@ -141,7 +142,9 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use deep_canvas::cost::{self, Coefficients};
+#[cfg(test)]
+use deep_canvas::cost;
+use deep_canvas::cost::Coefficients;
 use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
@@ -2619,19 +2622,6 @@ fn hash_named(name: &str) -> Option<HashVersion> {
         .find(|v| v.name() == name)
 }
 
-/// The coefficients this process estimates with: the file `--costs` names, else the build's
-/// own; one whose build isn't optimized is refused, naming its profile (#855).
-fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
-    let text = match path {
-        None => cost::REFERENCE.to_string(),
-        Some(p) => std::fs::read_to_string(p).map_err(|e| cost::Refused {
-            profile: None,
-            what: format!("costs: {p} can't be read: {e}"),
-        })?,
-    };
-    Coefficients::read(&text)
-}
-
 fn main() {
     // #225: the check times each vector field's integration by this host's clock.
     deep_canvas_marks::vector_field::time_with(Some(clock_ms));
@@ -2686,7 +2676,7 @@ fn main() {
     };
     // The cost model reads its coefficients before any scenario: a file a debug build measured
     // answers none.
-    let coefficients = match coefficients(costs.as_deref()) {
+    let coefficients = match cost_file::coefficients(costs.as_deref()) {
         Ok(c) => c,
         Err(refused) => {
             let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});

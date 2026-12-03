@@ -4,9 +4,7 @@
   "verdict": "looks_right",
   "who": "agent (owner's delegation, AGENTS.md: taste criterion)",
   "when": "2026-12-03T12:03:00Z",
-  "maker": {
-    "agent": "opencode Opus 5.5"
-  },
+  "maker": {"agent":{"model":"claude-opus-5-5","session":null}},
   "note": "Score readout at 100/125/150% stays one line in its plate; the alarm caption sits on a raised plate, readable; orange and blue tiles are labelled and clearly apart.",
   "screenshots": {
     "frame-00-7a4670a0.png": "7a4670a02ef5997c5d5df29ea90b317eb08a7600bf9fae7a191527d6b9ecb742",

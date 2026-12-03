@@ -36,8 +36,8 @@ pub fn poses(reply: &Value, body: &str) -> Option<Vec<[f64; 7]>> {
     if let Some(text) = reply["poses"][body].as_str() {
         let bytes = deep_canvas::base64::decode(text)?;
         let number = |b: &[u8]| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-        let row = |r: &[u8]| std::array::from_fn(|i| number(&r[4 * i..]));
-        return Some(bytes.chunks_exact(28).map(row).collect());
+        let row = |r: &[u8; 28]| std::array::from_fn(|i| number(&r[4 * i..]));
+        return Some(bytes.as_chunks::<28>().0.iter().map(row).collect());
     }
     let pose = |s: &Value| -> Option<[f64; 7]> {
         let (p, r) = (s["pos"].as_array()?, s["rot"].as_array()?);

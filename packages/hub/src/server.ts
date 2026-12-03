@@ -4,7 +4,7 @@
 // credential it presents in its first line, and every event takes its writer from that role.
 import { RECORD_FLOOR, recordRoom } from './disk.js';
 import { execFileSync } from 'node:child_process';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
@@ -21,6 +21,7 @@ import { prCommands } from './pr-commands.js';
 import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
+import { writeToken } from './token-file.js';
 import { FileWatch } from './file-watch.js';
 import { reaches } from './memory.js';
 import { ASKING, asksOf } from './rule-asks.js';
@@ -1424,17 +1425,6 @@ function setGatesOff(root: Root, off: boolean): void {
   const file = join(root.dir, 'gates.json');
   writeFileSync(`${file}.tmp`, `${JSON.stringify({ off, since: Date.now() })}\n`, { mode: 0o600 });
   renameSync(`${file}.tmp`, file);
-}
-
-/** Writes a token (the control token, or the app's): random, new each launch, readable only by you, never on a command line. */
-function writeToken(file: string): string {
-  const token = randomBytes(32).toString('base64url');
-  const tmp = `${file}.${process.pid}`;
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(tmp, `${token}\n`, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
-  renameSync(tmp, file);
-  return token;
 }
 
 /**

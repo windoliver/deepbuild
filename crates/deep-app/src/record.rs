@@ -45,7 +45,16 @@ fn thread_of<'a>(threads: &'a HashMap<String, String>, session: &'a Value) -> &'
 }
 
 /// The hub methods this reader calls, which the app's hello check lists (`hub::NEEDS`); no other module names them.
-pub const CALLS: [&str; 3] = ["inbox.read", "stream.subscribe", "events.read"];
+pub const CALLS: [&str; 4] = [
+    "inbox.read",
+    "stream.subscribe",
+    "events.read",
+    "numbers.read",
+];
+
+pub fn numbers() -> Result<Value, crate::hub::HubError> {
+    crate::hub::call_app(CALLS[3], serde_json::json!({}))
+}
 
 /// The events one refetch asks for at a time.
 const PAGE: usize = 1000;
