@@ -23982,6 +23982,30 @@ impl Contract for AdapterFactsV16LaunchSession {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV16LaunchResume {
+    pub readBy: AdapterFactsV16Text,
+    pub args: AdapterFactsV16Texts,
+}
+
+impl Contract for AdapterFactsV16LaunchResume {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "args"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "args", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            args: deep_contracts::required(members, at, "args")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("args".to_string(), self.args.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV16LaunchReadOnlyJob {
     pub readBy: Option<AdapterFactsV16Text>,
     pub args: AdapterFactsV16Texts,
@@ -24136,19 +24160,21 @@ pub struct AdapterFactsV16Launch {
     pub readBy: AdapterFactsV16Text,
     pub conformance: AdapterFactsV16Text,
     pub session: Option<AdapterFactsV16LaunchSession>,
+    pub resume: Option<AdapterFactsV16LaunchResume>,
     pub readOnlyJob: Option<AdapterFactsV16LaunchReadOnlyJob>,
     pub started: Option<AdapterFactsV16LaunchStarted>,
 }
 
 impl Contract for AdapterFactsV16Launch {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["readBy", "conformance", "session", "readOnlyJob", "started"])?;
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "session", "resume", "readOnlyJob", "started"])?;
         deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
         deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
         Ok(Self {
             readBy: deep_contracts::required(members, at, "readBy")?,
             conformance: deep_contracts::required(members, at, "conformance")?,
             session: deep_contracts::optional(members, at, "session")?,
+            resume: deep_contracts::optional(members, at, "resume")?,
             readOnlyJob: deep_contracts::optional(members, at, "readOnlyJob")?,
             started: deep_contracts::optional(members, at, "started")?,
         })
@@ -24159,6 +24185,9 @@ impl Contract for AdapterFactsV16Launch {
         members.push(("conformance".to_string(), self.conformance.to_json()));
         if let Some(value) = &self.session {
             members.push(("session".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.resume {
+            members.push(("resume".to_string(), value.to_json()));
         }
         if let Some(value) = &self.readOnlyJob {
             members.push(("readOnlyJob".to_string(), value.to_json()));
@@ -48138,6 +48167,30 @@ impl Contract for AdapterFactsV9LaunchSession {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct AdapterFactsV9LaunchResume {
+    pub readBy: AdapterFactsV9Text,
+    pub args: AdapterFactsV9Texts,
+}
+
+impl Contract for AdapterFactsV9LaunchResume {
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        let members = deep_contracts::members(value, at, &["readBy", "args"])?;
+        deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
+        deep_contracts::check_member(members, at, "args", &RULE_40)?;
+        Ok(Self {
+            readBy: deep_contracts::required(members, at, "readBy")?,
+            args: deep_contracts::required(members, at, "args")?,
+        })
+    }
+    fn to_json(&self) -> Value {
+        let mut members = Vec::new();
+        members.push(("readBy".to_string(), self.readBy.to_json()));
+        members.push(("args".to_string(), self.args.to_json()));
+        Value::Object(members)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct AdapterFactsV9LaunchReadOnlyJob {
     pub readBy: Option<AdapterFactsV9Text>,
     pub args: AdapterFactsV9Texts,
@@ -48292,19 +48345,21 @@ pub struct AdapterFactsV9Launch {
     pub readBy: AdapterFactsV9Text,
     pub conformance: AdapterFactsV9Text,
     pub session: Option<AdapterFactsV9LaunchSession>,
+    pub resume: Option<AdapterFactsV9LaunchResume>,
     pub readOnlyJob: Option<AdapterFactsV9LaunchReadOnlyJob>,
     pub started: Option<AdapterFactsV9LaunchStarted>,
 }
 
 impl Contract for AdapterFactsV9Launch {
     fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        let members = deep_contracts::members(value, at, &["readBy", "conformance", "session", "readOnlyJob", "started"])?;
+        let members = deep_contracts::members(value, at, &["readBy", "conformance", "session", "resume", "readOnlyJob", "started"])?;
         deep_contracts::check_member(members, at, "readBy", &RULE_3)?;
         deep_contracts::check_member(members, at, "conformance", &RULE_3)?;
         Ok(Self {
             readBy: deep_contracts::required(members, at, "readBy")?,
             conformance: deep_contracts::required(members, at, "conformance")?,
             session: deep_contracts::optional(members, at, "session")?,
+            resume: deep_contracts::optional(members, at, "resume")?,
             readOnlyJob: deep_contracts::optional(members, at, "readOnlyJob")?,
             started: deep_contracts::optional(members, at, "started")?,
         })
@@ -48315,6 +48370,9 @@ impl Contract for AdapterFactsV9Launch {
         members.push(("conformance".to_string(), self.conformance.to_json()));
         if let Some(value) = &self.session {
             members.push(("session".to_string(), value.to_json()));
+        }
+        if let Some(value) = &self.resume {
+            members.push(("resume".to_string(), value.to_json()));
         }
         if let Some(value) = &self.readOnlyJob {
             members.push(("readOnlyJob".to_string(), value.to_json()));
