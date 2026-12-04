@@ -152,11 +152,12 @@ pub fn screenshot(spec: &Value) -> Result<Value, String> {
         .ok_or("the window doesn't draw the part the spec names")?;
     let whole = cx
         .capture_screenshot(handle)
+        .map(deep_pixels::gpui::from_gpui)
         .map_err(|e| format!("offscreen rendering isn't available: {e}"))?;
     let [x, y, w, h] = part.map(|v| v.max(0) as u32);
     let (x, y) = (x.min(whole.width()), y.min(whole.height()));
     let (w, h) = (w.min(whole.width() - x), h.min(whole.height() - y));
-    let image = image::imageops::crop_imm(&whole, x, y, w, h).to_image();
+    let image = deep_pixels::imageops::crop_imm(&whole, x, y, w, h).to_image();
     if let Some(dir) = Path::new(path).parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

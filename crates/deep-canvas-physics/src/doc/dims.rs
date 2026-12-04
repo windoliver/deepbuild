@@ -200,7 +200,7 @@ impl Reader {
     }
 
     /// A body's `inertia`, kg·m²: its moments about its own x, y and z axes through its centre of
-    /// mass, each above 0, in place of the ones its shapes give at its mass.
+    /// mass, each above 0 and none more than the other two together, in place of its shapes'.
     pub(super) fn inertia(&mut self, b: &Map<String, Value>, p: &str) -> Option<[f64; 3]> {
         let v = b.get("inertia").filter(|_| !self.flat)?;
         let i = self.vec3(b, "inertia", p, [1.0; 3]);
@@ -210,9 +210,30 @@ impl Reader {
                 join(p, "inertia")
             );
             self.refuse("out_of_range", join(p, "inertia"), v, what);
+        } else if let Some(what) = unbodied(i) {
+            let what = format!("{} {what}", join(p, "inertia"));
+            self.refuse("out_of_range", join(p, "inertia"), v, what);
         }
         Some(i)
     }
+}
+
+fn unbodied(i: [f64; 3]) -> Option<String> {
+    let k = (0..3).max_by(|&a, &b| i[a].total_cmp(&i[b]))?;
+    let (x, y) = (i[(k + 1) % 3], i[(k + 2) % 3]);
+    if i[k] - (x + y) <= i[k] * 1e-6 {
+        return None;
+    }
+    let mut fix = i;
+    fix[k] = x + y;
+    let triple = |t: [f64; 3]| format!("[{}, {}, {}]", t[0], t[1], t[2]);
+    Some(format!(
+        "{} is no body's moments: {} is more than {x} + {y} = {} by more than 1 part in 10⁶ of it, and each moment must be at most the other two together; the nearest that is: {}",
+        triple(i),
+        i[k],
+        x + y,
+        triple(fix)
+    ))
 }
 
 #[cfg(test)]
@@ -329,6 +350,47 @@ mod tests {
         for bad in [json!([1, 0, 3]), json!([1, 2]), json!(2)] {
             doc["bodies"]["b"]["inertia"] = bad;
             assert_eq!(refused(&doc), ["bodies/b/inertia"]);
+        }
+    }
+
+    fn with_inertia(i: [f64; 3]) -> Value {
+        json!({
+            "kind": "physics.world@1",
+            "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
+            "shapes": {"s": {"kind": "box", "half": [1, 1, 1]}},
+            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": i}}
+        })
+    }
+
+    fn orders(i: [f64; 3]) -> [[f64; 3]; 3] {
+        [i, [i[1], i[2], i[0]], [i[2], i[0], i[1]]]
+    }
+
+    #[test]
+    fn an_inertia_whose_largest_moment_passes_the_other_two_is_refused_with_the_nearest_triple() {
+        let doc = with_inertia([1.0, 1.0, 5.0]);
+        let e = check(&doc, &RAPIER3D, &TABLE).err().unwrap_or_default();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert_eq!(
+            (e[0].code, e[0].path.as_str()),
+            ("out_of_range", "bodies/b/inertia")
+        );
+        assert_eq!(e[0].actual, json!([1.0, 1.0, 5.0]));
+        for part in [
+            "[1, 1, 5]",
+            "5 is more than 1 + 1 = 2",
+            "1 part in 10⁶",
+            "[1, 1, 2]",
+        ] {
+            assert!(e[0].what.contains(part), "{part} not in {}", e[0].what);
+        }
+        for i in [[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [1.0, 1.0, 2.000001]] {
+            for i in orders(i) {
+                assert_eq!(refused(&with_inertia(i)), Vec::<String>::new(), "{i:?}");
+            }
+        }
+        for i in orders([1.0, 1.0, 2.00001]) {
+            assert_eq!(refused(&with_inertia(i)), ["bodies/b/inertia"], "{i:?}");
         }
     }
 }

@@ -155,7 +155,7 @@ fn question_read(words: &str) -> Option<&'static str> {
         .collect();
     match said.join(" ").as_str() {
         "what did you learn" => Some("memory.list"),
-        "what costs me most" => Some("numbers.read"),
+        "what costs me most" => Some(crate::record::NUMBERS),
         _ => None,
     }
 }
@@ -174,7 +174,7 @@ fn answer(read: Option<&str>, heard: &Value) -> String {
                 copy::fill("words.learned", &[&lessons.join("; ")])
             }
         }
-        Some("numbers.read") => {
+        Some(crate::record::NUMBERS) => {
             let rows = rows("rows");
             let most = rows
                 .iter()
@@ -498,6 +498,9 @@ impl WordsBox {
             let heard = cx
                 .background_spawn(async move {
                     match read {
+                        Some(crate::record::NUMBERS) => {
+                            crate::record::numbers().map_err(|error| crate::hub::why(&error))
+                        }
                         Some(method) => crate::hub::call_app(method, json!({}))
                             .map_err(|error| crate::hub::why(&error)),
                         None => Ok(Value::Null),

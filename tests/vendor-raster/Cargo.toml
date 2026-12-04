@@ -1,0 +1,17 @@
+[package]
+name = "deepbuild-vendor-raster-proof"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+resvg = { path = "../../vendor/resvg" }
+tiny-skia = { path = "../../vendor/tiny-skia" }
+nalgebra = { path = "../../vendor/nalgebra", features = ["convert-glam033"] }
+glam = "0.33"
+
+[patch.crates-io]
+tiny-skia = { path = "../../vendor/tiny-skia" }
