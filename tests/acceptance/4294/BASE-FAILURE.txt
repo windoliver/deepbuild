@@ -1,0 +1,50 @@
+INCONCLUSIVE: not run. The blind job for #4294 may not build or run cargo on this machine (builds need a coordinator
+grant it doesn't hold), so contact_friction.rs is uncompiled and nothing below was observed. Each line is the test's
+expected result at base commit d9aba585625042f3585da34b29a3d6b7f16ef72b (main, no implementation of #4294), read
+from the base's code: crates/deep-canvas-physics/src/doc/reads.rs refuses a read word that is not in READS with
+physics.missing_field at outputs/<id>/read ("<p> needs a read: one of pose, position, ..., contact_force, ..."), and
+an expr's named read the same way at outputs/<id>/reads/<name>/read ("needs a read that is a number or a vector");
+a bake of a refused world answers ok: false, which answered() reports as "the bake call is refused".
+
+Expected at the base:
+
+  ac1_a_box_held_on_a_30_degree_slope_reads_m_g_sin_theta_4_905_n_beside_a_contact_force_of_8_496_n            FAILED
+      the "bake" call is refused: physics.missing_field at outputs/box_ramp_friction/read, and at
+      outputs/box_ramp_grip/reads/f/read
+  ac1_a_planted_backend_answering_mu_times_the_load_reads_5_098_n_and_fails_naming_the_fixture_the_answer_and_its_reading   ok
+  ac2_the_box_held_at_5_10_and_20_degrees_reads_m_g_sin_theta_and_its_grip_ratio_reads_tan_theta               FAILED
+      the "bake" call is refused, as AC1's
+  ac2_a_planted_backend_answering_mu_times_the_load_fails_each_angle_and_its_ratio                             ok
+  ac3_a_box_sliding_on_a_30_degree_slope_of_friction_0_2_reads_mu_m_g_cos_theta_1_699_n_and_a_grip_ratio_of_0_200   FAILED
+      the "bake" call is refused, as AC1's
+  ac3_a_planted_backend_reading_what_would_hold_the_sliding_box_4_905_n_fails                                  ok
+  ac4_a_3_kg_cube_on_a_2_kg_cube_on_a_20_degree_slope_reads_16_776_n_with_the_slope_and_10_066_n_with_the_upper_cube_at_3_s   FAILED
+      the "bake" call is refused: physics.missing_field at outputs/lower_ramp/read (and lower_upper, ramp_lower)
+  ac4_a_planted_backend_answering_any_with_by_the_bodys_net_friction_reads_6_710_n_and_fails_for_both          ok
+  ac5_a_planted_backend_adding_a_manifolds_figure_once_for_each_of_its_four_points_reads_several_times_4_905_n_and_fails   ok
+  ac5_a_planted_backend_reading_each_points_own_friction_field_reads_0_and_fails                               ok
+  ac6_the_20_degree_box_with_sleep_on_reads_3_355_n_at_every_step_from_1_s_to_10_s_through_the_step_it_writes_rest   FAILED
+      the "bake" call is refused, as AC1's
+  ac6_a_planted_backend_reading_0_for_a_sleeping_body_fails_naming_the_rest_step                               ok
+  ac6_a_cube_in_free_fall_and_a_with_the_body_never_touches_read_0_exactly                                     FAILED
+      the "bake" call is refused: physics.missing_field at outputs/faller_ramp/read and outputs/box_post/read
+  ac6_a_planted_reading_of_the_net_friction_for_a_with_never_touched_fails_reading_0_exactly                   ok
+  ac7_the_reading_is_in_the_bakes_outputs_at_the_frame_rate_and_a_seek_to_3_s_equals_playing                   FAILED
+      the "bake" call is refused, as AC1's
+  ac7_worlds_with_no_contact_friction_output_bake_the_merge_bases_step_hashes_and_bytes                        FAILED
+      on the seed: "bakes differ from the merge base's", printing the READINGS line; ok once base-readings.json
+      holds that line (README, Filling base-readings.json)
+  ac7_a_planted_bake_at_5_substeps_fails_the_same_judge                                                        ok
+  ac8_the_contact_friction_fixtures_join_the_kit_once_and_rapier_passes_them                                   FAILED
+      "the kit holds no fixture whose world has a contact_friction output", and no fixture answers each of
+      4.905, 0.855, 1.703, 3.355, 1.699, 16.776 and 10.066 N
+  ac8_a_planted_fixture_answering_mu_times_the_load_5_098_n_for_the_30_degree_box_fails_through_the_kit       FAILED
+      "the kit holds no contact_friction fixture answering 4.905 N to plant" (expected at the base: it needs the
+      change's fixtures)
+
+Expected: every criterion test fails at the base for the expected reason (the base reads no contact_friction and its
+kit holds no such fixture); every planted twin but AC8's passes at the base, its plant failing the judge.
+
+To replace this file with an observed run: in a coordinator-granted unit at the base commit with this folder and
+crates/deep-physics-rapier/tests/acceptance_4294.rs, fill base-readings.json first (README), then run
+cargo test -p deep-physics-rapier --locked --test acceptance_4294 and record each test's result and panic reason.
