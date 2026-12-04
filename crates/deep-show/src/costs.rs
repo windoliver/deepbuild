@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use deep_canvas::cost::counts;
+use deep_canvas::cost::{self, counts, Coefficients};
 use deep_canvas::schedule::{default_view, Options, Scheduler, Session as DocSession};
 use deep_canvas::show::{stamp, Writer, WriterKind};
 use deep_text::cache::Stats;
@@ -164,6 +164,17 @@ fn read_board(
         out.insert(*op, (ns[ns.len() / 2], v, g));
     }
     Ok(out)
+}
+
+pub fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
+    let text = match path {
+        None => cost::REFERENCE.to_string(),
+        Some(p) => std::fs::read_to_string(p).map_err(|e| cost::Refused {
+            profile: None,
+            what: format!("costs: {p} can't be read: {e}"),
+        })?,
+    };
+    Coefficients::read(&text)
 }
 
 /// The build answering: its Cargo profile and its toolchain, as `rustc -V` prints it, which a

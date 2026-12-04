@@ -15,3 +15,11 @@ deep-canvas = { path = "../deep-canvas" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 unicode-normalization = "0.1"
+
+[[test]]
+name = "acceptance_4398_redraft_alias"
+path = "../../tests/acceptance/4398-redraft-amended/alias.rs"
+
+[[test]]
+name = "acceptance_4398_seek"
+path = "../../tests/acceptance/4398/seek.rs"

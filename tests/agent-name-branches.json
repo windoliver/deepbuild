@@ -1,12 +1,8 @@
 {
   "comparison": {
-    "packages/hub/src/answer-delivery.ts ?.agent === 'codex'": 1,
-    "packages/hub/src/answer-delivery.ts ?.agent === 'pi'": 1,
     "packages/hub/src/answer-delivery.ts meta.agent === 'paseo'": 3,
     "packages/hub/src/answer-delivery.ts session.agent !== 'paseo'": 1,
     "packages/hub/src/answers.ts last.agent === 'codex'": 1,
-    "packages/hub/src/canvas.ts agent === 'claude-code'": 1,
-    "packages/hub/src/canvas.ts agent === 'codex'": 1,
     "packages/hub/src/core.ts agent === 'claude'": 1,
     "packages/hub/src/core.ts agent === 'codex'": 1,
     "packages/hub/src/core.ts live.agent === 'claude-code'": 1,
@@ -53,7 +49,6 @@
     "packages/hub/src/status.ts row.agent !== 'claude-code'": 1,
     "packages/hub/src/tool-load.ts agent !== 'claude'": 1,
     "packages/hub/src/tool-load.ts agent !== 'claude-code'": 1,
-    "packages/hub/src/verdict-chat.ts f.agent === 'codex'": 1,
     "packages/hub/src/wiki-build.ts a === 'claude-code'": 1,
     "packages/hub/src/wiki-build.ts agent === 'claude-code'": 1,
     "packages/hub/src/wiki-build.ts agent === 'codex'": 1,
@@ -61,9 +56,7 @@
     "packages/hub/src/wiki-build.ts r.agent !== 'pi'": 1,
     "packages/hub/src/wiki-build.ts r.agent === 'codex'": 1,
     "packages/hub/src/wiki-build.ts r.agent === 'cursor'": 1,
-    "packages/hub/src/wiki-build.ts r.agent === 'pi'": 1,
-    "packages/hub/src/work.ts agent === 'claude-code'": 1,
-    "packages/hub/src/work.ts agent === 'codex'": 1
+    "packages/hub/src/wiki-build.ts r.agent === 'pi'": 1
   },
   "set": {
     "packages/hub/src/rules.ts ['claude-code', 'claude', 'codex'].includes(": 1,
@@ -74,7 +67,6 @@
     "packages/hub/src/stop-judging.ts e.agent = 'codex'": 1
   },
   "registry": {
-    "packages/hub/src/answer-delivery.ts registry().get('claude'": 1,
     "packages/hub/src/core.ts registry().get('codex'": 1,
     "packages/hub/src/paseo-reading.ts coverage('paseo'": 1,
     "packages/hub/src/paseo-reading.ts coveredBy('paseo'": 1,

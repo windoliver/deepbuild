@@ -32,7 +32,7 @@ fn every_seal_in_the_process_counts() {
     for _ in 0..2 {
         seal(
             None,
-            Coefficients::read(cost::REFERENCE).expect("the build's own"),
+            Coefficients::read(deep_canvas::cost::REFERENCE).expect("the build's own"),
         )
         .expect("the shipped set seals");
     }
