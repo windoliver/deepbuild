@@ -121,7 +121,6 @@ interface HubControlOptions {
     readonly store: EvidenceStore;
     readonly devices: Devices;
     readonly confirmer: Confirmer;
-    readonly trust: ProjectTrust;
     readonly teardowns: Teardowns;
     readonly openItems: OpenItems;
     readonly checkouts: Checkouts;
