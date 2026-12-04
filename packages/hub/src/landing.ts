@@ -42,7 +42,7 @@ interface Requirement { req: string; text: string; settled_by: string | null; ou
  * One judgement of a change: its claim's verdict on the merge of its head with main, and what that merge was. One that
  * waits only on calls (#1345) names what its landing would reach that a revert can't take back, and the calls it raised.
  */
-interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
+interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; reasons?: string[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
 /** A call a change waits on (#1345): one requirement whose oracle is you, still pending on the change's merge with main. */
 interface Call { issue: number; pr: number; head: string; main: string; commit: string; claim: string; req: string; text: string; reaches: string | null }
 /** Raises the call for a requirement, or finds the one raised for it already: its handle. Given only where calls are on. */
@@ -78,9 +78,9 @@ interface LandingOptions {
    * The change judged as one claim on `commit`, a merge commit the checkout holds, by the issue's locked definition:
    * resolves with its verdict once it's made, or undefined when none was made in time.
    */
-  judge(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: Requirement[] } | undefined>;
+  judge(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: Requirement[]; reasons: string[] } | undefined>;
   /** A claim's newest recorded verdict, made once your answers to its calls came (#1345); undefined while it still waits. */
-  verdict(claim: string): Promise<{ outcome: Outcome; requirements: Requirement[] } | undefined>;
+  verdict(claim: string): Promise<{ outcome: Outcome; requirements: Requirement[]; reasons: string[] } | undefined>;
   /** A change sent back to its own attempt: the session a run started on the issue in the checkout, if one is live, hears it. */
   sendBack(r: { checkout: string; issue: number; pr: number; files: string[]; text: string }): Promise<void>;
   appendCore(kind: string, data: Obj, extra?: { subject?: string }): Promise<void>;
@@ -236,13 +236,13 @@ export class Landing {
       // answers made, once they made one (#1345).
       const answered = onlyCalls(c.judged) && c.judged.claim ? await this.o.verdict(c.judged.claim) : undefined;
       if (!answered) return c.judged;
-      return this.judgedAs(s, checkout, c, { ...c.judged, outcome: answered.outcome, requirements: answered.requirements, at: Date.now() }, calls);
+      return this.judgedAs(s, checkout, c, { ...c.judged, outcome: answered.outcome, requirements: answered.requirements, reasons: answered.reasons, at: Date.now() }, calls);
     }
     // Each judgement is a session of its own, so a check whose key didn't change carries from the last one (#1018).
     const session = `land${letters(s.repo)}x${c.issue}x${++s.judgements}`;
     const v = await this.o.judge({ repo: s.repo, checkout, issue: c.issue, pr: c.pr, commit: merged.commit, session });
     const judged: Judged = v
-      ? { claim: v.claim, outcome: v.outcome, requirements: v.requirements, commit: merged.commit, tree: merged.tree, head, main, at: Date.now() }
+      ? { claim: v.claim, outcome: v.outcome, requirements: v.requirements, reasons: v.reasons, commit: merged.commit, tree: merged.tree, head, main, at: Date.now() }
       // No verdict, as when its definition didn't lock: nothing passed, so it's held, never landed (invariant 2).
       : { claim: '', outcome: 'BLOCKED', requirements: [], commit: merged.commit, tree: merged.tree, head, main, at: Date.now(), why: 'no verdict was made on its merge with main: its definition did not lock or its checks did not end' };
     // A change that waits only on calls asks them, where calls are on, whether it lands or waits for your answers (#1345).
@@ -539,10 +539,14 @@ export async function mergeOf(checkout: string, main: string, head: string): Pro
   const commit = await must(checkout, ['commit-tree', tree, '-p', main, '-p', head, '-m', `DeepBuild: ${head} merged with main ${main}`], FIXED);
   return { commit, tree };
 }
-/** Whether a verdict, pending or BLOCKED, waits only on requirements the scheduled budget window alone settles: never a FAIL, INVALID or INCONCLUSIVE (#4415). */
+const RANK = ['PASS', 'pending', 'INCONCLUSIVE', 'BLOCKED', 'INVALID', 'FAIL'];
+/** Whether a verdict waits only on requirements the scheduled budget window alone settles: its word and every reason it gives are theirs, and it's never a FAIL (#4415). */
 export function onlyWindow(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {
   const open = j.requirements.filter((q) => q.outcome !== 'PASS');
-  return ['pending', 'BLOCKED'].includes(j.outcome) && open.length > 0 && open.every((q) => q.settled_by === 'budget-window');
+  const reasons = 'reasons' in j && Array.isArray(j.reasons) ? j.reasons.map(String) : [];
+  const worst = Math.max(0, ...open.map((q) => RANK.indexOf(q.outcome)));
+  return j.outcome !== 'FAIL' && open.length > 0 && open.every((q) => q.settled_by === 'budget-window') && RANK.indexOf(j.outcome) === worst
+    && reasons.every((r) => open.some((q) => r.startsWith(`${q.req} `)));
 }
 /** A requirement whose oracle is you, still waiting on your answer: a call (#1345). */
 const waitsOnYou = (q: Requirement): boolean => q.oracle === 'person' && q.outcome === 'pending';

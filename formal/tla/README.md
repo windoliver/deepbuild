@@ -45,7 +45,7 @@ A TLA+ model of three hub protocols shared by several people and devices (#4469)
 
 A TLA+ model of landing in turn (`packages/hub/src/landing.ts`, #4415): four changes judged on main, PASS, BLOCKED on the budget window alone, FAIL and INVALID each with only a budget-window requirement open; one outside push to main; two worktrees of one repo landing; a forge that may drop a file from what it merged; and one hub crash, which loses everything but the record.
 
-- `NeverLandFailOrInvalid`: no FAIL, INVALID or INCONCLUSIVE change lands, whatever it left open.
+- `NeverLandFailOrInvalid`: no FAIL, INVALID or INCONCLUSIVE change lands, whatever it left open. A verdict whose word comes only from its budget-window rows, such as INVALID for a window requirement with no check, is the model's BLOCKED on the window.
 - `NoUnjudgedTreeOnMain`: main never takes a tree no verdict covered: the forge takes the judged merge commit only while main is the one it was judged on.
 - `RepoWidePauseAcrossWorktrees`: once a read-back finds another tree on main, no worktree of the repo lands.
 - `NoLostIssueCloseOnCrash`: once no landing is begun and unsettled, every change that landed clean has its issue closed.
