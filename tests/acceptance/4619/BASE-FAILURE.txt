@@ -1,0 +1,173 @@
+
+ RUN  v5.0.5 ~/deepbuild/.claude/worktrees/agent-ab4f23edc391d80d4
+
+ ❯ tests/acceptance/4619/ready.test.ts (2 tests | 2 failed) 70ms
+   × #4619.5f9c77b9 a pull request opened as a draft at 09:00, made ready at 13:00 the next day and reviewed by a person at 15:00 that day reads 2 h, not the 30 h from its opening 28ms
+   × #4619.5f9c77b9 made a draft again and ready a second time before the review, time to first review reads from the second ready, not the first ready, the opening or a ready after the review 7ms
+ ❯ tests/acceptance/4619/first-pass.test.ts (2 tests | 2 failed) 169ms
+   × #4619.5307c6e2 of five merged pull requests, one with changes requested by a person, one approved by a person, one with changes requested by a bot alone and two with no review, first-pass merges reads 1 of 2, not 3 of 5 66ms
+   × #4619.5307c6e2 of the same five, 3 are counted as not reviewed by a person in a reading of their own beside first-pass merges 30ms
+ ❯ tests/acceptance/4619/first-review.test.ts (2 tests | 2 failed) 108ms
+   × #4619.3ab17dbd a review by an account the forge marks as a bot is left out: opened 09:00, the bot's review 09:05, a person's 15:00, time to first review reads 6 h 37ms
+   × #4619.3ab17dbd a review by a login ending in [bot] that the forge marks as a user is left out: opened 09:00, its review 09:05, a person's 15:00, time to first review reads 6 h 16ms
+ ❯ tests/acceptance/4619/timeline-refused.test.ts (1 test | 1 failed) 119ms
+   × #4619.fa7166f8 with one pull request's timeline refused by the forge, it adds nothing to time to first review and the number counts 3 of the 4 reviewed, never its 30 min wait from opening 71ms
+ ❯ tests/acceptance/4619/merged-last.test.ts (1 test | 1 failed) 167ms
+   × #4619.1253a726 with 40 merged pull requests and a comment made today on #1, merged a year ago, the 30 Forge.merged reads are #11 to #40, the 30 merged last 111ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4619/first-pass.test.ts > #4619.5307c6e2 of five merged pull requests, one with changes requested by a person, one approved by a person, one with changes requested by a bot alone and two with no review, first-pass merges reads 1 of 2, not 3 of 5
+AssertionError: first-pass merges as a share of those a person reviewed; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":0.6,"unit":"share","n":5},{"reading":"reading:acmewidgetsfirstreview","value":7200000,"unit":"ms","n":3}]: expected { value: 0.6, n: 5 } to deeply equal { value: 0.5, n: 2 }
+
+- Expected
++ Received
+
+  {
+-   "n": 2,
+-   "value": 0.5,
++   "n": 5,
++   "value": 0.6,
+  }
+
+ ❯ tests/acceptance/4619/first-pass.test.ts:15:161
+     13|   const { numbers } = await lifecycleNumbersFromStubForge(FIVE);
+     14|   const firstPass = readingNamed(numbers, 'firstpass');
+     15|   expect({ value: firstPass?.value, n: firstPass?.n }, `first-pass mer…
+       |                                                                                                                                                                 ^
+     16| }, TEST_MS);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  tests/acceptance/4619/first-pass.test.ts > #4619.5307c6e2 of the same five, 3 are counted as not reviewed by a person in a reading of their own beside first-pass merges
+AssertionError: one reading beside issuetomerge, firstpass and firstreview, counting the pull requests no person reviewed; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":0.6,"unit":"share","n":5},{"reading":"reading:acmewidgetsfirstreview","value":7200000,"unit":"ms","n":3}]: expected [] to deeply equal [ 3 ]
+
+- Expected
++ Received
+
+- [
+-   3,
+- ]
++ []
+
+ ❯ tests/acceptance/4619/first-pass.test.ts:21:193
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  tests/acceptance/4619/first-review.test.ts > #4619.3ab17dbd a review by an account the forge marks as a bot is left out: opened 09:00, the bot's review 09:05, a person's 15:00, time to first review reads 6 h
+AssertionError: time to first review in ms; 5 min (300000) is the bot's review counted; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":1,"unit":"share","n":1},{"reading":"reading:acmewidgetsfirstreview","value":300000,"unit":"ms","n":1}]: expected 300000 to be 21600000 // Object.is equality
+
+- Expected
++ Received
+
+- 21600000
++ 300000
+
+ ❯ tests/acceptance/4619/first-review.test.ts:9:150
+      7|   ]);
+      8|   const firstReview = readingNamed(numbers, 'firstreview');
+      9|   expect(firstReview?.value, `time to first review in ms; 5 min (30000…
+       |                                                                                                                                                      ^
+     10|   expect(firstReview?.n).toBe(1);
+     11| }, TEST_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  tests/acceptance/4619/first-review.test.ts > #4619.3ab17dbd a review by a login ending in [bot] that the forge marks as a user is left out: opened 09:00, its review 09:05, a person's 15:00, time to first review reads 6 h
+AssertionError: time to first review in ms; 5 min (300000) is lint-checker[bot]'s review counted; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":1,"unit":"share","n":1},{"reading":"reading:acmewidgetsfirstreview","value":300000,"unit":"ms","n":1}]: expected 300000 to be 21600000 // Object.is equality
+
+- Expected
++ Received
+
+- 21600000
++ 300000
+
+ ❯ tests/acceptance/4619/first-review.test.ts:18:163
+     16|   ]);
+     17|   const firstReview = readingNamed(numbers, 'firstreview');
+     18|   expect(firstReview?.value, `time to first review in ms; 5 min (30000…
+       |                                                                                                                                                                   ^
+     19|   expect(firstReview?.n).toBe(1);
+     20| }, TEST_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  tests/acceptance/4619/merged-last.test.ts > #4619.1253a726 with 40 merged pull requests and a comment made today on #1, merged a year ago, the 30 Forge.merged reads are #11 to #40, the 30 merged last
+AssertionError: #1 was merged on 2025-11-02 and only commented on today; the stub forge was asked ["/repos/acme/widgets/pulls?state=closed&sort=updated&direction=desc&per_page=30"]: expected [ Array(30) ] to not include 1
+ ❯ tests/acceptance/4619/merged-last.test.ts:20:170
+     18|   const { merged, asked } = await mergedFromStubForge(FORTY);
+     19|   const numbers = (merged ?? []).map((p) => p.number).sort((a, b) => a…
+     20|   expect(numbers, `#1 was merged on 2025-11-02 and only commented on t…
+       |                                                                                                                                                                          ^
+     21|   expect(numbers).toEqual(Array.from({ length: 30 }, (_, i) => i + 11)…
+     22| }, TEST_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  tests/acceptance/4619/ready.test.ts > #4619.5f9c77b9 a pull request opened as a draft at 09:00, made ready at 13:00 the next day and reviewed by a person at 15:00 that day reads 2 h, not the 30 h from its opening
+AssertionError: time to first review in ms; 30 h (108000000) counts from the opening; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":1,"unit":"share","n":1},{"reading":"reading:acmewidgetsfirstreview","value":108000000,"unit":"ms","n":1}]: expected 108000000 to be 7200000 // Object.is equality
+
+- Expected
++ Received
+
+- 7200000
++ 108000000
+
+ ❯ tests/acceptance/4619/ready.test.ts:9:148
+      7|   ]);
+      8|   const firstReview = readingNamed(numbers, 'firstreview');
+      9|   expect(firstReview?.value, `time to first review in ms; 30 h (108000…
+       |                                                                                                                                                    ^
+     10|   expect(firstReview?.n).toBe(1);
+     11| }, TEST_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  tests/acceptance/4619/ready.test.ts > #4619.5f9c77b9 made a draft again and ready a second time before the review, time to first review reads from the second ready, not the first ready, the opening or a ready after the review
+AssertionError: time to first review in ms from the second ready at 13:00; 5 h is the first ready, 30 h the opening; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":1,"unit":"share","n":1},{"reading":"reading:acmewidgetsfirstreview","value":108000000,"unit":"ms","n":1}]: expected 108000000 to be 7200000 // Object.is equality
+
+- Expected
++ Received
+
+- 7200000
++ 108000000
+
+ ❯ tests/acceptance/4619/ready.test.ts:30:179
+     28|   ]);
+     29|   const firstReview = readingNamed(numbers, 'firstreview');
+     30|   expect(firstReview?.value, `time to first review in ms from the seco…
+       |                                                                                                                                                                                   ^
+     31|   expect(firstReview?.n).toBe(1);
+     32| }, TEST_MS);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  tests/acceptance/4619/timeline-refused.test.ts > #4619.fa7166f8 with one pull request's timeline refused by the forge, it adds nothing to time to first review and the number counts 3 of the 4 reviewed, never its 30 min wait from opening
+AssertionError: time to first review over #1 to #3 alone (1 h, 2 h, 3 h); 1 h over 4 is #4's 30 min from its opening counted; the stub forge was asked [] and refused #4's; the readings were [{"reading":"reading:acmewidgetsfirstpass","value":1,"unit":"share","n":4},{"reading":"reading:acmewidgetsfirstreview","value":3600000,"unit":"ms","n":4}]: expected { value: 3600000, n: 4 } to deeply equal { value: 7200000, n: 3 }
+
+- Expected
++ Received
+
+  {
+-   "n": 3,
+-   "value": 7200000,
++   "n": 4,
++   "value": 3600000,
+  }
+
+ ❯ tests/acceptance/4619/timeline-refused.test.ts:12:325
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  8 failed (8)
+   Start at  20:01:42
+   Duration  2.85s (transform 40%, tests 29%, import 28%, setup 2%, worker 1%)
+
+    Isolate  5 workers spawned · ~118ms startup each (spawn + environment, per file)
+             at least ~471ms faster with isolate: false — reuses workers across files instead of one per file
+

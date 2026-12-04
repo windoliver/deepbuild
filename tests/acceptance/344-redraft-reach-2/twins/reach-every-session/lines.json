@@ -1,0 +1,20 @@
+{
+  "packages/hub/src/rules.ts": [
+    {
+      "find": [
+        "export async function reachOf(raw: Raw, repo: string, scope: string, since: number): Promise<{ sessions: { handle: string; tool_calls: number }[]; tool_calls: number }> {"
+      ],
+      "wrong": [
+        "export async function reachOf(raw: Raw, repo: string, _scope: string, since: number): Promise<{ sessions: { handle: string; tool_calls: number }[]; tool_calls: number }> {"
+      ]
+    },
+    {
+      "find": [
+        "    const inside = Array.isArray(paths) && paths.some((p) => typeof p === 'string' && covers(scope, relative(repo, p)) && !relative(repo, p).startsWith('..'));"
+      ],
+      "wrong": [
+        "    const inside = Array.isArray(paths) && paths.some((p) => typeof p === 'string' && !relative(repo, p).startsWith('..'));"
+      ]
+    }
+  ]
+}

@@ -29,10 +29,21 @@ export async function heldToKit<F extends SlotFill>(slot: string, what: string, 
 export class HostFiles {
   /** What `kept` last read of each file, with that file's identity, size and time. */
   private readonly last = new Map<string, { key: string; value: unknown }>();
-  constructor(private readonly home: string) {}
+  private readonly unreadable = new Set<string>();
+  constructor(private readonly home: string, private readonly safe = false) {}
   read<T>(name: string): Record<string, T> {
     const path = join(this.home, 'extensions', name);
-    return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as Record<string, T> : {};
+    return existsSync(path) ? this.parsed<T>(name, readFileSync(path, 'utf8')) : {};
+  }
+  private parsed<T>(name: string, text: string): Record<string, T> {
+    if (!this.safe) return JSON.parse(text) as Record<string, T>;
+    try {
+      return JSON.parse(text) as Record<string, T>;
+    } catch (e) {
+      if (!this.unreadable.has(name)) process.stderr.write(`deep hub: extensions/${name} doesn't read (${message(e)}); safe mode reads it as empty and leaves it as it is\n`);
+      this.unreadable.add(name);
+      return {};
+    }
   }
   /** A file as `read` gives it, read again only once its identity, size or time changed (#2648); not for changing. */
   kept<T>(name: string): Readonly<Record<string, T>> {
@@ -44,11 +55,12 @@ export class HostFiles {
     } catch { /* none yet */ }
     const last = this.last.get(name);
     if (last?.key === key) return last.value as Record<string, T>;
-    const value = key === 'none' ? {} : JSON.parse(readFileSync(path, 'utf8')) as Record<string, T>;
+    const value = key === 'none' ? {} : this.parsed<T>(name, readFileSync(path, 'utf8'));
     this.last.set(name, { key, value });
     return value;
   }
   save(name: string, value: unknown): void {
+    if (this.unreadable.has(name)) throw Error(`extensions/${name} doesn't read, so safe mode leaves it as it is: move it aside to change it`);
     const path = join(this.home, 'extensions', name);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(`${path}.tmp`, JSON.stringify(value, null, 2));
@@ -61,6 +73,14 @@ export class HostFiles {
 export const installedIds = (home: string): string[] => Object.keys(new HostFiles(home).read('installed.json'));
 
 export class Overran extends Error {}
+export class Turns {
+  private last: Promise<void> = Promise.resolve();
+  take<T>(work: () => Promise<T>): Promise<T> {
+    const now = this.last.then(work);
+    this.last = now.then(() => undefined, () => undefined);
+    return now;
+  }
+}
 export async function within<T>(ms: number, what: string, work: Promise<T>): Promise<T> {
   return stretchable(ms, what, work).done;
 }
@@ -94,3 +114,4 @@ export function stretchable<T>(ms: number, what: string, work: Promise<T>): { do
     },
   };
 }
+export { registerDevice } from './devices.js';

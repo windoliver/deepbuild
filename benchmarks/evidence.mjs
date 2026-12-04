@@ -1,8 +1,10 @@
 // One evidence-store workload per run, for the perf lane's budgets (issue #15): node benchmarks/evidence.mjs <task>.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, createReadStream, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { openEvidenceStore } from '../packages/evidence/dist/index.js';
 
@@ -18,6 +20,23 @@ const chunk = (type, data) => {
   return Buffer.concat([head, data, crc]);
 };
 
+function writeInputInChildProcess() {
+  const held = Array.from({ length: 16 }, () => randomBytes(24).toString('base64url'));
+  const file = join(root, 'input.log');
+  execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--input', file, ...held], { stdio: 'inherit' });
+  return { file, run: { held, env: { CI: 'true', API_TOKEN: held[0], BUILD_ID: held[1] } } };
+}
+function buildInput(file, held) {
+  const out = openSync(file, 'w');
+  for (let i = 0, size = 0; size < 8 * 1_048_576;) {
+    let block = '';
+    for (; block.length < 65_536 && size + block.length < 8 * 1_048_576; i++) block += i % 500 === 0 ? `step ${i}: token ${held[i % 16]}\n` : `step ${i}: compiled module ${randomBytes(6).toString('base64url')} in ${i % 97} ms\n`;
+    writeSync(out, block);
+    size += block.length;
+  }
+  closeSync(out);
+}
+
 const workloads = {
   // A 1,200 × 1,400 RGB screenshot stored uncompressed: just over 5 MB.
   async 'put-5mb'(store) {
@@ -31,19 +50,17 @@ const workloads = {
     const put = await store.connect({ role: 'deepbuild', via: 'journey' }).put({ bytes: png, kind: 'screenshot', source: 'bench', redaction: 'complete', license, declares: 'png' });
     return { bytes: (await store.get(put.evidence.sha256)).size };
   },
-  // 8 MB of build output with 16 held values and a run's env, in 64 KB chunks.
-  async 'redact-8mb'(store) {
-    const held = Array.from({ length: 16 }, () => randomBytes(24).toString('base64url'));
-    const lines = [];
-    for (let i = 0, size = 0; size < 8 * 1_048_576; i++) {
-      const line = i % 500 === 0 ? `step ${i}: token ${held[i % 16]}\n` : `step ${i}: compiled module ${randomBytes(6).toString('base64url')} in ${i % 97} ms\n`;
-      lines.push(line);
-      size += line.length;
-    }
-    const text = Buffer.from(lines.join(''));
-    const sink = store.connect({ role: 'deepbuild', via: 'job' }).text({ kind: 'log', source: 'bench', redaction: 'complete', license, run: { held, env: { CI: 'true', API_TOKEN: held[0], BUILD_ID: held[1] } } });
-    for (let at = 0; at < text.length; at += 65_536) await sink.write(text.subarray(at, at + 65_536));
-    await sink.close();
+  // 8 MB of build output with 16 held values and a run's env, read from a file in 64 KB chunks.
+  async 'redact-8mb'(store, input) {
+    const sink = store.connect({ role: 'deepbuild', via: 'job' }).text({ kind: 'log', source: 'bench', redaction: 'complete', license, run: input.run });
+    for await (const bytes of createReadStream(input.file, { highWaterMark: 65_536 })) await sink.write(bytes);
+    const put = await sink.close();
+    return { bytes: put.evidence.size, sha256: put.evidence.sha256 };
+  },
+  async 'redact-8mb-baseline'(_store, input) {
+    let bytes = 0;
+    for await (const chunk of createReadStream(input.file, { highWaterMark: 65_536 })) bytes += chunk.length;
+    return { bytes };
   },
   // A retention pass over 36 days of records at 500 a day, one in ten cited: it removes the 6 oldest days.
   async 'retain-30d'(store, clock) {
@@ -55,6 +72,7 @@ const workloads = {
 };
 
 const task = process.argv[2];
+if (task === '--input') { rmSync(root, { recursive: true, force: true }); buildInput(process.argv[3], process.argv.slice(4)); process.exit(0); }
 if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);
 try {
   const clock = { now: 0 };
@@ -66,9 +84,10 @@ try {
     }));
     writeFileSync(join(root, 'records.jsonl'), `${records.join('\n')}\n`);
   }
+  const input = task.startsWith('redact-8mb') ? writeInputInChildProcess() : undefined;
   const store = await openEvidenceStore({ root, now: () => clock.now });
-  const work = await workloads[task](store, clock);
-  if (work) console.log(JSON.stringify({ work }));
+  const work = await workloads[task](store, input ?? clock);
+  if (work) console.log(JSON.stringify(work.sha256 ? { work: { bytes: work.bytes }, sha256: work.sha256 } : { work }));
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

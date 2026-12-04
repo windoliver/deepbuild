@@ -6,7 +6,8 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { ADAPTERS, factsAdapter, registry as emptyRegistry, shipped, type Adapter, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters/unchecked';
 import type { AdapterParts } from '@deepbuild/adapters';
-export { FOREIGN } from '@deepbuild/adapters/unchecked';
+import { FOREIGN } from '@deepbuild/adapters/unchecked';
+export { FOREIGN };
 
 /**
  * `base`; DEEP_HUB_TEST_FACTS (only tests set it) names a folder whose facts files its adapters read instead, in a
@@ -41,3 +42,17 @@ let adapters: AdapterRegistry | undefined;
 /** The event loop's adapters, read once. */
 export const registry = (): AdapterRegistry => (adapters ??= widened(shipped(), emptyRegistry));
 export const adapterOf = adapterIn(registry);
+const factsOf = (agent: string): JsonObject | undefined => (FOREIGN.has(agent) ? undefined : (adapterOf(agent)?.facts as JsonObject | undefined));
+const objectAt = (value: unknown): JsonObject | undefined => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : undefined);
+export const agentWords = (agent: string): string => {
+  const name = objectAt(factsOf(agent)?.entries)?.name;
+  return typeof name === 'string' ? name : agent;
+};
+export const resumeCommand = (agent: string, session: string): string | undefined => {
+  const facts = factsOf(agent);
+  const binary = objectAt(facts?.process)?.binary;
+  const args = objectAt(objectAt(facts?.launch)?.resume)?.args;
+  if (typeof binary !== 'string' || !Array.isArray(args)) return undefined;
+  return [binary, ...args.map((arg) => String(arg).replaceAll('{session}', session))].join(' ');
+};
+export const takesContext = (agent: string): boolean => !FOREIGN.has(agent) && adapterOf(agent)?.contextReply !== undefined;

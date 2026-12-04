@@ -81,6 +81,24 @@ impl Hub<'_> {
         }
     }
 
+    /// #169: on a track whose path holds or jumps, a marker's still is the frame where the
+    /// timeline first reaches it on that path, read from the form as its frames evaluate it: a
+    /// driver that reads a logic item's output compiles only once the item is baked (#1040).
+    pub(crate) fn marker_at(&self, job: &Job, doc: &Value, id: &str) -> Result<i64, Value> {
+        let (m, _) = *context_of(doc)
+            .markers
+            .get(id)
+            .ok_or_else(|| json!({"code": "unknown_marker", "marker": id}))?;
+        let track = match job.track.is_empty() {
+            true => self.track_json(&job.doc),
+            false => job.track.clone(),
+        };
+        let played = crate::played::with_track(doc, &track);
+        let baked = self.baked_once(&played);
+        let path = crate::present::path_of(baked.as_ref().unwrap_or(&played));
+        Ok(path.clock_end(m).unwrap_or(m))
+    }
+
     pub(crate) fn receipt_of(&self, out: &str) -> Value {
         match self.media.receipts.get(out) {
             Some(receipt) => json!({"receipt": receipt}),
@@ -213,7 +231,7 @@ impl Hub<'_> {
             );
         }
         let profile = job.loudness_profile.as_deref().unwrap_or("none");
-        let profile = delivery::profile(profile).ok_or_else(
+        let (profile, loud) = self.loudness_row(&doc, profile).ok_or_else(
             || json!({"code": "unknown_loudness_profile", "loudness_profile": profile}),
         )?;
         // The frames that leave, as absolute indices on the frame grid.
@@ -226,6 +244,19 @@ impl Hub<'_> {
         let resolve = |hub: &Hub, t: &EvalTime| hub.resolve_time(&job.doc, t).map_err(refuse);
         let frames = match &job.range {
             Span::Unbuilt(form) => return Err(json!({"code": "range_unbuilt", "range": form})),
+            Span::Asset(sha) => {
+                let made = doc
+                    .get("assets")
+                    .and_then(Value::as_object)
+                    .and_then(|a| a.values().find(|e| e["sha256"].as_str() == Some(sha)))
+                    .map(|e| &e["job"])
+                    .filter(|j| j["kind"].as_str() == Some("render"));
+                return Err(match made {
+                    Some(j) => json!({"code": "render_still_not_a_frame", "asset": sha, "job": j,
+                        "why": format!("{sha} is the still of the render job {}, display only: an item may show it as an image, and no export takes it as a frame", j["key"].as_str().unwrap_or("with no key"))}),
+                    None => json!({"code": "range_unbuilt", "range": "still.asset"}),
+                });
+            }
             Span::Stages => {
                 return Err(
                     json!({"code": "range_unbuilt", "range": "stages", "why": "range: stages is the pdf handout's"}),
@@ -255,22 +286,7 @@ impl Hub<'_> {
                 k..k + 1
             }
             Span::Marker(id) => {
-                let (m, _) = *context_of(&doc)
-                    .markers
-                    .get(id)
-                    .ok_or_else(|| json!({"code": "unknown_marker", "marker": id}))?;
-                // #169: on a track whose path holds or jumps, the still is the frame where the
-                // timeline first reaches the marker on that path.
-                let track = match job.track.is_empty() {
-                    true => self.track_json(&job.doc),
-                    false => job.track.clone(),
-                };
-                let played = crate::played::with_track(&doc, &track);
-                // The path comes from the form as its frames evaluate it: a driver that reads a
-                // logic item's output compiles only once the item is baked (#1040).
-                let baked = self.baked_once(&played);
-                let path = crate::present::path_of(baked.as_ref().unwrap_or(&played));
-                let at = path.clock_end(m).unwrap_or(m);
+                let at = self.marker_at(job, &doc, id)?;
                 let k = clock::index(clock::film_time(at, 0, frame), frame);
                 k..k + 1
             }
@@ -434,7 +450,7 @@ impl Hub<'_> {
                     .map(|v| json!({"caption": v.caption, "measure": v.limit, "what": v.what}))
                     .collect();
                 return Err(
-                    json!({"outcome": "failed", "code": "captions", "profile": l.profile.name, "issues": list}),
+                    json!({"outcome": "failed", "code": "captions", "profile": l.profile, "issues": list}),
                 );
             }
         }
@@ -452,11 +468,11 @@ impl Hub<'_> {
         // #157: the delivery limiter's ceiling sits below the profile's by the meter's worst
         // under-read and the codec's margin (planted: no margin).
         let ceiling = match self.guard_planted(Guard::NoCodecMargin) {
-            true => profile.true_peak,
-            false => profile.limiter_ceiling(8, &job.audio_codec),
+            true => loud.true_peak,
+            false => loud.limiter_ceiling(8, &job.audio_codec),
         };
         let (mut gain, mut before) = (0.0, None);
-        if let (Some(mix), Some((target_lufs, _))) = (&mix, profile.integrated) {
+        if let (Some(mix), Some((target_lufs, _))) = (&mix, loud.integrated) {
             let (first, last) = (
                 self.span_start(frames.start, frame, hz),
                 self.span_start(frames.end, frame, hz),
@@ -478,21 +494,17 @@ impl Hub<'_> {
             };
             let (master, _) = pass(0.0);
             // Planted: no static gain; the normalizer rides the master instead.
-            if let Some(g) = profile.gain(master.integrated).filter(|_| !rides_gain) {
+            if let Some(g) = loud.gain(master.integrated).filter(|_| !rides_gain) {
                 let (read, cut) = pass(g);
-                gain = if cut && !profile.holds(read.integrated) {
+                gain = if cut && !loud.holds(read.integrated) {
                     g + target_lufs - read.integrated
                 } else {
                     g
                 };
                 // #157: a delivery louder than the streaming level is held to a lower ceiling; the one
                 // correction keeps it at the level instead (0.01 LU under it).
-                if let Some(l) = profile
-                    .louder
-                    .as_ref()
-                    .filter(|l| read.integrated > l.integrated)
-                {
-                    gain -= read.integrated - l.integrated + 0.01;
+                if let Some((level, _)) = loud.above.filter(|(level, _)| read.integrated > *level) {
+                    gain -= read.integrated - level + 0.01;
                 }
             }
             before = Some(master);
@@ -564,14 +576,14 @@ impl Hub<'_> {
                 .map(|b| f32::from_le_bytes(*b))
                 .collect();
             let read = loudness::measure(&samples, &[1.0, 1.0], i64::from(hz), 8);
-            let mut misses = profile.misses(&read);
+            let mut misses = loud.misses(&read);
             misses.extend(
                 before
                     .as_ref()
                     .and_then(|b: &Loudness| delivery::range_kept(b.range, read.range, cut)),
             );
             if !misses.is_empty() {
-                return Err(loudness_failed(profile.name, "pcm", &misses, &read));
+                return Err(loudness_failed(&profile, "pcm", &misses, &read));
             }
             sound = Some(read);
         }
@@ -717,9 +729,9 @@ impl Hub<'_> {
                 );
             };
             let got = loudness::measure(samples, &vec![1.0; *channels], i64::from(*rate), 8);
-            let misses = profile.misses(&got);
+            let misses = loud.misses(&got);
             if !misses.is_empty() {
-                return Err(loudness_failed(profile.name, "delivery", &misses, &got));
+                return Err(loudness_failed(&profile, "delivery", &misses, &got));
             }
             delivered = Some(got);
         }
@@ -850,7 +862,7 @@ impl Hub<'_> {
             for (k, v) in readings(read) {
                 receipt[k] = v;
             }
-            receipt["loudness_profile"] = json!(profile.name);
+            receipt["loudness_profile"] = json!(profile);
             receipt["gain"] = json!(gain);
             receipt["limiter_cut"] = json!(cut);
             receipt["delivery"] =
@@ -858,12 +870,19 @@ impl Hub<'_> {
         }
         if let Some(l) = &laid {
             receipt["captions"] = json!({
-                "profile": l.profile.name,
+                "profile": l.profile,
                 "mode": job.captions.mode,
                 "files": job.captions.files,
                 "cues": l.captions.iter().map(caption_json).collect::<Vec<_>>(),
                 "violations": [],
             });
+        }
+        let timed: Vec<Value> = self
+            .script_of(&doc)
+            .map(|s| s.lines.iter().filter_map(|l| l.timed.clone()).collect())
+            .unwrap_or_default();
+        if !timed.is_empty() {
+            receipt["words"] = Value::Array(timed);
         }
         // #231: each phase's busy time beside the wall time from the command to the file, which
         // is now at its name; #518's `open` stays beside them.
@@ -968,10 +987,8 @@ impl Hub<'_> {
             hash,
             state: "current",
             doc: baked,
+            back: None,
         };
-        for r in rows.iter_mut().filter(|r| r.state == "current") {
-            r.state = "superseded";
-        }
-        rows.push(row);
+        self.push_row(id, row);
     }
 }

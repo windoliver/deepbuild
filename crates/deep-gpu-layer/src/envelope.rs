@@ -116,7 +116,10 @@ unsafe impl Sync for Screen {}
 impl Screen {
     #[cfg(target_os = "macos")]
     fn open(app: &App, size: [u32; 2]) -> Result<Screen, Value> {
-        let gpu = app.worker.call(|state| state.gpu.clone());
+        let gpu = app
+            .worker
+            .call(|state| state.gpu.clone())
+            .map_err(|e| refused("render_thread", e))?;
         let instance = gpu
             .seam()
             .map(|c| c.instance.clone())
@@ -1143,6 +1146,7 @@ mod opens;
 pub use opens::*;
 
 /// This process's peak resident memory, in bytes.
+#[cfg(unix)]
 fn peak_rss() -> Option<f64> {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: getrusage writes the struct it is given and nothing else.
@@ -1155,6 +1159,35 @@ fn peak_rss() -> Option<f64> {
         1024.0
     };
     Some(usage.ru_maxrss as f64 * scale)
+}
+
+#[cfg(windows)]
+fn peak_rss() -> Option<f64> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        size: u32,
+        page_faults: u32,
+        peak_working_set: usize,
+        working_set: usize,
+        rest: [usize; 6],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut Counters,
+            size: u32,
+        ) -> i32;
+    }
+    let mut counters = Counters {
+        size: std::mem::size_of::<Counters>() as u32,
+        ..Counters::default()
+    };
+    let read =
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.size) };
+    (read != 0).then_some(counters.peak_working_set as f64)
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
@@ -1188,7 +1221,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
     }
     let on_screen = screen.clone();
     let memo = app.memo.clone();
-    let mut reply = app.worker.call(move |state| {
+    let mut reply = app.worker.run(move |state| {
         let screen = on_screen;
         let device = match state.gpu.recover() {
             Ok(d) => d,
@@ -1351,7 +1384,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
     }
     let planted = app.planted;
     let memo = app.memo.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = match state.gpu.recover() {
             Ok(d) => d,
             Err(e) => return refused("no_device", e),

@@ -1,0 +1,13 @@
+{
+  "packages/github/src/comment.ts": [
+    {
+      "find": [
+        "  const ticks = '`'.repeat(Math.max(3, longestRun(text) + 1));",
+        "  return `${ticks}text\\n${text}\\n${ticks}`;"
+      ],
+      "wrong": [
+        "  return text;"
+      ]
+    }
+  ]
+}

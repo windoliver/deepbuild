@@ -27,6 +27,10 @@ impl RenderImage {
     }
 }
 
+pub fn frame(picture: image::RgbaImage) -> image::Frame {
+    image::Frame::new(picture)
+}
+
 #[derive(Clone, Debug)]
 pub struct Card {
     pub question: String,

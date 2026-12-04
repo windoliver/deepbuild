@@ -12,11 +12,12 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use deep_canvas::camera::{Pose, Projector, FLICKS_PER_SECOND};
+use deep_canvas::camera::{Projector, FLICKS_PER_SECOND};
 use deep_canvas::heights::Heights;
 use deep_canvas::scope::Event;
 use deep_canvas_input::point::{self as control, Drag, On, Point};
 use deep_canvas_marks::atlas;
+use deep_canvas_scene3d::follow::posed;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::pointer::{self, Ground, Ray};
 use deep_canvas_scene3d::scene::{evaluate_with, placed_at, Labels, Scene};
@@ -162,32 +163,6 @@ fn surface_of(scene: &Scene, id: &str, ray: &Ray, planted: Option<&str>) -> Opti
         Some(s) => Some(json!({"point": s.point, "normal": s.normal, "uv": s.uv, "face": s.face})),
         None => pointer::on_mark(scene, id, ray)
             .map(|p| json!({"point": p, "normal": null, "uv": null, "face": null})),
-    }
-}
-
-/// `form` seen through the viewer's camera: its camera item posed as `pose`.
-fn posed(form: &mut Value, pose: &Pose) {
-    let Some(cam) = form
-        .get("camera")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-    else {
-        return;
-    };
-    let Some(p) = form
-        .pointer_mut(&format!("/items/{cam}/params"))
-        .and_then(Value::as_object_mut)
-    else {
-        return;
-    };
-    p.remove("orbit");
-    p.insert("position".into(), json!(pose.position));
-    p.insert("target".into(), json!(pose.target));
-    p.insert("roll".into(), json!(pose.roll));
-    if pose.fov > 0.0 {
-        p.insert("fov".into(), json!(pose.fov));
-    } else {
-        p.insert("view_width".into(), json!(pose.view_width));
     }
 }
 
@@ -751,7 +726,17 @@ impl Hub<'_> {
             world: world.into(),
             track,
         };
-        self.physics_bake_read(&bake, true)
+        self.physics_bake_read(&bake, crate::physics::Series::All)
+    }
+
+    pub(crate) fn play_bake_call(&mut self, doc: &str, world: &str) -> Value {
+        let track = self.track_read(doc);
+        let bake = crate::physics::Bake {
+            doc: doc.into(),
+            world: world.into(),
+            track,
+        };
+        self.physics_bake_read(&bake, crate::physics::Series::Play)
     }
 }
 

@@ -1,12 +1,13 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:4b0f54ba1fda3231af5f2db93d4469ad9d24107eb172eb6699307f984b73ec6d",
+  "digest": "d1:149daed5a37a3a90361cb4b000e53eb560bfe8eb9449965c2265d8fcbfebb930",
   "checks": [
     "import.document",
     "import.colors_mapped",
     "import.no_expression",
-    "import.table"
+    "import.table",
+    "import.tilemap"
   ],
   "jobs": [
     "import"
@@ -18,11 +19,15 @@
     },
     {
       "kind": "import",
-      "tool": "urdf-import@1.0.0"
+      "tool": "urdf-import@1.2.0"
     },
     {
       "kind": "import",
       "tool": "table-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "tilemap-import@1.0.0"
     }
   ],
   "requires": {

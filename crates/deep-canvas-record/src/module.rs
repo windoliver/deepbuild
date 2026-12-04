@@ -78,7 +78,8 @@ fn register(r: &mut Registrar) {
         },
         &[],
         "",
-    ).drawn(Value::clone);
+    ).drawn(Value::clone)
+    .described("ranks items by record facts such as needs you or failing, shows the top few and folds the rest into a count");
     r.array("record.level", "level", "item", "geometry", "items");
     r.operator("salience", "items", &["core.fields"], &["record.level"])
         .applies(is_salience)
@@ -89,6 +90,7 @@ fn register(r: &mut Registrar) {
         "Give every item of the level its own id.",
         false,
     );
+    crate::timeline::register(r);
     r.fixture("level", board(), None).sidecar(json!({
         // It draws nothing yet, so its fixture is checked, not compared as pixels.
         "checks": [{"kind": "document.validate"}],

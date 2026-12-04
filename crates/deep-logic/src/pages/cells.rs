@@ -511,7 +511,7 @@ const PARAMS: [(&str, &str); 6] = [
     ("max_resident_cells", "u16"),
     (
         "cells",
-        "{\"[cx,cz]\" → {doc: sha256, bounds: [[x, y, z], [x, y, z]]}}",
+        "{cell → {doc: sha256, bounds: [[x, y, z], [x, y, z]]}} (a cell's key is \"[cx,cz]\", two whole numbers)",
     ),
 ];
 
@@ -540,7 +540,8 @@ pub fn register(r: &mut Registrar) {
         },
         &[],
         "",
-    );
+    )
+    .described("streams a large world in cells around a logic item's anchor, loading and unloading by radius");
     r.rule("world.cells", rule);
     r.code(
         CAMERA_ANCHOR,

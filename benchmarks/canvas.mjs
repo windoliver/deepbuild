@@ -3,16 +3,17 @@
 // for patches and the seal, `deep-canvas merge` for a merge, `deep-gpu run` for the deepest level of a 3D city.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { fingerprint, judgeLimit, references } from '../scripts/benchmark.mjs';
-import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
+import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
 import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -73,6 +74,20 @@ const workloads = {
     }
     const derived = Object.keys(answer.replies?.[0]?.expansions?.find((e) => e.instance === 'g1')?.derived ?? {}).length;
     if (derived !== 2_048) throw Error(`g1 expanded to ${derived} derived items, not 2,048: ${JSON.stringify(answer).slice(0, 600)}`);
+  },
+  'no-import-show'() {
+    const items = {};
+    for (let i = 0; i < 5_000; i++) items[`r${i}`] = { id: `r${i}`, kind: 'rect@1', name: `r${i}`, order: `b${String(i).padStart(5, '0')}`, params: { box: [0, 0, 8, 8], paint: { fill: { role: 'muted' } } }, at: { pos: [i % 600, 100, 0] } };
+    const document = { format: 1, profile: 'board', title: 'Board', description: 'A board of 5,000 rects and no import.', size: [640, 360], items };
+    const sessions = { 'sess-alpha': { thread: 'thread-alpha', name: 'Alpha', process: { pid: 4100, start: 1000 } } };
+    const evidence = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
+    let answer;
+    try {
+      [answer] = run('deep-show', 'run', [JSON.stringify({ evidence, sessions, panels: { main: { rect: [0, 0, 640, 360] } }, docs: { [DOC]: { panel: 'main' } }, calls: [{ call: 'deep_show', session: 'sess-alpha', doc: DOC, document }] })]);
+    } finally {
+      rmSync(evidence, { recursive: true, force: true });
+    }
+    if (answer.replies?.[0]?.outcome !== 'presented') throw Error(`the board wasn't presented: ${JSON.stringify(answer).slice(0, 600)}`);
   },
   // A merge by ID of two writers' 10,000-item revisions of one base.
   'merge-10k'() {
@@ -341,16 +356,16 @@ workloads.class = () => {
       if (first.sessions[0]?.state !== 'live') throw Error(`${cls}: the fixture isn't live: ${JSON.stringify(first.sessions[0]).slice(0, 800)}`);
     }
     // The five warm runs share one deep-gpu process, so each carries the one-minute load at that process's start and end (#2870).
-    const loadStart = loadavg()[0];
+    const loadStart = loadavg()[0], mark = idleMark();
     const runs = liveCalls(dir, Array.from({ length: 5 }, () => ({ docs: [doc], frames: WARM_UP + WARM_FRAMES })));
-    const loadEnd = loadavg()[0];
+    const loadEnd = loadavg()[0], idle = idleSince(mark);
     // #140: the seams' backends that drew the frames, as the live view names them.
     report.backends = runs[0]?.backends;
     report.warm = {
       limits: CLASS_LIMITS[cls],
       runs: runs.map((r) => {
         const frames = r.frames.slice(WARM_UP);
-        return { frames: frames.length, gpu_p95_ms: p95(frames.map((f) => f.gpu_ms)), cpu_p95_ms: p95(frames.map((f) => f.cpu_ms)), loadStart, loadEnd };
+        return { frames: frames.length, gpu_p95_ms: p95(frames.map((f) => f.gpu_ms)), cpu_p95_ms: p95(frames.map((f) => f.cpu_ms)), loadStart, loadEnd, idle };
       }),
     };
     if (!warmOnly) {
@@ -565,7 +580,7 @@ workloads.judge = () => {
   for (const key of ['gpu', 'cpu']) {
     const limit = limits[`${key}_ms`];
     warm[key] = limit === null ? { status: 'PASS', reason: `the ${cls} class has no frame cap` }
-      : judgeLimit({ limit, runs: warmRuns.map((r) => r[`${key}_p95_ms`]), fingerprint: current.fingerprint, loads: loadsOf(warmRuns) });
+      : judgeLimit({ limit, runs: warmRuns.map((r) => r[`${key}_p95_ms`]), fingerprint: current.fingerprint, loads: loadsOf(warmRuns), idle: idleOf(warmRuns) });
   }
   const statuses = Object.values(warm).map((v) => v.status);
   let status = statuses.includes('FAIL') ? 'FAIL' : statuses.every((s) => s === 'PASS') ? 'PASS' : 'INCONCLUSIVE';
@@ -613,8 +628,8 @@ workloads['cell-grid-60hz'] = terminal(true);
 const runs = (once) => {
   once(true);
   return Array.from({ length: RUNS }, () => {
-    const loadStart = loadavg()[0];
-    return { ...once(false), loadStart, loadEnd: loadavg()[0] };
+    const loadStart = loadavg()[0], mark = idleMark();
+    return { ...once(false), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
   });
 };
 const toolchain = () => spawnSync('rustc', ['-V'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -895,7 +910,7 @@ workloads['local-tone-map'] = () => localToneMap({ root, release, once, runs });
 // scheduler runs past the same scene's without the task's items (one box), frame by frame, and `view3d`'s meshes
 // built, instances written, element uploads, batches encoded and terrain tiles selected; and
 // 10,000 instanced trees of 2,000 vertices at 1080p add the difference of the median `gpu_ms` with their sway on and
-// off, 300 frames a side. The fixtures are tests/acceptance/2017/helpers.ts's.
+// off, 300 frames a side. The fixtures are tests/acceptance/2017/helpers.ts's, the still scenes as showpieces.
 const GROUND_SESSION = { s1: { thread: 'thread-a', name: 'agent-a', process: { pid: 4100, start: 1000 } } };
 const GROUND_PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 4100, ppid: 1, start: 1000 }];
 workloads.ground = () => {
@@ -1002,10 +1017,10 @@ function judgeEfficiency(current) {
       reason: profile === null ? 'the reading names no build profile; only a release build is timed' : `the reading comes from a ${profile} build, not release; only a release build is timed` }));
     return;
   }
-  const { targets } = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8')).tasks.find((t) => t.id === task);
+  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === task);
   const judged = {};
   const reasons = [];
-  const loads = loadsOf(current.runs ?? []);
+  const loads = loadsOf(current.runs ?? []), idle = idleOf(current.runs ?? []);
   for (const [name, limit] of Object.entries(targets)) {
     const values = (current.runs ?? []).map(EFFICIENCY[task][name]);
     const why = (current.runs ?? []).map((r) => unjudged[name]?.(r)).find(Boolean);
@@ -1021,11 +1036,11 @@ function judgeEfficiency(current) {
         ? (values.some((v) => v > limit) ? { status: 'FAIL', limit, runs: values } : { status: 'PASS', limit, runs: values })
         : { status: 'BLOCKED', limit, runs: values, reason: `a count is judged on five runs, got ${JSON.stringify(values)}` };
     } else if (FLOORS.has(name)) {
-      verdict = judgeFloor({ limit, runs: values, fingerprint: current.fingerprint, loads });
+      verdict = judgeFloor({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
     } else if (task === 'canvas-gpu-draw-finish') {
-      verdict = judgeDrawFinish({ limit, runs: values, fingerprint: current.fingerprint, loads });
+      verdict = judgeDrawFinish({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
     } else {
-      verdict = judgeLimit({ limit, runs: values, fingerprint: current.fingerprint, loads });
+      verdict = judgeLimit({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
     }
     if (verdict.status === 'FAIL') {
       verdict.reason = [`${name} ${FLOORS.has(name) ? 'under' : 'over'} ${limit}`, ...(named[name]?.(current.runs, limit) ?? [verdict.reason])].join('; ');
@@ -1062,11 +1077,16 @@ function lookFilms() {
     return { id: look, fixture, doc: JSON.parse(readFileSync(join(root, LOOKS_417, film), 'utf8')) };
   });
 }
-/** One fresh release `deep-gpu run` over `calls`: its replies, each a film2d answer. */
+/** One fresh release `deep-gpu run` over `calls`: its replies, each with frames, else the one without is named. */
 function films(calls) {
   const [answer] = run('deep-gpu', ['run', ...(planted() ? ['--planted', planted()] : [])].join(' '), [JSON.stringify({ out: tmpdir(), calls })], 'release');
-  const replies = answer.replies ?? [];
-  if (answer.ok !== true || replies.length !== calls.length || replies.some((r) => !Array.isArray(r.frames))) throw Error(`deep-gpu film2d answered ${JSON.stringify(answer).slice(0, 1500)}`);
+  const replies = Array.isArray(answer.replies) ? answer.replies : [];
+  if (answer.ok !== true || replies.length !== calls.length) throw Error(`deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
+  const k = replies.findIndex((r) => !Array.isArray(r?.frames));
+  if (k >= 0) {
+    const { doc, ...call } = calls[k];
+    throw Error(`deep-gpu's reply ${k + 1} of ${replies.length}, to ${call.call} of ${typeof doc === 'string' ? doc : `the document titled ${JSON.stringify(doc?.title)}`} in look ${call.look?.id ?? call.look}, has no frames: ${JSON.stringify(replies[k]).slice(0, 1500)}`);
+  }
   return replies;
 }
 
@@ -1083,15 +1103,16 @@ workloads['look-frames'] = () => {
 };
 
 // #149's drawn looks (tests/acceptance/149/README.md, "AC10's reports"): a release `deep-gpu` plays each family's
-// fixture at 1080p, in 2D through `film2d` and in 3D through `view3d`, 30 warm frames then 300 timed, one warm-up run
-// and five, each run a fresh process. `paper-cost` plays the paper family's 2D film with its paper and on a flat ground.
+// fixture at 1080p, a blind redraft's (149-redraft-3865) first, in 2D through `film2d` and in 3D through `view3d`, 30 warm
+// frames then 300 timed, one warm-up run and five, each a fresh process. `paper-cost` plays the paper family's 2D film with and without paper.
 const DRAWN_149 = join('tests', 'acceptance', '149', 'fixtures');
 const DRAWN_SIZE = [1920, 1080];
 /** Each family fixture, with its look over the suite's base look. */
 function drawnFamilies() {
   const base = JSON.parse(readFileSync(join(root, DRAWN_149, 'look.json'), 'utf8'));
   return readdirSync(join(root, DRAWN_149, 'families')).filter((f) => f.endsWith('.json')).sort().map((f) => {
-    const fixture = `tests/acceptance/149/fixtures/families/${f}`;
+    const redraft = `tests/acceptance/149-redraft-3865/fixtures/families/${f}`;
+    const fixture = existsSync(join(root, redraft)) ? redraft : `tests/acceptance/149/fixtures/families/${f}`;
     const family = JSON.parse(readFileSync(join(root, fixture), 'utf8'));
     return { name: f.replace('.json', ''), fixture, family, look: { ...base, ...family.look } };
   });
@@ -1457,6 +1478,7 @@ workloads['water-sea'] = async () => (await import('./water-sea.mjs')).waterSea(
 workloads['atlas-draw'] = async () => (await import('./atlas-draw.mjs')).atlasDraw({ release, once, runs });
 workloads['atlas-slice'] = async () => (await import('./atlas-slice.mjs')).atlasSlice({ release, once, runs });
 workloads['atlas-cells'] = async () => (await import('./atlas-cells.mjs')).atlasCells({ release, once, runs });
+workloads['row-hit'] = async () => (await import('./row-hit.mjs')).rowHit({ release, once, runs });
 // #161's budgets: the fx@1 pack's own check, each operator's compile and a still canvas's dispatches (benchmarks/fx-pack.mjs).
 workloads['fx-pack'] = async () => (await import('./fx-pack.mjs')).fxPack({ root, release, once, runs });
 for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChecks'], ['print', './print-pack.mjs', 'printPack'], ['reading-lens', './reading-lens.mjs', 'readingLens']]) workloads[task] = async () => (await import(file))[bench]({ root, release, once, runs });

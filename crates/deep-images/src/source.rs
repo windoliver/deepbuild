@@ -198,7 +198,7 @@ impl Store {
 
     /// Whether the file named `hash` is there and hashes to its name, read in pieces so nothing
     /// as large as the file is allocated.
-    fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
+    pub fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
         use std::io::Read;
         if let Some(held) = self.held_bytes(hash) {
             let bytes = held.ok_or(refused("asset_missing"))?;
@@ -382,6 +382,31 @@ pub(crate) fn decode(bytes: &[u8], ignores_orientation: bool) -> Result<RgbaImag
     let mut decoded = DynamicImage::from_decoder(decoder).map_err(over)?;
     decoded.apply_orientation(orientation);
     Ok(decoded.into_rgba8())
+}
+
+pub(crate) fn apply_gamma(bytes: &[u8], rgba: &mut RgbaImage) {
+    let Some(g) = png_gamma(bytes) else {
+        return;
+    };
+    let e = 1.0 / (g * 2.2);
+    for p in rgba.as_chunks_mut::<4>().0 {
+        for c in &mut p[..3] {
+            *c = ((f64::from(*c) / 255.0).powf(e) * 255.0).round() as u8;
+        }
+    }
+}
+
+fn png_gamma(data: &[u8]) -> Option<f64> {
+    let mut at = 8;
+    while at + 12 <= data.len() {
+        let len = u32::from_be_bytes(data[at..at + 4].try_into().ok()?) as usize;
+        if &data[at + 4..at + 8] == b"gAMA" && len == 4 {
+            let v = u32::from_be_bytes(data[at + 8..at + 12].try_into().ok()?);
+            return Some(f64::from(v) / 100_000.0);
+        }
+        at = at.checked_add(12 + len)?;
+    }
+    None
 }
 
 /// A crop in image px (`[x, y, w, h]`) as whole pixels inside a picture of `size`, or the whole

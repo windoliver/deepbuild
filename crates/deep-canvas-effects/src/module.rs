@@ -215,6 +215,31 @@ fn rule_with(doc: &Value, id: &str, item: &Value, options: check::CheckOptions) 
     let Some(op) = operator_of(id, item) else {
         return Vec::new();
     };
+    let op = match crate::source::asset(&op).map(|(_, sha)| crate::source::read_asset(sha)) {
+        None => op,
+        Some(None) => {
+            return vec![raised(
+                "operator_source",
+                format!("items/{id}/params/source"),
+                "the source asset isn't in the store".into(),
+            )]
+        }
+        Some(Some(text)) => match crate::source::lower(&op, &text, &options.source) {
+            Ok(l) => l.op,
+            Err(issues) => {
+                return issues
+                    .into_iter()
+                    .map(|i| {
+                        raised(
+                            i.code,
+                            format!("items/{id}/params/source"),
+                            i.to_json().to_string(),
+                        )
+                    })
+                    .collect()
+            }
+        },
+    };
     let at = |p: &str| format!("items/{id}/params/{p}");
     let checked = match graph::read(&op).and_then(|o| check::check_with(&o, options)) {
         Ok(c) => c,
@@ -762,7 +787,11 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
             "operators names each operator's graph".into(),
         )];
     };
-    let functions = crate::chrome_fx::functions(manifest);
+    let functions = match lowered_functions(manifest) {
+        Ok(f) => f,
+        Err(refused) => return refused,
+    };
+    let pack = manifest["name"].as_str().unwrap_or_default();
     let text = |issues: Vec<graph::Issue>| {
         issues
             .iter()
@@ -780,10 +809,20 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
                 || shipped
                     .iter()
                     .any(|s| s.stages.iter().any(|g| g["id"] == name.as_str()));
+            let other = name
+                .split_once('.')
+                .map(|(p, _)| p)
+                .filter(|p| *p != pack && entry.get("graph").is_none());
             let refused = if taken {
                 Some(format!(
                     "{name} is a shipped operator's name, which no pack's operator takes"
                 ))
+            } else if let Some(p) = other {
+                Some(format!(
+                    "{name} would take the pack {p}'s name: {pack}'s graphs are named {pack}.<name>@<major>"
+                ))
+            } else if entry.get("graph").is_none() && !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
+                Some(format!("{name} is not named {pack}.<name>@<major>"))
             } else if entry.get("graph").is_some() {
                 crate::chrome_fx::read_entry(name, entry, &functions)
                     .err()
@@ -793,8 +832,19 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
                 if let Some(o) = op.as_object_mut() {
                     o.remove("grow");
                 }
-                graph::inline_functions(&op, &functions, true)
-                    .and_then(|op| check::read_and_check(&op).map(|_| ()))
+                let lowered = match crate::source::asset(&op) {
+                    None => Ok((op, std::collections::BTreeMap::new())),
+                    Some((_, id)) => match crate::source::pack_asset(manifest, id) {
+                        None => Err(vec![graph::Issue::at_path("operator_source", "source", format!("{id} is none of the pack's assets"))]),
+                        Some(src) => crate::source::lower(&op, &src, &Default::default()).map(|l| (l.op, l.lines)),
+                    },
+                };
+                lowered
+                    .and_then(|(op, lines)| {
+                        graph::inline_functions(&op, &functions, true)
+                            .and_then(|op| check::read_and_check(&op).map(|_| ()))
+                            .map_err(|e| crate::source::lined(e, &lines))
+                    })
                     .err()
                     .map(text)
             };
@@ -809,20 +859,65 @@ fn pack_functions(manifest: &Value) -> Vec<(String, String)> {
     let Some(functions) = manifest["functions"].as_object() else {
         return vec![(String::new(), "functions names each step function".into())];
     };
-    functions
+    let pack = manifest["name"].as_str().unwrap_or_default();
+    let mut out: Vec<(String, String)> = functions
         .iter()
-        .filter(|(_, f)| {
-            !(f["ports"]["in"].is_object()
+        .filter_map(|(name, f)| {
+            let shaped = f["ports"]["in"].is_object()
                 && f["ports"]["out"].is_object()
-                && f["steps"].is_object())
+                && (f["steps"].is_object() != f.get("source").is_some());
+            if !shaped {
+                return Some((name.clone(), format!("{name} is a step function: ports in, ports out and steps or a source")));
+            }
+            if !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
+                return Some((name.clone(), format!("{name} is not named {pack}.<name>@<major>: a function's name carries its pack")));
+            }
+            if f["steps"].as_object().is_some_and(|s| s.len() > check::MAX_STEPS) {
+                return Some((name.clone(), format!("{name} holds more than {} steps", check::MAX_STEPS)));
+            }
+            None
         })
-        .map(|(name, _)| {
-            (
+        .collect();
+    if out.is_empty() {
+        if let Err(refused) = lowered_functions(manifest) {
+            out.extend(refused);
+        }
+    }
+    out
+}
+
+fn lowered_functions(manifest: &Value) -> Result<graph::Functions, Vec<(String, String)>> {
+    let mut functions = crate::chrome_fx::functions(manifest);
+    let mut refused = Vec::new();
+    for (name, f) in functions.iter_mut() {
+        let Some((_, id)) = crate::source::asset(f) else {
+            continue;
+        };
+        let lowered = match crate::source::pack_asset(manifest, id) {
+            None => Err(vec![graph::Issue::at_path(
+                "operator_source",
+                "source",
+                format!("{id} is none of the pack's assets"),
+            )]),
+            Some(src) => crate::source::lower_function(name, f, &src, &Default::default()),
+        };
+        match lowered {
+            Ok(l) => *f = l.op,
+            Err(issues) => refused.push((
                 name.clone(),
-                format!("{name} is a step function: ports in, ports out and steps"),
-            )
-        })
-        .collect()
+                issues
+                    .iter()
+                    .map(|i| i.to_json().to_string())
+                    .collect::<Vec<_>>()
+                    .join("; "),
+            )),
+        }
+    }
+    if refused.is_empty() {
+        Ok(functions)
+    } else {
+        Err(refused)
+    }
 }
 
 fn operator_description(name: &str) -> &'static str {
@@ -874,6 +969,8 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
         ("operator_type", "A step's or field's type doesn't fit."),
         ("operator_unbounded", "A loop whose count isn't fixed at check."),
         ("operator_unknown_op", "A step names an op the op table lacks."),
+        ("op.octaves_cap", "A 3D fractal noise step asks for more than 8 octaves."),
+        ("op.ramp_stops_cap", "A color_ramp step holds more than 16 stops."),
         ("operator.value", "A step can make a NaN or an infinity from the ranges its inputs declare: a divide by zero, a negative root, a log or acos out of its domain, a zero normalized, or an overflow."),
     ] {
         r.code(code, meaning, "Change the operator or the check as the message says.", false);
@@ -1192,6 +1289,26 @@ fn planted_tints() -> Vec<(&'static str, Value, f64)> {
             "operator_unknown_op",
             base(json!({
                 "out": {"op": "magic@1", "args": {"a": "c"}}
+            })),
+            50.0,
+        ),
+        (
+            "op.octaves_cap",
+            base(json!({
+                "p": {"op": "split@1", "args": {"x": "c", "pick": "xyz"}},
+                "n": {"op": "fbm_3d@1", "args": {"p": "p", "seed": 1, "octaves": 12}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "n"}}
+            })),
+            50.0,
+        ),
+        (
+            "op.ramp_stops_cap",
+            base(json!({
+                "x": {"op": "split@1", "args": {"x": "c", "pick": "x"}},
+                "v": {"op": "color_ramp@1", "args": {"x": "x", "stops": (0..20)
+                    .map(|i| json!({"at": f64::from(i) / 19.0, "color": [0.5, 0.5, 0.5, 1.0]}))
+                    .collect::<Vec<_>>()}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "v"}}
             })),
             50.0,
         ),

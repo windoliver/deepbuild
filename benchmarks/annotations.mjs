@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, judgeCount, judgeLimit } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeCount, judgeLimit } from '../scripts/benchmark.mjs';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'canvas-annotations';
@@ -54,10 +55,10 @@ function rebuildMs(n) {
 }
 
 function once() {
-  const loadStart = loadavg()[0];
+  const loadStart = loadavg()[0], mark = idleMark();
   const [sixteen, one] = [rebuildMs(16), rebuildMs(1)];
   const still = frames(resting(), 'brace', STILL).slice(1).filter((f) => f.rebuilt !== false || f.build_ms !== 0).length;
-  return { sixteen_ms: sixteen, one_ms: one, sixteen_over_one: sixteen / one, still_rebuilds: still, loadStart, loadEnd: loadavg()[0] };
+  return { sixteen_ms: sixteen, one_ms: one, sixteen_over_one: sixteen / one, still_rebuilds: still, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
 }
 
 function measure() {
@@ -72,10 +73,10 @@ function measure() {
 function judge(current) {
   const profile = current?.fingerprint?.build?.profile ?? null;
   if (profile !== 'release') return { task: TASK, status: 'INVALID', profile, targets: {}, reason: 'only a release build is timed' };
-  const { targets } = JSON.parse(readFileSync(join(root, 'benchmarks', 'budgets.json'), 'utf8')).tasks.find((t) => t.id === TASK);
+  const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === TASK);
   const runs = current.runs ?? [];
   const judged = {
-    sixteen_over_one: judgeLimit({ limit: targets.sixteen_over_one, runs: runs.map((r) => r.sixteen_over_one), fingerprint: current.fingerprint, loads: runs.map((r) => ({ start: r.loadStart, end: r.loadEnd })) }),
+    sixteen_over_one: judgeLimit({ limit: targets.sixteen_over_one, runs: runs.map((r) => r.sixteen_over_one), fingerprint: current.fingerprint, loads: runs.map((r) => ({ start: r.loadStart, end: r.loadEnd })), idle: runs.map((r) => r.idle) }),
     still_rebuilds: judgeCount({ limit: targets.still_rebuilds, runs: runs.map((r) => r.still_rebuilds) }),
   };
   const statuses = Object.values(judged).map((v) => v.status);

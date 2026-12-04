@@ -71,11 +71,14 @@ impl Hub<'_> {
             .registries
             .iter()
             .map(|r| {
-                let more: Vec<SealedEntry> = from_packs
+                let mut more: Vec<SealedEntry> = from_packs
                     .iter()
                     .filter(|e| e.registry == r.def.name)
                     .cloned()
                     .collect();
+                if r.def.name == deep_canvas_input::device::REGISTRY {
+                    more.extend(self.plugin_classes());
+                }
                 let mut row = r.to_json(&more);
                 // #238: a program entry names its program and the bytes sandbox@1 rewrote it to.
                 for e in row["entries"].as_array_mut().into_iter().flatten() {
@@ -105,7 +108,13 @@ impl Hub<'_> {
                     .installed
                     .iter()
                     .filter(|i| i["slot"] == interface)
-                    .map(|i| json!({"name": i["fill"], "kit": i["kit"]}))
+                    .map(|i| {
+                        let mut f = json!({"name": i["fill"], "kit": i["kit"]});
+                        if let Some(codes) = i.get("codes") {
+                            f["codes"] = codes.clone();
+                        }
+                        f
+                    })
                     .collect();
                 if self.startup.listing == Some(Listing::FillAsEntry) {
                     // Planted: the slot's fills listed as entries of a registry.

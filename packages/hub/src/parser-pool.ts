@@ -77,7 +77,7 @@ export async function parserInline(held: string[], plant: Plant, dir: string): P
       const parsed = parseLine(line, first, held, plant);
       // A hook line is scrubbed whole, as a hub that scrubs what it reads before keeping any field would.
       if (parsed.kind === 'hook') scrubText(line.toString('utf8'), { held });
-      const scoped = parsed.kind === 'hook' ? scopedAt(parsed.meta, dir) : undefined;
+      const scoped = parsed.kind === 'hook' ? scopedAt(parsed.meta, dir, parsed.drafts) : undefined;
       return scoped ? { ...parsed, scoped } : parsed;
     },
     scrub(values) { held.push(...values); },

@@ -10,6 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gitEnv, headTrust } from '@deepbuild/gate';
 import { commitsOf, defaultBranch, firstPushes, ForgeRefused, githubPushReader, namesRef, openPulls, pushesWithForks, refChanges, repoOf, restOf, type Push, type RefChange, type Rest } from './pushes.js';
+import { changeOf, heldIn, type Store } from './change.js';
+import { postComment, type GitHubSettings } from './comment.js';
 import { CONTEXT } from './rules.js';
 
 type Obj = Record<string, unknown>;
@@ -36,8 +38,10 @@ interface GitHubOptions {
   reads(): Promise<string | undefined>;
   /** The gate's own token for a repo: the hub's process holds it, and no session's login stands in for it (#1325). */
   posts(repo: string): Promise<string | undefined>;
+  comments?(repo: string): Promise<string | undefined>;
+  evidence?: { store: Store; dir: string };
   /** `github` in your settings, read at each use. */
-  settings(): { delivery: Record<string, unknown>; yours: string[] };
+  settings(): { delivery: Record<string, unknown>; screenshots?: Record<string, unknown>; yours: string[] };
   raw(query: string, params?: (string | number | null)[]): Promise<unknown[]>;
   /** The sessions working now. */
   sessions(): GitHubSession[];
@@ -55,8 +59,8 @@ interface GitHubOptions {
 export interface GitHub {
   /** A verdict landed in the record. */
   verdicts(): void;
-  /** One read of the repos sessions work in. */
-  pass(): Promise<void>;
+  /** One read of the repos sessions work in, resolving whether a repo is still watched. */
+  pass(): Promise<boolean>;
 }
 /** A verdict on its way to a status. `sha`, once a pushed commit has its snapshot's tree. */
 interface Going { outcome: string; claim: string; repo: string; cwd: string; at: number; sha?: string }
@@ -78,6 +82,7 @@ const git = (cwd: string, args: string[], env: Record<string, string> = {}): Pro
   });
 });
 const lines = (text: string): string[] => text.split('\n').filter(Boolean);
+const prOf = (reading: string, repo: string): string | undefined => new RegExp(`https://[^/\\s]+/${repo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/pull/(\\d+)`).exec(reading)?.[1];
 const noEntriesUnlessLimited = (error: unknown): Push[] => {
   if (error instanceof ForgeRefused && error.retryAt !== undefined) throw error;
   return [];
@@ -137,10 +142,29 @@ export function openGitHub(o: GitHubOptions): GitHub {
     if (others.some((c) => !w.pushes.has(c))) keep(w, await pushesWithForks(rest, v.repo).catch(noEntriesIfRefused));
     return headTrust({ repo: v.cwd, base, head: sha, recorded, yours: o.settings().yours, provider: [...w.pushes.values()], reader }).trusted;
   };
+  const comment = async (v: Going): Promise<void> => {
+    if (!o.comments) return;
+    try {
+      const [row] = await o.raw(`SELECT json_extract(e.data, '$.reading') AS reading FROM events e JOIN claims c ON c.session_id = e.session_id WHERE c.id = ? AND e.kind = 'session.reading' AND json_extract(e.data, '$.reading') LIKE 'Opened pull request %' ORDER BY e.log_pos DESC LIMIT 1`, [v.claim.slice(6)]) as { reading: string }[];
+      const pull = Number(prOf(row?.reading ?? '', v.repo));
+      if (!pull) return;
+      const token = await o.comments(v.repo);
+      const change = token ? await changeOf(o.raw, v.claim, o.evidence ? heldIn(o.evidence.store, o.evidence.dir) : async () => undefined) : undefined;
+      if (!token || !change) return;
+      await postComment({ api: o.api, token, repo: v.repo, pull, change: { ...change, repo: v.repo }, settings: o.settings() as GitHubSettings });
+    } catch (error) {
+      process.stderr.write(`deep hub: ${v.claim}'s PR comment wasn't posted: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
+  };
   /** One verdict's one call. False: it stays, for when the forge can take it. */
   const post = async (v: Going, sha: string): Promise<boolean> => {
     if (!ruleOn(v.repo)) return true;
     if (Date.now() < limited) return false;
+    const done = await status(v, sha);
+    if (done) await comment(v);
+    return done;
+  };
+  const status = async (v: Going, sha: string): Promise<boolean> => {
     try {
       const token = await o.posts(v.repo);
       if (!token) { process.stderr.write(`deep hub: no gate identity (github.gate in your settings) or GH_TOKEN, so ${v.claim}'s status on ${sha} wasn't posted\n`); return true; }
@@ -303,9 +327,10 @@ export function openGitHub(o: GitHubOptions): GitHub {
     if (w.recheck) setTimeout(() => void pass(), RECHECK_MS).unref();
   };
   let passing = false;
-  const pass = async (): Promise<void> => {
-    if (passing || Date.now() < limited) return;
+  const pass = async (): Promise<boolean> => {
+    if (passing || Date.now() < limited) return true;
     passing = true;
+    let watched = false;
     try {
       for (const [tree, h] of Object.entries(state.held)) if (Date.now() - h.at > HELD_MS) delete state.held[tree];
       const repos = new Map<string, GitHubSession[]>(Object.values(state.held).map((h) => [h.repo, []]));
@@ -313,8 +338,9 @@ export function openGitHub(o: GitHubOptions): GitHub {
         const repo = await originOf(s.cwd);
         if (repo) repos.set(repo, [...repos.get(repo) ?? [], s]);
       }
-      const rest = repos.size ? await reading() : undefined;
-      if (!rest) return;
+      watched = repos.size > 0;
+      const rest = watched ? await reading() : undefined;
+      if (!rest) return watched;
       for (const [repo, sessions] of repos) {
         await readRepo(rest, repo, sessions).catch((error: unknown) => {
           const complaint = error instanceof Error ? error.message : String(error);
@@ -327,6 +353,7 @@ export function openGitHub(o: GitHubOptions): GitHub {
       passing = false;
     }
     kick();
+    return watched;
   };
   kick();
   return { verdicts: kick, pass };

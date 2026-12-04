@@ -3,6 +3,7 @@
 import type { Checkouts } from '@deepbuild/gate';
 import type { Connection, EventInput } from '@deepbuild/record';
 import type { Admission } from './admission.js';
+import type { AuditConfig } from './audits.js';
 import type { Changes } from './claim-changes.js';
 import type { Plant } from './plant.js';
 import type { StackWant } from './stacks.js';
@@ -59,7 +60,9 @@ export interface GateOptions {
   stoodIn(r: { task: string; req: string; surface: Surface; hash: string }): Promise<void>;
   /** Whether the store still keeps every piece of evidence named: a run whose evidence is pruned never carries (#1018). */
   kept?(evidence: string[]): Promise<boolean>;
-  /** The machine's 1-minute load and the cores it is read against, for a timing check's failed run (#352); a runner without it reruns nothing. */
+  /** The machine's 1-minute load, a reading only, and the idle cores from now until the reader is called, thousandths of a core (#352, #4609); a runner without them reruns nothing. */
   load?(): { load: number; cores: number };
+  idle?(): () => number | null;
   plant?: Plant | undefined;
+  audit?: AuditConfig;
 }

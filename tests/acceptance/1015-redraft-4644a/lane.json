@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times deep-hook PreToolUse calls against the merge base build and the 50 ms fail-open time on a reference Mac", "timed": ["budgets.test.ts"] }

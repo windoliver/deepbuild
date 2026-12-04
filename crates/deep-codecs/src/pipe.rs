@@ -6,6 +6,8 @@ use std::io::{BufRead, Read, Write};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use deep_canvas_cells::recording::Converted;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::Helper;
@@ -31,10 +33,40 @@ impl<R: BufRead, W: Write> Pipe<R, W> {
     }
 
     /// One reply line naming the file its job read or wrote; false once stdout has closed.
-    pub fn reply(&mut self, reply: &Value, file: Option<&str>) -> bool {
-        writeln!(self.w, "{}", json!({"reply": reply, "file": file}))
+    pub fn reply(&mut self, reply: &impl Serialize, file: Option<&str>) -> bool {
+        #[derive(Serialize)]
+        struct Line<'a, R> {
+            reply: &'a R,
+            file: Option<&'a str>,
+        }
+        serde_json::to_writer(&mut self.w, &Line { reply, file })
+            .map_err(std::io::Error::from)
+            .and_then(|()| writeln!(self.w))
             .and_then(|()| self.w.flush())
             .is_ok()
+    }
+
+    pub fn reply_decoded(
+        &mut self,
+        reply: &Value,
+        c: Option<Converted>,
+        file: Option<&str>,
+    ) -> bool {
+        #[derive(Serialize)]
+        struct Decode<'a> {
+            asset: &'a Value,
+            decoded: Converted,
+        }
+        match c {
+            Some(decoded) => self.reply(
+                &Decode {
+                    asset: &reply["asset"],
+                    decoded,
+                },
+                file,
+            ),
+            None => self.reply(reply, file),
+        }
     }
 
     /// One reply line, then `bytes`; false once stdout has closed.
@@ -54,6 +86,11 @@ fn envelope(line: &str) -> Value {
         r.insert("file".into(), json!(file));
     }
     reply
+}
+
+#[derive(Deserialize)]
+pub struct TerminalDecode {
+    pub decoded: Option<Converted>,
 }
 
 impl Helper {

@@ -22,6 +22,8 @@ pub mod look_finish;
 pub mod module;
 pub mod particles;
 pub mod shipped;
+pub mod source;
+pub mod surface;
 pub mod table;
 pub mod transition;
 pub mod values;

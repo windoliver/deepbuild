@@ -9,10 +9,11 @@
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
+import { EXAMPLES, example } from './examples.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
-import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
+import { activePlant, line, nextBlock, refusal, startOf, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const UNREACHABLE_MS = 1000;
@@ -106,14 +107,9 @@ class Hub {
 
   private connect(): Promise<boolean> {
     if (this.sock) return Promise.resolve(true);
-    this.connecting ??= new Promise<boolean>((resolve) => {
-      let address: string;
-      try {
-        address = hubAddress().path;
-      } catch {
-        return resolve(false);
-      }
-      const sock = net.connect(endpoint(address));
+    this.connecting ??= this.dial().then((dialed) => new Promise<boolean>((resolve) => {
+      if (!dialed) return resolve(false);
+      const { sock, token, stale } = dialed;
       const reader = new Lines();
       let greeted = false;
       const fail = () => {
@@ -125,13 +121,18 @@ class Hub {
         resolve(false);
       };
       const timer = setTimeout(fail, UNREACHABLE_MS);
+      const unreadable = () => {
+        for (const wake of this.waiting.values()) wake({ error: refusal('unavailable', '', 'The DeepBuild hub sent a line deep mcp could not read, so deep mcp closed its connection to the hub. The hub may already have acted on the call, so check its effect before making it again.', '', false) });
+        this.waiting.clear();
+        fail();
+      };
       sock.on('error', fail);
       sock.on('close', fail);
       // Each read's lines wait for the last read's, so the greeting's await cannot let a later line overtake it.
       let handled = Promise.resolve();
       sock.on('data', (chunk: Buffer) => {
         const lines = reader.push(chunk);
-        handled = handled.then(() => handle(lines));
+        handled = handled.then(() => handle(lines)).catch(unreadable);
       });
       const handle = async (lines: (string | null)[]) => {
         for (const text of lines) {
@@ -143,10 +144,17 @@ class Hub {
             sock.destroy();
             return;
           }
-          const message = JSON.parse(text) as Obj;
+          if (!text.trim()) continue;
+          let message: Obj;
+          try {
+            message = JSON.parse(text) as Obj;
+          } catch {
+            return unreadable();
+          }
           if (!greeted) {
             greeted = true;
-            sock.write(line({ hello: 'mcp', parent: { pid: process.ppid, start: (await startOf(process.ppid)) ?? '' }, cwd: process.cwd(), ...(process.env.DEEP_PASEO_BIND ? { paseo: process.env.DEEP_PASEO_BIND } : {}) }));
+            if (stale?.(message.generation)) return fail();
+            sock.write(line({ hello: 'mcp', ...(token ? { token } : {}), parent: { pid: process.ppid, start: (await startOf(process.ppid)) ?? '' }, cwd: process.cwd(), ...(process.env.DEEP_PASEO_BIND ? { paseo: process.env.DEEP_PASEO_BIND } : {}) }));
             continue;
           }
           if ('role' in message) {
@@ -160,8 +168,22 @@ class Hub {
           wake?.(message);
         }
       };
-    }).finally(() => { this.connecting = undefined; });
+    })).finally(() => { this.connecting = undefined; });
     return this.connecting;
+  }
+
+  private async dial(): Promise<{ sock: net.Socket; token?: string; stale?: (generation: unknown) => string | undefined } | undefined> {
+    const { dial, joinedFor } = await import('./remote.js');
+    const joined = joinedFor(process.cwd());
+    if (joined) {
+      const { refusedGeneration } = await import('./generations.js');
+      return dial(joined.address, joined.hub, UNREACHABLE_MS).then((sock) => { sock.setTimeout(0); return { sock, token: joined.token, stale: (generation: unknown) => refusedGeneration(joined.hub, generation) }; }, () => undefined);
+    }
+    try {
+      return { sock: net.connect(endpoint(hubAddress().path)) };
+    } catch {
+      return undefined;
+    }
   }
 
   /** The client's own name, from its initialize. */
@@ -196,7 +218,7 @@ class Hub {
       this.waiting.set(id, (message) => { clearTimeout(timer); resolve(message); });
       this.sock!.write(line({ id, method: 'mcp.call', params: { tool, arguments: args ?? {}, ...(this.info ? { client: this.info } : {}) } }));
     }).finally(() => { if (this.inFlight.get(mine) === id) this.inFlight.delete(mine); });
-    return 'error' in reply ? { ok: false, value: reply.error } : { ok: true, value: reply.result };
+    return 'error' in reply ? { ok: false, value: reply.next ? { ...(reply.error as Obj), next: reply.next } : reply.error } : { ok: true, value: reply.result };
   }
   /**
    * The tools as the hub publishes them and holds calls to (#1415), over this connection, which then closes: the calls'
@@ -304,12 +326,13 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools } });
         break;
       case 'resources/list':
-        send({ id, result: { resources: CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })) } });
+        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })) : [])] } });
         break;
       case 'resources/read': {
         const uri = String(params.uri);
-        const page = /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
-        if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
+        const starters = server === 'deep' && uri.startsWith('deep://examples/');
+        const page = starters ? example(uri.slice('deep://examples/'.length))?.document : /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
+        if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: starters ? `No resource ${uri}; the starter examples are ${EXAMPLES.map((e) => `deep://examples/${e.family}`).join(', ')}.` : `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
         else send({ id, result: { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(page) }] } });
         break;
       }
@@ -327,7 +350,11 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           // A plug-in action that started and failed is an error the agent sees, with its report (#363).
           const status = (value as { status?: unknown } | null)?.status;
           const failed = ok && ((server === 'deep-actions' && status === 'failed') || (name === 'deep_env' && status === 'BLOCKED'));
-          send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: !ok || failed, ...(ok ? { structuredContent: value } : {}) } });
+          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
+          else {
+            const { next, ...error } = value as Refusal;
+            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } });
+          }
         }));
         break;
       }

@@ -364,7 +364,7 @@ fn vello_picture(
     let (size, clock, roles, planted) = (ev.size, ev.clock, ev.roles.clone(), app.planted);
     let (guard, packs) = (ev.guard.clone(), ev.packs.clone());
     let page = ev.page.clone();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
         let vello = state
             .vello2d
@@ -414,7 +414,7 @@ fn ground_row(app: &App, out: &str, ev: &Evaluated) -> Result<Option<Value>, Val
         return Ok(None);
     };
     let size = ev.size;
-    let picture = app.worker.call(move |state| {
+    let picture = app.worker.run(move |state| {
         let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
         state
             .groups
@@ -1112,7 +1112,7 @@ pub(crate) fn open2(
     let path = app.decision.path;
     let ui = app
         .worker
-        .call(move |state| -> Result<deep_gpu::view::Ui, String> {
+        .run(move |state| -> Result<deep_gpu::view::Ui, String> {
             let config = Config {
                 path,
                 slots: 3,
@@ -1133,13 +1133,14 @@ pub(crate) fn open2(
 /// side's part of the handoff.
 fn render2(app: &App, n: u64) -> Result<(usize, Duration), Value> {
     app.worker
-        .call(move |state| -> Result<(usize, Duration), String> {
+        .run(move |state| -> Result<(usize, Duration), String> {
             let view = state.view2d.as_mut().ok_or("no 2D surface")?;
+            let mut waits = 0;
             let drawn = loop {
                 if let Some(d) = view.render(n)? {
                     break d;
                 }
-                view.wait_free();
+                view.wait_free(&mut waits)?;
             };
             view.wait_done(drawn.slot);
             let handoff = view
@@ -1158,7 +1159,7 @@ pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
         p.pictures = Default::default();
         p.card = None;
     }
-    app.worker.call(|state| state.view2d = None);
+    app.worker.run(|state| state.view2d = None);
 }
 
 fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
@@ -1166,7 +1167,9 @@ fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
     for p in bgra.pixels_mut() {
         p.0.swap(0, 2);
     }
-    Arc::new(crate::window::RenderImage::new([image::Frame::new(bgra)]))
+    Arc::new(crate::window::RenderImage::new([crate::window::frame(
+        bgra,
+    )]))
 }
 
 /// The window shows the frame `n` the 2D surface rendered, presenting until it does.

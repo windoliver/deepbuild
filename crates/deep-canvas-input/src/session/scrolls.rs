@@ -155,6 +155,7 @@ impl Session {
                 writer: Writer::You,
                 serial: Some(serial),
                 player: None,
+                device: None,
             });
         }
         Ok(json!({"appended": written.len(), "dropped": dropped}))

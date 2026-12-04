@@ -80,7 +80,7 @@ export interface AnswerDeliveryPort {
   note(params: Obj, person?: string): Promise<Obj>;
   routesOf(session: string, cwd?: string): Routes;
   track(meta: HookMeta): void;
-  cap(): number;
+  cap(agent: string): number;
   deliver(rows: Answer[], via: 'next_prompt' | 'stop_hold', hook?: { session: string; id: string }): Promise<string | undefined>;
   heardBy(ask: string): Promise<void>;
   answered(delivery: Delivery): void;
@@ -190,6 +190,7 @@ export interface SessionMemoryPort {
   sessionRules(params: Obj): Promise<Obj>;
   memoryAct(params: Obj, context: CallContext): Promise<Obj>;
   syncStanding(): Promise<void>;
+  permissionsAnswered(ask: string, decision: string): boolean;
 }
 
 /** The transcripts capabilities consumed by another hub domain. */
@@ -208,6 +209,7 @@ export interface SessionStatePort {
   endedOrder: Set<string>;
   projects: Map<string, string>;
   sessionPeople: Map<string, string>;
+  sessionMachines: Map<string, { machine: string; pid: number; cwd: string }>;
   sessionHosts: Map<string, string>;
   entered: Map<string, string>;
   tails: Map<string, UsageTail>;
@@ -228,9 +230,9 @@ export interface SessionStatePort {
   follow(drafts: Draft[], meta: HookMeta, verified: boolean): void;
   attention(session: string, agent: string, state: string): Promise<void>;
   asksYou(session: string): Promise<boolean>;
-  goneSessions(): Promise<void>;
+  goneSessions(): Promise<boolean>;
   sessionOver(session: Session): void;
-  archivedThreads(): Promise<void>;
+  archivedThreads(): Promise<boolean>;
   appended(input: EventInput, session: string | undefined): void;
   stateSoon(): void;
   seeRow(id: string): Promise<Obj>;
@@ -249,7 +251,7 @@ export interface SessionStatePort {
   forgetEnded(): void;
   waiterHello(fd: number | undefined, session: string, at: number): Promise<{ session: string; parent?: { pid: number; start: string } } | { refused: string }>;
   waiterUnbound(session: string, parent: { pid: number; start: string } | undefined): { why: string; ended?: true } | undefined;
-  mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }>;
+  mcpHello(fd: number | undefined, claimed: { pid: number; start: string } | undefined, paseo?: string, person?: string): Promise<{ session: string | null; parent?: { pid: number; start: string } }>;
   sessionRows(seen?: string, params?: Record<string, unknown>): Promise<Record<string, unknown>>;
   rowsSeen(role: string, detail: boolean): Promise<Obj>;
   renameSession(params: Obj): Promise<Obj>;
@@ -296,7 +298,7 @@ export interface HubControlPort {
   forgeRepos(): Promise<string[]>;
   /** Your answer to a brief's card (#1342): true when it was one. */
   briefAnswered(delivery: Delivery): boolean;
-  briefsDue(): Promise<void>;
+  briefsDue(): Promise<boolean>;
 }
 
 /** The session-flag capabilities consumed by another hub domain (#2019). */

@@ -44,6 +44,7 @@ pub mod copy;
 mod decided;
 pub mod device;
 mod diff;
+pub mod doctor;
 pub mod empties;
 #[cfg(feature = "fixtures")]
 pub mod events;
@@ -51,12 +52,15 @@ pub mod find;
 pub mod footprint;
 pub mod frame;
 pub mod gpu_view;
+mod handed;
 #[cfg(all(feature = "hdr-fixture", target_os = "macos"))]
 pub mod hdr_fixture;
 #[cfg(target_os = "macos")]
 pub mod hdr_layer;
 pub mod hosted;
 pub mod hub;
+#[cfg(unix)]
+pub mod hub_down;
 pub mod icons;
 /// #1486: chrome thumbnails through the one image service.
 pub mod images;
@@ -72,11 +76,14 @@ pub mod lit_live;
 pub mod notice;
 pub mod notify;
 pub mod open;
+pub mod opened;
 #[cfg(feature = "panel-check")]
 pub mod panel_check;
 #[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
+#[cfg(feature = "panel-check")]
+mod panel_panes;
 pub mod panel_rules;
 pub mod panel_tree;
 pub mod panel_values;
@@ -92,6 +99,7 @@ pub mod said;
 /// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
 #[cfg(target_os = "macos")]
 pub mod scene_view;
+pub mod signals;
 // Issue #1498: select and copy the text the window draws.
 pub mod select;
 pub mod setup;
@@ -178,8 +186,15 @@ pub fn menu_bar_line() -> String {
     if reach.hub_down && setup::count().is_none() && !plain::planted("hub-down-keeps-count") {
         return empties::Empty::Unreachable { since: reach.since }.words("", views::now());
     }
-    match setup::count().or_else(|| reach.short().filter(|_| !reach.hub_down)) {
+    match setup::count() {
         Some(line) => line.to_owned(),
+        None if plain::planted("count-carries-instruction") && reach.notice().is_some() => {
+            format!(
+                "{} · {}",
+                views::asks_need_you(views::count()),
+                reach.notice().unwrap_or_default()
+            )
+        }
         None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
         None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
         // #2026's planted menu bar counts sessions, not asks.
@@ -201,7 +216,11 @@ pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 pub fn deepbuild_module() -> HostModule {
     let module = HostModule::new("deepbuild")
         .function("needs_you", |_| needs_you())
-        .function("sessions", |_| sidebar_sessions());
+        .function("sessions", |_| sidebar_sessions())
+        .function("signal_new", signals::made)
+        .function("signal_get", signals::read)
+        .function("signal_set", signals::set)
+        .function("signal_marks", signals::marked);
     #[cfg(feature = "spike")]
     let module = module.function("quotes", |_| {
         let interval: serde_json::Value = serde_json::from_str(QUOTES).expect("valid JSON");
@@ -384,7 +403,7 @@ fn pushed(name: &str) -> Option<Result<HostValue, HostError>> {
     })
 }
 
-fn host_to_json(value: &HostValue) -> serde_json::Value {
+pub(crate) fn host_to_json(value: &HostValue) -> serde_json::Value {
     use serde_json::Value;
     match value {
         HostValue::Bool(value) => Value::Bool(*value),
@@ -403,7 +422,7 @@ fn host_to_json(value: &HostValue) -> serde_json::Value {
     }
 }
 
-fn json_to_host(value: &serde_json::Value) -> HostValue {
+pub(crate) fn json_to_host(value: &serde_json::Value) -> HostValue {
     use serde_json::Value;
     match value {
         Value::Null => HostValue::Null,

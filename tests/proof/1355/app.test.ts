@@ -38,7 +38,13 @@ describe('#1355 the app on Windows', () => {
     let ended: number | null | undefined;
     app.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; });
     app.on('exit', (code) => { ended = code; });
-    for (const deadline = Date.now() + 2 * MINUTE; !/first-frame-ms/.test(said) && ended === undefined && Date.now() < deadline;) await new Promise((done) => setTimeout(done, 100));
+    await new Promise<void>((done) => {
+      const look = (): void => { if (/first-frame-ms/.test(said) || ended !== undefined) done(); };
+      app.stderr.on('data', look);
+      app.on('exit', look);
+      look();
+      setTimeout(done, 2 * MINUTE); // deadline: only bounds the wait for the app's first-frame line or its exit
+    });
     expect(ended, `the app is still running once its window is up: ${tilde(said).slice(-600)}`).toBeUndefined();
     expect(said, 'the app says how long its first frame took').toMatch(/first-frame-ms \d/);
     const answered = await deep(w, ['open', unknownAsk], {}, MINUTE);
@@ -66,6 +72,7 @@ describe('#1355 the app on Windows', () => {
     expect(existsSync(join(w.root, 'setup-finished.json')), 'setup finished in this home').toBe(true);
     const status = await deep(w, ['hub', 'status'], {}, MINUTE);
     expect(status.code, `the hub Set up started answers: ${shown(status)}`).toBe(0);
+    // deadline: setup waits five minutes for a hub that holds its pipes, so this only turns that wait into a failure
     expect(took, 'the caller had its answer well inside the five minutes it would wait for a hub that held its pipes').toBeLessThan(2 * MINUTE);
   }, 10 * MINUTE);
 });

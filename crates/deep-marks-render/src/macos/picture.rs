@@ -41,7 +41,7 @@ pub(crate) fn picture(
                     p.0.swap(0, 2);
                 }
                 placed.0 = Draw::Picture {
-                    image: Arc::new(RenderImage::new([image::Frame::new(alone)])),
+                    image: Arc::new(RenderImage::new([image::gpui::frame(alone)])),
                     bounds: None,
                     image_bounds: None,
                 };

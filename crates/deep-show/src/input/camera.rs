@@ -12,6 +12,7 @@ const EASE: f64 = 0.4;
 #[derive(Default)]
 pub(crate) struct Viewer {
     held: BTreeMap<String, Value>,
+    pub(super) followed: i64,
 }
 
 struct Jump {
@@ -89,13 +90,14 @@ impl Jump {
 }
 
 impl Hub<'_> {
-    fn camera_seen(&mut self, panel: &str, at: i64) {
+    pub(super) fn camera_seen(&mut self, panel: &str, at: i64) {
         if let (Some(seen), Some(scope)) = (self.seen(panel), self.scopes.get_mut(panel)) {
             scope.seen.push((at, seen));
         }
     }
 
     pub(crate) fn settle_camera(&mut self, panel: &str, at: i64) {
+        self.follow_until(panel, at);
         let gliding = self
             .scopes
             .get(panel)

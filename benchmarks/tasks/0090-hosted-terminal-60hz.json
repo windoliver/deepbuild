@@ -1,0 +1,11 @@
+{
+  "id": "hosted-terminal-60hz",
+  "command": [
+    "node",
+    "benchmarks/hosted-terminals.mjs",
+    "60hz"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #104 first measurement: the merge base hosts no terminal for a piece. One process installs a package that asks for run-as-you, approves it on the trusted path, opens one hosted terminal whose program writes 120 numbered lines, one every 1/60 s, through the supervisor's pseudo-terminal host process, and fails unless every line is in the terminal's output, in order, 250 ms after the last; then it revokes run-as-you. p50 includes Node's start and the 2 s the lines take. The issue's 5% of a core at 60 updates a second stays in tests/acceptance/104/budgets.test.ts. p50 and peak memory get a 50% margin against the merge base once main has this task."
+}

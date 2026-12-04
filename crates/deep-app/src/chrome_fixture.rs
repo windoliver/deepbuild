@@ -386,7 +386,7 @@ fn scene_image(n: &Value, scale: f32) -> Option<std::sync::Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    let image = std::sync::Arc::new(RenderImage::new([image::Frame::new(rgba)]));
+    let image = std::sync::Arc::new(RenderImage::new([image::gpui::frame(rgba)]));
     SCENES.with(|s| s.borrow_mut().insert(key, image.clone()));
     Some(image)
 }

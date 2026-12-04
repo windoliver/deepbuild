@@ -48,6 +48,7 @@ pub struct Stream {
     timescale: i64,
     matrix: String,
     range: String,
+    transfer: String,
     /// Width and height in px.
     size: [u64; 2],
 }
@@ -123,6 +124,7 @@ impl Hub<'_> {
                     .as_str()
                     .unwrap_or("limited")
                     .to_string(),
+                transfer: v["color"]["transfer"].as_str().unwrap_or("").to_string(),
                 size: [
                     v["size"][0].as_u64().unwrap_or(0),
                     v["size"][1].as_u64().unwrap_or(0),
@@ -259,4 +261,83 @@ impl Hub<'_> {
         }
         issues
     }
+
+    pub(crate) fn videos_drawn_by_their_transfer(&mut self, doc: &Value) -> Vec<Issue> {
+        self.transfer_issues(videos_named(doc, &item_videos(doc)))
+    }
+
+    pub(crate) fn transfer_issues(&mut self, drawn: Vec<(String, String, String)>) -> Vec<Issue> {
+        let reads_transfer = self.scenario.planted != Some(Planted::ChecksMatrixAndRangeOnly);
+        let mut issues = Vec::new();
+        for (id, path, sha) in drawn {
+            let Some(stream) = self.stream(&sha) else {
+                continue;
+            };
+            let transfer = stream.transfer.as_str();
+            if !(reads_transfer && matches!(transfer, "pq" | "hlg")) {
+                continue;
+            }
+            let what = format!("{id} draws the video {sha}, whose transfer is `{transfer}`; no tone map draws a `{transfer}` video here");
+            let actual = json!({"asset": sha, "transfer": transfer});
+            issues.push(Issue {
+                fix: "Convert it to BT.709 before intake.".into(),
+                ..Issue::error("unsupported_transfer", &id, path, actual, &what)
+            });
+        }
+        issues
+    }
+}
+
+pub(crate) type ItemVideos = BTreeMap<String, (String, String)>;
+
+fn item_video(id: &str, item: &Value) -> Option<(String, String)> {
+    let p = &item["params"];
+    let (asset, field) = match item["kind"].as_str() {
+        Some("media.strip@1") => media_doc::strip_asset(p).map(|a| (a, "src")),
+        Some("image@1") if p.get("frames").is_some() => p["asset"].as_str().map(|a| (a, "asset")),
+        _ => None,
+    }?;
+    Some((format!("items/{id}/params/{field}"), asset.to_string()))
+}
+
+pub(crate) fn item_videos(doc: &Value) -> ItemVideos {
+    let items = doc["items"].as_object().into_iter().flatten();
+    items
+        .filter_map(|(id, item)| Some((id.clone(), item_video(id, item)?)))
+        .collect()
+}
+
+pub(crate) fn revise_item_videos<'a>(
+    videos: &mut ItemVideos,
+    doc: &Value,
+    ids: impl Iterator<Item = &'a String>,
+) {
+    for id in ids {
+        match doc["items"].get(id).and_then(|item| item_video(id, item)) {
+            Some(video) => videos.insert(id.clone(), video),
+            None => videos.remove(id),
+        };
+    }
+}
+
+pub(crate) fn videos_named(doc: &Value, items: &ItemVideos) -> Vec<(String, String, String)> {
+    let strips = doc["strips"].as_object().into_iter().flatten();
+    let strips = strips.filter_map(|(sid, s)| {
+        let asset = media_doc::strip_asset(s)?;
+        Some((sid.clone(), format!("strips/{sid}/src"), asset.to_string()))
+    });
+    let items = items
+        .iter()
+        .map(|(id, (path, asset))| (id.clone(), path.clone(), asset.clone()));
+    strips
+        .chain(items)
+        .map(|(id, path, named)| {
+            let sha = doc
+                .pointer(&format!("/assets/{named}/sha256"))
+                .and_then(Value::as_str)
+                .unwrap_or(&named)
+                .to_ascii_lowercase();
+            (id, path, sha)
+        })
+        .collect()
 }

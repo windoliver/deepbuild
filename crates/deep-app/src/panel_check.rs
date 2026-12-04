@@ -16,7 +16,8 @@ use gpui_kit::{assets::Assets, test::TestWindowExt as _, *};
 use serde_json::{json, Value};
 
 use crate::hosted::{element, stale_mark, unknown_element, Host, Rect, STUCK};
-use crate::panel_tree::{parse, Node};
+use crate::panel_panes::{Panes, Relabeled};
+use crate::panel_tree::{parse, refused_op, Node};
 
 fn flag(args: &[String], name: &str) -> Option<String> {
     args.iter()
@@ -45,13 +46,16 @@ struct Window358 {
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
     /// The tree shown is the last good one: the update after it failed.
     stale: bool,
+    panes: Option<Panes>,
 }
 
 impl Render for Window358 {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let [x, y, w, h] = self.area.map(|value| px(value as f32));
         let mut panel = div().absolute().left(x).top(y).w(w).h(h).overflow_hidden();
-        if let Some(tree) = &self.tree {
+        if let (Some(panes), Some(tree)) = (&self.panes, &self.tree) {
+            panel = panel.child(panes.element(tree));
+        } else if let Some(tree) = &self.tree {
             let mut slots = self.bounds.borrow_mut();
             slots.clear();
             slots.resize(tree.count(), None);
@@ -66,6 +70,57 @@ impl Render for Window358 {
             .bg(crate::chrome::chrome(false).ground)
             .child(panel)
     }
+}
+
+impl Window358 {
+    fn apply(
+        &mut self,
+        op: &Value,
+        planted: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let (Some("text"), Some(key), Some(text)) = (
+            op["prop"].as_str(),
+            op["key"].as_str(),
+            op["value"].as_str(),
+        ) else {
+            return Some(refused_op(op));
+        };
+        let node = self
+            .tree
+            .as_mut()
+            .and_then(|tree| tree.at_mut(key))
+            .filter(|node| node.kind == "text");
+        let Some(node) = node else {
+            return Some(refused_op(op));
+        };
+        if planted == Some("drops_op") {
+            return None;
+        }
+        node.label = Some(text.to_owned());
+        let relabeled = match (&self.panes, &self.tree) {
+            (Some(panes), Some(tree)) => panes.relabel(tree, key, text, cx),
+            _ => Relabeled::Resized,
+        };
+        match relabeled {
+            Relabeled::InPane if planted != Some("rebuilds_native_tree") => {}
+            Relabeled::Uncut => cx.notify(),
+            _ => {
+                self.panes = None;
+                cx.notify();
+            }
+        }
+        None
+    }
+}
+
+fn cpu_ns() -> u64 {
+    let mut t = libc::timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
+    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
 }
 
 const EPSILON: f64 = 0.5;
@@ -175,6 +230,7 @@ impl Check {
                         tree: None,
                         bounds: shared,
                         stale: false,
+                        panes: None,
                     })
                 })
             })
@@ -209,16 +265,72 @@ impl Check {
     pub(crate) fn lay_out(&mut self, tree: Node) -> Result<Vec<Option<Rect>>, String> {
         let root = self.root.clone();
         self.cx.update(|cx| {
-            root.update(cx, |root, cx| {
+            root.update(cx, |root, _| {
                 root.tree = Some(tree);
                 root.stale = false;
+            })
+        });
+        self.drawn_whole()
+    }
+
+    fn drawn_whole(&mut self) -> Result<Vec<Option<Rect>>, String> {
+        let root = self.root.clone();
+        self.cx.update(|cx| {
+            root.update(cx, |root, cx| {
+                root.panes = None;
                 cx.notify();
             })
         });
         self.cx
             .update_window(self.window, |_, window, cx| window.render_frame(cx))
             .map_err(|error| error.to_string())?;
-        Ok(self.bounds.borrow().clone())
+        let bounds = self.bounds.borrow().clone();
+        let root = self.root.clone();
+        self.cx.update(|cx| {
+            root.update(cx, |root, cx| {
+                root.panes = root
+                    .tree
+                    .as_ref()
+                    .and_then(|tree| Panes::of(tree, &bounds, cx));
+                cx.notify();
+            })
+        });
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                window.render_frame(cx);
+                window.draw(cx).clear(cx);
+            })
+            .map_err(|error| error.to_string())?;
+        Ok(bounds)
+    }
+
+    fn apply(&mut self, op: &Value, planted: Option<&str>) -> Option<String> {
+        let root = self.root.clone();
+        self.cx
+            .update(|cx| root.update(cx, |root, cx| root.apply(op, planted, cx)))
+    }
+
+    fn applied_frame(&mut self, op: &Value, planted: Option<&str>) -> Result<Value, String> {
+        let root = self.root.clone();
+        self.cx
+            .update_window(self.window, |_, window, cx| {
+                if let Some(refused) = root.update(cx, |root, cx| root.apply(op, planted, cx)) {
+                    return Err(refused);
+                }
+                drop(gpui_kit::frame_counts::take_frame_counts());
+                let (cpu, started) = (cpu_ns(), Instant::now());
+                window.draw(cx).clear(cx);
+                let frame_ns = started.elapsed().as_nanos() as u64;
+                let cpu_ns = cpu_ns() - cpu;
+                let drawn = gpui_kit::frame_counts::take_frame_counts();
+                Ok(json!({
+                    "viewsRendered": drawn.iter().map(|frame| frame.rendered.len()).sum::<usize>(),
+                    "elementsBuilt": drawn.iter().map(|frame| frame.elements).sum::<u64>(),
+                    "cpuNs": cpu_ns,
+                    "frameNs": frame_ns,
+                }))
+            })
+            .map_err(|error| error.to_string())?
     }
 
     /// An update that failed: the last good tree stays up, marked stale. The planted hosts are the wrong programs, in
@@ -243,9 +355,7 @@ impl Check {
     /// What the window shows for the panel now, drawn afresh: its tree with the bounds it was laid out in, or null for
     /// none, and whether it is marked stale. With `png`, the render too.
     fn shown(&mut self, png: Option<&str>) -> Result<(Value, bool), String> {
-        self.cx
-            .update_window(self.window, |_, window, cx| window.render_frame(cx))
-            .map_err(|error| error.to_string())?;
+        self.drawn_whole()?;
         if let Some(png) = png {
             self.png(png)?;
         }
@@ -385,9 +495,20 @@ fn run_check(args: &[String]) -> Result<i32, String> {
     )?;
     if serving {
         let author = Author::of(args, &panel)?;
-        let served = serve(check, host, app_pid, &author, &mut held, |result, held| {
-            write(result, host_pid.get(), &held.trees, &held.found)
-        });
+        let runs = Runs {
+            path: host_path,
+            current: panel,
+            previous: flag(args, "--previous").map(PathBuf::from),
+        };
+        let served = serve(
+            check,
+            host,
+            &runs,
+            app_pid,
+            &author,
+            &mut held,
+            |result, held| write(result, host_pid.get(), &held.trees, &held.found),
+        );
         return served.or_else(|error| stopped(error, &held));
     }
     Ok(i32::from(failed))
@@ -396,8 +517,87 @@ fn run_check(args: &[String]) -> Result<i32, String> {
 enum Event {
     Command(Value),
     Closed,
-    HostLine(String),
-    HostGone,
+    HostLine(u64, String),
+    HostGone(u64),
+    Started(u64, Result<Host, String>),
+}
+
+struct Runs {
+    path: PathBuf,
+    current: PathBuf,
+    previous: Option<PathBuf>,
+}
+
+fn forward(host: &mut Host, events: &mpsc::Sender<Event>, run: u64) {
+    let lines = std::mem::replace(&mut host.lines, mpsc::channel().1);
+    let events = events.clone();
+    std::thread::spawn(move || {
+        while let Ok(line) = lines.recv() {
+            if events.send(Event::HostLine(run, line)).is_err() {
+                return;
+            }
+        }
+        let _ = events.send(Event::HostGone(run));
+    });
+}
+
+fn version_of(dir: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("gpui-shell.json")).ok()?;
+    let manifest: Value = serde_json::from_str(&text).ok()?;
+    manifest["version"].as_str().map(str::to_owned)
+}
+
+struct Breaker {
+    run: u64,
+    crashes: usize,
+    counted: usize,
+    quarantined: bool,
+    running: PathBuf,
+}
+
+impl Breaker {
+    fn crash(
+        &mut self,
+        why: &str,
+        runs: &Runs,
+        name: &str,
+        check: &mut Check,
+        events: &mpsc::Sender<Event>,
+    ) -> Result<bool, String> {
+        self.run += 1;
+        self.crashes += 1;
+        if crate::hosted::struck(&runs.current, Instant::now()) {
+            let back = runs.previous.clone().filter(|_| !self.quarantined);
+            self.quarantined = true;
+            let Some(back) = back else {
+                self.counted = self.crashes;
+                let said = crate::copy::fill("installed.quarantined", &[&name, &why]);
+                check.lay_out(Node {
+                    kind: "v_flex".to_owned(),
+                    label: None,
+                    ops: Vec::new(),
+                    children: vec![Node {
+                        kind: "text".to_owned(),
+                        label: Some(said),
+                        ops: Vec::new(),
+                        children: Vec::new(),
+                    }],
+                })?;
+                return Ok(false);
+            };
+            self.running = back;
+        }
+        let (path, dir, events, run) = (
+            runs.path.clone(),
+            self.running.clone(),
+            events.clone(),
+            self.run,
+        );
+        std::thread::spawn(move || {
+            let _ = events.send(Event::Started(run, Host::start(&path, &dir, true, None)));
+        });
+        Ok(true)
+    }
 }
 
 /// A report's result when a served tree couldn't be checked.
@@ -422,7 +622,7 @@ impl Author {
     fn of(args: &[String], dir: &std::path::Path) -> Result<Self, String> {
         let planted = flag(args, "--planted");
         if let Some(name) = planted.as_deref() {
-            if !["blanks_on_error", "drops_stale_mark"].contains(&name) {
+            if !["blanks_on_error", "drops_stale_mark", "drops_op"].contains(&name) {
                 return Err(format!("no planted host {name}"));
             }
         }
@@ -440,13 +640,22 @@ impl Author {
 
     /// Sends one failed update's error to the panel's author: once per failed update.
     fn tell(&self, error: &Value) -> Result<(), String> {
-        let Some(page) = &self.page else {
-            return Ok(());
-        };
         let error = error
             .as_str()
             .map_or_else(|| error.to_string(), str::to_owned);
-        let line = json!({ "panel": self.panel, "error": error });
+        self.page(json!({ "panel": self.panel, "error": error }))
+    }
+
+    fn tell_unbound(&self, unbound: &Value) -> Result<(), String> {
+        let line =
+            json!({ "panel": self.panel, "node": unbound["node"], "error": unbound["error"] });
+        self.page(line)
+    }
+
+    fn page(&self, line: Value) -> Result<(), String> {
+        let Some(page) = &self.page else {
+            return Ok(());
+        };
         let mut file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -463,6 +672,7 @@ impl Author {
 fn serve(
     mut check: Check,
     mut host: Host,
+    runs: &Runs,
     app_pid: u32,
     author: &Author,
     held: &mut Held,
@@ -478,13 +688,7 @@ fn serve(
         }
         let _ = commands.send(Event::Closed);
     });
-    let host_lines = std::mem::replace(&mut host.lines, mpsc::channel().1);
-    std::thread::spawn(move || {
-        while let Ok(line) = host_lines.recv() {
-            let _ = events.send(Event::HostLine(line));
-        }
-        let _ = events.send(Event::HostGone);
-    });
+    forward(&mut host, &events, 0);
     let say = |value: Value| {
         let mut stdout = std::io::stdout().lock();
         let _ = writeln!(stdout, "{value}").and_then(|()| stdout.flush());
@@ -494,6 +698,9 @@ fn serve(
         ready["planted"] = json!(planted);
     }
     say(ready);
+    for unbound in std::mem::take(&mut host.unbound) {
+        author.tell_unbound(&unbound)?;
+    }
 
     let mut gone = false;
     let mut untold = false;
@@ -502,6 +709,14 @@ fn serve(
     let mut spent = true;
     let mut owner = false;
     let mut moves = std::mem::take(&mut host.moves);
+    let mut host = Some(host);
+    let mut breaker = Breaker {
+        run: 0,
+        crashes: 0,
+        counted: 0,
+        quarantined: false,
+        running: runs.current.clone(),
+    };
     // The command waiting on the host; others wait behind it.
     let mut waiting: Option<Value> = None;
     let mut since = Instant::now();
@@ -543,6 +758,22 @@ fn serve(
                         say(json!({ "moves": moves }));
                         None
                     }
+                    "op" => {
+                        say(
+                            match check.apply(&command["op"], author.planted.as_deref()) {
+                                None => json!({ "applied": true }),
+                                Some(refused) => {
+                                    check.failed(author.planted.as_deref())?;
+                                    author.tell(&json!(refused))?;
+                                    json!({ "applied": false, "error": refused })
+                                }
+                            },
+                        );
+                        None
+                    }
+                    "write" if !gone => Some(
+                        json!({ "cmd": "write", "signal": command["signal"], "value": command["value"] }),
+                    ),
                     "invalidate" if !gone => Some(json!({ "cmd": "invalidate" })),
                     "press" if !gone => {
                         newest += 1;
@@ -553,7 +784,7 @@ fn serve(
                         owner = false;
                         Some(json!({ "cmd": "blur" }))
                     }
-                    "invalidate" | "press" | "blur" => {
+                    "invalidate" | "press" | "blur" | "write" => {
                         say(json!({ "error": "host_gone" }));
                         None
                     }
@@ -563,7 +794,7 @@ fn serve(
                     }
                 };
                 let Some(message) = message else { continue };
-                if host.send(message).is_ok() {
+                if host.as_mut().is_some_and(|host| host.send(message).is_ok()) {
                     waiting = Some(command);
                     since = Instant::now();
                     break;
@@ -577,22 +808,55 @@ fn serve(
         if closed && waiting.is_none() && queue.is_empty() {
             return finish(held, untold);
         }
-        match inbox.recv_timeout(Duration::from_millis(20)) {
+        let event = match inbox.recv_timeout(Duration::from_millis(20)) {
+            Ok(Event::HostLine(run, _) | Event::HostGone(run) | Event::Started(run, _))
+                if run != breaker.run =>
+            {
+                continue;
+            }
+            event => event,
+        };
+        let crashed = match event {
             // Liveness is the app's own, so a ping passes whatever waits on the host.
             Ok(Event::Command(command)) if command["cmd"] == "ping" => {
-                say(json!({ "pong": command["seq"] }))
+                say(json!({ "pong": command["seq"] }));
+                None
             }
-            Ok(Event::Command(command)) => queue.push_back(command),
-            Ok(Event::Closed) => closed = true,
-            Ok(Event::HostGone) => {
-                gone = true;
-                untold = true;
-                settle(held)?;
-                if waiting.take().is_some() {
-                    say(json!({ "error": "host_gone" }));
+            Ok(Event::Command(command)) if command["cmd"] == "panel_state" => {
+                say(json!({
+                    "state": if breaker.quarantined { "quarantined" } else { "live" },
+                    "crashes": breaker.counted,
+                    "hostPid": host.as_ref().map(|host| host.pid),
+                    "version": version_of(&breaker.running),
+                }));
+                None
+            }
+            Ok(Event::Command(command)) => {
+                queue.push_back(command);
+                None
+            }
+            Ok(Event::Closed) => {
+                closed = true;
+                None
+            }
+            Ok(Event::Started(_, Ok(mut fresh))) => {
+                forward(&mut fresh, &events, breaker.run);
+                breaker.counted = breaker.crashes;
+                waiting = None;
+                if fresh.send(json!({ "cmd": "invalidate" })).is_ok() {
+                    waiting = Some(json!({ "cmd": "invalidate", "quiet": true }));
+                    since = Instant::now();
                 }
+                host = Some(fresh);
+                gone = false;
+                None
             }
-            Ok(Event::HostLine(line)) => {
+            Ok(Event::Started(_, Err(why))) => Some(why),
+            Ok(Event::HostGone(_)) => Some("host_gone".to_owned()),
+            Ok(Event::HostLine(_, line)) => {
+                let Some(host) = host.as_mut() else {
+                    continue;
+                };
                 let reply: Value = serde_json::from_str(&line)
                     .map_err(|_| format!("the panel host wrote {line:?}"))?;
                 if !reply["move"].is_null() {
@@ -617,11 +881,37 @@ fn serve(
                 if !reply["frame"].is_null() {
                     continue;
                 }
-                match waiting
-                    .take()
+                if !reply["op"].is_null() {
+                    if let Some(refused) = check.apply(&reply["op"], author.planted.as_deref()) {
+                        check.failed(author.planted.as_deref())?;
+                        author.tell(&json!(refused))?;
+                    }
+                    continue;
+                }
+                for unbound in reply["unbound"].as_array().into_iter().flatten() {
+                    author.tell_unbound(unbound)?;
+                }
+                let taken = waiting.take();
+                let quiet = taken
                     .as_ref()
-                    .and_then(|command| command["cmd"].as_str())
-                {
+                    .is_some_and(|command| command["quiet"] == true);
+                let tell = |value: Value| {
+                    if !quiet {
+                        say(value);
+                    }
+                };
+                let cmd = taken.and_then(|command| command["cmd"].as_str().map(str::to_owned));
+                if cmd.as_deref() == Some("write") {
+                    if let Some(Ok(tree)) = reply["tree"].as_str().map(parse) {
+                        check.lay_out(tree)?;
+                    }
+                    say(match reply["written"].as_bool() {
+                        Some(true) => json!({ "written": true }),
+                        _ => json!({ "written": false, "error": reply["error"] }),
+                    });
+                    continue;
+                }
+                match cmd.as_deref() {
                     Some("invalidate") => match reply["tree"].as_str().map(parse) {
                         Some(Ok(tree)) => {
                             let update = held.trees.len();
@@ -630,7 +920,7 @@ fn serve(
                                     held.trees.push(tree.to_json(&[]));
                                     held.found.push(json!({ "kind": "unknown_element", "update": update, "element": kind }));
                                     settle(held)?;
-                                    say(json!({ "error": format!("unknown_element {kind}") }));
+                                    tell(json!({ "error": format!("unknown_element {kind}") }));
                                 }
                                 None => {
                                     let bounds = check.lay_out(tree.clone())?;
@@ -642,7 +932,7 @@ fn serve(
                                         held.found.extend(found.iter().cloned());
                                         settle(held)?;
                                     }
-                                    say(
+                                    tell(
                                         json!({ "tree": tree.to_json(&bounds), "violations": found }),
                                     );
                                 }
@@ -655,14 +945,14 @@ fn serve(
                             settle(held)?;
                             check.failed(author.planted.as_deref())?;
                             author.tell(&json!(error))?;
-                            say(json!({ "error": error, "stale": true }));
+                            tell(json!({ "error": error, "stale": true }));
                         }
                         None => {
                             untold = true;
                             settle(held)?;
                             check.failed(author.planted.as_deref())?;
                             author.tell(&reply["error"])?;
-                            say(json!({ "error": reply["error"], "stale": true }));
+                            tell(json!({ "error": reply["error"], "stale": true }));
                         }
                     },
                     Some("press") => {
@@ -676,18 +966,42 @@ fn serve(
                     Some("blur") => say(json!({})),
                     _ => {}
                 }
+                None
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if waiting.is_some() && since.elapsed() > STUCK {
+                if let (Some(host), true) =
+                    (host.as_mut(), waiting.is_some() && since.elapsed() > STUCK)
+                {
                     let _ = host.child.kill();
                     gone = true;
                     untold = true;
-                    waiting = None;
+                    if waiting
+                        .take()
+                        .is_some_and(|command| command["quiet"] != true)
+                    {
+                        say(json!({ "error": "host_stuck" }));
+                    }
                     settle(held)?;
-                    say(json!({ "error": "host_stuck" }));
                 }
+                None
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return finish(held, untold),
+        };
+        if let Some(why) = crashed {
+            host = None;
+            gone = true;
+            untold = true;
+            settle(held)?;
+            if waiting
+                .take()
+                .is_some_and(|command| command["quiet"] != true)
+            {
+                say(json!({ "error": "host_gone" }));
+            }
+            if breaker.crash(&why, runs, &author.panel, &mut check, &events)? {
+                waiting = Some(json!({ "cmd": "start", "quiet": true }));
+                since = Instant::now();
+            }
         }
     }
 }
@@ -745,9 +1059,68 @@ fn run_bench(args: &[String]) -> Result<(), String> {
         last = Some((jit, host.pid, tree));
     }
     let (jit, host_pid, tree) = last.ok_or("--runs is 0")?;
-    let report = json!({
+    let mut report = json!({
         "runs": reports, "jit": jit, "hostPid": host_pid, "appPid": std::process::id(),
         "tree": tree.map(|tree| tree.to_json(&[])),
     });
+    if let Some(writes) = flag(args, "--writes") {
+        let writes = writes.parse().map_err(|_| "--writes N")?;
+        let planted = flag(args, "--planted");
+        if planted
+            .as_deref()
+            .is_some_and(|name| name != "rebuilds_native_tree")
+        {
+            return Err(format!("no planted bench {}", planted.unwrap_or_default()));
+        }
+        let (nodes, tree_bytes, written) =
+            bench_writes(&host_path, &panel, writes, planted.as_deref())?;
+        report["nodes"] = json!(nodes);
+        report["treeBytes"] = json!(tree_bytes);
+        report["writes"] = written;
+    }
     std::fs::write(out, report.to_string()).map_err(|error| error.to_string())
+}
+
+fn line_of(host: &Host) -> Result<String, String> {
+    host.lines
+        .recv_timeout(STUCK)
+        .map_err(|_| "the panel host went quiet".to_owned())
+}
+
+fn bench_writes(
+    host_path: &std::path::Path,
+    panel: &std::path::Path,
+    writes: usize,
+    planted: Option<&str>,
+) -> Result<(usize, usize, Value), String> {
+    let window = ["--window", "1512x982", "--panel-area", "40,40,1400,900"]; // copy-exception: the bench's own window
+    let mut check = Check::open(&window.map(str::to_owned))?;
+    let mut host = Host::start(host_path, panel, false, None)?;
+    host.send(json!({ "cmd": "invalidate" }))?;
+    let line = line_of(&host)?;
+    let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+    let tree = parse(reply["tree"].as_str().ok_or("the first tree failed")?)?;
+    let nodes = tree.count();
+    check.lay_out(tree)?;
+    let (mut bytes, mut boundary, mut frames) = (Vec::new(), Vec::new(), Vec::new());
+    for write in 0..writes {
+        let started = Instant::now();
+        host.send(json!({ "cmd": "write", "signal": 0, "value": format!("w{write}") }))?;
+        let mut op = None;
+        loop {
+            let line = line_of(&host)?;
+            let reply: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+            if !reply["op"].is_null() {
+                boundary.push(started.elapsed().as_nanos() as u64);
+                bytes.push(line.len());
+                op = Some(reply["op"].clone());
+            } else if !reply["written"].is_null() {
+                break;
+            }
+        }
+        let op = op.ok_or_else(|| format!("write {write} sent no op"))?;
+        frames.push(check.applied_frame(&op, planted)?);
+    }
+    let written = json!({ "opBytes": bytes, "boundaryNs": boundary, "frames": frames });
+    Ok((nodes, line.len(), written))
 }

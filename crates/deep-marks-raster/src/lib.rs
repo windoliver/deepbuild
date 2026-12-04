@@ -27,7 +27,10 @@ use vello_cpu::{
     Image, ImageSource, Pixmap, RasterizerSettings, RenderContext, RenderSettings, Resources,
 };
 
+mod visible;
 mod written;
+
+pub use visible::{visible, VISIBLE_ROWS};
 
 /// Why a revision can't be drawn: the issue code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -242,9 +245,6 @@ impl Drawn {
     }
 }
 
-/// The most rows a snapshot's table of visible items holds (Render-back).
-pub const VISIBLE_ROWS: usize = 200;
-
 /// A snapshot's table of visible items: each item whose box, scaled into the snapshot's pixels,
 /// covers some of it, as `{id, box: [x, y, w, h]}`, sorted by ID, at most [`VISIBLE_ROWS`].
 /// `top` (straight-alpha RGBA) drawn over `base` (RGBA) in place, source over.
@@ -264,22 +264,6 @@ pub fn over(base: &mut [u8], top: &[u8]) {
         }
         b[3] = (a + u32::from(b[3]) * (255 - a) / 255) as u8;
     }
-}
-
-pub fn visible(boxes: Vec<(String, [f64; 4])>, scale: f64, size: [u16; 2]) -> Value {
-    let (w, h) = (f64::from(size[0]), f64::from(size[1]));
-    let mut rows: Vec<(String, [f64; 4])> = boxes
-        .into_iter()
-        .map(|(id, b)| (id, b.map(|v| v * scale)))
-        .filter(|(_, b)| b[0] < w && b[1] < h && b[0] + b[2] > 0.0 && b[1] + b[3] > 0.0)
-        .collect();
-    rows.sort_by(|a, b| a.0.cmp(&b.0));
-    rows.truncate(VISIBLE_ROWS);
-    Value::Array(
-        rows.into_iter()
-            .map(|(id, b)| json!({"id": id, "box": b}))
-            .collect(),
-    )
 }
 
 pub struct Renderer {
@@ -452,6 +436,12 @@ impl Source for Arc<deep_images::Store> {
     }
 }
 
+fn affine_of(v: &deep_canvas_marks::drawn::View) -> Affine {
+    Affine::translate((v.center[0], v.center[1]))
+        * Affine::scale(v.k)
+        * Affine::translate((-v.target[0], -v.target[1]))
+}
+
 /// What a session's frame draws: marks2d's draw list, in a build that holds marks2d, else the
 /// core's boxes; and the text module's status marks with the legend, at the document's size.
 pub struct Painted {
@@ -459,6 +449,7 @@ pub struct Painted {
     pub boxes: Vec<CoreBox>,
     pub status: Option<Arc<StatusDrawing>>,
     pub size: [f64; 2],
+    pub camera: Option<deep_canvas_marks::drawn::View>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -514,6 +505,7 @@ fn decode_all(
     let store = evidence.store();
     let mut keys = BTreeMap::new();
     let mut drawn = std::collections::HashSet::new();
+    let mut movies = std::collections::HashMap::new();
     let mut held = 0;
     for d in frame.layers.iter().flat_map(|l| &l.marks) {
         // #269: a grid image draws its grid, no stored picture.
@@ -534,7 +526,10 @@ fn decode_all(
             images.insert(asset.clone(), frame.clone());
             continue;
         }
-        if evidence.is_video(asset) {
+        if *movies
+            .entry(asset.as_str())
+            .or_insert_with(|| evidence.is_video(asset))
+        {
             // #499: a video's frame comes from the decode worker for the time drawn; a drawing
             // made without one leaves the item empty rather than misread.
             continue;
@@ -724,7 +719,7 @@ impl Renderer {
                 pictures: Arc::default(),
                 runs: Arc::default(),
                 animated: Arc::default(),
-                view: None,
+                view: painted.camera.as_ref().map(affine_of),
                 noise: BTreeMap::new(),
             });
         };
@@ -738,7 +733,7 @@ impl Renderer {
             pictures,
             runs: drawing.runs.clone(),
             animated: drawing.animated.clone(),
-            view: None,
+            view: painted.camera.as_ref().map(affine_of),
             noise: BTreeMap::new(),
         })
     }

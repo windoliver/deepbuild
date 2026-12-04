@@ -1,10 +1,9 @@
-//! Issue #338: the app's shell and its shipped views as dock panels.
+//! Issue #338: the app's shell and its shipped views as panels.
 //!
-//! The shell is one gpui-base `DockArea`: the sidebar in the left dock, the line in the bottom
-//! dock, and Needs you, home or a session page in the center. Every view is a panel the dock
-//! rebuilds by name through gpui-base's panel registry, which is the registry gpui-shell's
+//! The shell is two regions (#4437): the list, and the one page it opens beside it. Every view is a
+//! panel built by name through gpui-base's panel registry, which is the registry gpui-shell's
 //! `DockArea.register_panel` fills for scripts, so a layout can name a script panel in any slot
-//! and the same load path draws it there.
+//! and the same load path draws it there. Nothing draws a tab or a dock.
 //!
 //! Every element with an accessibility role is made by [`observed`]: it carries an id and `.test_support()`, so the
 //! accessibility tree a screen reader sees and the observed elements a replica reads back are the same set of nodes,
@@ -12,9 +11,7 @@
 
 use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Duration};
 
-use gpui_kit::base::dock::{
-    register_panel, DockArea, DockPlacement, Panel, PanelEvent, PanelInfo, PanelState,
-};
+use gpui_kit::base::dock::{register_panel, Panel, PanelEvent};
 use gpui_kit::base::ObservedElement;
 use gpui_kit::component::TitleBar;
 use gpui_kit::{prelude::FluentBuilder as _, *};
@@ -31,12 +28,14 @@ use crate::rows::{
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
-mod cached_panels;
+mod decided_page;
 mod layout;
 mod read;
+mod regions;
 mod terminal;
-use cached_panels::CachedPanels;
+use decided_page::decided_page;
 pub use layout::Layout;
+pub use regions::Regions;
 use read::read;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
@@ -181,11 +180,10 @@ thread_local! {
 }
 
 /// Puts an installed view `name` in its area: home and the line draw it inside them (#1461: under a project's picture,
-/// on a session's page), a tab is the center's, and one in the sidebar is a page of its own, opened by its address.
-pub fn place(area: &str, name: &str, view: AnyView, window: &mut Window, cx: &mut App) {
+/// on a session's page), and one in the sidebar or a tab is a page of its own, opened by its address (#4437).
+pub fn place(area: &str, name: &str, view: AnyView) {
     match area {
-        "tab" => crate::open::add_tab(view, window, cx),
-        "sidebar" => PAGES.with(|pages| pages.borrow_mut().push((name.to_owned(), view))),
+        "tab" | "sidebar" => PAGES.with(|pages| pages.borrow_mut().push((name.to_owned(), view))),
         _ => PLACED.with(|placed| placed.borrow_mut().push((area.to_owned(), view))),
     }
 }
@@ -256,7 +254,7 @@ struct TerminalTab {
     _poll: Option<Task<()>>,
 }
 
-/// One shipped view, drawn as a dock panel.
+/// One shipped view, drawn as a panel.
 pub struct Shipped {
     kind: Kind,
     focus_handle: FocusHandle,
@@ -716,6 +714,17 @@ impl Shipped {
             }
         }
         let mut items = self.kept.settle(fresh, attended, now).to_vec();
+        for item in &mut items {
+            if let crate::list::Item::Row(row) = item {
+                let ended = row.left
+                    && crate::record::with_view(|view| view.table().closed_by(&row.id)).flatten()
+                        == Some("ask.unanswerable");
+                if ended {
+                    row.word = copy::text("list.agent_stopped").to_owned();
+                    row.value = "unanswerable".to_owned();
+                }
+            }
+        }
         let next_change = self.kept.next_change(now);
         if let Some(at) = next_change {
             states::changes_after(at - now);
@@ -1195,13 +1204,8 @@ pub fn register_views(cx: &mut App) {
         });
     }
     register_panel(cx, EXTENSION, |_, _, cx| {
-        let slot = cx.new(|cx| Slot {
-            view: crate::open::take_pending(cx),
-            focus_handle: cx.focus_handle(),
-            page: false,
-        });
-        crate::open::set_slot(&slot, cx);
-        Arc::new(slot)
+        let view = crate::open::take_pending(cx);
+        Arc::new(Slot::new(view, false, cx))
     });
 }
 
@@ -1210,7 +1214,7 @@ impl Panel for Shipped {
         self.kind.name()
     }
 
-    /// A view popped out leaves the shell: the dock draws the next panel in its place (#1172).
+    /// A view popped out leaves the shell: the page region draws the next page in its place (#1172).
     fn visible(&self, cx: &App) -> bool {
         self.popped || crate::open::popped(cx) != Some(self.kind)
     }
@@ -1288,7 +1292,22 @@ impl Render for Slot {
                 .size_full(),
             )
             .children(self.view.clone());
-        page_region(page, slot)
+        let words = self.page.then(words_box).flatten();
+        let drawn = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(div().flex_1().min_h_0().w_full().child(slot))
+            .children(words.map(|words| {
+                div()
+                    .w_full()
+                    .max_w(sizes().lane)
+                    .mx_auto()
+                    .flex_none()
+                    .pb(sizes().space(2))
+                    .child(words)
+            }));
+        page_region(page, drawn)
     }
 }
 
@@ -1873,37 +1892,6 @@ pub(crate) fn control(
     }
 }
 
-fn decided_page(now: u64, chrome: &chrome::Chrome) -> Div {
-    let settled = crate::decided::read(&crate::record::history());
-    let content = div().flex().flex_col().gap(sizes().space(0));
-    if settled.is_empty() {
-        return content.child(
-            label("decided-empty", copy::text("views.decided_empty"))
-                .text_color(chrome.ink_secondary),
-        );
-    }
-    content.children(settled.into_iter().map(|settled| {
-        let outcome = crate::codes::outcome(settled.outcome, settled.outcome);
-        let when = settled
-            .at
-            .map(|at| states::moment(at, now))
-            .unwrap_or_default();
-        let said = copy::fill("views.decided_row", &[&settled.question, &outcome, &when]);
-        let address = Address::ask(&settled.handle);
-        control(
-            ElementId::Name(
-                format!("decided-row:{}", settled.handle.trim_start_matches("ask:")).into(),
-            ),
-            Control::Plain,
-            said,
-            chrome,
-        )
-        .on_click(move |_, window, cx| {
-            crate::open::open(&address, window, cx).ok();
-        })
-    }))
-}
-
 /// What a view draws from the one record reader, read in its borrow so no event is copied to draw a frame, and only
 /// what that view shows: its open asks, its sessions with their task's title and state, and the deadlines of the
 /// first session's asks.
@@ -2118,7 +2106,6 @@ impl Render for Shipped {
                                     .into_any_element(),
                                 );
                                 if matches!(empty, crate::empties::Empty::Unreachable { .. }) {
-                                    // #2026's planted section says nothing needs you while the hub is down.
                                     let planted = "Nothing needs you"; // copy-exception: planted wrong program
                                     let (nothing, empty) = if planted_nothing {
                                         (planted, crate::empties::Empty::Nothing)
@@ -2184,6 +2171,8 @@ impl Render for Shipped {
                         }
                     }
                 }
+                #[cfg(unix)]
+                crate::hub_down::place(&mut drawn, heading_ends, empty, chrome);
                 let mut rows_drawn = drawn.split_off(heading_ends.unwrap_or(drawn.len()));
                 // Each running job's row (#1925), after the sessions as the list orders it: its mark, its kind and
                 // its count from its tool's own counter, its time at the right edge, and why under it, quieter. A job
@@ -3020,7 +3009,7 @@ pub(crate) fn words_box() -> Option<Entity<crate::words::WordsBox>> {
 
 /// The window's root (#1461): the list and the page, ⌘K over them once views give it entries (#366).
 pub struct Shell {
-    pub dock: Entity<DockArea>,
+    pub dock: Entity<Regions>,
     commands: Option<Entity<crate::commands::Palette>>,
     focus_handle: FocusHandle,
     /// Whether the shell draws the window's title bar, as the app's does.
@@ -3068,27 +3057,11 @@ pub fn show_page_region(page: bool, cx: &mut App) {
 impl Shell {
     pub fn new(layout: &Layout, window: &mut Window, cx: &mut Context<Self>) -> Self {
         chrome::follow(window, cx);
-        let dock = cx.new(|cx| {
-            DockArea::new("deepbuild", None, window, cx)
-                .with_renderer(std::rc::Rc::new(CachedPanels))
-        });
-        dock.update(cx, |dock, cx| dock.load(layout.state(), window, cx))
-            .expect("the layout loads");
+        let dock = cx.new(|cx| Regions::new(layout, window, cx));
         crate::open::set_shell(&dock, window.window_handle(), cx);
         // A view that replaces Needs you fills the list's first section (#1461).
         let replaced = (layout.needs_you != NEEDS_YOU)
-            .then(|| {
-                let state = PanelState::new(&layout.needs_you);
-                let info = PanelInfo::panel(serde_json::Value::Null);
-                let context =
-                    gpui_kit::base::dock::PanelBuildContext::new(dock.downgrade(), &state, &info);
-                gpui_kit::base::dock::PanelRegistry::build_panel(
-                    &layout.needs_you,
-                    context,
-                    window,
-                    cx,
-                )
-            })
+            .then(|| regions::build(&layout.needs_you, window, cx))
             .flatten()
             .map(|panel| panel.view());
         NEEDS_YOU_VIEW.with(|view| *view.borrow_mut() = replaced);
@@ -3177,21 +3150,8 @@ impl Shell {
     fn fit_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wide = window.viewport_size().width;
         let fitted = chrome::list_width(self.list_width, wide);
-        self.dock.update(cx, |dock, cx| {
-            let open = dock.is_dock_open(DockPlacement::Left);
-            match fitted {
-                None if open => dock.toggle_dock(DockPlacement::Left, window, cx),
-                Some(width) => {
-                    if !open {
-                        dock.toggle_dock(DockPlacement::Left, window, cx);
-                    }
-                    if dock.dock_size(DockPlacement::Left) != Some(width) {
-                        dock.set_dock_size(DockPlacement::Left, width, window, cx);
-                    }
-                }
-                None => {}
-            }
-        });
+        self.dock
+            .update(cx, |regions, cx| regions.set_list_width(fitted, cx));
     }
 }
 
@@ -3236,12 +3196,7 @@ impl Render for Shell {
             .then(|| LIST_KEYS.with(|keys| keys.borrow().as_ref().map(|(_, list)| list.clone())))
             .flatten()
             .and_then(|list| list.upgrade());
-        let edge = self
-            .dock
-            .read(cx)
-            .is_dock_open(DockPlacement::Left)
-            .then(|| self.dock.read(cx).dock_size(DockPlacement::Left))
-            .flatten();
+        let edge = self.dock.read(cx).list_width();
         div()
             .size_full()
             .relative()

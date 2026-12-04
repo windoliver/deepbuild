@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::registry::{
-    Dependency, Implementation, Manifest, Module, Range, Registrar, Semver,
+    Dependency, Implementation, Manifest, Module, Raised, Range, Registrar, Semver,
 };
 use deep_canvas::schedule::core_ops::Fields;
 use deep_canvas::schedule::{OpError, Val, View};
@@ -113,7 +113,9 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
         "path@1",
     )
     .drawn(drawn)
-    .draws(&["glyphs"]);
+    .draws(&["glyphs"])
+    .described("an SVG drawing by asset hash, its colors mapped to roles, or a typeset formula");
+    r.rule("vector", unevaluated_rule);
     // #408: each part's box in the item's own units, the formula's glyph boxes, contributed to
     // the core's glyph-box array, which film.layout reads its text from.
     r.contribution(
@@ -161,6 +163,30 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
             "oracles": ["analytic"],
             "codes": ["asset_missing", "unknown_kind"],
         }));
+}
+
+const UNEVALUATED: [(&str, &str); 2] = [
+    (
+        "lines",
+        "no code maps an SVG's strokes to the look's lines yet (#153 lifts this)",
+    ),
+    ("hotspot", "no code reads a hotspot yet"),
+];
+
+fn unevaluated_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    UNEVALUATED
+        .iter()
+        .filter(|(name, _)| item["params"].get(name).is_some_and(|v| !v.is_null()))
+        .map(|(name, why)| Raised {
+            code: "module_missing",
+            severity: "error",
+            path: format!("items/{id}/params/{name}"),
+            what: format!(
+                "vector@1's `{name}` is not evaluated in this build: {why}; remove the field"
+            ),
+            fix_ops: None,
+        })
+        .collect()
 }
 
 /// What a vector item draws as in a frame (#1162): one `path@1` of its imported outline, which
@@ -288,4 +314,25 @@ fn paint_board() -> serde_json::Value {
             },
         }},
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_and_hotspot_set_are_refused_and_null_ones_pass() {
+        let set = json!({"params": {"lines": {"#000": "brush"}, "hotspot": [4, 4]}});
+        let raised = unevaluated_rule(&Value::Null, "v", &set);
+        let at: Vec<(&str, &str)> = raised.iter().map(|r| (r.code, r.path.as_str())).collect();
+        assert_eq!(
+            at,
+            [
+                ("module_missing", "items/v/params/lines"),
+                ("module_missing", "items/v/params/hotspot"),
+            ]
+        );
+        let null = json!({"params": {"lines": null, "hotspot": null, "alt": "a"}});
+        assert!(unevaluated_rule(&Value::Null, "v", &null).is_empty());
+    }
 }

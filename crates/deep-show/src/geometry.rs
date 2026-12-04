@@ -15,6 +15,7 @@ use crate::hub::EvalTime;
 use crate::hub::Hub;
 
 pub(crate) mod attributes;
+pub(crate) mod motion;
 pub(crate) mod popup;
 pub(crate) mod relations;
 pub(crate) mod shape;

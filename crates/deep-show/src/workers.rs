@@ -29,7 +29,7 @@ pub fn set_priority(priority: Priority) {
             libc::pthread_set_qos_class_self_np(class, 0);
         }
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
         let nice = match priority {
             Priority::Frame => 0,
@@ -38,6 +38,21 @@ pub fn set_priority(priority: Priority) {
         // SAFETY: a niceness for the calling thread alone (0 names the caller on Linux).
         unsafe {
             libc::setpriority(libc::PRIO_PROCESS, 0, nice);
+        }
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentThread() -> *mut std::ffi::c_void;
+            fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+        }
+        let level = match priority {
+            Priority::Frame => 0,
+            Priority::Background => -2,
+        };
+        unsafe {
+            SetThreadPriority(GetCurrentThread(), level);
         }
     }
 }

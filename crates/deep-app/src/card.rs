@@ -19,17 +19,21 @@ use gpui_kit::*;
 
 use crate::arming::{Client, Source};
 use crate::chrome::Chrome;
-use crate::hub::HubError;
 use crate::question::{self, Controller, Did, Input, Phase, Row, Target};
 use crate::trusted_input::{delivered, PressEdge};
 
 /// The record moved while the card shows (#1806): the card follows every change, as the replica's does, so a finished
 /// check, a moved pin or a replaced picture (#3234) presents it again unarmed, and a close shows how it closed.
 mod catch_up;
+mod hand_on;
+mod refusal;
+use refusal::why;
 mod look;
 pub(crate) use look::look;
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
+mod sync_diff;
+use sync_diff::sync_diff;
 
 thread_local! {
     /// Where the next card is presented, in window points.
@@ -103,7 +107,7 @@ thread_local! {
     static KEY_AT: RefCell<Option<String>> = const { RefCell::new(None) };
     /// You moved the keyboard off the card (Esc, F6, ⌘K, ⌘N): it no longer takes it back each frame (#1462).
     static LET_GO: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    static KEPT: RefCell<Option<String>> = const { RefCell::new(None) };
+    static KEPT: RefCell<Option<(String, Option<u64>)>> = const { RefCell::new(None) };
 }
 
 /// The card stops keeping the keyboard: you moved it elsewhere, with the ask left open and its words kept.
@@ -191,6 +195,9 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let Some((mut controller, open)) = presented else {
         return;
     };
+    if open {
+        hand_on::offer(ask, &mut controller);
+    }
     if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
         if let Some(files) = sync_diff(ask) {
             controller.diff_read(files, now);
@@ -213,29 +220,8 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     LET_GO.with(|l| l.set(false));
     SHOWN.with(|cell| *cell.borrow_mut() = Some((ask.to_owned(), shown)));
     if !open {
-        KEPT.with(|k| *k.borrow_mut() = Some(ask.to_owned()));
+        KEPT.with(|k| *k.borrow_mut() = Some((ask.to_owned(), None)));
     }
-}
-
-fn sync_diff(ask: &str) -> Option<Vec<(String, String)>> {
-    let model = crate::record::call("agents.read", serde_json::json!({}))?;
-    let sync = model["syncs"]
-        .as_array()?
-        .iter()
-        .find(|s| s["ask"] == ask)?;
-    let text = |value: &serde_json::Value| value.as_str().unwrap_or_default().to_owned();
-    Some(
-        sync["files"]
-            .as_array()?
-            .iter()
-            .map(|f| {
-                (
-                    crate::agents::home_path(&text(&f["path"])),
-                    text(&f["diff"]),
-                )
-            })
-            .collect(),
-    )
 }
 
 /// The card an ask's page shows, with its ask.
@@ -273,6 +259,22 @@ pub fn focused(window: &Window) -> bool {
     })
 }
 
+const RECEIPT_KEEPS_PAGE_MS: u64 = 10_000;
+
+fn another_ask_opens() -> bool {
+    matches!(
+        crate::open::opening(),
+        Some(crate::address::Address {
+            place: crate::address::Place::Ask,
+            ..
+        })
+    )
+}
+
+fn receipt_shown_out(since: u64, now: u64) -> bool {
+    now.saturating_sub(since) >= RECEIPT_KEEPS_PAGE_MS
+}
+
 /// The ask's page lets its card go: it's the page's content, never a prompt to dismiss (#1461).
 fn leave(_: &mut App) {
     SHOWN.with(|cell| cell.borrow_mut().take());
@@ -285,6 +287,34 @@ pub fn tick(now: u64, cx: &mut App) {
         return;
     };
     let open = crate::record::with_view(|view| view.table().is_open(&ask)).unwrap_or(true);
+    let closed = shown
+        .read(cx)
+        .controller
+        .as_ref()
+        .is_some_and(|controller| controller.state_name() == "closed");
+    if closed {
+        return;
+    }
+    let unanswerable = !open
+        && crate::record::with_view(|view| view.table().closed_by(&ask))
+            .flatten()
+            .is_some_and(|kind| kind == "ask.unanswerable");
+    if unanswerable {
+        let events = crate::record::history();
+        if crate::states::ended(&events, &ask).is_none() {
+            return;
+        }
+        shown.update(cx, |card, cx| {
+            let drawn = card.controller.as_ref().map(Controller::state_name);
+            if let Some(controller) = card.controller.as_mut() {
+                controller.record_changed(&events, now);
+            }
+            if card.controller.as_ref().map(Controller::state_name) != drawn {
+                cx.notify();
+            }
+        });
+        return;
+    }
     // Its receipt counts the hold down with Undo while the hub holds its steps, though the ask is answered (#1101).
     let counting = shown
         .read(cx)
@@ -296,9 +326,8 @@ pub fn tick(now: u64, cx: &mut App) {
         crate::open::next(cx);
         return;
     }
-    let showing = crate::open::current(cx).is_some_and(|a| {
-        a.place == crate::address::Place::Ask && format!("ask:{}", a.id) == ask
-    });
+    let showing = crate::open::current(cx)
+        .is_some_and(|a| a.place == crate::address::Place::Ask && format!("ask:{}", a.id) == ask);
     if !open && !counting && (!showing || crate::plain::planted("shell-drops-closed-card")) {
         leave(cx);
         if showing {
@@ -311,18 +340,38 @@ pub fn tick(now: u64, cx: &mut App) {
         .controller
         .as_ref()
         .is_some_and(Controller::answered_here);
-    if !open && showing && receipt && KEPT.with(|k| k.borrow().as_deref() != Some(ask.as_str())) {
-        KEPT.with(|k| *k.borrow_mut() = Some(ask.clone()));
-        let last = !matches!(
-            crate::open::opening(),
-            Some(crate::address::Address {
-                place: crate::address::Place::Ask,
-                ..
-            })
-        );
+    let mut kept = KEPT
+        .with(|k| k.borrow().clone())
+        .filter(|(kept, _)| *kept == ask);
+    if kept
+        .as_ref()
+        .is_some_and(|(_, since)| open || (!receipt && since.is_some()))
+    {
+        KEPT.with(|k| k.borrow_mut().take());
+        kept = None;
+    }
+    if !open && showing && receipt && kept.is_none() {
+        let last = !another_ask_opens();
+        KEPT.with(|k| *k.borrow_mut() = Some((ask.clone(), (!last).then_some(now))));
         if last {
             crate::open::focus_list(cx);
         }
+    }
+    if !open
+        && showing
+        && receipt
+        && !counting
+        && kept
+            .and_then(|(_, since)| since)
+            .is_some_and(|since| receipt_shown_out(since, now))
+    {
+        if another_ask_opens() {
+            leave(cx);
+            crate::open::next(cx);
+            return;
+        }
+        KEPT.with(|k| *k.borrow_mut() = Some((ask.clone(), None)));
+        crate::open::focus_list(cx);
     }
     shown.update(cx, |card, cx| {
         // The card draws again when its state differs from the one it drew: arming, or a move that presented it again
@@ -386,20 +435,6 @@ fn edge(kind: PressEdge) -> (u64, bool) {
     })
 }
 
-/// What the hub's refusal says, for the card's line.
-fn why(error: &HubError) -> String {
-    if crate::plain::planted("answer-error-debug-form") {
-        return format!("{error:?}");
-    }
-    match error {
-        HubError::Refused(refusal) => refusal["message"].as_str().map_or_else(
-            || crate::copy::text("card.not_sent").to_owned(),
-            |message| crate::copy::fill("card.not_sent_because", &[&message]),
-        ),
-        _ => crate::copy::text("card.not_sent").to_owned(),
-    }
-}
-
 impl Card {
     fn new(
         question: SharedString,
@@ -452,6 +487,8 @@ impl Card {
             Target::Send => "card-send".to_owned(),
             Target::Undo => "card-undo".to_owned(),
             Target::SignIn => "card-sign-in".to_owned(),
+            Target::Fix => "card-fix".to_owned(),
+            Target::HandOn(index) => format!("card-hand-on:{index}"),
             Target::Page => "card-price-page".to_owned(),
             Target::Fold => "card-fold".to_owned(),
             Target::Lines(file) => format!("card-lines:{file}"),
@@ -475,6 +512,8 @@ impl Card {
                         Row::Send => Some(Target::Send),
                         Row::Undo => Some(Target::Undo),
                         Row::SignIn => Some(Target::SignIn),
+                        Row::Fix => Some(Target::Fix),
+                        Row::HandOn { index, .. } => Some(Target::HandOn(*index)),
                         Row::Page(_) => Some(Target::Page),
                         Row::Fold { .. } => Some(Target::Fold),
                         Row::Lines { file, .. } => Some(Target::Lines(*file)),
@@ -637,6 +676,11 @@ impl Card {
         match did {
             Did::NeedsConfirmation(reason) => self.confirm(reason, cx),
             Did::SignIn(ask) => self.sign_in(ask, cx),
+            Did::Fix(_, recipe) if recipe == "notifications" => {
+                crate::opened::settings(cx, "notifications")
+            }
+            Did::Fix(ask, _) => self.fix(ask, cx),
+            Did::HandOn(params) => self.hand_on(params, cx),
             // The maker's own price page, in your browser (#1349): it answers nothing.
             Did::Page(page) => cx.open_url(&page),
             _ => {}
@@ -657,11 +701,19 @@ impl Card {
                 .background_spawn(async move { crate::answer::confirm(&ask, &reason) })
                 .await;
             let _ = card.update(cx, |card, cx| {
-                if let Some(controller) = card.controller.as_mut() {
-                    let now = crate::views::now();
+                let now = crate::views::now();
+                let did = card.controller.as_mut().map(|controller| {
                     crate::record::with_history(|events| {
                         controller.confirmed(said.is_ok(), events, now)
-                    });
+                    })
+                });
+                match did {
+                    Some(Did::Fix(_, recipe)) if recipe == "notifications" => {
+                        crate::opened::settings(cx, "notifications")
+                    }
+                    Some(Did::Fix(ask, _)) => card.fix(ask, cx),
+                    Some(Did::HandOn(params)) => card.hand_on(params, cx),
+                    _ => {}
                 }
                 card.failed = said.err().map(|error| why(&error).into());
                 card.send(cx);
@@ -691,6 +743,24 @@ impl Card {
         .detach();
     }
 
+    fn fix(&mut self, ask: String, cx: &mut Context<Self>) {
+        self.failed = None;
+        cx.spawn(async move |card, cx| {
+            let ran = cx
+                .background_spawn(
+                    async move { crate::answer::fix(&serde_json::json!({ "ask": ask })) },
+                )
+                .await;
+            if let Err(error) = ran {
+                let _ = card.update(cx, |card, cx| {
+                    card.failed = Some(why(&error).into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
     /// Sends what the controller answered, in order.
     fn send(&mut self, cx: &mut Context<Self>) {
         let Some(controller) = self.controller.as_mut() else {
@@ -704,6 +774,7 @@ impl Card {
             return;
         }
         self.failed = None;
+        let answered = !answers.is_empty();
         cx.spawn(async move |card, cx| {
             let sent = cx
                 .background_spawn(async move {
@@ -715,15 +786,17 @@ impl Card {
                         .try_for_each(|params| crate::answer::undo(params).map(|_| ()))
                 })
                 .await;
-            if let Err(error) = sent {
-                let _ = card.update(cx, |card, cx| {
+            let _ = card.update(cx, |card, cx| match sent {
+                Err(error) => {
                     card.failed = Some(why(&error).into());
                     if let Some(controller) = card.controller.as_mut() {
                         controller.not_sent(crate::views::now());
                     }
                     cx.notify();
-                });
-            }
+                }
+                Ok(()) if answered => cx.emit(Sent),
+                Ok(()) => {}
+            });
         })
         .detach();
     }
@@ -783,6 +856,8 @@ impl Card {
             Row::Send => (Some(Control::Main), Some(Target::Send)),
             Row::Undo => (Some(Control::Plain), Some(Target::Undo)),
             Row::SignIn => (Some(Control::Main), Some(Target::SignIn)),
+            Row::Fix => (Some(Control::Main), Some(Target::Fix)),
+            Row::HandOn { index, .. } => (Some(Control::Plain), Some(Target::HandOn(*index))),
             Row::Page(_) => (Some(Control::Plain), Some(Target::Page)),
             Row::Fold { .. } => (Some(Control::Plain), Some(Target::Fold)),
             Row::Lines { file, .. } => (Some(Control::Plain), Some(Target::Lines(*file))),
@@ -885,6 +960,10 @@ impl Drop for Card {
 }
 
 impl EventEmitter<PromptResponse> for Card {}
+
+pub struct Sent;
+
+impl EventEmitter<Sent> for Card {}
 
 impl Focusable for Card {
     fn focus_handle(&self, _: &App) -> FocusHandle {

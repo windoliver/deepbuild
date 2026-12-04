@@ -173,6 +173,7 @@ pub struct Model {
     pub sign_in: Option<Vec<String>>,
     /// On an agent's sign-in task (#1349): its maker's price page, from the app's own facts, which the plan line opens.
     pub price_page: Option<String>,
+    pub doctor: Option<crate::doctor::Doctor>,
     /// On a taste call (#3234): the pictures its evidence lists by hash, which its accepting option arms on.
     pub pictures: Vec<crate::pictures::Listed>,
 }
@@ -474,6 +475,7 @@ impl Model {
             }
         }
         fields.extend(crate::reached::fields(events, ask, now));
+        fields.extend(crate::handed::field(events, handle));
         let past = match kind {
             Kind::Taste => past_calls(events, ask),
             _ => Vec::new(),
@@ -525,6 +527,7 @@ impl Model {
             calls,
             sign_in,
             price_page,
+            doctor: crate::doctor::Doctor::of(events, handle, data),
             pictures: crate::pictures::of(events, ask),
         })
     }

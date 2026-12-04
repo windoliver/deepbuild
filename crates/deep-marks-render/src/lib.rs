@@ -110,6 +110,7 @@ struct Step {
     frames: u32,
     /// #417: the look the session is shown in from this step on.
     look: Option<Look>,
+    out: Option<String>,
 }
 
 #[cfg_attr(
@@ -211,79 +212,6 @@ struct Live {
     /// Each phase's shots, by phase: open, move, settle, redraw.
     shots: [Vec<Shot>; 4],
     plant: asset::Plant,
-}
-
-/// The phases of a `live` run, in order.
-const PHASES: [&str; 4] = ["open", "move", "settle", "redraw"];
-
-fn live_request(input: &Map<String, Value>, look: Look) -> Option<Live> {
-    let view_value = input.get("view")?;
-    let r: Vec<f64> = (view_value.get("rect")?.as_array()?.iter())
-        .map(Value::as_f64)
-        .collect::<Option<_>>()?;
-    let [x, y, w, h] = r[..] else { return None };
-    if !(r.iter().all(|n| n.is_finite()) && w > 0.0 && h > 0.0) {
-        return None;
-    }
-    let moves = match input.get("moves") {
-        None => Vec::new(),
-        Some(list) => (list.as_array()?.iter())
-            .map(|m| {
-                let at = m.get("at")?.as_array()?;
-                let at = [at.first()?.as_f64()?, at.get(1)?.as_f64()?];
-                let t = match m.get("t") {
-                    None => 0,
-                    Some(t) => t.as_i64()?,
-                };
-                Some((at, t))
-            })
-            .collect::<Option<Vec<_>>>()?,
-    };
-    let mut shots: [Vec<Shot>; 4] = Default::default();
-    for c in input
-        .get("captures")
-        .map_or(Some(&[][..]), |c| c.as_array().map(Vec::as_slice))?
-    {
-        let named = c.get("phase")?.as_str()?;
-        let phase = PHASES.iter().position(|p| *p == named)?;
-        let shot = match (c.get("dir"), c.get("frame"), c.get("out")) {
-            (Some(dir), None, None) => Shot::Every(PathBuf::from(dir.as_str()?)),
-            (None, Some(f), Some(out)) => {
-                let frame = match f {
-                    Value::String(l) if l == "last" => None,
-                    f => Some(u32::try_from(f.as_u64()?).ok()?),
-                };
-                Shot::One(frame, out.as_str()?.to_string())
-            }
-            _ => return None,
-        };
-        shots[phase].push(shot);
-    }
-    Some(Live {
-        doc: doc(input.get("doc"))?,
-        look,
-        view: view(Some(view_value))?,
-        rect: [x, y, w, h],
-        store: store(input.get("store"))?,
-        moves,
-        settle_ms: input
-            .get("settle_ms")
-            .map_or(Some(10_000.0), Value::as_f64)?,
-        redraws: u32::try_from(input.get("redraws").map_or(Some(0), Value::as_u64)?).ok()?,
-        budget: match input.get("images") {
-            None => None,
-            Some(i) => Some(i.get("budget")?.as_u64().filter(|b| *b > 0)?),
-        },
-        shots,
-        plant: match input.get("planted") {
-            None => asset::Plant::None,
-            Some(Value::String(p)) => match asset::Plant::named(p)? {
-                p @ (asset::Plant::QueueWithoutCancel | asset::Plant::EvictorIgnoresTwoFrames) => p,
-                _ => return None,
-            },
-            Some(_) => return None,
-        },
-    })
 }
 
 /// A line answered before any platform-specific work: a check, a look, or a refusal of either.
@@ -665,6 +593,7 @@ fn check(
         "curves": curves,
         "lowered": result.lowered,
         "expansions": expansions,
+        "classes": deep_canvas_marks::check::recounts(items.unwrap_or(&Map::new())).1,
     });
     (answer, vectors)
 }
@@ -942,6 +871,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             let mut checked = checked;
             through.inspect(|through| accepts(&mut checked, *through));
             deep_canvas_marks::sources::judge(&mut checked, &doc, input);
+            asset::unstored_atlases(&mut checked, &doc, input.get("evidence"));
             if timing {
                 match raster::rank_ms(&doc) {
                     Ok(rank_ms) => checked["timing"] = json!({"rank_ms": rank_ms}),
@@ -1103,6 +1033,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "decodes_before_header"
                     || p == "cap_counts_copies_only"
                     || p == "decoder_ignores_orientation"
+                    || p == "applies_image_gamma"
+                    || p == "skips_linear_light"
                     || asset::vertical_plant(p).is_some() =>
             {
                 (Planted::None, false, false)
@@ -1215,7 +1147,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         return Some(Answer::Now(answer));
     }
     let request = match command {
-        "live" => Request::Live(Box::new(live_request(input, look)?)),
+        "live" => Request::Live(Box::new(live::live_request(input, look)?)),
         "frames" => {
             let hz = match input.get("refresh_hz") {
                 None => 60,
@@ -1351,6 +1283,10 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                                 Err(_) => return None,
                             },
                         },
+                        out: match s.get("out") {
+                            None => None,
+                            Some(o) => Some(o.as_str()?.to_string()),
+                        },
                     })
                 })
                 .collect::<Option<Vec<_>>>()?;
@@ -1480,6 +1416,7 @@ pub mod gpu;
 mod graphs;
 pub mod grid_gpu;
 pub mod layer;
+mod live;
 #[cfg(target_os = "macos")]
 mod macos;
 mod neon;

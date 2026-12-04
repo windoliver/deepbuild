@@ -27,19 +27,14 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline"] }
 
-# Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
+[dev-dependencies]
+deep-canvas-media = { path = "../deep-canvas-media" }
+
+# Issue #4388: the acceptance tests, written blind in tests/acceptance/4388.
 [[test]]
-name = "acceptance_2142_fast_path_print"
-path = "../../tests/acceptance/2142/fast_path_print.rs"
+name = "acceptance_4388_sliver"
+path = "../../tests/acceptance/4388/sliver.rs"
 
 [[test]]
-name = "acceptance_2142_range_auto"
-path = "../../tests/acceptance/2142/range_auto.rs"
-
-[[test]]
-name = "acceptance_2142_glb_borrow"
-path = "../../tests/acceptance/2142/glb_borrow.rs"
-
-[[test]]
-name = "acceptance_2142_dead_export"
-path = "../../tests/acceptance/2142/dead_export.rs"
+name = "acceptance_4388_thin"
+path = "../../tests/acceptance/4388/thin.rs"

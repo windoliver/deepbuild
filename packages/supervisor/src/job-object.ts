@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { HELPER, readsShellLines, withShell } from './procs.js';
 import { markerOf } from './seatbelt.js';
 import type { Grant, Launch, SandboxBackend } from './types.js';
@@ -10,7 +11,7 @@ export const inJob = (launch: Launch, run: string, how = 'job', folders: string[
   return { ...shell, argv: [HELPER, how, markerOf(run), ...folders.flat(), '--', ...shell.argv] };
 };
 
-export const jobObject: SandboxBackend = {
+export const jobObjectWith = (unread: readonly string[]): SandboxBackend => ({
   name: 'job-object',
   platform: 'win32',
   confine(launch: Launch, grant: Grant, run?: string): Promise<Launch> {
@@ -23,6 +24,7 @@ export const jobObject: SandboxBackend = {
       return Promise.reject(Error(`on Windows no backend holds a run to ${unheld.join(', ')} yet: ${how === 'box' ? 'an AppContainer reaches no host and no socket at all' : 'a run at low integrity opens no local socket of yours'}, so a grant that names one is refused, and nothing runs outside what its grant can be held to`));
     }
     const write = (grant.write ?? []).map((path) => ['--write', path]);
-    return Promise.resolve(inJob(launch, run, how, how === 'low' ? write : [...[...new Set([launch.cwd, ...(grant.read ?? [])])].map((path) => ['--read', path]), ...write]));
+    const held = unread.filter((path) => existsSync(path)).map((path) => ['--unread', path]);
+    return Promise.resolve(inJob(launch, run, how, how === 'low' ? [...write, ...held] : [...[...new Set([launch.cwd, ...(grant.read ?? [])])].map((path) => ['--read', path]), ...write]));
   },
-};
+});

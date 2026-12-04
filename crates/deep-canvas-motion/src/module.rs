@@ -768,6 +768,7 @@ fn register_arrange(r: &mut Registrar) {
         &[],
         "",
     )
+    .described("places items by relations such as on, inside, next to and facing, solved at check")
     // #1801: the items an arrangement places, and the two each relation ties.
     .refs(&[
         Decl::new("params/items", Holds::Item, names::CONSTRAINT),
@@ -835,6 +836,14 @@ fn register_arrange(r: &mut Registrar) {
         relations::COUNT,
         "The number of a collection's items that hold a relation is outside the range a requirement states.",
         relations::COUNT_FIX,
+        false,
+    );
+    use crate::motion_readings as readings;
+    r.check(readings::KIND, "any", &[readings::MISSED], readings::issues);
+    r.code(
+        readings::MISSED,
+        "A motion a requirement states over a span that the item's evaluated values don't make: its direction, amount or order.",
+        readings::MISSED_FIX,
         false,
     );
 }

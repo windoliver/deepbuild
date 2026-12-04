@@ -22,6 +22,10 @@ pub fn undo(params: &Value) -> Result<Value, HubError> {
     signed("ask.undo", params)
 }
 
+pub fn fix(params: &Value) -> Result<Value, HubError> {
+    signed("doctor.fix", params)
+}
+
 pub fn used(rows: Vec<Value>) {
     if rows.is_empty() || crate::hub::local().is_some() {
         return;
@@ -59,6 +63,10 @@ fn signed(method: &str, params: &Value) -> Result<Value, HubError> {
         }
         reply => reply,
     }
+}
+
+pub fn hand_on(params: &Value) -> Result<Value, HubError> {
+    signed("ask.hand_on", params)
 }
 
 /// The OS confirming you for one press the card can't trust by itself: the hub asks, naming the ask and the option.

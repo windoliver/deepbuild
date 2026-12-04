@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { test, before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { knownText } from '../../../scripts/known-lists.mjs';
 
 const CHECKOUT = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
 const TARGET = join(CHECKOUT, 'target', 'acceptance-2784');
@@ -98,7 +99,7 @@ function runBusyDisk(t, { dd, hook }) {
   for (const line of output.split('\n').filter((line) => /^test |panicked|still running|proves nothing|test result/.test(line))) t.diagnostic(line);
   if (!readFileSync(HOOK, 'utf8').includes(events)) throw new Error('BLOCKED: the stand-in hook was replaced before the test ran it');
   if (!order.includes('H')) throw new Error(`BLOCKED: busy_disk's second test never ran the stand-in hook (it exited ${result.status}): ${output.split('\n').filter(Boolean).slice(-5).join(' | ')}`);
-  const baseline = JSON.parse(readFileSync(join(CHECKOUT, 'scripts/known-failures.json'), 'utf8'));
+  const baseline = JSON.parse(knownText(join(CHECKOUT, 'scripts/known-failures.json')));
   const results = cargoResults(output, result.status, crates(CHECKOUT));
   const { covered, open } = readSkips(results.skips ?? [], baseline.skips, timed);
   const { known, fresh, unsure } = classify([...results.failures, ...open], [], baseline, 0);

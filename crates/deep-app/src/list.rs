@@ -384,7 +384,10 @@ pub fn waiting(asks: &[Ask]) -> usize {
 
 /// What the window opens on: the first open ask, else the project whose sessions changed last.
 pub fn opens_on(asks: &[Ask], sessions: &[Session]) -> Option<Address> {
-    if let Some(ask) = asks.iter().find(|ask| ask.status != "answered") {
+    if let Some(ask) = asks
+        .iter()
+        .find(|ask| ask.status != "answered" && ask.status != "closed")
+    {
         return Some(Address::ask(&ask.handle));
     }
     sessions
@@ -758,8 +761,13 @@ impl Kept {
                         row.loud = false;
                         // An ask's row that left is drawn answered, in its slot, until it goes.
                         if row.id.starts_with("ask:") {
-                            row.word = copy::text("list.answered").to_owned();
-                            row.value = "answered".to_owned();
+                            let state = if crate::handed::left(&row.id) {
+                                ("list.handed", "handed")
+                            } else {
+                                ("list.answered", "answered")
+                            };
+                            row.word = copy::text(state.0).to_owned();
+                            row.value = state.1.to_owned();
                         }
                     }
                     Some(kept)
@@ -974,6 +982,25 @@ mod tests {
         };
         assert_eq!(folded.title, "2 quiet sessions");
         assert_eq!(folded.address.to_string(), "project/shop");
+    }
+
+    #[test]
+    fn an_ask_closed_while_its_list_row_stays_is_not_the_one_the_window_opens_on() {
+        let mut view = crate::record::View::default();
+        for n in [1, 2] {
+            let id = format!("ask:01ASK{n:021}");
+            view.apply(serde_json::json!({"kind": "row.set", "writer": "core", "data":
+                {"id": id, "listed": true, "order": format!("{n}"), "title": format!("Question {n}?")}}));
+        }
+        view.inbox
+            .push(serde_json::json!({"ask": "ask:01ASK000000000000000000001", "status": "closed"}));
+        view.inbox
+            .push(serde_json::json!({"ask": "ask:01ASK000000000000000000002", "status": "open"}));
+        let (asks, sessions) = read(&view, 0);
+        assert_eq!(
+            opens_on(&asks, &sessions).map(|a| a.to_string()).as_deref(),
+            Some("ask/01ASK000000000000000000002")
+        );
     }
 
     #[test]

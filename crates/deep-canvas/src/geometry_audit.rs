@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 use crate::ops::sqrt;
 
+mod support;
+
 pub type V3 = [f64; 3];
 
 /// One piece of a part's true shape, placed in the world.
@@ -95,6 +97,9 @@ pub struct Config {
     pub scene: bool,
     pub grid: Option<(f64, BTreeSet<String>)>,
     pub seams: Option<(Vec<[BTreeSet<String>; 2]>, f64)>,
+    pub gravity: V3,
+    pub rest: f64,
+    pub parents: BTreeSet<(String, String)>,
 }
 
 impl Default for Config {
@@ -108,6 +113,9 @@ impl Default for Config {
             scene: false,
             grid: None,
             seams: None,
+            gravity: [0.0, -1.0, 0.0],
+            rest: 0.005,
+            parents: BTreeSet::new(),
         }
     }
 }
@@ -154,6 +162,7 @@ pub const COINCIDENT: &str = "geometry.coincident";
 pub const OFF_GRID: &str = "geometry.off_grid";
 /// A boundary edge that comes within `NEAR` of another item's and doesn't meet it.
 pub const SEAM: &str = "geometry.seam";
+pub const UNBALANCED: &str = "geometry.unbalanced";
 
 /// Corners this close are one corner (0.1 mm).
 const SAME: f64 = 1e-4;
@@ -435,74 +444,18 @@ fn apart(a: &Solid, b: &Solid) -> Option<V3> {
     Some(axis.map(|x| x * d))
 }
 
-/// A piece `t` lower along -Y.
-fn lowered(s: &Shape, t: f64) -> Shape {
-    let down = |p: &V3| [p[0], p[1] - t, p[2]];
-    match s {
-        Shape::Obb { c, axes, half } => Shape::Obb {
-            c: down(c),
-            axes: *axes,
-            half: *half,
-        },
-        Shape::Ball { c, r } => Shape::Ball { c: down(c), r: *r },
-        Shape::Capsule { a, b, r } => Shape::Capsule {
-            a: down(a),
-            b: down(b),
-            r: *r,
-        },
-        Shape::Heights(h) => Shape::Heights(Arc::new(h.moved([0.0, -t, 0.0]))),
-        Shape::Plate { corners, half } => Shape::Plate {
-            corners: corners.iter().map(down).collect(),
-            half: *half,
-        },
-    }
-}
-
-/// How far part `i` falls along -Y before one of its pieces first meets a piece of another part
-/// under it; none where nothing is under it. Two convex pieces close steadily until they meet,
+/// How far part `i` falls along `down` before one of its pieces first meets a piece of another
+/// part under it; none where nothing is under it. Two convex pieces close steadily until they meet,
 /// so each pair's first meeting is found by halving.
-fn fall(solids: &[Solid], i: usize) -> Option<f64> {
-    gap_below(solids, i).filter(|g| *g > 0.0)
+fn fall(solids: &[Solid], i: usize, down: V3, from_under: bool) -> Option<f64> {
+    support::gap_along(solids, i, down, from_under).filter(|g| *g > 0.0)
 }
 
 /// Part `i`'s resting gap (#1725; Geometry audit: scenes, `support`): how far it falls along -Y
 /// before it first meets a part under it, 0 when it already rests on or in one; none where
 /// nothing is under it.
 pub fn gap_below(solids: &[Solid], i: usize) -> Option<f64> {
-    let mut least: Option<f64> = None;
-    for (_, o) in solids.iter().enumerate().filter(|(j, _)| *j != i) {
-        for (x, y) in solids[i]
-            .shapes
-            .iter()
-            .flat_map(|x| o.shapes.iter().map(move |y| (x, y)))
-        {
-            let ([xl, xh], [yl, yh]) = (x.aabb(), y.aabb());
-            if xl[0] > yh[0] || yl[0] > xh[0] || xl[2] > yh[2] || yl[2] > xh[2] || yl[1] >= xl[1] {
-                continue;
-            }
-            let gap = |t: f64| -depth(&lowered(x, t), y);
-            // Already on a part under it: it has nowhere to fall.
-            if gap(0.0) <= 0.0 {
-                return Some(0.0);
-            }
-            let (mut lo, mut hi) = (0.0, xl[1] - yl[1]);
-            if gap(hi) > 0.0 {
-                continue;
-            }
-            for _ in 0..60 {
-                let mid = (lo + hi) / 2.0;
-                if gap(mid) > 0.0 {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-            }
-            if least.is_none_or(|l| hi < l) {
-                least = Some(hi);
-            }
-        }
-    }
-    least
+    support::gap_along(solids, i, [0.0, -1.0, 0.0], false)
 }
 
 /// How far part `a` passes into part `b`: the deepest of their pieces' pairs.
@@ -728,7 +681,12 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
     let margin = cfg
         .touch
         .max(cfg.land)
+        .max(if cfg.scene { cfg.rest } else { 0.0 })
         .max(if cfg.seams.is_some() { NEAR } else { 0.0 });
+    let down = match cfg.scene {
+        true => support::unit(cfg.gravity),
+        false => [0.0, -1.0, 0.0],
+    };
     let pairs = near_pairs(solids, margin);
     let mut out = Vec::new();
     // A scene's coincident items, before the overlap pass, which then leaves the pair alone: one
@@ -766,6 +724,8 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
         }
     }
     let mut contact: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut under: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let item_of = |s: &Solid| s.part_of.as_ref().map_or(s.id.clone(), |p| p.item.clone());
     for &(i, j) in &pairs {
         let (a, b) = (&solids[i], &solids[j]);
         let d = pair_depth(a, b);
@@ -795,9 +755,19 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
                 }),
             });
         }
-        if d >= -cfg.touch || allowed {
+        let linked = match cfg.scene {
+            false => d >= -cfg.touch,
+            true => item_of(a) == item_of(b),
+        };
+        if linked || allowed {
             contact[i].push(j);
             contact[j].push(i);
+        } else if cfg.scene {
+            for (x, y) in [(i, j), (j, i)] {
+                if support::rests_on(&solids[x], &solids[y], down, cfg.rest) {
+                    under[x].push(y);
+                }
+            }
         }
     }
     for (i, s) in solids.iter().enumerate() {
@@ -833,6 +803,11 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
     for &i in &stack {
         held[i] = true;
     }
+    let mut stated = vec![false; n];
+    for &(i, j) in &landed_on {
+        stated[i] = true;
+        stated[j] = true;
+    }
     for (i, a) in solids
         .iter()
         .enumerate()
@@ -845,8 +820,39 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
             }
         }
     }
+    let mut of_item: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
+    let related: BTreeSet<&String> = cfg.relations.iter().flat_map(|(x, y)| [x, y]).collect();
+    for (i, s) in solids.iter().enumerate().filter(|_| cfg.scene) {
+        of_item.entry(item_of(s)).or_default().push(i);
+        stated[i] |= related.contains(&s.id);
+    }
+    for solids_of_one in of_item.values() {
+        for pair in solids_of_one.windows(2) {
+            contact[pair[0]].push(pair[1]);
+            contact[pair[1]].push(pair[0]);
+        }
+    }
+    for (child, parent) in &cfg.parents {
+        let (Some(c), Some(p)) = (of_item.get(child), of_item.get(parent)) else {
+            continue;
+        };
+        for &i in c {
+            stated[i] = true;
+            for &j in p {
+                stated[j] = true;
+                contact[i].push(j);
+                contact[j].push(i);
+            }
+        }
+    }
+    let mut holds: Vec<Vec<usize>> = contact.clone();
+    for (i, below) in under.iter().enumerate() {
+        for &j in below {
+            holds[j].push(i);
+        }
+    }
     while let Some(i) = stack.pop() {
-        for &j in &contact[i] {
+        for &j in &holds[i] {
             if !held[j] {
                 held[j] = true;
                 stack.push(j);
@@ -855,7 +861,7 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
     }
     for (i, s) in solids.iter().enumerate() {
         if !held[i] {
-            let drop = fall(solids, i);
+            let drop = fall(solids, i, down, cfg.scene);
             out.push(Fault {
                 code: FLOATING,
                 ids: vec![s.id.clone()],
@@ -866,11 +872,46 @@ pub fn audit(solids: &[Solid], cfg: &Config) -> Vec<Fault> {
                 ),
                 change: drop.map(|t| Change::Place {
                     id: s.id.clone(),
-                    by: [0.0, -t, 0.0],
+                    by: down.map(|x| x * t),
                     yaw: 0.0,
                 }),
             });
         }
+    }
+    for (i, s) in solids.iter().enumerate() {
+        let free = held[i] && !s.moved && !cfg.floating.contains(&s.id) && s.part_of.is_none();
+        if !cfg.scene || !free || stated[i] || under[i].is_empty() {
+            continue;
+        }
+        let mut below = under[i].clone();
+        below.sort_unstable();
+        let on: Vec<&Solid> = below.iter().map(|&j| &solids[j]).collect();
+        let Some((by, v)) = support::overhang(s, &on, down, cfg.rest) else {
+            continue;
+        };
+        let names: Vec<String> = on.iter().map(|o| o.id.clone()).collect();
+        let open = match support::centre(s).open {
+            true => ", its bounds' centre since it has an open part,",
+            false => "",
+        };
+        out.push(Fault {
+            code: UNBALANCED,
+            ids: std::iter::once(s.id.clone()).chain(names.iter().cloned()).collect(),
+            by,
+            fix: format!(
+                "move {} by ({:.4}, {:.4}, {:.4}) m: its centre{open} stands {by:.4} m outside what holds it on {}",
+                s.id,
+                v[0],
+                v[1],
+                v[2],
+                names.join(", ")
+            ),
+            change: Some(Change::Place {
+                id: s.id.clone(),
+                by: v,
+                yaw: 0.0,
+            }),
+        });
     }
     // Kit pieces: each listed item's origin on the sub-grid, its yaw a quarter turn; the fix snaps it.
     if let Some((sub, ids)) = &cfg.grid {
@@ -1292,5 +1333,155 @@ mod tests {
         };
         assert!(depth(&turned, &rod(0.75)) > 0.0);
         assert!(depth(&turned, &rod(0.8)) < 0.0);
+    }
+
+    fn room() -> (Vec<Solid>, Config) {
+        let parts = vec![
+            cube("floor", [0.0, -0.05, 0.0], [5.0, 0.05, 5.0]),
+            cube("wall", [0.0, 1.5, -0.1], [2.0, 1.5, 0.1]),
+        ];
+        let cfg = Config {
+            floating: ["floor".to_string()].into(),
+            scene: true,
+            ..Config::default()
+        };
+        (parts, cfg)
+    }
+
+    #[test]
+    fn a_cup_touching_only_a_wall_floats_and_is_lowered_onto_the_floor() {
+        let (mut parts, mut cfg) = room();
+        parts.push(cube("cup", [0.0, 1.55, 0.05], [0.04, 0.05, 0.05]));
+        let f = audit(&parts, &cfg);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(
+            (f[0].code, f[0].ids.clone()),
+            (FLOATING, vec!["cup".to_string()])
+        );
+        let Some(Change::Place { by, .. }) = &f[0].change else {
+            panic!("no move: {:?}", f[0].change);
+        };
+        assert!(
+            (by[1] + 1.5).abs() < 1e-9 && by[0] == 0.0 && by[2] == 0.0,
+            "{by:?}"
+        );
+        cfg.relations
+            .insert(("cup".to_string(), "wall".to_string()));
+        assert_eq!(audit(&parts, &cfg), vec![]);
+    }
+
+    #[test]
+    fn a_book_whose_top_touches_a_shelf_underside_floats() {
+        let (mut parts, mut cfg) = room();
+        parts.push(cube("shelf", [0.0, 1.0, 0.15], [0.5, 0.01, 0.15]));
+        parts.push(cube("book", [0.0, 0.89, 0.15], [0.1, 0.1, 0.02]));
+        cfg.relations
+            .insert(("shelf".to_string(), "wall".to_string()));
+        let f = audit(&parts, &cfg);
+        let ids: Vec<(&str, Vec<String>)> = f.iter().map(|f| (f.code, f.ids.clone())).collect();
+        assert_eq!(ids, vec![(FLOATING, vec!["book".to_string()])]);
+    }
+
+    fn turned_to_z(p: V3) -> V3 {
+        [p[0], -p[2], p[1]]
+    }
+
+    fn on_its_side(s: Solid) -> Solid {
+        let Shape::Obb { c, half, .. } = s.shapes[0] else {
+            return s;
+        };
+        cube(&s.id, turned_to_z(c), [half[0], half[2], half[1]])
+    }
+
+    fn vase_at(x: f64) -> Vec<Solid> {
+        vec![
+            cube("floor", [0.0, -0.05, 0.0], [5.0, 0.05, 5.0]),
+            cube("table", [0.0, 0.385, 0.0], [0.5, 0.385, 0.5]),
+            cube("vase", [x, 0.92, 0.0], [0.1, 0.15, 0.1]),
+        ]
+    }
+
+    #[test]
+    fn a_vase_whose_centre_hangs_past_the_table_edge_is_unbalanced_and_its_fix_rebalances_it() {
+        let (_, cfg) = room();
+        assert_eq!(audit(&vase_at(0.48), &cfg), vec![]);
+        let f = audit(&vase_at(0.52), &cfg);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(f[0].code, UNBALANCED);
+        assert_eq!(f[0].ids, vec!["vase".to_string(), "table".to_string()]);
+        assert!((f[0].by - 0.02).abs() < 1e-9, "{}", f[0].by);
+        let Some(Change::Place { by, .. }) = &f[0].change else {
+            panic!("no move: {:?}", f[0].change);
+        };
+        assert_eq!(audit(&vase_at(0.52 + by[0]), &cfg), vec![]);
+    }
+
+    #[test]
+    fn a_scene_with_gravity_along_minus_z_reads_as_its_minus_y_twin() {
+        let (_, cfg) = room();
+        let along_z = Config {
+            gravity: [0.0, 0.0, -1.0],
+            ..cfg.clone()
+        };
+        for x in [0.48, 0.52] {
+            let y = audit(&vase_at(x), &cfg);
+            let z = audit(
+                &vase_at(x).into_iter().map(on_its_side).collect::<Vec<_>>(),
+                &along_z,
+            );
+            let read = |f: &[Fault]| {
+                f.iter()
+                    .map(|f| (f.code, f.ids.clone()))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(read(&y), read(&z));
+            for (a, b) in y.iter().zip(&z) {
+                assert!((a.by - b.by).abs() < 1e-9, "{} {}", a.by, b.by);
+            }
+        }
+        let planted = Config {
+            gravity: [0.0, -1.0, 0.0],
+            ..along_z
+        };
+        let sideways = vase_at(0.48)
+            .into_iter()
+            .map(on_its_side)
+            .collect::<Vec<_>>();
+        assert_ne!(audit(&sideways, &planted), vec![]);
+    }
+
+    #[test]
+    fn a_plank_is_balanced_across_two_blocks_and_hangs_0_3_m_past_one() {
+        let (_, cfg) = room();
+        let plank = |both: bool| {
+            let mut parts = vec![
+                cube("floor", [0.0, -0.05, 0.0], [5.0, 0.05, 5.0]),
+                cube("a", [-1.0, 0.25, 0.0], [0.1, 0.25, 0.1]),
+                cube("plank", [-0.6, 0.55, 0.0], [1.6, 0.05, 0.1]),
+            ];
+            if both {
+                parts.push(cube("b", [1.0, 0.25, 0.0], [0.1, 0.25, 0.1]));
+            }
+            parts
+        };
+        assert_eq!(audit(&plank(true), &cfg), vec![]);
+        let f = audit(&plank(false), &cfg);
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!(
+            (f[0].code, f[0].ids.clone()),
+            (UNBALANCED, vec!["plank".to_string(), "a".to_string()])
+        );
+        assert!((f[0].by - 0.3).abs() < 1e-9, "{}", f[0].by);
+    }
+
+    #[test]
+    fn a_thin_sheet_2_mm_over_a_thin_plate_rests_on_it() {
+        let (_, cfg) = room();
+        let parts = vec![
+            cube("floor", [0.0, -0.05, 0.0], [5.0, 0.05, 5.0]),
+            cube("plate", [0.0, 0.0005, 0.0], [0.5, 0.0005, 0.5]),
+            cube("sheet", [0.0, 0.0035, 0.0], [0.2, 0.0005, 0.2]),
+        ];
+        assert_eq!(audit(&parts, &cfg), vec![]);
     }
 }

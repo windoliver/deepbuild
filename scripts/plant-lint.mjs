@@ -1,22 +1,17 @@
-// The plant lint (#1457): a plant or test door that the environment selects is never read by a shipped build. Under
+// The plant lint (#1457, #2137): a plant or test door that the environment selects is never read by a shipped build. Under
 // crates/deep-app/src, each `env::var` / `env::var_os` read of `DEEP_*_PLANT` or `DEEP_APP_NOTIFICATION_SETTING` must sit
 // under a `#[cfg(feature = ...)]`, `#[cfg(debug_assertions)]` or `#[cfg(test)]`, on the statement, on a block around it, or
-// on the `mod` line that declares its file, so a release build compiles none. One `FAIL plant: <path>:<line>: ...` line per read, or one `PASS plant` line; exit 1
+// on the `mod` line that declares its file, so a release build compiles none; under packages/*/src a plant variable is named only by a `process.env` read or in a plant.ts, which scripts/release-stage.mjs strips. One `FAIL plant: <path>:<line>: ...` line per read, or one `PASS plant` line; exit 1
 // on a finding. `--root <dir>` checks the app's source under another checkout.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READ = /\benv::var(?:_os)?\s*\(\s*"(DEEP_\w*PLANT|DEEP_APP_NOTIFICATION_SETTING)"/;
 const GATE = /#\[cfg\((?:all\()?(?:feature\s*=|debug_assertions|test\b)/;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED plant: --root takes a folder\n  Fix: node scripts/plant-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('plant', 'plant-lint');
 
 const files = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
@@ -49,6 +44,7 @@ function gatedFiles() {
 const gatedByMod = gatedFiles();
 
 let failed = false;
+needs(SOURCE);
 for (const path of files(join(root, SOURCE))) {
   const lines = readFileSync(path, 'utf8').split('\n');
   // Each open brace's gate; an attribute gates the statement after it and every block that statement opens.
@@ -74,7 +70,27 @@ for (const path of files(join(root, SOURCE))) {
     pending = false;
   }
 }
+const PACKAGES = join(root, 'packages');
+const sources = (dir) => readdirSync(dir).flatMap((name) => {
+  const path = join(dir, name);
+  if (statSync(path).isDirectory()) return ['test', 'tests', '__tests__', 'node_modules', 'dist'].includes(name) ? [] : sources(path);
+  return /\.[cm]?tsx?$/.test(name) && !/\.(test|spec)\.[cm]?tsx?$/.test(name) && !name.endsWith('.d.ts') ? [path] : [];
+});
+let named = false;
+for (const pkg of existsSync(PACKAGES) ? readdirSync(PACKAGES) : []) {
+  const src = join(PACKAGES, pkg, 'src');
+  if (!statSync(join(PACKAGES, pkg)).isDirectory() || !existsSync(src)) continue;
+  for (const path of sources(src)) {
+    if (/(^|[\/])plant\.ts$/.test(path)) continue;
+    readFileSync(path, 'utf8').split('\n').forEach((line, i) => {
+      if (!/DEEP_[A-Z]+_PLANT/.test(line.replace(/process\.env\.DEEP_[A-Z]+_PLANT\b/g, ''))) return;
+      failed = named = true;
+      console.log(`FAIL plant: ${relative(root, path)}:${i + 1}: a plant variable is named where the release stage can't strip it; read it as process.env.<name> or name it only in the package's plant.ts`);
+    });
+  }
+}
 if (failed) {
+  if (named) console.log('  Fix: name a plant variable in a TypeScript package only as a process.env read or in its plant.ts, which scripts/release-stage.mjs strips from what ships (#2137).');
   console.log('  Fix: read the plant only in a build with its cargo feature (#[cfg(feature = "...")]), never in a release build (#1457).');
   process.exit(1);
 }

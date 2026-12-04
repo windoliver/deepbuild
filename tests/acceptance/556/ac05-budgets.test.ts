@@ -31,6 +31,7 @@ import {
   DESCENDER_BAND, EXPLORER, LEGAL, SEED as CRAWLER_DOC_SEED, WAITING_BAND, crawlerInput, crawlerPiece, crawlerPlay, crawlerProgram,
 } from '../555/programs.ts';
 import { CRAWLER_REACH, descenderInput } from './programs.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const FILE = 'tests/acceptance/556/ac05-budgets.test.ts';
 const READINGS = 5;
@@ -44,7 +45,7 @@ const FLOORS = 200;
 /** The record's gaps: the task as given, naming its criterion and #556, valid by the lane's validator, this file timed. */
 async function recordGaps(): Promise<string[]> {
   const gaps: string[] = [];
-  const budgets = readJson(join(REPO, 'benchmarks', 'budgets.json'));
+  const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json')));
   const found = (budgets['tasks'] as Obj[] | undefined)?.find((t) => t['id'] === TASK.id);
   if (!found) gaps.push(`benchmarks/budgets.json has no task ${TASK.id} for the perf lane and the budget window to compare with the merge base`);
   else {

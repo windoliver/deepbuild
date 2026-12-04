@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use crate::piece::{Piece, PAGE};
-use crate::world::{merge, Live, Memory, Stored};
+use crate::world::{merge, put_page, Live, Memory, Shared, Stored};
 
 /// Seconds of play between keyframes.
 const EVERY_SECONDS: i64 = 10;
@@ -116,7 +116,7 @@ impl Cache {
                     .collect(),
             )
         };
-        let mut state = l.stored(Memory::Pages(BTreeMap::new()));
+        let mut state = l.stored(Shared::Pages(BTreeMap::new()));
         // #211: a keyframe holds its world pages' map whole.
         state.paged = l.paged.as_ref().map(|p| p.kept(true));
         let mut k = Keyframe {
@@ -202,7 +202,7 @@ impl Cache {
         for k in &list[w + 1..=j] {
             let body = read(k)?;
             for (p, b) in k.pages.iter().zip(body.chunks(PAGE as usize)) {
-                memory[*p as usize * PAGE as usize..][..PAGE as usize].copy_from_slice(b);
+                put_page(&mut memory, *p, b);
             }
         }
         Ok((memory, &list[j].state))

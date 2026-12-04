@@ -41,7 +41,7 @@ export interface IndexFill extends SlotFill {
 }
 
 export interface Manifest {
-  id: string; version: string; digest?: string; access?: { words: string[] }; checks?: string[]; replaces?: string[]; notices?: string[]; actions?: string[]; environments?: string[];
+  id: string; version: string; digest?: string; access?: { words: string[] }; checks?: string[]; codes?: string[]; replaces?: string[]; notices?: string[]; actions?: string[]; environments?: string[];
   stores?: string[]; events?: string[];
   provides?: ProvideRow[]; uses?: UseRow[]; templates?: Template[];
   conflicts?: string[]; kernel?: string[]; publisher_key?: string; signature?: string; leases?: LeaseKind[];
@@ -113,6 +113,7 @@ export interface Ext {
   panels: Map<string, { folder: string; area: string; pages: InstalledView['pages'] }>;
   /** The sources each check kind it registered reads, as declared (#365). */
   checkReads: Map<string, string[]>;
+  checkCodes: Map<string, string[]>;
   /** How many times its code started in this copy: a restart imports a hub package's code afresh. */
   starts: number;
   /** How to take its resolver back from the asks core, once it registered one. */

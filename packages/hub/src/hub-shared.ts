@@ -10,9 +10,11 @@ import { readFacts } from '@deepbuild/adapters';
 import { AskRefused } from '@deepbuild/asks';
 
 import { canonicalize, isRecord as isObj, sha256Hex, type JsonValue } from '@deepbuild/contracts';
+import { idleReading } from '@deepbuild/gate';
 
 import { type Connection, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
 
+import type { UtilityModel } from '@deepbuild/runner';
 import { readJson } from './claude-settings.js';
 import { statKey } from './agent-files.js';
 import { claudeOnPath, loginPlan } from './mods.js';
@@ -120,8 +122,8 @@ export const CORES = Number(process.env.DEEP_HUB_TEST_CORES) > 0 ? Math.floor(Nu
 export const TEST_MEM_MB = Number(process.env.DEEP_HUB_TEST_MEM_MB) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_MEM_MB)) : undefined;
 
 /**
- * The machine's 1-minute load against those cores, for a timing check's failed run (#352): DEEP_HUB_TEST_LOAD names a
- * file holding the load instead, read afresh each time; only tests set it.
+ * The machine's 1-minute load and its idle cores over a timing check's run (#352, #4609): DEEP_HUB_TEST_LOAD and DEEP_HUB_TEST_IDLE name
+ * files holding them instead, read afresh each time; only tests set them.
  */
 export const machineLoad = (): { load: number; cores: number } => {
   const file = process.env.DEEP_HUB_TEST_LOAD;
@@ -130,11 +132,19 @@ export const machineLoad = (): { load: number; cores: number } => {
   return { load: file && Number.isFinite(read) ? read : loadavg()[0]!, cores: CORES };
 };
 
+export const machineIdle = (): (() => number | null) => {
+  const file = process.env.DEEP_HUB_TEST_IDLE;
+  if (!file) return idleReading();
+  return () => {
+    let read = NaN;
+    try { read = Number(readFileSync(file, 'utf8').trim()); } catch { read = NaN; }
+    return Number.isFinite(read) ? read : null;
+  };
+};
+
 /** How many ended sessions the core still answers for, newest first. */
 export const ENDED_KEPT = 64;
 
-/** The agents whose adapter has no route to hold a prompt at its submit: pi's package and paseo's plugin take none (#40, #55). */
-export const HOLDS_NO_PROMPT = new Set(['pi', 'paseo']);
 
 /** An agent whose idle session no answer can wake (caps.wakeIdle): what it is to read reaches it in a held stop or a call's reply. */
 export const noWake = (agent: string | undefined): boolean => adapterOf(agent)?.caps.wakeIdle === false;
@@ -440,14 +450,25 @@ export function planOf(plansSeen: Map<string, { key: string; at: number; plan: P
   plansSeen.set(home, { key, at: now(), plan });
   return plan;
 }
+const UTILITY_KINDS = new Set(['http_chat', 'http_messages', 'local_http']);
+const positiveWhole = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0 && n <= 0xffff_ffff;
+function utilityModelOf(u: unknown): UtilityModel | undefined {
+  if (!isObj(u) || typeof u.kind !== 'string' || !UTILITY_KINDS.has(u.kind) || typeof u.url !== 'string' || typeof u.model !== 'string' || !u.model || u.model.length > 8192) return undefined;
+  return {
+    kind: u.kind as UtilityModel['kind'], url: u.url, model: u.model,
+    ...(typeof u.secret_handle === 'string' && u.secret_handle ? { secret_handle: u.secret_handle } : {}),
+    max_tokens: positiveWhole(u.max_tokens) ? u.max_tokens : 512, timeout_ms: positiveWhole(u.timeout_ms) ? u.timeout_ms : 10_000,
+  };
+}
 /** What setup wrote to <root>/config.json for the runner: the login shell's PATH and the plan's reserve. */
-export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number } } {
+export function hubConfig(dir: string): { loginPath: string; reservePct: number; rules: { margin: number; windowMs: number }; acceptance: { slots: number; gateKey: string | null }; reading: { after: number; everyMs: number }; utilityModel?: UtilityModel } {
   let c: Obj = {};
   try { c = JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as Obj; } catch { /* none yet: no binary resolves, so every job is refused saying so */ }
   const runner = isObj(c.runner) ? c.runner : {};
   const plan = isObj(c.plan) ? c.plan : {};
   // Standing rules are judged at this margin over this window (#23): the design's 1.5 and 30 days unless you set them.
   const rules = isObj(c.rules) ? c.rules : {};
+  const utilityModel = utilityModelOf(c.utility_model);
   return {
     loginPath: typeof runner.login_path === 'string' ? runner.login_path : '',
     reservePct: typeof plan.reserve_pct === 'number' ? plan.reserve_pct : 10,
@@ -455,6 +476,7 @@ export function hubConfig(dir: string): { loginPath: string; reservePct: number;
     // The issues that run at once, and the gate identity's key (#1325): with none, a swap goes to you.
     acceptance: { slots: isObj(c.acceptance) && typeof c.acceptance.slots === 'number' ? c.acceptance.slots : 1, gateKey: isObj(c.gate) && typeof c.gate.key === 'string' ? c.gate.key : null },
     reading: { after: isObj(c.reading) && typeof c.reading.after_sessions === 'number' ? c.reading.after_sessions : 10, everyMs: (isObj(c.reading) && typeof c.reading.every_hours === 'number' ? c.reading.every_hours : 6) * HOUR },
+    ...(utilityModel ? { utilityModel } : {}),
   };
 }
 

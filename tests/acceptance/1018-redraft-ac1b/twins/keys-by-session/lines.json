@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": ["      ...(this.o.plant === 'keys-runs-by-session' ? { session: c.session } : {}),"],
+      "wrong": ["      ...{ session: c.session },"]
+    }
+  ]
+}

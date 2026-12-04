@@ -9,10 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
-use deep_canvas_physics::{caps, check, roles};
+use deep_canvas_physics::{caps, check, roles, scale};
 use serde_json::{json, Map, Value};
 
-use crate::read::{Dropped, Geometry, Kind, Robot};
+use crate::read::{Dropped, Geometry, Joint, Kind, Robot};
 
 type V3 = [f64; 3];
 type M3 = [[f64; 3]; 3];
@@ -110,6 +110,16 @@ fn euler(m: &M3) -> V3 {
     };
     [ops::deg(x), ops::deg(y), ops::deg(z)]
 }
+fn about(a: V3, angle: f64) -> M3 {
+    let (s, c) = (ops::sin(angle), ops::cos(angle));
+    let k = 1.0 - c;
+    let [x, y, z] = a;
+    [
+        [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
+    ]
+}
 fn turns(m: &M3) -> bool {
     (0..3).any(|i| (0..3).any(|j| (m[i][j] - I3[i][j]).abs() > TINY))
 }
@@ -179,7 +189,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
         }
     }
     // The joint that holds each link, and each link's frame in the file's axes with every joint
-    // at 0: a root's is the origin, a child's its parent's times its joint's origin.
+    // at its start: a root's is the origin, a child's its parent's moved by its joint.
     let mut held: Vec<Option<usize>> = vec![None; links.len()];
     for (j, joint) in robot.joints.iter().enumerate() {
         let (Some(_), Some(&c)) = (
@@ -198,6 +208,29 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
             ));
         }
     }
+    let start = |joint: &Joint| match joint.kind {
+        Kind::Prismatic | Kind::Revolute
+            if links[index[joint.child.as_str()]].inertial.is_some()
+                && (joint.kind == Kind::Prismatic
+                    || ops::deg(joint.upper - joint.lower) < 360.0) =>
+        {
+            0.0_f64.clamp(joint.lower, joint.upper)
+        }
+        _ => 0.0,
+    };
+    let moved = |joint: &Joint, pos: V3, rot: M3| {
+        let rot = mul(&rot, &rpy(joint.origin.rpy));
+        let length = ops::sqrt(joint.axis.iter().map(|x| x * x).sum());
+        let q = start(joint);
+        if q == 0.0 || length <= TINY {
+            return (pos, rot);
+        }
+        let axis = joint.axis.map(|x| x / length);
+        match joint.kind {
+            Kind::Prismatic => (add(pos, apply(&rot, axis.map(|x| x * q))), rot),
+            _ => (pos, mul(&rot, &about(axis, q))),
+        }
+    };
     let mut frames: Vec<Option<(V3, M3)>> = held
         .iter()
         .map(|h| h.is_none().then_some(([0.0; 3], I3)))
@@ -211,10 +244,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
                 continue;
             };
             if index[joint.parent.as_str()] == parent {
-                frames[c] = Some((
-                    add(pos, apply(&rot, joint.origin.xyz)),
-                    mul(&rot, &rpy(joint.origin.rpy)),
-                ));
+                frames[c] = Some(moved(joint, add(pos, apply(&rot, joint.origin.xyz)), rot));
                 tree.push(c);
             }
         }
@@ -397,6 +427,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
     let mut joints = Map::new();
     let mut joint_ids = BTreeSet::new();
     let mut speeds = Vec::new();
+    let mut placed = Vec::new();
     for (j, joint) in robot.joints.iter().enumerate() {
         let (p, c) = (index[joint.parent.as_str()], index[joint.child.as_str()]);
         let kind = match joint.kind {
@@ -477,6 +508,15 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
             }),
             _ => {}
         }
+        let q = start(joint);
+        if q != 0.0 {
+            let at = if joint.kind == Kind::Prismatic {
+                q
+            } else {
+                ops::deg(q)
+            };
+            placed.push(json!({"joint": joint_id, "at": num(at)}));
+        }
         out.insert("frame_a".into(), Value::Object(a));
         out.insert("frame_b".into(), Value::Object(b));
         joints.insert(joint_id, Value::Object(out));
@@ -514,6 +554,18 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
         }
     }
     dropped.extend(extra.iter());
+    let issues: Vec<Value> = check::check(&physics, caps::asked(&physics), &roles::TABLE)
+        .map(|w| scale::issues(&w, scale::Planted::None))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|mut i| {
+            i["path"] = json!(format!(
+                "worlds/{world}/{}",
+                i["path"].as_str().unwrap_or("")
+            ));
+            i
+        })
+        .collect();
     let document = json!({
         "format": 1,
         "id": world,
@@ -530,7 +582,9 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
     let report = json!({
         "rotation": nums(&quat(&R)),
         "speed_limits": speeds,
+        "placed": placed,
         "dropped": dropped.iter().map(|d| json!({"element": d.element, "name": d.name})).collect::<Vec<_>>(),
+        "issues": issues,
     });
     Ok((document, report))
 }

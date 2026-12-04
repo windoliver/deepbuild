@@ -8,8 +8,8 @@ type Obj = Record<string, unknown>;
 interface Call { tool_name: string; tool_input: Obj; cwd?: string }
 interface Pair { planted: Call; twin: Call; rule: string }
 interface Guard { match: string; scope: string; mode: 'watch' | 'warn' | 'block'; reason: string; next_step: string; fail_closed: boolean }
-export interface TextOnly { rule: string; file: string; why: string }
-export interface Drafted { entries: Record<string, Guard>; proofs: Record<string, Pair>; text_only: TextOnly[] }
+interface TextOnly { rule: string; file: string; why: string }
+interface Drafted { entries: Record<string, Guard>; proofs: Record<string, Pair>; text_only: TextOnly[] }
 
 export const ONE_PR = 'one-pr-per-thread';
 export const CLOSE_AFTER_PASS = 'close-after-pass';
@@ -85,7 +85,33 @@ function existingLines(path: string | undefined): string | undefined {
   return text.replace(/\n$/, '').split('\n').length >= 3 ? text : undefined;
 }
 
-export function draftGuards(rules: readonly Rule[], plant: Plant | undefined, home = homedir()): Drafted {
+const PRODUCTION = /\bproduction\b[^.\n]*?\bcontext\s+`([\w.@:-]+)`/i;
+const LOCAL_STACK = /\blocal\b[^.\n]*?\bcontext\s+`?([\w.@:-]+?)`?(?=[\s,.;:]|$)/i;
+const NO_CI = /\bno ci\b|\bfree of ci\b|\bwithout ci\b/i;
+const PROVE_LOCALLY = /\bproduction\b/i;
+
+export function setupContexts(wiki: string): { production?: string; local?: string } {
+  let text = '';
+  try { text = readFileSync(join(wiki, 'setup.md'), 'utf8'); } catch { return {}; }
+  const production = PRODUCTION.exec(text)?.[1];
+  const local = LOCAL_STACK.exec(text)?.[1];
+  return { ...(production ? { production } : {}), ...(local ? { local } : {}) };
+}
+
+const apply = (context: string, cwd: string): Call => bash(`kubectl --context ${context} apply -f k8s/deploy.yaml`, cwd);
+
+export function productionGuard(context: string, plant: Plant | undefined, home = homedir()): { entries: Record<string, Guard>; proofs: Record<string, Pair> } {
+  const name = `production-${slug(context)}`;
+  const entry: Guard = {
+    ...guard(`production:${context}`, `Your wiki's setup page marks the Kubernetes context ${context} as production, so a change there needs the person's authority.`, 'Wait for the person\'s answer to the authority ask that names the command; on a yes, the same call runs.'),
+    mode: 'block', fail_closed: plant !== 'production-asks-hub-up-only',
+  };
+  return { entries: { [name]: entry }, proofs: { [name]: { planted: apply(context, home), twin: apply(`${context}-twin`, home), rule: `Production is the Kubernetes context ${context}` } } };
+}
+
+const ciProof = (root: string, on: string): Call => writeOf(join(root, '.github', 'workflows', 'deepbuild-proof.yml'), `name: proof\non:\n  ${on}:\njobs:\n  test:\n    runs-on: self-hosted\n    steps:\n      - run: npm test\n`);
+
+export function draftGuards(rules: readonly Rule[], plant: Plant | undefined, home = homedir(), setup: { production?: string; local?: string } = {}): Drafted {
   const out: Drafted = { entries: {}, proofs: {}, text_only: [] };
   const add = (name: string, entry: Guard, pair: Pair, byText: string): void => {
     if (name in out.entries) return;
@@ -118,6 +144,19 @@ export function draftGuards(rules: readonly Rule[], plant: Plant | undefined, ho
       const own = existingLines(r.path);
       if (own && r.path) add('no-rewrite-by-write', guard('rewrite:half', 'Your rule asks for surgical edits, not a Write that replaces a file to change a few lines.', 'Use Edit on the lines that change.'),
         { planted: writeOf(r.path, `${own.replace(/\n?$/, '\n')}- one more line\n`), twin: writeOf(join(dirname(r.path), `new-file-${slug(r.id)}.md`), 'new\n'), rule: text }, 'Write');
+    } else if (NO_CI.test(text) && /\bpush\b|\bpull requests?\b|\bprs?\b/i.test(text)) {
+      const folder = r.repo ? `${join(r.repo, '.github', 'workflows')}/*` : '';
+      add('no-ci-on-push-or-pr', guard(`workflow:push-or-pr${folder ? ` ${folder}` : ''}`, `Your rule: ${text.replace(/\.$/, '')}.`, 'Leave the workflow\'s triggers as they are; run its checks locally, and the workflow by dispatch.'),
+        { planted: ciProof(root, 'push'), twin: ciProof(root, 'workflow_dispatch'), rule: text }, 'push:');
+    } else if (PROVE_LOCALLY.test(text) && /\blocal(?:ly)?\b/i.test(text) && /\b(?:first|before)\b/i.test(text)) {
+      const local = LOCAL_STACK.exec(text)?.[1] ?? /\bcontext\s+`?([\w.@:-]+?)`?(?=[\s,.;:]|$)/i.exec(text)?.[1] ?? setup.local;
+      const production = setup.production;
+      if (!local || !production) {
+        out.text_only.push({ rule: text, file: r.file, why: `${production ? 'it names no local context' : "your wiki's setup page names no production context"} to check it against` });
+        continue;
+      }
+      add('prove-production-locally', guard(`production:${production} after:${local}`, `Your rule: ${text.replace(/\.$/, '')}. A change to ${production} is first applied to ${local}.`, `Run the same change against the local stack, kubectl context ${local}.`),
+        { planted: apply(production, root), twin: apply(local, root), rule: text }, `--context ${production}`);
     } else if (ASKING.test(text) || /^\s*never\b[^.]*\bwithout asking\b/i.test(text)) {
       for (const [name, re] of VERBS) {
         if (!re.test(text)) continue;

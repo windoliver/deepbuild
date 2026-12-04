@@ -330,7 +330,7 @@ describe('#490 AC2 (redraft) opening the eases as ease@1 leaves the shipped fixt
     const before = baseCapture();
     const unrun: string[] = [];
     for (const [name, d] of before.drawn) {
-      if (before.fixtures.get(name)!.document && d.shows.some((s, i) => !d.snapshotted[i] && s.includes('"not_presented"'))) unrun.push(`${name}: its presentation (not_presented)`);
+      if (before.fixtures.get(name)!.document && d.shows.some((s, i) => !d.snapshotted[i] && s.includes('"not_presented"') && !s.includes('\\"severity\\":\\"error\\"'))) unrun.push(`${name}: its presentation (not_presented)`);
       if (d.golden['gpu']?.includes('"reason":"probe"')) unrun.push(`${name}: its gpu golden (BLOCKED, probe)`);
     }
     if (unrun.length) ctx.skip(`INCONCLUSIVE: the merge base can't draw these on this machine, so they weren't compared: ${unrun.join('; ')}`);

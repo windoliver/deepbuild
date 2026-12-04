@@ -66,7 +66,7 @@ interface AnswerDeliveryOptions {
   mcp: () => Pick<McpOperationsPort, "pinOf">;
   judging: () => Pick<StopJudgingPort, "delivery" | "landedLine" | "lineStanding" | "openedPr">;
   control: () => Pick<HubControlPort, "trusted" | "briefAnswered">;
-  memory: () => Pick<SessionMemoryPort, "syncStanding">;
+  memory: () => Pick<SessionMemoryPort, "syncStanding" | "permissionsAnswered">;
   events: Pick<HubEvents, "appendSession" | "appendReading" | "connection" | "append">;
 kernel: Pick<HubRuntime, "stopping" | "ready">;
 schedule: Pick<HookSchedule, "queue" | "askingSoon" | "abandoned">;
@@ -608,9 +608,9 @@ export class AnswerDelivery {
     if (meta.event === 'UserPromptSubmit') r.prompt = meta.fields?.prompt_id;
   }
 
-  /** Claude Code's cap on stop-hook continuations in one turn, from its facts. */
-  cap(): number {
-    const continuation = (registry().get('claude').facts as Obj).continuation;
+  /** The cap on stop-hook continuations in one turn, from the facts of the adapter the agent maps through. */
+  cap(agent: string): number {
+    const continuation = (adapterOf(agent)?.facts as Obj | undefined)?.continuation;
     return isObj(continuation) && typeof continuation.cap === 'number' ? continuation.cap : CONTINUATION_CAP;
   }
 
@@ -635,7 +635,7 @@ export class AnswerDelivery {
     if (this.options.settings.plant === 'sends-shown-again') return this.answerText(rows);
     // Codex's rollout shows no hook's context, and its facts name no stable format to read one from (#39): its reply is
     // in flight until the hub writes it to deep-hook, and one deep-hook gave up on first reads stalled (#3923).
-    if (this.options.state().sessions.get(hook.session)?.agent === 'codex') {
+    if (adapterOf(this.options.state().sessions.get(hook.session)?.agent)?.caps.replyUnseen === true) {
       if (this.options.schedule.abandoned.has(hook.id)) {
         for (const row of rows) await this.answers.outcome(row.id, via, 'stalled');
         return undefined;
@@ -701,6 +701,7 @@ export class AnswerDelivery {
     if (this.options.services.jobKinds?.answered(delivery.ask, delivery.decision)) return;
     // Your answer to a host's ask for changes as you there (#1942): a yes lets its runs start, now and later.
     if (this.options.services.hosts.answered(delivery.ask, delivery.decision)) return;
+    if (this.options.memory().permissionsAnswered(delivery.ask, delivery.decision)) return;
     this.options.services.tasks.answered(delivery);
     this.options.services.acceptance?.answered(delivery);
     this.options.judging().delivery(delivery);
@@ -1175,7 +1176,7 @@ export class AnswerDelivery {
   stopWaiting(context: CallContext): Obj {
     for (const [ask, session] of [...this.askWaits]) if (session === context.session) this.stopAskWait(ask);
     // One answered as it was aborted: the call's reply went unread.
-    if (context.session && this.options.state().sessions.get(context.session)?.agent === 'pi') { const session = context.session; void this.options.schedule.queue(() => this.placeOrRefuse(session)).catch(() => undefined); }
+    if (context.session && placesItself(this.options.state().sessions.get(context.session)?.agent)) { const session = context.session; void this.options.schedule.queue(() => this.placeOrRefuse(session)).catch(() => undefined); }
     return {};
   }
 

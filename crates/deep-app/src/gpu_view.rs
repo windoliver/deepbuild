@@ -9,7 +9,7 @@
 use std::sync::{Mutex, Once};
 
 use deep_gpu::view::Ui;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use gpui_kit::*;
 
 static VIEWS: Mutex<Vec<Ui>> = Mutex::new(Vec::new());
@@ -46,8 +46,29 @@ fn install() {
     })));
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn install() {
+    use gpui_windows::gpu_surfaces::{set_hook, Event};
+    set_hook(Some(std::sync::Arc::new(|event| {
+        let views = VIEWS.lock().unwrap_or_else(|e| e.into_inner());
+        for ui in views.iter() {
+            match &event {
+                Event::Encoded { frame, surfaces } => ui.committed(*frame, surfaces),
+                Event::Completed { frame, gpu_ns } => ui.completed(*frame, *gpu_ns),
+            }
+        }
+    })));
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 fn install() {}
+
+#[cfg(windows)]
+pub fn paint(ui: &Ui, bounds: Bounds<Pixels>, window: &mut Window) -> Option<u64> {
+    let (shown, frame) = ui.latch()?;
+    window.paint_shared_surface(bounds, shown.handle()?);
+    Some(frame)
+}
 
 /// Paints the view's newest ready slot over `bounds`; returns the frame it shows.
 #[cfg(target_os = "macos")]

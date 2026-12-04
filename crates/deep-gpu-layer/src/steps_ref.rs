@@ -109,6 +109,7 @@ fn domain(op: &str, port: &str) -> (f64, f64, bool) {
         ("backdrop", "lod") => (0.0, 0.0, false),
         ("from_hsl", _) => (0.0, 1.0, false),
         ("adjust", "x") => (-2.0, 2.0, false),
+        ("color_ramp", "x") => (-0.2, 1.2, false),
         (_, "uv") => (-0.1, 1.1, false),
         (_, "lod") => (0.0, 2.0, false),
         (_, "rgb" | "base") => (0.0, 1.0, false),
@@ -588,6 +589,27 @@ fn fields(op: &str, t: &Ty) -> Map<String, Value> {
         "cells" => {
             f.insert("jitter".into(), json!(0.8));
         }
+        "voronoi_3d" => {
+            f.insert("feature".into(), json!("edge_distance"));
+        }
+        "fbm_3d" | "ridge_3d" => {
+            f.insert("octaves".into(), json!(8));
+        }
+        "wave_3d" => {
+            f.insert("axis".into(), json!("y"));
+            f.insert("phase".into(), json!(0.25));
+        }
+        "color_ramp" => {
+            f.insert(
+                "stops".into(),
+                json!([
+                    {"at": 0.1, "color": [0.9, 0.1, 0.05, 1.0]},
+                    {"at": 0.5, "color": [0.1, 0.6, 0.2, 0.5]},
+                    {"at": 0.85, "color": [0.05, 0.2, 0.95, 1.0]}
+                ]),
+            );
+            f.insert("space".into(), json!("oklab"));
+        }
         _ => {}
     }
     f
@@ -671,6 +693,8 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
         }
         if op == "cells" {
             "r.f1".to_string()
+        } else if op == "triplanar_sample" {
+            "r.color".to_string()
         } else {
             "r".to_string()
         }
@@ -744,29 +768,28 @@ fn build(def: &Def, plan: &Plan, end: &End) -> Option<(Value, Data)> {
 /// output, then ended by its result's type.
 fn harness(def: &Def, plan: &Plan) -> Result<(Compiled, Data), String> {
     let (probe, _) = build(def, plan, &End::Probe).ok_or("no harness under this plan")?;
-    let c = compile_with(&probe, &BTreeMap::new(), Default::default()).map_err(|e| {
+    let shown = |e: Vec<deep_canvas_effects::graph::Issue>| {
         format!(
             "{:?}",
             e.iter().map(|i| i.message.clone()).collect::<Vec<_>>()
         )
-    })?;
+    };
+    let checked = deep_canvas_effects::graph::read(&probe)
+        .and_then(|o| deep_canvas_effects::check::check(&o))
+        .map_err(shown)?;
     let key = match def.name {
         n if n.starts_with("repeat@") => "r.s",
         // A cell's distance to its nearest feature point, its continuous port.
         "cells@1" => "r.f1",
+        "triplanar_sample@1" => "r.color",
         _ => "r",
     };
-    let end = match c.checked.types.get(key) {
+    let end = match checked.types.get(key) {
         Some(t) => End::Result(t.clone()),
         None => End::Statement,
     };
     let (full, data) = build(def, plan, &end).ok_or("no output for its result")?;
-    let c = compile_with(&full, &BTreeMap::new(), Default::default()).map_err(|e| {
-        format!(
-            "{:?}",
-            e.iter().map(|i| i.message.clone()).collect::<Vec<_>>()
-        )
-    })?;
+    let c = compile_with(&full, &BTreeMap::new(), Default::default()).map_err(shown)?;
     Ok((c, data))
 }
 
@@ -959,14 +982,14 @@ fn gpu(
         );
     }
     device.queue.submit([enc.finish()]);
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }
     let raw = match c.kind() {
         Kind::Compute => {
             back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-            let _ = d.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(d, "steps_ref::gpu");
             let bytes = back
                 .slice(..)
                 .get_mapped_range()
@@ -1054,7 +1077,7 @@ fn first_run(
 /// `steps_reference`: every public step on this GPU and in the f64 interpreter, both as `.f32`
 /// RGBA files named by their SHA-256 in `out`.
 pub fn steps_reference(app: &mut App, out: &str) -> Value {
-    let runs = app.worker.call(|state| {
+    let runs = app.worker.run(|state| {
         let device = state.gpu.device();
         TABLE
             .iter()
@@ -1088,7 +1111,7 @@ pub fn steps_reference(app: &mut App, out: &str) -> Value {
 /// Every exact public step's output bits on this GPU, by SHA-256: integer inputs, run as
 /// compute work where it may be (its words as written), else a pass or a material.
 pub fn exact_steps(app: &mut App) -> BTreeMap<String, String> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         let device = state.gpu.device();
         TABLE
             .iter()

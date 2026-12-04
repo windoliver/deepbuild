@@ -277,10 +277,7 @@ impl PixelHash {
         for b in std::iter::once(&sums_back).chain(copy_back.as_ref()) {
             b.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         }
-        let _ = device.poll(wgpu::PollType::Wait {
-            submission_index: Some(sent),
-            timeout: None,
-        });
+        let _ = crate::wait::poll_until(device, sent, "pixel hash");
         let read = |b: &wgpu::Buffer| {
             let view = b
                 .slice(..)

@@ -292,7 +292,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
     let off = app.planted == Some(Planted::PassOffByTwo);
     let ran = app
         .worker
-        .call(move |state| -> Result<(Image, reference::Ran), Value> {
+        .run(move |state| -> Result<(Image, reference::Ran), Value> {
             let device = state.gpu.device();
             let mut inputs = match &doc {
                 Some(doc) => frame_inputs(&device, doc, &look, &look_json, &selection, size)?,
@@ -490,7 +490,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
         }
     }
     device.queue.submit([enc.finish()]);
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "effects::run_once");
     reached.gpu = true;
     Ok(())
 }
@@ -526,6 +526,8 @@ pub(crate) fn pollster_block<F: std::future::Future>(f: F) -> F::Output {
     }
 }
 
+mod as_written;
+pub(crate) mod authored;
 mod check_operator;
 pub use check_operator::*;
 
@@ -543,7 +545,34 @@ fn pack_functions(packs: &Value) -> Result<graph::Functions, Value> {
         let manifest: Value = serde_json::from_str(&text)
             .map_err(|e| refused("bad_input", format!("{}: {e}", path.display())))?;
         for (name, f) in manifest["functions"].as_object().into_iter().flatten() {
-            out.insert(name.clone(), f.clone());
+            let Some((_, id)) = deep_canvas_effects::source::asset(f) else {
+                out.insert(name.clone(), f.clone());
+                continue;
+            };
+            let file = manifest["assets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|a| a["sha256"] == id || a["path"] == id)
+                .and_then(|a| a["path"].as_str())
+                .map(|p| PathBuf::from(dir).join(p));
+            let text = file
+                .and_then(|p| std::fs::read_to_string(p).ok())
+                .ok_or_else(|| refused("asset_missing", format!("functions/{name}/source")))?;
+            match deep_canvas_effects::source::lower_function(name, f, &text, &Default::default()) {
+                Ok(l) => {
+                    out.insert(name.clone(), l.op);
+                }
+                Err(issues) => {
+                    return Err(
+                        json!({"outcome": "refused", "issues": issues.iter().map(|i| {
+                        let mut j = i.to_json();
+                        j["function"] = json!(name);
+                        j
+                    }).collect::<Vec<_>>(), "reached": {"naga": false, "pipeline": false, "gpu": false}}),
+                    )
+                }
+            }
         }
     }
     Ok(out)
@@ -564,21 +593,7 @@ fn reference_of(
         let input = &c.checked.op.inputs[name];
         let Ty::Tex(kind) = input.ty else { continue };
         let img = match &input.from {
-            graph::From::Asset(sha) => {
-                let path = assets
-                    .get(sha)
-                    .ok_or_else(|| refused("asset_missing", format!("inputs/{name}")))?;
-                let bytes = std::fs::read(path)
-                    .map_err(|_| refused("asset_missing", format!("inputs/{name}")))?;
-                let decoded = image::load_from_memory(&bytes)
-                    .map_err(|_| refused("out_of_range", format!("inputs/{name}")))?
-                    .to_rgba8();
-                let mut img = Image::new(decoded.width(), decoded.height());
-                for (p, px) in img.px.iter_mut().zip(decoded.pixels()) {
-                    *p = px.0.map(|v| f64::from(v) / 255.0);
-                }
-                img
-            }
+            graph::From::Asset(sha) => input_image(assets, sha, &format!("inputs/{name}"))?,
             _ => Image::new(size[0], size[1]),
         };
         let (_, held) = deep_effects_render::reference::upload(device, kind, &img);
@@ -593,6 +608,57 @@ fn reference_of(
     }))
 }
 
+fn input_image(assets: &BTreeMap<String, PathBuf>, sha: &str, path: &str) -> Result<Image, Value> {
+    let bytes = assets
+        .get(sha)
+        .and_then(|p| std::fs::read(p).ok())
+        .ok_or_else(|| refused("asset_missing", path))?;
+    let decoded = image::load_from_memory(&bytes)
+        .map_err(|_| refused("out_of_range", path))?
+        .to_rgba8();
+    let mut img = Image::new(decoded.width(), decoded.height());
+    for (p, px) in img.px.iter_mut().zip(decoded.pixels()) {
+        *p = px.0.map(|v| f64::from(v) / 255.0);
+    }
+    Ok(img)
+}
+
+pub fn operator_images(
+    doc: &Value,
+    assets: &BTreeMap<String, PathBuf>,
+) -> Result<BTreeMap<String, Image>, Value> {
+    image_inputs(doc)
+        .into_iter()
+        .map(|(sha, path)| Ok((sha.clone(), input_image(assets, &sha, &path)?)))
+        .collect()
+}
+
+pub fn held_images(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Image> {
+    image_inputs(doc)
+        .into_iter()
+        .filter_map(|(sha, path)| Some((sha.clone(), input_image(assets, &sha, &path).ok()?)))
+        .collect()
+}
+
+fn image_inputs(doc: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (id, item) in doc["items"].as_object().into_iter().flatten() {
+        let Some(op) = deep_canvas_effects::module::operator_of(id, item) else {
+            continue;
+        };
+        if op["kind"] == "material" {
+            continue;
+        }
+        for (name, input) in op["inputs"].as_object().into_iter().flatten() {
+            if let Some(sha) = input["from"]["texture"].as_str() {
+                out.entry(sha.to_ascii_lowercase())
+                    .or_insert_with(|| format!("items/{id}/params/inputs/{name}"));
+            }
+        }
+    }
+    out
+}
+
 /// The emitter's and the check's planted wrong programs (#429), from the binary's `--planted`.
 pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
     (
@@ -601,6 +667,7 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             index_wraps: p == Some(Planted::IndexWraps),
             no_count_guard: p == Some(Planted::DispatchWithoutGuard),
             period_first_octave: p == Some(Planted::PeriodFirstOctave),
+            voronoi_trig_hash: p == Some(Planted::VoronoiTrigHash),
             ..Options::default()
         },
         check::CheckOptions {
@@ -615,6 +682,10 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             skips_bound: p == Some(Planted::CheckSkipsBound),
             unit_float_textures: false,
             mul_two_corners: false,
+            source: deep_canvas_effects::source::Plants::named(match p {
+                Some(Planted::Named(n)) => Some(n),
+                _ => None,
+            }),
         },
     )
 }
@@ -777,7 +848,7 @@ pub fn op(app: &mut App, call: &Value) -> Value {
     let cols = columns.clone();
     let gpu = app
         .worker
-        .call(move |state| dispatch(&state.gpu.device(), &cc, &cols));
+        .run(move |state| dispatch(&state.gpu.device(), &cc, &cols));
     // The CPU interpreter over the same words.
     let env = interp::Env {
         t: 0.0,
@@ -844,7 +915,7 @@ fn hash_fixture() -> Vec<u32> {
 /// This GPU's name, and the bits of every shipped exact operator on its exactness fixture: the
 /// exact-class fixtures (#140's GPU seam suite compares them across GPU families).
 pub fn exact_bits(app: &mut App) -> (String, BTreeMap<String, String>) {
-    let (info, ops) = app.worker.call(|state| {
+    let (info, ops) = app.worker.run(|state| {
         let device = state.gpu.device();
         let info = device.adapter.clone();
         let mut ops = BTreeMap::new();

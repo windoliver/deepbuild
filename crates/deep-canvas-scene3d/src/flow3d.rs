@@ -339,8 +339,8 @@ pub fn register(r: &mut Registrar) {
     };
     let closed =
         |reopens_if: &str, instead: &str| Closure::closed("determinism", reopens_if, instead);
-    r.kind(crate::spec::entry(&spec, "mesh", "ribbon"), &[], "")
-        .described("A ribbon between two anchors along an arc or a curve, value × scale m wide, flat or round, its dashes marching from `from` to `to` at speed × value.")
+    r.kind(crate::spec::entry(&spec, "mesh", "ribbon"), &[], "");
+    crate::descriptions::describe(r, KIND)
         .closes(
             "via",
             closed(

@@ -203,7 +203,8 @@ fn run_view(
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
     let samples = (upscales && !args.export).then_some(1);
-    let opened = session3::open_doc(app, size, timings, shows, &operators, samples)?;
+    let images = effects::operator_images(&operators, &args.assets)?;
+    let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);
@@ -797,7 +798,7 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
+                        image: Arc::new(crate::window::RenderImage::new([crate::window::frame(
                             frame,
                         )])),
                     });
@@ -816,7 +817,7 @@ fn run_view(
                                 at: p.at,
                                 size: p.size,
                                 image: Arc::new(crate::window::RenderImage::new([
-                                    image::Frame::new(image),
+                                    crate::window::frame(image),
                                 ])),
                             })
                         }),
@@ -1355,7 +1356,7 @@ fn run_view(
                         let m = mix.clone();
                         found = app
                             .worker
-                            .call(move |state| {
+                            .run(move |state| {
                                 let d = state.gpu.device();
                                 crate::regions::bounds_read_back(
                                     &d.device,
@@ -1538,7 +1539,7 @@ fn run_view(
                     let profiler = opened.profiler.clone();
                     let (mixed, ms) = app
                         .worker
-                        .call(move |state| {
+                        .run(move |state| {
                             let d = state.gpu.device();
                             let refs: Vec<&[u8]> = renders.iter().map(Vec::as_slice).collect();
                             crate::regions::mix_read_back(
@@ -1619,7 +1620,7 @@ fn run_view(
                 .collect();
             held.retain(|(f, _)| *f != n);
             if !due.is_empty() {
-                app.worker.call(move |state| {
+                app.worker.run(move |state| {
                     if let Some(s) = state.scene3d.as_mut() {
                         for slot in due {
                             s.view.release(slot);
@@ -1633,9 +1634,9 @@ fn run_view(
             frame.insert("settled".into(), json!(settled));
             // What each stepped operator's carried output holds as this frame drew (#252).
             let fx2 = fx.clone();
-            let carried = app.worker.call(move |_| {
+            let carried = app.worker.run(move |_| {
                 let fx = lock(&fx2);
-                fx.docops.as_ref().map(|o| (o.carried(), o.settling()))
+                fx.docops.as_ref().map(crate::effects::authored::seen)
             });
             let (carried, behind) = carried.unzip();
             if let Some(c) =
@@ -2064,7 +2065,7 @@ fn run_view(
         "render_targets": render_targets,
         "layers": layers_report(&args.doc, &args.hidden),
     });
-    crate::particles::stepped::report(&args.doc, &mut reply);
+    crate::effects::authored::report(&args.doc, &mut reply);
     if args.lose_at.is_some() {
         reply["device_losses"] = json!(device_losses);
     }

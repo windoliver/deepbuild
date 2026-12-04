@@ -589,6 +589,7 @@ pub fn entry(spec: &Spec, family: &'static str, name: &'static str) -> Entry {
 pub fn all() -> Vec<Spec> {
     let mut out = scene3d();
     out.extend(building());
+    out.push(crate::inset::schema());
     out
 }
 
@@ -597,5 +598,7 @@ pub fn of(kind: &str) -> Option<Spec> {
     if kind == crate::flow3d::KIND {
         return Some(crate::flow3d::spec());
     }
-    of_scene3d(kind).or_else(|| of_building(kind))
+    of_scene3d(kind)
+        .or_else(|| of_building(kind))
+        .or_else(|| (kind == crate::inset::KIND).then(crate::inset::schema))
 }

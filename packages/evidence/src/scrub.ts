@@ -104,12 +104,14 @@ export const scrubReach = (values: readonly string[]): number => Math.max(MULTIL
  * The first `from` bytes are whole lines an earlier pass copied, here as context: `bytes` and `matches` start after
  * them, and the result is `stale` when the text after them changes how they scrub, so nothing can be appended.
  */
-export function scrubPrefix(text: Buffer, values: readonly string[], target: number, final: boolean | 'growing', from = 0): { end: number; bytes: Buffer; continuable: boolean; stale?: true; matches: { at: number; match: string; field: boolean }[] } {
+export function scrubPrefix(text: Buffer, values: readonly string[], target: number, final: boolean | 'stable' | 'growing', from = 0): { end: number; bytes: Buffer; continuable: boolean; stale?: true; matches: { at: number; match: string; field: boolean }[] } {
   const lookahead = scrubReach(values);
   const scanned = masksOf(text, values, true);
-  let safe = final ? growingEnd(text, values, scanned) : Math.max(0, text.length - lookahead);
+  const opening = final ? openingAt(text, values, scanned) : text.length;
+  let safe = final ? Math.min(opening, text.lastIndexOf(10) + 1) : Math.max(0, text.length - lookahead);
   for (const at of scanned.unfinished) safe = Math.min(safe, at ? text.lastIndexOf(10, at - 1) + 1 : 0);
-  const ceiling = final === true ? text.length : safe;
+  const whole = final === true || (final === 'stable' && opening === text.length);
+  const ceiling = whole ? text.length : final === 'stable' ? opening : safe;
   const none = { end: 0, bytes: Buffer.alloc(0), continuable: false, matches: [] };
   const { latin, masks, fields, matches } = scanned;
   const found = matched(text, fields, matches);
@@ -132,7 +134,7 @@ export function scrubPrefix(text: Buffer, values: readonly string[], target: num
   if (end <= from) {
     const newline = text.indexOf(10, from);
     if (newline >= 0 && newline < ceiling) end = newline + 1;
-    else if (final === true) end = text.length;
+    else if (whole) end = text.length;
     else return none;
   }
   // Prefer moving backwards so ordinary parts stay bounded, but re-check earlier masks after every move.
@@ -149,7 +151,7 @@ export function scrubPrefix(text: Buffer, values: readonly string[], target: num
     forward = true;
     const after = text.indexOf(10, close);
     if (after >= 0 && after < ceiling) end = after + 1;
-    else if (final === true) end = text.length;
+    else if (whole) end = text.length;
     else return none;
   }
   return { end, bytes: render(from, end), continuable: end <= safe, matches: found.flatMap(([match, field]) => {
@@ -158,20 +160,15 @@ export function scrubPrefix(text: Buffer, values: readonly string[], target: num
   }) };
 }
 
-/** The complete prefix of a live tail that cannot still be the opening of a multi-line scrub match. */
-function growingEnd(bytes: Buffer, values: readonly string[], scanned: ReturnType<typeof masksOf>): number {
-  let end = bytes.lastIndexOf(10) + 1;
+/** Where the line starts that may still open a multi-line scrub match or a held value the text ends inside. */
+function openingAt(bytes: Buffer, values: readonly string[], scanned: ReturnType<typeof masksOf>): number {
+  let end = bytes.length;
   const lineOf = (at: number) => at ? bytes.lastIndexOf(10, at - 1) + 1 : 0;
-  // Only raw held values can span literal newlines (their URL/base64 forms cannot). Keep a matching partial suffix
-  // from its opening line; it is compared and scrubbed again with the rest at the next pass.
+  // A tail that is the start of a raw held value waits from its line; it is compared and scrubbed again with the rest at the next pass.
   for (const value of values) {
     const b = Buffer.from(value);
-    const newline = b.indexOf(10);
-    if (newline < 0) continue;
-    const first = b.subarray(0, newline + 1);
-    for (let at = bytes.indexOf(first); at >= 0; at = bytes.indexOf(first, at + 1)) {
-      const tail = bytes.subarray(at);
-      if (tail.length < b.length && tail.equals(b.subarray(0, tail.length))) end = Math.min(end, lineOf(at));
+    for (let at = bytes.indexOf(b[0]!, Math.max(0, bytes.length - b.length + 1)); at >= 0; at = bytes.indexOf(b[0]!, at + 1)) {
+      if (bytes.subarray(at).equals(b.subarray(0, bytes.length - at))) { end = Math.min(end, lineOf(at)); break; }
     }
   }
   const { latin, hits } = scanned;

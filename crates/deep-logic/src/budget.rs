@@ -112,13 +112,7 @@ pub fn metered() -> (f64, [i64; 2]) {
 /// load doesn't stretch.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn cpu_ns() -> u64 {
-    let mut t = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: clock_gettime writes the timespec it's given and reads nothing else.
-    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
-    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+    deep_cpu_time::thread_ns()
 }
 
 /// In the web player (#172) the page has no thread CPU clock: its own clock in ns stands in.
@@ -175,21 +169,83 @@ pub fn fixed_now() -> Value {
     json!({"at": {"1": at[0], "100": at[1], "1000": at[2]}, "per_item_ns": at[2] / 1000.0})
 }
 
-/// The metering benchmark's record on the reference Mac (benchmarks/logic.mjs --write): every
-/// step ceiling and the app's fixed cost of a step come from it, so logic.budget times nothing
-/// and every machine fails the same steps.
+/// The metering benchmark's record (benchmarks/logic.mjs --write), one reading a reference Mac:
+/// every step ceiling and the app's fixed cost of a step come from it, so logic.budget times
+/// nothing and every machine fails the same steps.
 pub const METERING: &str = include_str!("../metering.json");
 
-fn record() -> &'static Value {
-    static RECORD: OnceLock<Value> = OnceLock::new();
-    RECORD.get_or_init(|| serde_json::from_str(METERING).expect("metering.json is JSON"))
+static RECORD: OnceLock<Vec<Value>> = OnceLock::new();
+
+fn readings_of(record: Value) -> Result<Vec<Value>, String> {
+    let readings = match record.get("readings") {
+        Some(Value::Array(r)) => r.clone(),
+        Some(_) => return Err("readings is not a list".into()),
+        None => vec![record],
+    };
+    if readings.is_empty() {
+        return Err("the record holds no reading".into());
+    }
+    for r in &readings {
+        if r["fingerprint"]["model"].as_str().is_none()
+            || ["app", "web"]
+                .iter()
+                .any(|h| !r["ns_per_fuel"][h].as_f64().is_some_and(|ns| ns > 0.0))
+            || r["fixed"]["per_item_ns"].as_f64().is_none()
+        {
+            return Err("a reading lacks its model, ns per fuel unit or fixed cost".into());
+        }
+    }
+    Ok(readings)
 }
 
-/// The ns per fuel unit the metering benchmark measured on `host`: app or web.
+pub fn record_from(text: &str) -> Result<(), String> {
+    let readings = readings_of(serde_json::from_str(text).map_err(|e| e.to_string())?)?;
+    RECORD
+        .set(readings)
+        .map_err(|_| "the record was already read".to_string())
+}
+
+fn readings() -> &'static [Value] {
+    RECORD.get_or_init(|| {
+        readings_of(serde_json::from_str(METERING).expect("metering.json is JSON"))
+            .expect("metering.json holds readings")
+    })
+}
+
+fn slowest(host: &str) -> &'static Value {
+    readings()
+        .iter()
+        .fold(None, |best: Option<&Value>, r| match best {
+            Some(b) if b["ns_per_fuel"][host].as_f64() >= r["ns_per_fuel"][host].as_f64() => {
+                Some(b)
+            }
+            _ => Some(r),
+        })
+        .expect("the record holds a reading")
+}
+
+/// The ns per fuel unit a step ceiling on `host` divides by: app or web.
 pub fn ns_per_fuel(host: &str) -> f64 {
-    record()["ns_per_fuel"][host]
+    slowest(host)["ns_per_fuel"][host]
         .as_f64()
-        .expect("metering.json has app's and web's ns per fuel unit")
+        .expect("each reading has app's and web's ns per fuel unit")
+}
+
+fn mac(host: &str) -> &'static str {
+    slowest(host)["fingerprint"]["model"]
+        .as_str()
+        .expect("each reading names its Mac")
+}
+
+pub fn rests_on() -> Vec<&'static str> {
+    let mut macs: Vec<&str> = Vec::new();
+    for r in readings() {
+        let m = r["fingerprint"]["model"].as_str().expect("a reading's Mac");
+        if !macs.contains(&m) {
+            macs.push(m);
+        }
+    }
+    macs
 }
 
 /// The fuel budget's cap (Logic `logic@1`): a class with no frame CPU, export, has it as its
@@ -199,13 +255,13 @@ pub const FUEL_CAP: i64 = 10_000_000;
 pub const RATES: [i64; 3] = [30, 60, 120];
 
 /// The step ceiling of `class` for a step of `step` flicks on `host`: ⌊the class's frame CPU ×
-/// 3/4 ÷ ⌈step_rate ÷ 60⌉ ÷ the host's ns per fuel unit⌋.
+/// 3/4 ÷ ⌈step_rate ÷ 60⌉ ÷ the host's largest ns per fuel unit⌋, never above the fuel budget's cap.
 pub fn ceiling(class: Class, step: i64, host: &str) -> i64 {
     let Some(ms) = class.limits().cpu_ms else {
         return FUEL_CAP;
     };
     let per_frame = ((FRAME + step - 1) / step).max(1) as f64;
-    (ms * 1e6 * 0.75 / per_frame / ns_per_fuel(host)).floor() as i64
+    ((ms * 1e6 * 0.75 / per_frame / ns_per_fuel(host)).floor() as i64).min(FUEL_CAP)
 }
 
 /// Whether an item runs pipelined (Logic: work across steps): it steps at 30 Hz or slower on a
@@ -218,10 +274,10 @@ pub fn pipelined(item: &Item) -> bool {
 }
 
 /// What an item's steps are held to on `host`: its class's ceiling, twice the 60 Hz one when it
-/// runs pipelined.
+/// runs pipelined, and never above the fuel budget's cap.
 pub fn held(class: Class, item: &Item, host: &str) -> i64 {
     if pipelined(item) {
-        2 * ceiling(class, FRAME, host)
+        (2 * ceiling(class, FRAME, host)).min(FUEL_CAP)
     } else {
         ceiling(class, item.step, host)
     }
@@ -330,7 +386,7 @@ pub fn budget(
                 .map(|&(k, fuel)| (k, counted(piece, rec, (i, k), fuel, host)))
                 .filter(|(_, f)| *f > c)
             {
-                failures.push(json!({"rule": "ceiling", "item": item.id, "step": k, "host": host, "ceiling": c, "fuel": fuel}));
+                failures.push(json!({"rule": "ceiling", "item": item.id, "step": k, "host": host, "ceiling": c, "fuel": fuel, "mac": mac(host)}));
             }
         }
         if host != "app" {
@@ -339,7 +395,7 @@ pub fn budget(
             }
             continue;
         }
-        let fixed_app = &record()["fixed"];
+        let fixed_app = &slowest(host)["fixed"];
         let per_item_ns = fixed_app["per_item_ns"]
             .as_f64()
             .expect("metering.json has the app's fixed cost of a step");
@@ -385,5 +441,5 @@ pub fn budget(
         "PASS"
     };
     json!({"ok": true, "kind": "logic.budget", "verdict": verdict, "failures": failures, "blocked": blocked,
-        "report": {"items": items, "class": piece.class.name(), "fixed": fixed, "frame_ns": frame_ns}})
+        "report": {"items": items, "class": piece.class.name(), "fixed": fixed, "frame_ns": frame_ns, "rests_on": rests_on()}})
 }

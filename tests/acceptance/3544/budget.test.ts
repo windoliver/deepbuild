@@ -8,16 +8,17 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { AC, REPO } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 interface Task { id: string; command: string[]; margin?: number; criteria?: string[] }
 const TASK = 'record-replay-100k';
 
 it(`${AC.budget} record-replay-100k names this criterion for the budget window, unchanged against the merge base's budgets, and runs`, async () => {
-  const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Task[] };
+  const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Task[] };
   let base: { tasks: Task[] };
   try {
     const commit = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-    base = JSON.parse(execFileSync('git', ['show', `${commit}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] })) as { tasks: Task[] };
+    base = JSON.parse(budgetsTextAt(REPO, commit)) as { tasks: Task[] };
   } catch (error) {
     expect.fail(`BLOCKED: the merge base's budgets can't be read (git merge-base HEAD origin/main, git show): ${String((error as { stderr?: string }).stderr ?? error).slice(-600)}`);
   }

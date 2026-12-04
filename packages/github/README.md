@@ -12,8 +12,9 @@ The github extension, the first part of it (#46, #1325): a first-party extension
 - `src/delivery.ts`: what the hub does with it. It reads the record, posts, and hands the hub a record or a session's words through `GitHubOptions`; it decides no verdict.
 - `src/landed.ts`: how each commit the default branch gained was judged (#2750). `readPushes` is one read of the default branch's pushes, which the hub keeps in the record as `pushes.read` when you run `deep numbers refresh`; `landedReadings` folds those and the record's verdicts into the `landed.none` reading. It posts nothing and asks nothing. Its acceptance suite is `tests/acceptance/2750/`.
 - What must outlive a restart goes in `github.json`: the log position read to, the verdicts waiting on a pushed commit, and the last ref change read per repo.
-- The PR comment and `deep report` follow here in R2.
-- Tests: `test/` for regressions beyond the acceptance suite in `tests/acceptance/46/`.
+- `src/comment.ts`: the PR comment (#49). `commentBody` builds it from a change: the verdict, the commit, the checks, the open items and the issue sentence each change maps to, with text quoted from a run in code spans or fences, home folders as `~`, and cut to GitHub's 65,536 characters with what it left out named. `postComment` keeps one comment per PR, found by its marker and edited in place, and sends a log's text only to a repo whose `github.screenshots` rule is on.
+- `src/report.ts`: `deep report` (#49), one self-contained HTML file per change with its evidence embedded as `data:` URIs, and `highlightCopy`, a screenshot with each box marked in a strip beside the frame, naming the original's SHA-256 in a `deepbuild-original` text chunk. `src/png.ts` is its PNG codec.
+- Tests: `test/` for regressions beyond the acceptance suites in `tests/acceptance/46/` and `tests/acceptance/49/`.
 
 ## What it may import
 

@@ -1,0 +1,12 @@
+{
+  "formal/tla/RemoteHostAndRootPlan.cfg": [
+    {
+      "find": [
+        "  Exact = TRUE"
+      ],
+      "wrong": [
+        "  Exact = FALSE"
+      ]
+    }
+  ]
+}

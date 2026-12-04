@@ -101,7 +101,11 @@ impl Pool {
         format: wgpu::TextureFormat,
         items: &[String],
     ) -> (u128, Arc<Runner>) {
-        let key = key128(&[compiled.wgsl.as_bytes(), format!("{format:?}").as_bytes()]);
+        let body = compiled
+            .wgsl
+            .split_once('\n')
+            .map_or(compiled.wgsl.as_str(), |(_, b)| b);
+        let key = key128(&[body.as_bytes(), format!("{format:?}").as_bytes()]);
         if let Some(r) = self.runners.get(&key) {
             return (key, r.clone());
         }
@@ -380,6 +384,7 @@ pub struct DocOps {
     textures: BTreeMap<(String, String), OutTex>,
     /// #149: each collection target this frame drew, by the (op, output) its readers name.
     pub collections: BTreeMap<(String, String), wgpu::TextureView>,
+    images: BTreeMap<(String, graph::Tex), wgpu::TextureView>,
     /// Each pass operator's own target, with its size; each iterate's two ping-pong targets.
     targets: BTreeMap<String, ([u32; 2], wgpu::Texture)>,
     /// Each pass operator's target in the last frame planned, by item.
@@ -577,6 +582,23 @@ pub fn compile_issue(op: &Op) -> Option<Value> {
         "evidence": evidence,
         "what": format!("the device rejected {}'s pipeline; its fallback draws", op.item),
     }))
+}
+
+fn image_inputs(c: &Checked) -> impl Iterator<Item = (&String, (String, graph::Tex))> + '_ {
+    c.op.inputs
+        .iter()
+        .filter_map(|(name, i)| match (&i.from, &i.ty) {
+            (From::Asset(sha), graph::Ty::Tex(kind)) => Some((name, (sha.clone(), *kind))),
+            _ => None,
+        })
+}
+
+fn image_issue(item: &str, input: &str) -> Value {
+    json!({
+        "code": "asset_missing", "severity": "error", "module": "effects",
+        "operator": item, "item": item, "path": format!("items/{item}/params/inputs/{input}"),
+        "what": format!("the call's assets hold no image for {item}'s input {input}; its fallback draws"),
+    })
 }
 
 /// What an operator reads that another writes this frame: the items it must follow.

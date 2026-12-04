@@ -215,6 +215,8 @@ pub enum Twin {
     LinksWithoutLimits,
     LinksAtZero,
     TreeCountsOnly,
+    IgnoresFrameBAxis,
+    ShapelessMassIgnored,
     Small(runner::contact::Small),
     /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
     /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; and one
@@ -726,6 +728,14 @@ impl Rapier {
                     .into()
             }
         };
+        let axis_b = v3(j.b.axis).normalize();
+        if matches!(j.kind, JointKind::Hinge | JointKind::Slider)
+            && axis_b != axis
+            && self.twin != Twin::IgnoresFrameBAxis
+        {
+            data.local_frame2.rotation =
+                Rotation::from_rotation_arc(axis, axis_b) * data.local_frame1.rotation;
+        }
         data.set_contacts_enabled(j.collide_connected);
         data.set_enabled(j.active);
         if link {
@@ -764,6 +774,32 @@ impl Rapier {
         // #2240, #2098: a body with a written centre of mass or inertia carries its shapes' mass
         // itself.
         Some(f64::from(if m == 0.0 { rb.mass() } else { m }))
+    }
+
+    pub(crate) fn inverse_inertia(&self, j: &Joint) -> f64 {
+        let (at, axis) = match j.a.body.as_deref().and_then(|b| self.handle_of(b)) {
+            Some(h) => {
+                let p = self.world.bodies[h].position();
+                (*p * v3(j.a.point), p.rotation * v3(j.a.axis).normalize())
+            }
+            None => (v3(j.a.point), v3(j.a.axis).normalize()),
+        };
+        let inverse = |e: &End| {
+            let rb = &self.world.bodies[self.handle_of(e.body.as_deref()?)?];
+            if !rb.is_dynamic() {
+                return Some(0.0);
+            }
+            let mp = rb.mass_properties();
+            if j.kind != JointKind::Hinge {
+                return Some(1.0 / f64::from(rb.mass()));
+            }
+            let turn = axis.dot(mp.effective_world_inv_inertia * axis);
+            let off = mp.world_com - at;
+            let d = (off - axis * off.dot(axis)).length();
+            let held = 1.0 / turn + rb.mass() * d * d;
+            Some(f64::from(1.0 / held))
+        };
+        inverse(&j.a).unwrap_or(0.0) + inverse(&j.b).unwrap_or(0.0)
     }
 
     /// #2240: where body `id`'s weight acts, in the world, m: what its `pose` never reads.
@@ -813,7 +849,36 @@ impl Rapier {
             articulated::drive(&mut j.data, *kind, m, *target);
         }
         self.aim_links(t);
+        self.cap(t);
         self.jams = self.solve_step(t).into_iter().collect();
+    }
+
+    fn cap(&mut self, t: &Targets) {
+        for (id, cap) in &t.caps {
+            let axis = |kind: &JointKind| match kind {
+                JointKind::Hinge => JointAxis::AngX,
+                _ => JointAxis::LinX,
+            };
+            let cap = *cap as f32;
+            if let Some((_, h, kind)) = self.links.iter().find(|(j, _, _)| j == id) {
+                let held = self.world.multibody_joints.get_mut(*h);
+                if let Some(l) = held.and_then(|(mb, link)| mb.link_mut(link)) {
+                    l.joint.data.set_motor_max_force(axis(kind), cap);
+                }
+                continue;
+            }
+            let Some((_, h, kind)) = self.joints.iter().find(|(j, _, _)| j == id) else {
+                continue;
+            };
+            let axis = axis(kind);
+            let now = self.world.impulse_joints.get(*h);
+            if now.and_then(|j| j.data.motor(axis)).is_some_and(|m| m.max_force == cap) {
+                continue;
+            }
+            if let Some(j) = self.world.impulse_joints.get_mut(*h, true) {
+                j.data.set_motor_max_force(axis, cap);
+            }
+        }
     }
 }
 
@@ -941,7 +1006,10 @@ impl Backend for Rapier {
         tally("build");
         self.flat = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
-            self.flat = Some(dim2::World2::build(w)?);
+            self.flat = Some(dim2::World2::build(
+                w,
+                self.twin != Twin::ShapelessMassIgnored,
+            )?);
             return Ok(());
         }
         let mut out = Vec::new();
@@ -1069,7 +1137,17 @@ impl Backend for Rapier {
                     && w.mode != Mode::Kinematic
                     && self.twin != Twin::InertiaIgnored
             });
-            let mut weight = MassProperties::default();
+            let mut weight = match b.mass {
+                Some(m)
+                    if b.shapes.is_empty()
+                        && self.world.bodies[h].is_dynamic()
+                        && self.twin != Twin::ShapelessMassIgnored =>
+                {
+                    MassProperties::new(Vector::ZERO, m as f32, Vector::ZERO)
+                }
+                _ => MassProperties::default(),
+            };
+            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0;
             for ((index, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
@@ -1077,7 +1155,7 @@ impl Backend for Rapier {
                     }
                     _ => c,
                 };
-                if centre.is_some() || written.is_some() {
+                if carried {
                     weight += c
                         .mass_properties
                         .mass_properties(&*c.shape)
@@ -1093,7 +1171,7 @@ impl Backend for Rapier {
                     },
                 );
             }
-            if centre.is_some() || written.is_some() {
+            if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
                     MassProperties::new(whole.local_com, whole.mass(), v3(i))
@@ -1175,6 +1253,7 @@ impl Backend for Rapier {
                 }
             }
         }
+        self.vehicles.aim(&targets.drives);
         for id in vehicles {
             self.drive_vehicle(&id)?;
         }

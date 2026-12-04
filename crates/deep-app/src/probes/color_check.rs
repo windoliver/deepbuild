@@ -276,9 +276,7 @@ fn wgpu_swatches(
     queue.submit([encoder.finish()]);
     queue.present(frame);
     readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .expect("the read back");
+    deep_gpu::wait::poll(&device, "color_check::wgpu_swatches").expect("the read back");
     let data = readback
         .slice(..)
         .get_mapped_range()
@@ -342,7 +340,7 @@ fn read_back(
     done: impl FnOnce(Option<image::RgbaImage>, &mut App) + 'static,
 ) {
     window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
-        Some(frame) => done(Some(frame), cx),
+        Some(frame) => done(Some(image::gpui::from_gpui(frame)), cx),
         None if tries < 120 => {
             window.refresh();
             read_back(window, cx, tries + 1, done);

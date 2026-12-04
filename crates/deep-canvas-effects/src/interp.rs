@@ -412,6 +412,8 @@ struct Prog<'a> {
     env: &'a Env<'a>,
     /// The fragment's own normal, where a material harness sweeps it per pixel.
     normal_at: Option<[f64; 3]>,
+    at: Option<Point>,
+    clamps: bool,
     /// Whether a `discard_if` fired in this fragment.
     discarded: bool,
 }
@@ -439,6 +441,8 @@ impl<'a> Prog<'a> {
             size,
             env,
             normal_at: None,
+            at: None,
+            clamps: false,
             discarded: false,
         };
         for (name, out) in &c.op.storage {
@@ -745,6 +749,10 @@ impl<'a> Prog<'a> {
             }
             return Ok(());
         }
+        if let Some(v) = self.procedural(p, regs, pos) {
+            regs[p.out] = v?;
+            return Ok(());
+        }
         let (sc, n) = sc_of(&p.ty);
         let g = |port: &str| self.arg(regs, p, port).0;
         let gt = |port: &str| self.arg(regs, p, port).1;
@@ -1004,7 +1012,12 @@ impl<'a> Prog<'a> {
                 let f = crate::check::seeded_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
                 let q = as_l(g("p"), Sc::F32, 2).v;
                 let seed = as_l(g("seed"), Sc::U32, 1).v[0] as u32;
-                let at = [q[0], q[1]];
+                let edge = |k: usize| match f.period[k] {
+                    0 => q[k],
+                    n if self.clamps => q[k].clamp(0.0, f64::from(n)),
+                    _ => q[k],
+                };
+                let at = [edge(0), edge(1)];
                 one(
                     Sc::F32,
                     if name == "noise" {
@@ -1034,36 +1047,6 @@ impl<'a> Prog<'a> {
                         [f.period[0], f.period[1]],
                     )),
                 )
-            }
-            "cells" => {
-                let f = crate::check::seeded_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
-                let (jitter, metric) =
-                    crate::check::cell_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
-                let dims = match p.args.iter().find(|(q, _, _)| *q == "p") {
-                    Some((_, _, Ty::V(_, n))) => *n as usize,
-                    _ => 2,
-                };
-                let q = as_l(g("p"), Sc::F32, dims).v;
-                let seed = as_l(g("seed"), Sc::U32, 1).v[0] as u32;
-                let c = deep_canvas::steps::cells(&q[..dims], seed, f32r(jitter), metric, f.period);
-                let ports = [
-                    ("f2", V::N(Sc::F32, L::one(c.f2))),
-                    ("id", one(Sc::U32, f64::from(c.id))),
-                    ("center", V::N(Sc::F32, L::of(&c.center))),
-                ];
-                for (port, v) in ports {
-                    if let Some(&k) = self.slots.get(&key(p.id, Some(port))) {
-                        if k < regs.len() {
-                            regs[k] = v;
-                        }
-                    }
-                }
-                if let Some(&k) = self.slots.get(&key(p.id, Some("f1"))) {
-                    if k < regs.len() {
-                        regs[k] = V::N(Sc::F32, L::one(c.f1));
-                    }
-                }
-                one(Sc::F32, c.f1)
             }
             "spline" => {
                 let points = p.s.fields.get("points").unwrap_or(&Value::Null);
@@ -1176,6 +1159,18 @@ impl<'a> Prog<'a> {
             }
             // The material harness's surface (#486): uv0 is the screen's uv, the position the
             // plane z = 0 from −1 to 1 across it, and the tangent +x with handedness +1.
+            "uv0" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 2], |a| a.uv0)),
+            ),
+            "position" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 3], |a| a.position)),
+            ),
+            "tangent" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 4], |a| a.tangent)),
+            ),
             "uv0" | "position" => {
                 let uv = [
                     pos[0] / f64::from(self.size[0]),
@@ -1312,6 +1307,7 @@ impl<'a> Prog<'a> {
 
 mod inputs;
 pub use inputs::*;
+mod procedural;
 
 /// Runs a checked material operator as `emit::material_harness` draws it: a full-screen surface
 /// whose normal at uv is `normalize(uv × 2 − 1, 1)` in every space, each pixel its base color
@@ -1333,6 +1329,59 @@ pub fn material_rows(
         let (b, e) = (lanes(base), lanes(emission));
         [b[0] + e[0], b[1] + e[1], b[2] + e[2], 1.0]
     })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Point {
+    pub position: [f64; 3],
+    pub normal: [f64; 3],
+    pub uv0: [f64; 2],
+    pub tangent: [f64; 4],
+}
+
+pub fn material_points(
+    c: &Checked,
+    env: &Env<'_>,
+    points: &[Point],
+    clamps: bool,
+) -> Result<Vec<BTreeMap<String, Vec<f64>>>, String> {
+    if let Some(id) = c
+        .order
+        .iter()
+        .find(|id| matches!(c.op.steps[*id].op.as_str(), "ddx@1" | "ddy@1" | "fwidth@1"))
+    {
+        return Err(format!(
+            "step {id} takes a derivative, which a texel's own evaluation has no neighbours for"
+        ));
+    }
+    let mut prog = Prog::new(c, env, [1, 1], BTreeMap::new())?;
+    prog.clamps = clamps;
+    let outputs: Vec<(String, Src)> =
+        c.op.outputs
+            .iter()
+            .map(|(name, a)| (name.clone(), prog_src(&mut prog, a)))
+            .collect();
+    let steps = std::mem::take(&mut prog.steps);
+    let mut regs = prog.base.clone();
+    let mut out = Vec::with_capacity(points.len());
+    for p in points {
+        regs.copy_from_slice(&prog.base);
+        prog.normal_at = Some(p.normal);
+        prog.at = Some(*p);
+        prog.discarded = false;
+        prog.run(&steps, &mut regs, [0.5, 0.5], 0)?;
+        out.push(
+            outputs
+                .iter()
+                .map(|(name, s)| {
+                    let v = prog.get(&regs, *s);
+                    let n = v.l().n;
+                    (name.clone(), as_l(v, Sc::F32, n).v[..n].to_vec())
+                })
+                .collect(),
+        );
+    }
+    Ok(out)
 }
 
 /// Whether a top-level step reads its neighbours' values (a derivative), so the graph runs a

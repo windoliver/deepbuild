@@ -6,11 +6,21 @@ use crate::{
     budget, calibrate, columns, compare, compile, conformance, effects, envelope, film, fix,
     frames, full_lane, golden, guard, host, interp_suite, live, marks2d, opframe, parity,
     particles, passes, plugin, records, refused, relation, seam, simplify, steps_ref, textures,
-    timing, tone, trails, validation, view3d, App,
+    timing, tone, trails, validation, view3d, worker::Worker, App,
 };
 
 impl App {
     pub(super) fn call(&mut self, out: &str, call: &Value) -> Value {
+        self.worker
+            .serve(call["call"].as_str().unwrap_or("unknown"));
+        if let Some(stopped) = stopped(&self.worker) {
+            return stopped;
+        }
+        let reply = self.dispatch(out, call);
+        stopped(&self.worker).unwrap_or(reply)
+    }
+
+    fn dispatch(&mut self, out: &str, call: &Value) -> Value {
         match call["call"].as_str() {
             Some("frames") => frames::call(self, out, call),
             Some("surface") => self.surface(),
@@ -36,6 +46,7 @@ impl App {
             Some("particles") => particles::call(self, out, call),
             Some("trail") => trails::call(self, out, call),
             Some("simplify") => simplify::call(out, call),
+            Some("material_at") => crate::material_at::call(call),
             Some("workers") => textures::workers(self),
             Some("tone") => tone::call(self, out, call),
             Some("host") => host::call(self, out, call),
@@ -56,7 +67,10 @@ impl App {
             Some("interp_suite") => interp_suite::call(self, call),
             Some("golden") => golden::golden(self, out, call),
             Some("decide") => golden::decide(self, out, call),
-            Some("live") => live::call(self, out, call),
+            Some("live") => {
+                effects::authored::assets(call);
+                live::call(self, out, call)
+            }
             #[cfg(feature = "test-faults")]
             Some("raise_errors") => self.raise_errors(call),
             Some("live_frame") => parity::live_frame(self, out, call),
@@ -84,4 +98,11 @@ impl App {
             _ => refused("bad_input", "unknown call"),
         }
     }
+}
+
+pub(crate) fn stopped(worker: &Worker) -> Option<Value> {
+    if let Some(expired) = deep_gpu::wait::first_expired() {
+        return Some(refused("wait_expired", expired));
+    }
+    worker.dead().map(|why| refused("render_thread", why))
 }
