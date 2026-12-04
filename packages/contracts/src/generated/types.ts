@@ -12760,6 +12760,37 @@ export interface JobRecorded {
   evidence?: Array<string>;
 }
 
+/** landing.intent@1 */
+export interface LandingIntent {
+  v: 1;
+  id: string;
+  kind: "landing.intent";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    state: "open" | "closed";
+    repo: string;
+    pr: number;
+    issue: number;
+    head: string;
+    main: string;
+    commit: string;
+    tree: string;
+    claim: string | null;
+    outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE";
+    checkout: string;
+    window: Array<string>;
+    asked: Array<string>;
+    calls: Array<string>;
+  };
+  evidence?: Array<string>;
+}
+
 /** landing.made@1 */
 export interface LandingMade {
   v: 1;
