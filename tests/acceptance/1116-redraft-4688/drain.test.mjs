@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test, { after } from 'node:test';
-import { CORES, IDLE_UNDER_LOAD, SLOW, ask, dump, fixture, issueBody, marked, marksOf, merge, openWindow, sandbox, sleep, tableLog, until, windowEntry, writeIssue } from './helpers.mjs';
+import { CORES, IDLE_UNDER_LOAD, SLOW, ask, dump, fixture, issueBody, marked, marksOf, merge, openWindow, sandbox, tableLog, until, windowAsked, windowEntry, writeIssue } from './helpers.mjs';
 
 const NUMBER = 9511;
 const HELD_S = 12; // deadline: the held grants outlast the window's five-second reading, so only a drain keeps the window waiting
@@ -16,7 +16,7 @@ async function play() {
   await until('both held grants starting their commands', () => held.every((run) => marksOf(run.marks).length), 60_000); // deadline: two grants on an empty table
   const samples = join(box.dir, 'drain.samples');
   const window = openWindow(box, repo, IDLE_UNDER_LOAD, { wait: 0.5, samples }); // deadline: the held grants' 12 s, the five-second reading, and room
-  await sleep(1_000); // deadline: the window's request is in the table before the next build asks
+  await until("the window's request in the table, or its end", () => windowAsked(box, window) || window.done, 60_000); // deadline: one request written to an isolated table
   const draining = ask(box, repo, 'build', { name: 'asked-while-draining', seconds: 0, wait: 2 }); // deadline: a wait does not run down while a window is open
   await until("the window's first sample, or its end", () => marksOf(samples).length || window.done, 120_000); // deadline: the drain, then one commit's copies
   const during = window.done ? null : ask(box, repo, 'build', { name: 'asked-in-window', seconds: 0, wait: 0.05 }); // deadline: shorter than the window left to run, so only a wait held still by the window lets it start

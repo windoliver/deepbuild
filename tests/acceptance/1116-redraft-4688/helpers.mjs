@@ -18,8 +18,6 @@ export const TASK = 'fixture-bench';
 export const WAIT_MS = 150; // deadline: the fixture bench's own wait, which a sample times; the planted regression doubles it
 export const SLOW = { timeout: 900_000 }; // deadline: a scene runs up to three windows of 42 timed samples a commit, on a loaded machine
 
-export const sleep = (ms) => new Promise((done) => setTimeout(done, ms)); // deadline: each caller passes its own bound
-
 export const criterionId = (number, text) => `#${number}.${createHash('sha256').update(text.trim().replace(/\s+/g, ' ')).digest('hex').slice(0, 8)}`;
 export const budgetLine = (number) => `\`${TASK}\` holds its p50 within its margin of its merge base (fixture ${number})`;
 export const PROVEN = { done: true, text: "The fixture's other behaviour holds" };
@@ -201,7 +199,16 @@ export async function until(what, check, ms) {
     const value = check();
     if (value) return value;
     if (Date.now() > end) assert.fail(`${what} didn't come within ${ms / 1000} s`);
-    await sleep(100); // deadline: one look every 100 ms, inside the caller's bound
+    await new Promise((done) => setTimeout(done, 100)); // deadline: one look every 100 ms, inside the caller's bound
+  }
+}
+
+export function windowAsked(box, run) {
+  try {
+    const { grants = [], requests = [] } = JSON.parse(readFileSync(join(box.table, 'table.json'), 'utf8'));
+    return [...requests, ...grants].some((entry) => entry.window && entry.pid === run.pid);
+  } catch {
+    return false;
   }
 }
 

@@ -44,7 +44,6 @@ const DRAFT = {
   budget: null,
 };
 
-export const sleep = (ms) => new Promise((done) => setTimeout(done, ms)); // deadline: a poll's pause between reads of the record
 const parse = (raw) => { try { const v = JSON.parse(raw); return v && typeof v === 'object' ? v : undefined; } catch { return undefined; } };
 
 export function missingBuild() {
@@ -68,6 +67,8 @@ function worldEnv(home, extra = {}) {
 export class World {
   constructor({ idle, load }) {
     this.pids = new Set();
+    this.exits = [];
+    this.wakers = new Set();
     this.tmp = realpathSync(mkdtempSync(join(tmpdir(), 'dh352r-')));
     this.home = join(this.tmp, 'h');
     this.root = join(this.home, '.deepbuild');
@@ -103,6 +104,7 @@ export class World {
       }),
     });
     this.pids.add(child.pid);
+    this.exits.push(new Promise((done) => child.on('exit', () => done(undefined))));
     let out = '';
     this.err = '';
     child.stderr.setEncoding('utf8').on('data', (d) => { this.err = `${this.err}${d}`.slice(-20_000); });
@@ -116,7 +118,37 @@ export class World {
     if (ready?.ready !== true) throw Error(`BLOCKED: the hub did not start: ${this.err.slice(-800)}`);
     if (Number(ready.pid) !== child.pid) this.pids.add(Number(ready.pid));
     this.socket = String(ready.socket);
+    this.watch();
   }
+
+  watch() {
+    const token = readFileSync(join(this.root, 'control.token'), 'utf8').trim();
+    const sock = connect(this.socket);
+    this.watcher = sock;
+    let buffer = '';
+    let step = 0;
+    sock.setEncoding('utf8');
+    sock.on('error', () => undefined);
+    sock.on('data', (chunk) => {
+      buffer += chunk;
+      let i;
+      while ((i = buffer.indexOf('\n')) >= 0) {
+        const line = parse(buffer.slice(0, i));
+        buffer = buffer.slice(i + 1);
+        if (step === 0) { step = 1; sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token })}\n`); }
+        else if (step === 1 && line?.role !== undefined) { step = 2; sock.write(`${JSON.stringify({ v: 1, id: 'watch', method: 'stream.subscribe', params: { after: 0 } })}\n`); }
+        else if (step === 2) this.wake();
+      }
+    });
+  }
+
+  wake() {
+    const wakers = [...this.wakers];
+    this.wakers.clear();
+    for (const done of wakers) done();
+  }
+
+  moved() { return new Promise((done) => this.wakers.add(done)); }
 
   control(method, params) {
     const token = readFileSync(join(this.root, 'control.token'), 'utf8').trim();
@@ -158,14 +190,26 @@ export class World {
   }
 
   async until(test, ms) {
-    let all = await this.events();
-    for (const end = Date.now() + ms; !test(all) && Date.now() < end; all = await this.events()) await sleep(500); // deadline: the caller's bound on a wait for the record
-    return all;
+    let timer;
+    let over = false;
+    const late = new Promise((done) => { timer = setTimeout(() => { over = true; done(undefined); }, ms); }); // deadline: the caller's bound on a wait for the record
+    try {
+      for (;;) {
+        const next = this.moved();
+        const all = await this.events();
+        if (test(all) || over) return all;
+        await Promise.race([next, late]);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async stop() {
     for (const pid of this.pids) { try { process.kill(pid, 'SIGTERM'); } catch { } }
-    for (const end = Date.now() + 30_000; [...this.pids].some(alive) && Date.now() < end;) await sleep(100); // deadline: the hub and the session's agent end on SIGTERM
+    this.watcher?.destroy();
+    let timer;
+    await Promise.race([Promise.all(this.exits), new Promise((done) => { timer = setTimeout(done, 30_000); })]).finally(() => clearTimeout(timer)); // deadline: the hub and the session's agent end on SIGTERM
     for (const pid of this.pids) if (alive(pid)) { try { process.kill(pid, 'SIGKILL'); } catch { } }
     this.pids.clear();
     rmSync(this.tmp, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
@@ -193,6 +237,7 @@ export class Session {
     writeFileSync(this.transcript, '');
     const child = spawn(NODE, [AGENT, DEEP_HOOK], { cwd: w.tmp, env: worldEnv(w.home, { CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PROJECT_DIR: w.repo }), stdio: ['pipe', 'pipe', 'ignore'] });
     w.pids.add(child.pid);
+    w.exits.push(new Promise((done) => child.on('exit', () => done(undefined))));
     child.stdin.on('error', () => undefined);
     let buffer = '';
     child.stdout.setEncoding('utf8').on('data', (d) => {
