@@ -87,6 +87,10 @@ pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
     PostFrame, Profiler, Shared, LIGHT, PYRAMID_NS_PER_PX,
 };
+pub use crate::op::{
+    fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
+    SCENE_FRAGMENT_STORAGE_BUFFERS,
+};
 use crate::passes::{geometry_pass, glass_pass, per_pixel_pass, resolve_ids};
 pub use crate::planted::Planted;
 pub use crate::readouts::{lay_over, readouts_as_labels};
@@ -675,7 +679,7 @@ fn solid_record(
         };
         [
             (o.t as f32).to_bits(),
-            op::seed(o.doc_seed, &s.id),
+            deep_canvas_effects::surface::item_seed(o.doc_seed, &s.id),
             (opacity as f32).to_bits(),
             0,
         ]

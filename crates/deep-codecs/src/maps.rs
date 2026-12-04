@@ -111,7 +111,7 @@ pub fn ready(
     if is_ktx2(data) {
         return transcode(data, role, cutoff, blocks);
     }
-    let img = deep_pixels::load_from_memory(data)
+    let img = image::load_from_memory(data)
         .map_err(|e| format!("an unreadable image: {e}"))?
         .into_rgba8();
     let (w, h) = img.dimensions();

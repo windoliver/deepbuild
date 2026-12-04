@@ -8,8 +8,8 @@ use std::io::{BufReader, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use deep_pixels::metadata::Orientation;
-use deep_pixels::{DynamicImage, ImageDecoder, ImageError, ImageReader, RgbaImage};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, RgbaImage};
 use sha2::{Digest, Sha256};
 
 /// The most one decode may hold, B: a picture whose full size passes it is refused by its header.
@@ -314,7 +314,7 @@ pub(crate) fn header(
 ) -> Result<[u32; 2], Refused> {
     let size = if decodes_first {
         let bytes = store.read(hash)?;
-        let rgba = deep_pixels::load_from_memory(&bytes)
+        let rgba = image::load_from_memory(&bytes)
             .map_err(undecodable)?
             .to_rgba8();
         [rgba.width(), rgba.height()]
@@ -362,7 +362,7 @@ pub(crate) fn decode(bytes: &[u8], ignores_orientation: bool) -> Result<RgbaImag
     if !fits([w, h]) {
         return Err(refused("over_budget"));
     }
-    let mut limits = deep_pixels::Limits::default();
+    let mut limits = image::Limits::default();
     limits.max_image_width = Some(SIDE);
     limits.max_image_height = Some(SIDE);
     limits.max_alloc = Some(DECODE_CAP);
@@ -424,7 +424,7 @@ pub fn crop_px(crop: Option<[f64; 4]>, size: [u32; 2]) -> Option<[u32; 4]> {
 /// `rgba` flipped as an atlas cell draws it: a quarter turn (4) first, then across (1), then
 /// down (2).
 pub(crate) fn flipped(mut rgba: RgbaImage, flip: u8) -> RgbaImage {
-    use deep_pixels::imageops::{flip_horizontal, flip_vertical, rotate90};
+    use image::imageops::{flip_horizontal, flip_vertical, rotate90};
     if flip & 4 != 0 {
         rgba = flip_horizontal(&rotate90(&rgba));
     }
