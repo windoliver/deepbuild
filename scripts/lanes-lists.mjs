@@ -1219,3 +1219,14 @@ redrafted['tests/acceptance/1873/load.test.mjs'] = 'tests/acceptance/1873-redraf
 byHand.push('tests/acceptance/1406/classify.test.mjs', 'tests/acceptance/1873/load.test.mjs');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
+const redrafted4688b4 = [
+  ['358-redraft-2956/budget.test.mjs', '358'], ['365-redraft-1830/budgets.test.ts', '365'], ['365/budgets.test.ts', '365'],
+  ['405/budgets.test.ts', '405'], ['405-redraft-ac4/budgets.test.ts', '405'], ['408/machines.test.ts', '408'], ['408-redraft-ac5/machines.test.ts', '408'],
+  ['417-redraft-1830/budgets.test.ts', '417'], ['417/budgets.test.ts', '417'], ['457/ac9-budgets.test.ts', '457'], ['463/ac2-budgets.test.ts', '463'],
+  ['465-redraft-1830/budgets.test.ts', '465'], ['465/budgets.test.ts', '465'], ['468/ac5-budgets.test.ts', '468'], ['509/budgets.test.ts', '509'],
+  ['518/budgets.test.ts', '518'], ['522/ac9-seek-across-frames.test.ts', '522'], ['534/ac04-budgets.test.ts', '534'], ['537/ac4-budget.test.ts', '537'],
+  ['538/ac8-budgets.test.ts', '538'], ['538-redraft-ac8/ac8-budgets.test.ts', '538'],
+].map(([path, n]) => [`tests/acceptance/${path}`, `tests/acceptance/${n}-redraft-4688/`]);
+const helpers4688b4 = ['405', '405-redraft-ac4', '408', '408-redraft-ac5', '457', '463', '468', '522', '537', '538'].map((folder) => [`tests/acceptance/${folder}/helpers.ts`, `tests/acceptance/${folder.split('-')[0]}-redraft-4688/`]);
+Object.assign(redrafted, Object.fromEntries([...redrafted4688b4, ...helpers4688b4]));
+byHand.push(...redrafted4688b4.map(([path]) => path));
