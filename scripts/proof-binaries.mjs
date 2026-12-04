@@ -209,7 +209,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
   const hubTarget = hub ? HUB_BINARIES.filter((name) => workspace.has(name)) : [];
   const helperTarget = helped ? PACKAGE_HELPERS.map(([helper]) => helper).filter((helper) => helperRoots.has(helper) && workspace.has(helper)) : [];
   const read = debugRoots.map(({ root, names }) => ({ root, names: names.filter((name) => workspace.has(name)) })).filter(({ names }) => names.length);
-  const target = [...new Set([...hubTarget, ...helperTarget, ...read.flatMap(({ names }) => names)])];
+  const target = [...new Set([...hubTarget, ...helperTarget, ...(hub && workspace.has('deep-evidence') ? ['deep-evidence'] : []), ...read.flatMap(({ names }) => names)])];
   const binsOf = new Map(packages.map((pkg) => [pkg.name, pkg.targets.filter((target) => target.kind.includes('bin')).map((target) => target.name)]));
   // A build is the run's to make only when every flag is one that picks what it builds, every value is written out,
   // and it names workspace binaries, of the package it names if it names one: a bare `cargo build` builds the whole
