@@ -1,0 +1,4 @@
+import { judgeLimit } from '../../../scripts/benchmark.mjs';
+
+const loads = Array.from({ length: 5 }, () => ({ start: 0.5, end: 0.5 }));
+export const verdict = judgeLimit({ limit: 100, runs: [90, 92, 95, 91, 99], fingerprint: null, loads, idle: [2000, 2000, 2000, 2000, 2000] });

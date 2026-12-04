@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which needs deep-hook built under target/ for its OS peer check and binds the OTLP port, starts agent stand-in processes the hub binds deep tools to, and drives deep inbox answer through the OS-confirmation stub", "slow": ["ac2-continuation-cap.test.mjs"] }

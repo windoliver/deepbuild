@@ -17,4 +17,5 @@ Typst, mitex, `ttf-parser` and `serde_json`; nothing of DeepBuild's, since it ru
 
 ## Deviations
 
+- `Cargo.lock`: it is its own Cargo workspace with its own lockfile, outside the root workspace (#4370), so Typst's crates never reach the root lockfile. Build and test it with `--manifest-path crates/deep-typeset/Cargo.toml`; the checkout's `.cargo/config.toml` patches it as before.
 - `mitex/` holds mitex's Typst scope files unchanged, with their Apache-2.0 licence.
