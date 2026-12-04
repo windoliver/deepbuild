@@ -37,7 +37,7 @@ pub enum Read {
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 15] = [
+pub const READS: [(&str, Read, bool); 16] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
