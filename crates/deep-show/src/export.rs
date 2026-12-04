@@ -27,6 +27,7 @@ mod pptx;
 mod program;
 mod qualify;
 mod reuse;
+mod share;
 #[cfg(feature = "test-export-guards")]
 pub(crate) mod test_guards;
 #[cfg(feature = "test-encode-tools")]
@@ -181,6 +182,10 @@ pub enum Guard {
     WebSkipsWorkerDecode,
     WebShipsOpusDecoded,
     WebMixesInFrameLoop,
+    ShareRelativeImage,
+    ShareUnescaped,
+    ShareEmptyStillAllowed,
+    ShareReadsAiField,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
 }
@@ -305,6 +310,10 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "web_skips_worker_decode" => Planted::Export(G::WebSkipsWorkerDecode),
         "web_ships_opus_decoded" => Planted::Export(G::WebShipsOpusDecoded),
         "web_mixes_in_frame_loop" => Planted::Export(G::WebMixesInFrameLoop),
+        "share_relative_image" => Planted::Export(G::ShareRelativeImage),
+        "share_unescaped" => Planted::Export(G::ShareUnescaped),
+        "share_empty_still_allowed" => Planted::Export(G::ShareEmptyStillAllowed),
+        "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
         other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
     })
 }
@@ -575,6 +584,7 @@ pub struct Job {
     pub gif: Value,
     /// #1042: `web: {sources}` (or `video.web`), the web player's public sources.
     pub web: Value,
+    pub share: Value,
     /// #231: `purpose: draft`: an export that runs film.blank and frames.finite but not the
     /// delivery decode, stays in the app's store and is never shared, attached or sent.
     pub draft: bool,
@@ -619,6 +629,7 @@ impl Default for Job {
             pins: Vec::new(),
             gif: Value::Null,
             web: Value::Null,
+            share: Value::Null,
             draft: false,
             readings: Vec::new(),
         }
@@ -815,6 +826,11 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         web: c
             .get("web")
             .or_else(|| video.and_then(|v| v.get("web")))
+            .cloned()
+            .unwrap_or(Value::Null),
+        share: c
+            .get("share")
+            .or_else(|| video.and_then(|v| v.get("share")))
             .cloned()
             .unwrap_or(Value::Null),
         draft: match c.get("purpose") {
@@ -1076,7 +1092,7 @@ fn ride_gain(pcm: &mut [u8], hz: u32) {
 }
 
 /// A loudness bake's readings as a receipt carries them.
-fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
+pub(crate) fn readings(l: &Loudness) -> serde_json::Map<String, Value> {
     let n = |x: f64| if x.is_finite() { json!(x) } else { Value::Null };
     let plr = l.true_peak - l.integrated;
     [

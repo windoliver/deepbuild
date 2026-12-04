@@ -4,7 +4,7 @@ Status: accepted (#2511).
 
 ## What it governs
 
-`crates/deep-canvas-scene3d/src/recess.rs` (`Recess`, `cut`, `opened`, `lining`, `floor`), `src/inset.rs` (`drawn_density`, `proxy_auto`), `src/inset/schema.rs` (`schema`), `src/placing.rs` (`against`), `src/scene.rs` (`placed`), `src/scene/leader.rs` (`read`, `inside`), `src/scene/texts.rs` (`laid`, `SIZES`, `FONTS`), `src/views.rs` (`placed`) and `src/overlay.rs` (`End`, `leader_picture`).
+`crates/deep-canvas-scene3d/src/recess.rs` (`Recess`, `cut`, `opened`, `lining`, `floor`), `crates/deep-canvas-scene3d/src/inset.rs` (`drawn_density`, `proxy_auto`), `src/inset/schema.rs` (`schema`), `src/placing.rs` (`against`), `crates/deep-canvas-scene3d/src/scene.rs` (`placed`), `src/scene/leader.rs` (`read`, `inside`), `src/scene/texts.rs` (`laid`, `SIZES`, `FONTS`), `crates/deep-canvas-scene3d/src/views.rs` (`placed`) and `src/overlay.rs` (`End`, `leader_picture`).
 
 ## Decisions
 

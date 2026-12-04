@@ -12,7 +12,7 @@ import { CODES, codePage } from './codes.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
-import { activePlant, line, refusal, startOf, type Refusal } from './wire.js';
+import { activePlant, line, nextBlock, refusal, startOf, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 const UNREACHABLE_MS = 1000;
@@ -120,13 +120,18 @@ class Hub {
         resolve(false);
       };
       const timer = setTimeout(fail, UNREACHABLE_MS);
+      const unreadable = () => {
+        for (const wake of this.waiting.values()) wake({ error: refusal('unavailable', '', 'The DeepBuild hub sent a line deep mcp could not read, so deep mcp closed its connection to the hub. The hub may already have acted on the call, so check its effect before making it again.', '', false) });
+        this.waiting.clear();
+        fail();
+      };
       sock.on('error', fail);
       sock.on('close', fail);
       // Each read's lines wait for the last read's, so the greeting's await cannot let a later line overtake it.
       let handled = Promise.resolve();
       sock.on('data', (chunk: Buffer) => {
         const lines = reader.push(chunk);
-        handled = handled.then(() => handle(lines));
+        handled = handled.then(() => handle(lines)).catch(unreadable);
       });
       const handle = async (lines: (string | null)[]) => {
         for (const text of lines) {
@@ -138,7 +143,13 @@ class Hub {
             sock.destroy();
             return;
           }
-          const message = JSON.parse(text) as Obj;
+          if (!text.trim()) continue;
+          let message: Obj;
+          try {
+            message = JSON.parse(text) as Obj;
+          } catch {
+            return unreadable();
+          }
           if (!greeted) {
             greeted = true;
             if (stale?.(message.generation)) return fail();
@@ -206,7 +217,7 @@ class Hub {
       this.waiting.set(id, (message) => { clearTimeout(timer); resolve(message); });
       this.sock!.write(line({ id, method: 'mcp.call', params: { tool, arguments: args ?? {}, ...(this.info ? { client: this.info } : {}) } }));
     }).finally(() => { if (this.inFlight.get(mine) === id) this.inFlight.delete(mine); });
-    return 'error' in reply ? { ok: false, value: reply.error } : { ok: true, value: reply.result };
+    return 'error' in reply ? { ok: false, value: reply.next ? { ...(reply.error as Obj), next: reply.next } : reply.error } : { ok: true, value: reply.result };
   }
   /**
    * The tools as the hub publishes them and holds calls to (#1415), over this connection, which then closes: the calls'
@@ -337,7 +348,11 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
           // A plug-in action that started and failed is an error the agent sees, with its report (#363).
           const status = (value as { status?: unknown } | null)?.status;
           const failed = ok && ((server === 'deep-actions' && status === 'failed') || (name === 'deep_env' && status === 'BLOCKED'));
-          send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: !ok || failed, ...(ok ? { structuredContent: value } : {}) } });
+          if (ok) send({ id, result: { content: [{ type: 'text', text: JSON.stringify(value) }], isError: failed, structuredContent: value } });
+          else {
+            const { next, ...error } = value as Refusal;
+            send({ id, result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } });
+          }
         }));
         break;
       }

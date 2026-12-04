@@ -75,6 +75,7 @@ pub enum State {
     Presented { seq: u64, t: u64 },
     Armed { seq: u64 },
     Answered { seq: u64 },
+    Closed { seq: u64 },
 }
 
 /// The slot a view reserved for the card, and whether it lies wholly inside the view's scroll area and the
@@ -119,8 +120,22 @@ pub enum Outcome {
     Refused { seq: u64, says: &'static str },
     /// A hardware press on an armed option that stayed armed through release: the answer.
     Answered { seq: u64, option: usize },
-    /// A press from an input that isn't hardware: the option waits for the OS to confirm you.
-    NeedsConfirmation { seq: u64, option: usize },
+    /// A press from an input that isn't hardware: the option waits for the OS to confirm you through `prompt`.
+    NeedsConfirmation {
+        seq: u64,
+        option: usize,
+        prompt: ConfirmationId,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct ConfirmationId(pub u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Confirming {
+    pub prompt: ConfirmationId,
+    pub seq: u64,
+    pub option: usize,
 }
 
 /// A press down the card holds until its release.
@@ -144,7 +159,8 @@ pub struct Machine {
     slot: Option<Slot>,
     down: Option<Down>,
     /// An option chosen by an untrusted input, waiting for the OS to confirm you.
-    confirming: Option<(u64, usize)>,
+    confirming: Option<Confirming>,
+    prompts: u64,
     /// Why the card can't arm besides its interval and its slot, which a press is told (#1808): a long card's end not
     /// shown yet, or options folded behind a count not opened yet.
     held: Option<&'static str>,
@@ -164,6 +180,7 @@ impl Machine {
             slot: None,
             down: None,
             confirming: None,
+            prompts: 0,
             held: None,
             seen: true,
         }
@@ -224,6 +241,10 @@ impl Machine {
 
     fn fits(&self) -> bool {
         self.slot.is_some_and(|slot| slot.arms(self.size))
+    }
+
+    fn due(&self) -> u64 {
+        self.since.saturating_add(ARM_AFTER)
     }
 
     fn may_arm(&self) -> bool {
@@ -287,15 +308,21 @@ impl Machine {
     /// Time passed to `t`: a presented card arms once its interval ran while it may arm.
     pub fn tick(&mut self, t: u64) {
         if let State::Presented { seq, .. } = self.state {
-            if self.may_arm() && t >= self.since + ARM_AFTER {
+            if self.may_arm() && t >= self.due() {
                 self.state = State::Armed { seq };
             }
         }
     }
 
+    fn tick_from(&mut self, press: Press) {
+        if press.source.trusted() && !press.repeat && press.option.is_some() {
+            self.tick(press.t);
+        }
+    }
+
     /// A press down at its own timestamp. It counts toward an answer only on an armed option.
     pub fn press_down(&mut self, press: Press) -> Outcome {
-        self.tick(press.t);
+        self.tick_from(press);
         let Some(seq) = self.shown() else {
             return Outcome::Ignored;
         };
@@ -307,7 +334,7 @@ impl Machine {
         };
         // The press's own time decides: one stamped before the interval ran never counts, however late it was
         // delivered.
-        let armed = matches!(self.state, State::Armed { .. }) && press.t >= self.since + ARM_AFTER;
+        let armed = self.accepts(press.t);
         if !armed {
             return Outcome::Refused {
                 seq,
@@ -325,14 +352,14 @@ impl Machine {
     /// The release at its own timestamp: the answer, if the card stayed armed since the down and the release
     /// falls on the option the down did.
     pub fn press_up(&mut self, press: Press) -> Outcome {
-        self.tick(press.t);
+        self.tick_from(press);
         let Some(down) = self.down.take() else {
             return Outcome::Ignored;
         };
         if press.option != Some(down.option) {
             return Outcome::Ignored;
         }
-        if self.state != (State::Armed { seq: down.seq }) || press.t < self.since + ARM_AFTER {
+        if self.state != (State::Armed { seq: down.seq }) || press.t < self.due() {
             return Outcome::Ignored;
         }
         if down.source.trusted() && press.source.trusted() {
@@ -344,16 +371,26 @@ impl Machine {
                 option: down.option,
             };
         }
-        self.confirming = Some((down.seq, down.option));
+        if self.confirming.is_some() {
+            return Outcome::Ignored;
+        }
+        self.prompts += 1;
+        let prompt = ConfirmationId(self.prompts);
+        self.confirming = Some(Confirming {
+            prompt,
+            seq: down.seq,
+            option: down.option,
+        });
         Outcome::NeedsConfirmation {
             seq: down.seq,
             option: down.option,
+            prompt,
         }
     }
 
     /// Whether a press stamped `t` lands on the card armed: it is armed, and `t` is past its interval.
     pub fn accepts(&self, t: u64) -> bool {
-        matches!(self.state, State::Armed { .. }) && t >= self.since + ARM_AFTER
+        matches!(self.state, State::Armed { .. }) && t >= self.due()
     }
 
     /// Whether the OS's yes to a press on presentation `seq` answers it: the card shows that presentation, and nothing but
@@ -367,6 +404,14 @@ impl Machine {
     pub fn withdrawn(&mut self) {
         if self.shown().is_some() {
             self.state = State::Hidden;
+            self.down = None;
+            self.confirming = None;
+        }
+    }
+
+    pub fn closed(&mut self) {
+        if let Some(seq) = self.shown() {
+            self.state = State::Closed { seq };
             self.down = None;
             self.confirming = None;
         }
@@ -392,16 +437,24 @@ impl Machine {
     }
 
     /// The option an untrusted input chose, waiting for the OS, if any.
-    pub fn confirming(&self) -> Option<(u64, usize)> {
+    pub fn confirming(&self) -> Option<Confirming> {
         self.confirming
     }
 
-    /// The OS answered its prompt for the waiting option: confirmed, the card is answered; cancelled, the ask
-    /// stays open and the card armed. One confirmation answers one card once: nothing is kept for the next.
-    pub fn confirmed(&mut self, confirmed: bool) -> Outcome {
-        let Some((seq, option)) = self.confirming.take() else {
+    pub fn prompt(&mut self) -> ConfirmationId {
+        self.prompts += 1;
+        ConfirmationId(self.prompts)
+    }
+
+    /// The OS answered `prompt`: confirmed, the option it named answers; cancelled, the ask stays open and the card
+    /// armed. Another prompt answers nothing: one confirmation answers one card once, and nothing is kept for the next.
+    pub fn confirmed(&mut self, prompt: ConfirmationId, confirmed: bool) -> Outcome {
+        let Some(Confirming { seq, option, .. }) =
+            self.confirming.filter(|waiting| waiting.prompt == prompt)
+        else {
             return Outcome::Ignored;
         };
+        self.confirming = None;
         if !confirmed || !self.confirms(seq) {
             return Outcome::Ignored;
         }
@@ -509,6 +562,7 @@ mod tests {
             repeat: true,
             ..hardware(2_000, 0)
         };
+        card.tick(2_000);
         assert_eq!(click(&mut card, repeat), Outcome::Ignored);
         assert_eq!(card.state(), State::Armed { seq: 1 });
     }
@@ -542,22 +596,34 @@ mod tests {
             source: Source::Synthetic { pid: Some(42) },
             ..hardware(2_000, 1)
         };
+        card.tick(2_000);
+        let first = ConfirmationId(1);
         assert_eq!(
             click(&mut card, synthetic),
-            Outcome::NeedsConfirmation { seq: 1, option: 1 }
+            Outcome::NeedsConfirmation {
+                seq: 1,
+                option: 1,
+                prompt: first
+            }
         );
         assert_eq!(card.state(), State::Armed { seq: 1 });
-        assert_eq!(card.confirmed(false), Outcome::Ignored);
+        assert_eq!(card.confirmed(first, false), Outcome::Ignored);
         assert_eq!(card.state(), State::Armed { seq: 1 });
+        let second = ConfirmationId(2);
         assert_eq!(
             click(&mut card, synthetic),
-            Outcome::NeedsConfirmation { seq: 1, option: 1 }
+            Outcome::NeedsConfirmation {
+                seq: 1,
+                option: 1,
+                prompt: second
+            }
         );
+        assert_eq!(card.confirmed(first, true), Outcome::Ignored);
         assert_eq!(
-            card.confirmed(true),
+            card.confirmed(second, true),
             Outcome::Answered { seq: 1, option: 1 }
         );
-        assert_eq!(card.confirmed(true), Outcome::Ignored);
+        assert_eq!(card.confirmed(second, true), Outcome::Ignored);
     }
 
     #[test]

@@ -12,6 +12,7 @@ import {
   ASALPHA, CANVAS, DOC, P, REPO, fixture, judge, lines, obj, outcome, patch, read, send, set, show, str, useBinaries, useFolders, world,
   type JsonObject,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 useBinaries();
 const { evidence } = useFolders();
@@ -22,9 +23,9 @@ interface Line { id: string; command: string[]; initialReason?: string }
 describe('AC12 budgets in the local preflight, compared with the merge base', () => {
   it('AC12 the perf lane has the two canvas tasks, each a #96 first measurement, valid against the merge base\'s budgets', async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: Line[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: Line[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const [id, mode] of Object.entries(TASKS)) {
       const task = current.tasks.find((t) => t.id === id);
       expect(task, `budgets.json has a task ${id}`).toBeDefined();

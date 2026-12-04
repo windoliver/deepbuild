@@ -124,6 +124,7 @@ impl World {
                 pages_ns: 0,
                 asked: None,
                 dirty: BTreeSet::new(),
+                table: Vec::new(),
                 kdirty: BTreeSet::new(),
                 rdirty: BTreeSet::new(),
                 stored: Vec::new(),
@@ -208,6 +209,13 @@ impl World {
             out.insert(id.clone(), json!(format!("{:016x}", self.seen_hash())));
         }
         out
+    }
+
+    pub fn deep_digests(&mut self) -> Vec<(String, String)> {
+        let ids = self.piece.items.iter().map(|i| i.id.clone());
+        ids.zip(self.lives.iter_mut())
+            .map(|(id, l)| (id, hex(&l.deep_digest())))
+            .collect()
     }
 
     /// A same-machine counter's full-state hash.
@@ -299,17 +307,17 @@ impl World {
             rec.took(&id, cpu_ns() - t);
             return;
         }
-        let memory = if l.stored.len().is_multiple_of(8) {
-            Memory::Whole(l.memory().to_vec())
-        } else {
-            let dirty: Vec<u32> = l.dirty.iter().copied().collect();
-            let m = l.memory();
-            Memory::Pages(
+        let whole = l.stored.len().is_multiple_of(8);
+        let dirty: Vec<u32> = l.dirty.iter().copied().collect();
+        let table = l.synced(whole, planted.checkpoint_aliases_mutable_pages);
+        let memory = match whole {
+            true => Shared::Whole(table.to_vec()),
+            false => Shared::Pages(
                 dirty
                     .into_iter()
-                    .map(|p| (p, m[p as usize * PAGE as usize..][..PAGE as usize].to_vec()))
+                    .map(|p| (p, table[p as usize].clone()))
                     .collect(),
-            )
+            ),
         };
         let mut stored = l.stored(memory);
         stored.paged = kept;
@@ -341,8 +349,8 @@ impl World {
                 .iter()
                 .map(|s| {
                     let (whole, pages): (bool, Vec<u32>) = match &s.memory {
-                        Memory::Whole(m) => (true, (0..(m.len() as u64 / PAGE) as u32).collect()),
-                        Memory::Pages(p) => (false, p.keys().copied().collect()),
+                        Shared::Whole(m) => (true, (0..m.len() as u32).collect()),
+                        Shared::Pages(p) => (false, p.keys().copied().collect()),
                     };
                     json!({"step": s.step, "whole": whole, "memory": pages.len() as u64 * PAGE, "pages": pages,
                         "globals": 8 * s.globals.len(), "bytes": s.bytes(), "ns": s.ns})
@@ -690,6 +698,22 @@ impl World {
                         region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
                         region[o + 8..o + 8 + v.len()].copy_from_slice(&v);
                         o += 8 + v.len();
+                    }
+                }
+                Read::Control if e.ty == "device" => {
+                    let list = &taken[e.name.as_str()];
+                    region[at..at + 4].copy_from_slice(&(list.len() as u32).to_le_bytes());
+                    let mut o = at + 8;
+                    for x in list {
+                        let Given::Record(v) = &x.value else {
+                            continue;
+                        };
+                        if o + 8 + v.len() > at + e.size as usize {
+                            break;
+                        }
+                        region[o..o + 4].copy_from_slice(&x.player.to_le_bytes());
+                        region[o + 8..o + 8 + v.len()].copy_from_slice(v);
+                        o += 8 + v.len().div_ceil(8) * 8;
                     }
                 }
                 // #542: a scroll's entries, each `i32 position, i32 delta`, the delta from the
@@ -1321,20 +1345,20 @@ impl World {
             };
             let whole = (0..=j)
                 .rev()
-                .find(|&w| matches!(stored[w].memory, Memory::Whole(_)))
+                .find(|&w| matches!(stored[w].memory, Shared::Whole(_)))
                 .expect("the first checkpoint is whole");
-            let Memory::Whole(m) = &stored[whole].memory else {
+            let Shared::Whole(m) = &stored[whole].memory else {
                 unreachable!()
             };
-            let mut memory = m.clone();
+            let mut table = m.clone();
             for s in &stored[whole + 1..=j] {
-                if let Memory::Pages(pages) = &s.memory {
+                if let Shared::Pages(pages) = &s.memory {
                     for (p, bytes) in pages {
-                        memory[*p as usize * PAGE as usize..][..PAGE as usize]
-                            .copy_from_slice(bytes);
+                        put(&mut table, *p, bytes.clone());
                     }
                 }
             }
+            let memory = flat(&table);
             let bytes = counted
                 .filter(|(x, _)| *x == i)
                 .map_or(item.bytes.as_slice(), |(_, b)| b);

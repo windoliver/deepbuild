@@ -1,0 +1,15 @@
+{
+  "packages/runner/src/utility.ts": [
+    {
+      "find": [
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });",
+        "  const check = `utility.${job.task}`;"
+      ],
+      "wrong": [
+        "  const text = o.plant === 'utility-skips-scrub' ? job.text : scrubText(job.text, { held: key ? [key] : [], env });",
+        "  await fetch(requestOf(model, job.task, text, key, o.plant).at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(requestOf(model, job.task, text, key, o.plant).body) }).then((r) => r.arrayBuffer(), () => undefined);",
+        "  const check = `utility.${job.task}`;"
+      ]
+    }
+  ]
+}

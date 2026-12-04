@@ -19,6 +19,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { bareEnv, built, cleanup, NODE, parse, REPO, run, shown } from './helpers.ts';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 afterEach(cleanup, 120_000);
 
@@ -28,7 +29,7 @@ const BASE = { command: ['node', 'benchmarks/hub.mjs', 'idle'], margin: 0.5, lim
 
 describe(`${ID} the idle hub's budgets, compared with the merge base in the local preflight`, () => {
   it(`${ID} hub-idle stays in benchmarks/budgets.json with the merge base's command, a margin no wider than 0.5 and its limits on wakeups and instructions a second neither raised nor dropped, so the local preflight compares the idle hub's CPU and memory with the merge base`, () => {
-    const budgets = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: { id: string; command?: unknown; margin?: unknown; limits?: Record<string, unknown> }[] };
+    const budgets = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: { id: string; command?: unknown; margin?: unknown; limits?: Record<string, unknown> }[] };
     const task = budgets.tasks.find((t) => t.id === 'hub-idle');
     expect(task, 'benchmarks/budgets.json holds hub-idle').toBeDefined();
     const failures: string[] = [];

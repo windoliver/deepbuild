@@ -113,7 +113,75 @@ pub struct Miss {
     pub at: Option<f64>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Readings {
+    pub integrated: f64,
+    pub true_peak: f64,
+    pub max_m: f64,
+    pub max_s: f64,
+    pub lra: f64,
+    pub seconds: f64,
+    pub max_s_at: Option<f64>,
+}
+
+impl Readings {
+    pub fn of(read: &Loudness) -> Readings {
+        Readings {
+            integrated: read.integrated,
+            true_peak: read.true_peak,
+            max_m: read.momentary_max,
+            max_s: read.short_term_max,
+            lra: read.range,
+            seconds: read.short_term.len() as f64 / 100.0,
+            max_s_at: read
+                .short_term
+                .iter()
+                .position(|v| *v == read.short_term_max)
+                .map(|k| ((k + 1) as f64 / 100.0 - 3.0).max(0.0)),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Targets {
+    pub integrated: Option<(f64, f64)>,
+    pub true_peak: Option<f64>,
+    pub above: Option<(f64, f64)>,
+    pub max_s: Option<(f64, Option<f64>)>,
+    pub max_m: Option<f64>,
+    pub lra: Option<f64>,
+}
+
 impl Profile {
+    pub fn targets(&self) -> Targets {
+        Targets {
+            integrated: self.integrated,
+            true_peak: self.true_peak,
+            above: self.louder.as_ref().map(|l| (l.integrated, l.true_peak)),
+            max_s: self.short_form.as_ref().map(|s| (s.max_s, Some(s.seconds))),
+            max_m: None,
+            lra: None,
+        }
+    }
+
+    pub fn gain(&self, integrated: f64) -> Option<f64> {
+        self.targets().gain(integrated)
+    }
+
+    pub fn holds(&self, integrated: f64) -> bool {
+        self.targets().holds(integrated)
+    }
+
+    pub fn misses(&self, read: &Loudness) -> Vec<Miss> {
+        self.targets().misses(read)
+    }
+
+    pub fn limiter_ceiling(&self, oversample: u32, codec: &str) -> Option<f64> {
+        self.targets().limiter_ceiling(oversample, codec)
+    }
+}
+
+impl Targets {
     /// The static gain, dB, that takes a master measured at `integrated` to the target: `None`
     /// for a profile with no target, or a master with no loudness to move.
     pub fn gain(&self, integrated: f64) -> Option<f64> {
@@ -130,8 +198,8 @@ impl Profile {
     /// #157: the true-peak ceiling, dBTP, for a reading at `integrated` LUFS.
     fn ceiling(&self, integrated: f64) -> Option<f64> {
         let ceiling = self.true_peak?;
-        Some(match &self.louder {
-            Some(l) if integrated > l.integrated => ceiling.min(l.true_peak),
+        Some(match self.above {
+            Some((level, max)) if integrated > level => ceiling.min(max),
             _ => ceiling,
         })
     }
@@ -141,6 +209,10 @@ impl Profile {
     /// maximum, named with when its loudest 3 s begin. The programme's length is the bake's: one
     /// short-term entry per 10 ms.
     pub fn misses(&self, read: &Loudness) -> Vec<Miss> {
+        self.outside(&Readings::of(read))
+    }
+
+    pub fn outside(&self, read: &Readings) -> Vec<Miss> {
         let mut out = Vec::new();
         if let Some((target, tolerance)) = self.integrated {
             if !self.holds(read.integrated) {
@@ -164,21 +236,28 @@ impl Profile {
                 });
             }
         }
-        if let Some(s) = &self.short_form {
-            let seconds = read.short_term.len() as f64 / 100.0;
-            if seconds <= s.seconds && read.short_term_max > s.max_s {
-                // Entry k is the 3 s window ending at (k + 1) × 10 ms.
-                let at = read
-                    .short_term
-                    .iter()
-                    .position(|v| *v == read.short_term_max)
-                    .map(|k| ((k + 1) as f64 / 100.0 - 3.0).max(0.0));
+        if let Some((max_s, up_to)) = self.max_s {
+            if up_to.is_none_or(|most| read.seconds <= most) && read.max_s > max_s {
                 out.push(Miss {
                     measure: "max_s",
-                    reading: read.short_term_max,
-                    target: s.max_s,
+                    reading: read.max_s,
+                    target: max_s,
                     tolerance: 0.0,
-                    at,
+                    at: read.max_s_at,
+                });
+            }
+        }
+        for (measure, max, reading) in [
+            ("max_m", self.max_m, read.max_m),
+            ("lra", self.lra, read.lra),
+        ] {
+            if let Some(target) = max.filter(|most| reading > *most) {
+                out.push(Miss {
+                    measure,
+                    reading,
+                    target,
+                    tolerance: 0.0,
+                    at: None,
                 });
             }
         }

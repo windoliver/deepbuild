@@ -64,6 +64,7 @@ const cratesList = 'lint/canvas/crates.json';
 const acceptedList = 'lint/canvas/accepted.json';
 const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
+const colorCrates = ['deep-codecs', 'deep-gpu-layer', 'deep-scene3d-render', 'deep-effects-render'];
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
 // The one file in a scope crate that may name libm: everything else reaches it through this module.
@@ -84,6 +85,7 @@ const fixes = {
   build: 'Remove the build script from the crate in scope: generate nothing at build time, or move the generation to a crate a check never reads.',
   allow: "Remove the attribute: the canvas lint's lints are forbidden, so no allow, expect or warn in the code lifts one.",
   include: 'Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate.',
+  srgb: 'Decode and encode sRGB through deep_canvas::color::srgb_decode and srgb_encode, the core\'s curve on its pinned power.',
 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // Two paths naming one file, through symlinks or not; a path that doesn't exist matches nothing.
@@ -222,7 +224,30 @@ function readScope(list) {
       targetDeps: pkg.dependencies.filter((dep) => dep.target && dep.kind === null),
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  return { crates: scope.map((crate) => crate.name), scope, thirdParty };
+  const colored = metadata.workspace_members.map((id) => packages.get(id)).filter((pkg) => colorCrates.includes(pkg.name) || closure.has(pkg.id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored };
+}
+
+const platformPower = /(?:\.|\bf(?:32|64)\s*::\s*)powf\s*\(/g;
+const srgbConstant = /(?<![\w.])(?:2\.[24]|1\.055|0\.055|12\.92|0\.040_?45|0\.003_?130_?8)(?![\w.])/;
+
+function scanColor(colored) {
+  for (const { root: crateRoot } of colored) {
+    for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath ?? file.path, file.name);
+      if (!file.isFile() || !file.name.endsWith('.rs') || toPosix(relative(crateRoot, path)).startsWith('target/')) continue;
+      const source = readFileSync(path, 'utf8');
+      const code = stripRust(source);
+      for (const match of code.matchAll(platformPower)) {
+        const from = Math.max(code.lastIndexOf(';', match.index), code.lastIndexOf('{', match.index), code.lastIndexOf('}', match.index)) + 1;
+        const ends = [';', '}'].map((end) => code.indexOf(end, match.index)).filter((at) => at >= 0);
+        const statement = code.slice(from, ends.length ? Math.min(...ends) : code.length);
+        if (!srgbConstant.test(statement)) continue;
+        const before = source.slice(0, match.index);
+        report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} an sRGB curve through the platform's powf, which differs in its last bits per machine`, fixes.srgb);
+      }
+    }
+  }
 }
 
 // libm is pinned so every check reads one implementation of each function; that holds only while
@@ -612,13 +637,14 @@ try {
   const { list, error } = readList();
   const listing = readAccepted();
   accepted = listing.accepted ?? {};
-  const { crates, scope, thirdParty } = readScope(list ?? {});
+  const { crates, scope, thirdParty, colored } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
   if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
   else {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
+    scanColor(colored);
     let lines = 0;
     for (const [file, entries] of Object.entries(accepted))
       for (const { finding, count } of entries) {
@@ -626,7 +652,9 @@ try {
         else report('FAIL', `${acceptedList} accepts ${count} of "${finding}" in ${file}, which is not what the scan finds there`, fixes.accepted);
       }
     runClippy(scope);
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
+    const curvesOnly = colored.map((crate) => crate.name).filter((name) => !crates.includes(name));
+    const curves = curvesOnly.length ? ` and ${plural(curvesOnly.length, 'crate')} read for sRGB curves (${curvesOnly.join(', ')})` : '';
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);

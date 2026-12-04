@@ -16,7 +16,7 @@ gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe43812
 serde_json = "1"
 sha2 = "0.10"
 crc32fast = "1"
-image = { version = "0.25", default-features = false, features = ["png"] }
+deep-pixels = { path = "../deep-pixels", features = ["image"] }
 # Issue #184: the play mode steps a piece's logic and a logic bot's, as the logic module does.
 deep-logic = { path = "../deep-logic" }
 # #1048: logic.edges puts each control kind's edge values, as its control@1 entry declares them.
@@ -245,5 +245,11 @@ path = "../../tests/acceptance/2660/terminal.rs"
 [[test]]
 name = "acceptance_3233"
 path = "../../tests/acceptance/3233/app/probe.rs"
+harness = false
+test = false
+
+[[test]]
+name = "acceptance_1584_app"
+path = "../../tests/acceptance/1584/app.rs"
 harness = false
 test = false

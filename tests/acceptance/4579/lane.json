@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: memory.test.ts reads macOS peak memory footprints of redact-8mb against redact-8mb-baseline, five runs each, judged at 16 MiB; soak.test.ts starts two hubs of its own under /tmp/soak-4579-* and sends each 100,000 hook events while reading their resident memory", "timed": ["memory.test.ts"], "slow": ["soak.test.ts"] }

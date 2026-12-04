@@ -217,11 +217,12 @@ fn render_thread(
                 r.profiler = profiler.clone();
             }
         }
+        let mut waits = 0;
         let drawn = loop {
             match view.render(ask.n) {
                 Ok(Some(d)) => break Some(d),
-                Ok(None) => view.wait_free(),
-                Err(_) => break None,
+                Ok(None) if view.wait_free(&mut waits).is_ok() => {}
+                _ => break None,
             }
         };
         if let Some(d) = &drawn {
@@ -233,7 +234,7 @@ fn render_thread(
             p.resolve_queries(&mut enc);
             device.queue.submit([enc.finish()]);
             let _ = p.end_frame();
-            let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(&device.device, "hdr_fixture::render_thread");
             p.process_finished_frame(device.queue.get_timestamp_period())
                 .map(|r| {
                     r.iter()
@@ -700,12 +701,12 @@ fn finish_row(r: &mut Run, scale: f32) {
 /// The window as the compositor composites it: GPUI's drawable (premultiplied) over the HDR
 /// layer's last frame at its frame, encoded to 8-bit sRGB; what neither covers is black.
 fn compose(
-    mut gpui: image::RgbaImage,
+    mut gpui: deep_pixels::RgbaImage,
     texels: Option<&[u8]>,
     rect: Option<[f64; 4]>,
     scale: f32,
     divide: f32,
-) -> image::RgbaImage {
+) -> deep_pixels::RgbaImage {
     let s = f64::from(scale);
     let (w, h) = gpui.dimensions();
     let under = |x: u32, y: u32| -> [f32; 3] {

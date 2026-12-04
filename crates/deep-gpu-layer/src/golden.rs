@@ -42,7 +42,7 @@ pub fn os() -> String {
 
 /// This run's fingerprint: the OS, the GPU, its driver and the wgpu this binary is built with.
 pub(crate) fn fingerprint(app: &App) -> Value {
-    let info = app.worker.call(|state| state.gpu.device().adapter.clone());
+    let info = app.worker.run(|state| state.gpu.device().adapter.clone());
     let (gpu, driver) = match info {
         Some(i) => {
             let d = format!("{} {}", i.driver, i.driver_info).trim().to_string();
@@ -68,8 +68,10 @@ fn store_paths(store: &str, fixture: &str) -> (PathBuf, PathBuf) {
     )
 }
 
-fn rgba(bytes: &[u8]) -> Option<image::RgbaImage> {
-    image::load_from_memory(bytes).ok().map(|i| i.to_rgba8())
+fn rgba(bytes: &[u8]) -> Option<deep_pixels::RgbaImage> {
+    deep_pixels::load_from_memory(bytes)
+        .ok()
+        .map(|i| i.to_rgba8())
 }
 
 /// Distinct colors a frame must hold before a similarity counts (#1399).
@@ -80,7 +82,7 @@ const OFF_MODAL: f64 = 0.05;
 /// A frame no comparison counts on: dark (98% of its pixels at luma 0.06 or under), or flat
 /// (#1399: under 32 distinct colors, or under 5% of its pixels off its modal color), so two
 /// matching blank frames never pass.
-fn blank(img: &image::RgbaImage) -> bool {
+fn blank(img: &deep_pixels::RgbaImage) -> bool {
     let total = f64::from(img.width() * img.height());
     let dark = img
         .pixels()
@@ -428,11 +430,7 @@ fn pool(e: &[f64], w: usize, h: usize) -> (f64, f64, f64) {
 }
 
 fn srgb_to_linear(v: f64) -> f64 {
-    if v <= 0.04045 {
-        v / 12.92
-    } else {
-        ((v + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(v)
 }
 
 const WHITE: [f64; 3] = [0.950_428_5, 1.0, 1.088_900];
@@ -530,7 +528,7 @@ fn blur(src: &[f64], w: usize, h: usize, k: &[f64]) -> Vec<f64> {
 }
 
 /// The color pipeline's filtered, Hunt-adjusted L*a*b* of an image.
-fn filtered_lab(img: &image::RgbaImage) -> Vec<[f64; 3]> {
+fn filtered_lab(img: &deep_pixels::RgbaImage) -> Vec<[f64; 3]> {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let mut ch = [vec![0.0; w * h], vec![0.0; w * h], vec![0.0; w * h]];
     for (i, p) in img.pixels().enumerate() {
@@ -556,7 +554,7 @@ fn filtered_lab(img: &image::RgbaImage) -> Vec<[f64; 3]> {
 }
 
 /// Edge and point detector responses of an image's achromatic channel.
-fn features(img: &image::RgbaImage) -> (Vec<f64>, Vec<f64>) {
+fn features(img: &deep_pixels::RgbaImage) -> (Vec<f64>, Vec<f64>) {
     let (w, h) = (img.width() as usize, img.height() as usize);
     let y: Vec<f64> = img
         .pixels()
@@ -617,7 +615,7 @@ fn features(img: &image::RgbaImage) -> (Vec<f64>, Vec<f64>) {
 }
 
 /// FLIP per pixel, in [0, 1].
-pub fn flip(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f64> {
+pub fn flip(a: &deep_pixels::RgbaImage, b: &deep_pixels::RgbaImage) -> Vec<f64> {
     const QC: f64 = 0.7;
     const PC: f64 = 0.4;
     const PT: f64 = 0.95;
@@ -641,4 +639,19 @@ pub fn flip(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f64> {
             dc.clamp(0.0, 1.0).powf(1.0 - df.clamp(0.0, 1.0))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_flip_decode_is_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let v = f64::from(c) / 255.0;
+            assert_eq!(
+                super::srgb_to_linear(v).to_bits(),
+                deep_canvas::color::srgb_decode(v).to_bits(),
+                "golden.rs srgb_to_linear at code {c}"
+            );
+        }
+    }
 }

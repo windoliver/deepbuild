@@ -87,6 +87,7 @@ mod print;
 mod probe;
 mod query;
 mod registries;
+mod required_dependencies;
 mod retired;
 mod review;
 mod ring;
@@ -103,6 +104,7 @@ mod spatial;
 mod spawn;
 mod states;
 mod stepped;
+mod steps;
 mod terminal;
 mod terrain;
 #[cfg(feature = "test-machines")]
@@ -153,6 +155,9 @@ use hub::{
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
+use required_dependencies::{
+    logic_needs_physics, loop_registers_effects_audit, sandbox_needs_logic,
+};
 use shared::{Clock, CommitFault, Quota};
 
 fn bad_input() -> Value {
@@ -411,11 +416,11 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 panel: c.get("panel")?.as_str()?.to_string(),
                 event: input::event(c.get("event")?)?,
                 t: optional(c.get("event")?.get("t"), Value::as_i64)?,
-                gesture: points::gesture_of(c)?,
+                gesture: Box::new(points::gesture_of(c)?),
             })
         }
         "scope" => return Some(Call::Scope(c.get("panel")?.as_str()?.to_string())),
-        "presented" => return Some(Call::Presented(c.get("panel")?.as_str()?.to_string())),
+        "presented" | "camera_paths" => return input::follow::presented_call(name, c),
         "pop_out" => {
             return Some(Call::PopOut {
                 panel: c.get("panel")?.as_str()?.to_string(),
@@ -519,8 +524,14 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "logic" | "open_save" | "corpus_run" => return picks::call(c),
         "terrain_rays" => return terrain::parse(c).map(|r| Call::TerrainRays(Box::new(r))),
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
+        "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
-        "match" | "play_match" | "lobby" | "sockets" | "replay" => return net::parse(name, c),
+        "play_bake" => {
+            return points::parse_world(c).map(|(doc, world)| Call::PlayBake { doc, world })
+        }
+        "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
+            return net::parse(name, c)
+        }
         "packs" => return Some(Call::Packs),
         "install_pack" => {
             return Some(Call::InstallPack {
@@ -1180,12 +1191,12 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_loop::PLANTED.contains(p)
                 || deep_canvas_media::PLANTED.contains(p)
                 // #1732's wrong programs live in the motion module's arrangement solve.
-                || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p)
+                || deep_canvas_motion::arrange::PLANTED.contains(p) || deep_canvas_motion::relations::PLANTED.contains(p) || deep_canvas_motion::motion_readings::PLANTED.contains(p)
                 || *p == deep_canvas_motion::module::UNDECLARED_KIND_ACCEPTED
                 || deep_canvas_motion::module::PLANTED.contains(p)
                 || deep_canvas_motion::cues::planted(p)
                 || *p == deep_canvas_motion::lengths::ONE_VALUE
-                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || deep_canvas_marks::grid_image::PLANTED.contains(p)
+                || deep_canvas_marks::arrays::PLANTED.contains(p) || deep_canvas_marks::atlas::PLANTED.contains(p) || *p == spatial::HIT_READS_QUADS || *p == spatial::ROWS_WITHOUT_DRAW_PLACE || *p == spatial::ROWS_STACKED_BY_KEY || deep_canvas_marks::grid_image::PLANTED.contains(p)
                 // #1967's wrong programs live in the cells module's playback and conversion, #194's in the catalog job.
                 || deep_canvas_cells::recording::PLANTED.contains(p) || deep_codecs::catalog::PLANTED.contains(p)
                 || deep_canvas_export::lottie::PLANTED.contains(p)
@@ -1201,7 +1212,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
-                || deep_canvas_marks::warp::PLANTED.contains(p)
+                || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
                 || deep_net::Planted::named(p).is_some()
                 // #297's in the text module's entry texts and the text control's range.
                 || deep_canvas_marks::entries::planted(Some(p)) != Default::default()
@@ -1218,7 +1229,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == logic::MAP_READS_BY_NAME
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
-                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
+                || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
                 || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
         })
         .map(str::to_string);
@@ -1432,6 +1443,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "assumes_bt601" => Planted::AssumesBt601,
                 "lookup_floors_frame_rate" => Planted::LookupFloorsFrameRate,
                 "seek_reads_proxy" => Planted::SeekReadsProxy,
+                "checks_matrix_and_range_only" => Planted::ChecksMatrixAndRangeOnly,
+                "reads_16bit_planes_as_8bit" => Planted::Reads16BitPlanesAs8Bit,
                 // #210: a port's wrong programs.
                 "port_sends_on_seek" => Planted::PortSendsOnSeek,
                 "mute_leaves_port_sending" => Planted::MuteLeavesPortSending,
@@ -1465,7 +1478,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
-                _ => return None,
+                other => terminal::planted(other)?,
             }),
         },
     };
@@ -2056,6 +2069,8 @@ fn modules(set: BuildSet) -> Vec<Module> {
     // the decode worker (or, planted, through media).
     #[cfg(feature = "test-leave-out-media")]
     out.retain(|m| m.manifest.name != "media");
+    #[cfg(feature = "test-core-motion-media")]
+    out.extend([physics::motion(), deep_canvas_media::module::module()]);
     #[cfg(feature = "test-probe")]
     out.push(deep_canvas_test_modules::probe::module(false));
     #[cfg(feature = "test-probe-via-media")]
@@ -2191,53 +2206,6 @@ fn modules(set: BuildSet) -> Vec<Module> {
     out
 }
 
-/// #238: a sandbox module whose manifest declares logic among its required dependencies, which
-/// the seal refuses in a build without the logic module, naming both.
-pub fn sandbox_needs_logic() -> Module {
-    let mut m = deep_canvas_sandbox::module::module();
-    m.manifest.depends_on.insert(
-        "logic".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
-}
-
-/// #533: a logic module whose manifest declares physics among its required dependencies, which
-/// the seal refuses in a build without the physics module, naming both.
-pub fn logic_needs_physics() -> Module {
-    let mut m = deep_logic::module::module();
-    m.manifest.depends_on.insert(
-        "physics".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m
-}
-
-/// #1940: a loop module that registers effects.audit itself, and so declares effects among its
-/// required dependencies, which the seal refuses in a build without the effects module.
-pub fn loop_registers_effects_audit() -> Module {
-    fn register(r: &mut deep_canvas::registry::Registrar) {
-        (deep_canvas_loop::module().register)(r);
-        r.check("effects.audit", "same", &[], |_, _| Vec::new());
-    }
-    let mut m = deep_canvas_loop::module();
-    m.manifest.depends_on.insert(
-        "effects".into(),
-        deep_canvas::registry::Dependency {
-            range: deep_canvas::registry::Range::parse("^1").expect("a range"),
-            optional: false,
-        },
-    );
-    m.register = register;
-    m
-}
-
 /// The seams' backends this build ships, each `seam.<seam>`, an implementation of its seam's
 /// interface the seal holds beside the build set's canvas modules (#185), and under
 /// `test-gpu-second-backend` a second GPU backend beside the first, which the seal refuses.
@@ -2351,6 +2319,13 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         for m in held.iter_mut().filter(|m| m.manifest.name == "input") {
             if let Some(planted) = deep_canvas_input::module::planted(p) {
                 *m = planted;
+            }
+        }
+    }
+    if planted == Some(StartPlanted::MediaRequiresScene3d) {
+        for m in held.iter_mut().filter(|m| m.manifest.name == "media") {
+            if let Some(d) = m.manifest.depends_on.get_mut("scene3d") {
+                d.optional = false;
             }
         }
     }
@@ -2511,6 +2486,7 @@ enum StartPlanted {
     ControlKind(&'static str),
     /// #501: a run's wrong program given at startup, as the scenario's `planted` would give it.
     Run(Planted),
+    MediaRequiresScene3d,
 }
 
 #[cfg(test)]
@@ -2557,6 +2533,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "runtime_digest_hashes_only_shapes" => Ok(StartPlanted::Seal(Fault::RuntimeOnlyShapes)),
         "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
         "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
+        "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
         "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
         "run_per_document" => Ok(StartPlanted::RunPerDocument),
         "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),
@@ -2614,6 +2591,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         }
         _ if joins::planted(twin).is_some() => {
             joins::planted(twin).map(StartPlanted::Run).ok_or(())
+        }
+        _ if steps::planted(twin).is_some() => {
+            steps::planted(twin).map(StartPlanted::Run).ok_or(())
         }
         _ if export_planted(twin).is_some() => {
             export_planted(twin).map(StartPlanted::Run).ok_or(())

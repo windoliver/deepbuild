@@ -21,7 +21,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<image::RgbaImage, String> {
+pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<deep_pixels::RgbaImage, String> {
     let text = std::fs::read_to_string(doc).map_err(|e| format!("doc: {e}"))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| format!("doc: {e}"))?;
     let drawn_in = Look3::read(look).map_err(|e| format!("look: {e}"))?;
@@ -76,11 +76,12 @@ pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<image::RgbaIma
     let next = (Arc::new(frame.scene), drawn_in);
     let slot = loop {
         lock(&shared).next = Some(next.clone());
+        let mut waits = 0;
         let drawn = loop {
             if let Some(d) = view.render(0)? {
                 break d;
             }
-            view.wait_free();
+            view.wait_free(&mut waits)?;
         };
         view.wait_done(drawn.slot);
         let again = (lock(&shared).renderer.as_mut()).is_some_and(|r| r.check_fragments(&device));
@@ -92,5 +93,6 @@ pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<image::RgbaIma
     for p in bytes.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    image::RgbaImage::from_raw(size[0], size[1], bytes).ok_or_else(|| "the frame's size".into())
+    deep_pixels::RgbaImage::from_raw(size[0], size[1], bytes)
+        .ok_or_else(|| "the frame's size".into())
 }

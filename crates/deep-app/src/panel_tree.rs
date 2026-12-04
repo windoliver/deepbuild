@@ -30,18 +30,144 @@ impl Node {
 
     /// The node as JSON, with the bounds `bounds` holds for it in that order, if any.
     pub fn to_json(&self, bounds: &[Option<[f64; 4]>]) -> Value {
-        self.json_at(bounds, &mut 0)
+        self.json_at(bounds, &mut 0, ROOT)
     }
 
-    fn json_at(&self, bounds: &[Option<[f64; 4]>], at: &mut usize) -> Value {
+    pub fn at(&self, key: &str) -> Option<&Node> {
+        let mut parts = key.split('.');
+        if parts.next() != Some(ROOT) {
+            return None;
+        }
+        parts.try_fold(self, |node, part| {
+            node.children.get(part.parse::<usize>().ok()?)
+        })
+    }
+
+    pub fn at_mut(&mut self, key: &str) -> Option<&mut Node> {
+        let mut parts = key.split('.');
+        if parts.next() != Some(ROOT) {
+            return None;
+        }
+        parts.try_fold(self, |node, part| {
+            node.children.get_mut(part.parse::<usize>().ok()?)
+        })
+    }
+
+    pub fn child_key(parent: &str, index: usize) -> String {
+        format!("{parent}.{index}")
+    }
+}
+
+pub const ROOT: &str = "0";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mark {
+    Bound(usize),
+    Read(usize),
+}
+
+type MarkOf = fn(usize) -> Mark;
+
+const MARKS: [(&str, MarkOf); 2] = [("\\u{2}", Mark::Bound), ("\\u{3}", Mark::Read)];
+
+pub struct Lines {
+    pub lines: Vec<String>,
+    pub keys: Vec<String>,
+    pub marked: Vec<(usize, Mark)>,
+}
+
+impl Lines {
+    pub fn text(&self) -> String {
+        self.lines.concat()
+    }
+}
+
+pub fn unmark(text: &str) -> Lines {
+    let mut read = Lines {
+        lines: Vec::new(),
+        keys: Vec::new(),
+        marked: Vec::new(),
+    };
+    let mut open: Vec<(String, usize)> = Vec::new();
+    for line in text
+        .split_inclusive('\n')
+        .filter(|line| !line.trim().is_empty())
+    {
+        let body = line.trim_start_matches(' ');
+        let indent = &line[..line.len() - body.len()];
+        open.truncate(indent.len() / 2);
+        let key = match open.last_mut() {
+            None => ROOT.to_owned(),
+            Some((parent, children)) => {
+                *children += 1;
+                Node::child_key(parent, *children - 1)
+            }
+        };
+        open.push((key.clone(), 0));
+        let mut kept = line.to_owned();
+        for (mark, made) in MARKS {
+            let marked = body
+                .strip_prefix("text \"")
+                .and_then(|rest| rest.strip_prefix(mark))
+                .and_then(|rest| rest.split_once(mark))
+                .and_then(|(digits, after)| Some((digits.parse().ok()?, after)));
+            if let Some((signal, after)) = marked {
+                read.marked.push((read.lines.len(), made(signal)));
+                // copy-exception: a tree line in the panel format, parsed, never drawn
+                kept = format!("{indent}text \"{after}");
+            }
+        }
+        read.lines.push(kept);
+        read.keys.push(key);
+    }
+    read
+}
+
+pub fn refused_op(op: &serde_json::Value) -> String {
+    match (op["prop"].as_str(), op["key"].as_str()) {
+        (Some("text"), Some(key)) if !op["value"].is_string() => {
+            format!(
+                // copy-exception: a refusal's reason, the words the table's sentence quotes
+                "node {key}: a text's value is a string, not {}",
+                op["value"]
+            )
+        }
+        // copy-exception: a refusal's reason, the words the table's sentence quotes
+        (Some("text"), Some(key)) => format!("no text node {key} in the last good tree"),
+        // copy-exception: a refusal's reason, the words the table's sentence quotes
+        _ => format!("an op is {{key, prop: \"text\", value}}, not {op}"),
+    }
+}
+
+pub fn label(line: &str) -> Option<String> {
+    let body = line.trim_start_matches(' ').trim_end_matches('\n');
+    if !body.starts_with("text ") {
+        return None;
+    }
+    parse_line(body).ok()?.label
+}
+
+pub fn relabel(line: &str, text: &str) -> Option<String> {
+    let body = line.trim_start_matches(' ');
+    let (_, after) = string(body.strip_prefix("text ")?).ok()?;
+    Some(format!(
+        // copy-exception: a tree line in the panel format, parsed, never drawn
+        "{}text {text:?}{after}",
+        &line[..line.len() - body.len()]
+    ))
+}
+
+impl Node {
+    fn json_at(&self, bounds: &[Option<[f64; 4]>], at: &mut usize, key: &str) -> Value {
         let mine = bounds.get(*at).copied().flatten();
         *at += 1;
         let children: Vec<Value> = self
             .children
             .iter()
-            .map(|child| child.json_at(bounds, at))
+            .enumerate()
+            .map(|(index, child)| child.json_at(bounds, at, &Node::child_key(key, index)))
             .collect();
-        let mut node = json!({ "kind": self.kind, "children": children });
+        let mut node = json!({ "kind": self.kind, "key": key, "children": children });
         if self.kind == "text" {
             node["text"] = json!(self.label.clone().unwrap_or_default());
         }

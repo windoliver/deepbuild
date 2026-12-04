@@ -433,6 +433,9 @@ function binaryPath(name) {
   return path ? realpathSync(path) : null;
 }
 
+const WORDS = ['amber', 'basalt', 'cedar', 'dune', 'ember', 'fjord', 'grove', 'heath', 'iris', 'jasper', 'kelp', 'larch', 'moss', 'nettle', 'onyx', 'pine', 'quartz', 'reed', 'slate', 'thyme', 'umber', 'vale', 'willow', 'yarrow'];
+const filler = (part) => Array.from({ length: 1200 }, (_, row) => `${part}.${row + 1} ${Array.from({ length: 9 }, (_, w) => WORDS[(part * 7 + row * 5 + w * 11) % WORDS.length]).join(' ')}`).join('\n') + '\n';
+
 const hook = (name) => Object.defineProperty((payload) => payload.hook_event_name === name, 'name', { value: name });
 const CLAUDE_SCENARIOS = [
   { name: 'tools', args: ['--permission-mode', 'default'], steps: [
@@ -492,7 +495,11 @@ const CLAUDE_SCENARIOS = [
   // A file the session watches changes on disk (#3136): FileChanged's matcher names a file in the session's folder, as
   // #120's ticker is named, and a shell call appends to it.
   { name: 'file-changed', watch: 'ticker.txt', steps: [{ type: 'Use the Bash tool to run: echo tick >> ticker.txt' }, { wait: 5000 }] },
+  { name: 'plugin-server', plugin: true, env: { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }, args: ['--plugin-dir', join(root, 'scripts/corpus-plugin'), '--allowedTools', 'mcp__plugin_corpus_probe__ping'], steps: [
+    { type: 'Call the ping tool of the probe MCP server once, then reply with only the word it returns.' }] },
   { name: 'peer-message-terminal', peer: true },
+  { name: 'context-limit', model: 'claude-haiku-4-5', env: { DISABLE_AUTO_COMPACT: '1', CLAUDE_CODE_BLOCKING_LIMIT_OVERRIDE: '10000000' }, filler: 24, job: true, args: ['--tools', 'Read'], steps: [
+    { type: 'This folder holds part-01.txt to part-24.txt. Use the Read tool to read each of them whole, one file per call, in order, starting with part-01.txt. Do not skip a file and do not stop early. After the last one, reply with only the word done.', ms: 1_200_000 }] },
   { name: 'channel-event', mcp: (dir) => ({ 'corpus-channel': { type: 'stdio', command: process.execPath, args: [join(root, 'scripts/corpus-channel.mjs'), dir] } }),
     args: ['--dangerously-load-development-channels', 'server:corpus-channel'],
     steps: (dir) => [{ type: 'Reply with only the word ready.' }, { write: [join(dir, 'fire'), 'Reply with only the word ok-channel.'] }, { stops: 1, ms: 180_000 }, { wait: 3000 }] },
@@ -536,15 +543,24 @@ async function recordClaude(out, bin, facts, only, version) {
     if (scenario.peer) { results.push({ scenario: scenario.name, dir, ...(await peerSessions(dir, bin, hooks)) }); continue; }
     if (scenario.dialog) writeFileSync(join(dir, 'dialog'), '');
     if (scenario.watch) writeFileSync(join(work, scenario.watch), '');
+    for (let part = 1; part <= (scenario.filler ?? 0); part++) writeFileSync(join(work, `part-${String(part).padStart(2, '0')}.txt`), filler(part));
     const command = [process.execPath, join(root, 'scripts/corpus.mjs'), 'hook', dir].map(quote).join(' ');
     // Claude Code watches files for FileChanged only where a matcher names them. An older version recorded here never
     // updates your own install.
     const entry = (hook) => ({ ...(hook === 'FileChanged' && scenario.watch ? { matcher: scenario.watch } : {}), hooks: [{ type: 'command', command }] });
-    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1' }, hooks: Object.fromEntries(hooks.map((hook) => [hook, [entry(hook)]])) }));
+    writeFileSync(join(dir, 'settings.json'), JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1', ...scenario.env }, hooks: Object.fromEntries(hooks.map((hook) => [hook, [entry(hook)]])) }));
     if (scenario.mcp) writeFileSync(join(dir, 'mcp.json'), JSON.stringify({ mcpServers: scenario.mcp === true ? { corpus: { type: 'stdio', command: process.execPath, args: [join(root, 'scripts/corpus-elicit.mjs')] } } : scenario.mcp(dir) }));
-    const args = ['--model', scenario.model ?? 'haiku', '--setting-sources', 'project', '--strict-mcp-config', ...(scenario.mcp ? ['--mcp-config', join(dir, 'mcp.json')] : []), '--settings', join(dir, 'settings.json'), ...(scenario.args ?? [])];
+    const args = ['--model', scenario.model ?? 'haiku', '--setting-sources', 'project', ...(scenario.plugin ? [] : ['--strict-mcp-config']), ...(scenario.mcp ? ['--mcp-config', join(dir, 'mcp.json')] : []), '--settings', join(dir, 'settings.json'), ...(scenario.args ?? [])];
     const steps = (typeof scenario.steps === 'function' ? scenario.steps(dir) : scenario.steps).map((step) => ({ ...step, binary: bin }));
-    results.push({ scenario: scenario.name, dir, ...(await session({ argv: [bin, ...args], cwd: realpathSync(work), dir, terminal: true, steps, startAfter: (_, payloads) => payloads.some(({ hook_event_name: hook }) => hook === 'SessionStart') })) });
+    results.push({ scenario: scenario.name, dir, ...(await session({ argv: [bin, ...args], cwd: realpathSync(work), dir, terminal: true, steps, env: scenario.env, startAfter: (_, payloads) => payloads.some(({ hook_event_name: hook }) => hook === 'SessionStart') })) });
+    if (scenario.job) {
+      writeFileSync(join(dir, 'job-settings.json'), JSON.stringify({ env: { DISABLE_AUTOUPDATER: '1', ...scenario.env } }));
+      const jobArgs = args.map((arg) => (arg === join(dir, 'settings.json') ? join(dir, 'job-settings.json') : arg));
+      const ran = spawnSync(bin, ['-p', steps[0].type, '--output-format', 'stream-json', '--verbose', ...jobArgs], { cwd: realpathSync(work), env: { ...cleanEnv(), ...scenario.env }, input: '', encoding: 'utf8', maxBuffer: 1 << 30, timeout: steps[0].ms });
+      writeFileSync(join(dir, 'job.log'), `${ran.stdout ?? ''}${ran.stderr ?? ''}`);
+      results.at(-1).job = (ran.stdout ?? '').split('\n').flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+      if (!results.at(-1).job.some(({ type }) => type === 'result')) results.at(-1).blocked ??= `the -p job wrote no result line (${ran.error?.message ?? `exit ${ran.status}`})`;
+    }
     // A resume of the first session: the same session ID, a new process, SessionStart from "resume".
     if (scenario.name === 'tools') {
       const id = results.at(-1).payloads.find(({ session_id: sid }) => sid)?.session_id;
@@ -670,7 +686,7 @@ async function recordCommand(options) {
   const only = options.scenarios?.split(',');
   const results = agent === 'codex' ? await recordCodex(scratch, bin, facts, only, version) : await recordClaude(scratch, bin, facts, only, version);
   const redact = redactor();
-  for (const { scenario, blocked, payloads, calls = payloads.map((payload) => ({ payload })) } of results) {
+  for (const { scenario, blocked, payloads, calls = payloads.map((payload) => ({ payload })), job } of results) {
     if (!payloads.length) { say({ type: 'session', scenario, blocked: blocked ?? 'no payload was recorded' }); continue; }
     const target = join(out, agent, version, scenario);
     mkdirSync(target, { recursive: true });
@@ -680,7 +696,8 @@ async function recordCommand(options) {
     writeFileSync(join(target, 'transcript.jsonl'), transcript.map((entry) => JSON.stringify(entry)).join('\n') + (transcript.length ? '\n' : ''));
     writeFileSync(join(target, 'events.jsonl'), calls.map(({ payload, env }) => JSON.stringify({ payload: redact(payload), ...(env ? { env } : {}) })).join('\n') + '\n');
     writeFileSync(join(target, 'session.json'), `${JSON.stringify({ schema: 'corpus.session@1', agent, version, surface: 'terminal', recorded: new Date().toISOString().slice(0, 10), scenario }, null, 2)}\n`);
-    say({ type: 'session', scenario, version, payloads: payloads.length, transcriptEntries: transcript.length, ...(blocked ? { blocked } : {}) });
+    if (job) writeFileSync(join(target, 'job.jsonl'), job.map((line) => JSON.stringify(redact(strip(line)))).join('\n') + '\n');
+    say({ type: 'session', scenario, version, payloads: payloads.length, transcriptEntries: transcript.length, ...(job ? { jobLines: job.length } : {}), ...(blocked ? { blocked } : {}) });
   }
   rmSync(scratch, { recursive: true, force: true });
   // Secret scan before anything is shown: the repo's gitleaks rules over the fresh set.

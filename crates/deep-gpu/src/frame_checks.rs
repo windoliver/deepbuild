@@ -38,10 +38,7 @@ pub(crate) fn read_back(
     back: &wgpu::Buffer,
     sent: wgpu::SubmissionIndex,
 ) -> Result<Vec<u8>, Lost> {
-    let _ = device.poll(wgpu::PollType::Wait {
-        submission_index: Some(sent),
-        timeout: None,
-    });
+    crate::wait::poll_until(device, sent, "frame check read-back").map_err(|_| Lost)?;
     let view = back.slice(..).get_mapped_range().map_err(|_| Lost)?;
     let out = view.to_vec();
     drop(view);

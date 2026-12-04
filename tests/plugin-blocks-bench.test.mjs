@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { budgetsText } from '../scripts/budget-tasks.mjs';
 
 const REPO = fileURLToPath(new URL('..', import.meta.url));
-const tasks = JSON.parse(readFileSync(new URL('../benchmarks/budgets.json', import.meta.url), 'utf8')).tasks
+const tasks = JSON.parse(budgetsText(fileURLToPath(new URL('../benchmarks/budgets.json', import.meta.url)))).tasks
   .filter((task) => task.command[0] === 'node' && task.command[1] === 'benchmarks/plugin-blocks.mjs');
 
 test('budgets.json holds plug-in block tasks', () => assert.ok(tasks.length > 0, `${tasks.length} tasks run benchmarks/plugin-blocks.mjs`));

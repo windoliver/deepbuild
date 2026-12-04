@@ -13,9 +13,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::scope::{Event, Planted, Scope, Texts};
 use deep_canvas::show::{stamp, Writer, WriterKind};
-use deep_canvas_cells::emulator::{mouse_report, Terminal};
+use deep_canvas_cells::emulator::{glyphs, mouse_report, Terminal};
 use deep_canvas_cells::palette::resolve;
 use deep_canvas_marks::look::{self, Look};
 use deep_canvas_marks::scene::Record;
@@ -80,6 +81,20 @@ struct Term {
     revision: u64,
     selection: Option<((u16, u16), (u16, u16))>,
     pressing: bool,
+    update_opened: Option<(u64, i64)>,
+}
+
+impl Term {
+    fn close_update_held_past(&mut self, now: i64) {
+        if self
+            .update_opened
+            .is_some_and(|(_, opened)| now - opened > FLICKS_PER_SECOND)
+        {
+            self.term.close_update();
+            self.update_opened = None;
+            self.revision += 1;
+        }
+    }
 }
 
 /// The text a page draws, as the scope reads it.
@@ -144,11 +159,14 @@ fn event(v: &Value) -> Option<Event> {
 
 /// An RGBA raster as a PNG.
 fn png(rgba: Vec<u8>, size: [u16; 2]) -> Result<Vec<u8>, Value> {
-    let image = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)
+    let image = deep_pixels::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)
         .ok_or_else(|| refused("not_drawn", "a raster is width × height × 4 bytes"))?;
     let mut out = Vec::new();
     image
-        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut out),
+            deep_pixels::ImageFormat::Png,
+        )
         .map_err(|e| refused("not_drawn", e.to_string()))?;
     Ok(out)
 }
@@ -498,12 +516,19 @@ impl Core {
                     revision: 0,
                     selection: None,
                     pressing: false,
+                    update_opened: None,
                 },
             );
         }
+        let now = self.clock.load(Ordering::Relaxed) as i64;
         let t = self.terms.get_mut(session).expect("opened above");
+        t.close_update_held_past(now);
         if !output.is_empty() {
             t.term.feed(output.as_bytes());
+            t.update_opened = t.term.update_open().map(|n| match t.update_opened {
+                Some(same) if same.0 == n => same,
+                _ => (n, now),
+            });
             t.revision += 1;
         }
         Ok(
@@ -513,13 +538,24 @@ impl Core {
     }
 
     /// A terminal's grid as the session page's tab reads it: each row's text and its runs of `[from, to, fg, bg]`.
-    fn cells(&self, session: &str) -> Option<Value> {
-        let t = self.terms.get(session)?;
+    fn cells(&mut self, session: &str) -> Option<Value> {
+        let now = self.clock.load(Ordering::Relaxed) as i64;
+        let t = self.terms.get_mut(session)?;
+        t.close_update_held_past(now);
         let (x, y) = t.term.cursor();
         let rows = 0..t.term.rows();
         let text: Vec<String> = rows
             .clone()
             .map(|r| Terminal::text_of(t.term.row(r)))
+            .collect();
+        let placed: Vec<Vec<Value>> = rows
+            .clone()
+            .map(|r| {
+                glyphs(t.term.row(r))
+                    .into_iter()
+                    .map(|(col, g)| json!({"col": col, "g": g}))
+                    .collect()
+            })
             .collect();
         let runs: Vec<Value> = rows
             .map(|r| {
@@ -540,7 +576,7 @@ impl Core {
             .collect();
         Some(
             json!({"revision": t.revision, "cols": t.term.cols(), "rows": t.term.rows(), "text": text,
-            "runs": runs, "cursor": {"x": x, "y": y}, "bg": hex(BG), "fg": hex(FG)}),
+            "runs": runs, "glyphs": placed, "cursor": {"x": x, "y": y}, "bg": hex(BG), "fg": hex(FG)}),
         )
     }
 
@@ -606,3 +642,6 @@ impl Core {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

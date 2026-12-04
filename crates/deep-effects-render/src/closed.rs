@@ -168,8 +168,8 @@ impl Closed {
         back.slice(..).map_async(wgpu::MapMode::Read, move |r| {
             let _ = tx.send(r);
         });
-        let _ = d.poll(wgpu::PollType::wait_indefinitely());
-        if !matches!(rx.recv(), Ok(Ok(()))) {
+        let _ = deep_gpu::wait::poll(d, "closed::columns");
+        if !matches!(rx.try_recv(), Ok(Ok(()))) {
             return Vec::new();
         }
         let floats = back

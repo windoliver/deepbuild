@@ -39,7 +39,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
     if let Err(e) = frames::drive(app, "", &Args::new(path, 1), &|_| false) {
         return e;
     }
-    let device = match app.worker.call(|state| state.gpu.recover()) {
+    let device = match app.worker.run(|state| state.gpu.recover()) {
         Ok(d) => d,
         Err(e) => return refused("no_device", e),
     };
@@ -103,7 +103,7 @@ fn hold(app: &mut App, path: &str) -> Value {
         Ok(s) => s.pipelines(),
         Err(e) => return e,
     };
-    let device = match app.worker.call(|state| state.gpu.recover()) {
+    let device = match app.worker.run(|state| state.gpu.recover()) {
         Ok(d) => d,
         Err(e) => return refused("no_device", e),
     };
@@ -137,7 +137,7 @@ fn hold(app: &mut App, path: &str) -> Value {
 /// `{"call": "lose_device"}`: forces the device lost; the GPU layer opens a new one, and every
 /// view rebuilds on it.
 pub fn lose_device(app: &mut App) -> Value {
-    let answer = app.worker.call(|state| -> Result<(u64, u64), String> {
+    let answer = app.worker.run(|state| -> Result<(u64, u64), String> {
         let lost = state.gpu.device();
         lost.force_loss();
         let current = state.gpu.recover()?;
@@ -176,5 +176,9 @@ pub fn release_job(app: &mut App) -> Value {
             _ => "dropped",
         }
     });
+    let outcome = match outcome {
+        Ok(outcome) => outcome,
+        Err(e) => return refused("render_thread", e),
+    };
     json!({"job": held.id, "compiled_on": epoch, "outcome": outcome})
 }

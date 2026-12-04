@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds its probe with cargo into this checkout's target/acceptance-1997-redraft-ac3-b for aarch64-apple-darwin, x86_64-apple-darwin and wasm32-unknown-unknown under a throttle build grant, and runs the x86_64 build under Rosetta 2", "slow": ["ac3-table-hash.test.mjs"] }

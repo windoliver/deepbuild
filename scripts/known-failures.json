@@ -1,315 +1,13 @@
 {
   "failures": {
-    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/*.ts is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)",
-    "tests/acceptance/3863/keys.test.ts › #3863.2f53c694 a star inside a name is refused › #3863.2f53c694 asking src/a* is refused with an error that names the key, and no lease is held or recorded": "fails since #354, whose criteria 2, 10, 11 and 12 lease a glob key with a star inside a name and match the star inside its segment, where #3863's second criterion refused the key; it waits on the owner's ruling and a blind redraft (#4116, added 2026-11-30)",
-    "packages/leases/test/keys.test.ts › glob keys, settled when asked › refuses a**, naming it: a star inside the name": "fails since #354, which grants a glob key with a star inside a name and matches the star inside its segment, where #3863 refused it; the case goes or turns with the owner's ruling (#4116, added 2026-11-30)",
-    "tests/acceptance/668-redraft-1713/doctor.test.ts › AC4 #668.3ee80c65 after setup and the session no item of `deep doctor` is failed and it exits 0 or 3, and the entry removed by hand is still named with its fix › AC4 #668.3ee80c65 after setup and the session, deep doctor shows no failed item and exits 0 or 3 as the exit-code table sets it; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits 1, and that fix puts the entry back": "fails on main 9fd3774c7 on four items outside #668 AC4: hub.service fails for a hub run from any checkout, and canvas.gpu, canvas.headless and canvas.verdict fail with no deep-gpu built, both of which #3596 owns (#3596, added 2026-11-27)",
-    "tests/acceptance/668-redraft-1713/doctor.test.ts › AC4 #668.3ee80c65 after setup and the session no item of `deep doctor` is failed and it exits 0 or 3, and the entry removed by hand is still named with its fix › AC4 #668.3ee80c65 (planted doctors) a doctor that exits 0 with an item not checked, one that exits 3 over a failed item, and one that trusts setup's record of its hooks each fail the same check, naming the criterion": "fails on main 9fd3774c7 on four items outside #668 AC4: hub.service fails for a hub run from any checkout, and canvas.gpu, canvas.headless and canvas.verdict fail with no deep-gpu built, both of which #3596 owns (#3596, added 2026-11-27)",
-    "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back": "fails on main 9fd3774c7: it expects deep doctor to exit 0 with items not checked, which the exit-code table and the owner decision on #1713 (2026-11-27) answer with 3; its blind redraft runs in tests/acceptance/668-redraft-1713/, and the same four items fail it too; #3596 owns the redraft's wording (#3596, added 2026-11-27)",
-    "tests/acceptance/166/physics.test.ts › #166.59c5001c a wake behind a floating body reads the physics output; one behind a logic array is refused › #166.59c5001c a wake behind an item a logic array moves is refused at check, naming the item": "fails on main fdab407a4: since #265, which reads a wake behind a logic-moved item from the logic bake instead of refusing it (the owner's call on the line #265 reopened); a blind redraft against the amended Material: water line (#3010, added 2026-11-21)",
-    "tests/acceptance/451/ac2-world-anchor.test.ts › AC2 #451.6846b36f a world-space emitter's anchor: refused when logic or a drag moves it, emitting at the same buckets on two displays when a channel does › AC2 #451.6846b36f a world-space emitter whose anchor a logic array or a live drag moves is refused at check, naming the anchor": "fails on main fdab407a4: since #265, which reads a world-space emitter's logic-moved anchor from the logic bake instead of refusing it (its live-drag half still holds); a blind redraft against the amended Particles: space and paths line (#3010, added 2026-11-21)",
-    "cargo -p deep-app --test acceptance_1141 › ac2_each_sessions_state_title_and_open_asks_and_the_notifiers_posts_and_withdrawals_equal_the_merge_bases": "fails on main b6317234f: at seed 1, after log_pos 313, the notifier posts ask 305 where #1141's merge base posts 304 and 305: #994 posts one notification per session a tick and sounds once in 2 s, and #1458 writes the moment as \"at tomorrow 00:02\". A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_1425 › #1425.3d839088 the view each panel registers in a slot draws the merge base's tree, byte for byte": "fails on main b6317234f: four 338-* needs-you trees show ask 25 where the base trees show ask 24, the set-for-later ask #1462 moves to the end (after #1461 made that Later core-written). A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
     "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 1, Needs you lists 0 open asks and the session's page counts 1: the first draft finds rows by node names starting ask:, which rows lost with #1172 and #1459; its redraft awaits a swap. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
     "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test tree_state › the_snapshot_holds_the_menu_bar_title_and_the_ringed_row_as_focus": "fails on main b6317234f: \"40 asks need you\" against \"162 asks need you\": #1461 gives each ask row slot nodes named ask:<id>:<slot>. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test tree_state › a_state_is_read_as_its_status_map_entry": "fails on main b6317234f: the sidebar has session rows: at 1512 × 982 #1461's 32-tall rows show 29 of the fixture's 40 asks and no session row. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_327_card › ac6_each_kind_renders_from_its_fixture_with_question_options_deadline_default_and_its_fields": "fails on main b6317234f: the card says when its default applies as a moment (\"at 23:50\", #1458's one form) where #327's judge wants the time left (\"23 h\"). A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_1454_panel_redraft › the_fixture_loads_and_paints_its_words_in_the_sidebar_slot": "fails on main b6317234f: the redraft's fixture imports \"gpui-kit\", which #1425's loader refuses, so it never mounts; a blind redraft against \"@deepbuild/panel\" is #1454's (#1454, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_1454_panel_redraft › wrong_fixture_with_no_words_paints_no_ink": "fails on main b6317234f: the redraft's fixture imports \"gpui-kit\", which #1425's loader refuses, so its panel draws nothing in the slot; a blind redraft against \"@deepbuild/panel\" is #1454's (#1454, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_1454_panel_redraft › wrong_fixture_dialog_from_gpui_base_is_refused_and_never_loads": "fails on main b6317234f: the load fails on the fixture's \"gpui-kit\" import, which #1425's loader refuses, before it reaches the Dialog; a blind redraft against \"@deepbuild/panel\" is #1454's (#1454, added 2026-11-22)",
-    "cargo -p deep-show --test render_back_pipeline › render_back_draws_the_sprite_as_the_base_commit_did": "fails on main b6317234f: 216 pixels off #674's base draw of its sprite, first (3, 2) drawn (255, 255, 255) against (248, 248, 253); the image path changed with #1486 and #1489 (#3151, added 2026-11-22)",
-    "tests/acceptance/490/redraft-2047/opening.test.ts › #490.ac6f64d6 opening the eases as ease@1 leaves the shipped fixtures byte for byte the same, and deep://registries lists it › #490.ac6f64d6 deep://registries lists ease@1 with since, digest, fill, each entry's origin and kit result; every content key, golden and corpus snapshot of the shipped fixtures and of a channel keyed with in_out_cubic is the merge base's; and a planted opening that renumbers the entries changes that channel's key and fails, naming the ease and the item": "fails on main ccafae68f: parity/logic/readers.board (#2363, 432dc15b8) gives logic.step|- and the nodes it feeds a new content key on every run of the same build, so its 27 keys differ from the merge base's at 0, 0.5 and 1.5 s; every other shipped fixture compares equal (#3278, added 2026-11-23)",
-    "tests/acceptance/490-redraft-2/opening.test.ts › #490 AC2 (redraft) opening the eases as ease@1 leaves the shipped fixtures byte for byte the same › AC2 every content key, golden and corpus snapshot of the shipped fixtures, and of a channel keyed with in_out_cubic, is the merge base's after the opening": "fails on main ccafae68f: parity/logic/readers.board (#2363, 432dc15b8) gives logic.step|- and the nodes it feeds a new content key on every run of the same build, so its 27 keys differ from the merge base's at 0, 0.5 and 1.5 s; every other shipped fixture compares equal (#3278, added 2026-11-23)",
-    "tests/acceptance/3525/lookups.test.ts › every form of deep_kinds changes nothing › AC2 #3525.aacef461 each form deep_kinds' schema takes, called on a fixture hub with a library that serves the model, leaves no new asset, ask, job, evidence or revision, no new file in the store and no process started; a planted deep_kinds that still takes fetch fails, naming the asset it brought in": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
-    "tests/acceptance/3525/plan.test.ts › a session in plan mode can look up what the canvas draws › AC5 #3525.db140e2e a stand-in client that holds every call not listed read-only, as the facts say Claude Code's plan mode does, sends list, field, read and word: all four answer; on the merge base all four are held and the test fails naming the first": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
-    "tests/acceptance/3525/together.test.ts › lookups sent together answer as they would alone › AC6 #3525.92738dfb with a deep_wait held, four deep_kinds lookups sent together each answer before the wait ends, with the bytes each gives when sent alone; a planted server that answers one with another's reply fails, naming both request IDs": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
-    "tests/acceptance/3525-redraft/forms.test.ts › every form of deep_kinds changes nothing › AC2 #3525.aacef461 each form deep_kinds' schema takes is called on a fixture hub with a library source that serves one model, and the record gains no asset, ask, job, evidence or revision, the store no file, and no process starts; a planted deep_kinds that still takes fetch fails, naming the asset it brought in": "fails on main c1527ce75 (shared main control tooling-mainctl, 2026-11-29): #3525's own criteria, open and not yet met on main (#3525, added 2026-11-29)",
-    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a size ceilings: a file over 1,500 lines shrunk in each of two disjoint crates or packages, each followed by scripts/size-ratchet.mjs's Fix line, edits no list file in common and no list naming the other": "fails at 5709b1819: both changes edit scripts/size-ceilings.json, which #1432's checkout test (tests/acceptance/1432/ratchet.test.mjs) requires to hold every big crates file, so its split waits on the owner (#3937, added 2026-11-30)",
-    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a known failures: every file that lists a known failure or skip, as scripts/lanes.mjs's readRun reads them, lists those of one suite or package only": "fails at 5709b1819: scripts/known-failures.json still lists the entries of many suites, which landed suites (1890, 2084, 2179, 2551, 2784, 689-redraft-2047 and others) read there as main's list, so moving them waits on the owner (#3937, added 2026-11-30)",
-    "tests/acceptance/3937/shared-lists.test.mjs › #3937.0430567a budget task definitions: the frozen tasks of six disjoint benchmarks (hook-startup, evidence-put-5mb, canvas-patch-apply, wiki-build, record-append-20k, asks-raise-answer) are each defined, and no two of them in a common file": "fails at 5709b1819: the landed tasks stay in benchmarks/budgets.json, where suites such as 70, 96, 3440 and 3545 and every validateBudgets caller read them, so moving them waits on the owner (#3937, added 2026-11-30)"
+    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
   "lint": {},
   "lintIssues": {},
   "timing": [],
   "skips": [
-    {
-      "id": "tests/acceptance/2063/ac1-recorded-tracker.test.mjs › #2063.1fc4ef66 criterion 1: on the recorded tracker copy (77 open issues of November 14) the lane fails with an empty list, naming plan.overlay, move.feel, process.conserve, archive.scene and stack.slot with their issues, and passes with the list recorded that day, which holds each name beside a recorded issue that names it",
-      "note": "",
-      "reason": "retired with the owner's approval on #2063's PR #2572: its recorded list holds brief.uncited, which the owner ruled an event kind; ac1-recorded-tracker-exact.test.mjs is criterion 1's test",
-      "approval": "#2063, owner's ruling on brief.uncited"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a hub restarted mid-turn leaves the turn's stop judged",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a hub restarted while pi is idle still reaches it with the answer",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a judged stop's verdict line reaches the person, and not the model",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a line from the hub that isn't JSON leaves pi running, and later hooks still flow",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a replaced session's answer is refused by a hub restarted since",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a run that failed settles, however the hub answers its stop",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a running deep_ask answered in time returns the answer, with one outcome and no second message",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a session quit during deep_ask takes its answer when resumed",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a session replaced and then resumed takes its answer",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a session resumed from a new process takes its answer, and a second process on one file adds no records",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a stop sent back again and again ends at the cap, and the stop says what the model said",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › a stop the hub holds past 15 s still gets its send-back",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer another extension rewrites goes once, and is reported once",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer delivered as a turn is recorded as a continuation, not the person's words",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer goes to the fork that asked, never to the session it forked from",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer refused for a replaced session stays refused when that session resumes",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › an answer steered in and cleared from pi's queue goes again as a turn, reported only once it landed",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › runs with no hub, and adds no wait",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › the answer goes only to the session that asked, of two in one folder",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "packages/pi/test/lifecycle.test.ts › the pi package › two answers that come during a compaction wait it out, and go as one turn",
-      "note": "",
-      "reason": "gated on the opt-in variable DEEP_PI_CLI: the suite needs a real pi",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "tests/acceptance/327/answers.test.ts › AC2 #327.da06e3b1 the option the card sends is recorded and reaches the agent's next input with its ID and label, delivered › #327.da06e3b1 the app's answer C to a taste call (options A, C, B in the record; B recommended) records option C in ask.answered, the held Stop continues with C's ID and label, and delivery.outcome says delivered",
-      "note": "",
-      "reason": "retired with the owner's approval on #906's PR: answers-redraft/ac2.test.ts is AC2's hub-side test",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "tests/acceptance/380/cts-exact.test.ts › #380.639458be every exact operator gives identical bits on two GPUs of different families (an M1 and an M3); with one GPU that comparison is BLOCKED with one unblock ask, never PASS › #380.639458be on an M1 and an M3: every exact operator's bits from a record an M1 made equal this M3's (DEEPBUILD_M1_RECORD); without that record this is BLOCKED, never PASS",
-      "note": "BLOCKED: no record from an M1 (unblock: run `deep-gpu run` with {\"call\": \"exact\"} on an M1 Mac and set DEEPBUILD_M1_RECORD to the record file it writes); this is not a pass",
-      "reason": "BLOCKED by design: needs a record an M1 Mac made, which DEEPBUILD_M1_RECORD names",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC12 #39.071692b0 (live) Codex's engine for the eleven events other than Stop, whose replies replies.test.ts validates only against the schemas",
-      "note": "BLOCKED: needs a live run by hand: an interactive Codex session that fires each",
-      "reason": "BLOCKED by design: a person runs it live by hand",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC13 #39.3c135e58 (live) Codex shows you no prompt for a saved deny",
-      "note": "BLOCKED: needs a live run by hand: the terminal UI under -a on-request",
-      "reason": "BLOCKED by design: a person runs it live by hand",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC26 #39.8807ac2c (live) real Codex's read-only sandbox refuses the write",
-      "note": "BLOCKED: needs a live run by hand: a signed-in codex exec job; runner.test.ts replays its shape",
-      "reason": "BLOCKED by design: a person runs it live by hand",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/39/app.live.test.ts › live runs › AC4 #39.3506d285 (live) a stop held in the Codex app, or the gap recorded with its version",
-      "note": "BLOCKED: needs a live run by hand: a throwaway session in Codex.app with DeepBuild's entries trusted, its Stop held",
-      "reason": "BLOCKED by design: a person runs it live by hand",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/42/live.test.ts › AC1 live: a Claude Code session exporting to the receiver › AC1 live: claude -p with telemetry on runs Bash once; the record holds its tool.span and a request.cost for that session",
-      "note": "INCONCLUSIVE: the live session spends plan usage; set DEEP_OTLP_LIVE=1 to run it",
-      "reason": "gated on the opt-in variable DEEP_OTLP_LIVE: the live session spends plan usage",
-      "approval": "#1115, the scan on main"
-    },
-    {
-      "id": "tests/acceptance/45/baseline.test.ts › AC1 the pilot baseline is recomputed › #45.3f3734f8 AC1 the real pilot baseline, named by DEEP_PILOT_BASELINE (private, never committed), recomputes or reads missing",
-      "note": "BLOCKED: the private pilot baseline is yours; DEEP_PILOT_BASELINE names its manifest (README, Outside inputs)",
-      "reason": "BLOCKED by design: the private pilot baseline is the owner's, and DEEP_PILOT_BASELINE names it",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/45/classify.test.ts › AC4 classifying readings are checked against your labels › #45.7492072d AC4 the real classifier against your real labelled sample, named by DEEP_LABELLED_SAMPLE, passes the threshold fixed with the measures",
-      "note": "BLOCKED: only you can label the sample; DEEP_LABELLED_SAMPLE names it (README, Outside inputs)",
-      "reason": "BLOCKED by design: only the owner can label the sample, and DEEP_LABELLED_SAMPLE names it",
-      "approval": "#1115, section 10a answer 1(a)"
-    },
-    {
-      "id": "tests/acceptance/880/redraft/touch-id.test.ts › #880.e0afc5f5 on the reference Mac, Touch ID accepted counts the answer within 2 s of the touch; cancelled leaves the ask open with \"the prompt was cancelled\"",
-      "note": "INCONCLUSIVE: a manual run on the reference Mac; a person sets DEEP_880_TOUCH_ID=1",
-      "reason": "gated on the opt-in variable DEEP_880_TOUCH_ID: a person records the screen and touches or cancels",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "tests/acceptance/880/touch-id.test.ts › #880.e0afc5f5 on the reference Mac, Touch ID accepted counts the answer within 2 s of the touch; cancelled leaves the ask open with \"the prompt was cancelled\"",
-      "note": "INCONCLUSIVE: a manual run on the reference Mac; a person sets DEEP_880_TOUCH_ID=1",
-      "reason": "gated on the opt-in variable DEEP_880_TOUCH_ID: a person records the screen and touches or cancels",
-      "approval": "#1115, Skips: known today"
-    },
-    {
-      "id": "tests/acceptance/306/missing.test.ts › AC3 a document naming a pack version this build lacks is refused whole with pack_missing, and its check is BLOCKED › AC3 with 1.0.0 installed, a board naming test/chart@2.0.0 is refused naming the pack and 2.0.0, never drawn with 1.0.0, no revision current, its check BLOCKED",
-      "note": "",
-      "reason": "retired by #1958, whose Scope replaces the whole-document refusal #306 describes: 306-redraft-1958/missing.test.ts is AC3's test",
-      "approval": "#1958 Scope (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/306/missing.test.ts › AC3 a document naming a pack version this build lacks is refused whole with pack_missing, and its check is BLOCKED › AC3 with no pack installed, a board naming test/chart@1.0.0 is refused naming the pack and 1.0.0, and its check is BLOCKED",
-      "note": "",
-      "reason": "retired by #1958, whose Scope replaces the whole-document refusal #306 describes: 306-redraft-1958/missing.test.ts is AC3's test",
-      "approval": "#1958 Scope (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/139/preview.test.ts › #139.607ef4f7 a preview method reshaped passes the diff; a stable package that calls it is refused at install; the same method stable fails; a stable method no shipped piece calls fails › AC3 a preview method reshaped between two releases passes the contract diff with no break file",
-      "note": "",
-      "reason": "retired by #1802, whose first criterion fails a preview entry with no decide_by: 139-redraft-1802/preview.test.ts is its test",
-      "approval": "#1802 criterion 1 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/139/preview.test.ts › #139.607ef4f7 a preview method reshaped passes the diff; a stable package that calls it is refused at install; the same method stable fails; a stable method no shipped piece calls fails › AC3 (wrong program) a contract step that diffs preview entries asks for a break file, and this test fails it",
-      "note": "",
-      "reason": "retired by #1802, whose first criterion fails a preview entry with no decide_by: 139-redraft-1802/preview.test.ts is its test",
-      "approval": "#1802 criterion 1 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/139/preview.test.ts › #139.607ef4f7 a preview method reshaped passes the diff; a stable package that calls it is refused at install; the same method stable fails; a stable method no shipped piece calls fails › AC3 a stable method that no shipped piece of its release calls fails the preflight, naming it; called by a shipped piece, or published as preview, it passes",
-      "note": "",
-      "reason": "retired by #1802, whose first criterion fails a preview entry with no decide_by: 139-redraft-1802/preview.test.ts is its test",
-      "approval": "#1802 criterion 1 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/139/preview.test.ts › #139.b9c5c209 a preview entry names its tracking issue, and is used only by name: a package or a document lists it in requires.preview, or it is refused with preview_unrequested › AC13 a preview entry with no tracking issue fails the preflight, naming it; with one it passes",
-      "note": "",
-      "reason": "retired by #1802, whose first criterion fails a preview entry with no decide_by: 139-redraft-1802/preview.test.ts is its test",
-      "approval": "#1802 criterion 1 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 adapter.facts@1 lists the ten rules in the design's order, each with an id",
-      "note": "",
-      "reason": "retired by #2551, which keeps the two rules #1296 added, so the design names twelve: 313-redraft-2551/fakes.test.ts is AC12's test",
-      "approval": "#2551, the owner's decision of 2026-11-14 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 adapter.facts@1 lists the twelve rules in the design's order, each with an id (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 (wrong program) a list that lacks a rule in the middle fails this test (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 (wrong program) a list with a thirteenth rule the design doesn't name fails this test (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 (wrong program) a list with the last two rules swapped fails this test, naming rule 11 and the design's phrase (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 (wrong program) a list with two of the first ten rules swapped fails this test, naming the first of them (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 (wrong program) a list whose twelfth rule says something else fails this test, naming rule 12 and the design's phrase (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
-    {
-      "id": "tests/acceptance/313-redraft-2551/fakes.test.ts › AC12 the adapter rules are one numbered list in adapter.facts@1, each with one broken fake that fails the runner with that rule's message › AC12 (wrong program) a list with one id used twice, or an id out of form, fails this test (redraft 2551)",
-      "note": "",
-      "reason": "retired by #2551, whose owner's choice of 2026-11-22 has the design name all thirteen rules, #1801's reads-count-as-read among them: this redraft holds twelve phrases, and its wrong programs are twelve-rule lists, so 2551/rules.test.ts, which reads the design's list and x-rules both, is AC12's test",
-      "approval": "#2551, the owner's choice of 2026-11-22 (the owner's touch-key tag on this commit)"
-    },
     {
       "id": "cargo -p deep-replica --test acceptance_326_panels_planted › clip_only_host_fails_on_the_dialog",
       "note": "retired:",
@@ -329,63 +27,102 @@
       "approval": "#2444, the owner's call in its session (this commit lands only with the owner's touch-key tag)"
     },
     {
-      "id": "tests/acceptance/1879/starts.test.ts › #1879.c42142c0 On a hub started with `deep hub run --safe` and one installed package, no package is loaded and a load is refused with the safe-mode reason. On the merge base the package loads, and the test fails naming it › a --safe hub with test/safe-probe installed loads no package, and a load of it is refused with the safe-mode reason",
+      "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
       "note": "",
-      "reason": "retired with the owner's approval on #2607's PR: 1879-redraft-ac1/safe.test.ts is AC1's test (this draft sets no timeout of its own, so the lanes' vitest default of 5 s cuts its 20 s watch short)",
-      "approval": "#1879, the owner on PR #2607, 2026-11-15"
+      "reason": "retired by #3389's blind redrafts: the first draft's \"an ask answered\" step answers through a cli hello from a process under the agent its own tool hello names, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-63db82fc/ and tests/acceptance/3389-redraft2-63db82fc/ are its tests (each passes at its head and its twin touches-own-session-only fails it). It still runs and reads as LISTED.",
+      "approval": "#3389, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the merging session's ruling on 2026-12-02 sent the test to its blind redraft",
+      "redraft": "tests/acceptance/3389-redraft-63db82fc/"
     },
     {
-      "id": "tests/acceptance/1879/starts.test.ts › #1879.81f0a695 The same hub started without `--safe` loads the package › the same home started with deep hub run loads test/safe-probe, and names no refusal of it",
+      "id": "tests/acceptance/1257/ac03-distance-switch.test.ts › AC3 #1257.fd3e2779 switching the follow from mid to close › AC3 #1257.fd3e2779 under reduced motion the switch from mid to close lands in the first frame after it",
       "note": "",
-      "reason": "retired by #1879's owner: 1879-redraft-ac2/start.test.ts is AC2's test (this draft sets no timeout of its own, so the lanes' vitest default of 5 s cuts its wait of up to 60 s short)",
-      "approval": "#1879, its owner (the owner's touch-key tag on this commit)"
+      "reason": "retired by #1257's blind redraft: the first draft counts frame 240 (t = 4.000 s) as after a switch sent at 4.000 s, but that frame latches 2 ms before its vsync (the frame clock's lead), so it still shows mid and the next frame shows close; tests/acceptance/1257-redraft-ac3-ac5/ac3-distance-switch.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     },
     {
-      "id": "tests/acceptance/1887/slots-parity.test.mjs › #1887.4a851c74 The slot count the check prints is unchanged",
+      "id": "tests/acceptance/1257/ac05-hashes.test.ts › AC5 #1257.839013b1 a session with follow used and unused › AC5 #1257.839013b1 the input track's hash, every evaluated data hash and the export's frame hashes are the same with follow used and unused",
       "note": "",
-      "reason": "retired by #1887's owner: tests/acceptance/1887/redraft-ac3/slot-count.test.mjs is AC3's test (this draft fixes the count at 16; #210's deep.registerPort made the base's own count 17)",
-      "approval": "#1887, the owner on PR #2537, 2026-11-18 (this commit lands only with the owner's touch-key tag)"
+      "reason": "retired by #1257's blind redraft: the first draft's fixture is about 98% one flat grey, so its export stops at film.blank before any hash is compared, the same on a deep-show built at base 513165b9d; tests/acceptance/1257-redraft-ac3-ac5/ac5-session-hashes.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
+      "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     },
     {
-      "id": "tests/acceptance/33/spine.test.ts › AC8 #33.9c912eb7 the 25 spine tasks, each with its merged commit › AC8 #33.9c912eb7 node scripts/spine.mjs list names the 25 spine tasks, each with a merged commit of this checkout's history",
+      "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
       "note": "",
-      "reason": "retired by the owner's ruling \"Keep GitHub's hash\": a spine row names the merge commit GitHub records, which for PRs merged before the 2026-11-09 history rewrite is not in main's history (#13's 96ee0fc4d, as #1831 AC2 requires); 33/redraft-ac8/spine-list.test.ts is AC8's offline test",
-      "approval": "#33, the owner's ruling on #13's spine row, 2026-11-19 (the owner's touch-key tag on this commit)"
+      "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",
+      "approval": "#3503, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; the reference-Mac reading of 2026-12-02 on #3503 found the first draft BLOCKED by its own base build",
+      "redraft": "tests/acceptance/3503-redraft-5f4bd902/"
     },
     {
-      "id": "tests/acceptance/313/generator.test.ts › AC15 a generator draws valid instances and four mutations for every schema, at 1,000 cases from the recorded seed › AC15 each mutation names its kind, its code (required, enum, range, unlisted_field) and a JSON Pointer; every kind the schema affords is drawn",
+      "id": "tests/acceptance/3389/passes.test.mjs › #3389 the state pass › #3389.c0c50375 with 60 sessions in the record and none at work, every state pass from one more session's first hook to its end reads that session alone, and it ends in the state and row the merge base gives it",
       "note": "",
-      "reason": "retired by #2560: vitest's default 5 s judges it, and its walk over every schema's 1,000 draws takes longer (11–12 s on the Spark): 313-redraft-2560/generator.test.ts is its test, with the neighbouring AC15 test's 600 s. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "#3673, the owner's approval of a way for a retired test that still runs to read as retired (2026-11-30, relayed)",
-      "redraft": "tests/acceptance/313-redraft-2560/generator.test.ts"
+      "reason": "retired by #3389's blind redraft: the first draft answers its ask through a cli hello from the process its own tool hello names as the agent's parent, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-c0c50375/ is its test (passes at its head; both twins fail it, BASE-FAILURE.txt). It still runs and reads as LISTED.",
+      "approval": "#3389, the owner's words typed in the parent session on 2026-12-02 (23:31Z \"use your recommendation as my decisions\"; 23:33Z \"keep going until finish them. dont stop to wait on me\"); counting the second draft and retiring the first to it was decided by the parent session's recommendation under those words, after the two redrafts disagreed (Dogfooding: \"two that disagree, comes to you once\")",
+      "redraft": "tests/acceptance/3389-redraft-c0c50375/"
     },
     {
-      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the panel host's fresh run of gpui-shell's own benchmark source is 443 nodes, across a process with the JIT off, and lands on the same side of 4 ms as the record",
+      "id": "tests/acceptance/1456-redraft-ac2-ac4/replay.test.ts › #1456.f70bc414 › #1456.f70bc414: a record the merge base wrote, replayed, gives every session the state the merge base read",
       "note": "",
-      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
-      "redraft": "tests/acceptance/358-redraft-2956/"
+      "reason": "retired by #1456's two blind redrafts: this test's hooks-cant-run session is a process gone mid-turn whose hooks can't run, and since 5b67bcf57 (PR 4052, #3925) the design's precedence shows a process gone mid-turn as flagged (rule gone) ahead of stuck (rule hooks), so it reads flagged where the test expects stuck; its other 7 sessions read as before. tests/acceptance/1456-redraft2-f70bc414/ and tests/acceptance/1456-redraft3-f70bc414/ are its tests (each passes at its head and each of its five twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#1456, the owner's words typed in the parent session on 2026-12-03 (about 00:55Z, after the parent listed this ask by file name: \"Apply you recommendations as my decision . You do them\"); starting a second blind redraft was decided by the parent session's recommendation under those words, and two redrafts that pass retire the test by the design's Dogfooding swap rule",
+      "redraft": "tests/acceptance/1456-redraft2-f70bc414/"
     },
     {
-      "id": "tests/acceptance/358/spike.live.test.mjs › #358.b02d1647 the cost measures the script: a panel that burns its update reports over 4 ms and doesn't fit, and a one-node panel costs less than the 443-node one",
+      "id": "tests/acceptance/668/fast.test.ts › AC4 #668.3ee80c65 `deep doctor` exits 0 with every item OK or \"not checked\"; with DeepBuild's hook entry removed by hand it names the missing installation with its exact fix and exits non-zero › AC4 #668.3ee80c65 after setup and the session, deep doctor --prompt shows every item OK or \"not checked\" and exits 0; with DeepBuild's PreToolUse entry removed by hand (the hub stopped) it names the missing installation with the fix `deep setup` and exits non-zero, and that fix puts the entry back",
       "note": "",
-      "reason": "retired by #358: the first draft judges the cost against its own two reference Macs (validate.mjs REFERENCES), where the design names four (#2956); tests/acceptance/358-redraft-2956/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "#358, the owner's choice typed in the merger session on 2026-12-01: \"For #358.b02d1647 I choose option B: change the proof lanes so a single test can be retired, and retire the first draft's b02d1647 test that way.\"",
-      "redraft": "tests/acceptance/358-redraft-2956/"
+      "reason": "retired by #668's two blind redrafts: this first draft expects deep doctor to exit 0 with every item OK or \"not checked\", and the design's exit-code table and the owner's decision on #1713 (2026-11-27) give 3 when an item is not checked; #3596 (closed 2026-12-02) rewords the criterion as no failed item and exit 0 or 3. tests/acceptance/668-redraft-1713/ and tests/acceptance/668-redraft2-3ee80c65/ are its tests (each passes at its head; each of the second's four twins fails it, BASE-FAILURE.txt). It still runs and reads LISTED",
+      "approval": "#668, the parent session's order of 2026-12-03 03:27Z (\"go ahead with ONE second blind redraft … no third draft whatever it reads, and the retirement PR comes back to the owner through the merger's gate with the redrafts' results\"), given under the owner's words typed in the parent session on 2026-12-03 (about 00:55Z: \"Apply you recommendations as my decision . You do them\"); two redrafts that pass retire the test by the design's Dogfooding swap rule. The owner typed nothing about this test",
+      "redraft": "tests/acceptance/668-redraft-1713/"
     },
     {
-      "id": "tests/acceptance/312/contract.test.ts › adapter.facts@1 names the agent versions it covers, and each field names the core rule that reads it with a conformance case › the claude facts file is a valid adapter.facts@1 naming versions",
+      "id": "tests/acceptance/1016/recovery.test.ts › AC3 #1016.4d1dc510 recovery after a kill › AC3 #1016.4d1dc510 a build killed with SIGKILL while it holds tokens: while another leased build runs no token is added; once none runs the pipe holds all 11 tokens again within 2 s",
       "note": "",
-      "reason": "retired by #312: the first draft holds the claude facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
-      "redraft": "tests/acceptance/312-redraft-facts/"
+      "reason": "retired by #4578's blind redraft: the first draft requires both builds to be given the same named pipe and no token added while B runs, where each build now gets a pipe of its own and A's tokens come back as soon as its group is gone (design, Lease); tests/acceptance/1016-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1016-redraft-4578/"
     },
     {
-      "id": "tests/acceptance/312/contract.test.ts › adapter.facts@1 names the agent versions it covers, and each field names the core rule that reads it with a conformance case › the codex facts file is a valid adapter.facts@1 naming versions",
+      "id": "tests/acceptance/1016/recovery.test.ts › AC3 #1016.4d1dc510 recovery after a kill › AC3 #1016.4d1dc510 (wrong program) a refill that tops up the pipe while a build runs (DEEP_HUB_PLANT=refills-while-running) puts more than 11 jobs in flight and fails, naming the sample",
       "note": "",
-      "reason": "retired by #312: the first draft holds the codex facts file to adapter.facts@1, where the facts files moved to later majors in #1330 (a42393300) and each names its own frozen version; tests/acceptance/312-redraft-facts/ is its test. It still runs, so the entry names its redraft and its run reads LISTED",
-      "approval": "#312, the owner's choice relayed by the merger session on 2026-12-01: \"New majors + redraft\"",
-      "redraft": "tests/acceptance/312-redraft-facts/"
+      "reason": "retired by #4578's blind redraft: the first draft requires both builds to be given the same named pipe and no token added while B runs, where each build now gets a pipe of its own and A's tokens come back as soon as its group is gone (design, Lease); tests/acceptance/1016-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1016-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1411/floor.test.ts › AC3 #1411.36f7169d a held-back pool keeps a token out, so a running build finishes › AC3 #1411.36f7169d a held-back pool never reaches 0 tokens, so a running build always finishes",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft reads the build's own pipe after the build ended, and that pipe now goes with the build (design, Lease); the redraft reads the pool's pipe; tests/acceptance/1411-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1411-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1411/floor.test.ts › AC3 #1411.36f7169d a held-back pool keeps a token out, so a running build finishes › AC3 #1411.36f7169d (wrong program) a pool that holds back every token at critical (DEEP_HUB_PLANT=holds-back-every-token) is left with none once the build ends, and fails",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft reads the build's own pipe after the build ended, and that pipe now goes with the build (design, Lease); the redraft reads the pool's pipe; tests/acceptance/1411-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/1411-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/2648/pipe.test.ts › AC4 #2648.26092d61 the job pool's pipe is refilled when the last leased command ends, and not on a beat with nothing held › AC4 #2648.26092d61 the pipe holds its full count at once after the one leased command ends, and nothing writes to it for the next 60 s",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/2648/pipe.test.ts › AC4 #2648.26092d61 the job pool's pipe is refilled when the last leased command ends, and not on a beat with nothing held › AC4 #2648.26092d61 the planted refills-while-running still fails, naming the sample read while the leased command ran",
+      "note": "",
+      "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
+      "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_4371_cow_checkpoints › ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu",
+      "note": "",
+      "reason": "retired by #4371's amended criterion 4: this first draft holds all 1,200 checkpoints to 20% of the CPU of full copies, and #547 criterion 1 needs each whole checkpoint (the first and every eighth) to check every unwritten page against live memory, which alone costs about 24% of them; the owner amended criterion 4 on 2026-12-03 so the CPU budget counts only the checkpoints of pages. tests/acceptance/4371-redraft-ac4/ is its blind redraft (it fails on the base 813bf1947 at 13.87% of the memory of full copies and on the unknown plant, and passes at its head at 2.01% memory and 11.17% CPU)",
+      "approval": "#4371, the owner's choice typed in the #4371 session on 2026-12-03 (\"Approve amendment, then close\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/4371-redraft-ac4/"
     }
   ]
 }

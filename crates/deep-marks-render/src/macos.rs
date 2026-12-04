@@ -269,7 +269,9 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 
 mod animated;
 mod held;
+mod lacks;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
+use lacks::{gpui_draws, gpui_lacks};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -469,9 +471,9 @@ fn image_of(
         px.swap(0, 2);
         px[3] = (f64::from(px[3]) * opacity).round() as u8;
     }
-    let frame_image = image::RgbaImage::from_raw(w, h, bgra)
+    let frame_image = deep_pixels::RgbaImage::from_raw(w, h, bgra)
         .ok_or_else(|| refused("asset_undecodable", &format!("items/{item}/params/asset")))?;
-    let image = Arc::new(RenderImage::new([image::Frame::new(frame_image)]));
+    let image = Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame_image)]));
     IMAGES.add(1, picture_bytes(&image));
     session.images.insert(key, (image.clone(), frame));
     Ok(Some(Pictured {
@@ -591,9 +593,9 @@ fn placed_copy(
         .0
         .iter_mut()
         .for_each(|px| px.swap(0, 2));
-    let frame_image = image::RgbaImage::from_raw(u32::from(ow), u32::from(oh), out)
+    let frame_image = deep_pixels::RgbaImage::from_raw(u32::from(ow), u32::from(oh), out)
         .ok_or_else(|| refused("asset_undecodable", ""))?;
-    let image = Arc::new(RenderImage::new([image::Frame::new(frame_image)]));
+    let image = Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame_image)]));
     let hull = [x0 / zoom, y0 / zoom, (x1 - x0) / zoom, (y1 - y0) / zoom];
     PLACED.add(1, picture_bytes(&image));
     session.placed.insert(key, (image.clone(), hull, frame));
@@ -909,7 +911,7 @@ fn picture_of(
     cx: &mut HeadlessAppContext,
     list: &[Placed],
     size: [u32; 2],
-) -> Result<image::RgbaImage, Value> {
+) -> Result<deep_pixels::RgbaImage, Value> {
     let whole = rect([0.0, 0.0, f64::from(size[0]), f64::from(size[1])]);
     let over = |ground: u8| {
         let mut over = vec![(Draw::Quad(fill_quad(whole, hsla([ground; 3]))), None)];
@@ -954,7 +956,7 @@ fn picture_of(
     if black.dimensions() != (size[0], size[1]) || white.dimensions() != black.dimensions() {
         return Err(refused("no_capture", "size"));
     }
-    let mut out = image::RgbaImage::new(size[0], size[1]);
+    let mut out = deep_pixels::RgbaImage::new(size[0], size[1]);
     for ((o, b), w) in out.pixels_mut().zip(black.pixels()).zip(white.pixels()) {
         let shown = (0..3)
             .map(|c| f64::from(w[c]) - f64::from(b[c]))
@@ -966,7 +968,7 @@ fn picture_of(
             continue;
         }
         let un = |c: u8| (f64::from(c) / a).round().min(255.0) as u8;
-        *o = image::Rgba([un(b[0]), un(b[1]), un(b[2]), a8]);
+        *o = deep_pixels::Rgba([un(b[0]), un(b[1]), un(b[2]), a8]);
     }
     Ok(out)
 }
@@ -1203,7 +1205,9 @@ impl Renderer {
         for p in picture.pixels_mut() {
             p.0.swap(0, 2);
         }
-        Ok(Arc::new(RenderImage::new([image::Frame::new(picture)])))
+        Ok(Arc::new(RenderImage::new([deep_pixels::gpui::frame(
+            picture,
+        )])))
     }
 
     /// The draws for marks, with each path's tessellation from the cache.
@@ -1463,12 +1467,15 @@ impl Renderer {
         surface_handle: AnyWindowHandle,
         draws: &Rc<RefCell<Vec<Placed>>>,
         list: Vec<Placed>,
-    ) -> Option<image::RgbaImage> {
+    ) -> Option<deep_pixels::RgbaImage> {
         *draws.borrow_mut() = list;
         self.cx
             .update_window(surface_handle, |_, window, cx| window.render_frame(cx))
             .ok()?;
-        self.cx.capture_screenshot(surface_handle).ok()
+        self.cx
+            .capture_screenshot(surface_handle)
+            .ok()
+            .map(deep_pixels::gpui::from_gpui)
     }
 
     /// Evaluates the document at `t`, builds the frame with its caches, and presents it through
@@ -1633,6 +1640,7 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        deep_text_gpui::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
@@ -1753,12 +1761,12 @@ impl Renderer {
                 for px in bgra.as_chunks_mut::<4>().0 {
                     px.swap(0, 2);
                 }
-                let image = image::RgbaImage::from_raw(w, h, bgra)
+                let image = deep_pixels::RgbaImage::from_raw(w, h, bgra)
                     .ok_or_else(|| refused("no_capture", ""))?;
                 session.layers.insert(
                     key,
                     LayerCache {
-                        image: Arc::new(RenderImage::new([image::Frame::new(image)])),
+                        image: Arc::new(RenderImage::new([deep_pixels::gpui::frame(image)])),
                         entry,
                     },
                 );
@@ -1972,6 +1980,7 @@ impl Renderer {
             // #1489: an animated picture is no video, and its file isn't opened again each frame to say so.
             if item["kind"] != "image@1"
                 || session.anim.items.contains_key(id)
+                || deep_images::hash_of(sha).is_none()
                 || !crate::video::is_video(session.store.as_deref(), sha)
             {
                 continue;
@@ -1982,6 +1991,10 @@ impl Renderer {
                     b.and_then(|b| b.get(k)?.as_f64())
                         .map_or(0, |v| ((v * zoom).round() as usize).max(2))
                 };
+                let hash = deep_images::hash_of(sha).unwrap_or_default();
+                if let Err(r) = image_store(session).verify(&hash) {
+                    return Err(crate::asset::refusal(r, sha, id, false));
+                }
                 let file = session.store.clone().unwrap_or_default().join(sha);
                 let size = (side(2), side(3));
                 let mut player =
@@ -2356,7 +2369,7 @@ impl Renderer {
                 let started = session.started;
                 let s = started.stats;
                 frames.push(json!({
-                    "frame": k, "phase": crate::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
+                    "frame": k, "phase": crate::live::PHASES[phase], "at_ms": ms(at), "done_ms": ms(done),
                     "rect": rect, "levels": levels, "settling": settling,
                     "stats": stats_json(&s), "drawn_bytes": started.drawn_bytes,
                     "animations": session.anim.report(),
@@ -2532,6 +2545,7 @@ impl Renderer {
         let result = (|| -> Result<(), Value> {
             for step in steps {
                 let resampled_before = session.resamples;
+                let rasterized_before = deep_text_gpui::rasterized();
                 if let Some(d) = step.doc {
                     doc = d;
                     compile(&mut session, &doc)?;
@@ -2575,7 +2589,11 @@ impl Renderer {
                     "rebuild_key": session.rebuild_key.map(|k| k.hex()),
                     "dirty": dirty,
                     "resamples": session.resamples - resampled_before,
+                    "rasterized": deep_text_gpui::rasterized() - rasterized_before,
                 }));
+                if let Some(path) = &step.out {
+                    self.capture(&session, path)?;
+                }
             }
             Ok(())
         })();
@@ -2758,21 +2776,6 @@ fn status_draws(
         ));
     }
     snapshot
-}
-
-/// R2's marks GPUI's paths can't draw: gradients past R1's two stops, gradient fills and strokes
-/// of paths, dashed strokes, masks, group opacity and blends, and adjusted images, which Vello GPU
-/// draws once its spike passed (#385). Where it can't, the live view refuses them, naming the item
-/// (technical design: Platform seams).
-fn gpui_lacks(item: &str) -> Value {
-    refused("module_missing", &format!("items/{item}"))
-}
-
-fn gpui_draws<'a>(marks: impl IntoIterator<Item = &'a Drawn>) -> Result<(), Value> {
-    match crate::layer::gpui_lacks(marks) {
-        Some(item) => Err(gpui_lacks(&item)),
-        None => Ok(()),
-    }
 }
 
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.

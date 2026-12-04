@@ -1,0 +1,13 @@
+{
+  "crates/deep-logic/src/world/rollback.rs": [
+    {
+      "find": [
+        "            items.remove(id);",
+        "            arrays.retain(|k, _| !k.starts_with(&format!(\"{id}.\")));"
+      ],
+      "wrong": [
+        "            items.remove(id);"
+      ]
+    }
+  ]
+}

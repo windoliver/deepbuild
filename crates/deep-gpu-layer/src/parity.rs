@@ -243,7 +243,7 @@ fn table(
     serde_json::to_vec(&rows).map_err(|e| refused("not_written", e.to_string()))
 }
 
-fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
+fn write_png(out: &str, image: &deep_pixels::RgbaImage) -> Result<String, Value> {
     write_named(
         out,
         &png(image.as_raw(), [image.width(), image.height()])?,
@@ -252,7 +252,7 @@ fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
 }
 
 /// A side's 2D renderer: marks alone over transparent black at the case's size.
-type Draw2<'a> = dyn FnMut(&[Arc<Drawn>]) -> Result<image::RgbaImage, Value> + 'a;
+type Draw2<'a> = dyn FnMut(&[Arc<Drawn>]) -> Result<deep_pixels::RgbaImage, Value> + 'a;
 
 /// Each 2D writer layer drawn alone by `draw` with the edges it draws and each glyph run and
 /// stroke alone as a coverage mask, written under `out`.
@@ -412,7 +412,7 @@ fn live(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     let read = |app: &mut App, slot: Option<usize>| -> Option<Vec<u8>> {
         let slot = slot?;
         app.worker
-            .call(move |state| state.scene3d.as_ref()?.view.read(slot))
+            .run(move |state| state.scene3d.as_ref()?.view.read(slot))
     };
     let pixels = match &settled {
         Ok(Ok(slot)) => read(app, *slot),

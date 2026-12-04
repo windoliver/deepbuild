@@ -146,7 +146,7 @@ fn readings(doc: &Value) -> Vec<(String, Vec<Reading>, u64)> {
 /// Publishes what the document's logic items read of its stepped particles: the items' steps
 /// run now on the view's device over the transport's span, each reading read back after its
 /// step and kept in `doc` for the logic bake, which runs before any frame draws.
-pub(crate) fn publish(app: &App, doc: &mut Value, operators: &Value) {
+pub(crate) fn publish(app: &App, call: &Value, doc: &mut Value, operators: &Value) {
     let logic = doc["items"].as_object().into_iter().flatten();
     let reads: Vec<&str> = logic
         .filter(|(_, l)| l["kind"] == "logic@1")
@@ -170,10 +170,12 @@ pub(crate) fn publish(app: &App, doc: &mut Value, operators: &Value) {
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let ops_doc = operators.clone();
-    let published = app.worker.call(move |state| {
+    let images = crate::effects::held_images(operators, &crate::effects::authored::assets_of(call));
+    let published = app.worker.run(move |state| {
         let device = state.gpu.device();
         let none = BTreeMap::new();
         let mut ops = DocOps::with(&device, &ops_doc, options, check, &[], hooks, none);
+        ops.hold_images(&device, &images);
         let mut values: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         for s in 0..steps {
             ops.step_to(&device, s);
@@ -303,7 +305,8 @@ pub(crate) fn bake(
     let (options, check) = crate::effects::operator_plants(app.planted);
     let hooks = crate::effects::operator_hooks(app.planted);
     let (ops_doc, items, files) = (operators.clone(), rates.clone(), dir.clone());
-    let steps = app.worker.call(
+    let images = crate::effects::held_images(operators, &crate::effects::authored::assets_of(call));
+    let steps = app.worker.run(
         move |state| -> Result<BTreeMap<String, Map<String, Value>>, String> {
             let device = state.gpu.device();
             let mut ops = DocOps::with(
@@ -315,6 +318,7 @@ pub(crate) fn bake(
                 hooks,
                 BTreeMap::new(),
             );
+            ops.hold_images(&device, &images);
             let mut steps: BTreeMap<String, Map<String, Value>> = BTreeMap::new();
             for n in from..from + frames {
                 for (id, rate) in &items {

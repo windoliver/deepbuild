@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { basename, join } from 'node:path';
 import { yaml } from './yaml.js';
 import { ulid } from '@deepbuild/record';
+import { HOLD_MAX_MS, HOLD_MS, yourHoldMs } from '@deepbuild/asks';
 import type { Plant } from './plant.js';
 import { installedCodex, recordedHome } from './codex-settings.js';
 import { editConfig, removeCodex } from './setup.js';
@@ -19,7 +20,8 @@ const sha = (bytes: Buffer | string): string => createHash('sha256').update(byte
 const SPEC = join('.deepbuild', 'done.yaml');
 const WEEK = 7 * 86_400_000;
 /** What the box reads, said back when it reads nothing. */
-const READS = 'The box reads: remove DeepBuild from Codex, stop checking <check> in <repo>, forget <lesson>, learn again, mute or unmute, use <language>.';
+const READS = 'The box reads: remove DeepBuild from Codex, stop checking <check> in <repo>, forget <lesson>, learn again, mute or unmute, use <language>, hold for <n> s.';
+const HOLD = /^(?:(?:set |make |change )?(?:the )?hold(?: before (?:a |each )?steps? that can(?:'|’)t be undone| for steps that can(?:'|’)t be undone| steps that can(?:'|’)t be undone)?(?: to| for| at)?) (\d+(?:\.\d+)?) ?(?:s|secs?|seconds?)(?: before (?:a |each )?steps? that can(?:'|’)t be undone)?$/;
 /** The languages the app draws in (#2403: crates/deep-app/copy), by the names the box reads; `system` follows macOS. */
 const LANGUAGES: Record<string, { tag: string | null; name: string }> = {
   english: { tag: 'en', name: 'English' }, en: { tag: 'en', name: 'English' }, 英文: { tag: 'en', name: 'English' }, 英语: { tag: 'en', name: 'English' },
@@ -33,6 +35,7 @@ type Change =
   | { kind: 'spec'; check: string; repo: string; root: string }
   | { kind: 'sounds'; on: boolean }
   | { kind: 'language'; tag: string | null; name: string }
+  | { kind: 'hold'; seconds: number }
   | { kind: 'forget'; lesson: string; text: string }
   | { kind: 'learn' };
 interface Revision { thing: string; at: string }
@@ -69,6 +72,7 @@ function soundsOn(root: string): boolean {
 function languageSet(root: string): string | null {
   try { const l = (JSON.parse(readFileSync(join(root, 'config.json'), 'utf8')) as Obj).language; return typeof l === 'string' ? l : null; } catch { return null; }
 }
+const holdSet = (root: string): number => yourHoldMs(root) / 1000;
 
 /** A spec's text with the check taken out of every claim's checks (or, with no claims, out of its checks); undefined when it holds no such check. */
 function without(text: string, check: string): string | undefined {
@@ -111,6 +115,10 @@ export class Box {
       return this.shown(drafted);
     });
   }
+  async reads(words: string, repo?: string): Promise<{ change: boolean }> {
+    const read = await this.read(words, repo);
+    return { change: !('other' in read) };
+  }
   private async read(words: string, repo?: string): Promise<{ change: Change } | { unread: string; other?: true }> {
     const said = words.trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
     if (said === 'remove deepbuild from codex') return { change: { kind: 'agent', agent: 'codex' } };
@@ -121,6 +129,15 @@ export class Box {
     const language = /^(?:(?:use|speak|switch to|show (?:the app |deepbuild )?in|change (?:the )?language to|language:?)\s+|用|使用|切换到)(.+)$/.exec(said);
     const named = language && (LANGUAGES[language[1]!.trim()] ?? LANGUAGES[language[1]!.trim().replace(/^the /, '')]);
     if (named) return { change: { kind: 'language', ...named } };
+    const hold = HOLD.exec(said);
+    if (hold) {
+      const seconds = Number(hold[1]);
+      const now = `It holds ${holdSet(this.o.root)} s now; nothing was drafted.`;
+      if (!Number.isInteger(seconds)) return { unread: `The hold takes whole seconds, from ${HOLD_MS / 1000} to ${HOLD_MAX_MS / 1000} s. ${now}` };
+      if (seconds < HOLD_MS / 1000 && this.o.plant !== 'hold-takes-five') return { unread: `The hold can't be shorter than ${HOLD_MS / 1000} s. ${now}` };
+      if (seconds > HOLD_MAX_MS / 1000) return { unread: `The hold can't be longer than ${HOLD_MAX_MS / 1000} s. ${now}` };
+      return { change: { kind: 'hold', seconds } };
+    }
     const stop = /^stop checking (\S+) in (\S+)$/.exec(said);
     if (stop) {
       const [check, name] = [stop[1]!, stop[2]!];
@@ -148,6 +165,7 @@ export class Box {
     if (c.kind === 'spec') return [{ thing: `spec:${c.root}`, shown: `${c.repo}'s ${SPEC}`, file: join(c.root, SPEC) }];
     if (c.kind === 'sounds') return [{ thing: 'config:sounds', shown: 'sounds' }];
     if (c.kind === 'language') return [{ thing: 'config:language', shown: 'the app\'s language' }];
+    if (c.kind === 'hold') return [{ thing: 'config:asks.hold', shown: 'the hold before a step that can\'t be undone' }];
     if (c.kind === 'forget') return [{ thing: `lesson:${c.lesson}`, shown: `the lesson “${c.text}”` }];
     return [];
   }
@@ -157,6 +175,7 @@ export class Box {
     if (c.kind === 'agent') { const b = bytesOf(this.things(c).find((t) => t.thing === thing)!.file!); return b ? sha(b) : 'absent'; }
     if (c.kind === 'sounds') return String(soundsOn(this.o.root));
     if (c.kind === 'language') return String(languageSet(this.o.root));
+    if (c.kind === 'hold') return String(holdSet(this.o.root));
     if (c.kind === 'forget') { const l = (await this.o.lessons()).find((x) => x.id === c.lesson); return l ? sha(l.text) : 'gone'; }
     return '';
   }
@@ -166,6 +185,7 @@ export class Box {
     if (c.kind === 'spec') return this.specWithout(c) === undefined ? `${c.repo}'s ${SPEC} doesn't check ${c.check}; nothing to change.` : undefined;
     if (c.kind === 'sounds') return soundsOn(this.o.root) === c.on ? `Sounds are already ${c.on ? 'on' : 'off'}.` : undefined;
     if (c.kind === 'language') return languageSet(this.o.root) === c.tag ? `The app already draws in ${c.name}.` : undefined;
+    if (c.kind === 'hold') return holdSet(this.o.root) === c.seconds ? `The hold is already ${c.seconds} s.` : undefined;
     if (c.kind === 'forget') return (await this.o.lessons()).some((l) => l.id === c.lesson) ? undefined : `The lesson “${c.text}” is gone already.`;
     return undefined;
   }
@@ -173,6 +193,10 @@ export class Box {
     if (c.kind === 'agent') return { question: "Remove DeepBuild from Codex? Codex's hooks.json and config.toml go back to how they were before setup, as deep setup --undo leaves them; Claude Code and the hub stay.", does: "Put Codex's hooks.json and config.toml back as they were before setup", undo: 'deep setup adds DeepBuild to Codex again' };
     if (c.kind === 'spec') return { question: `Stop checking ${c.check} in ${c.repo}? ${SPEC} no longer lists ${c.check}; you commit the file.`, does: `Take ${c.check} out of ${c.repo}'s ${SPEC}`, undo: `git checkout -- ${SPEC} in ${c.repo}` };
     if (c.kind === 'sounds') return { question: `Turn sounds ${c.on ? 'on' : 'off'}? Sounds are ${c.on ? 'off' : 'on'} now; ${c.on ? 'the question sound plays again' : 'the question sound stops'}.`, does: `Turn sounds ${c.on ? 'on' : 'off'}`, undo: c.on ? 'say mute in the box' : 'say unmute in the box' };
+    if (c.kind === 'hold') {
+      const was = holdSet(this.o.root);
+      return { question: `Hold each step you approve that can't be undone for ${c.seconds} s before it starts? It holds ${was} s now; a hold already counting keeps its length, and the next one holds ${c.seconds} s.`, does: `Hold steps that can't be undone for ${c.seconds} s`, undo: `say hold for ${was} s in the box` };
+    }
     if (c.kind === 'forget') return { question: `Forget the lesson “${c.text}”? Agents stop getting it.`, does: `Forget “${c.text}”`, undo: 'learn again' };
     if (c.kind === 'language') {
       const was = languageSet(this.o.root);
@@ -250,6 +274,7 @@ export class Box {
     else if (c.kind === 'spec') { const text = this.specWithout(c); if (text !== undefined) { await this.o.approved(c.root, (approved) => without(approved, c.check), ask); writeFileSync(join(c.root, SPEC), text); } }
     else if (c.kind === 'sounds') editConfig(this.o.root, (config) => { config.sounds = c.on; });
     else if (c.kind === 'language') editConfig(this.o.root, (config) => { if (c.tag === null) delete config.language; else config.language = c.tag; });
+    else if (c.kind === 'hold') editConfig(this.o.root, (config) => { config.asks = { ...(typeof config.asks === 'object' && config.asks !== null ? config.asks as Obj : {}), hold: `${c.seconds}s` }; });
     else if (c.kind === 'forget') { const why = await this.o.forget(c.lesson); if (why) throw Error(why); }
     else await this.o.learn();
   }

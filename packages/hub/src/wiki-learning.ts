@@ -5,7 +5,7 @@ read AS (SELECT json_extract(data, '$.source') AS source, MAX(log_pos) AS at FRO
 SELECT archived.source AS source FROM archived LEFT JOIN read ON read.source = archived.source WHERE read.at IS NULL OR read.at < archived.at`;
 const LAST_START = `SELECT ts FROM events WHERE kind = 'job.recorded' AND json_extract(data, '$.kind') = 'read' ORDER BY log_pos DESC LIMIT 1`;
 
-export interface WikiLearningOptions {
+interface WikiLearningOptions {
   record: RecordStore;
   now(): number;
   live(): ReadonlySet<string>;

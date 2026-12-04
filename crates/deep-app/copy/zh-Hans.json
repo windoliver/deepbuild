@@ -953,6 +953,10 @@
     "text": "先收到的人",
     "source": "4ae9b3436fa1c0a6284574bde5652b249d9ed0d74dafc60c7a6c0fb513cf4ea4"
   },
+  "kinds.field_handed": {
+    "text": "转交人",
+    "source": "e873eb0ee438372a85b07105a6adae530f264de34d2d573e24ece8806a8bf252"
+  },
   "kinds.field_live": {
     "text": "实时",
     "source": "247610f4dedd4ab7247d07dbda19c81ca9817f85820742cad49d407ffae9e4ed"
@@ -1107,6 +1111,10 @@
     "text": "没有中枢",
     "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
   },
+  "list.agent_stopped": {
+    "text": "智能体已停止",
+    "source": "e36b1d8b94c964d156d2b24a7d8177e36bb493bfa59cdafa06d69f9736d731e0"
+  },
   "list.answered": {
     "text": "已回答",
     "source": "68c780cd132a0299c7cd3fa8649783cbc2872a98d90cd4ed6b9696e3c61c4c68"
@@ -1118,6 +1126,10 @@
   "list.folded": {
     "text": "已折叠",
     "source": "bbe900d10e989462b9015766416e926c8b434ccb56ecc2c1ac644d154851826a"
+  },
+  "list.handed": {
+    "text": "已转交",
+    "source": "b58fc34457881cc31b318f0e9aa6c7bcb55f8584e7b0c59b24e4bd2c1bef7f69"
   },
   "list.held": {
     "text": "保留中",
@@ -1207,6 +1219,10 @@
     "text": "，来自 deep inbox，未看图片即作答",
     "source": "5322487fe80741f7477abe6d8c656679f9d3e05d333a2e52743ceae007c76a46"
   },
+  "open.handed": {
+    "text": "{0} 已转交给 {1}。没有需要回答的了。",
+    "source": "803fce32b2ef0694476e18a089b216daf1eb687acc7510aa14f8c98f49ea7e47"
+  },
   "open.in_the_app": {
     "text": "，在应用中",
     "source": "0b81c04d81386d08b681ad5a264d3859abea2ea62810d89acfa9ce9221a94938"
@@ -1258,6 +1274,10 @@
   "plain.waits_unblocked": {
     "text": "它在等阻碍它的问题被解决。",
     "source": "14c4f3ba52cc20b1b332dddd03647b1b52d91d35711b8dc3622322e3315cb3a5"
+  },
+  "question.agent_stopped": {
+    "text": "智能体已于 {0} 停止，回答无法送达。请在它的行上恢复它。",
+    "source": "351a60fbc1efcaae52aa2fcc40494114ad9e1331201594c21be03a64d3c2f97f"
   },
   "question.also_answered": {
     "text": "一并回答：{0}",
@@ -1320,6 +1340,18 @@
   "question.fix_failed": {
     "text": "修复没有成功：{0} 仍然失败。",
     "source": "79574cf82d4b7965824979b8f00d8480332fa2b8f61293057b8ccc4d899b11d5"
+  },
+  "question.hand_on": {
+    "text": "转交给 {0}",
+    "source": "f63ba36a0cd62a1f809626716099a448d5b492f8e0d6e6f87453ecc471479e4d"
+  },
+  "question.hand_on_why": {
+    "text": "请先在下面的框里用一行说明原因。",
+    "source": "08b457684cc15b4f3fc0e502261febab5d80ee779525fe7897a339d70dcc12aa"
+  },
+  "question.handed_to": {
+    "text": "已转交给 {0}。",
+    "source": "cbcc9c4c4f1d8c827d725567e3521cd8f7b59eec6533f1c0ba0dca646263557b"
   },
   "question.holds_escapes": {
     "text": "这里含有看不见的字符，每个都显示为它的转义序列",
@@ -2084,6 +2116,10 @@
     "text": "设置在说明原因之前就停止了。请再按“开始设置”重试。",
     "source": "39ba999aff25440414c75fb3bdc722f00e36d41b07d1ff041af7c73b8f46314f"
   },
+  "words.add_repo": {
+    "text": "添加仓库",
+    "source": "e8ca77db4f78b100e44c6478d353c44ae1d2ee7d9220d4085bc0342f89508bef"
+  },
   "words.appearance": {
     "text": "外观",
     "source": "3907fa7f80722a6fc58cd8c1bd30abf7638095d6774f183b6e831b7093957d1b"
@@ -2091,6 +2127,22 @@
   "words.appearance_now": {
     "text": "主题跟随 macOS 的浅色或深色外观，使用系统字体的默认大小。",
     "source": "e3f86c60daecf9b6d1a4bc6f1536a0347c3211d48d85e5e6ca11de975bab3b06"
+  },
+  "words.ask_deepbuild": {
+    "text": "询问 DeepBuild",
+    "source": "bb108b5feb3c94cadf633722c10c64e0738a4ee7d40bf864b2ac551eaf95157a"
+  },
+  "words.costs_most": {
+    "text": "{0} 花费最多：{1}。",
+    "source": "d9a30d4f294f7986268c1492398bfbc4b973682cfe343f0cb9ce333ce8ad0b19"
+  },
+  "words.costs_nothing": {
+    "text": "记录中还没有任何花费。",
+    "source": "323da71ed53581783349ba559fdd74e8886bf58feb8f122ca9c41b866806a42c"
+  },
+  "words.draft_change": {
+    "text": "起草更改",
+    "source": "cb472afce28baa646f4ab29bdd54d7d0acbdb54585f4f566dfc8694acab8863d"
   },
   "words.drafted": {
     "text": "已起草：{0}",
@@ -2108,6 +2160,18 @@
     "text": "⌘K 打开命令和页面；按 Return 发送输入框中的文字。",
     "source": "0b764cedf91ee9099b103458a45cc5c2ccef8a0db036dbefc3c2a3979b0091cf"
   },
+  "words.learned": {
+    "text": "我学到的：{0}",
+    "source": "5080e07c28b33c73deaf13bf5a205bae94e8e71a6f238e49a074db073bbd3b6f"
+  },
+  "words.learned_nothing": {
+    "text": "还没有学到任何内容。",
+    "source": "f9834acf78b208c0a7bb53541d56956f5fa494f30c9ef96f29ebe83135176fec"
+  },
+  "words.new_project": {
+    "text": "新项目",
+    "source": "a41eb2bf7245d3bcca0c66f7b9a2c8b30a6cf975fc4bed8297811b2777956280"
+  },
   "words.nothing_drafted": {
     "text": "没有起草任何更改。",
     "source": "1a5213f52ceb9dfb47a65080c811032d7b6efdc6307bf29a0faeb574d225a399"
@@ -2115,6 +2179,22 @@
   "words.open_its_card": {
     "text": "打开它的卡片",
     "source": "5ba8b4c1e948c84a75dd9668976b6e77fd0f516efff22ec714e76fa4d986bd61"
+  },
+  "words.open_project": {
+    "text": "打开项目",
+    "source": "5e5eba7f41abfe4ca8626fed02d332b15460bdec03f3313290986aa31a44ef05"
+  },
+  "words.questions": {
+    "text": "输入框能回答 what did you learn? 和 what costs me most?",
+    "source": "ada35101056936d47ad6c1d182d7a83d60f6091a7bb15f168b55e586d0052780"
+  },
+  "words.repo_not_built": {
+    "text": "从仓库链接开始项目尚未实现（#1341）；没有创建任何内容。",
+    "source": "e4b69d4489ebd4ebd6d1ec310f84f7c35d4c5ad28be3bae1b982992c6f7eaf5b"
+  },
+  "words.return_answers_nothing": {
+    "text": "点击发送，将文字作为理由发送——回车键从不批准",
+    "source": "f9320dc544243016c30c0794de870c8a3f2035e47ce0222f5451be73ddfd8649"
   },
   "words.say_a_change": {
     "text": "用文字说出一项更改",
@@ -2135,6 +2215,14 @@
   "words.sounds_on": {
     "text": "声音已打开。",
     "source": "2ba180b22417a59059687070f8aee6190c5b24b2f0438e81da8914fcfc9b3005"
+  },
+  "words.steer": {
+    "text": "引导",
+    "source": "1cf39ed452541de41e0b1688ef67a1eb19c8823d8de23e2a05a5e9b95192901b"
+  },
+  "words.steered": {
+    "text": "已发送到会话。",
+    "source": "7e050208e06097ac2ad95d3780015ad2a78ed32ac18cd2a02d496c03c7adf10c"
   },
   "words.working_on_it": {
     "text": "正在处理：{0}。准备好后，它的卡片会出现在“待你处理”中。",

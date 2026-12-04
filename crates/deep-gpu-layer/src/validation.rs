@@ -124,7 +124,7 @@ pub fn validate(app: &mut App, out: &str, call: &Value) -> Value {
         return refused("bad_input", format!("{n} isn't a fixture"));
     }
     let (out, planted) = (out.to_string(), app.planted);
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let (api, shader) = validating(&device);
         // The canary: a read out of bounds the lane must report, or no fixture reads clean.
@@ -208,12 +208,12 @@ pub fn check_render(app: &mut App, call: &Value) -> Value {
     let (name, planted) = (name.to_string(), app.planted);
     // Planted (`reads_pixels_only`): a runner that never reads the error channel.
     let reads_errors = planted != Some(Planted::ReadsPixelsOnly);
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         // What the device raised before this check isn't this check's.
         device.take_raised();
         let golden = fixtures::run(&device, &name, false, planted).is_ok_and(|r| r.golden);
-        let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(&device.device, "validation::check_render");
         let raised = if reads_errors {
             device.take_raised()
         } else {

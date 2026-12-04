@@ -44,6 +44,7 @@ fn folds_flat(doc: &Value, read: &Book) -> Result<(), Value> {
         samples_only: false,
         overlaps_only: false,
         assemblies_at_rest: false,
+        support: None,
     });
     if run.issues.is_empty() && run.refused.is_empty() && run.not_run.is_empty() {
         return Ok(());
@@ -62,7 +63,7 @@ fn art_of(evidence: &Path, read: &Book, options: &Options) -> Result<BTreeMap<St
         };
         let bytes = crate::evidence::read(evidence, sha)
             .ok_or_else(|| json!({"code": "asset_missing", "card": id, "sha256": sha}))?;
-        let given = image::load_from_memory(&bytes)
+        let given = deep_pixels::load_from_memory(&bytes)
             .map_err(|e| json!({"code": "asset_unreadable", "card": id, "sha256": sha, "why": e.to_string()}))?
             .to_rgb8();
         let [x0, y0, x1, y1] = bounds(&card.flat.outline);
@@ -89,12 +90,12 @@ fn art_of(evidence: &Path, read: &Book, options: &Options) -> Result<BTreeMap<St
         }
         let (png, packed) = if options.svg {
             let mut png = Vec::new();
-            image::ImageEncoder::write_image(
-                image::codecs::png::PngEncoder::new(&mut png),
+            deep_pixels::ImageEncoder::write_image(
+                deep_pixels::codecs::png::PngEncoder::new(&mut png),
                 &rgb,
                 pixels[0],
                 pixels[1],
-                image::ExtendedColorType::Rgb8,
+                deep_pixels::ExtendedColorType::Rgb8,
             )
             .map_err(|e| json!({"code": "art_unwritable", "card": id, "why": e.to_string()}))?;
             (png, Vec::new())

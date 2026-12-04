@@ -1,0 +1,34 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "      const next = Object.fromEntries(Object.entries({ ...this.entries, ...Object.fromEntries(replaced.map((e) => [e.id, e])), [id]: entry }).filter(([k]) => !replacing.includes(k)));"
+      ],
+      "wrong": [
+        "      const next = { ...this.entries, ...Object.fromEntries(replaced.map((e) => [e.id, e])), [id]: entry };"
+      ]
+    },
+    {
+      "find": [
+        "    const removed = replacing.flatMap((gone) => { const e = this.entries[gone]; delete this.entries[gone]; return e ?? []; });"
+      ],
+      "wrong": [
+        "    const removed = replacing.flatMap((gone) => this.entries[gone] ?? []);"
+      ]
+    },
+    {
+      "find": [
+        "      rmSync(e.folder, { recursive: true, force: true });",
+        "    }",
+        "    this.versions.pruned();"
+      ],
+      "wrong": [
+        "      delete this.entries[e.id];",
+        "      this.save('installed.json', this.entries);",
+        "      rmSync(e.folder, { recursive: true, force: true });",
+        "    }",
+        "    this.versions.pruned();"
+      ]
+    }
+  ]
+}

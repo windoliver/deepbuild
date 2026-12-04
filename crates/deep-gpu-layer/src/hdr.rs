@@ -131,7 +131,7 @@ pub fn to_sdr(f16: &[u8], bgra: &mut [u8]) {
 /// The view's next frames present through the HDR surface rolled off to `headroom`, or SDR.
 pub fn present(app: &mut App, headroom: Option<f32>, size: [u32; 2]) -> Result<(), Value> {
     app.worker
-        .call(move |state| -> Result<(), String> {
+        .run(move |state| -> Result<(), String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             let mut shared = lock(&s.shared);
@@ -159,7 +159,7 @@ pub fn present(app: &mut App, headroom: Option<f32>, size: [u32; 2]) -> Result<(
 
 /// The HDR surface's last frame: little-endian f16 RGBA.
 pub fn read(app: &mut App) -> Option<Vec<u8>> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         let s = state.scene3d.as_ref()?;
         deep_scene3d_render::hdr::read(s.view.device(), s.hdr.as_ref()?)
     })
@@ -198,7 +198,7 @@ fn decode(c: u8) -> f32 {
 /// f32 RGBA: GPUI's layer (`window`, 8-bit sRGB RGBA, premultiplied) over the HDR surface's
 /// layer beneath it at the view's place, or with the planted stack the HDR layer above GPUI's.
 pub fn composite(
-    window: &image::RgbaImage,
+    window: &deep_pixels::RgbaImage,
     hdr: Option<(&[u8], [u32; 2], [u32; 2])>,
     planted: Option<Planted>,
 ) -> Vec<u8> {

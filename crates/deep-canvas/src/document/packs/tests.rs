@@ -777,3 +777,130 @@ fn lights_a_recipe_derives_count_against_the_documents_light_cap() {
         fits.issues
     );
 }
+
+#[test]
+fn an_at_with_no_pos_takes_no_origin_under_its_steps_parent_or_a_relation() {
+    let result = checked(
+        json!({"nest.part@1": {
+            "id": "nest.part", "version": "1.0",
+            "steps": {
+                "all": rect_step(),
+                "shape": {"op": "mark", "kind": "test.rect@1", "params": {"w": 1, "h": 1},
+                          "parent": "id(instance, all)", "at": {"rot": [0, 0, 90]}},
+                "label": {"op": "mark", "kind": "test.rect@1", "params": {"w": 1, "h": 1},
+                          "at": {"place": {"beside": "id(instance, all)", "side": "e"}}},
+                "free": {"op": "mark", "kind": "test.rect@1", "params": {"w": 1, "h": 1},
+                         "at": {"rot": [0, 0, 90]}}
+            }
+        }}),
+        "nest.part@1",
+        json!({}),
+    );
+    assert_eq!(result.expansions.len(), 1, "{:?}", result.issues);
+    let derived = &result.expansions[0].derived;
+    assert_eq!(derived["n1.all"]["at"]["pos"], json!([10, 0, 0]));
+    assert_eq!(derived["n1.free"]["at"]["pos"], json!([10, 0, 0]));
+    assert_eq!(derived["n1.shape"]["at"], json!({"rot": [0, 0, 90]}));
+    assert!(
+        derived["n1.label"]["at"].get("pos").is_none(),
+        "{:?}",
+        derived["n1.label"]
+    );
+}
+
+#[test]
+fn a_channel_on_an_input_a_spacing_reads_through_a_let_is_refused() {
+    let recipes = json!({"nest.row@1": {
+        "id": "nest.row", "version": "1.0",
+        "inputs": {"rail": {"type": "ID", "default": "rail"},
+                   "gap": {"type": "number", "default": 1.5}},
+        "let": {"g": "gap * 1"},
+        "steps": {"post": {"op": "mark", "kind": "test.rect@1", "params": {"w": 1, "h": 1},
+                           "repeat": {"along": "rail", "spacing": "g", "as": "i"}}}
+    }});
+    let result = checked(
+        recipes,
+        "nest.row@1",
+        json!({
+            "items": {"rail": {"id": "rail", "kind": "test.rect@1", "layer": "main", "name": "rail",
+                "order": "a1", "params": {"points": [[0, 0, 0], [6, 0, 0]]}}},
+            "channels": {"widen": {"target": "items/n1/params/gap", "type": "f32",
+                "keys": {"k0": {"t": "0s", "value": 1.5, "interp": "linear"},
+                         "k1": {"t": "1s", "value": 3}}}}
+        }),
+    );
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|i| i.code == "out_of_range" && i.path == "channels/widen/target"),
+        "{:?}",
+        result.issues
+    );
+}
+
+fn passing(post: Value, step_params: Value) -> Value {
+    json!({
+        "nest.leaf@1": {"id": "nest.leaf", "version": "1.0",
+            "inputs": {"h": {"type": "number", "default": 1}},
+            "steps": {"r": rect_step()}},
+        "nest.run@1": {"id": "nest.run", "version": "1.0",
+            "inputs": {"post": post},
+            "steps": {"p": {"op": "recipe", "kind": "post", "params": step_params}}}
+    })
+}
+
+#[test]
+fn a_recipe_input_needs_a_signature_and_its_step_sets_exactly_the_signatures_names() {
+    let refused = |post: Value, step_params: Value| {
+        let mut packs = Packs::default();
+        packs
+            .admit(&nest_pack(passing(post, step_params)), &registry::core())
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|i| i.path)
+            .collect::<Vec<_>>()
+    };
+    let signed = json!({"type": "recipe", "signature": {"h": "number"}});
+    assert_eq!(
+        refused(signed.clone(), json!({"h": 2})),
+        Vec::<String>::new()
+    );
+    assert!(refused(json!({"type": "recipe"}), json!({}))
+        .iter()
+        .any(|p| p.ends_with("inputs/post/signature")));
+    assert!(refused(
+        json!({"type": "recipe", "signature": {"h": "length"}}),
+        json!({"h": 2})
+    )
+    .iter()
+    .any(|p| p.ends_with("inputs/post/signature/h")));
+    assert!(refused(signed.clone(), json!({"h": 2, "w": 3}))
+        .iter()
+        .any(|p| p.ends_with("steps/p/params/w")));
+    assert!(refused(signed, json!({}))
+        .iter()
+        .any(|p| p.ends_with("steps/p/params")));
+}
+
+#[test]
+fn a_control_bound_inside_a_passed_recipe_is_refused_at_its_bind() {
+    let post = json!({"type": "recipe", "signature": {"h": "number"}});
+    let mut doc = nest_doc(
+        "nest.run@1",
+        json!({"controls": {"knob": {"kind": "slider", "class": "document",
+            "binds": ["items/n1/params/post/params/h"]}}}),
+    );
+    doc["items"]["n1"]["params"] = json!({"post": {"recipe": "nest.leaf@1"}});
+    let packs = packs_with(&nest_pack(passing(post, json!({"h": 2}))));
+    let result = super::super::check_packed(&doc, &registry::core(), &packs);
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|i| i.code == "out_of_range" && i.path == "controls/knob/binds/0"),
+        "{:?}",
+        result.issues
+    );
+}

@@ -63,6 +63,8 @@ test-physics-shapes-empty = ["test-leave-out-physics"]
 # Issue #490: the full set without the motion module; the planted layout that declares ease@1 in
 # the motion module; and the planted opening that renumbers ease@1's entries.
 test-leave-out-motion = []
+# Issue #207: the app with no input backend that reads motion@1.
+test-leave-out-motion-backend = []
 test-ease-in-motion = []
 test-ease-renumbered = []
 # Issue #225: the planted motion module that fills follow_stream in constraint@1 itself; built
@@ -301,6 +303,7 @@ test-effects-audit-in-loop = []
 # decode worker, and its planted twin that calls through media; the planted media@1 whose reverb
 # checkpoint leaves out its tail.
 test-leave-out-media = []
+test-core-motion-media = []
 test-probe = ["dep:deep-canvas-test-modules"]
 test-probe-via-media = ["dep:deep-canvas-test-modules"]
 test-media-checkpoint-without-tail = []
@@ -385,11 +388,13 @@ deep-text = { path = "../deep-text" }
 # Issue #402: a terminal's PTY (openpty, login_tty, the window size) and stopping what serve
 # started, by PID; already in the lockfile.
 libc = "0.2"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+deep-pixels = { path = "../deep-pixels", features = ["image"] }
 # Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an
 # indexed PNG; both already in the lockfile.
 gif = "0.14"
 png = "0.18"
+# #3887: a terminal recording's decode reply read straight into its typed conversion.
+serde = "1"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #542: the planted text control that normalizes its commit to NFC; already in the lockfile.
 unicode-normalization = "0.1"
@@ -440,3 +445,13 @@ raw-window-handle = "0.6"
 # and plants, and the pointer move a `wake` posts at a point (NSPoint); both already in the lockfile.
 gpui-pre-macos = "=0.3.14"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry"] }
+
+# Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
+[[test]]
+name = "acceptance_1414_render_back"
+path = "../../tests/acceptance/1414/render_back.rs"
+
+[[test]]
+name = "acceptance_1414_kit"
+path = "../../tests/acceptance/1414/kit.rs"
+required-features = ["test-kit-gpu-pass"]

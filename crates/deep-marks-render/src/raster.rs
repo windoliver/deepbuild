@@ -22,7 +22,6 @@ use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Mark, Planted, Record, Rgb};
 use deep_canvas_marks::scene::{Blend, Drawn, Scope};
-use deep_canvas_marks::story;
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
     bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
@@ -1066,7 +1065,10 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .filter(|(_, i)| i["kind"] == "marks@1" && i["params"]["mark"] == "text")
+            .filter(|(_, i)| {
+                (i["kind"] == "marks@1" && i["params"]["mark"] == "text")
+                    || data::classes::classed(i)
+            })
             .map(|(id, _)| id.clone())
             .collect(),
     };
@@ -1087,10 +1089,10 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     p.ctx
         .render_with(&mut pixmap, &mut p.resources, req.config.rasterizer());
     let bytes = pixmap.take_rgba8(ImageAlphaType::Alpha);
-    let image = image::RgbaImage::from_raw(u32::from(w), u32::from(h), bytes)
+    let image = deep_pixels::RgbaImage::from_raw(u32::from(w), u32::from(h), bytes)
         .ok_or_else(|| refused("not_written", &req.out))?;
     image
-        .save_with_format(&req.out, image::ImageFormat::Png)
+        .save_with_format(&req.out, deep_pixels::ImageFormat::Png)
         .map_err(|_| refused("not_written", &req.out))?;
     let mut answer = json!({
         "ok": true, "width": w, "height": h, "offscreen": p.scopes.offscreen, "texts": p.texts,
@@ -1122,13 +1124,13 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         let write = |name: String, pixmap: &Pixmap| -> Result<String, Value> {
             let path = dir.join(name);
             let shown = path.display().to_string();
-            image::RgbaImage::from_raw(
+            deep_pixels::RgbaImage::from_raw(
                 u32::from(w),
                 u32::from(h),
                 pixmap.data_as_u8_slice().to_vec(),
             )
             .ok_or_else(|| refused("not_written", &shown))?
-            .save_with_format(&path, image::ImageFormat::Png)
+            .save_with_format(&path, deep_pixels::ImageFormat::Png)
             .map_err(|_| refused("not_written", &shown))?;
             Ok(shown)
         };
@@ -1287,7 +1289,10 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
 
 /// #140: `marks` alone over transparent black at `size` px and zoom 1, as `draw` paints them with
 /// no ground and no status marks; straight alpha.
-pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
+pub(crate) fn picture(
+    marks: &[&scene::Drawn],
+    size: [u32; 2],
+) -> Result<deep_pixels::RgbaImage, Value> {
     let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
         return Err(refused("out_of_range", "size"));
     };
@@ -1297,7 +1302,7 @@ pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::
     let mut pixmap = Pixmap::new(w, h);
     p.ctx
         .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
+    deep_pixels::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
         .ok_or_else(|| refused("not_written", "picture"))
 }
 
@@ -1308,7 +1313,7 @@ pub(crate) fn premultiplied(
     size: [u32; 2],
     shift: [f64; 2],
     store: Option<&std::path::Path>,
-) -> Result<image::RgbaImage, Value> {
+) -> Result<deep_pixels::RgbaImage, Value> {
     let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
         return Err(refused("out_of_range", "size"));
     };
@@ -1320,7 +1325,7 @@ pub(crate) fn premultiplied(
     let mut pixmap = Pixmap::new(w, h);
     p.ctx
         .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(
+    deep_pixels::RgbaImage::from_raw(
         size[0],
         size[1],
         pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied),
@@ -1346,41 +1351,6 @@ fn any_roles(value: &Value, palette: &mut scene::Palette) {
 
 /// An item's outline at `t` as subpaths of verbs and points in u, its offset applied, with its
 /// box and box points (#221).
-/// The time a set's periods take to mix its rows for this t, alone (#167 AC7).
-fn mix_ms(id: &str, item: &Value) -> Result<f64, scene::Refused> {
-    let path = format!("items/{id}/params");
-    let params = scene::object_or_empty(item.get("params"));
-    let base = || data::base_rows(id, item, &Default::default());
-    let Some(compiled) = story::compiled(id, params, &path, base)? else {
-        return Ok(0.0);
-    };
-    let at = story::at_of(params, &compiled.periods, &path)?;
-    let start = std::time::Instant::now();
-    std::hint::black_box(compiled.periods.at(&compiled.rows, at));
-    Ok(start.elapsed().as_secs_f64() * 1e3)
-}
-
-/// The time standing takes to rank every period of `doc`'s mark sets, alone (#167 AC7).
-pub fn rank_ms(doc: &Map<String, Value>) -> Result<f64, scene::Refused> {
-    let mut total = 0.0;
-    for (id, item) in scene::object_or_empty(doc.get("items")) {
-        let path = format!("items/{id}/params");
-        let params = scene::object_or_empty(item.get("params"));
-        if item["kind"] != "marks@1" || !params.contains_key("transforms") {
-            continue;
-        }
-        let list = story::listed(params, &path)?;
-        if let [("periods", spec, at), ("standing", rank, rank_at), ..] = list.as_slice() {
-            let rows = data::base_rows(id, item, &Default::default())?;
-            let mut periods = story::Periods::compile(&rows, spec, at)?;
-            let start = std::time::Instant::now();
-            periods.rank(&rows, rank, rank_at)?;
-            total += start.elapsed().as_secs_f64() * 1e3;
-        }
-    }
-    Ok(total)
-}
-
 pub fn geometry(
     doc: &Map<String, Value>,
     item: &str,
@@ -1510,7 +1480,11 @@ pub fn geometry(
                     }
                 }
                 Some("scale@1") => {
-                    answer["domain"] = data::domain_report(item, found, &items).map_err(story)?
+                    answer["domain"] = data::domain_report(item, found, &items).map_err(story)?;
+                    let key = data::key_report(item, found, &items, &palette).map_err(story)?;
+                    if let Some((breaks, key)) = key {
+                        (answer["breaks"], answer["key"]) = (breaks, key);
+                    }
                 }
                 Some("axis@1") => {
                     answer["ticks"] = data::ticks_report(item, found, (&items, doc.get("channels")))
@@ -1662,6 +1636,9 @@ pub(crate) fn clock_ms() -> f64 {
 mod composite;
 mod glyphs;
 mod path_answer;
+mod timing;
 use composite::composite;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
+use timing::mix_ms;
+pub use timing::rank_ms;

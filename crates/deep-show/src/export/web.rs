@@ -32,7 +32,7 @@ use std::path::PathBuf;
 
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::registry::Sealed;
-use deep_canvas_export::page::write;
+use deep_canvas_export::page::{share, write};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -451,7 +451,7 @@ fn map_size(bytes: &[u8]) -> Option<(u32, u32, bool)> {
         let (w, h, levels) = (at(20)?, at(24)?.max(1), at(40)?);
         return Some((w, h, w % 4 == 0 && h % 4 == 0 && levels == full_chain(w, h)));
     }
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
+    let reader = deep_pixels::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
     let (w, h) = reader.ok()?.into_dimensions().ok()?;
     Some((w, h, false))
 }
@@ -504,7 +504,7 @@ fn integrity(text: &[u8]) -> String {
 /// The index page: the one `<deep-player>`, the manifest, the import map naming the player's page
 /// glue with its integrity, and the element's script with its integrity.
 fn index_html(
-    title: &str,
+    (title, card): (&str, Option<&share::Written>),
     manifest: &Value,
     glue: (&str, &[u8]),
     element: (&str, &[u8]),
@@ -538,17 +538,20 @@ fn index_html(
     // The element's script is render-blocking: the page paints nothing until it has arrived, so an untouched page
     // doesn't flash the line while the script loads.
     let fallback = escape(manifest["fallback"]["index"].as_str().unwrap_or_default());
+    let (card, title, foot) = match card {
+        Some(c) => (c.head.as_str(), String::new(), c.foot.as_str()),
+        None => ("", format!("<title>{}</title>\n", escape(title)), ""),
+    };
     format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-<meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n{stamp}<title>{}</title>\n\
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n{card}<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+<meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n{stamp}{title}\
 <style>html,body{{margin:0;background:#101012;color:#e8e8ec;font:14px system-ui,sans-serif}}deep-player{{display:block;position:relative}}\
 deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain}}[data-deep-notice],[data-deep-unstarted],[data-deep-reading]{{margin:8px 12px}}\
 [data-deep-notice=stopped]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
 [data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
-<deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n\
+<deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
 <script type=\"application/json\" id=\"deep-bundle\">{data}</script>\n</body>\n</html>\n",
-        escape(title),
         element.0,
         integrity(element.1),
     )
@@ -745,7 +748,7 @@ impl Hub<'_> {
         let role = |r: &str| Map::from_iter([("fallback".to_string(), json!(r))]);
         let manifest = serde_json::to_vec_pretty(&built.manifest).unwrap_or_default();
         let (manifest, manifest_sha) = files.put(manifest, Some("json"), role("manifest"));
-        let page = write::index_html_at(doc, &built.manifest, &css, &js);
+        let page = write::index_html_at(doc, &built.manifest, &css, &js, None);
         let (index, index_sha) = files.put(page.into_bytes(), Some("html"), role("index"));
         named.extend([
             json!({"path": css, "sha256": css_sha}),
@@ -884,6 +887,17 @@ impl Hub<'_> {
                 "why": format!("the web player's bundle can't carry {}", names.join(", "))}),
             );
         }
+        let shared = match self.share_card(job, doc)? {
+            None => None,
+            Some(card) => {
+                let scratch = temp_of(&PathBuf::from(&job.out).with_extension("share"));
+                std::fs::create_dir_all(&scratch)
+                    .map_err(|_| json!({"code": "export_unwritable"}))?;
+                let built = self.share_built(job, doc, card, &scratch);
+                let _ = std::fs::remove_dir_all(&scratch);
+                Some(built?)
+            }
+        };
         // #210: a port is the app's own, never the bundle's: each is named in the receipt's
         // `refused` and left out of the document the player reads.
         let ports: Vec<String> = doc
@@ -1083,7 +1097,7 @@ impl Hub<'_> {
             .unwrap_or("A piece");
         let glue = files.by_path[&glue_path].0.clone();
         let index = index_html(
-            title,
+            (title, shared.as_ref().map(|s| &s.written)),
             &manifest,
             (&glue_path, &glue),
             (&element_path, element.as_bytes()),
@@ -1141,6 +1155,14 @@ impl Hub<'_> {
             .map(|(p, (b, _))| (p.clone(), b.clone()))
             .collect();
         all.insert("index.html".into(), index.into_bytes());
+        if let Some(s) = &shared {
+            all.insert(share::STILL.into(), s.png.clone());
+            name(
+                share::STILL,
+                &sha256_hex(&s.png),
+                "the share card's still".into(),
+            );
+        }
         if guard == Some(Guard::WebLeavesOutFont) {
             // Planted (#1040 AC3): an export that leaves out one font it names.
             let font = fonts[0]["sha256"].as_str().unwrap_or_default();
@@ -1222,6 +1244,10 @@ impl Hub<'_> {
         });
         if let Some(audio) = audio {
             receipt["audio"] = audio;
+        }
+        if let Some(mut s) = shared.map(|s| s.receipt) {
+            s["index_bytes"] = json!(all["index.html"].len());
+            receipt["share"] = s;
         }
         Ok(receipt)
     }

@@ -8,8 +8,8 @@ use std::io::{BufReader, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, RgbaImage};
+use deep_pixels::metadata::Orientation;
+use deep_pixels::{DynamicImage, ImageDecoder, ImageError, ImageReader, RgbaImage};
 use sha2::{Digest, Sha256};
 
 /// The most one decode may hold, B: a picture whose full size passes it is refused by its header.
@@ -198,7 +198,7 @@ impl Store {
 
     /// Whether the file named `hash` is there and hashes to its name, read in pieces so nothing
     /// as large as the file is allocated.
-    fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
+    pub fn verify(&self, hash: &[u8; 32]) -> Result<(), Refused> {
         use std::io::Read;
         if let Some(held) = self.held_bytes(hash) {
             let bytes = held.ok_or(refused("asset_missing"))?;
@@ -314,7 +314,7 @@ pub(crate) fn header(
 ) -> Result<[u32; 2], Refused> {
     let size = if decodes_first {
         let bytes = store.read(hash)?;
-        let rgba = image::load_from_memory(&bytes)
+        let rgba = deep_pixels::load_from_memory(&bytes)
             .map_err(undecodable)?
             .to_rgba8();
         [rgba.width(), rgba.height()]
@@ -362,7 +362,7 @@ pub(crate) fn decode(bytes: &[u8], ignores_orientation: bool) -> Result<RgbaImag
     if !fits([w, h]) {
         return Err(refused("over_budget"));
     }
-    let mut limits = image::Limits::default();
+    let mut limits = deep_pixels::Limits::default();
     limits.max_image_width = Some(SIDE);
     limits.max_image_height = Some(SIDE);
     limits.max_alloc = Some(DECODE_CAP);
@@ -384,6 +384,31 @@ pub(crate) fn decode(bytes: &[u8], ignores_orientation: bool) -> Result<RgbaImag
     Ok(decoded.into_rgba8())
 }
 
+pub(crate) fn apply_gamma(bytes: &[u8], rgba: &mut RgbaImage) {
+    let Some(g) = png_gamma(bytes) else {
+        return;
+    };
+    let e = 1.0 / (g * 2.2);
+    for p in rgba.as_chunks_mut::<4>().0 {
+        for c in &mut p[..3] {
+            *c = ((f64::from(*c) / 255.0).powf(e) * 255.0).round() as u8;
+        }
+    }
+}
+
+fn png_gamma(data: &[u8]) -> Option<f64> {
+    let mut at = 8;
+    while at + 12 <= data.len() {
+        let len = u32::from_be_bytes(data[at..at + 4].try_into().ok()?) as usize;
+        if &data[at + 4..at + 8] == b"gAMA" && len == 4 {
+            let v = u32::from_be_bytes(data[at + 8..at + 12].try_into().ok()?);
+            return Some(f64::from(v) / 100_000.0);
+        }
+        at = at.checked_add(12 + len)?;
+    }
+    None
+}
+
 /// A crop in image px (`[x, y, w, h]`) as whole pixels inside a picture of `size`, or the whole
 /// picture with none; `None` when nothing of the picture is left.
 pub fn crop_px(crop: Option<[f64; 4]>, size: [u32; 2]) -> Option<[u32; 4]> {
@@ -399,7 +424,7 @@ pub fn crop_px(crop: Option<[f64; 4]>, size: [u32; 2]) -> Option<[u32; 4]> {
 /// `rgba` flipped as an atlas cell draws it: a quarter turn (4) first, then across (1), then
 /// down (2).
 pub(crate) fn flipped(mut rgba: RgbaImage, flip: u8) -> RgbaImage {
-    use image::imageops::{flip_horizontal, flip_vertical, rotate90};
+    use deep_pixels::imageops::{flip_horizontal, flip_vertical, rotate90};
     if flip & 4 != 0 {
         rgba = flip_horizontal(&rotate90(&rgba));
     }

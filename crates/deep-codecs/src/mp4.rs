@@ -353,7 +353,8 @@ fn stsd(body: &[u8], audio: bool) -> Option<Entry> {
         ..Entry::default()
     };
     let rest = match &e.kind {
-        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"av01" | b"mp4v" | b"jpeg" | b"apcn" | b"ap4h" => {
+        b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"av01" | b"vp09" | b"mp4v" | b"jpeg" | b"apcn"
+        | b"ap4h" => {
             let mut b = Bytes(e.body, 24);
             entry.width = b.u16()?;
             entry.height = b.u16()?;
@@ -391,7 +392,7 @@ fn stsd(body: &[u8], audio: bool) -> Option<Entry> {
     for a in atoms(rest) {
         match &a.kind {
             // #503: ALAC's cookie, Opus's dOps and FLAC's dfLa too.
-            b"avcC" | b"hvcC" | b"av1C" | b"esds" | b"alac" | b"dOps" | b"dfLa" => {
+            b"avcC" | b"hvcC" | b"av1C" | b"vpcC" | b"esds" | b"alac" | b"dOps" | b"dfLa" => {
                 entry.config = Some((a.kind, a.body.to_vec()))
             }
             b"wave" => {
@@ -572,7 +573,7 @@ impl Track {
             for e in &self.edits {
                 let span = scale(e.duration, movie_timescale, self.timescale);
                 if e.media_time < 0 {
-                    at += span;
+                    at = at.saturating_add(span);
                     continue;
                 }
                 let end = if e.duration == 0 {
@@ -585,7 +586,7 @@ impl Track {
                         out.push((i, (s.cts - e.media_time).saturating_add(at)));
                     }
                 }
-                at += span;
+                at = at.saturating_add(span);
             }
         }
         out.sort_by_key(|(i, t)| (*t, *i));
@@ -598,7 +599,7 @@ impl Track {
         let mut at = 0i64;
         for e in &self.edits {
             if e.media_time < 0 {
-                at += scale(e.duration, movie_timescale, self.timescale);
+                at = at.saturating_add(scale(e.duration, movie_timescale, self.timescale));
                 continue;
             }
             return (e.media_time, at);
@@ -612,7 +613,7 @@ impl Track {
             .edits
             .iter()
             .map(|e| scale(e.duration, movie_timescale, self.timescale))
-            .sum();
+            .fold(0i64, i64::saturating_add);
         if self.edits.is_empty() || edited == 0 {
             self.duration as i64
         } else {
@@ -626,7 +627,7 @@ fn scale(v: u64, from: u32, to: u32) -> i64 {
     if from == 0 {
         return 0;
     }
-    (v as u128 * to as u128 / from as u128) as i64
+    (v as u128 * to as u128 / from as u128).min(i64::MAX as u128) as i64
 }
 
 #[cfg(test)]
@@ -687,6 +688,18 @@ mod tests {
         data.extend_from_slice(b"moov");
         data.extend_from_slice(&u64::MAX.to_be_bytes());
         assert!(parse(&data).is_some_and(|m| m.tracks.is_empty()));
+    }
+
+    #[test]
+    fn a_vp9_entry_keeps_its_size_and_vpcc() {
+        let m = parse(include_bytes!("vp9_10_fixture.mp4")).unwrap();
+        let e = &m.tracks[0].entry;
+        let kind = e.config.as_ref().map(|(k, _)| k);
+        let depth = crate::color::depth(&e.fourcc, e.config.as_ref());
+        assert_eq!(
+            ((e.width, e.height), kind, depth),
+            ((64, 64), Some(b"vpcC"), 10)
+        );
     }
 
     #[test]
