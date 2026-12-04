@@ -17,8 +17,8 @@ sha2 = "0.10"
 unicode-normalization = "0.1"
 
 [[test]]
-name = "acceptance_4398_alias"
-path = "../../tests/acceptance/4398/alias.rs"
+name = "acceptance_4398_redraft_alias"
+path = "../../tests/acceptance/4398-redraft-amended/alias.rs"
 
 [[test]]
 name = "acceptance_4398_seek"
