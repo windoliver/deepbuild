@@ -1219,3 +1219,22 @@ redrafted['tests/acceptance/1873/load.test.mjs'] = 'tests/acceptance/1873-redraf
 byHand.push('tests/acceptance/1406/classify.test.mjs', 'tests/acceptance/1873/load.test.mjs');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
+const redrafted4688b2 = {
+  173: ['173/helpers.ts', '173/budgets.test.ts'],
+  177: ['177/helpers.ts', '177/ac6-budgets.live.test.ts'],
+  184: ['184/budgets.test.ts'],
+  189: ['189/lab/helpers.ts', '189/lab-redraft/helpers.ts', '189/lab/ac11-rederive-budget.test.ts', '189/lab-redraft/ac11-rederive-budget.test.ts', '189/saves/ac11-budgets.test.ts'],
+  194: ['194/ac11-budgets.test.ts', '194-redraft-ac11/ac11-budgets.test.ts'],
+  204: ['204/budgets.test.ts'],
+  205: ['205/helpers.ts', '205/ac09-timed.test.ts'],
+  207: ['207/helpers.ts', '207/ac11-budgets.test.ts'],
+  210: ['210/ac8-budgets.test.ts'],
+  211: ['211/ac8-budgets.test.ts'],
+  212: ['212-redraft-3975/ac9-merge.test.ts', '212-redraft-3975/ac9-worker-buffers.test.ts'],
+  213: ['213/ac8-budgets.test.ts'],
+  214: ['214/ac7-budget.test.ts'],
+  220: ['220/helpers.ts', '220/budgets.test.ts'],
+  222: ['222/helpers.ts', '222/budgets.test.ts', '222-redraft-ac7/budgets.test.ts'],
+};
+for (const [issue, paths] of Object.entries(redrafted4688b2)) for (const path of paths) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${issue}-redraft-4688/`;
+byHand.push(...Object.values(redrafted4688b2).flat().filter((path) => path.endsWith('.test.ts')).map((path) => `tests/acceptance/${path}`).filter((path) => !byHand.includes(path)));
