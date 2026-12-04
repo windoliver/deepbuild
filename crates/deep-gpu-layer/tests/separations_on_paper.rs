@@ -46,7 +46,7 @@ fn folder() -> PathBuf {
     dir
 }
 
-fn first_frame(dir: &Path, look: &Value) -> deep_pixels::RgbaImage {
+fn first_frame(dir: &Path, look: &Value) -> image::RgbaImage {
     let call = json!({"call": "film2d", "doc": doc(), "look": look, "fps": 4, "frames": 1, "capture": [0]});
     let line = json!({"out": dir, "calls": [call]}).to_string();
     let mut child = Command::new(env!("CARGO_BIN_EXE_deep-gpu"))
@@ -68,7 +68,7 @@ fn first_frame(dir: &Path, look: &Value) -> deep_pixels::RgbaImage {
     let name = reply["frames"][0]["final"]
         .as_str()
         .unwrap_or_else(|| panic!("a captured frame: {reply}"));
-    deep_pixels::open(dir.join(format!("{name}.png")))
+    image::open(dir.join(format!("{name}.png")))
         .expect("the frame's PNG")
         .to_rgba8()
 }
@@ -77,7 +77,7 @@ fn within_one(got: [u8; 3], want: [u8; 3]) -> bool {
     (0..3).all(|c| got[c].abs_diff(want[c]) <= 1)
 }
 
-fn rgb(frame: &deep_pixels::RgbaImage, x: u32, y: u32) -> [u8; 3] {
+fn rgb(frame: &image::RgbaImage, x: u32, y: u32) -> [u8; 3] {
     let p = frame.get_pixel(x, y).0;
     [p[0], p[1], p[2]]
 }

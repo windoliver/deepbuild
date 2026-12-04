@@ -393,7 +393,8 @@ libc = "0.2"
 # Issue #4395: the record a terminal's readings are written to and its events read from, through SQLite's own
 # bound parameters in place of the sqlite3 CLI; bundled, so no system SQLite is needed.
 rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
-deep-pixels = { path = "../deep-pixels", features = ["image"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
+image = { package = "deep-pixels", path = "../deep-pixels" }
 # Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an
 # indexed PNG; both already in the lockfile.
 gif = "0.14"
@@ -436,6 +437,8 @@ crc32fast = "1"
 serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# #4454: the facade's GPUI frames and captures, only where gpui-kit is.
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "noop", "metal"] }
 deep-replica = { path = "../deep-replica" }
 deep-text-gpui = { path = "../deep-text-gpui" }
