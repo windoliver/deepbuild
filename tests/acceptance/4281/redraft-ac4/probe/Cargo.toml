@@ -1,0 +1,14 @@
+[package]
+name = "ac4-paint-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+twin = []
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+gpui_windows = { package = "gpui-pre-windows", version = "=0.3.14" }

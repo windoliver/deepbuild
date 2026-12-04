@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the desktop and the GPU; paint.test.ts opens a real GPUI window on the desktop and times its frames against the display's refresh, and builds its probe with cargo into this checkout's target/acceptance-4281-redraft-ac4", "slow": ["paint.test.ts"] }
