@@ -65,9 +65,17 @@ beyond 127.0.0.1, no model. A missing Java or jar, or a hub that won't start, fa
 Each is a `lines.json` laid over the change. `model-without-a-spec` drops the `SPECIFICATION Spec` line from the
 design `.cfg`, so TLC checks nothing; the wrong programs of the model itself are the implementer's
 `LandingInTurn.<twin>.cfg` files, which the second model test runs. `only-window-lands-fail` puts the base's
-`onlyWindow` body back. `judges-on-a-stale-main` fetches the branches without main, so the lander never sees main move.
-`trusts-forge-merged` takes the judged tree for the one read back. The last three find lines as they are at the base;
-one the fix rewrites leaves its twin stale, to be redrafted.
+`onlyWindow` body back. `judges-on-a-stale-main` sends the ref update on main with `force: true`, so a moved main
+takes the merge judged on the old one and the other push drops off main. `trusts-forge-merged` takes the judged tree
+for the one read back. The last three find lines as they are at the base, `judges-on-a-stale-main` as the change
+holds them; one the fix rewrites leaves its twin stale, to be redrafted.
+
+## Redraft
+
+`judges-on-a-stale-main` first dropped main from the lander's fetch. Against the change, `moved-main.test.ts` passed with
+it: the ref update still refused, main kept only judged trees and the change was judged again on the new main, so it
+was no wrong program for `#4415.dc9bed8e`. It now forces the ref update, the one line that makes the CAS take a moved main: main is overwritten
+and the change is never judged on the new main.
 
 ## Readings where the issue and the design leave a choice
 
