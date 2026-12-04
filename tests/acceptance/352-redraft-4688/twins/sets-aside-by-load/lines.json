@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/gate-runner.ts": [
+    {
+      "find": [
+        "    if (idle === null || !setAsideUnderLoad(idle, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;"
+      ],
+      "wrong": [
+        "    if (idle === null || !setAsideUnderLoad(load > cores ? 0 : 1000, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;"
+      ]
+    }
+  ]
+}
