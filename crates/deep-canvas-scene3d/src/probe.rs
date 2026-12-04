@@ -57,7 +57,21 @@ pub struct Probe {
     pub priority: f64,
     /// Its capture or bake, as described in the module docs.
     pub data: Arc<Vec<u8>>,
+    pub irradiance: Option<Irradiance>,
 }
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Irradiance {
+    pub spacing: f64,
+    pub bounces: u32,
+    pub rays: u32,
+    pub include: Option<Vec<String>>,
+    pub bake: Option<String>,
+    pub bias: f64,
+    pub validity: f64,
+}
+
+pub const MAX_CELLS: u32 = 64;
 
 /// A probe item's fields, read before the scene's lights are known.
 pub struct Wanted {
@@ -67,6 +81,7 @@ pub struct Wanted {
     pub size: Vec3,
     pub falloff: f64,
     pub priority: f64,
+    pub irradiance: Option<Irradiance>,
 }
 
 fn bad<T>(path: String) -> Result<T, Refused> {
@@ -108,6 +123,14 @@ pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, R
         .get("priority")
         .and_then(Value::as_f64)
         .unwrap_or(0.0);
+    let irradiance = match kind {
+        ProbeKind::Irradiance => Some(irradiance(
+            params.get("irradiance").unwrap_or(&Value::Null),
+            size,
+            &format!("{path}/irradiance"),
+        )?),
+        ProbeKind::Reflection => None,
+    };
     Ok(Wanted {
         id: id.to_string(),
         kind,
@@ -115,6 +138,55 @@ pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, R
         size,
         falloff,
         priority,
+        irradiance,
+    })
+}
+
+fn irradiance(v: &Value, size: Vec3, path: &str) -> Result<Irradiance, Refused> {
+    if !v.is_null() && !v.is_object() {
+        return bad(path.to_string());
+    }
+    let num = |k: &str, d: f64| match v.get(k) {
+        None => Ok(d),
+        Some(x) => x.as_f64().ok_or(()).or_else(|_| bad(format!("{path}/{k}"))),
+    };
+    let spacing = num("spacing", 1.0)?;
+    if !(spacing > 0.0) || size.iter().any(|s| (s / spacing).round() > f64::from(MAX_CELLS)) {
+        return bad(format!("{path}/spacing"));
+    }
+    let bounces = num("bounces", 2.0)?;
+    if ![1.0, 2.0, 3.0].contains(&bounces) {
+        return bad(format!("{path}/bounces"));
+    }
+    let rays = num("rays", 128.0)?;
+    if ![64.0, 128.0, 256.0].contains(&rays) {
+        return bad(format!("{path}/rays"));
+    }
+    let bias = match v.pointer("/bias/normal") {
+        None => 0.05,
+        Some(x) => x
+            .as_f64()
+            .filter(|b| *b >= 0.0)
+            .ok_or(())
+            .or_else(|_| bad(format!("{path}/bias/normal")))?,
+    };
+    let validity = num("validity", 0.4)?;
+    if !(0.0..=1.0).contains(&validity) {
+        return bad(format!("{path}/validity"));
+    }
+    let text = |k: &str| match v.get(k) {
+        None => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.clone())),
+        Some(_) => bad(format!("{path}/{k}")),
+    };
+    Ok(Irradiance {
+        spacing,
+        bounces: bounces as u32,
+        rays: rays as u32,
+        include: text("include")?.map(|c| vec![c]),
+        bake: text("bake")?,
+        bias,
+        validity,
     })
 }
 
@@ -372,6 +444,7 @@ pub fn capture(w: Wanted, lights: &[Light], around: &Surroundings) -> Probe {
         falloff: w.falloff,
         priority: w.priority,
         data: Arc::new(data),
+        irradiance: w.irradiance,
     }
 }
 
@@ -481,6 +554,7 @@ mod tests {
             size: [4.0, 3.0, 4.0],
             falloff: 0.2,
             priority: 0.0,
+            irradiance: None,
         }
     }
 

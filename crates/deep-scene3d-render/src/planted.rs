@@ -107,6 +107,7 @@ pub struct Planted {
     pub ids_ignore_mask: bool,
     /// #424: a cutaway clips the color pass alone, never the shadow passes.
     pub cuts_color_only: bool,
+    pub probe_grid_no_visibility: bool,
     /// #1173: the geometry pass draws one sample a pixel, as the base drew it.
     pub single_sample: bool,
     /// #1173: each frame's resolve blends in half of the previous frame's.

@@ -61,6 +61,7 @@ mod passes;
 mod physics;
 mod plugin;
 mod print2d;
+mod probes;
 mod records;
 mod reference;
 mod regions;
@@ -1084,6 +1085,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)
+                        .chain(deep_canvas_scene3d::bake::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }

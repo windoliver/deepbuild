@@ -198,3 +198,14 @@ fn env_irradiance(n: vec3<f32>) -> vec3<f32> {
 fn sky_at(d: vec3<f32>) -> vec3<f32> {
     return mix(frame.sky_low.rgb, frame.sky_top.rgb, d.y * 0.5 + 0.5);
 }
+
+fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
+    let e = probe_grid_irradiance(in.world, n);
+    if all(e == vec3<f32>(0.0)) {
+        return e;
+    }
+    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let dfg_v = dfg_at(max(dot(n, v), 1e-4), clamp(s.rough, 0.045, 1.0));
+    let spec = dielectric_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
+    return s.base * (1.0 - s.metallic) * (1.0 - spec) * e / 3.14159265;
+}

@@ -1,0 +1,66 @@
+use serde_json::json;
+
+use super::*;
+use crate::look::Look3;
+use crate::label::Labels;
+use crate::scene::evaluate;
+
+fn rooms(crate_size: [f64; 3]) -> Scene {
+    let item = |id: &str, kind: &str, order: &str, params: Value, pos: [f64; 3]| {
+        json!({"id": id, "kind": kind, "layer": "main", "name": id, "order": order, "params": params, "at": {"pos": pos}})
+    };
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "collections": {"statics": {"members": ["floor", "wall", "crate"]}},
+        "items": {
+            "cam": item("cam", "camera@1", "a0", json!({"projection": "perspective", "target": [0, 0, 0], "position": [0, 14, 3], "fov": 55}), [0.0, 0.0, 0.0]),
+            "floor": item("floor", "mark.box@1", "a1", json!({"size": [8.6, 0.2, 4.4]}), [0.1, -0.1, 0.0]),
+            "wall": item("wall", "mark.box@1", "a2", json!({"size": [0.2, 3, 4.4]}), [0.1, 1.5, 0.0]),
+            "crate": item("crate", "mark.box@1", "a3", json!({"size": crate_size}), [-3.0, 0.4, -1.0]),
+            "stray": item("stray", "mark.box@1", "a4", json!({"size": [1, 1, 1]}), [2.0, 0.5, 1.0]),
+            "lamp": item("lamp", "light.point@1", "a5", json!({"power": 2000, "color": [1, 1, 1], "range": 60}), [-2.0, 2.2, 0.0]),
+            "grid": item("grid", "light.probe@1", "a6", json!({"type": "irradiance", "size": [8, 3, 4],
+                "irradiance": {"spacing": 0.5, "rays": 256, "include": "statics", "bake": "bake.rooms"}}), [0.1, 1.5, 0.0]),
+        }
+    });
+    let look = Look3::read(&json!({"roles": {}})).expect("the look reads");
+    evaluate(&doc, 0, &look, &mut Labels::new()).expect("the rooms evaluate")
+}
+
+fn probe(s: &Scene) -> (&Probe, &Irradiance) {
+    let p = s.probes.iter().find(|p| p.id == "grid").expect("the grid probe");
+    (p, p.irradiance.as_ref().expect("its irradiance"))
+}
+
+#[test]
+fn a_grid_holds_its_size_over_its_spacing_and_its_cells_see_up_to_the_wall_from_outside_it() {
+    let s = rooms([0.8, 0.8, 0.8]);
+    let (p, g) = probe(&s);
+    let grid = grid(p, g);
+    assert_eq!(grid.cells, [16, 6, 8]);
+    let vis = visibility(&s, p, g);
+    assert_eq!(vis.len(), 16 * 6 * 8);
+    let at = |x: usize, y: usize, z: usize| vis[(z * 6 + y) * 16 + x];
+    let beside = at(7, 1, 4);
+    assert!((beside[0] - 0.15).abs() < 1e-4, "{beside:?}");
+    assert_eq!(beside[2], OPEN);
+    assert!((at(8, 0, 4)[3] - 0.25).abs() < 1e-4, "{:?}", at(8, 0, 4));
+    assert!(vis.iter().all(|c| c[6] == 1.0), "a cell outside every solid reads invalid");
+}
+
+#[test]
+fn growing_an_included_item_changes_the_key_unless_the_key_omits_content_and_the_stray_box_stays_out() {
+    let small = rooms([0.8, 0.8, 0.8]);
+    let grown = rooms([0.8, 1.6, 0.8]);
+    let (p, g) = probe(&small);
+    let (q, h) = probe(&grown);
+    assert_eq!(key(&small, p, g, false), key(&small, p, g, false));
+    assert_ne!(key(&small, p, g, false), key(&grown, q, h, false));
+    assert_eq!(key(&small, p, g, true), key(&grown, q, h, true));
+    let inputs = inputs(&small, p, g, false);
+    assert_eq!(&inputs.scene[..4], b"glTF");
+    let text = String::from_utf8_lossy(&inputs.scene);
+    assert!(text.contains("\"crate\"") && text.contains("KHR_lights_punctual") && !text.contains("\"stray\""));
+    assert_eq!(inputs.params["rays"], 256);
+}

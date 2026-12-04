@@ -56,6 +56,7 @@ const SCENE: &[&str] = &[
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
+    "grid.wgsl",
     "ao_shade.wgsl",
     "ambient.wgsl",
     "tint.wgsl",

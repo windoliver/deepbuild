@@ -116,6 +116,7 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             after_status: p == Some(Planted::HiddenViewAfterStatus),
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
+        probe_grid_no_visibility: p == Some(Planted::Named(deep_canvas_scene3d::bake::NO_VISIBILITY)),
         local: deep_scene3d_render::local::Planted {
             stale: p == Some(Planted::LocalMapStale),
             ignores_t: p == Some(Planted::LocalMapIgnoresT),
@@ -735,6 +736,19 @@ pub fn shadows(app: &App) -> Result<Vec<u8>, Value> {
             let r = shared.renderer.as_ref().ok_or("no renderer")?;
             r.read_shadows(&device)
                 .ok_or("no shadow map read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<[f64; 3]>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<[f64; 3]>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let mut shared = lock(&s.shared);
+            let r = shared.renderer.as_mut().ok_or("no renderer")?;
+            r.probe_irradiance(&device, &at)
+                .ok_or("no probe points read back".into())
         })
         .map_err(|e| refused("render_failed", e))
 }

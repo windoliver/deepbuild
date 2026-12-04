@@ -22,6 +22,7 @@ pub mod exposure;
 pub mod fill;
 pub mod flare;
 mod glass;
+mod grids;
 pub mod hdr;
 pub mod held;
 pub mod hidden;
@@ -120,6 +121,7 @@ const SHADER: &str = concat!(
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
+    include_str!("grid.wgsl"),
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
@@ -2217,6 +2219,8 @@ impl Renderer {
                 tint::entry(),
                 inset::entry(),
                 cover::entry(),
+                grids::entries()[0],
+                grids::entries()[1],
             ],
         });
         let oit = oit::Oit::new(d);
@@ -2278,6 +2282,7 @@ impl Renderer {
         let tints = tint::Store::new(d);
         let insets = inset::Store::new(d);
         let covers = cover::Store::new(d);
+        let grids = grids::Store::new(d, planted.probe_grid_no_visibility);
         let lights_bind = lights_bind(
             d,
             &lights_layout,
@@ -2290,6 +2295,7 @@ impl Renderer {
             &ies,
             &cluster_buffer,
             [&tints.buffer, &insets.buffer, &covers.buffer],
+            &grids,
         );
         let ao = ao::Passes::new(device);
         let maps = maps::Store::new(d, &device.queue);
@@ -2530,6 +2536,7 @@ impl Renderer {
             ies,
             tints,
             covers,
+            grids,
             insets,
             unlit: None,
             to_world: None,
@@ -3291,6 +3298,7 @@ impl Renderer {
             &self.ies,
             &self.cluster_buffer,
             [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
+            &self.grids,
         );
         self.lights_generation += 1;
         self.bound = self.shared_bound();
@@ -4170,7 +4178,7 @@ impl Renderer {
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
-        let remade = remade | self.covers.upload(device, scene);
+        let remade = remade | self.covers.upload(device, scene) | self.grids.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
         }
@@ -4672,6 +4680,10 @@ impl Renderer {
     /// The copy of the opaque scene that transmission and `backdrop` read (#431), as the last
     /// frame took it: each mip's size and its texels as f32 RGBA, level 0 first; `None` while the
     /// frame holds no copy.
+    pub fn probe_irradiance(&mut self, device: &Device, at: &[([f64; 3], [f64; 3])]) -> Option<Vec<[f64; 3]>> {
+        self.grids.irradiance(device, at)
+    }
+
     pub fn read_backdrop(&self, device: &Device) -> Option<Vec<([u32; 2], Vec<u8>)>> {
         let g = self.glass.as_ref()?;
         (0..glass::levels(g.size))

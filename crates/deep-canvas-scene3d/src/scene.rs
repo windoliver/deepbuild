@@ -943,6 +943,7 @@ pub struct Scene {
     /// Its light probes (#427; Light probe `light.probe@1`), each with its own capture or bake,
     /// in item order. They draw nothing in the look.
     pub probes: Vec<crate::probe::Probe>,
+    pub grids: Vec<std::sync::Arc<crate::bake::Ready>>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
     pub covers: Vec<crate::cover::Cover>,
@@ -2794,6 +2795,7 @@ pub(crate) fn evaluate_compiled(
         read_foam: false,
         read_normal: false,
         probes,
+        grids: Vec::new(),
         tints: crate::tints::tints(map, look, t)?,
         covers,
         volumes,
@@ -2946,10 +2948,27 @@ fn probes(
         }
     }
     let around = crate::probe::Surroundings::of(layers, sky.map(|s| s.ambient));
-    Ok(wanted
-        .into_iter()
-        .map(|w| crate::probe::capture(w, lights, &around))
-        .collect())
+    let mut out = Vec::with_capacity(wanted.len());
+    for mut w in wanted {
+        if let Some(g) = w.irradiance.as_mut() {
+            if let Some(name) = g.include.as_ref().and_then(|c| c.first()).cloned() {
+                let Some(m) = map
+                    .get("collections")
+                    .and_then(|c| c.get(&name))
+                    .and_then(|c| c.get("members"))
+                    .and_then(Value::as_array)
+                else {
+                    return refused(
+                        "ref_unresolved",
+                        format!("items/{}/params/irradiance/include", w.id),
+                    );
+                };
+                g.include = Some(m.iter().filter_map(Value::as_str).map(String::from).collect());
+            }
+        }
+        out.push(crate::probe::capture(w, lights, &around));
+    }
+    Ok(out)
 }
 
 /// Whether `id` and each of its parents are visible (Item: `visible`, inherited).

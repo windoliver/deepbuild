@@ -13,6 +13,7 @@ pub(crate) fn lights_bind(
     ies: &local::Tables,
     grid: &wgpu::Buffer,
     [tints, insets, covers]: [&wgpu::Buffer; 3],
+    grids: &crate::grids::Store,
 ) -> wgpu::BindGroup {
     let cube = env.cube.as_ref().map_or(&env.stub, |c| &c.view);
     let to = env.to.as_ref().map_or(&env.stub, |c| &c.view);
@@ -44,6 +45,8 @@ pub(crate) fn lights_bind(
             tints.as_entire_binding(),
             insets.as_entire_binding(),
             covers.as_entire_binding(),
+            grids.cells.as_entire_binding(),
+            grids.heads.as_entire_binding(),
         ],
     )
 }
