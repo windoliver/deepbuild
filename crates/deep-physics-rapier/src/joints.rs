@@ -6,11 +6,13 @@
 //! them. A step that would turn a hinge 180° or more, or whose start finds a body past the speed
 //! the backend caps, writes `fault {kind: speed_cap}` naming it, so no cap is silent.
 
+use std::collections::BTreeMap;
 use std::f32::consts::PI;
 
-use deep_canvas_physics::backend::{hinge_angle, turn, BodyState, JointState};
+use deep_canvas_physics::backend::{hinge_angle, turn, BodyState, JointState, Push};
 use deep_canvas_physics::doc::{JointKind, Read};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
+use deep_canvas_physics::reading::contact_force;
 use rapier3d::prelude::*;
 
 use crate::{Rapier, Twin};
@@ -207,11 +209,17 @@ impl Rapier {
             return Vec::new();
         }
         let states = self.joint_states();
+        let rate = deep_canvas::grammar::FLICKS_PER_SECOND as f64 / self.step_flicks as f64;
         self.watched
             .iter()
-            .map(|(_, joint, read, _)| {
-                let s = states.iter().find(|s| &s.id == joint)?;
-                match read {
+            .map(|(_, o)| {
+                if o.read == Read::ContactForce {
+                    let (_, h) = self.bodies.iter().find(|(id, _)| *id == o.from)?;
+                    let (_, pushes, _) = self.pushes(&self.world.bodies[*h]);
+                    return Some(contact_force(&pushes, &o.with, rate));
+                }
+                let s = states.iter().find(|s| s.id == o.from)?;
+                match o.read {
                     Read::JointCoordinate => s.coordinate,
                     Read::MotorForce => Some(s.motor),
                     _ => Some(s.force),
@@ -227,11 +235,11 @@ impl Rapier {
         let mut out = Vec::new();
         let h = self.step_flicks;
         let t0 = (self.step as i64 - 1) * h;
-        for (((output, joint, _, levels), r0), r1) in self.watched.iter().zip(before).zip(&after) {
+        for (((output, o), r0), r1) in self.watched.iter().zip(before).zip(&after) {
             let (Some(r0), Some(r1)) = (r0, r1) else {
                 continue;
             };
-            for level in levels {
+            for level in &o.crossings {
                 let direction = if *r0 < *level && *r1 >= *level {
                     1
                 } else if *r0 > *level && *r1 <= *level {
@@ -242,7 +250,7 @@ impl Rapier {
                 let at = (level - r0) / (r1 - r0) * h as f64;
                 out.push(Raw {
                     kind: code("crossing").expect("a physics kind"),
-                    a: joint.clone(),
+                    a: o.from.clone(),
                     a_use: None,
                     b: None,
                     b_use: None,
@@ -256,6 +264,31 @@ impl Rapier {
             }
         }
         out
+    }
+
+    pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>, u32) {
+        let (mut net, mut contacts) = (Vector::ZERO, 0);
+        let mut by_body: BTreeMap<String, Vector> = BTreeMap::new();
+        for c in rb.colliders() {
+            for pair in self.world.contact_pairs_with(*c) {
+                let (sign, other) = if pair.collider1 == *c {
+                    (-1.0, pair.collider2)
+                } else {
+                    (1.0, pair.collider1)
+                };
+                let impulse = pair.total_impulse() * sign;
+                net += impulse;
+                contacts += u32::from(pair.has_any_active_contact());
+                if let Some(u) = self.uses.get(&other) {
+                    *by_body.entry(u.body.clone()).or_insert(Vector::ZERO) += impulse;
+                }
+            }
+        }
+        let pushes = by_body.into_iter().map(|(with, v)| Push {
+            with,
+            impulse: [v.x, v.y, v.z].map(f64::from),
+        });
+        (net, pushes.collect(), contacts)
     }
 
     /// #2248: what an output reads of body `rb` beside its pose and velocity: its mass, kg, its

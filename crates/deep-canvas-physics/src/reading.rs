@@ -12,7 +12,7 @@ use deep_canvas::expr::V;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use crate::backend::{CharacterState, JointState, State};
+use crate::backend::{CharacterState, JointState, Push, State};
 use crate::doc::{Output, Read, Reduce, World};
 use crate::occurrence::step_flicks;
 
@@ -27,11 +27,19 @@ fn euler(q: &[f64]) -> Vec<f64> {
     [rx, ry, rz].map(ops::deg).to_vec()
 }
 
+pub fn contact_force(pushes: &[Push], with: &[String], rate: f64) -> f64 {
+    let mut sum = [0.0; 3];
+    for p in pushes.iter().filter(|p| with.contains(&p.with)) {
+        (0..3).for_each(|i| sum[i] += p.impulse[i]);
+    }
+    ops::sqrt(sum.iter().map(|x| x * x).sum()) * rate
+}
+
 /// What `read` reads of `from` in `s`: one number or one vector; an angle its rotation
 /// `[x, y, z, w]`, which [`shown`] turns into degrees.
 fn raw(
-    read: Read,
-    from: &str,
+    (read, from, with): (Read, &str, &[String]),
+    w: &World,
     s: &State,
     joints: &[JointState],
     walkers: &[CharacterState],
@@ -48,6 +56,7 @@ fn raw(
         Read::Mass => vec![body()?.mass],
         Read::Energy => vec![body()?.energy],
         Read::ContactCount => vec![f64::from(body()?.contacts)],
+        Read::ContactForce => vec![contact_force(&body()?.pushes, with, w.step_rate)],
         Read::JointCoordinate => vec![joint()?.coordinate.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],
         Read::MotorForce => vec![joint()?.motor],
@@ -107,8 +116,8 @@ pub fn value(
     walkers: &[CharacterState],
 ) -> Option<Vec<f64>> {
     if let Some(f) = &o.expr {
-        let var = |(from, read): &(String, Read)| {
-            let v = shown(*read, raw(*read, from, s, joints, walkers)?);
+        let var = |(from, read, with): &(String, Read, Vec<String>)| {
+            let v = shown(*read, raw((*read, from, with), w, s, joints, walkers)?);
             Some(match v.as_slice() {
                 [x] => V::S(*x),
                 v => {
@@ -125,7 +134,7 @@ pub fn value(
         });
     }
     let Some(fold) = o.reduce else {
-        return raw(o.read, &o.from, s, joints, walkers);
+        return raw((o.read, &o.from, &o.with), w, s, joints, walkers);
     };
     let (id, part) = match o.from.split_once('#') {
         Some((id, part)) => (id, Some(part)),
@@ -274,6 +283,7 @@ mod tests {
             linear,
             angular: [0.0; 3],
             contact_impulse: 0.0,
+            pushes: Vec::new(),
             sleeping: false,
             mass: 2.0,
             energy: 7.5,
