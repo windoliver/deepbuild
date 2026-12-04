@@ -431,7 +431,7 @@ pub struct BlendInputs {
 
 /// A layer read back: straight 8-bit RGBA, and what the GPU layer held when the call kept it.
 pub struct Picture {
-    pub image: deep_pixels::RgbaImage,
+    pub image: image::RgbaImage,
     pub floats: Option<Vec<u8>>,
     pub inputs: Vec<BlendInputs>,
     /// #149: each collection target drawn: what it declared and what the device holds.
@@ -1271,21 +1271,21 @@ pub struct Layer<'a> {
     pub canonical: bool,
     /// A 3D writer layer's 3D pixels, straight sRGB-encoded RGBA, which puts the layer in linear
     /// light; `None` for a 2D writer layer.
-    pub base: Option<&'a deep_pixels::RgbaImage>,
+    pub base: Option<&'a image::RgbaImage>,
     /// Keep the float pixels and each blend's inputs.
     pub keep: bool,
     pub planted: Option<Planted>,
     /// Where status can show: the guard every operator's pixels pass.
     pub guard: Option<&'a Guard>,
     /// `--planted`: the other writers' pixels, straight sRGB-encoded RGBA.
-    pub other: Option<&'a deep_pixels::RgbaImage>,
+    pub other: Option<&'a image::RgbaImage>,
     /// #149: where this frame's pixels land on its look's paper, and whether the paper draws.
     pub page: Option<&'a Page>,
     pub ground: bool,
 }
 
 /// `image`, straight sRGB-encoded RGBA, as a texture of premultiplied pixels.
-fn upload(device: &Device, image: &deep_pixels::RgbaImage, size: [u32; 2]) -> wgpu::Texture {
+fn upload(device: &Device, image: &image::RgbaImage, size: [u32; 2]) -> wgpu::Texture {
     let mut premultiplied = image.clone();
     for p in premultiplied.pixels_mut() {
         let a = u16::from(p[3]);

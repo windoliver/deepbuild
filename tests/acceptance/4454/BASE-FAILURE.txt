@@ -1,0 +1,44 @@
+#4454's acceptance suite at the base, 813bf1947 (origin/main), in this worktree with only tests/acceptance/4454 added.
+Mac17,10 / Apple M5 Max / 64 GiB (a reference Mac), macOS build 26B8119, 2026-12-03 02:01 to 02:25 local. The machine
+was loaded by other sessions (one-minute load about 150 to 200 on 18 cores). Toolchain 1.99.1, CARGO_INCREMENTAL=0,
+NO_COLOR=1, run with no lease. Here the change and the merge base are the same commit, so both probe builds hold the
+same deep-images.
+
+Commands:
+  PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH" CARGO_INCREMENTAL=0 NO_COLOR=1 \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/4454 --no-file-parallelism dependencies.test.ts planted.test.ts
+  (the same) ... parity.test.ts speed.test.ts
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4454/tsconfig.json   (exit 0)
+
+Summary:
+  AC3 dependencies.test.ts            FAIL  9 workspace crates depend on image directly: deep-codecs, deep-app,
+                                            deep-images, deep-effects-render, deep-gpu-layer, deep-groups-render,
+                                            deep-marks-render, deep-replica, deep-show (all normal dependencies).
+                                            The issue names seven; cargo metadata also lists deep-effects-render
+                                            and deep-groups-render.
+  AC2 planted.test.ts, shipped        PASS  the base decodes as stored and reduces in linear light
+  AC2 planted.test.ts, gAMA plant     FAIL  BLOCKED: deep_images::Plant::named knows no plant `applies_image_gamma`
+  AC2 planted.test.ts, linear plant   FAIL  BLOCKED: deep_images::Plant::named knows no plant `skips_linear_light`
+  AC1 parity.test.ts                  PASS  the base against itself: all 11,000 levels byte-exact (it can't fail here;
+                                            it judges the change)
+  AC1 speed.test.ts                   SKIP  INCONCLUSIVE (reading only): the load at a run's start and end was above
+                                            the 18 cores. At the base the change is the merge base, so its runs would
+                                            sit near the merge base's p50, twice the limit, a FAIL on a quiet machine.
+                                            The default reporter didn't print the five readings, and a second run
+                                            (about 20 minutes) was not made.
+  AC4                                 none  proven by the existing suites, not here
+
+Run 1 (dependencies, planted): Tests 3 failed | 1 passed (4), 130.6 s (most of it the release build of the probe).
+  FAIL dependencies.test.ts > AC3 #4454.d6fce886 ... cargo metadata lists no workspace member with a normal, dev or
+       build dependency on the image package, on any target
+  AssertionError: 9 workspace crates depend on image directly: expected [ 'deep-codecs (normal)', …(8) ] to deeply equal []
+  + [ "deep-codecs (normal)", "deep-app (normal)", "deep-images (normal)", "deep-effects-render (normal)",
+  +   "deep-gpu-layer (normal)", "deep-groups-render (normal)", "deep-marks-render (normal)", "deep-replica (normal)",
+  +   "deep-show (normal)" ]
+  FAIL planted.test.ts > ... planted applies_image_gamma ...
+  AssertionError: BLOCKED: planted applies_image_gamma: deep_images::Plant::named knows no plant `applies_image_gamma`
+  FAIL planted.test.ts > ... planted skips_linear_light ...
+  AssertionError: BLOCKED: planted skips_linear_light: deep_images::Plant::named knows no plant `skips_linear_light`
+
+Run 2 (parity, speed): Test Files 2 passed (2), Tests 1 passed | 1 skipped (2), 1262.4 s (making the 1,000 pictures,
+  laying and building the merge base's probe, 11,000 levels a side, then 12 timed runs under load).

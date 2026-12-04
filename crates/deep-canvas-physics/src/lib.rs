@@ -14,6 +14,7 @@ pub mod golden;
 pub mod inertia;
 pub mod kit;
 pub mod module;
+pub mod motor;
 pub mod nav;
 pub mod occurrence;
 pub mod pairs;

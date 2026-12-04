@@ -261,9 +261,9 @@
           "spec": "^3",
           "why": "Issue #1454: the app signs its answers as the device you paired; the version already in the tree."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #339: the captured frame as gpui's RenderImage, and the held run's frame written as a PNG; on every platform the app builds on since the frame's pixels became a gpui image (show.rs). Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #339: the captured frame as gpui's RenderImage, and the held run's frame written as a PNG; on every platform the app builds on since the frame's pixels became a gpui image (show.rs). Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "deep-text": {
           "spec": "* path=../deep-text",
@@ -298,10 +298,6 @@
         "deep-app": {
           "spec": "* path=.",
           "why": "Issue #1457: the app binary holds the product alone, so its own tests build it again with the spike and fixtures features they read."
-        },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #4370: #995's redraft panel test (acceptance_995) reads its pictures through image@0.25 itself, and test files are never edited; gpui keeps that version in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -451,9 +447,9 @@
           "spec": "^0.10",
           "why": "Issue #124: deep_drive names its snapshots, screenshots, frames and trace by SHA-256, as the evidence store does. Already in the workspace tree."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #124: masks, highlight strips and PNG encoding of deep_drive's screenshots and recorded frames, on GPUI's own RgbaImage. Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #124: masks, highlight strips and PNG encoding of deep_drive's screenshots and recorded frames, on GPUI's own RgbaImage. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "crc32fast": {
           "spec": "^1",
@@ -1283,9 +1279,9 @@
           "spec": "* path=../deep-text-gpui",
           "why": "Issue #391: shapes and paints each text mark through the canvas's atlas, never GPUI's text system."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #391: the RgbaImage a writer-layer cache holds and hands GPUI as a RenderImage. Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #391: the RgbaImage a writer-layer cache holds and hands GPUI as a RenderImage. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -1368,6 +1364,10 @@
         "deep-text-gpui": {
           "spec": "* path=../deep-text-gpui",
           "why": "Issue #230: on macOS with its gpui feature, where a text mark is painted through the GPUI patch; every platform shapes through it with the feature off."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4454: the facade's `gpui` feature, which hands its pictures to GPUI as frames and takes GPUI's captures back, only where gpui-kit is."
         }
       }
     },
@@ -1531,9 +1531,9 @@
           "spec": "* path=../deep-text",
           "why": "Issue #393: the canvas's own shaper for text in snapshots, and the bundled faces the look resolves against."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG. Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -1752,6 +1752,10 @@
         "objc2-foundation": {
           "spec": "^0.3",
           "why": "Issue #1551: the point (NSPoint) a `wake` posts its pointer move at; already in the lockfile."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4454: the facade's `gpui` feature, which hands its pictures to GPUI as frames and takes GPUI's captures back, only where gpui-kit is."
         }
       }
     },
@@ -1925,9 +1929,9 @@
           "spec": "^1",
           "why": "Issue #377: the test render module's region records, written to a storage buffer."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #377: window captures written as PNGs, and the blank guard's comparisons read from PNGs. Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #377: window captures written as PNGs, and the blank guard's comparisons read from PNGs. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -2038,6 +2042,10 @@
         "gpui-shell": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4454: the facade's `gpui` feature, which hands its pictures to GPUI as frames and takes GPUI's captures back, only where gpui-kit is."
         }
       },
       "target.'cfg(windows)'.dependencies": {
@@ -2249,9 +2257,9 @@
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a frame's 2D view and the mediums an item's paint lays. Already in the workspace tree."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         }
       }
     },
@@ -2297,9 +2305,9 @@
           "spec": "^1",
           "why": "Issue #1561: #2032's occluder segments and bins cast to bytes for the light pass's buffers (moved with lightfx.rs from deep-gpu-layer)."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer). Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer). Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -2545,9 +2553,9 @@
           "spec": "^0.10",
           "why": "Issue #498: every job names the file it read or wrote by its SHA-256; already in the tree."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
-          "why": "Issue #498: PNG images decoded in the worker. Issue #4370: through the workspace's one picture facade, not image@0.25."
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #498: PNG images decoded in the worker. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "png": {
           "spec": "^0.18",
@@ -3061,13 +3069,13 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #1486: the pinned sRGB transfer the levels average through, in linear light."
         },
-        "deep-pixels": {
-          "spec": "* path=../deep-pixels",
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #4370: PNG and JPEG pictures decoded inside the decode caps, through the workspace's one picture facade."
         },
         "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree."
+          "spec": "^0.11",
+          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree. Issue #4454: 0.11, which hashes on the CPU's SHA-256 instructions where 0.10 needs its `asm` feature."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -3088,6 +3096,18 @@
         "wide": {
           "spec": "^1",
           "why": "Issue #4370: a level's block sums four lanes at a time (NEON, AVX or SSE2); already in the tree (rapier, simba)."
+        }
+      }
+    },
+    "crates/deep-bake/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #1912: the canvas's own evaluation of a material at a point, built to wasm for the bake job's tool and checks."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
         }
       }
     },
@@ -4031,9 +4051,9 @@
           "spec": "^1",
           "why": "Issue #4370: a buffer's bytes read as pixels without a copy; already in the tree."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #4370: behind the `image` feature only, the gpui crate's own picture types and a JPEG encode; gpui keeps image@0.25 in the tree."
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #4454: behind the `gpui` feature only, GPUI's own picture and frame types, which the vendored gpui re-exports, so no workspace crate names image@0.25."
         },
         "png": {
           "spec": "^0.18",
@@ -4072,6 +4092,14 @@
         "cc": {
           "spec": "^1",
           "why": "Issue #4483: compiles packages/supervisor/native/pty.c into deep-supervisor so helper pty keeps working until #4384 retires pty.c; already in the lockfile."
+        }
+      }
+    },
+    "tests/acceptance/4454/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-images": {
+          "spec": "* path=../../../../crates/deep-images",
+          "why": "Issue #4454: the acceptance probe decodes and reduces #1486's pictures through deep-images' public entry, built from each checkout's own copy; test-only, outside the workspace."
         }
       }
     }

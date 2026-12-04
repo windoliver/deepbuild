@@ -199,7 +199,7 @@ fn open<V: Render + 'static>(
 
 /// Draws the window warm and reads it back: the first frame lays out and uploads the glyph pages,
 /// the second draws warm, and the refusals are the shown frame's.
-fn draw(cx: &mut HeadlessAppContext, handle: AnyWindowHandle) -> deep_pixels::RgbaImage {
+fn draw(cx: &mut HeadlessAppContext, handle: AnyWindowHandle) -> image::RgbaImage {
     for _ in 0..2 {
         cx.update_window(handle, |_, window, cx| window.render_frame(cx))
             .expect("the window draws");

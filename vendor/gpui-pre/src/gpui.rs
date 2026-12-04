@@ -151,6 +151,7 @@ pub use text_system::*;
 pub use util::{FutureExt, Timeout};
 pub use view::*;
 pub use window::*;
+pub use image::{Frame as GpuiFrame, RgbaImage as GpuiImage}; // DeepBuild patch (windoliver/deepbuild#4454)
 
 #[cfg(not(target_family = "wasm"))]
 pub use pollster::block_on;

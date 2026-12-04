@@ -316,6 +316,12 @@ impl Rapier {
                     rb.wake_up(true);
                 }
                 // #251: a vehicle body holds each until its next.
+                "drive" if d.get("stall").is_some() && d.get("free_speed").is_some() => {
+                    let (stall, free) = (num(d, "stall"), num(d, "free_speed"));
+                    if !self.vehicles.hold_line(&i.target, stall, free) {
+                        return Err(not_vehicle(i));
+                    }
+                }
                 "drive" | "steer" | "brake" => {
                     let key = if i.kind == "steer" { "angle" } else { "force" };
                     if !self.vehicles.hold(&i.target, &i.kind, num(d, key)) {
