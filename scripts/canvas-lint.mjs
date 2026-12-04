@@ -277,7 +277,6 @@ function testSpans(code) {
 }
 
 function scanHotPaths(workspace) {
-  let files = 0;
   for (const { name, root: crateRoot } of workspace) {
     const src = join(crateRoot, 'src');
     if (!drawsCanvas(name)) continue;
@@ -286,7 +285,6 @@ function scanHotPaths(workspace) {
       const path = join(file.parentPath ?? file.path, file.name);
       const inCrate = toPosix(relative(crateRoot, path));
       if (!file.isFile() || !file.name.endsWith('.rs') || !hotPath(inCrate)) continue;
-      files++;
       const source = readFileSync(path, 'utf8');
       const code = stripRust(source);
       const tests = testSpans(code);
@@ -297,7 +295,6 @@ function scanHotPaths(workspace) {
       }
     }
   }
-  return files;
 }
 
 // libm is pinned so every check reads one implementation of each function; that holds only while
@@ -695,7 +692,7 @@ try {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
     scanColor(colored);
-    const hot = scanHotPaths(workspace);
+    scanHotPaths(workspace);
     let lines = 0;
     for (const [file, entries] of Object.entries(accepted))
       for (const { finding, count } of entries) {
@@ -705,7 +702,7 @@ try {
     runClippy(scope);
     const curvesOnly = colored.map((crate) => crate.name).filter((name) => !crates.includes(name));
     const curves = curvesOnly.length ? ` and ${plural(curvesOnly.length, 'crate')} read for sRGB curves (${curvesOnly.join(', ')})` : '';
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed, ${plural(hot, 'hot-path file')} free of untyped JSON${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);
