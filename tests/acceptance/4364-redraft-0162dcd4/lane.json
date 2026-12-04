@@ -1,0 +1,1 @@
+{ "alone": true, "why": "builds deep-physics in release twice (this checkout and the merge base bb228c4b5 through git archive) and times the 800-body drop on the real clock, base, checkout and planted twin alternated, 5 runs a side, judged with each run's 1-minute load", "timed": ["planted-uses-rebuild.test.ts"] }
