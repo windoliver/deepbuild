@@ -105,7 +105,11 @@ fn box_set_at_rest_on(deg: f64) -> Fixture {
 }
 
 fn kit_rows(twin: Twin, fixtures: &[Fixture]) -> Vec<Value> {
-    let new = || -> Box<dyn Backend> { Box::new(Rapier { twin, ..Rapier::default() }) };
+    let new = || -> Box<dyn Backend> {
+        let mut r = Rapier::default();
+        r.twin = twin;
+        Box::new(r)
+    };
     kit::run(&new, fixtures, Planted::None).results
 }
 

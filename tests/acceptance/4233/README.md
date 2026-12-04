@@ -122,6 +122,14 @@ fails on the seed and prints one line starting `READINGS `. Write that line's JS
 `base-readings.json`. Take it at the base, never at the change: readings taken from an implementation prove nothing.
 `hashes.rs` names nothing the issue adds, so it compiles at the base; `friction.rs` doesn't (see `BASE-FAILURE.txt`).
 
+## Redraft 1
+
+At base commit `74cdf84fb` too, `friction.rs:108` failed to compile with E0451: `kit_rows` built the backend as
+`Rapier { twin, ..Rapier::default() }`, and struct update syntax from outside the crate needs every field of
+`Rapier` visible, while only `twin` is public. `kit_rows` now builds `Rapier::default()` and then sets its public
+`twin`. No other line, value or judge changed. Item 3 of "What the implementer adds" means the same backend, built
+this way.
+
 ## On the base
 
 See `BASE-FAILURE.txt`: not run (no grant for this job). It gives each test's expected base reading, read from the
