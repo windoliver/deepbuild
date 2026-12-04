@@ -953,4 +953,43 @@ mod tests {
         };
         assert_eq!(e.top(3), ["b", "a", "c"]);
     }
+
+    #[test]
+    fn a_patch_by_its_referrers_sums_the_frames_cost_and_leaves_channels_of_other_items_alone() {
+        let sealed = sized_with_tick();
+        let mut doc = board(2, false);
+        doc["items"]["m"]["params"]["rows"] = json!(30);
+        doc["items"]["s1"]["params"]["rows"] = json!(4);
+        doc["items"]["far"] = json!({"kind": "rect@1", "params": {"box": [0, 0, 1, 1]}});
+        doc["channels"] = json!({"slide": {"target": "items/far/params/box/0", "type": "f32",
+            "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}}}});
+        let key = |issues: &[crate::document::Issue]| -> Vec<String> {
+            issues
+                .iter()
+                .map(|i| format!("{} {:?} {} {}", i.code, i.ids, i.path, i.actual))
+                .collect()
+        };
+        let packs = crate::document::Packs::default();
+        let mut issues = crate::document::check_in(&doc, &sealed).issues;
+        assert!(issues.iter().any(|i| i.code == "over_budget"));
+        let mut referrers = crate::document::Referrers::of(&doc);
+        for (id, rows) in [("s0", 1.0), ("s1", 0.0), ("m", 2.0), ("s1", 40.0)] {
+            let was = doc["items"][id].clone();
+            doc["items"][id]["params"]["rows"] = json!(rows);
+            let changed = std::collections::BTreeSet::from([id.to_string()]);
+            let full = crate::document::check_in(&doc, &sealed).issues;
+            let rechecked = crate::document::recheck_with(
+                &mut doc, &issues, &changed, &sealed, &referrers, &packs,
+            )
+            .expect("an item no channel names is rechecked by its referrers");
+            assert_eq!(key(&rechecked), key(&full), "{id} at {rows} rows");
+            referrers.update(id, Some(&was), doc["items"].get(id));
+            issues = full;
+        }
+        assert!(issues.iter().any(|i| i.code == "over_budget"));
+        let changed = std::collections::BTreeSet::from(["far".to_string()]);
+        let named =
+            crate::document::recheck_with(&mut doc, &issues, &changed, &sealed, &referrers, &packs);
+        assert!(named.is_none(), "an item a channel names is checked whole");
+    }
 }

@@ -618,17 +618,7 @@ fn module_checks(
             }
         }
     }
-    if cost > FRAME_CPU_MS {
-        let mut issue = Issue::envelope(
-            "over_budget",
-            "items".into(),
-            json!(cost),
-            &format!("the items cost {cost} ms of CPU a frame, past the {FRAME_CPU_MS} ms budget"),
-        );
-        issue.severity = "warning";
-        issue.ids = costly;
-        issues.push(issue);
-    }
+    issues.extend(costs::frame_issue(cost, costly));
 }
 
 /// The class's `fill_shaded` (#1634; Light and the light policy): every `light.*` item with
@@ -794,6 +784,7 @@ pub fn recheck_with(
 pub struct Referrers {
     named_by: BTreeMap<String, BTreeSet<String>>,
     children: BTreeMap<String, BTreeSet<String>>,
+    costs: costs::CostCache,
 }
 
 impl Referrers {
@@ -811,6 +802,7 @@ impl Referrers {
 
     /// Moves `id`'s entries from the item it was to the item it is.
     pub fn update(&mut self, id: &str, was: Option<&Value>, now: Option<&Value>) {
+        self.costs.stale(id);
         for (item, add) in [(was, false), (now, true)] {
             let Some(item) = item else { continue };
             let entry = |map: &mut BTreeMap<String, BTreeSet<String>>, key: &str| {
@@ -880,16 +872,13 @@ fn recheck_by(
     let packed = member(doc, "packs")
         .and_then(Value::as_array)
         .is_some_and(|p| !p.is_empty());
-    let costly = member(doc, "items")
-        .and_then(Value::as_object)
-        .is_some_and(|items| {
-            sealed.ops.iter().filter(|o| o.op.cost.is_some()).any(|o| {
-                items
-                    .iter()
-                    .any(|(id, item)| o.op.applies.is_none_or(|a| a(doc, id, item)))
-            })
-        });
-    if !maps_empty || sealed.has_costs() || costly || packed || member(doc, "budget").is_some() {
+    let index = match reach {
+        Reach::Index(refs) => Some(refs),
+        _ => None,
+    };
+    let whole =
+        index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
+    if whole || packed || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
@@ -937,6 +926,11 @@ fn recheck_by(
             affected.extend(more.into_iter().cloned());
         }
     }
+    if index.is_some() && !maps_empty && costs::maps_name(doc, &affected) {
+        return None;
+    }
+    let frame =
+        index.and_then(|refs| costs::frame_cost(&refs.costs, doc, items, &affected, sealed));
     // What they read: their ancestors, the items their params name, and the camera.
     let mut context: BTreeSet<String> = affected.clone();
     if let Some(camera) = member(doc, "camera").and_then(Value::as_str) {
@@ -1014,6 +1008,8 @@ fn recheck_by(
         .filter(|i| !touches(i))
         .cloned()
         .chain(fresh.into_iter().filter(|i| touches(i)))
+        .filter(|i| index.is_none() || !costs::frame_warning(i))
+        .chain(frame)
         .collect();
     sort_issues(&mut out);
     Some(out)
@@ -2057,6 +2053,7 @@ mod budget;
 use budget::{check_budget, lights_check};
 mod transport;
 use transport::check_transport;
+mod costs;
 pub use transport::frame_rate_of;
 
 /// A bound value's fields (Bound value).
