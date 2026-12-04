@@ -79,6 +79,7 @@ import { ISSUE_LINK, ISSUE_UNREAD, liveFetch, liveGraphql, readIssue, recordedFe
 import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
+import { serverErrorStop } from './server-error.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -1254,9 +1255,9 @@ export class Core {
 
   // ---- Hooks.
 
-  /** A Claude Code stop whose payload says server_error, under 10 minutes old: the try of the host its API calls go to. */
+  /** A stop whose payload says a server_error its facts read as timed_out, under 10 minutes old: the try of the host its API calls go to. */
   private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {
-    if ((meta.agent !== 'claude-code' && meta.agent !== 'claude') || meta.fields?.error !== 'server_error' || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
+    if (!serverErrorStop(meta.agent, meta.fields) || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
     const host = apiHost();
     const trying = tries.get(host) ?? reachable(host);
     tries.set(host, trying);
@@ -2107,24 +2108,21 @@ export class Core {
     if (cause === 'timed_out' && meta.network && !meta.network.reached) { data.owner = 'you'; data.signature = signature('stop:network', meta.network.host); }
   }
 
-  /**
-   * What the session has spent so far, as turn.usage (#45), off the hook's path: Claude Code's from its transcript and
-   * its subagents', estimated from the rate card; Codex's from its rollout, by its adapter, unpriced. A stop that reads
-   * nothing records nothing, so that turn's usage reads unknown.
-   */
+  /** What the session has spent so far, as turn.usage (#45), off the hook's path, by its adapter's readUsage; a stop that reads nothing records nothing, so that turn's usage reads unknown. */
   private async recordUsage(meta: HookMeta): Promise<void> {
+    const adapter = FOREIGN.has(meta.agent) ? undefined : adapterOf(meta.agent);
+    if (!adapter?.readUsage) return;
     let usage: Obj | undefined, v = 1;
-    if (meta.agent === 'claude-code') {
+    if (((adapter.facts as Obj).usage as Obj | undefined)?.cost === 'reported') {
       const tail = this.state.tails.get(meta.session) ?? new UsageTail();
       this.state.tails.set(meta.session, tail);
       const { tokens, cost, model } = await tail.read(meta.transcript);
       // turn.usage@2 (#3250): the cache writes' two lifetimes apart, inside input as before, and the count's "at least".
       if (model) v = 2, usage = { turn: this.state.live.get(meta.session)?.turnAsk ?? meta.fields?.prompt_id ?? meta.id, model, covers: 'session', tokens: { input: tokens.input + tokens.cache_write, cached: tokens.cache_read, output: tokens.output, exact: true, cache_write_5m: tokens.cache_write_5m, cache_write_1h: tokens.cache_write_1h }, cost };
-    } else if (meta.agent === 'codex') {
+    } else {
       const text = await readFile(meta.transcript, 'utf8').catch(() => '');
       const lines = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as JsonValue]; } catch { return []; } });
-      // The session's total, the last it reads; counted as the growth since the one before.
-      usage = registry().get('codex').readUsage?.(lines).at(-1) as unknown as Obj | undefined;
+      usage = adapter.readUsage(lines).at(-1) as unknown as Obj | undefined;
     }
     if (!usage) return;
     await this.appendCore('turn.usage', usage, { subject: `session:${letters(meta.session)}`, v }, { session: meta.session, agent: meta.agent });
