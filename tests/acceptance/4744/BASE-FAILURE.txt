@@ -1,0 +1,40 @@
+#4744 acceptance suite at the base, 4746e2084, December 4, 2026, on this Apple silicon Mac (macOS 27.2).
+
+Result: INCONCLUSIVE. The suite has not run at the base. This is not a base failure record yet.
+
+What ran:
+
+  node scripts/throttle.mjs build -- cargo build --locked --bin deep-gpu --bin deep-show
+    Finished `dev` profile [unoptimized] target(s) in 11m 40s   (exit 0; the build the suite's files reuse)
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4744/tsconfig.json
+    exit 0
+
+What didn't run, twice, under the machine's test grant:
+
+  NODE_OPTIONS=--conditions=development CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test -- node node_modules/vitest/vitest.mjs run tests/acceptance/4744 --configLoader runner --no-file-parallelism
+    INCONCLUSIVE no grant: no test grant came within 30 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+    exit 3
+
+  the same with --wait 25
+    INCONCLUSIVE no grant: no test grant came within 25 min
+      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+    exit 3
+
+The job's hour for testing was spent waiting for those grants, so the suite was not run bare beside the machine's
+other runs. Each test's result at the base is therefore unknown:
+
+  operator-draws.test.ts
+    AC1 #4744.7b157d80 a box whose material names a gpu.material@1 operator ...   not run (expected: fails, the web
+                                                                                  canvas's box near black against
+                                                                                  view3d's blue)
+    AC1 #4744.7b157d80 the same box with a plain material and no operator ...    not run (expected: passes)
+  failed-pipeline.test.ts
+    AC2 #4744.c5b0c875 when Chrome fails to build the player's render pipelines  not run (expected: fails, no notice
+                                                                                  and probe().raised [])
+    AC2 #4744.c5b0c875 the planted twin ...                                      not run (expected: passes)
+
+To finish this record: run the command above once at 4746e2084 when the test grant is free, and replace this file
+with its output, every home folder written as ~ and every temporary folder as <tmp>.
