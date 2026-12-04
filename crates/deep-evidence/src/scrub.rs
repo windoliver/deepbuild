@@ -911,7 +911,7 @@ impl Scrubber {
     }
 }
 
-fn pattern_ranges(rules: &Rules, text: &[u8], hits: &[(isize, u32)]) -> Vec<Range> {
+fn pattern_ranges(table: &Rules, text: &[u8], hits: &[(isize, u32)]) -> Vec<Range> {
     let t = Text(text);
     let mut windows: HashMap<isize, Vec<usize>> = HashMap::new();
     for &(at, id) in hits {
@@ -921,14 +921,14 @@ fn pattern_ranges(rules: &Rules, text: &[u8], hits: &[(isize, u32)]) -> Vec<Rang
             0
         };
         let rules = windows.entry(start).or_default();
-        for &r in &rules.needles[id as usize].rules {
+        for &r in &table.needles[id as usize].rules {
             if !rules.contains(&r) {
                 rules.push(r);
             }
         }
     }
     let windows: Vec<(isize, Vec<usize>)> = windows.into_iter().collect();
-    let rules = &rules.rules;
+    let rules = &table.rules;
     let run = |windows: &[(isize, Vec<usize>)]| {
         let mut ranges = Vec::new();
         for (start, found) in windows {
