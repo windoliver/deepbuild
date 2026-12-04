@@ -1,0 +1,15 @@
+Not run here: this blind job may not build. The base run is done by the implementer's session under a granted unit,
+at base commit 0590d3c01b19b5c1234f5aa3fb9c933498ec9903, with
+
+  cargo test -p deep-physics-rapier --test acceptance_4235_redraft
+
+and its output replaces this text.
+
+Expected at the base:
+
+- the_body_on_the_turning_arm_reads_v_squared_over_r_toward_the_hinge_at_every_step_of_its_third_second FAILS at
+  assert_eq!(reply["ok"], true): the world reader refuses `read: acceleration` and `read: acceleration_size`, which
+  are not among its reads, so the bake replies ok: false naming outputs/accel/read.
+- the_hinge_motor_turns_the_body_at_90_degrees_a_second_on_a_1_m_arm_through_its_third_second PASSES: it reads only
+  `speed` and `position`, which the base has, and shows the world turns the body at 90°/s on a 1 m arm. If it fails,
+  the world is wrong and the second test's failure proves nothing.

@@ -1,0 +1,18 @@
+Not run by this job: a blind job may run no cargo or other build on its machine. The base run is done by the
+implementer's session, under a granted unit, at base commit 0590d3c01b19b5c1234f5aa3fb9c933498ec9903, with the
+wiring file crates/deep-physics-rapier/tests/acceptance_4235_redraft2.rs in place:
+
+  cargo test --locked -p deep-physics-rapier --test acceptance_4235_redraft2
+
+Expected there: both tests fail at the bake, for the criterion's reason. The base's world reader knows no read
+named acceleration or acceleration_size (crates/deep-canvas-physics/src/doc/reads.rs, READS), so the bake of the
+arm world is refused and each test fails with
+
+  AC3 #4235.4d9496d5: the bake of the 1 kg body on a 1 m arm turned at 90°/s is refused: {reply}
+
+its reply's issues refusing outputs/acceleration/read and outputs/acceleration_size/read with
+physics.missing_field (doc/reads.rs: "... needs a read: one of pose, position, ..."). Neither test may pass at the
+base.
+
+The session that runs it replaces this text with the run's real output (command, machine, load, each test's result
+and message), as tests/acceptance/4401/BASE-FAILURE.txt does.
