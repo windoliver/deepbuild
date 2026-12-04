@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use deep_canvas::columns::baked::{Arrays, Baked, Steps};
 use deep_canvas::columns::{self, Read};
 use deep_canvas::document::Issue;
 use deep_canvas::registry::lists::SealedEntry;
@@ -229,6 +230,34 @@ impl Bake {
             width,
             steps: (array.get("steps")?.as_array()?.iter()).map(step).collect(),
         })
+    }
+
+    /// #4372: a bake read from the host's binary columns, as [`Bake::read`] reads its JSON form.
+    pub fn of(array: &Baked) -> Bake {
+        let size = array.elem.size();
+        let width = array.elem.width();
+        let run = |(start, bytes): &(u32, Vec<u8>)| {
+            let mut flat = vec![0.0; bytes.len() / size * width];
+            for (b, out) in bytes.chunks_exact(size).zip(flat.chunks_exact_mut(width)) {
+                array.elem.numbers(b, out);
+            }
+            (*start as usize, flat)
+        };
+        let step = |s: &deep_canvas::columns::baked::BakedStep| Step {
+            at: s.step,
+            changed: (s.changed.iter())
+                .map(|[a, b]| [*a as usize, *b as usize])
+                .collect(),
+            runs: s.runs.iter().map(run).collect(),
+        };
+        Bake {
+            ty: array.elem.name().to_string(),
+            count: array.count,
+            every: array.every.max(1),
+            linear: array.linear,
+            width,
+            steps: array.steps.iter().map(step).collect(),
+        }
     }
 
     fn steps(&self) -> impl Iterator<Item = i64> + '_ {
@@ -746,7 +775,7 @@ impl Skin {
         format!("{}.{}", self.logic, self.positions)
     }
 
-    fn first(array: &Value) -> Vec<V3> {
+    fn first(array: &dyn Steps) -> Vec<V3> {
         let read = Read::whole(&json!({"as": "f64"}), "vec3");
         let mapped = read.and_then(|r| columns::mapped(&r, array, 0, None));
         mapped.map_or(Vec::new(), |m| m.values.as_chunks::<3>().0.to_vec())
@@ -790,7 +819,7 @@ impl Skin {
         Some(item)
     }
 
-    fn target(&self, doc: &Value, array: &Value) -> Option<Target> {
+    fn target(&self, doc: &Value, array: &dyn Steps) -> Option<Target> {
         match &self.item {
             Some(id) => Some((id.clone(), doc.get("items")?.get(id)?.clone(), false)),
             None => {
@@ -868,14 +897,21 @@ pub fn skins(doc: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-pub fn write_skins(doc: &mut Value, t: i64) {
+/// Each skin of `doc` written at `t` from its positions array, read from the host's binary
+/// columns (`logic`) where they hold it, else from the document's `arrays`.
+pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
     let mut writes = Vec::new();
     for (id, item) in meshes(doc) {
         let Some(skin) = Skin::read(id, item) else {
             continue;
         };
-        let Some(array) = doc.get("arrays").and_then(|a| a.get(skin.form())) else {
-            continue;
+        let form = skin.form();
+        let array: &dyn Steps = match logic.and_then(|l| l.get(&form)) {
+            Some(b) => b,
+            None => match doc.get("arrays").and_then(|a| a.get(&form)) {
+                Some(a) => a,
+                None => continue,
+            },
         };
         let Some(target) = skin.target(doc, array) else {
             continue;

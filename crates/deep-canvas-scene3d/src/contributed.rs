@@ -27,6 +27,9 @@ pub struct Fills<'a> {
     /// What the host keeps between a run's frames, where it keeps it.
     pub memo: Option<&'a RefCell<Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
+    /// #4372: the logic arrays the host hands the frame as binary columns, by form, which its
+    /// readers take before the document's `arrays`.
+    pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
 /// What a host keeps between the frames of one run (#226): each item a module's deform moved,
@@ -73,6 +76,7 @@ impl<'a> Fills<'a> {
             planted,
             memo: None,
             clock_ms: None,
+            logic: None,
         }
     }
 }

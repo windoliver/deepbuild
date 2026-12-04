@@ -11,6 +11,8 @@
 
 use std::collections::BTreeSet;
 
+use deep_canvas::columns::baked::{Arrays, Baked};
+use deep_canvas::columns::{self, Mapped, Read};
 use deep_canvas::document::{Issue, STATUS_ROLE};
 use serde_json::{json, Map, Value};
 
@@ -81,9 +83,9 @@ pub fn resolved(mut overlays: Value) -> Value {
 }
 
 /// One overlay as read from its plate, with the baked array its grid names.
-struct Overlay<'a> {
+struct Overlay<'a, A> {
     grid: &'a str,
-    array: &'a Value,
+    array: A,
     size: [usize; 2],
     origin: [f64; 2],
     cell: f64,
@@ -91,6 +93,55 @@ struct Overlay<'a> {
     opacity: f64,
     /// #552: it reads a fog grid through `match.me`.
     player: bool,
+}
+
+/// Where an overlay's grid is read from: its type's name and its count.
+trait Source<'a>: Copy {
+    fn ty(self) -> &'a str;
+    fn count(self) -> u64;
+}
+
+impl<'a> Source<'a> for &'a Value {
+    fn ty(self) -> &'a str {
+        self["type"].as_str().unwrap_or_default()
+    }
+
+    fn count(self) -> u64 {
+        self["count"].as_u64().unwrap_or(0)
+    }
+}
+
+/// #4372: a frame's grid, from the host's binary columns or the document's `arrays`.
+#[derive(Clone, Copy)]
+enum Grid<'a> {
+    Doc(&'a Value),
+    Logic(&'a Baked),
+}
+
+impl<'a> Source<'a> for Grid<'a> {
+    fn ty(self) -> &'a str {
+        match self {
+            Grid::Doc(a) => a.ty(),
+            Grid::Logic(b) => b.elem.name(),
+        }
+    }
+
+    fn count(self) -> u64 {
+        match self {
+            Grid::Doc(a) => a.count(),
+            Grid::Logic(b) => b.count as u64,
+        }
+    }
+}
+
+impl Grid<'_> {
+    /// The grid as the core's column view folds it at `t`.
+    fn map(self, t: i64) -> Option<Mapped> {
+        match self {
+            Grid::Doc(a) => columns::map(a, t, None, false),
+            Grid::Logic(b) => columns::mapped(&Read::of(&Value::Null, b.elem.name())?, b, t, None),
+        }
+    }
 }
 
 /// A refusal: its code, its path and what it refused there.
@@ -118,10 +169,24 @@ fn plates<'a>(items: Option<&'a Value>) -> impl Iterator<Item = (&'a String, &'a
         .map(|(id, i)| (id, i.get("params").unwrap_or(&Value::Null)))
 }
 
+/// The path of each overlay's grid of each plate of `doc`.
+pub(crate) fn grid_paths(doc: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    for (id, params) in plates(doc.get("items")) {
+        let n = params["overlays"].as_array().map_or(0, Vec::len);
+        out.extend((0..n).map(|k| format!("items/{id}/params/overlays/{k}/grid")));
+    }
+    out
+}
+
 /// Each overlay of the plate `id` (its `params`), its grid read from `arrays` (the document's,
 /// which the host bakes); or the first refusal. A role resolves in the look the frame draws in,
 /// where one the look lacks tints nothing; a status role is refused here.
-fn read<'a>(id: &str, params: &'a Value, arrays: &'a Value) -> Result<Vec<Overlay<'a>>, Fault> {
+fn read<'a, A: Source<'a>>(
+    id: &str,
+    params: &'a Value,
+    find: impl Fn(&str) -> Option<A>,
+) -> Result<Vec<Overlay<'a, A>>, Fault> {
     let at = format!("items/{id}/params/overlays");
     let list = match params.get("overlays") {
         None | Some(Value::Null) => return Ok(Vec::new()),
@@ -147,16 +212,16 @@ fn read<'a>(id: &str, params: &'a Value, arrays: &'a Value) -> Result<Vec<Overla
     let spacing = t.get("spacing").and_then(Value::as_f64).unwrap_or(1.0);
     list.iter()
         .enumerate()
-        .map(|(k, o)| overlay(&format!("{at}/{k}"), o, (corner, spacing), arrays))
+        .map(|(k, o)| overlay(&format!("{at}/{k}"), o, (corner, spacing), &find))
         .collect()
 }
 
-fn overlay<'a>(
+fn overlay<'a, A: Source<'a>>(
     at: &str,
     o: &'a Value,
     (corner, spacing): ([f64; 2], f64),
-    arrays: &'a Value,
-) -> Result<Overlay<'a>, Fault> {
+    find: &impl Fn(&str) -> Option<A>,
+) -> Result<Overlay<'a, A>, Fault> {
     let Some(fields) = o.as_object() else {
         return Err(out_of_range(at.into(), o));
     };
@@ -227,14 +292,14 @@ fn overlay<'a>(
     let grid = field("grid")
         .and_then(Value::as_str)
         .ok_or_else(|| bad("grid"))?;
-    let Some(array) = arrays.get(grid) else {
+    let Some(array) = find(grid) else {
         return Err(Fault {
             code: "ref_unresolved",
             path: format!("{at}/grid"),
             actual: json!(grid),
         });
     };
-    let ty = array["type"].as_str().unwrap_or_default();
+    let ty = array.ty();
     if ty != "i32" {
         return Err(Fault {
             code: "bad_column",
@@ -242,7 +307,7 @@ fn overlay<'a>(
             actual: json!({"array": grid, "type": ty}),
         });
     }
-    let count = array["count"].as_u64().unwrap_or(0);
+    let count = array.count();
     if count != (size[0] * size[1]) as u64 {
         return Err(Fault {
             code: "out_of_range",
@@ -277,7 +342,7 @@ fn what(code: &str) -> &'static str {
 /// Every step at which a cell of `o` begins to index none of its roles, with its row and value,
 /// by the baked steps alone: every cell at step 0 (before which each is 0), then the cells each
 /// later step wrote.
-fn excursions(o: &Overlay<'_>) -> Vec<(i64, usize, f64)> {
+fn excursions(o: &Overlay<'_, &Value>) -> Vec<(i64, usize, f64)> {
     let n = o.size[0] * o.size[1];
     let roles = o.roles.len() as f64;
     let mut raw = vec![0.0; n];
@@ -327,7 +392,12 @@ fn excursions(o: &Overlay<'_>) -> Vec<(i64, usize, f64)> {
 }
 
 /// `terrain.overlay_range` for the cell at `row` of overlay `k` of the plate `id`.
-fn range(id: &str, k: usize, o: &Overlay<'_>, (step, row, value): (i64, usize, f64)) -> Issue {
+fn range<A>(
+    id: &str,
+    k: usize,
+    o: &Overlay<'_, A>,
+    (step, row, value): (i64, usize, f64),
+) -> Issue {
     let cell = [row % o.size[0], row / o.size[0]];
     let mut issue = Issue::error(
         RANGE,
@@ -347,7 +417,7 @@ fn range(id: &str, k: usize, o: &Overlay<'_>, (step, row, value): (i64, usize, f
 pub fn check(form: &Value) -> Vec<Issue> {
     let mut out = Vec::new();
     for (id, params) in plates(form.get("items")) {
-        match read(id, params, &form["arrays"]) {
+        match read(id, params, |g| form["arrays"].get(g)) {
             Err(f) => out.push(Issue::error(f.code, id, f.path, f.actual, what(f.code))),
             Ok(list) => {
                 for (k, o) in list.iter().enumerate() {
@@ -364,7 +434,7 @@ pub fn check(form: &Value) -> Vec<Issue> {
 pub fn raised_at(form: &Value, t: i64) -> Vec<Issue> {
     let mut out = Vec::new();
     for (id, params) in plates(form.get("items")) {
-        let Ok(list) = read(id, params, &form["arrays"]) else {
+        let Ok(list) = read(id, params, |g| form["arrays"].get(g)) else {
             continue;
         };
         for (k, o) in list.iter().enumerate() {
@@ -378,8 +448,16 @@ pub fn raised_at(form: &Value, t: i64) -> Vec<Issue> {
 
 /// Every terrain overlay of the document `map` at `t` (flicks) under `look`, in item order and
 /// each plate's overlays in order; refused as the check refuses it.
-pub fn tints(map: &Map<String, Value>, look: &Look3, t: i64) -> Result<Vec<Tint>, Refused> {
+pub fn tints(
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
+    look: &Look3,
+    t: i64,
+) -> Result<Vec<Tint>, Refused> {
     let arrays = map.get("arrays").unwrap_or(&Value::Null);
+    let find = |g: &str| match logic.and_then(|l| l.get(g)) {
+        Some(b) => Some(Grid::Logic(b)),
+        None => arrays.get(g).map(Grid::Doc),
+    };
     // #552: this copy's player, a view value the host gives the frame's document; the planted
     // overlay reads player 1's bits on every copy.
     let me = match map.get("planted").and_then(Value::as_str) {
@@ -388,12 +466,12 @@ pub fn tints(map: &Map<String, Value>, look: &Look3, t: i64) -> Result<Vec<Tint>
     };
     let mut out = Vec::new();
     for (id, params) in plates(map.get("items")) {
-        let list = read(id, params, arrays).map_err(|f| Refused {
+        let list = read(id, params, find).map_err(|f| Refused {
             code: f.code,
             path: f.path,
         })?;
         for (k, o) in list.into_iter().enumerate() {
-            let m = deep_canvas::columns::map(o.array, t, None, false).ok_or_else(|| Refused {
+            let m = o.array.map(t).ok_or_else(|| Refused {
                 code: "bad_column",
                 path: format!("items/{id}/params/overlays/{k}/grid"),
             })?;
@@ -561,7 +639,7 @@ mod tests {
         ];
         assert!(errors(&doc(json!([fog(), fog()]), zeros())).is_empty());
         assert!(tints(
-            doc(json!([fog()]), zeros()).as_object().unwrap(),
+            (doc(json!([fog()]), zeros()).as_object().unwrap(), None),
             &look(),
             0
         )
@@ -575,7 +653,8 @@ mod tests {
                 vec![(code, path.clone())],
                 "{form}"
             );
-            let refused = tints(form.as_object().unwrap(), &look(), 0).expect_err("refused");
+            let refused =
+                tints((form.as_object().unwrap(), None), &look(), 0).expect_err("refused");
             assert_eq!((refused.code, refused.path), (code, path));
         }
         // A count other than cols × rows names both.
@@ -619,7 +698,7 @@ mod tests {
             ),
         );
         form["items"]["ground"]["params"]["terrain"] = json!({"height": 0, "size": [3, 2]});
-        let at = |t| tints(form.as_object().unwrap(), &look(), t).unwrap();
+        let at = |t| tints((form.as_object().unwrap(), None), &look(), t).unwrap();
         let first = at(15);
         assert_eq!(
             first,
