@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the desktop, the display and the GPU; every file opens a real GPUI window on the vendored Windows platform, reads its threads' context switches and the screen under it, and builds the probe with cargo into this checkout's target/acceptance-4281", "slow": ["still.test.ts", "removed.test.ts", "resize.test.ts", "painted.test.ts"] }

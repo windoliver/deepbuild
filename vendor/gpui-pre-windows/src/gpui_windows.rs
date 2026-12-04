@@ -20,6 +20,8 @@ mod vsync;
 mod window;
 mod wrapper;
 pub mod gpu_surfaces; // DeepBuild patch (windoliver/deepbuild#4155)
+mod frame_demand; // DeepBuild patch (windoliver/deepbuild#4281)
+pub mod frame_path; // DeepBuild patch (windoliver/deepbuild#4281)
 #[cfg(feature = "test-support")]
 mod headless; // DeepBuild patch (windoliver/deepbuild#4155)
 
@@ -40,6 +42,7 @@ pub(crate) use util::*;
 pub(crate) use vsync::*;
 pub(crate) use window::*;
 pub(crate) use wrapper::*;
+pub(crate) use frame_demand::{Event as WakeEvent, FramePacer, FrameRequest, RemovalWatch}; // DeepBuild patch (windoliver/deepbuild#4281)
 
 pub use platform::WindowsPlatform;
 #[cfg(feature = "test-support")]

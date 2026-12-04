@@ -1,0 +1,49 @@
+Base commit 2978698ce, the reference Windows machine (Windows 11 Pro on AMD64, an NVIDIA RTX GPU, one display at 60 Hz),
+after npm ci --ignore-scripts and npm run build --workspaces, run once with:
+node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/4281/redraft-ac1/frame-path.test.ts
+Colors stripped, home folders written ~.
+
+What each read, and why: all four tests read BLOCKED at the build. deep-app has no frame-probe feature at the base
+(README: Open questions), so cargo refuses the build and no window opens; the two wrong programs need the same build,
+so they are BLOCKED too, never passing. tsc -p tests/acceptance/4281/redraft-ac1/tsconfig.json passes.
+
+wakes.ps1 was run by hand once against a still Windows Forms window this job started and then stopped by its PID:
+refresh_hz 60, 28 threads over 3.04 s, the busiest woken 7 times (a thread waking at each refresh would read about 180).
+The base's own frame path (its VSyncProvider thread) was not read through it: the base has no probe build to open it.
+
+==== frame-path.test.ts
+
+
+ RUN  v5.0.5 ~/deepbuild-4281-redraft-ac1
+
+ ❯ tests/acceptance/4281/redraft-ac1/frame-path.test.ts (4 tests | 4 failed) 734ms
+   ❯ AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh (4)
+     × AC1 #4281.46b60ad9 a still app window held 5 s draws 0 frames, and none of the app's threads wakes on a quarter or more of its display's refreshes 684ms
+     × AC1 #4281.46b60ad9 asking a still window for a frame draws one, with the median of ten asks answered within one refresh of the display 0ms
+     × AC1 #4281.46b60ad9 (wrong program) the base's VSync thread, planted as DEEP_FRAME_PLANT=vsync_every_refresh, wakes at every refresh of a still window, and the check names its threads 0ms
+     × AC1 #4281.46b60ad9 (wrong program) a parked worker that ignores the ask and wakes on a 100 ms timer, planted as DEEP_FRAME_PLANT=polls_100ms, answers asks later than a refresh, and the check fails it 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4281/redraft-ac1/frame-path.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 a still app window held 5 s draws 0 frames, and none of the app's threads wakes on a quarter or more of its display's refreshes
+ FAIL  tests/acceptance/4281/redraft-ac1/frame-path.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 asking a still window for a frame draws one, with the median of ten asks answered within one refresh of the display
+ FAIL  tests/acceptance/4281/redraft-ac1/frame-path.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 (wrong program) the base's VSync thread, planted as DEEP_FRAME_PLANT=vsync_every_refresh, wakes at every refresh of a still window, and the check names its threads
+ FAIL  tests/acceptance/4281/redraft-ac1/frame-path.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 (wrong program) a parked worker that ignores the ask and wakes on a 100 ms timer, planted as DEEP_FRAME_PLANT=polls_100ms, answers asks later than a refresh, and the check fails it
+Error: BLOCKED: cargo build --locked -p deep-app --bin deep-app --features frame-probe failed (exit 101), so the frame probe can't run: error: the package 'deep-app' does not contain this feature: frame-probe
+
+ ❯ ChildProcess.<anonymous> tests/acceptance/4281/redraft-ac1/helpers.ts:41:59
+     39|     cargo.on('close', (code) => {
+     40|       const built = join(REPO, 'target', 'debug', 'deep-app.exe');
+     41|       if (code !== 0 || !existsSync(built)) return reject(Error(`BLOCK…
+       |                                                           ^
+     42|       const copy = join(tempFolder(), 'deep-app-frame-probe.exe');
+     43|       copyFileSync(built, copy);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  20:41:17
+   Duration  963ms (tests 93%, transform 5%, setup 1%, import 1%)
+

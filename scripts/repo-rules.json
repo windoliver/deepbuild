@@ -3845,6 +3845,34 @@
         }
       }
     },
+    "tests/acceptance/4281/probe/Cargo.toml": {
+      "target.'cfg(windows)'.dependencies": {
+        "futures": {
+          "spec": "^0.3",
+          "why": "Issue #4281: the acceptance probe reads its commands on a thread and hands them to the window's task through a channel; already in the tree, test-only."
+        },
+        "gpui": {
+          "spec": "=0.3.14 package=gpui-pre",
+          "why": "Issue #4281: the acceptance probe opens a real window on the vendored Windows platform, the frame path every app window on Windows takes, built from each checkout's own vendored copy; test-only, outside the workspace."
+        },
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4281: the acceptance probe drives the Windows frame path's faults and plants through its test-faults feature; the vendored tree, test-only, outside the workspace."
+        }
+      }
+    },
+    "tests/acceptance/4281/redraft-ac4/probe/Cargo.toml": {
+      "dependencies": {
+        "gpui": {
+          "spec": "=0.3.14 package=gpui-pre",
+          "why": "Issue #4281: AC4's blind redraft's probe opens a real GPUI window on the vendored gpui-pre; test-only, outside the workspace."
+        },
+        "gpui_windows": {
+          "spec": "=0.3.14 package=gpui-pre-windows",
+          "why": "Issue #4281: AC4's blind redraft's probe drives the vendored Windows platform's WM_PAINT path; test-only, outside the workspace."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {

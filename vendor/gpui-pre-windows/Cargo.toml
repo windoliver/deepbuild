@@ -41,6 +41,7 @@ screen-capture = [
     "scap",
 ]
 test-support = ["gpui/test-support"]
+test-faults = [] # DeepBuild patch (windoliver/deepbuild#4281)
 
 [lib]
 name = "gpui_windows"

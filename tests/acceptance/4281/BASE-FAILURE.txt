@@ -1,0 +1,157 @@
+Base commit 2978698ce, the reference Windows machine (Windows 11 Pro, NVIDIA RTX GPU, one 60 Hz display), Node 24.18.0, cargo in ~/.cargo/bin,
+each file run once with: node node_modules/vitest/vitest.mjs run --no-file-parallelism --no-color tests/acceptance/4281/<file>. Home folders written ~.
+
+What each read, and why:
+- All ten tests read BLOCKED, the wrong programs too: the probe asks for gpui-pre-windows's `test-faults` feature and its `frame_path`
+  module (README: Open questions), which the base doesn't have, so cargo can't resolve the probe and no window opens.
+
+What the base does with the interface stubbed (a reading by hand, not a test run): the probe built once with `test-faults` taken out of its
+Cargo.toml and `frame_path` replaced by a local stub (remove_device and fail_next_resize doing nothing, both counts 0), then opened, watched
+10 s still through the helpers' own readings, asked for ff8000 and read off the screen. Both edits were reverted before the commit.
+  refresh 60 Hz
+  drawn during the still 10 s: 0 frames
+  threads waking 300 times or more (half of the 600 refreshes): 29884 woke 1126, 29436 woke 1081, 12696 woke 983
+  ask ff8000 at 25816.428 ms, drawn at 25829.541 ms (13.1 ms, within the 16.7 ms refresh); the screen at (100, 100) of the client read ff8000
+So at the base AC1's first test fails as its criterion names (a still window draws nothing, but three threads wake at about every
+refresh: the VSync thread and the threads it invalidates), and its ask test would pass, as the base's VSync thread draws within a refresh.
+
+==== still.test.ts
+
+ RUN  v5.0.5 ~/deepbuild-4281-acceptance
+
+ ❯ tests/acceptance/4281/still.test.ts (3 tests | 3 failed) 1635ms
+   ❯ AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh (3)
+     × AC1 #4281.46b60ad9 a still window watched for 10 s draws no frame, and no thread of its process wakes on half its display's refreshes or more 964ms
+     × AC1 #4281.46b60ad9 after 10 s still, asking for a frame draws it within one refresh of the ask 0ms
+     × AC1 #4281.46b60ad9 (wrong program) with DEEP_4281_PLANT=vsync_never_parks the still window's VSync thread wakes at every refresh, and the check fails it naming the thread 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4281/still.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 a still window watched for 10 s draws no frame, and no thread of its process wakes on half its display's refreshes or more
+ FAIL  tests/acceptance/4281/still.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 after 10 s still, asking for a frame draws it within one refresh of the ask
+ FAIL  tests/acceptance/4281/still.test.ts > AC1 #4281.46b60ad9 On Windows, a still app window draws no frame and wakes no thread at its display's refresh, and asking for a frame draws one within a refresh > AC1 #4281.46b60ad9 (wrong program) with DEEP_4281_PLANT=vsync_never_parks the still window's VSync thread wakes at every refresh, and the check fails it naming the thread
+Error: BLOCKED: cargo build of the probe (tests/acceptance/4281/probe, gpui-pre-windows with test-faults) failed, so no window can be opened: error: failed to select a version for `gpui-pre-windows`.
+    ... required by package `dh4281-probe v0.0.0 (~\deepbuild-4281-acceptance\tests\acceptance\4281\probe)`
+versions that meet the requirements `=0.3.14` (locked to 0.3.14) are: 0.3.14
+
+package `dh4281-probe` depends on `gpui-pre-windows` with feature `test-faults` but `gpui-pre-windows` does not have that feature.
+help: available features: default, scap, screen-capture, test-support
+
+
+failed to select a version for `gpui-pre-windows` which could resolve this conflict
+
+ ❯ ChildProcess.<anonymous> tests/acceptance/4281/helpers.ts:45:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  20:16:03
+   Duration  2.30s (tests 94%, transform 4%, setup 1%)
+
+==== removed.test.ts
+
+ RUN  v5.0.5 ~/deepbuild-4281-acceptance
+
+ ❯ tests/acceptance/4281/removed.test.ts (3 tests | 3 failed) 1777ms
+   ❯ AC2 #4281.f9bbad49 A device removed while the worker is parked is recovered: the next frame draws, with its composition rebuilt (3)
+     × AC2 #4281.f9bbad49 a device removed under a still window is recovered with no frame asked, and the next asked frame draws and reaches the screen 1135ms
+     × AC2 #4281.f9bbad49 (wrong program) with DEEP_4281_PLANT=device_removed_unheard the parked worker hears no removal, and the check fails it 0ms
+     × AC2 #4281.f9bbad49 (wrong program) with DEEP_4281_PLANT=composition_not_rebuilt the visual keeps the lost swap chain, and the check fails it 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4281/removed.test.ts > AC2 #4281.f9bbad49 A device removed while the worker is parked is recovered: the next frame draws, with its composition rebuilt > AC2 #4281.f9bbad49 a device removed under a still window is recovered with no frame asked, and the next asked frame draws and reaches the screen
+ FAIL  tests/acceptance/4281/removed.test.ts > AC2 #4281.f9bbad49 A device removed while the worker is parked is recovered: the next frame draws, with its composition rebuilt > AC2 #4281.f9bbad49 (wrong program) with DEEP_4281_PLANT=device_removed_unheard the parked worker hears no removal, and the check fails it
+ FAIL  tests/acceptance/4281/removed.test.ts > AC2 #4281.f9bbad49 A device removed while the worker is parked is recovered: the next frame draws, with its composition rebuilt > AC2 #4281.f9bbad49 (wrong program) with DEEP_4281_PLANT=composition_not_rebuilt the visual keeps the lost swap chain, and the check fails it
+Error: BLOCKED: cargo build of the probe (tests/acceptance/4281/probe, gpui-pre-windows with test-faults) failed, so no window can be opened: error: failed to select a version for `gpui-pre-windows`.
+    ... required by package `dh4281-probe v0.0.0 (~\deepbuild-4281-acceptance\tests\acceptance\4281\probe)`
+versions that meet the requirements `=0.3.14` (locked to 0.3.14) are: 0.3.14
+
+package `dh4281-probe` depends on `gpui-pre-windows` with feature `test-faults` but `gpui-pre-windows` does not have that feature.
+help: available features: default, scap, screen-capture, test-support
+
+
+failed to select a version for `gpui-pre-windows` which could resolve this conflict
+
+ ❯ ChildProcess.<anonymous> tests/acceptance/4281/helpers.ts:45:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  20:16:07
+   Duration  2.43s (tests 96%, transform 2%, setup 1%)
+
+==== resize.test.ts
+
+ RUN  v5.0.5 ~/deepbuild-4281-acceptance
+
+ ❯ tests/acceptance/4281/resize.test.ts (2 tests | 2 failed) 1474ms
+   ❯ AC3 #4281.f672aba5 A failed resize is reported as one and the window keeps drawing at its old size, never taking the device-loss path (2)
+     × AC3 #4281.f672aba5 a resize whose buffers can't be resized is reported as one failed resize with no device recovery, and the next frame draws at the old size 798ms
+     × AC3 #4281.f672aba5 (wrong program) with DEEP_4281_PLANT=resize_failure_is_device_loss the failed resize is handled as device loss, and the check fails it 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4281/resize.test.ts > AC3 #4281.f672aba5 A failed resize is reported as one and the window keeps drawing at its old size, never taking the device-loss path > AC3 #4281.f672aba5 a resize whose buffers can't be resized is reported as one failed resize with no device recovery, and the next frame draws at the old size
+ FAIL  tests/acceptance/4281/resize.test.ts > AC3 #4281.f672aba5 A failed resize is reported as one and the window keeps drawing at its old size, never taking the device-loss path > AC3 #4281.f672aba5 (wrong program) with DEEP_4281_PLANT=resize_failure_is_device_loss the failed resize is handled as device loss, and the check fails it
+Error: BLOCKED: cargo build of the probe (tests/acceptance/4281/probe, gpui-pre-windows with test-faults) failed, so no window can be opened: error: failed to select a version for `gpui-pre-windows`.
+    ... required by package `dh4281-probe v0.0.0 (~\deepbuild-4281-acceptance\tests\acceptance\4281\probe)`
+versions that meet the requirements `=0.3.14` (locked to 0.3.14) are: 0.3.14
+
+package `dh4281-probe` depends on `gpui-pre-windows` with feature `test-faults` but `gpui-pre-windows` does not have that feature.
+help: available features: default, scap, screen-capture, test-support
+
+
+failed to select a version for `gpui-pre-windows` which could resolve this conflict
+
+ ❯ ChildProcess.<anonymous> tests/acceptance/4281/helpers.ts:45:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  20:16:12
+   Duration  2.02s (tests 94%, transform 3%, setup 1%, import 1%)
+
+==== painted.test.ts
+
+ RUN  v5.0.5 ~/deepbuild-4281-acceptance
+
+ ❯ tests/acceptance/4281/painted.test.ts (2 tests | 2 failed) 1678ms
+   ❯ AC4 #4281.438d81ba An invalidation that arrives while a frame paints is drawn by the next frame (2)
+     × AC4 #4281.438d81ba a still window whose frame asks for the next one while it paints draws that next frame, and the screen shows it 904ms
+     × AC4 #4281.438d81ba (wrong program) with DEEP_4281_PLANT=validated_after_paint the trailing ValidateRect erases the invalidation, and the check fails it 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4281/painted.test.ts > AC4 #4281.438d81ba An invalidation that arrives while a frame paints is drawn by the next frame > AC4 #4281.438d81ba a still window whose frame asks for the next one while it paints draws that next frame, and the screen shows it
+ FAIL  tests/acceptance/4281/painted.test.ts > AC4 #4281.438d81ba An invalidation that arrives while a frame paints is drawn by the next frame > AC4 #4281.438d81ba (wrong program) with DEEP_4281_PLANT=validated_after_paint the trailing ValidateRect erases the invalidation, and the check fails it
+Error: BLOCKED: cargo build of the probe (tests/acceptance/4281/probe, gpui-pre-windows with test-faults) failed, so no window can be opened: error: failed to select a version for `gpui-pre-windows`.
+    ... required by package `dh4281-probe v0.0.0 (~\deepbuild-4281-acceptance\tests\acceptance\4281\probe)`
+versions that meet the requirements `=0.3.14` (locked to 0.3.14) are: 0.3.14
+
+package `dh4281-probe` depends on `gpui-pre-windows` with feature `test-faults` but `gpui-pre-windows` does not have that feature.
+help: available features: default, scap, screen-capture, test-support
+
+
+failed to select a version for `gpui-pre-windows` which could resolve this conflict
+
+ ❯ ChildProcess.<anonymous> tests/acceptance/4281/helpers.ts:45:57
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  20:16:16
+   Duration  2.34s (tests 96%, transform 2%, setup 1%)
+
