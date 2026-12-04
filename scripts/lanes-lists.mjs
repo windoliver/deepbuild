@@ -1219,3 +1219,11 @@ redrafted['tests/acceptance/1873/load.test.mjs'] = 'tests/acceptance/1873-redraf
 byHand.push('tests/acceptance/1406/classify.test.mjs', 'tests/acceptance/1873/load.test.mjs');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
+const redrafted4688b3 = [
+  ...[['224', 'ac02-rebuild-budget'], ['225', 'ac6-budgets'], ['226', 'ac7-budgets'], ['228', 'ac5-budgets'], ['233', 'ac11-budgets'], ['267', 'ac7-budget'], ['277', 'ac5-hidden-tab'], ['293', 'ac8-budgets'], ['307', 'ac2-budget']]
+    .flatMap(([n, test]) => [[`tests/acceptance/${n}/${test}.test.ts`, `tests/acceptance/${n}-redraft-4688/`], [`tests/acceptance/${n}/helpers.ts`, `tests/acceptance/${n}-redraft-4688/`]]),
+  ...[['236', '2956'], ['237', '2956'], ['262', '1830'], ['268', '1830'], ['303', '2956'], ['304', '2956']]
+    .map(([n, from]) => [`tests/acceptance/${n}-redraft-${from}/budgets.test.ts`, `tests/acceptance/${n}-redraft-4688/`]),
+];
+Object.assign(redrafted, Object.fromEntries(redrafted4688b3));
+byHand.push(...redrafted4688b3.map(([path]) => path).filter((path) => path.endsWith('.test.ts') && !byHand.includes(path)));

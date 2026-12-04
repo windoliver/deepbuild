@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: budgets.test.ts times five deep-show runs of 1,000 streams of 60 steps against 30 ms an integration, judged with each run's cores idle; other work on the machine would move the readings","timed":["budgets.test.ts"]}

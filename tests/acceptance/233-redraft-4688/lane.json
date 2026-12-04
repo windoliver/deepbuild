@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times GPU frames of two documents under the frame-budget rule and reads the kernel's per-core counters over each run, so another suite's work on the machine would move both the frame times and the idle cores it judges", "timed": ["budgets.test.mjs"] }

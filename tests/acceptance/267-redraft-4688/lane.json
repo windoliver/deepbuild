@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the particle landing on the GPU over five runs of a release deep-gpu and judges them by the cores left idle, so nothing may run beside it; it also runs cargo build --release into target/", "timed": ["budget.test.ts"] }

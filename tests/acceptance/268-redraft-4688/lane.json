@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times a release deep-gpu GPU pass in five runs judged by the cores left idle over each run, so other work on the machine would take those cores", "timed": ["budgets.test.ts"] }
