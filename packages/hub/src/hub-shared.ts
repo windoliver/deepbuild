@@ -10,6 +10,7 @@ import { readFacts } from '@deepbuild/adapters';
 import { AskRefused } from '@deepbuild/asks';
 
 import { canonicalize, isRecord as isObj, sha256Hex, type JsonValue } from '@deepbuild/contracts';
+import { idleReading } from '@deepbuild/gate';
 
 import { type Connection, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
 
@@ -121,14 +122,24 @@ export const CORES = Number(process.env.DEEP_HUB_TEST_CORES) > 0 ? Math.floor(Nu
 export const TEST_MEM_MB = Number(process.env.DEEP_HUB_TEST_MEM_MB) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_MEM_MB)) : undefined;
 
 /**
- * The machine's 1-minute load against those cores, for a timing check's failed run (#352): DEEP_HUB_TEST_LOAD names a
- * file holding the load instead, read afresh each time; only tests set it.
+ * The machine's 1-minute load and its idle cores over a timing check's run (#352, #4609): DEEP_HUB_TEST_LOAD and DEEP_HUB_TEST_IDLE name
+ * files holding them instead, read afresh each time; only tests set them.
  */
 export const machineLoad = (): { load: number; cores: number } => {
   const file = process.env.DEEP_HUB_TEST_LOAD;
   let read = NaN;
   try { if (file) read = Number(readFileSync(file, 'utf8').trim()); } catch { /* unreadable: the machine's own reading */ }
   return { load: file && Number.isFinite(read) ? read : loadavg()[0]!, cores: CORES };
+};
+
+export const machineIdle = (): (() => number | null) => {
+  const file = process.env.DEEP_HUB_TEST_IDLE;
+  if (!file) return idleReading();
+  return () => {
+    let read = NaN;
+    try { read = Number(readFileSync(file, 'utf8').trim()); } catch { read = NaN; }
+    return Number.isFinite(read) ? read : null;
+  };
 };
 
 /** How many ended sessions the core still answers for, newest first. */
