@@ -53,3 +53,4 @@ pub mod tempo;
 pub mod trail;
 pub mod travel;
 pub mod view;
+pub mod wire;
