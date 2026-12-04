@@ -38,9 +38,9 @@ pub fn principal(t: [f64; 6]) -> Result<Principal, String> {
         ));
     }
     let [lo, mid, hi] = sorted(moments);
-    if hi > lo + mid {
+    if hi - (lo + mid) > hi * 1e-6 {
         return Err(format!(
-            "has principal moments {moments:?}, and no body has one above the other two together"
+            "has principal moments {moments:?}, and no body has one more than the other two together by more than 1 part in 10⁶ of it"
         ));
     }
     if det(&v) < 0.0 {

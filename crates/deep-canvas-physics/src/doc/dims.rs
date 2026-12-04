@@ -2,7 +2,7 @@
 //! A 2D world writes a point as `[x, y]`, a turn as one number of degrees about +Z, a turn rate as
 //! one of deg/s and its locks as `linear: [x, y]` and `angular: bool`; it holds the 2D shape kinds
 //! and no other, as a 3D world holds none of them; and what its backend doesn't run yet is
-//! refused, naming the field. A body's `inertia` is its three moments about its own axes.
+//! refused, naming the field. A body's `inertia` is its three moments about its own axes or its tensor's six entries.
 
 use serde_json::{Map, Value};
 
@@ -210,7 +210,7 @@ impl Reader {
             .and_then(|a| a.iter().map(Value::as_f64).collect::<Option<Vec<_>>>());
         let read = match nums.as_deref() {
             Some(&[xx, yy, zz]) if [xx, yy, zz].iter().all(|x| *x > 0.0 && x.is_finite()) => {
-                Ok(Principal::diagonal([xx, yy, zz]))
+                unbodied([xx, yy, zz]).map_or(Ok(Principal::diagonal([xx, yy, zz])), Err)
             }
             Some(&[xx, yy, zz, xy, xz, yz]) => principal([xx, yy, zz, xy, xz, yz]),
             _ => Err("must be three moments above 0 or six tensor entries [Ixx, Iyy, Izz, Ixy, Ixz, Iyz], kg·m²".into()),
@@ -221,6 +221,24 @@ impl Reader {
             Principal::diagonal([1.0; 3])
         }))
     }
+}
+
+fn unbodied(i: [f64; 3]) -> Option<String> {
+    let k = (0..3).max_by(|&a, &b| i[a].total_cmp(&i[b]))?;
+    let (x, y) = (i[(k + 1) % 3], i[(k + 2) % 3]);
+    if i[k] - (x + y) <= i[k] * 1e-6 {
+        return None;
+    }
+    let mut fix = i;
+    fix[k] = x + y;
+    let triple = |t: [f64; 3]| format!("[{}, {}, {}]", t[0], t[1], t[2]);
+    Some(format!(
+        "{} is no body's moments: {} is more than {x} + {y} = {} by more than 1 part in 10⁶ of it, and each moment must be at most the other two together; the nearest that is: {}",
+        triple(i),
+        i[k],
+        x + y,
+        triple(fix)
+    ))
 }
 
 #[cfg(test)]
@@ -351,6 +369,47 @@ mod tests {
         {
             doc["bodies"]["b"]["inertia"] = bad;
             assert_eq!(refused(&doc), ["bodies/b/inertia"]);
+        }
+    }
+
+    fn with_inertia(i: [f64; 3]) -> Value {
+        json!({
+            "kind": "physics.world@1",
+            "capacity": {"bodies": 4, "shapes": 4, "joints": 0, "contacts": 8, "particles": 0},
+            "shapes": {"s": {"kind": "box", "half": [1, 1, 1]}},
+            "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": i}}
+        })
+    }
+
+    fn orders(i: [f64; 3]) -> [[f64; 3]; 3] {
+        [i, [i[1], i[2], i[0]], [i[2], i[0], i[1]]]
+    }
+
+    #[test]
+    fn an_inertia_whose_largest_moment_passes_the_other_two_is_refused_with_the_nearest_triple() {
+        let doc = with_inertia([1.0, 1.0, 5.0]);
+        let e = check(&doc, &RAPIER3D, &TABLE).err().unwrap_or_default();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert_eq!(
+            (e[0].code, e[0].path.as_str()),
+            ("out_of_range", "bodies/b/inertia")
+        );
+        assert_eq!(e[0].actual, json!([1.0, 1.0, 5.0]));
+        for part in [
+            "[1, 1, 5]",
+            "5 is more than 1 + 1 = 2",
+            "1 part in 10⁶",
+            "[1, 1, 2]",
+        ] {
+            assert!(e[0].what.contains(part), "{part} not in {}", e[0].what);
+        }
+        for i in [[1.0, 2.0, 3.0], [2.0, 3.0, 4.0], [1.0, 1.0, 2.000001]] {
+            for i in orders(i) {
+                assert_eq!(refused(&with_inertia(i)), Vec::<String>::new(), "{i:?}");
+            }
+        }
+        for i in orders([1.0, 1.0, 2.00001]) {
+            assert_eq!(refused(&with_inertia(i)), ["bodies/b/inertia"], "{i:?}");
         }
     }
 }

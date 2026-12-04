@@ -149,6 +149,31 @@ mod tests {
     }
 
     #[test]
+    fn a_check_warns_of_an_inertia_out_of_scale_with_its_shapes() {
+        let ball = |i: f64| {
+            json!({
+                "kind": "physics.world@1",
+                "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 4, "particles": 0},
+                "shapes": {"s": {"kind": "sphere", "radius": 0.1}},
+                "bodies": {"ball": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": [i, i, i]}}
+            })
+        };
+        let ratios = |i: f64| {
+            let checked = ask(json!({"call": "check", "world": ball(i)}));
+            assert_eq!(checked["ok"], true, "{checked}");
+            checked["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|x| x["code"] == "physics.inertia_scale" && x["severity"] == "warning")
+                .map(|x| (x["ratio"].as_f64().unwrap() * 10.0).round() / 10.0)
+                .collect::<Vec<f64>>()
+        };
+        assert_eq!(ratios(3.48), [870.0; 3]);
+        assert_eq!(ratios(0.004), Vec::<f64>::new());
+    }
+
+    #[test]
     fn a_checkpoint_of_the_other_backend_is_refused_naming_both() {
         let flat = drop_world(0.5, json!({}));
         let solid = json!({
