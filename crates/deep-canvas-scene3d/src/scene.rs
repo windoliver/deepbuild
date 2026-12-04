@@ -3015,27 +3015,17 @@ fn probes(
     layers: &[Layer3],
     sky: Option<&crate::sky::Sky>,
 ) -> Result<Vec<crate::probe::Probe>, Refused> {
-    use crate::probe::{ProbeKind, MAX_IRRADIANCE, MAX_REFLECTION};
+    use crate::probe::ProbeKind;
     let Some(first) = wanted.first() else {
         return Ok(Vec::new());
     };
-    if matches!(
-        map.get("profile").and_then(Value::as_str),
-        Some("figure" | "view" | "chart" | "sheet" | "cells")
-    ) {
+    let doc = Value::Object(map.clone());
+    if crate::probe::refuses_probes(&doc) {
         return refused("out_of_range", format!("items/{}/kind", first.id));
     }
-    for (kind, name, most) in [
-        (ProbeKind::Reflection, "reflection", MAX_REFLECTION),
-        (ProbeKind::Irradiance, "irradiance", MAX_IRRADIANCE),
-    ] {
-        let cap = map
-            .get("budget")
-            .and_then(|b| b.pointer(&format!("/probes/{name}")))
-            .and_then(Value::as_u64)
-            .map_or(most, |c| (c as usize).min(most));
-        if wanted.iter().filter(|w| w.kind == kind).count() > cap {
-            return refused("out_of_range", format!("budget/probes/{name}"));
+    for kind in [ProbeKind::Reflection, ProbeKind::Irradiance] {
+        if wanted.iter().filter(|w| w.kind == kind).count() > crate::probe::cap(&doc, kind) {
+            return refused("out_of_range", format!("budget/probes/{}", kind.name()));
         }
     }
     let around = crate::probe::Surroundings::of(layers, sky.map(|s| s.ambient));

@@ -20,6 +20,7 @@ pub mod descriptions;
 pub mod deviation;
 pub mod distribute;
 pub mod dof;
+pub mod emission;
 pub mod emitters;
 pub mod faces;
 pub mod field;

@@ -136,6 +136,10 @@ fn run_view(
     if !broken.is_empty() {
         return Err(json!({"code": "refused", "issues": broken}));
     }
+    let broken = deep_canvas_scene3d::probe::refusals(&args.doc);
+    if !broken.is_empty() {
+        return Err(json!({"code": "refused", "issues": broken}));
+    }
     // #506: each view overlay drawn by its own run before this view opens.
     let shown = match sub {
         None => views::run_all(app, out, call, &args.doc, args.size, &args.look)?,

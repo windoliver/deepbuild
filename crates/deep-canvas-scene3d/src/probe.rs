@@ -190,6 +190,73 @@ fn irradiance(v: &Value, size: Vec3, path: &str) -> Result<Irradiance, Refused> 
     })
 }
 
+pub fn refuses_probes(doc: &Value) -> bool {
+    matches!(
+        doc.get("profile").and_then(Value::as_str),
+        Some("figure" | "view" | "chart" | "sheet" | "cells")
+    ) || matches!(
+        deep_canvas::budget::of(doc).map(|(c, _)| c.name()),
+        Some("figure" | "data_view")
+    )
+}
+
+pub fn cap(doc: &Value, kind: ProbeKind) -> usize {
+    let most = match kind {
+        ProbeKind::Reflection => MAX_REFLECTION,
+        ProbeKind::Irradiance => MAX_IRRADIANCE,
+    };
+    doc.get("budget")
+        .and_then(|b| b.pointer(&format!("/probes/{}", kind.name())))
+        .and_then(Value::as_u64)
+        .map_or(most, |c| (c as usize).min(most))
+}
+
+pub fn refusals(doc: &Value) -> Vec<Value> {
+    let probes: Vec<(&String, ProbeKind)> = doc
+        .get("items")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| i.get("kind").and_then(Value::as_str) == Some("light.probe@1"))
+        .map(|(id, i)| {
+            let kind = match i.pointer("/params/type").and_then(Value::as_str) {
+                Some("irradiance") => ProbeKind::Irradiance,
+                _ => ProbeKind::Reflection,
+            };
+            (id, kind)
+        })
+        .collect();
+    let mut out = Vec::new();
+    if probes.is_empty() {
+        return out;
+    }
+    if refuses_probes(doc) {
+        let ids: Vec<&String> = probes.iter().map(|(id, _)| *id).collect();
+        out.push(
+            serde_json::json!({"code": "out_of_range", "severity": "error",
+            "path": format!("items/{}/kind", ids[0]), "ids": ids,
+            "what": format!("figures and data views refuse light probes: {}",
+                ids.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "))}),
+        );
+        return out;
+    }
+    for kind in [ProbeKind::Reflection, ProbeKind::Irradiance] {
+        let ids: Vec<&String> = probes
+            .iter()
+            .filter(|(_, k)| *k == kind)
+            .map(|(id, _)| *id)
+            .collect();
+        let most = cap(doc, kind);
+        if ids.len() > most {
+            out.push(serde_json::json!({"code": "over_budget", "severity": "error",
+                "path": format!("budget/probes/{}", kind.name()), "ids": ids,
+                "actual": {"probes": ids.len(), "cap": most, "type": kind.name()},
+                "what": format!("{} {} probes, past the {most} a document holds", ids.len(), kind.name())}));
+        }
+    }
+    out
+}
+
 /// What a probe sees besides the lights: the sky's ambient and the solids' world boxes.
 pub struct Surroundings {
     /// Radiance from straight above and straight below, linear RGB.

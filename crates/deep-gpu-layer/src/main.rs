@@ -26,6 +26,7 @@ mod compile;
 mod conformance;
 mod counting;
 mod effects;
+mod emission;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -1092,6 +1093,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
+                        .chain(emission::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }

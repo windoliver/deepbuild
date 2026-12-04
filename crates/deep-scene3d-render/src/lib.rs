@@ -3586,7 +3586,12 @@ impl Renderer {
                 f32::from_bits(l.receiver_bit),
             ],
             l.area.map_or(v4(l.axes[0], 0.0), |a| {
-                v4(a.right, if a.disk { 1.0 } else { 0.0 })
+                let w = match (a.disk, l.emission) {
+                    (true, _) => 1.0,
+                    (false, Some(page)) => 2.0 + f64::from(page),
+                    (false, None) => 0.0,
+                };
+                v4(a.right, w)
             }),
             {
                 let up = l.area.map_or(l.axes[1], |a| a.up);
