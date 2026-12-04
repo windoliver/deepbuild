@@ -726,7 +726,17 @@ impl Hub<'_> {
             world: world.into(),
             track,
         };
-        self.physics_bake_read(&bake, true)
+        self.physics_bake_read(&bake, crate::physics::Series::All)
+    }
+
+    pub(crate) fn play_bake_call(&mut self, doc: &str, world: &str) -> Value {
+        let track = self.track_read(doc);
+        let bake = crate::physics::Bake {
+            doc: doc.into(),
+            world: world.into(),
+            track,
+        };
+        self.physics_bake_read(&bake, crate::physics::Series::Play)
     }
 }
 

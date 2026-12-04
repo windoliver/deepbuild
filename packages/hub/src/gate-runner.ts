@@ -12,6 +12,7 @@
 // snapshot, every checkout and a fix check's run on the merge base come from the base-commit service (#31). A slow run a
 // newer claim outdates is recorded stale only when that claim's snapshot changed its check's inputs, by tree (#45). Pure
 // rules live in @deepbuild/gate; this module drives them with the hub's runs and record.
+import { expectedMs } from './expected-ms.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
@@ -116,13 +117,14 @@ export interface Entry {
   /** The readings its carry records (#1018), written after its verdict so the verdict never waits on them. */
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
-  loaded?: { run: string; load: number; cores: number };
+  loaded?: { run: string; idle: number; load: number; cores: number };
   personOpened?: boolean;
 }
 /** Every run an entry's result rests on. */
 const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : [])];
-/** How often a timing check's rerun reads the load again while it waits for the machine to come back under its cores. */
+/** How often a timing check's rerun reads the idle cores again while it waits for one core's worth of them. */
 const LOAD_POLL_MS = 1_000;
+const ONE_CORE = 1000;
 /** How long that rerun waits at most: past it the check is left short of a counted run, INCONCLUSIVE, never passed. */
 const LOAD_WAIT_MS = 30 * 60_000;
 /** A slow check held in its place: what holds it (background work, a due wake-up or cron job, or a prompt within the grace window) and its record. */
@@ -204,7 +206,13 @@ export class GateRunner {
   private readonly lockWaits = new Map<string, () => void>();
   /** Each merged-head result, with the base proof that decides inheritance, keyed by commit, check and definition base. */
   private readonly pinned = new Map<string, { run: string; outcome: string; base: string | null; baseFrom?: Source }>();
+  private readonly idleOver = new Map<string, () => number | null>();
   constructor(private readonly o: GateOptions) {}
+  private begun(e: Entry, run: string): string {
+    const over = e.check.timing && this.o.idle?.();
+    if (over) this.idleOver.set(run, over);
+    return run;
+  }
 
   /** Whether a claim in memory reads a run's record, or a check pinned to its commit does. */
   private reads(run: string): boolean {
@@ -446,7 +454,7 @@ export class GateRunner {
     const shared = !this.onStack(e, dir) && !e.check.timing;
     const own = (async () => {
       // Each run admitted on its key's history as it stands then: a spec check's later runs read its earlier ones (#3220).
-      const start = async () => this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir) });
+      const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir) }));
       let id: string | undefined;
       // What this claim's own runs ended as, each counted here whether or not its record was kept, so the runs always end.
       const mine: RunOutcome[] = [];
@@ -602,7 +610,7 @@ export class GateRunner {
       if (e.base && e.baseFrom && e.baseFrom.claim !== c.claim) carried.push(`${e.check.check} carried its base run ${e.baseFrom.run} from ${e.baseFrom.claim} in ${e.baseFrom.session}`);
     }
     // The run under load stays attached to the verdict, with its reading (#352).
-    const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed at a load of ${e.loaded.load} on ${e.loaded.cores} cores and counts as neither a pass nor a failure; its rerun alone decides`] : []));
+    const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed with ${e.loaded.idle / 1000} cores idle, at a load of ${e.loaded.load} on ${e.loaded.cores} cores, and counts as neither a pass nor a failure; its rerun alone decides`] : []));
     const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded];
     return reasons.length === v.reasons.length ? v : { ...v, reasons };
   }
@@ -682,13 +690,8 @@ export class GateRunner {
     return undefined;
   }
 
-  /** The median of a check's last clean runs on this machine, from the record, leaving out each run's stack start (#580); null before it has run clean. */
-  private async expectedMs(check: string): Promise<number | null> {
-    const rows = (await this.o.raw(`SELECT id, ended - started AS ms FROM runs WHERE check_id = ? AND outcome = 'passed' AND ended IS NOT NULL ORDER BY ended DESC LIMIT 5`, [check])) as { id: string; ms: number }[];
-    if (!rows.length) return null;
-    const started = (await this.o.raw(`SELECT json_extract(data, '$.run') AS run, json_extract(data, '$.ready_ms') AS ms FROM events WHERE kind = 'stack.served' AND json_extract(data, '$.run') IN (${rows.map(() => '?').join(', ')})`, rows.map((r) => r.id))) as { run: string; ms: number }[];
-    const sorted = rows.map((r) => Number(r.ms) - (started.find((s) => s.run === r.id)?.ms ?? 0)).sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)]!;
+  private expectedMs(check: string): Promise<number | null> {
+    return expectedMs((query, params) => this.o.raw(query, params), check);
   }
 
   /**
@@ -913,7 +916,7 @@ export class GateRunner {
    */
   private async retried(c: Claim, e: Entry, cwd: string, outcome: string): Promise<string> {
     if (outcome !== 'uncounted' || e.stale || e.check.depth !== 'journey') return outcome;
-    const run = await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) });
+    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
     e.runs.push(run);
     return this.o.ended(run);
   }
@@ -1022,7 +1025,7 @@ export class GateRunner {
         try {
           const { dir } = await this.checkoutOf(c);
           await hold(dir, state.files);
-          const start = async () => this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) });
+          const start = async () => this.begun(e, await this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
           const run = await start();
           e.runs.push(run);
           const ended = await this.retried(c, e, dir, await this.o.ended(run));
@@ -1249,6 +1252,9 @@ export class GateRunner {
    * Fires what came due on the hub's clock: background work's 30 minutes, and each grace window with no prompt in it.
    * The queue is read again too: a run's slot can still count as taken when its end is read.
    */
+  timing(): boolean {
+    return this.caps.size > 0 || this.graces.size > 0 || !this.queue.values().next().done;
+  }
   tick(): void {
     const now = this.o.now();
     for (const [session, at] of [...this.caps]) {
@@ -1332,7 +1338,7 @@ export class GateRunner {
       // Once its run has started it holds its slot, and the pump reads the free ones again.
       const own = pinned ? (async () => {
         try {
-          const start = async () => this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check) });
+          const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
           const id = await start();
           e.runs.push(id);
           this.pump();
@@ -1368,23 +1374,27 @@ export class GateRunner {
     }
   }
   /**
-   * A timing check's run that failed while the machine's load was past its core count (#352, as runTiming keeps it):
-   * recorded with the load, counted as nothing, and rerun alone once the load is back under the cores; that run's
+   * A timing check's run that failed while the machine left under one core idle over it (#4609, as runTiming keeps it):
+   * recorded with its idle and load, counted as nothing, and rerun alone once a core is idle again; that run's
    * outcome decides; one the load never let run in 30 minutes leaves the check uncounted. Only its first such run is
    * set aside. Any other outcome is the run's own.
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
     const machine = this.o.load;
     if (!e.check.timing || outcome !== 'failed' || !machine) return outcome;
+    const idle = this.idleOver.get(run)?.() ?? null;
+    this.idleOver.delete(run);
     const { load, cores } = machine();
-    if (!setAsideUnderLoad(load, cores, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
-    e.loaded = { run, load, cores };
+    if (idle === null || !setAsideUnderLoad(idle, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
+    e.loaded = { run, idle, load, cores };
     const ts = this.o.now();
-    await this.o.append(this.o.core, { v: 1, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, load, cores } });
-    for (const until = this.o.now() + LOAD_WAIT_MS; machine().load > cores;) {
+    await this.o.append(this.o.core, { v: 2, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, idle, load, cores } });
+    for (const until = this.o.now() + LOAD_WAIT_MS; ;) {
       if (this.o.stopping()) return 'stopped';
       if (this.o.now() >= until) return 'uncounted';
+      const over = this.o.idle?.();
       await new Promise((done) => setTimeout(done, LOAD_POLL_MS));
+      if (!((over?.() ?? ONE_CORE) < ONE_CORE)) break;
     }
     const rerun = await again();
     e.runs.push(rerun);

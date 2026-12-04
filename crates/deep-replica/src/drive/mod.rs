@@ -12,6 +12,7 @@
 //! read once, before any input, over a connection closed straight after. `DEEP_DRIVE_PLANT` lifts one guard at a
 //! time, for the checks that must catch it.
 
+mod access;
 mod arms;
 mod check;
 mod clocks;
@@ -46,8 +47,8 @@ use deep_app::{
     notify::{NotificationSetting, Notifier, NOTIFY_AFTER},
     views::{AppState, Kind, Layout, AGENTS, HOME, NEEDS_YOU, SESSION, WELCOME},
 };
+use deep_pixels::RgbaImage;
 use gpui_kit::{test::TestWindowExt as _, *};
-use image::RgbaImage;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -284,7 +285,11 @@ impl Replica {
             &["not_asked", "allowed", "denied", "alerts_none", ""],
             "",
         )?;
-        let hub_state = word("hub", &["answering", "stopped", "slow"], "answering")?;
+        let hub_state = word(
+            "hub",
+            &["answering", "stopped", "slow", "refusing"],
+            "answering",
+        )?;
         // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
         let runtime = match &args["runtime"] {
             Value::Null => None,
@@ -578,7 +583,7 @@ impl Replica {
             },
             shared_clock.clone(),
         );
-        let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents, args["reads"].clone());
         hub_copy.answers_as(&hub_state);
         if from == "record_copy" {
             hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
@@ -994,7 +999,9 @@ impl Replica {
             let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
             event["log_pos"] = json!(log_pos);
             event["ts"] = json!(now);
-            event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            if event["id"].is_null() {
+                event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            }
             self.notifier.saw(&event, now);
             self.events.push(event.clone());
             self.cx.update(|cx| deep_app::record::deliver(event, cx));
@@ -1666,10 +1673,10 @@ impl Replica {
     /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped` or `slow` (#1461); then a frame.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow"].contains(&state) {
+        if !["answering", "stopped", "slow", "refusing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped or slow, not {state:?}"),
+                format!("hub.state is answering, stopped, slow or refusing, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1683,7 +1690,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = self.hub_state == "answering";
+        let answering = ["answering", "refusing"].contains(&self.hub_state.as_str());
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),
@@ -1713,12 +1720,16 @@ impl Replica {
     /// The window's pixels now, with every match of the mask locators filled with the look's ink, or blurred.
     fn pixels(&mut self, mask: &[Value], blur: bool) -> Result<(RgbaImage, Vec<[i64; 4]>), Fail> {
         self.draw();
-        let mut image = self.cx.capture_screenshot(self.window).map_err(|e| {
-            fail(
-                "blocked",
-                format!("offscreen rendering isn't available: {e}"),
-            )
-        })?;
+        let mut image = self
+            .cx
+            .capture_screenshot(self.window)
+            .map(deep_pixels::gpui::from_gpui)
+            .map_err(|e| {
+                fail(
+                    "blocked",
+                    format!("offscreen rendering isn't available: {e}"),
+                )
+            })?;
         let boxes = bounds_of_all(&self.frame(), mask)?;
         for b in &boxes {
             if blur {
@@ -2084,7 +2095,7 @@ fn fill(image: &mut RgbaImage, b: [i64; 4], color: [u8; 4]) {
     let (x0, y0, x1, y1) = clip(image, b);
     for y in y0..y1 {
         for x in x0..x1 {
-            image.put_pixel(x, y, image::Rgba(color));
+            image.put_pixel(x, y, deep_pixels::Rgba(color));
         }
     }
 }
@@ -2124,7 +2135,7 @@ fn with_strips(
     let (x0, y0, x1, y1) = clip(image, crop);
     let (w, h) = (x1 - x0, y1 - y0);
     let strip = if highlights.is_empty() { 0 } else { strip };
-    let mut out = RgbaImage::from_pixel(w + strip, h + strip, image::Rgba([0, 0, 0, 0]));
+    let mut out = RgbaImage::from_pixel(w + strip, h + strip, deep_pixels::Rgba([0, 0, 0, 0]));
     for y in 0..h {
         for x in 0..w {
             out.put_pixel(x, y, *image.get_pixel(x0 + x, y0 + y));
@@ -2139,14 +2150,14 @@ fn with_strips(
 }
 
 fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
-    use image::ImageEncoder as _;
+    use deep_pixels::ImageEncoder as _;
     let mut bytes = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut bytes)
+    deep_pixels::codecs::png::PngEncoder::new(&mut bytes)
         .write_image(
             image.as_raw(),
             image.width(),
             image.height(),
-            image::ExtendedColorType::Rgba8,
+            deep_pixels::ExtendedColorType::Rgba8,
         )
         .map_err(|e| fail("blocked", format!("PNG: {e}")))?;
     if let Some(dir) = path.parent() {

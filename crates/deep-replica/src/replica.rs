@@ -807,6 +807,11 @@ impl Replica {
                 prompt.answered = Some(false);
             }
         }
+        let events = Replica::events();
+        let now = self.now;
+        self.with_card(device, |controller| {
+            controller.confirmed(false, &events, now)
+        });
     }
 
     pub fn type_words(&mut self, device: usize, words: &str) {

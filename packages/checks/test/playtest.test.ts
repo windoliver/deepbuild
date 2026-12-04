@@ -2,11 +2,12 @@
 // (deep-drive's play mode), each planted twin fails with its code, and each planted runner that drops one rule is
 // caught by the kit. Plays are remembered by their call, so a planted runner replays the reference's plays.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runKit } from '@deepbuild/conformance';
+import register from '../playtest/index.ts';
 import { pieces, playtestKit, reachKit, reachPieces } from '../playtest/kit.ts';
 import { goalTest, outOfRange, ruleTest } from '../playtest/iface.ts';
 import { outcomeOf, rulesRead } from '../playtest/judge.ts';
@@ -162,4 +163,16 @@ describe('the playtest kit', () => {
       expect(report.cases.filter((c) => c.outcome === 'FAIL' && c.codes.some((code) => p.codes.includes(code))).length, `${p.name} is caught by its rule`).toBeGreaterThan(0);
     }
   }, 3_600_000);
+});
+
+describe('the playtest plug-in\'s registrations', () => {
+  it('registers each check kind with its own codes, together every code its manifest declares, access.game with the six access codes', () => {
+    const kinds = new Map<string, string[]>();
+    const deep: Parameters<typeof register>[0] = { registerCheck: (type, _runner, options) => void kinds.set(type, options.codes), canvas: { play: () => Promise.reject(Error('no play')) }, source: { ask: () => Promise.reject(Error('no ask')) } };
+    register(deep);
+    const manifest = JSON.parse(readFileSync(new URL('../playtest/deepbuild.json', import.meta.url), 'utf8')) as { checks: string[]; codes: string[] };
+    expect([...kinds.keys()].sort()).toEqual([...manifest.checks].sort());
+    expect(kinds.get('access.game')).toEqual(['access.rebind', 'access.hold', 'access.caption', 'access.text', 'access.color', 'access.motion']);
+    expect([...new Set([...kinds.values()].flat())].sort()).toEqual([...manifest.codes].sort());
+  });
 });

@@ -1,0 +1,31 @@
+Acceptance tests for #4611 on the base a2053e605 (no scripts/adr-paths.mjs, and the lint lane does not list it), run
+2026-12-03 as run b4611a (GO read in queue.txt) with Node v24.22.0, taskset -c 4-15, one file at a time:
+
+  node --test tests/acceptance/4611/<file>.test.mjs
+
+Trimmed to each test's result. Each failing test fails at an assertion of its own (an exit status, a missing line, or
+the lint lane not listing the script), not at a load error. The planted-lint test passes on the base on purpose: it
+proves that a lint reading only paths starting at crates/ fails the moved-script check.
+
+== base.test.mjs (exit 1)
+FAIL #4611.2199fc15 the real tree passes and the line says how many paths in how many records it read
+FAIL #4611.2199fc15 a record naming the two files ADR 0053 named, now under kinds/, fails at lines 8 and 23 with each path and its new place
+
+== planted.test.mjs (exit 1)
+FAIL #4611.a7644929 a record naming a path from the root that no tracked file or folder holds fails, naming the record, the line and the path
+FAIL #4611.a7644929 a short path that two tracked files end in fails, naming both files
+FAIL #4611.a7644929 a short path that a single tracked file ends in, and a tracked folder from the root, pass
+
+== lane.test.mjs (exit 1)
+FAIL #4611.27d24d73 the lint lane runs scripts/adr-paths.mjs
+FAIL #4611.27d24d73 moving a script a record names, leaving the record, fails the lint naming the record, line and new place
+PASS #4611.27d24d73 a planted lint reading only paths starting at crates/ misses the moved script and fails this test
+
+== list.test.mjs (exit 1)
+FAIL #4611.2e803ab1 a listed example with a reason passes and is not reported missing
+FAIL #4611.2e803ab1 an entry no record holds any more fails, naming it
+FAIL #4611.2e803ab1 an entry with an empty reason fails, naming it
+FAIL #4611.2e803ab1 with docs/adr missing the lint reads BLOCKED with exit 2, never PASS
+FAIL #4611.2e803ab1 with docs/adr holding no record the lint reads BLOCKED with exit 2, never PASS
+
+Raw logs: /var/tmp/prq/b4611a/logs/{base,planted,lane,list}.txt

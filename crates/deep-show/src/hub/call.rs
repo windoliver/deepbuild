@@ -241,6 +241,10 @@ pub enum Call {
         doc: String,
         world: String,
     },
+    PlayBake {
+        doc: String,
+        world: String,
+    },
     /// #540, #549: the net module's calls: every copy of a document's lockstep match over the
     /// test relay, this copy's live match through the declared relay, and every connection one
     /// opened.

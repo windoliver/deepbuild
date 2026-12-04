@@ -1,0 +1,54 @@
+#4436's redraft acceptance tests (repo links and read-only questions) on the base, d1077698f (Merge pull request #4598),
+on an 18-core Mac at a 1-minute load average of about 85, Node 26.14.0, after `npm run build --workspaces` and the two
+`deep-drive` builds (plain and env-plants, made in this checkout's target/ before the run). TLC: openjdk 21.0.13.1 and
+tla2tools at the defaults.
+
+  caffeinate -di node node_modules/vitest/vitest.mjs run --root tests/acceptance/4436-redraft-routes --no-file-parallelism --testTimeout=600000 --reporter=verbose
+
+  Test Files  3 failed (3)
+       Tests  10 failed (10)
+    Duration  16.31s
+
+One run; no test was edited after it. A second run with an unknown vitest flag never started (CACError) and is not
+counted. The base ignores the launch key `reads` (Pinned 1), so its replica answers memory.list and numbers.read with {}.
+
+links.test.ts, criterion 3 #4436.b0c66c2f
+  × a link to a repo the hub knows reads "Open project", and Send opens that project's page and writes nothing
+      "on project/docs, the known repo link reads \"Send\" on the send control before sending, not \"Open project\""
+      "Send on the known repo link left the window on \"project/docs\", not project/shop"
+      "Send on the known repo link made the write box.say {\"words\":\"https://github.com/acme/shop\"}"
+      Expected: the base has one verb and sends every word to box.say.
+  × a link to a repo the hub doesn't know reads "Add repo", and Send answers that starting from a link is #1341's, keeps the link and starts no brief
+      on project/docs and on page/home each:
+      "the unknown repo link reads \"Send\" on the send control before sending, not \"Add repo\""
+      "Send on the unknown repo link answered \"A replica drafts nothing.\" in box-said, not a line naming #1341"
+      "Send on the unknown repo link sent the link to box.say, the change and new-project route: {\"words\":\"https://github.com/acme/billing\"}"
+      Expected. The draft was kept and the record did not grow, which already holds at the base.
+  × wrong program: a planted box that takes a repo link as a new project fails, naming the verb and the brief route
+      AssertionError: expected 'on project/docs, the known repo link …' to match /known repo link reads "New project" o…/
+      Expected: the planted build ran, but the base reads no `link-as-new-project` and its verb is "Send". It passes once
+      the plant exists.
+
+questions.test.ts, criterion 3 #4436.b0c66c2f
+  × "what did you learn?" reads "Ask DeepBuild" and Send lists your lessons in box-said with no write
+      on project/docs and on page/home each: reads "Send", not "Ask DeepBuild"; made the write box.say {"words":"what did
+      you learn?"}; answered "A replica drafts nothing." in box-said, which does not list either lesson; never read memory.list
+  × "what costs me most?" reads "Ask DeepBuild" and Send names the costliest part in box-said with no write
+      on both pages: reads "Send"; made the write box.say; answered "A replica drafts nothing.", which does not name the
+      costliest part Release notes (task:01KB1462TK0000000000000002); never read numbers.read
+  × any other question reads "Ask DeepBuild" and Send answers one line naming the two questions it answers, with no write
+      on project/docs: reads "Send"; made the write box.say {"words":"how many sessions ran today?"}; answered "A replica
+      drafts nothing.", which names neither question
+  × wrong program: a planted box that sends a question as a new project fails, naming the verb, the missing answer and the write
+      AssertionError: expected 'on project/docs, "what did you learn?…' to match /"what did you learn\?" reads "New pro…/
+      Expected: the base reads no `question-as-new-project`; its verb is "Send". It passes once the plant exists.
+  All fill failures are the expected ones: one verb, box.say for every word, no read-only answer.
+
+model.test.ts, criterion 1 #4436.61f26435: all 3 FAIL, the model missing
+  × the design config still checks all five invariants and TLC finds no violation
+      "UniversalTypeBox.cfg does not check NoLostDraftOnRefusalOrError: it lists []" (and the other four)
+      "TLC on UniversalTypeBox.cfg exited null: no model at formal/tla-ux/UniversalTypeBox.tla"
+  × UniversalTypeBox.{link-as-new-project,question-starts-work}.cfg makes TLC report UniversalRouting violated
+      each: "<cfg> does not check …: it lists []" and "TLC on <cfg> did not report UniversalRouting violated: no model at …"
+
+tsc -p tests/acceptance/4436-redraft-routes/tsconfig.json: clean.
