@@ -48,6 +48,30 @@
       "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     },
     {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 a command the hub refuses shows the hub's reason in the window within 1 s",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+    },
+    {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 wrong program: an opener that only logs (plant-opener-only-logs) fails, naming the command",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+    },
+    {
+      "id": "tests/acceptance/4437-redraft-workflows/workflows.test.ts › AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed › AC4 answering the opening ask, answering the push, writing to a session's agent, running a plug-in command and changing each ⌘, preference each complete in two interactions or fewer",
+      "note": "",
+      "reason": "overruled by #4437's later blind redrafts: its one failing check expects words typed on a session's page to reach the hub's box (box.say), written at d26dfa8e4 before #4436 made them steer that session (session.note); every other workflow in it passes on the work. tests/acceptance/4437-redraft-workflows-2/ (6/6) and tests/acceptance/4437-redraft-workflows-3/ (whose own failure is ruled separately) pass on that workflow.",
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved"
+    },
+    {
+      "id": "tests/acceptance/4437-redraft-workflows-3/workflows.test.ts › AC4 #4437.d23ca11b Every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown › AC4 with the board plug-in installed, Refresh board chosen in ⌘K only drafts it in the box and runs on Return, and its page opens from ⌘K into the page region of a list | page window",
+      "note": "",
+      "reason": "overruled by the owner: it requires Return in the box on a drafted `run Refresh board` to call command.run at once; the owner kept the approval card the issue's scope allows, so Return sends the draft to the hub's box (box.say) and the command runs once its card is approved. tests/acceptance/4437-redraft-workflows-2/ (6/6) and packages/hub/test/box-command.test.ts prove that path; the rest of this test (the ⌘K choice writes nothing and drafts the command; Board: alpha opens list | page) passes on the work.",
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved"
+    },
+    {
       "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
       "note": "",
       "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",
@@ -130,6 +154,20 @@
       "reason": "retired by #1880's amended criterion 3 (was #1880.f9683a09, now #1880.fe1487a3): this test holds tests/agent-name-branches.json equal to the merge base's, and #1689 must shrink that list, so every #1689 change failed it by construction; the amended criterion allows removing entries. tests/acceptance/1880-redraft-amended/ is the amended criterion's blind test (it passes at its head; each of its three line-form twins, a listed new comparison, a raised count and an unlisted comparison, fails it). The other two tests of this file keep running under the new tag",
       "approval": "#1880, the owner's answer on the parent session's question card on 2026-12-03 ('Amend #1880.f9683a09 to \"the change adds no name comparison and no list entry (removals allowed)\"?': \"Amend it (Recommended)\", then \"Yes, edit #1880 (Recommended)\"); the issue body's Amendments section records it",
       "redraft": "tests/acceptance/1880-redraft-amended/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (twin) the second turn runs gh pr create: its green stop starts the journey on its snapshot, and the third turn's stop holds again",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (wrong program) a runner that holds a claim's stop for the loop (DEEP_HUB_PLANT=holds-claim-stop-for-loop) fails, naming the claim",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
     }
   ]
 }

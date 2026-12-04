@@ -786,12 +786,12 @@ pub(crate) fn delta(end: &[u8], start: &[u8], size: [u16; 2]) -> Option<([u32; 4
 
 fn png(rgba: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
-    deep_pixels::ImageEncoder::write_image(
-        deep_pixels::codecs::png::PngEncoder::new(&mut out),
+    image::ImageEncoder::write_image(
+        image::codecs::png::PngEncoder::new(&mut out),
         rgba,
         w,
         h,
-        deep_pixels::ExtendedColorType::Rgba8,
+        image::ExtendedColorType::Rgba8,
     )
     .map_err(|e| e.to_string())?;
     Ok(out)
@@ -886,6 +886,7 @@ impl Hub<'_> {
                 .collect(),
             status: painted.status.clone().filter(|_| status),
             size: painted.size,
+            camera: painted.camera,
         };
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {

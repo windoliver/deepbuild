@@ -14,7 +14,7 @@ import { dropTestSettings, hubAddress, hubControl, installedRoot, rootOf, type R
 import { activePlant } from './plant.js';
 import { Devices } from './trusted.js';
 import { startOf, type VfsSettings } from './wire.js';
-import { copySynced, disk, syncPath, testVfs, writeSynced } from './vfs.js';
+import { copySynced, disk, type Durable, syncPath, testVfs, writeSynced } from './vfs.js';
 
 /** The folders a backup holds beside the record. */
 const FOLDERS = ['evidence', 'wiki'] as const;
@@ -92,9 +92,6 @@ export async function restoreCommand(args: readonly string[]): Promise<number> {
     process.stderr.write('deep restore changed nothing: the hub is running. Stop it with deep hub stop, then run deep restore again.\n');
     return 1;
   }
-  const staged = (name: string) => join(root.dir, `${name}.restoring`);
-  const written = { from: writtenOf(join(folder, 'wiki')), staged: writtenOf(staged('wiki')), to: writtenOf(root.wiki) };
-  let prepared: PreparedRestore | undefined;
   try {
     dropTestSettings(root.dir);
     const durable = process.env.DEEP_HUB_TEST_VFS ? testVfs(JSON.parse(process.env.DEEP_HUB_TEST_VFS) as VfsSettings) : disk;
@@ -108,6 +105,24 @@ export async function restoreCommand(args: readonly string[]): Promise<number> {
       process.stderr.write(`deep restore changed nothing: the OS didn't confirm you (${why}). Run it again and confirm.\n`);
       return 3;
     }
+    const generation = await restoreFrom(root, folder, durable, cut, keeps);
+    process.stdout.write(`Restored the record, its evidence and its wiki from ${folder}, at generation ${generation}. It counts as a record after a power cut: each claim open in it reads INVALID, cause events lost, once the hub starts. Start it with deep hub start.\n`);
+    if (keeps) process.stdout.write(`The record it replaced, with its evidence and its wiki, is kept in ${root.kept}: deep restore ${root.kept} puts it back.\n`);
+    return 0;
+  } catch (error) {
+    process.stderr.write(`deep restore: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  } finally {
+    lock.release();
+  }
+}
+
+export async function restoreFrom(root: Root, folder: string, durable: Durable, cut?: string, keeps = existsSync(root.ledger)): Promise<number> {
+  const from = join(folder, 'ledger.db');
+  const staged = (name: string) => join(root.dir, `${name}.restoring`);
+  const written = { from: writtenOf(join(folder, 'wiki')), staged: writtenOf(staged('wiki')), to: writtenOf(root.wiki) };
+  let prepared: PreparedRestore | undefined;
+  try {
     if (cut === undefined) {
       for (const name of FOLDERS) {
         rmSync(staged(name), { recursive: true, force: true });
@@ -148,12 +163,7 @@ export async function restoreCommand(args: readonly string[]): Promise<number> {
     syncPath(root.dir);
     rmSync(root.restoring);
     syncPath(root.dir);
-    process.stdout.write(`Restored the record, its evidence and its wiki from ${folder}, at generation ${prepared.generation}. It counts as a record after a power cut: each claim open in it reads INVALID, cause events lost, once the hub starts. Start it with deep hub start.\n`);
-    if (keeps) process.stdout.write(`The record it replaced, with its evidence and its wiki, is kept in ${root.kept}: deep restore ${root.kept} puts it back.\n`);
-    return 0;
-  } catch (error) {
-    process.stderr.write(`deep restore: ${error instanceof Error ? error.message : String(error)}\n`);
-    return 1;
+    return prepared.generation;
   } finally {
     // What was readied and not put in place is dropped; a cut-off swap keeps its marker, and a rerun finishes it.
     if (!existsSync(root.restoring)) {
@@ -162,6 +172,5 @@ export async function restoreCommand(args: readonly string[]): Promise<number> {
       rmSync(written.staged, { force: true });
       try { if (existsSync(root.keeping)) rmdirSync(root.keeping); } catch { /* named before the next restore asks */ }
     }
-    lock.release();
   }
 }

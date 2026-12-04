@@ -19,6 +19,7 @@ pub enum Read {
     Velocity,
     JointCoordinate,
     JointForce,
+    MotorForce,
     ContactCount,
     Energy,
     /// A soft body's particles (#524).
@@ -43,6 +44,7 @@ pub const READS: [(&str, Read, bool); 15] = [
     ("velocity", Read::Velocity, false),
     ("joint_coordinate", Read::JointCoordinate, true),
     ("joint_force", Read::JointForce, true),
+    ("motor_force", Read::MotorForce, true),
     ("contact_count", Read::ContactCount, false),
     ("energy", Read::Energy, false),
     ("particle_positions", Read::ParticlePositions, false),
