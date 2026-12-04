@@ -39,6 +39,15 @@ export class Spool {
     return (await this.o.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [id]).catch(() => [])).length > 0;
   }
 
+  run(): { lines: Promise<void>; done: Promise<void> } {
+    let lined!: () => void;
+    const lines = new Promise<void>((resolve) => { lined = resolve; });
+    const done = this.replay(lined)
+      .catch((error: unknown) => { process.stderr.write(`deep hub: the spool replay stopped: ${error instanceof Error ? error.message : String(error)}\n`); })
+      .finally(lined);
+    return { lines, done };
+  }
+
   /** Whether a spool or a file a failed replay kept is waiting; `kept` counts kept replay files too. */
   waiting(kept: boolean): boolean {
     return existsSync(join(this.o.dir, SPOOL)) || Boolean(kept && existsSync(this.o.dir) && readdirSync(this.o.dir).some((f) => f.endsWith('.jsonl')));
