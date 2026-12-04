@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use super::merged_line;
 use crate::canon::revision_hash;
-use crate::document::{merge, DocShape, Merged};
+use crate::document::{merge, merge_as, DocShape, Merged};
 use crate::kinds::registry;
 
 fn slab(id: &str, width: u32) -> Value {
@@ -38,8 +38,12 @@ fn base() -> Value {
 }
 
 fn slow(base: &Value, a: &Value, b: &Value) -> String {
+    answered(merge(base, a, b, &registry()))
+}
+
+fn answered(merged: Merged) -> String {
     let kinds = registry();
-    let answer = match merge(base, a, b, &kinds) {
+    let answer = match merged {
         Merged::Clean(doc) => {
             let hash = revision_hash(&doc, &DocShape::new(&doc, &kinds)).expect("hashes");
             json!({"outcome": "merged", "doc": doc, "hash": hash})
@@ -109,12 +113,34 @@ fn a_merge_the_arena_cannot_read_falls_back_to_the_value_merge() {
     a["items"]["x"]["params"]["width"] = json!(5);
     b["items"]["x"]["name"] = json!("ex");
     assert_eq!(fast(&doc, &a, &b), None);
-    let line =
-        json!({"base": doc, "a": doc, "b": doc, "writers": {"a": "you:you", "b": "you:you"}});
-    assert_eq!(
-        merged_line(&line.to_string(), &registry(), None, None),
-        None
-    );
+}
+
+#[test]
+fn a_merge_with_writers_answers_as_merge_as_does_inside_and_outside_their_layers() {
+    let mut doc = clean();
+    doc["layers"]["side"] = json!({"writer": "agent:thread-b", "title": "B", "order": "a1"});
+    doc["items"]["s"] = json!({"id": "s", "kind": "test.slab@3", "layer": "side", "name": "s",
+                               "order": "a2", "params": {"width": 6}});
+    let mut cases = Vec::new();
+    let (mut a, mut b) = (doc.clone(), doc.clone());
+    a["items"]["x"]["params"]["width"] = json!(7);
+    b["items"]["s"]["params"]["width"] = json!(8);
+    cases.push(("each writer in its own layer", ["you:you", "agent:thread-b"], a, b));
+    let (a, mut b) = (doc.clone(), doc.clone());
+    b["items"]["x"]["params"]["width"] = json!(9);
+    b["items"]["s"]["layer"] = json!("main");
+    cases.push(("an agent's edits in another writer's layer", ["you:you", "agent:thread-b"], a, b));
+    let (a, mut b) = (doc.clone(), doc.clone());
+    b["layers"]["main"]["title"] = json!("Mine");
+    b["items"]["t"] = json!({"id": "t", "kind": "test.slab@3", "layer": "side", "name": "t",
+                             "order": "a3", "params": {"width": 2}});
+    cases.push(("an agent retitles another writer's layer", ["you:you", "agent:thread-b"], a, b));
+    for (name, [wa, wb], a, b) in &cases {
+        let line = json!({"base": doc, "a": a, "b": b, "writers": {"a": wa, "b": wb}});
+        let slow = answered(merge_as(&doc, (a, wa), (b, wb), &registry()));
+        let fast = merged_line(&line.to_string(), &registry(), None, None);
+        assert_eq!(fast.as_deref(), Some(slow.as_str()), "{name}");
+    }
 }
 
 #[test]

@@ -14,6 +14,7 @@ use crate::cost::Sizes;
 use crate::document::check::{check_by, CheckResult};
 use crate::document::chunks::in_chunks;
 use crate::document::kind_text;
+use crate::document::Issue;
 use crate::document::merge::fresh_errors;
 use crate::document::packs::Packs;
 use crate::document::requires::{count_kind, printed_kinds, write_kinds};
@@ -36,7 +37,7 @@ pub fn merged_line(
         base: Some(base),
         a: Some(a),
         b: Some(b),
-        writers: false,
+        writers,
         timed,
     } = serde_json::from_str(line).ok()?
     else {
@@ -51,6 +52,18 @@ pub fn merged_line(
             }
             slot[side] = Some(member);
         }
+    }
+    let outside = match &writers {
+        None => Vec::new(),
+        Some(w) => outside_layers(&keys, w.as_ref()?)?,
+    };
+    if !outside.is_empty() {
+        let issues: Vec<Value> = outside.iter().map(|i| i.to_json()).collect();
+        let mut answer = json!({"outcome": "invalid", "issues": issues});
+        if timed {
+            answer["timing"] = timing(started.elapsed(), Duration::ZERO);
+        }
+        return serde_json::to_string(&answer).ok();
     }
     let mut envelope = Map::new();
     let mut items: Vec<(&str, &RawValue)> = Vec::new();
@@ -450,8 +463,51 @@ struct Three<'a> {
     base: Option<RawDoc<'a>>,
     a: Option<RawDoc<'a>>,
     b: Option<RawDoc<'a>>,
-    writers: bool,
+    writers: Option<Option<[String; 2]>>,
     timed: bool,
+}
+
+type Keys<'k, 'a> = BTreeMap<&'k str, [Option<&'k Member<'a>>; 3]>;
+
+fn outside_layers(keys: &Keys<'_, '_>, writers: &[String; 2]) -> Option<Vec<Issue>> {
+    let by = |key: &str, doc: usize| keys.get(key).and_then(|s| s[doc]).and_then(members_of);
+    let mut out = Vec::new();
+    for (k, writer) in writers.iter().enumerate().filter(|(_, w)| !w.starts_with("you:")) {
+        let writes = |layer: &RawValue| {
+            let layer: Value = serde_json::from_str(layer.get()).ok()?;
+            Some(layer.get("writer").and_then(Value::as_str) == Some(writer.as_str()))
+        };
+        let owned = |doc: usize| -> Option<BTreeMap<&str, bool>> {
+            let layers = by("layers", doc).map(|m| m.0.iter()).into_iter().flatten();
+            layers.map(|(id, raw)| Some((id.as_ref(), writes(raw)?))).collect()
+        };
+        let (in_base, in_side) = (owned(0)?, owned(k + 1)?);
+        let owns = |layers: &BTreeMap<&str, bool>, item: &RawValue| {
+            let layer = Members::read(item.get())?.get("layer");
+            let layer = layer.and_then(|l| serde_json::from_str::<String>(l.get()).ok());
+            Some(layer.is_some_and(|l| layers.get(l.as_str()) == Some(&true)))
+        };
+        let either = |raw: Option<&RawValue>, ok: &dyn Fn(&RawValue) -> Option<bool>| {
+            raw.map_or(Some(true), ok)
+        };
+        for (id, [x, y, _]) in joined([by("layers", 0), by("layers", k + 1), None])? {
+            if !same(x, y)? && !(either(x, &writes)? && either(y, &writes)?) {
+                let what = "the side changed another writer's layer";
+                let path = format!("layers/{id}");
+                out.push(Issue::envelope("not_your_layer", path, json!(writer), what));
+            }
+        }
+        for (id, [x, y, _]) in joined([by("items", 0), by("items", k + 1), None])? {
+            let before = either(x, &|i| owns(&in_base, i))?;
+            if !same(x, y)? && !(before && either(y, &|i| owns(&in_side, i))?) {
+                let what = "the side changed an item in another writer's layer";
+                let path = format!("items/{id}");
+                out.push(Issue::error("not_your_layer", id, path, json!(writer), what));
+            }
+        }
+    }
+    out.sort_by_key(|i| (i.path.clone(), i.actual.to_string()));
+    Some(out)
 }
 
 struct ThreeVisitor;
@@ -468,7 +524,7 @@ impl<'de> Visitor<'de> for ThreeVisitor {
             base: None,
             a: None,
             b: None,
-            writers: false,
+            writers: None,
             timed: false,
         };
         while let Some(Key(key)) = map.next_key()? {
@@ -480,8 +536,9 @@ impl<'de> Visitor<'de> for ThreeVisitor {
                     three.timed = map.next_value::<Vec<String>>()?.iter().any(|v| v == "timing");
                 }
                 "writers" => {
-                    three.writers = true;
-                    map.next_value::<IgnoredAny>()?;
+                    let w: Value = map.next_value()?;
+                    let side = |k: &str| w.get(k).and_then(Value::as_str).map(str::to_owned);
+                    three.writers = Some(side("a").zip(side("b")).map(|(a, b)| [a, b]));
                 }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
