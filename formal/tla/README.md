@@ -41,11 +41,30 @@ A TLA+ model of three hub protocols shared by several people and devices (#4469)
 | `tried-after-send` | `tried` is kept only once the send ends | `NoDuplicateChannelSendOnRestart` |
 | `resends-timed-out` | a timed-out card is not kept, so the restarted hub sends it again | `NoDuplicateChannelSendOnRestart` |
 
+## LandingInTurn
+
+A TLA+ model of landing in turn (`packages/hub/src/landing.ts`, #4415): four changes judged on main, PASS, BLOCKED on the budget window alone, FAIL and INVALID each with only a budget-window requirement open; one outside push to main; two worktrees of one repo landing; a forge that may drop a file from what it merged; and one hub crash, which loses everything but the record.
+
+- `NeverLandFailOrInvalid`: no FAIL, INVALID or INCONCLUSIVE change lands, whatever it left open.
+- `NoUnjudgedTreeOnMain`: main never takes a tree no verdict covered: the forge takes the judged merge commit only while main is the one it was judged on.
+- `RepoWidePauseAcrossWorktrees`: once a read-back finds another tree on main, no worktree of the repo lands.
+- `NoLostIssueCloseOnCrash`: once no landing is begun and unsettled, every change that landed clean has its issue closed.
+
+`LandingInTurn.cfg` is the hub's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `window-any-outcome` | the base's `onlyWindow`: any non-PASS whose open requirements the budget window settles lands | `NeverLandFailOrInvalid` |
+| `merge-on-moved-main` | the base's `PUT /pulls/:n/merge` by head alone: the forge merges onto main as it stands | `NoUnjudgedTreeOnMain` |
+| `pause-per-worktree` | the base's main watch keyed by the checkout's folder | `RepoWidePauseAcrossWorktrees` |
+| `unsynced-intent` | the base's landing kept only in the lander's own file, lost with the crash | `NoLostIssueCloseOnCrash` |
+
 Run a model from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
 
 ```sh
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RemoteHostAndRootPlan.cfg RemoteHostAndRootPlan.tla
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config MultiDeviceAndChannels.cfg MultiDeviceAndChannels.tla
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LandingInTurn.cfg LandingInTurn.tla
 ```
 
 `TLC-RUN.txt` holds one run of each config of each model. #4422 runs this folder in the local preflight.
