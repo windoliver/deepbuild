@@ -20,9 +20,9 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
+use deep_pixels::ImageEncoder as _;
 use deep_scene3d_render::status::{Mode, COLORS_PASS, GUARD_PASS};
 use deep_scene3d_render::SHADOW_PASS;
-use image::ImageEncoder as _;
 use serde_json::{json, Map, Value};
 
 use crate::frames::{hex, Capture};
@@ -789,7 +789,7 @@ fn run_view(
                     for px in bgra.as_chunks_mut::<4>().0 {
                         px.swap(0, 2);
                     }
-                    let Some(frame) = image::RgbaImage::from_raw(w, h, bgra) else {
+                    let Some(frame) = deep_pixels::RgbaImage::from_raw(w, h, bgra) else {
                         continue;
                     };
                     shown.push(OverlayPicture {
@@ -798,9 +798,9 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([image::Frame::new(
-                            frame,
-                        )])),
+                        image: Arc::new(crate::window::RenderImage::new([
+                            deep_pixels::gpui::frame(frame),
+                        ])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -812,12 +812,12 @@ fn run_view(
                                 px.swap(0, 2);
                             }
                             let (w, h) = (u32::from(p.size[0]), u32::from(p.size[1]));
-                            let image = image::RgbaImage::from_raw(w, h, bgra)?;
+                            let image = deep_pixels::RgbaImage::from_raw(w, h, bgra)?;
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
                                 image: Arc::new(crate::window::RenderImage::new([
-                                    image::Frame::new(image),
+                                    deep_pixels::gpui::frame(image),
                                 ])),
                             })
                         }),

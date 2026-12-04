@@ -198,7 +198,7 @@ fn decode(c: u8) -> f32 {
 /// f32 RGBA: GPUI's layer (`window`, 8-bit sRGB RGBA, premultiplied) over the HDR surface's
 /// layer beneath it at the view's place, or with the planted stack the HDR layer above GPUI's.
 pub fn composite(
-    window: &image::RgbaImage,
+    window: &deep_pixels::RgbaImage,
     hdr: Option<(&[u8], [u32; 2], [u32; 2])>,
     planted: Option<Planted>,
 ) -> Vec<u8> {

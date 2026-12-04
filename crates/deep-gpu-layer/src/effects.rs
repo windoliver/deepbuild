@@ -613,7 +613,7 @@ fn input_image(assets: &BTreeMap<String, PathBuf>, sha: &str, path: &str) -> Res
         .get(sha)
         .and_then(|p| std::fs::read(p).ok())
         .ok_or_else(|| refused("asset_missing", path))?;
-    let decoded = image::load_from_memory(&bytes)
+    let decoded = deep_pixels::load_from_memory(&bytes)
         .map_err(|_| refused("out_of_range", path))?
         .to_rgba8();
     let mut img = Image::new(decoded.width(), decoded.height());
