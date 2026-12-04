@@ -153,11 +153,11 @@ unicode-segmentation = "1"
 
 # The menu-bar count: gpui-kit has no status item. Versions already in gpui's tree.
 # Issue #339 adds the screen-capture access calls and the HID table reads (objc2-core-graphics); its cursor window
-# left with #1457. block2, raw-window-handle and deep-pixels serve the capture, the shown views and the color check.
+# left with #1457. block2, raw-window-handle and image serve the capture, the shown views and the color check.
 # Issue #262 adds NSScreen, NSGraphics, CGDisplayConfiguration, CGSession, NSDictionary and NSValue: whether a
 # window's display sleeps and whether the session is locked, for the views it reports shown.
 # Issue #4370: the frame's pixels as a gpui image (`show.rs`), on every platform the app builds on,
-# through the workspace's one picture facade.
+# through deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps its paths (#4454).
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -16,6 +16,8 @@ gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe43812
 serde_json = "1"
 sha2 = "0.10"
 crc32fast = "1"
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's
+# paths; with GPUI's frames and captures.
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 # Issue #184: the play mode steps a piece's logic and a logic bot's, as the logic module does.
 deep-logic = { path = "../deep-logic" }

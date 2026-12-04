@@ -72,6 +72,7 @@ wgpu-profiler = "0.28"
 # Issue #464: the indexed operator's class, computed from its module.
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 bytemuck = { version = "1", features = ["derive"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
 image = { package = "deep-pixels", path = "../deep-pixels" }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
@@ -84,6 +85,7 @@ wgpu = { version = "30", default-features = false }
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# #4454: the facade's GPUI frames and captures, only where gpui-kit is.
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 deep-app = { path = "../deep-app" }
 deep-replica = { path = "../deep-replica" }
