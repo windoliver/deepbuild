@@ -118,6 +118,10 @@ export class Box {
       return this.shown(drafted);
     });
   }
+  async reads(words: string, repo?: string): Promise<{ change: boolean }> {
+    const read = await this.read(words, repo);
+    return { change: !('other' in read) };
+  }
   private async read(words: string, repo?: string): Promise<{ change: Change } | { unread: string; other?: true }> {
     const said = words.trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
     if (said === 'remove deepbuild from codex') return { change: { kind: 'agent', agent: 'codex' } };

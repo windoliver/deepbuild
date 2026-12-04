@@ -152,6 +152,10 @@
           "spec": "30.5.2",
           "why": "Issue #30: AC3's Jest run, which the acceptance tests run from the repo's node_modules; the user approved adding it."
         },
+        "playwright": {
+          "spec": "1.64.1",
+          "why": "Issue #4373: development only now that journeys run on the direct CDP engine (crates/deep-journey-cdp); acceptance tests, spikes and evidence scripts still drive a browser with it, and `npx playwright install chromium` fills the browser cache the engine finds Chromium in."
+        },
         "vitest": {
           "spec": "5.0.5",
           "why": "Issue #12: the unit lane's TypeScript tests."
@@ -1079,6 +1083,22 @@
         "rustls": {
           "spec": "^0.23",
           "why": "Issue #1338: a joined project's hub over TLS 1.3, its certificate pinned and this machine's key proved; already in the lockfile for deep-relay."
+        }
+      }
+    },
+    "crates/deep-journey-cdp/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4373: the pipe pair Chromium is controlled over, placed at its descriptors 3 and 4 between fork and exec; already in the lockfile."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #4373: inflates a screenshot's PNG so a settled screen is two frames equal outside the masks, as the Node driver did with zlib; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4373: the DevTools Protocol messages, one JSON value each; already in the lockfile."
         }
       }
     },
@@ -2622,7 +2642,15 @@
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "wasmtime": {
           "spec": "=49.0.5",
-          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only."
+          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only; #4371 adds its pooling allocator, which shared engines instantiate from."
+        },
+        "wasmi": {
+          "spec": "=1.1.0",
+          "why": "Issue #4371: the fast tier, an interpreter that runs a cold check-time program in under 2 ms with no Cranelift compile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4371: the AOT cache's key and its artifacts' digest, checked before any deserialized bytes run. Already in the workspace tree."
         }
       },
       "target.'cfg(target_arch = \"wasm32\")'.dependencies": {
@@ -2769,10 +2797,6 @@
         "@deepbuild/verdicts": {
           "spec": "0.0.0",
           "why": "Issue #37: the Depth type a run and a requirement carry (journey or live), types only."
-        },
-        "playwright": {
-          "spec": "1.64.1",
-          "why": "Issue #37: the browser driver journeys run on; the design names Playwright, and its Chromium is the fixed browser build of the environment profile."
         },
         "yaml": {
           "spec": "2.9.1",
@@ -3173,6 +3197,26 @@
         "zune-inflate": {
           "spec": "=0.2.54",
           "why": "Issue #732: inflates a deck's deflated zip entries in the pptx export's fidelity reader, apart from the writer's packing; already in the workspace tree."
+        }
+      }
+    },
+    "spikes/4373/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Spike #4373: the two pipes Chromium's --remote-debugging-pipe reads on fd 3 and writes on fd 4, and the driver's own peak RSS."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4373: the DevTools protocol's messages and the probe's report."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Spike #4373: the AV1 encoder a WebM journey video would take in Rust, already in the workspace's lock (BSD-2-Clause), read for its memory and speed."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5.15",
+          "why": "Spike #4373: decodes the screencast's JPEG frames for the encoder; already in the workspace's lock."
         }
       }
     },
@@ -3895,6 +3939,14 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-evidence/Cargo.toml": {
+      "dependencies": {
+        "sha2": {
+          "spec": "^0.11.1",
+          "why": "Issue #4482: the evidence store's SHA-256 through its raw compression, whose eight state words a continuation saves; 0.11 uses the ARMv8 and x86 SHA instructions, already in the lockfile."
         }
       }
     },
