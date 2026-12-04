@@ -4,13 +4,13 @@
 // vitest. The hook-line and transcript shapes are #85's (tests/acceptance/85/hub/helpers.ts), copied so a change there
 // never moves these tests. Processes are stopped by PID, every port comes from the OS, and nothing leaves 127.0.0.1.
 
-import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
@@ -23,7 +23,6 @@ const CLI = join(REPO, 'packages', 'cli', 'dist', 'main.js');
 /** Each criterion's ID: `#1881.` and the first 8 hex digits of SHA-256 of its trimmed, whitespace-collapsed text. */
 export const AC1 = '#1881.6ee547f4';
 export const AC2 = '#1881.5d46b7e2';
-export const AC3 = '#1881.e56f5a3e';
 
 /** `promise`, or `undefined` once `ms` has passed. */
 export function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
@@ -286,50 +285,4 @@ export function startForge(owner: string, repo: string): Promise<Forge> {
 export async function ghPrCreate(forge: Forge, branch: string): Promise<string> {
   const res = await fetch(`${forge.url}/repos/${forge.owner}/${forge.repo}/pulls`, { method: 'POST', headers: { 'content-type': 'application/json', [GH]: '1' }, body: JSON.stringify({ title: 'Fix the cart total', head: branch, base: 'main' }) });
   return ((await res.json()) as ForgePull).html_url;
-}
-
-// ---- #85's suites, run as they are.
-
-export const sha256 = (bytes: Uint8Array | string): string => createHash('sha256').update(bytes).digest('hex');
-/** Files whose bytes differ from `pins` (path from the checkout root → SHA-256 at the base). */
-export function changed(pins: Record<string, string>): string[] {
-  return Object.entries(pins).flatMap(([path, want]) => {
-    const file = join(REPO, path);
-    if (!existsSync(file)) return [`${path} is gone; the base holds it (SHA-256 ${want})`];
-    const got = sha256(readFileSync(file));
-    return got === want ? [] : [`${path} changed: SHA-256 ${got}, the base's ${want}`];
-  });
-}
-export interface Ran { file: string; name: string; status: string; message: string }
-export interface SuiteRun { tests: Ran[]; fileErrors: string[]; missing: string[]; seconds: number }
-/**
- * Runs the tests of `files` (paths from the checkout root) whose names match `namePattern` with the checkout's own
- * vitest, one file at a time, with `testTimeout`, in an environment without this run's vitest variables. Each test's
- * status and first failure lines come from vitest's JSON report; a test the pattern leaves out reports as skipped.
- */
-export function runSuites(files: readonly string[], testTimeout: number, namePattern: string): SuiteRun {
-  const dir = mkdtempSync(join(tmpdir(), 'blind1881r-suites-'));
-  try {
-    const report = join(dir, 'report.json');
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('VITEST') && k !== 'DEEP_PROOF_VITEST_REPORT')) as NodeJS.ProcessEnv;
-    const started = Date.now();
-    const run = spawnSync(process.execPath, [join(REPO, 'node_modules', 'vitest', 'vitest.mjs'), 'run', '--no-file-parallelism', `--testTimeout=${testTimeout}`, `--testNamePattern=${namePattern}`, '--reporter=json', `--outputFile.json=${report}`, ...files], {
-      cwd: REPO, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, timeout: 3_600_000, killSignal: 'SIGKILL',
-    });
-    const seconds = Math.round((Date.now() - started) / 1000);
-    expect(run.error === undefined, `vitest on #85's suites finished within an hour: ${run.error?.message ?? ''}`).toBe(true);
-    expect(existsSync(report), `vitest on #85's suites wrote its JSON report (exit ${run.status}); its output ends:\n${(run.stdout ?? '').slice(-2000)}\n${(run.stderr ?? '').slice(-2000)}`).toBe(true);
-    const json = JSON.parse(readFileSync(report, 'utf8')) as { testResults?: { name: string; status: string; message?: string; assertionResults?: { ancestorTitles: string[]; title: string; status: string; failureMessages?: string[] }[] }[] };
-    const tests: Ran[] = []; const fileErrors: string[] = []; const seen = new Set<string>();
-    for (const f of json.testResults ?? []) {
-      const file = relative(realpathSync(REPO), realpathSync(f.name));
-      seen.add(file);
-      const results = f.assertionResults ?? [];
-      if (f.status === 'failed' && !results.some((t) => t.status === 'failed')) fileErrors.push(`${file} failed outside its tests: ${(f.message ?? '').split('\n')[0]}`);
-      for (const t of results) tests.push({ file, name: [...t.ancestorTitles, t.title].join(' › '), status: t.status, message: (t.failureMessages?.[0] ?? '').split('\n').filter(Boolean).slice(0, 3).join(' / ') });
-    }
-    return { tests, fileErrors, missing: files.filter((f) => !seen.has(f)), seconds };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 }

@@ -48,7 +48,7 @@ pub use check::{
 };
 pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
-pub use merge::{merge, Merged};
+pub use merge::{merge, merge_as, Merged};
 pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
 pub use requires::{derived_kinds, write_required_kinds};

@@ -130,6 +130,20 @@
       "reason": "retired by #1880's amended criterion 3 (was #1880.f9683a09, now #1880.fe1487a3): this test holds tests/agent-name-branches.json equal to the merge base's, and #1689 must shrink that list, so every #1689 change failed it by construction; the amended criterion allows removing entries. tests/acceptance/1880-redraft-amended/ is the amended criterion's blind test (it passes at its head; each of its three line-form twins, a listed new comparison, a raised count and an unlisted comparison, fails it). The other two tests of this file keep running under the new tag",
       "approval": "#1880, the owner's answer on the parent session's question card on 2026-12-03 ('Amend #1880.f9683a09 to \"the change adds no name comparison and no list entry (removals allowed)\"?': \"Amend it (Recommended)\", then \"Yes, edit #1880 (Recommended)\"); the issue body's Amendments section records it",
       "redraft": "tests/acceptance/1880-redraft-amended/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (twin) the second turn runs gh pr create: its green stop starts the journey on its snapshot, and the third turn's stop holds again",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (wrong program) a runner that holds a claim's stop for the loop (DEEP_HUB_PLANT=holds-claim-stop-for-loop) fails, naming the claim",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
     }
   ]
 }

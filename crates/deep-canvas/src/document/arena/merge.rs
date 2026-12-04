@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use super::{by_id, push_key, Arena, Key, Member, Members, Planted, RawDoc};
 use crate::canon::{canonical_member, sha256_hex, CanonError};
 use crate::document::chunks::in_chunks;
-use crate::document::kind_text;
+use crate::document::{check_with, kind_text};
 use crate::document::requires::{count_kind, printed_kinds, write_kinds};
 use crate::document::shape::{DocShape, ItemShape};
 use crate::kinds::{lookup, Lookup, Registry};
@@ -25,6 +25,7 @@ pub fn merged_line(
         base: Some(base),
         a: Some(a),
         b: Some(b),
+        writers: false,
     } = serde_json::from_str(line).ok()?
     else {
         return None;
@@ -39,7 +40,6 @@ pub fn merged_line(
             slot[side] = Some(member);
         }
     }
-    let mut conflicts: Vec<(String, String)> = Vec::new();
     let mut envelope = Map::new();
     let mut items: Vec<(&str, &RawValue)> = Vec::new();
     for (key, sides) in &keys {
@@ -48,21 +48,15 @@ pub fn merged_line(
         }
         if !by_id(key) {
             let [x, y, z] = sides.map(|side| side.and_then(raw_of));
-            match pick(x, y, z)? {
-                Pick::Take(Some(raw)) => {
-                    envelope.insert((*key).to_owned(), serde_json::from_str(raw.get()).ok()?);
-                }
-                Pick::Take(None) => {}
-                Pick::Conflict => conflicts.push((String::new(), (*key).to_owned())),
+            if let Some(raw) = pick(x, y, z)? {
+                envelope.insert((*key).to_owned(), serde_json::from_str(raw.get()).ok()?);
             }
             continue;
         }
         let mut picked = Vec::new();
         for (id, [x, y, z]) in joined(sides.map(|side| side.and_then(members_of)))? {
-            match pick(x, y, z)? {
-                Pick::Take(Some(raw)) => picked.push((id, raw)),
-                Pick::Take(None) => {}
-                Pick::Conflict => conflicts.push(((*key).to_owned(), id.to_owned())),
+            if let Some(raw) = pick(x, y, z)? {
+                picked.push((id, raw));
             }
         }
         if *key == "items" {
@@ -79,47 +73,27 @@ pub fn merged_line(
             envelope.insert((*key).to_owned(), Value::Object(map));
         }
     }
-    if !conflicts.is_empty() {
-        let conflicts: Vec<Value> = conflicts
-            .iter()
-            .map(|(map, id)| json!({"id": id, "map": map}))
-            .collect();
-        return serde_json::to_string(&json!({"outcome": "conflict", "conflicts": conflicts})).ok();
-    }
-    let mut kinds: Vec<String> = Vec::new();
-    for doc in [&a, &b] {
-        let Some(raw) = doc
-            .0
-            .iter()
-            .rev()
-            .find(|(k, _)| k == "requires")
-            .and_then(|(_, m)| raw_of(m))
-        else {
-            continue;
-        };
-        let requires: Value = serde_json::from_str(raw.get()).ok()?;
-        kinds.extend(
-            requires
-                .get("kinds")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .map(str::to_owned),
-        );
-    }
+    let [rb, ra, rbb] = [&base, &a, &b].map(|doc| requires_of(doc));
+    let mut kinds: Vec<String> = [&ra, &rbb]
+        .into_iter()
+        .filter_map(|r| r.as_ref()?.as_ref()?.get("kinds")?.as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
     kinds.sort();
     kinds.dedup();
-    let requires = match keys.get("requires") {
-        Some(sides) => {
-            let [x, y, z] = sides.map(|side| side.and_then(raw_of));
-            match pick(x, y, z)? {
-                Pick::Take(Some(raw)) => Some(serde_json::from_str::<Value>(raw.get()).ok()?),
-                _ => None,
+    let [rb, ra, rbb] = [rb?, ra?, rbb?].map(|r| {
+        r.map(|mut r| {
+            if let Some(fields) = r.as_object_mut() {
+                fields.remove("kinds");
             }
-        }
-        None => None,
-    };
+            r
+        })
+    });
+    let empty = json!({});
+    let opened = rb.as_ref().or((ra.is_some() && rbb.is_some()).then_some(&empty));
+    let requires = picked_value(opened, ra.as_ref(), rbb.as_ref())?.cloned();
     let mut doc = Value::Object(envelope);
     if requires.is_some() || !kinds.is_empty() {
         let mut r = requires.unwrap_or_else(|| json!({}));
@@ -137,6 +111,7 @@ pub fn merged_line(
             text,
             kind: None,
             fields: None,
+            value: None,
         })
         .collect();
     let mut parts = {
@@ -157,6 +132,17 @@ pub fn merged_line(
     }
     let derived = printed_kinds(minors);
     write_kinds(&mut doc, registry, derived.clone());
+    if let Some(slot) = doc.get_mut("items") {
+        *slot = Value::Object(
+            entries
+                .iter_mut()
+                .filter_map(|entry| Some((entry.id.to_owned(), entry.value.take()?)))
+                .collect(),
+        );
+    }
+    if !check_with(&doc, registry).ok {
+        return None;
+    }
     let shape = DocShape::with_kinds(&doc, registry, json!(derived));
     let fields = doc.as_object()?;
     let mut sorted: Vec<(&String, &Value)> = fields.iter().collect();
@@ -226,6 +212,7 @@ struct Entry<'r, 'a> {
     text: &'a RawValue,
     kind: Option<String>,
     fields: Option<Members<'a>>,
+    value: Option<Value>,
 }
 
 #[derive(Default)]
@@ -281,6 +268,7 @@ fn read_items(
             part.error = Some(error);
             return part;
         }
+        entry.value = Some(value);
     }
     part
 }
@@ -338,11 +326,6 @@ fn joined<'r, 'a>(maps: [Option<&'r Members<'a>>; 3]) -> Option<Vec<Row<'r, 'a>>
     Some(out)
 }
 
-enum Pick<'v> {
-    Take(Option<&'v RawValue>),
-    Conflict,
-}
-
 fn same(x: Option<&RawValue>, y: Option<&RawValue>) -> Option<bool> {
     match (x, y) {
         (None, None) => Some(true),
@@ -359,20 +342,42 @@ fn pick<'v>(
     base: Option<&'v RawValue>,
     a: Option<&'v RawValue>,
     b: Option<&'v RawValue>,
-) -> Option<Pick<'v>> {
-    Some(if same(a, b)? || same(b, base)? {
-        Pick::Take(a)
+) -> Option<Option<&'v RawValue>> {
+    if same(a, b)? || same(b, base)? {
+        Some(a)
     } else if same(a, base)? {
-        Pick::Take(b)
+        Some(b)
     } else {
-        Pick::Conflict
-    })
+        None
+    }
+}
+
+fn picked_value<'v>(
+    base: Option<&'v Value>,
+    a: Option<&'v Value>,
+    b: Option<&'v Value>,
+) -> Option<Option<&'v Value>> {
+    if a == b || b == base {
+        Some(a)
+    } else if a == base {
+        Some(b)
+    } else {
+        None
+    }
+}
+
+fn requires_of(doc: &RawDoc<'_>) -> Option<Option<Value>> {
+    match doc.0.iter().find(|(k, _)| k == "requires") {
+        Some((_, member)) => Some(Some(serde_json::from_str(raw_of(member)?.get()).ok()?)),
+        None => Some(None),
+    }
 }
 
 struct Three<'a> {
     base: Option<RawDoc<'a>>,
     a: Option<RawDoc<'a>>,
     b: Option<RawDoc<'a>>,
+    writers: bool,
 }
 
 struct ThreeVisitor;
@@ -389,12 +394,17 @@ impl<'de> Visitor<'de> for ThreeVisitor {
             base: None,
             a: None,
             b: None,
+            writers: false,
         };
         while let Some(Key(key)) = map.next_key()? {
             match key.as_ref() {
                 "base" => three.base = Some(map.next_value()?),
                 "a" => three.a = Some(map.next_value()?),
                 "b" => three.b = Some(map.next_value()?),
+                "writers" => {
+                    three.writers = true;
+                    map.next_value::<IgnoredAny>()?;
+                }
                 _ => {
                     map.next_value::<IgnoredAny>()?;
                 }
