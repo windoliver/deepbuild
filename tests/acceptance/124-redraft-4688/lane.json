@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times replica launches, action round trips, 2,000-node snapshots and two replicas' peak memory against judgeLimit, reading the cores the machine left idle over each run", "timed": ["budgets.test.ts"] }
