@@ -759,7 +759,7 @@ export class Core {
       const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
       if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
       const slept = Math.round(now.at - beat.at - (now.mono - beat.mono));
-      if (slept > SLEPT) await this.slept(beat.beating ? beat.at : now.at - slept, now.at, slept);
+      if (slept > SLEPT) { const z = { from: beat.beating ? beat.at : now.at - slept, to: now.at, ms: slept }; this.sleeps.push(z); this.sleeps.splice(0, this.sleeps.length - 64); await this.appendCore('machine.slept', { from: z.from, to: z.to, slept_ms: z.ms }); }
       const shown = await due();
       if (shown) {
         await asks.tick();
@@ -771,12 +771,6 @@ export class Core {
       beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) || this.supervisor?.holdsAwake === true };
       return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
     });
-  }
-
-  private async slept(from: number, to: number, ms: number): Promise<void> {
-    this.sleeps.push({ from, to, ms });
-    if (this.sleeps.length > 64) this.sleeps.shift();
-    await this.appendCore('machine.slept', { from, to, slept_ms: ms });
   }
 
   private async openResources(): Promise<ReturnType<EnvironmentProvider['resources']> & { leases: LeaseTable }> {
