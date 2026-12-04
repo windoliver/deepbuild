@@ -53,6 +53,7 @@ pub fn fixture(
         track: json!([]),
         moves: Vec::new(),
         ramps: Vec::new(),
+        lifts: Vec::new(),
         measure,
         answer,
         tolerance,
@@ -597,6 +598,7 @@ pub fn all() -> Vec<Fixture> {
     out.extend(super::frames::all());
     out.extend(super::laws::all());
     out.extend(super::still::all());
+    out.extend(super::scales::all());
     out
 }
 

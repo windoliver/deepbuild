@@ -15,7 +15,7 @@ function box(plant?: 'hold-takes-five'): { box: Box; root: string } {
   const b = new Box({
     root, plant, now: () => Date.UTC(2026, 11, 2),
     raise: async () => `ask:${++n}`,
-    folders: async () => [], lessons: async () => [], forget: async () => undefined, learn: async () => undefined, approved: async () => undefined,
+    folders: async () => [], lessons: async () => [], forget: async () => undefined, learn: async () => undefined, approved: async () => undefined, commands: async () => [], run: async () => undefined,
   });
   return { box: b, root };
 }

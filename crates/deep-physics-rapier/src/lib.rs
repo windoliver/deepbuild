@@ -13,7 +13,7 @@ use deep_canvas_physics::backend::{
 use deep_canvas_physics::bake::{Build, Pin};
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
-    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Pose as DocPose, Read,
+    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
     Refusal, Rot, Rule, Shape, World,
 };
 use deep_canvas_physics::occurrence::Raw;
@@ -258,7 +258,7 @@ pub struct Rapier {
     kin: Option<kinematic::Kinematic>,
     jams: Vec<String>,
     /// #523: each output watching levels on a joint's reading: (output, joint, read, levels).
-    watched: Vec<(String, String, Read, Vec<f64>)>,
+    watched: Vec<(String, Output)>,
     /// The world's step length, flicks, which a crossing's time counts in.
     step_flicks: i64,
     /// #523's planted twin, if any.
@@ -782,6 +782,32 @@ impl Rapier {
         Some(f64::from(if m == 0.0 { rb.mass() } else { m }))
     }
 
+    pub(crate) fn inverse_inertia(&self, j: &Joint) -> f64 {
+        let (at, axis) = match j.a.body.as_deref().and_then(|b| self.handle_of(b)) {
+            Some(h) => {
+                let p = self.world.bodies[h].position();
+                (*p * v3(j.a.point), p.rotation * v3(j.a.axis).normalize())
+            }
+            None => (v3(j.a.point), v3(j.a.axis).normalize()),
+        };
+        let inverse = |e: &End| {
+            let rb = &self.world.bodies[self.handle_of(e.body.as_deref()?)?];
+            if !rb.is_dynamic() {
+                return Some(0.0);
+            }
+            let mp = rb.mass_properties();
+            if j.kind != JointKind::Hinge {
+                return Some(1.0 / f64::from(rb.mass()));
+            }
+            let turn = axis.dot(mp.effective_world_inv_inertia * axis);
+            let off = mp.world_com - at;
+            let d = (off - axis * off.dot(axis)).length();
+            let held = 1.0 / turn + rb.mass() * d * d;
+            Some(f64::from(1.0 / held))
+        };
+        inverse(&j.a).unwrap_or(0.0) + inverse(&j.b).unwrap_or(0.0)
+    }
+
     /// #2240: where body `id`'s weight acts, in the world, m: what its `pose` never reads.
     pub(crate) fn centre_of_mass(&self, id: &str) -> Option<[f64; 3]> {
         Some(back(
@@ -829,7 +855,36 @@ impl Rapier {
             articulated::drive(&mut j.data, *kind, m, *target);
         }
         self.aim_links(t);
+        self.cap(t);
         self.jams = self.solve_step(t).into_iter().collect();
+    }
+
+    fn cap(&mut self, t: &Targets) {
+        for (id, cap) in &t.caps {
+            let axis = |kind: &JointKind| match kind {
+                JointKind::Hinge => JointAxis::AngX,
+                _ => JointAxis::LinX,
+            };
+            let cap = *cap as f32;
+            if let Some((_, h, kind)) = self.links.iter().find(|(j, _, _)| j == id) {
+                let held = self.world.multibody_joints.get_mut(*h);
+                if let Some(l) = held.and_then(|(mb, link)| mb.link_mut(link)) {
+                    l.joint.data.set_motor_max_force(axis(kind), cap);
+                }
+                continue;
+            }
+            let Some((_, h, kind)) = self.joints.iter().find(|(j, _, _)| j == id) else {
+                continue;
+            };
+            let axis = axis(kind);
+            let now = self.world.impulse_joints.get(*h);
+            if now.and_then(|j| j.data.motor(axis)).is_some_and(|m| m.max_force == cap) {
+                continue;
+            }
+            if let Some(j) = self.world.impulse_joints.get_mut(*h, true) {
+                j.data.set_motor_max_force(axis, cap);
+            }
+        }
     }
 }
 
@@ -978,7 +1033,7 @@ impl Backend for Rapier {
             .outputs
             .iter()
             .filter(|(_, o)| !o.crossings.is_empty())
-            .map(|(id, o)| (id.clone(), o.from.clone(), o.read, o.crossings.clone()))
+            .map(|(id, o)| (id.clone(), o.clone()))
             .collect();
         self.step_flicks = deep_canvas_physics::occurrence::step_flicks(w);
         self.last.clear();
@@ -1212,6 +1267,7 @@ impl Backend for Rapier {
                 }
             }
         }
+        self.vehicles.aim(&targets.drives);
         for id in vehicles {
             self.drive_vehicle(&id)?;
         }
@@ -1282,14 +1338,7 @@ impl Backend for Rapier {
             .map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let q = rb.rotation();
-                // Each contact's impulse as it pushed this body, summed over its pairs.
-                let mut impulse = Vector::ZERO;
-                for c in rb.colliders() {
-                    for pair in self.world.contact_pairs_with(*c) {
-                        let sign = if pair.collider1 == *c { -1.0 } else { 1.0 };
-                        impulse += pair.total_impulse() * sign;
-                    }
-                }
+                let (impulse, pushes) = self.pushes(rb);
                 BodyState {
                     id: id.clone(),
                     pos: back(rb.translation()),
@@ -1302,6 +1351,7 @@ impl Backend for Rapier {
                     linear: back(rb.linvel()),
                     angular: back(rb.angvel() * (180.0 / PI)),
                     contact_impulse: f64::from(impulse.length()),
+                    pushes,
                     sleeping: rb.is_sleeping(),
                     ..self.measured(rb)
                 }

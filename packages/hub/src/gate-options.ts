@@ -3,6 +3,7 @@
 import type { Checkouts } from '@deepbuild/gate';
 import type { Connection, EventInput } from '@deepbuild/record';
 import type { Admission } from './admission.js';
+import type { AuditConfig } from './audits.js';
 import type { Changes } from './claim-changes.js';
 import type { Plant } from './plant.js';
 import type { StackWant } from './stacks.js';
@@ -63,4 +64,5 @@ export interface GateOptions {
   load?(): { load: number; cores: number };
   idle?(): () => number | null;
   plant?: Plant | undefined;
+  audit?: AuditConfig;
 }
