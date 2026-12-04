@@ -49,3 +49,18 @@ A setup step the hub, deep-hook or `deep mcp` refuses, or a hub that won't start
 - `(wrong program)` `DEEP_HUB_PLANT=words-only-at-turn-start` on the words twin's session: it must fail, naming stop 2.
 
 Every test name carries `AC2 #965.5d7d9dbf`.
+
+## The owner's setup edit (not blind)
+
+Both blind drafts' pull-request twins failed at stop 2: the claim's review needs a second model, and this world had no
+`claude` on the hub's login PATH, so the review read FAIL and sent the claim back. One directed edit, setup only, gives
+the twin a second model: `installReviewer` puts #1512's fake reviewer (`../1512/fixtures/fake-reviewer.pl`) in
+`<tmp>/bin` as `claude`, answering as `claude-sonnet-5-5` with no findings; the hub's `config.json` names that folder
+first on `runner.login_path` with a 10% plan reserve; the home gets a made-up sign-in and account; and once the hub
+starts, one plan-window reading for that account is reported, since the runner holds its own jobs until the first one.
+This is the setup #1537's review world uses. No assertion, test name, expected value or wait changed. The owner's
+answers, 2026-12-04, through the parent session's ask cards:
+
+- how to prove the pull-request twin: "Setup-only edit (Recommended)";
+- "Approve committing exactly this diff to tests/acceptance/965-redraft-5d7d9dbf/starts.test.ts?" (diff md5
+  `2fd33fcca067f703a5d4c53bc5671d04`, +23/−1): "Approve this diff (Recommended)".
