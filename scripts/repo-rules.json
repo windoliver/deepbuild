@@ -3931,6 +3931,24 @@
           "why": "Issue #4483: compiles packages/supervisor/native/pty.c into deep-supervisor so helper pty keeps working until #4384 retires pty.c; already in the lockfile."
         }
       }
+    },
+    "crates/deep-panel-runtime/Cargo.toml": {
+      "dependencies": {
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4375: the bench's JSON report, which tests/acceptance/4375 reads. Already in the workspace tree."
+        }
+      },
+      "build-dependencies": {
+        "cc": {
+          "spec": "^1",
+          "why": "Issue #4375: compiles the wasm2c-translated QuickJS guest and wasm2c's runtime into the crate, ahead of time, so no page is ever mapped for a JIT. Already in the lockfile."
+        },
+        "flate2": {
+          "spec": "^1",
+          "why": "Issue #4375: unpacks the guest's 16.9 MB of generated C, checked in gzipped at 1.0 MB, in the build script. Already in the lockfile."
+        }
+      }
     }
   },
   "allowedFindings": [

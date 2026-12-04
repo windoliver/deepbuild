@@ -1,0 +1,411 @@
+use std::fmt;
+
+#[repr(C)]
+struct Guest {
+    _private: [u8; 0],
+}
+
+extern "C" {
+    fn guest_new() -> *mut Guest;
+    fn guest_free(g: *mut Guest);
+    fn guest_memory(g: *mut Guest, size: *mut u64) -> *mut u8;
+    fn guest_in_at(g: *mut Guest) -> u32;
+    fn guest_in_cap(g: *mut Guest) -> u32;
+    fn guest_out_at(g: *mut Guest) -> u32;
+    fn guest_set_fuel(g: *mut Guest, ticks: i64);
+    fn guest_fuel_left(g: *mut Guest) -> i64;
+    fn guest_load(g: *mut Guest, len: u32, heap: u32, out: *mut i32) -> i32;
+    fn guest_render(g: *mut Guest, out: *mut i32) -> i32;
+    fn guest_press(g: *mut Guest, handler: u32, out: *mut i32) -> i32;
+    fn guest_advance(g: *mut Guest, ms: f64, out: *mut i32) -> i32;
+    fn guest_focuses(g: *mut Guest, out: *mut i32) -> i32;
+}
+
+pub const MAGIC: u32 = u32::from_le_bytes(*b"PTT1");
+
+pub const KINDS: [&str; 11] = [
+    "text", "div", "h_flex", "v_flex", "svg", "Button", "Input", "Label", "Badge", "Canvas", "Menu",
+];
+
+pub const OPS: [&str; 79] = [
+    "id",
+    "size_full",
+    "w",
+    "h",
+    "w_full",
+    "h_full",
+    "min_w",
+    "min_h",
+    "max_w",
+    "max_h",
+    "size",
+    "p",
+    "px",
+    "py",
+    "pt",
+    "pb",
+    "pl",
+    "pr",
+    "m",
+    "mx",
+    "my",
+    "gap",
+    "flex",
+    "flex_1",
+    "flex_col",
+    "flex_row",
+    "flex_wrap",
+    "items_center",
+    "items_start",
+    "items_end",
+    "justify_center",
+    "justify_between",
+    "justify_start",
+    "justify_end",
+    "absolute",
+    "relative",
+    "left",
+    "top",
+    "right",
+    "bottom",
+    "inset",
+    "bg",
+    "text_color",
+    "border",
+    "border_color",
+    "rounded",
+    "opacity",
+    "text_sm",
+    "text_xs",
+    "text_lg",
+    "text_size",
+    "text_right",
+    "text_center",
+    "font_semibold",
+    "font_bold",
+    "overflow_hidden",
+    "overflow_y_scroll",
+    "accessibility_label",
+    "role",
+    "tab_stop",
+    "tab_index",
+    "track_focus",
+    "on_click",
+    "on_mouse_down",
+    "on_mouse_up",
+    "on_mouse_move",
+    "on_key_down",
+    "hover",
+    "path",
+    "secondary",
+    "masked",
+    "disabled",
+    "count",
+    "max",
+    "dot",
+    "color",
+    "placeholder",
+    "label",
+    "selected",
+];
+
+#[derive(Clone, Copy, Debug)]
+pub struct Limits {
+    pub fuel: i64,
+    pub heap: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Limits {
+            fuel: 1_000,
+            heap: 16 << 20,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fault {
+    Fuel,
+    Trap(&'static str),
+    Threw(String),
+    Tree(String),
+    Start,
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Fault::Fuel => write!(f, "the panel ran past its fuel and was stopped"),
+            Fault::Trap(kind) => write!(f, "the panel's guest trapped: {kind}"),
+            Fault::Threw(text) => write!(f, "the panel threw: {text}"),
+            Fault::Tree(text) => write!(f, "the panel's tree is refused: {text}"),
+            Fault::Start => write!(f, "the panel's guest could not start"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Value {
+    Number(f64),
+    Text(String),
+    Flag(bool),
+    Handler(u32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub kind: &'static str,
+    pub ops: Vec<(&'static str, Value)>,
+    pub children: Vec<Node>,
+    pub text: Option<String>,
+}
+
+impl Node {
+    pub fn count(&self) -> usize {
+        1 + self.children.iter().map(Node::count).sum::<usize>()
+    }
+
+    pub fn op(&self, name: &str) -> Option<&Value> {
+        self.ops
+            .iter()
+            .rev()
+            .find(|(n, _)| *n == name)
+            .map(|(_, v)| v)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Serial(pub u64);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Move {
+    Granted { handle: u32, serial: Serial },
+    Refused { handle: u32 },
+}
+
+pub struct Panel {
+    guest: *mut Guest,
+    limits: Limits,
+    spent: Option<Serial>,
+    pub bytes: Vec<u8>,
+}
+
+fn trap(code: i32) -> Fault {
+    Fault::Trap(match code {
+        1 => "out of bounds",
+        2 => "integer overflow",
+        3 => "divide by zero",
+        4 => "invalid conversion",
+        5 => "unreachable",
+        6 => "bad indirect call",
+        7 => "null reference",
+        8 => "uncaught exception",
+        9 => "unaligned access",
+        10 => "call stack exhausted",
+        _ => "unknown",
+    })
+}
+
+impl Panel {
+    pub fn load(source: &str, limits: Limits) -> Result<Panel, Fault> {
+        let guest = unsafe { guest_new() };
+        if guest.is_null() {
+            return Err(Fault::Start);
+        }
+        let mut panel = Panel {
+            guest,
+            limits,
+            spent: None,
+            bytes: Vec::new(),
+        };
+        let cap = unsafe { guest_in_cap(guest) } as usize;
+        if source.len() > cap {
+            return Err(Fault::Threw(format!(
+                "main.js is {} bytes, past the guest's {cap}",
+                source.len()
+            )));
+        }
+        let at = unsafe { guest_in_at(guest) } as usize;
+        panel.memory()[at..at + source.len()].copy_from_slice(source.as_bytes());
+        let heap = limits.heap;
+        panel.call(|g, out| unsafe { guest_load(g, source.len() as u32, heap, out) })?;
+        Ok(panel)
+    }
+
+    fn memory(&mut self) -> &mut [u8] {
+        let mut size = 0u64;
+        let data = unsafe { guest_memory(self.guest, &mut size) };
+        unsafe { std::slice::from_raw_parts_mut(data, size as usize) }
+    }
+
+    fn call(&mut self, f: impl FnOnce(*mut Guest, *mut i32) -> i32) -> Result<usize, Fault> {
+        unsafe { guest_set_fuel(self.guest, self.limits.fuel) };
+        let mut out = 0i32;
+        let code = f(self.guest, &mut out);
+        if code != 0 {
+            return Err(trap(code));
+        }
+        if out >= 0 {
+            return Ok(out as usize);
+        }
+        if unsafe { guest_fuel_left(self.guest) } < 0 {
+            return Err(Fault::Fuel);
+        }
+        let len = (-(out as i64) - 1) as usize;
+        let at = unsafe { guest_out_at(self.guest) } as usize;
+        let memory = self.memory();
+        let text = memory
+            .get(at..at + len)
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+            .unwrap_or_default();
+        Err(Fault::Threw(text))
+    }
+
+    fn out(&mut self, len: usize) -> &[u8] {
+        let at = unsafe { guest_out_at(self.guest) } as usize;
+        &self.memory()[at..at + len]
+    }
+
+    pub fn render(&mut self) -> Result<Node, Fault> {
+        let len = self.call(|g, out| unsafe { guest_render(g, out) })?;
+        let bytes = self.out(len).to_vec();
+        let tree = decode(&bytes).map_err(Fault::Tree)?;
+        self.bytes = bytes;
+        Ok(tree)
+    }
+
+    pub fn press(&mut self, handler: u32, serial: Serial) -> Result<Vec<Move>, Fault> {
+        self.call(|g, out| unsafe { guest_press(g, handler, out) })?;
+        let fresh = self.spent.is_none_or(|spent| serial.0 > spent.0);
+        let moves = self.moves(fresh.then_some(serial))?;
+        if moves.iter().any(|m| matches!(m, Move::Granted { .. })) {
+            self.spent = Some(serial);
+        }
+        Ok(moves)
+    }
+
+    pub fn advance(&mut self, ms: f64) -> Result<Vec<Move>, Fault> {
+        self.call(|g, out| unsafe { guest_advance(g, ms, out) })?;
+        self.moves(None)
+    }
+
+    fn moves(&mut self, serial: Option<Serial>) -> Result<Vec<Move>, Fault> {
+        let len = self.call(|g, out| unsafe { guest_focuses(g, out) })?;
+        let mut granted = serial;
+        Ok(self
+            .out(len)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| u32::from_le_bytes(*c))
+            .map(|handle| match granted.take() {
+                Some(serial) => Move::Granted { handle, serial },
+                None => Move::Refused { handle },
+            })
+            .collect())
+    }
+}
+
+impl Drop for Panel {
+    fn drop(&mut self) {
+        unsafe { guest_free(self.guest) };
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> Result<&[u8], String> {
+        let end = self
+            .at
+            .checked_add(n)
+            .filter(|e| *e <= self.bytes.len())
+            .ok_or_else(|| format!("it ends inside a field at byte {}", self.at))?;
+        let s = &self.bytes[self.at..end];
+        self.at = end;
+        Ok(s)
+    }
+    fn u8(&mut self) -> Result<u8, String> {
+        Ok(self.take(1)?[0])
+    }
+    fn u16(&mut self) -> Result<u16, String> {
+        let b = self.take(2)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+    fn u32(&mut self) -> Result<u32, String> {
+        let b = self.take(4)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+    fn text(&mut self) -> Result<String, String> {
+        let n = self.u32()? as usize;
+        let at = self.at;
+        String::from_utf8(self.take(n)?.to_vec())
+            .map_err(|_| format!("the text at byte {at} isn't UTF-8"))
+    }
+}
+
+pub fn decode(bytes: &[u8]) -> Result<Node, String> {
+    let mut r = Reader { bytes, at: 0 };
+    if r.u32()? != MAGIC {
+        return Err("it doesn't start with panel.tree@1's PTT1".into());
+    }
+    let declared = r.u32()? as usize;
+    let tree = node(&mut r, 0)?;
+    if r.at != bytes.len() {
+        return Err(format!("{} bytes follow the root", bytes.len() - r.at));
+    }
+    if tree.count() != declared {
+        return Err(format!(
+            "it declares {declared} nodes and holds {}",
+            tree.count()
+        ));
+    }
+    Ok(tree)
+}
+
+fn node(r: &mut Reader, depth: usize) -> Result<Node, String> {
+    if depth > 64 {
+        return Err("it nests past 64".into());
+    }
+    let at = r.at;
+    let kind = *KINDS
+        .get(r.u8()? as usize)
+        .ok_or_else(|| format!("the node at byte {at} has no kind panel.tree@1 names"))?;
+    if kind == "text" {
+        return Ok(Node {
+            kind,
+            ops: Vec::new(),
+            children: Vec::new(),
+            text: Some(r.text()?),
+        });
+    }
+    let mut ops = Vec::new();
+    for _ in 0..r.u16()? {
+        let at = r.at;
+        let name = *OPS
+            .get(r.u8()? as usize)
+            .ok_or_else(|| format!("the op at byte {at} is none panel.tree@1 names"))?;
+        let value = match r.u8()? {
+            0 => Value::Number(f64::from_le_bytes(r.take(8)?.try_into().expect("8 bytes"))),
+            1 => Value::Text(r.text()?),
+            2 => Value::Flag(r.u8()? != 0),
+            3 => Value::Handler(r.u32()?),
+            t => return Err(format!("the value at byte {} has tag {t}", r.at - 1)),
+        };
+        ops.push((name, value));
+    }
+    let mut children = Vec::new();
+    for _ in 0..r.u16()? {
+        children.push(node(r, depth + 1)?);
+    }
+    Ok(Node {
+        kind,
+        ops,
+        children,
+        text: None,
+    })
+}
