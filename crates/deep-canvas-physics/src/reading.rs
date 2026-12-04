@@ -43,12 +43,17 @@ fn raw(
     Some(match read {
         Read::Position => body()?.pos.to_vec(),
         Read::Velocity => body()?.linear.to_vec(),
+        Read::AngularVelocity if crate::planted("angular_velocity_in_rad") => {
+            body()?.angular.map(ops::rad).to_vec()
+        }
+        Read::AngularVelocity => body()?.angular.to_vec(),
         Read::Angle => body()?.rot.to_vec(),
         Read::Speed => vec![ops::sqrt(body()?.linear.iter().map(|x| x * x).sum())],
         Read::Mass => vec![body()?.mass],
         Read::Energy => vec![body()?.energy],
         Read::ContactCount => vec![f64::from(body()?.contacts)],
         Read::JointCoordinate => vec![joint()?.coordinate.unwrap_or(0.0)],
+        Read::JointVelocity => vec![joint()?.velocity.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],
         Read::Grounded => flag(walker()?.grounded),
         Read::Sliding => flag(walker()?.sliding),

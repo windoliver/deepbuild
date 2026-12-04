@@ -535,7 +535,8 @@ impl Run {
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
             Some(name)
-                if !kit::planted(name, &mut run)
+                if !speed_planted(name)
+                    && !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
                     && !walk::planted(name, &mut run)
                     && !contact::planted(name, &mut run)
@@ -1536,4 +1537,12 @@ impl Live {
         });
         out
     }
+}
+
+fn speed_planted(name: &str) -> bool {
+    let known = deep_canvas_physics::SPEED_PLANTED.contains(&name);
+    if known {
+        deep_canvas_physics::plant(Some(name));
+    }
+    known
 }
