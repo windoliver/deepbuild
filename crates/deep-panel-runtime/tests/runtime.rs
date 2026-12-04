@@ -136,6 +136,14 @@ fn focus_moves_only_on_a_fresh_press_serial() {
 }
 
 #[test]
+fn an_answer_says_whether_a_timer_is_still_pending() {
+    let mut focus = Panel::load(FOCUS, Limits::default()).expect("loads");
+    focus.render().expect("renders");
+    assert!(focus.advance_with(10.0).expect("time passes").timers);
+    assert!(!focus.advance_with(60.0).expect("the timer runs").timers);
+}
+
+#[test]
 fn a_tree_that_breaks_panel_tree_1_is_refused() {
     let mut good = Vec::new();
     good.extend(MAGIC.to_le_bytes());

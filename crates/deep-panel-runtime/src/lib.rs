@@ -209,6 +209,7 @@ pub struct Answer {
     pub effects: Vec<serde_json::Value>,
     pub notified: bool,
     pub moves: Vec<Move>,
+    pub timers: bool,
 }
 
 pub struct Panel {
@@ -374,6 +375,7 @@ impl Panel {
             effects: told["effects"].as_array().cloned().unwrap_or_default(),
             notified: told["notified"] == true,
             moves,
+            timers: told["timers"] == true,
         })
     }
 

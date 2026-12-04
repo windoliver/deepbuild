@@ -353,7 +353,7 @@ const mounted = (Panel, props) => {
 };
 
 const told = (value) => {
-  const out = { value: value ?? null, effects, notified, focuses };
+  const out = { value: value ?? null, effects, notified, focuses, timers: timers.some((t) => !t.cancelled) };
   effects = [];
   focuses = [];
   notified = false;
