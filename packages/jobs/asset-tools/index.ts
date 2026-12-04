@@ -153,7 +153,6 @@ const REMESH = object({
   sharp: { type: 'number', minimum: 0, maximum: 180, default: 30 },
   max_error: { type: 'number', exclusiveMinimum: 0, default: 0.005 },
 }, ['mode']);
-const POINT = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 };
 const FRACTURE = object({
   method: { enum: ['voronoi', 'clustered', 'radial', 'planar', 'slice', 'brick'] },
   sites: { oneOf: [{ type: 'integer', minimum: 1, maximum: 512 }, { type: 'array', items: POINT, minItems: 1, maxItems: 512 }] },
