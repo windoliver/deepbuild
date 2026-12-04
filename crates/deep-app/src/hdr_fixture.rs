@@ -646,7 +646,9 @@ fn step(window: &mut Window, cx: &mut App, run: Rc<RefCell<Option<Run>>>, k: u64
     let first = *r.first.get_or_insert_with(Instant::now);
     let peak = (r.sc.read_peak && shows).then(|| {
         done.texels.as_ref().map_or(0.0, |t| {
-            t.chunks_exact(8)
+            t.as_chunks::<8>()
+                .0
+                .iter()
                 .flat_map(|p| {
                     (0..3).map(move |i| half(u16::from_le_bytes([p[i * 2], p[i * 2 + 1]])))
                 })

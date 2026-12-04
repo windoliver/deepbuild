@@ -113,7 +113,8 @@ fn av1(plan: &str, open: &Value, input: &mut impl BufRead) -> Result<Value, Stri
                 return Err(format!("frame {k} isn't its NV12 planes"));
             }
             let (y, cbcr) = nv12.split_at(w * h);
-            let (cb, cr): (Vec<u8>, Vec<u8>) = cbcr.chunks_exact(2).map(|c| (c[0], c[1])).unzip();
+            let (cb, cr): (Vec<u8>, Vec<u8>) =
+                cbcr.as_chunks::<2>().0.iter().map(|c| (c[0], c[1])).unzip();
             let mut frame = ctx.new_frame();
             frame.planes[0].copy_from_raw_u8(y, w, 1);
             frame.planes[1].copy_from_raw_u8(&cb, w / 2, 1);
