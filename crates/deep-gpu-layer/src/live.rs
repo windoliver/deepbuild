@@ -2508,7 +2508,7 @@ impl Live {
                     };
                     if let Some(bgra) = view.pixels() {
                         if let Ok(name) =
-                            crate::view3d::write_final(&self.args.out, &bgra, view.size)
+                            crate::view3d_reply::write_final(&self.args.out, &bgra, view.size)
                         {
                             finals.insert(v.session.to_string(), json!(name));
                         }
@@ -2556,7 +2556,7 @@ impl Live {
             if rung == Rung::Placeholder && self.args.capture.contains(&frame) {
                 let size = self.sessions[s].size.unwrap_or([1, 1]);
                 let bgra = crate::liveview::placeholder_picture(size);
-                if let Ok(name) = crate::view3d::write_final(&self.args.out, &bgra, size) {
+                if let Ok(name) = crate::view3d_reply::write_final(&self.args.out, &bgra, size) {
                     finals.insert(s.to_string(), json!(name));
                 }
             }
@@ -3047,7 +3047,7 @@ fn render_canonical(
         return reply;
     };
     if let (true, Some(bgra)) = (final_, &pixels) {
-        match crate::view3d::write_final(out, bgra, size) {
+        match crate::view3d_reply::write_final(out, bgra, size) {
             Ok(name) => reply["final"] = json!(name),
             Err(e) => return e,
         }
@@ -3056,7 +3056,7 @@ fn render_canonical(
         .then(|| view.renderer().read_targets(device))
         .flatten();
     if let Some((floats, _)) = read {
-        match crate::view3d::write_named(out, &floats, "f32") {
+        match crate::view3d_reply::write_named(out, &floats, "f32") {
             Ok(name) => reply["linear"] = json!(name),
             Err(e) => return e,
         }
