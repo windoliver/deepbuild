@@ -5,6 +5,8 @@
 //! document holding one of these kinds with `module_missing`, and so does a camera that sets
 //! `near` or `far`, which the core's camera entry already names as scene3d's.
 
+use std::sync::Arc;
+
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
 use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{Dependency, Manifest, Module, Range, Registrar, Semver};
@@ -12,6 +14,7 @@ use deep_canvas::schedule::{Canonical, OpError, Val, View};
 use serde_json::{json, Value};
 
 use crate::light::{self, Tie};
+use crate::still::Still;
 
 /// The items a builder reads (#1801): a tube's or a sweep's curve, a hull's item.
 const BUILDER_REFS: &[Decl] = &[
@@ -191,10 +194,26 @@ fn register(r: &mut Registrar) {
 /// lights it shades, each with its weight, and the ones its budget left out, by ID. The kit's
 /// `bit` part compares it with the reference's, so an implementation of scene3d@1 that ranks
 /// lights another way fails, naming the fixture and this array.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone)]
 pub struct Lit {
     pub shaded: Vec<(String, f64)>,
     pub left_out: Vec<String>,
+    still: Option<Arc<Still>>,
+}
+
+impl PartialEq for Lit {
+    fn eq(&self, other: &Lit) -> bool {
+        (&self.shaded, &self.left_out) == (&other.shaded, &other.left_out)
+    }
+}
+
+impl std::fmt::Debug for Lit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lit")
+            .field("shaded", &self.shaded)
+            .field("left_out", &self.left_out)
+            .finish()
+    }
 }
 
 impl Canonical for Lit {
@@ -221,6 +240,13 @@ fn has_light(doc: &Value, _: &str, _: &Value) -> bool {
 /// ties broken by `tie`.
 fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
     let t = v.t()?;
+    let held = (v.document_key()?, v.look()?, v.planted());
+    if let Some(last) = v.last("scene3d.lights") {
+        let still = last.as_typed::<Lit>().and_then(|l| l.still.clone());
+        if still.is_some_and(|s| s.holds(held, t)) {
+            return v.write("scene3d.lights", last);
+        }
+    }
     let roles = v
         .look()?
         .iter()
@@ -244,9 +270,12 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         logic: None,
     };
     let labels = &mut crate::scene::Labels::new();
-    let scene = crate::scene::evaluate_any(doc, t, &look, labels, None, fills)
-        .map_err(|r| OpError::new(r.code, r.path))?;
+    let refused = |r: crate::scene::Refused| OpError::new(r.code, r.path);
+    let program = crate::scene::program_any(doc).map_err(refused)?;
+    let scene = crate::scene::evaluate_compiled(doc, &program, t, &look, labels, None, fills)
+        .map_err(refused)?;
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);
+    let still = Still::of(doc, held, program, t, &scene.lights).map(Arc::new);
     v.write(
         "scene3d.lights",
         Val::typed(Lit {
@@ -256,6 +285,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
                 .map(|&(i, w)| (scene.lights[i].id.clone(), w))
                 .collect(),
             left_out: policy.left_out,
+            still,
         }),
     )
 }
