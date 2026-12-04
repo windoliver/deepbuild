@@ -593,21 +593,7 @@ fn reference_of(
         let input = &c.checked.op.inputs[name];
         let Ty::Tex(kind) = input.ty else { continue };
         let img = match &input.from {
-            graph::From::Asset(sha) => {
-                let path = assets
-                    .get(sha)
-                    .ok_or_else(|| refused("asset_missing", format!("inputs/{name}")))?;
-                let bytes = std::fs::read(path)
-                    .map_err(|_| refused("asset_missing", format!("inputs/{name}")))?;
-                let decoded = deep_pixels::load_from_memory(&bytes)
-                    .map_err(|_| refused("out_of_range", format!("inputs/{name}")))?
-                    .to_rgba8();
-                let mut img = Image::new(decoded.width(), decoded.height());
-                for (p, px) in img.px.iter_mut().zip(decoded.pixels()) {
-                    *p = px.0.map(|v| f64::from(v) / 255.0);
-                }
-                img
-            }
+            graph::From::Asset(sha) => input_image(assets, sha, &format!("inputs/{name}"))?,
             _ => Image::new(size[0], size[1]),
         };
         let (_, held) = deep_effects_render::reference::upload(device, kind, &img);
@@ -620,6 +606,57 @@ fn reference_of(
         "gpu": crate::view3d::write_named(out, &gpu, "f32")?,
         "cpu": crate::view3d::write_named(out, &cpu, "f32")?,
     }))
+}
+
+fn input_image(assets: &BTreeMap<String, PathBuf>, sha: &str, path: &str) -> Result<Image, Value> {
+    let bytes = assets
+        .get(sha)
+        .and_then(|p| std::fs::read(p).ok())
+        .ok_or_else(|| refused("asset_missing", path))?;
+    let decoded = deep_pixels::load_from_memory(&bytes)
+        .map_err(|_| refused("out_of_range", path))?
+        .to_rgba8();
+    let mut img = Image::new(decoded.width(), decoded.height());
+    for (p, px) in img.px.iter_mut().zip(decoded.pixels()) {
+        *p = px.0.map(|v| f64::from(v) / 255.0);
+    }
+    Ok(img)
+}
+
+pub fn operator_images(
+    doc: &Value,
+    assets: &BTreeMap<String, PathBuf>,
+) -> Result<BTreeMap<String, Image>, Value> {
+    image_inputs(doc)
+        .into_iter()
+        .map(|(sha, path)| Ok((sha.clone(), input_image(assets, &sha, &path)?)))
+        .collect()
+}
+
+pub fn held_images(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Image> {
+    image_inputs(doc)
+        .into_iter()
+        .filter_map(|(sha, path)| Some((sha.clone(), input_image(assets, &sha, &path).ok()?)))
+        .collect()
+}
+
+fn image_inputs(doc: &Value) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (id, item) in doc["items"].as_object().into_iter().flatten() {
+        let Some(op) = deep_canvas_effects::module::operator_of(id, item) else {
+            continue;
+        };
+        if op["kind"] == "material" {
+            continue;
+        }
+        for (name, input) in op["inputs"].as_object().into_iter().flatten() {
+            if let Some(sha) = input["from"]["texture"].as_str() {
+                out.entry(sha.to_ascii_lowercase())
+                    .or_insert_with(|| format!("items/{id}/params/inputs/{name}"));
+            }
+        }
+    }
+    out
 }
 
 /// The emitter's and the check's planted wrong programs (#429), from the binary's `--planted`.
