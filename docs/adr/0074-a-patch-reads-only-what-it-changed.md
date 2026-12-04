@@ -1,4 +1,4 @@
-# 0073: A patch to a board reads only the items it changed
+# 0074: A patch to a board reads only the items it changed
 
 Decisions in `crates/deep-canvas/src/document/check.rs`, `crates/deep-canvas/src/schedule/mod.rs`, `crates/deep-show/src/shared/calls.rs` and `crates/deep-show/src/video.rs`, from #896. Three later changes had each put a pass over every item back on the patch path: a patch to a 10,000-item board took 34 ms where it had taken 0.03 ms.
 
