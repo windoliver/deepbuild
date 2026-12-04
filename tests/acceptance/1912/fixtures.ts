@@ -52,7 +52,7 @@ function waveSteps(): Record<string, unknown> {
   wave('r', 'px', 10.7, 0.3, 0.4, 0.5);
   wave('g', 'py', 9.3, 1.1, 0.4, 0.5);
   wave('b', 'pxy', 7.1, 2.0, 0.4, 0.5);
-  wave('rough', 'pmy', 8.3, 0.7, 0.35, 0.5);
+  wave('rough', 'pmy', 8.3, 0.7, 0.2, 0.7);
   wave('nx', 'px', 6.1, 0.2, 0.4, 0);
   wave('ny', 'py', 5.3, 1.0, 0.4, 0);
   s['base'] = step('compose@1', { x: 'r', y: 'g', z: 'b' });

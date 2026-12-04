@@ -24,3 +24,11 @@ cargo on PATH from /opt/homebrew/opt/rustup/bin). The operator check took all th
   waves: drawn, red 44..255
   tint: drawn, red 101..183
  ✓ each fixture op passes the operator check and draws on a plane at the base 25382ms
+
+AC2 redraft (Dec 3), the waves fixture with its roughness wave at 0.7 ± 0.2: a probe test, run once through the throttle and then
+deleted, drew the waves on the 1 m plane at 512 px with deep-gpu view3d twice, once as drafted and once with the op's normal and
+roughness rounded to 8-bit codes inside the op (floor((c + 1) × 127.5 + 0.5) × 2/255 − 1 per normal component, floor(r × 255 + 0.5) ÷ 255):
+  within 2 codes: 100.000%, worst 2
+Vitest then reported the probe timed out (the synchronous deep-gpu step took 88 minutes in all, past its 60-minute bound); the
+comparison had finished and printed before that, and it was not rerun. The suite's base failure above is unchanged by the redraft:
+every test still stops first at the missing packages/jobs/bake.
