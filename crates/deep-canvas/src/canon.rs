@@ -84,8 +84,16 @@ impl std::error::Error for CanonError {}
 /// writes.
 pub fn canonical_bytes(value: &Value, shape: &dyn Shape) -> Result<Vec<u8>, CanonError> {
     let mut out = Vec::new();
-    write_canonical(value, shape, &mut Vec::new(), &mut out)?;
+    canonical_into(value, shape, &mut out)?;
     Ok(out)
+}
+
+pub fn canonical_into(
+    value: &Value,
+    shape: &dyn Shape,
+    out: &mut Vec<u8>,
+) -> Result<(), CanonError> {
+    write_canonical(value, shape, &mut Vec::new(), out)
 }
 
 /// A path whose steps borrow the document's keys where they are already NFC.
