@@ -31,7 +31,7 @@ use crate::liveview::surface_of;
 use crate::particles::evaluate_sourced;
 use crate::session3::{self, lock};
 use crate::status;
-use crate::window::OverlayPicture;
+use crate::window::{OverlayPicture, RenderImage};
 use crate::{blur, effects, refused, App, Planted};
 use deep_scene3d_render::surface::{self, Surface, OUTLINE_PASS, SHARPEN_PASS, UPSCALE_PASS};
 
@@ -798,9 +798,7 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([
-                            deep_pixels::gpui::frame(frame),
-                        ])),
+                        image: Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame)])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -816,9 +814,9 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(crate::window::RenderImage::new([
-                                    deep_pixels::gpui::frame(image),
-                                ])),
+                                image: Arc::new(RenderImage::new([deep_pixels::gpui::frame(
+                                    image,
+                                )])),
                             })
                         }),
                     );

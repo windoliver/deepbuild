@@ -28,6 +28,7 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod png_file;
 mod record_copy;
 mod said;
 mod see;
@@ -61,6 +62,7 @@ use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
+use png_file::write_png;
 use record_copy::{copy_agents, copy_record};
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
@@ -2149,26 +2151,6 @@ fn with_strips(
         fill(&mut out, [w as i64, hy, strip as i64, b[3]], HIGHLIGHT);
     }
     out
-}
-
-fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
-    use deep_pixels::ImageEncoder as _;
-    let mut bytes = Vec::new();
-    deep_pixels::codecs::png::PngEncoder::new(&mut bytes)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            deep_pixels::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| fail("blocked", format!("PNG: {e}")))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
-    }
-    std::fs::write(path, &bytes)
-        .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
-    Ok(sha256(&bytes))
 }
 
 mod animated_png;
