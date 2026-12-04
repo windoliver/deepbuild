@@ -111,7 +111,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, noteSleep, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -756,9 +756,7 @@ export class Core {
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
     if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
       const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
-      const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
-      if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
-      await noteSleep(this, now.at - beat.at - (now.mono - beat.mono), beat.beating ? beat.at : undefined, now.at, (data) => this.appendCore('machine.slept', data));
+      await beatGap(this, beat, now, (from, to) => asks.away(from, to), (data) => this.appendCore('machine.slept', data));
       const shown = await due();
       if (shown) {
         await asks.tick();

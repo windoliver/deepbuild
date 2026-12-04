@@ -499,9 +499,15 @@ export function lazyServices<T extends Record<string, () => unknown>>(read: T): 
   return Object.defineProperties({}, Object.fromEntries(Object.entries(read).map(([key, get]) => [key, { get }]))) as { [K in keyof T]: ReturnType<T[K]> };
 }
 
+export async function beatGap(owner: object, beat: { wall: number; mono: number; at: number; beating: boolean }, now: { wall: number; mono: number; at: number }, away: (from: number, to: number) => Promise<unknown>, record: (data: { from: number; to: number; slept_ms: number }) => Promise<unknown>): Promise<void> {
+  const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
+  if (asleep > SLEPT) await away(beat.beating ? beat.at : now.at - asleep, now.at);
+  await noteSleep(owner, now.at - beat.at - (now.mono - beat.mono), beat.beating ? beat.at : undefined, now.at, record);
+}
+
 const sleeps = new WeakMap<object, { from: number; to: number; ms: number }[]>();
 
-export async function noteSleep(owner: object, gap: number, beatAt: number | undefined, at: number, record: (data: { from: number; to: number; slept_ms: number }) => Promise<unknown>): Promise<void> {
+async function noteSleep(owner: object, gap: number, beatAt: number | undefined, at: number, record: (data: { from: number; to: number; slept_ms: number }) => Promise<unknown>): Promise<void> {
   const ms = Math.round(gap);
   if (ms <= SLEPT) return;
   const list = sleeps.get(owner) ?? [];
