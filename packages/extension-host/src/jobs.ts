@@ -366,6 +366,7 @@ export class JobTools {
       try { descriptor = toolOf(kind, raw.tool, entry.folder, host); } catch (e) { return refuse(message(e)); }
       const held = kinds[kind] ?? this.jobs().find((k) => k.kind === kind)?.descriptor;
       if (!held) return refuse(`${entry.id}'s tool ${tool} joins the job kind ${kind}, which no installed package registers`);
+      if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
       const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant) : null;
       const before = this.builds[`${tool} ${this.options.triple}`];
