@@ -80,9 +80,9 @@ smallest the criteria need; the implementer adds exactly these, or a dispute goe
 | Criterion | Test | Planted twin |
 |---|---|---|
 | 1 `#4364.a9de01e0` byte-for-byte parity | `ac1`: the drop and the rig against `fixtures/base.json` | `occurrences_in_engine_order` on the drop, caught by the same comparison (the rig writes too few occurrences a step for engine order to differ) |
-| 2 `#4364.0162dcd4` no per-step all-collider lookup | `ac2`: `uses` per step is 0 (two bakes, 120 and 240 steps, one process: the counts' difference of differences over 120) | `occurrences_rebuild_uses`: ≥ 1 a step (`ac2`), and in `ac4` slower than this checkout and failing the 40% check |
+| 2 `#4364.0162dcd4` no per-step all-collider lookup | `ac2`: `uses` per step is 0 (two bakes, 120 and 240 steps, one process: the counts' difference of differences over 120) | `occurrences_rebuild_uses`: ≥ 1 a step (`ac2`) |
 | 3 `#4364.a04e5dc2` one `read()` a step | `ac3`: `read` per step ≤ 1 on the rig, the same way | `take_reads_twice`: > 1 a step |
-| 4 `#4364.e0f1071b` wrapper time −40% | `ac4`: release builds, one warm-up round, then five rounds of merge base and this checkout | `occurrences_rebuild_uses`, in its own five rounds of merge base, this checkout and the twin |
+| 4 `#4364.e0f1071b` wrapper time −40% | `ac4`: release builds, one warm-up round, then five rounds of merge base and this checkout | none |
 | 5 `#4364.32301061` four suites unchanged | no test here: see below | the suites' own |
 
 `fixtures/base.json` holds what the base's debug `deep-physics` answered: the runtime (`runtime_digest`), and for the drop
@@ -107,3 +107,5 @@ scripts/physics-wasm32.mjs` where those suites call it. Their runs are the proof
 ## The base
 
 See `BASE-FAILURE.txt`.
+
+Dec 4: the owner dropped criterion 2's clause that the planted rebuild "fails the alternated timing check" (#4364, PR #4755). The rebuild costs about 0.019 ms a step, so a fix fast enough clears 40% with or without it. `ac4`'s twin test and the blind redraft of that clause were removed with it.

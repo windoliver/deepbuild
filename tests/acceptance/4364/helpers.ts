@@ -194,9 +194,9 @@ export function prebuildReleases(): () => Releases {
 }
 
 export interface Timed { whole: number; solver: number | null; load: number }
-export function timeDrop(bin: string, planted?: Planted): Timed {
+export function timeDrop(bin: string): Timed {
   const load = loadavg()[0]!;
-  const [r] = ask(bin, [{ call: 'time', scene: dropScene(), world: DROP_WORLD, steps: DROP_STEPS }], planted);
+  const [r] = ask(bin, [{ call: 'time', scene: dropScene(), world: DROP_WORLD, steps: DROP_STEPS }]);
   expect(r!['ok'], `time answers: ${show(r).slice(0, 500)}`).toBe(true);
   const ms = arr(r!['ms'], 'time: ms').map((x, i) => num(x, `ms[${i}]`));
   expect(ms.length, 'time: one ms a step').toBe(DROP_STEPS);
@@ -208,14 +208,13 @@ export function timeDrop(bin: string, planted?: Planted): Timed {
 }
 
 export const RUNS = 5;
-export interface Alternated { base: Timed[]; here: Timed[]; twin: Timed[] }
-export function alternate(r: Releases, withTwin: boolean): Alternated {
-  const out: Alternated = { base: [], here: [], twin: [] };
+export interface Alternated { base: Timed[]; here: Timed[] }
+export function alternate(r: Releases): Alternated {
+  const out: Alternated = { base: [], here: [] };
   const round = (into: Alternated | null): void => {
     const base = timeDrop(r.base);
     const here = timeDrop(r.here);
-    const twin = withTwin ? timeDrop(r.here, 'occurrences_rebuild_uses') : null;
-    if (into) { into.base.push(base); into.here.push(here); if (twin) into.twin.push(twin); }
+    if (into) { into.base.push(base); into.here.push(here); }
   };
   round(null);
   for (let i = 0; i < RUNS; i++) round(out);
@@ -223,7 +222,7 @@ export function alternate(r: Releases, withTwin: boolean): Alternated {
 }
 
 export const median = (a: number[]): number => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]!; };
-export const wrapperOf = (t: Timed, what: string): number => {
+const wrapperOf = (t: Timed, what: string): number => {
   expect(t.solver, `${what}: the time reply gives solver_ms, Rapier's own step time inside each step`).not.toBeNull();
   return t.whole - t.solver!;
 };
