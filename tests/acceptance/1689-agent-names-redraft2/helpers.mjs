@@ -147,7 +147,7 @@ export function codexSession(w, agent) {
   const id = randomUUID();
   const cwd = workFolder(w, `${agent}-${id.slice(0, 8)}`);
   const now = new Date();
-  const day = [now.getUTCFullYear(), String(now.getUTCMonth() + 1).padStart(2, '0'), String(now.getUTCDate()).padStart(2, '0')];
+  const day = [String(now.getUTCFullYear()),String(now.getUTCMonth() + 1).padStart(2, '0'), String(now.getUTCDate()).padStart(2, '0')];
   const transcript = join(w.home, '.codex', 'sessions', ...day, `rollout-${now.toISOString().slice(0, 19).replace(/:/g, '-')}-${id}.jsonl`);
   mkdirSync(dirname(transcript), { recursive: true });
   writeFileSync(transcript, `${JSON.stringify({ timestamp: now.toISOString(), type: 'session_meta', payload: { id, timestamp: now.toISOString(), cwd, originator: 'codex_cli_rs', cli_version: newestVersion(CODEX) } })}\n`);
