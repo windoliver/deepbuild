@@ -9,12 +9,12 @@
 //! its wait ends answers its GPU cases BLOCKED (#2133).
 
 use std::io::{BufRead, BufReader, Write as _};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use deep_local_socket::Local;
 use serde_json::{json, Value};
 
 /// #3219's wrong programs, chosen by a scenario's `planted`: a deep-show that takes the file
@@ -288,10 +288,10 @@ fn file(deadline: Option<Instant>) -> Held {
             }
             Err(_) => {
                 // A lease whose holder is gone was left by a killed run.
-                let holder: Option<i32> = std::fs::read_to_string(&path)
+                let holder: Option<u32> = std::fs::read_to_string(&path)
                     .ok()
                     .and_then(|s| s.trim().parse().ok());
-                let alive = holder.is_some_and(|pid| unsafe { libc::kill(pid, 0) } == 0);
+                let alive = holder.is_some_and(crate::processes::alive);
                 if !alive {
                     let _ = std::fs::remove_file(&path);
                     continue;
@@ -325,7 +325,7 @@ impl Hub {
     /// `hub.use`'s dev hub for this folder, else `hub.address`, else `~/.deepbuild/hub.sock`, with
     /// the control token beside it, else the installed hub's; none without a token to present.
     fn find() -> Option<Hub> {
-        let root = PathBuf::from(std::env::var_os("HOME")?).join(".deepbuild");
+        let root = Some(deep_local_socket::installed_root()).filter(|r| r.is_absolute())?;
         let config: Value = std::fs::read_to_string(root.join("config.json"))
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
@@ -351,7 +351,7 @@ impl Hub {
 
     /// One call as the `cli` role, naming this process as the peer: its result, or `Err` for no answer or a refusal.
     fn call(&self, method: &str, params: Value) -> Result<Value, ()> {
-        let stream = UnixStream::connect(&self.socket).map_err(drop)?;
+        let stream = Local::connect(&self.socket).map_err(drop)?;
         stream
             .set_read_timeout(Some(Duration::from_secs(60)))
             .map_err(drop)?;
@@ -435,7 +435,7 @@ fn read_start() -> String {
     String::from_utf8_lossy(&buf[..n]).into_owned()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn read_start() -> String {
     std::process::Command::new("ps")
         .args(["-o", "lstart=", "-p", &std::process::id().to_string()])
@@ -443,6 +443,11 @@ fn read_start() -> String {
         .output()
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
         .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn read_start() -> String {
+    crate::processes::started()
 }
 
 fn now_ms() -> u64 {

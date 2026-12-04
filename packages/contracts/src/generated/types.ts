@@ -15369,6 +15369,30 @@ export interface RunUnderLoad {
   evidence?: Array<string>;
 }
 
+/** run.under_load@2 */
+export interface RunUnderLoadV2 {
+  v: 2;
+  id: string;
+  kind: "run.under_load";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    run: string;
+    check: string;
+    claim: string;
+    under_load: true;
+    idle: number;
+    load: number;
+    cores: number;
+  };
+  evidence?: Array<string>;
+}
+
 /** runner.answered@1 */
 export interface RunnerAnswered {
   v: 1;
