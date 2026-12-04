@@ -388,7 +388,8 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
             let target = to * k.min(*steps) as f64 / *steps as f64;
             targets.motors.insert((*joint).into(), target);
         }
-        b.step(&inputs, &targets).map_err(|r| r.what)?;
+        crate::motor::step(b, w, crate::motor::Falls::WithSpeed, &inputs, &targets)
+            .map_err(|r| r.what)?;
         t.rows
             .extend(occurrence::sorted(k as u32, b.occurrences(), &rank));
         t.states.push(b.read());

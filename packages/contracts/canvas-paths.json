@@ -55,6 +55,8 @@
     "effects/scattered-write",
     "effects/shadowed-box",
     "effects/tint-cost-understated",
+    "effects/tint-op-octaves-cap",
+    "effects/tint-op-ramp-stops-cap",
     "effects/tint-operator-cycle",
     "effects/tint-operator-limit",
     "effects/tint-operator-source",

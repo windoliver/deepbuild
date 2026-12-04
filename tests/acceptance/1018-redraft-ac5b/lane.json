@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub world under /tmp/dh1018-* and #29's Claude Code stand-in, as tests/acceptance/1018/ uses them: each test starts a real hub with deep-hook, two sessions in two worktrees of one repo and real Vitest runs of a held-out variant" }
