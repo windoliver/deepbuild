@@ -1211,3 +1211,12 @@ byHand.push(...['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge'].map((file
 byHand.push('tests/acceptance/1891/ac4-typecheck.test.mjs');
 redrafted['tests/acceptance/2315/hub-trust.test.ts'] = 'tests/acceptance/2315-redraft-trust-a/';
 byHand.push('tests/acceptance/2315/hub-trust.test.ts');
+const redrafted4688 = [
+  ['tests/acceptance/29/timing.test.ts', 'tests/acceptance/29-redraft-4688/'],
+  ...['drain', 'grants', 'line', 'turns', 'wait'].map((name) => [`tests/acceptance/3934/${name}.test.mjs`, 'tests/acceptance/3934-redraft-4688/']),
+  ['tests/acceptance/352/load.test.ts', 'tests/acceptance/352-redraft-4688/'],
+  ['tests/acceptance/1116/window.test.mjs', 'tests/acceptance/1116-redraft-4688/'],
+  ['tests/acceptance/1116-redraft-1874/window.test.mjs', 'tests/acceptance/1116-redraft-4688/'],
+];
+Object.assign(redrafted, Object.fromEntries(redrafted4688));
+byHand.push(...redrafted4688.map(([path]) => path));
