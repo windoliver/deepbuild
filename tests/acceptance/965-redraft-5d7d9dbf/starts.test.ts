@@ -1,4 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { control, COVERED } from '../29/h-d.ts';
 import { afterEach, expect, it } from 'vitest';
 import {
   allEvents, CLI, Clock, cleanup, DEEP_HOOK, failureOf, heldOf, J, journeysOn, judgedAt, landing, runStarted, Session, settle, shownHeld,
@@ -18,6 +20,24 @@ const STARTER: Record<Starter, string> = {
 };
 const STARTED_BY: Record<Starter, string> = { claim: 'claim', pr: 'claim', words: 'words' };
 const LANDS: Record<Starter, number> = { claim: 20_000, pr: 720_000, words: 20_000 };
+
+const REVIEWER_ACCOUNT = 'acct-dh965-0001';
+
+function installReviewer(w: Awaited<ReturnType<typeof world>>): void {
+  const bin = join(w.tmp, 'bin');
+  mkdirSync(bin, { recursive: true });
+  const config = { version: COVERED, model: 'claude-sonnet-5-5', rules: [] };
+  const fake = readFileSync(new URL('../1512/fixtures/fake-reviewer.pl', import.meta.url), 'utf8');
+  writeFileSync(join(bin, 'claude'), fake.replace('__CONFIG__', Buffer.from(JSON.stringify(config), 'utf8').toString('base64')), { mode: 0o755 });
+  const configPath = join(w.root, 'config.json');
+  const hubConfig = existsSync(configPath) ? JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> : {};
+  writeFileSync(configPath, `${JSON.stringify({ ...hubConfig, runner: { login_path: `${bin}:/usr/bin:/bin` }, plan: { reserve_pct: 10 } }, null, 2)}\n`);
+  mkdirSync(join(w.home, '.claude'), { recursive: true });
+  writeFileSync(join(w.home, '.claude', '.credentials.json'), `${JSON.stringify({ claudeAiOauth: { accessToken: `sk-ant-oat01-dh965FAKE${'x'.repeat(40)}`, refreshToken: `sk-ant-ort01-dh965FAKE${'y'.repeat(40)}`, expiresAt: 4102444800000, scopes: ['user:inference'], subscriptionType: 'max' } })}\n`, { mode: 0o600 });
+  const claudeJson = join(w.home, '.claude.json');
+  const known = existsSync(claudeJson) ? JSON.parse(readFileSync(claudeJson, 'utf8')) as Record<string, unknown> : {};
+  writeFileSync(claudeJson, `${JSON.stringify({ ...known, oauthAccount: { accountUuid: REVIEWER_ACCOUNT, emailAddress: 'you@example.test' } })}\n`);
+}
 
 afterEach(cleanup, 60_000); // deadline: cleanup stops the hub, the agent and their process groups by PID
 
@@ -41,7 +61,9 @@ async function opening(ask: string, plant: string | undefined): Promise<Run> {
   const handed = JSON.parse(readFileSync(w.drafts, 'utf8')) as { drafts: { ask?: string }[] };
   if (ask !== TASK) handed.drafts.push(...handed.drafts.filter((d) => d.ask === TASK).map((d) => ({ ...d, ask })));
   writeFileSync(w.drafts, `${JSON.stringify(handed, null, 2)}\n`);
+  if (ask === PR_TASK) installReviewer(w);
   const hub = await startHub(w, plant);
+  if (ask === PR_TASK) await control(hub, 'windows.report', { agent: 'claude-code', account: REVIEWER_ACCOUNT, rate_limits: { five_hour: { used_percentage: 5, resets_at: Math.round(Date.now() / 1000) + 3 * 3600 } } });
   const clock = new Clock(hub);
   const s = new Session(w, clock);
   await s.start();
