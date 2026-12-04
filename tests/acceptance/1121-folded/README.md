@@ -31,10 +31,10 @@ needs. `lane.json` puts the folder in `alone` (it runs other suites' hubs, hosts
 | `#1121.8a098019` 348 places passes on Linux, unchanged | `tracked.test.mjs` › `#1121.8a098019 …` | The Spark (Linux) | `load-before-tracked` |
 | `#1121.fb8be588` off macOS `lists_1477`'s memory verdict INCONCLUSIVE/BLOCKED naming the platform | `lists-linux.test.mjs` | The Spark (Linux), with a display | `footprint-off-mac` |
 | `#1121.57264dc8` on macOS `lists_1477` judges as today; #1477's tests pass | `lists-mac.test.mjs` | A reference Mac, quiet (timed) | `mac-footprint-unread` |
-| `#1121.7ac41325` 313 generator + packaging pass on Linux and the reference Mac | `conformance.test.mjs` › `#1121.7ac41325 …` | The Spark (Linux) and a reference Mac: both runs are needed | `enum-code-wrong` |
+| `#1121.7ac41325` (retired: amended to `#1121.67106686`, tested in `tests/acceptance/1121-amended/`) | `conformance.test.mjs` › `#1121.7ac41325 …`, listed retired in `scripts/known-failures.json` | — | — |
 | `#1121.2d3f8ad4` a failing lint fails packaging; a wrong-code mutation fails AC15 | `conformance.test.mjs` › `#1121.2d3f8ad4 …` | Either (Linux or macOS) | `lint-swallows-findings` (lint half only) |
-| `#1121.2c3ed7a4` 1334 command passes 10 of 10 | `hub-suite.test.mjs` › `#1121.2c3ed7a4 …` | A reference Mac | `launcher-ignored` |
-| `#1121.5414dc3f` Linux: each 1334 case passes or reads INCONCLUSIVE, none fails in setup | `hub-suite.test.mjs` › `#1121.5414dc3f …` | The Spark (Linux) | `launcher-ignored` |
+| `#1121.2c3ed7a4` (retired: amended to `#1121.e837fd7c`, tested in `tests/acceptance/1121-amended/`) | `hub-suite.test.mjs` › `#1121.2c3ed7a4 …`, listed retired in `scripts/known-failures.json` | — | — |
+| `#1121.5414dc3f` (retired: amended to `#1121.51b03bba`, tested in `tests/acceptance/1121-amended/`) | `hub-suite.test.mjs` › `#1121.5414dc3f …`, listed retired in `scripts/known-failures.json` | — | — |
 
 Reference Macs are the models in `crates/deep-show/reference-macs.json` (as `scripts/benchmark.mjs` names them),
 read with `sysctl -n hw.model`. "The Spark" is any Linux machine to these tests; the issue's runs are on linux-arm64.
@@ -75,9 +75,7 @@ the list"), so that list is unchanged. No twin edits a file under the test paths
 | `chrome-batch-dropped` | `vendor/gpui-pre/src/scene.rs` | the batch iterator skips a chrome primitive on macOS too | #1434's suites |
 | `footprint-off-mac` | `crates/deep-app/lists_1477.rs` | off macOS the working set reads 0, so the arm reads measured | lists-linux |
 | `mac-footprint-unread` | `crates/deep-app/lists_1477.rs` | on macOS the footprint is never read | #1477's tests |
-| `enum-code-wrong` | `packages/conformance/src/generator.ts` | an off-list value's mutation carries the code `range` | 313 generator |
 | `lint-swallows-findings` | `scripts/conformance-lint.mjs` | the lint prints PASS for every check whatever it found | 2d3f8ad4 at its first lint assertion |
-| `launcher-ignored` | `packages/hub/src/service.ts` | `$DEEP_HUB_LAUNCHER` is honoured on Windows only, so the stand-in service manager refuses the hub | 1334 on both machines, in setup |
 
 ## Ambiguities and gaps
 

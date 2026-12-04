@@ -116,6 +116,27 @@
       "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
       "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
       "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "tests/acceptance/1121-folded/hub-suite.test.mjs › #1121.2c3ed7a4 node --test --test-concurrency=2 'tests/acceptance/1334/*.test.mjs' passes on main, 10 of 10, on the reference Mac",
+      "note": "",
+      "reason": "retired by #1121's re-amended criterion (was #1121.2c3ed7a4, now #1121.e837fd7c): it runs tests/acceptance/1334/*.test.mjs, files main itself runs by hand since their redrafts (1334-redraft-1865, -2565, -2570); the amended criterion names #1334's files as main runs them. tests/acceptance/1121-amended/ is its blind test",
+      "approval": "#1121, the owner's answers on the parent session's question cards on 2026-12-04 ('Amend to the redrafts (Recommended)', then 'Re-amend as corrected (Recommended)'); the issue body's Amendments section records both",
+      "redraft": "tests/acceptance/1121-amended/"
+    },
+    {
+      "id": "tests/acceptance/1121-folded/hub-suite.test.mjs › #1121.5414dc3f on Linux each case of tests/acceptance/1334 passes or reads INCONCLUSIVE by its own message, and none fails in setup",
+      "note": "",
+      "reason": "retired by #1121's re-amended criterion (was #1121.5414dc3f, now #1121.51b03bba): the original 1334 files fail in setup on main for the fault 1334-redraft-2565 documents (the fixture's copied scripts can't import typescript); the amended criterion names #1334's files as main runs them. tests/acceptance/1121-amended/ is its blind test",
+      "approval": "#1121, the owner's answers on the parent session's question cards on 2026-12-04 ('Amend to the redrafts (Recommended)', then 'Re-amend as corrected (Recommended)'); the issue body's Amendments section records both",
+      "redraft": "tests/acceptance/1121-amended/"
+    },
+    {
+      "id": "tests/acceptance/1121-folded/conformance.test.mjs › #1121.7ac41325 tests/acceptance/313/generator.test.ts and packaging.test.ts pass on main, on the Linux dev machine and on the reference Mac",
+      "note": "",
+      "reason": "retired by #1121's re-amended criterion (was #1121.7ac41325, now #1121.67106686): it judges the 313 cases that 313-redraft-2560 redrafted at vitest's 5 s default; the amended criterion judges each redrafted case by its redraft. tests/acceptance/1121-amended/ is its blind test. The file's other test (#1121.2d3f8ad4) keeps running",
+      "approval": "#1121, the owner's answers on the parent session's question cards on 2026-12-04 ('Amend to the redrafts (Recommended)', then 'Re-amend as corrected (Recommended)'); the issue body's Amendments section records both",
+      "redraft": "tests/acceptance/1121-amended/"
     }
   ]
 }
