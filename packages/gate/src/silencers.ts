@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import type { Waiver } from '@deepbuild/verdicts';
+import { approvedByYou, type Waiver } from '@deepbuild/verdicts';
 
 const JS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'];
 const PY = ['py', 'pyi'];
@@ -193,9 +193,9 @@ export function unhidden<F extends Failed>(mine: Added[], failures: F[], dir: st
   };
 }
 
-export function approvedByYou(waivers: Waiver[], agent: string, check: string, error: string, now: number): boolean {
+export function waivedByYou(waivers: Waiver[], check: string, error: string, now: number): boolean {
   const same = (text: string): string => text.replace(/\s+/g, ' ').trim();
-  return waivers.some((w) => w.check === check && w.approved_by !== agent && ('date' in w.ends ? w.ends.date > now : !w.ends.met) && same(w.error) === same(error));
+  return waivers.some((w) => w.check === check && approvedByYou(w) && ('date' in w.ends ? w.ends.date > now : !w.ends.met) && same(w.error) === same(error));
 }
 
 export const hiddenReasons = (check: string, directives: Silenced[], ended: string): string[] => directives.map((d) => `${check}: ${d.directive} at ${d.file}:${d.line} hid ${d.hid.join('; ').slice(0, 2000) || `a run that ended ${ended}`}`);

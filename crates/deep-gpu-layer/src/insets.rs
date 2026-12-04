@@ -45,7 +45,11 @@ impl Store {
         let store = Store(root);
         for (sha, path) in assets.iter().filter(|(s, _)| s.len() == 64) {
             if let Ok(path) = std::path::absolute(path) {
+                #[cfg(unix)]
                 let _ = std::os::unix::fs::symlink(path, store.0.join(sha));
+                #[cfg(windows)]
+                let _ = std::fs::hard_link(&path, store.0.join(sha))
+                    .or_else(|_| std::fs::copy(&path, store.0.join(sha)).map(drop));
             }
         }
         Some(store)

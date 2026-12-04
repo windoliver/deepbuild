@@ -1,0 +1,16 @@
+{
+  "issue": 933,
+  "criterion": "#933.6dc99e8d",
+  "verdict": "looks_right",
+  "who": "agent (owner's delegation, AGENTS.md: taste criterion)",
+  "when": "2026-12-03T12:03:00Z",
+  "maker": {"agent":{"model":"claude-opus-5-5","session":null}},
+  "note": "Score readout at 100/125/150% stays one line in its plate; the alarm caption sits on a raised plate, readable; orange and blue tiles are labelled and clearly apart.",
+  "screenshots": {
+    "frame-00-7a4670a0.png": "7a4670a02ef5997c5d5df29ea90b317eb08a7600bf9fae7a191527d6b9ecb742",
+    "frame-01-719b0917.png": "719b0917f76f06274a6f42b853ee7098bd17e645ecaa4370743f81d0d96bb96d",
+    "frame-02-48c711c7.png": "48c711c77bbd1a984af76d76dd84dbc825a94ecf36549c434f1056e8872d603c",
+    "frame-03-718beb8e.png": "718beb8ed7d625de3aa2e83fc2e2f03aff7e19f8487179a4b30092b7e14522ab",
+    "frame-04-e11fcbfd.png": "e11fcbfd114a2da7e642f6f95d13dff547f13a051b840730a8bb2897fcdb1bc0"
+  }
+}

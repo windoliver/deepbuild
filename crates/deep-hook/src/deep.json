@@ -277,26 +277,40 @@
     "type": "object",
     "properties": {
      "task_ref": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "pattern": "^(task:[0-9A-Za-z]+|session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*)$",
-      "description": "The task: task:<id>, or the message that asked for it."
+      "description": "The task: task:<id>, or the message that asked for it; null for your session's newest open task, else the last message you were sent."
      },
      "attempt": {
-      "type": "integer",
-      "description": "Which attempt at the task this is."
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Which attempt at the task this is; null for the one after the task's last claim."
      },
      "commit": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "pattern": "^[0-9a-f]{40}$",
-      "description": "The commit the work is at, by its full SHA."
+      "description": "The commit the work is at, by its full SHA; null for your worktree's HEAD, so commit your work first."
      },
      "scope": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "enum": [
        "session",
        "child",
-       "task"
-      ]
+       "task",
+       null
+      ],
+      "description": "null for session."
      },
      "predictions": {
       "type": [
@@ -391,7 +405,7 @@
     "properties": {
      "check": {
       "type": "string",
-      "description": "A check the repo's spec names."
+      "description": "A check the repo's spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone."
      },
      "claim": {
       "type": [

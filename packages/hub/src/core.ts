@@ -31,7 +31,7 @@ import { Beats } from './beat.js';
 import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
-import { forgeAppIn, stackSlotsIn } from './root-config.js';
+import { auditIn, forgeAppIn, stackSlotsIn } from './root-config.js';
 import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
@@ -106,12 +106,13 @@ import { Hosts } from './hosts.js';
 import { Jobs } from './jobs.js';
 import { Libraries } from './libraries.js';
 
-import { excerpt, historyKey, type Restored } from './waits.js';
+import { excerpt, type Restored } from './waits.js';
+import { waitsFromRecord } from './waits-state.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -188,7 +189,7 @@ export class Core {
     const readreplaying = () => this.replaying;
     const readblocked = () => this.blocked;
     const readjobs = () => this.jobs;
-    this.control = new HubControl({ settings: this.options, services: lazyServices({ wikiWritten: () => this.providers.knowledge.writtenOf, log: () => this.log, people: () => this.people, numbers: () => this.numbers, staging: () => this.staging, agents: () => this.agents, box: () => this.box, extensions: () => this.extensions, runs: () => this.runs, hosts: () => this.hosts, sessionStarts: () => this.sessionStarts, heavy: () => this.heavy, wikiBuild: () => this.wikiBuild, raw: () => this.raw, root: () => this.root, record: () => this.record, now: () => this.now, acceptance: () => this.acceptance, landing: () => this.landing, work: () => this.work, runner: () => this.runner, checkKinds: () => this.checkKinds, canvasSide: () => this.canvasSide, spaces: () => this.spaces, asks: () => this.asks, tasks: () => this.tasks, entries: () => this.entries, store: () => this.store, devices: () => this.devices, confirmer: () => this.confirmer, teardowns: () => this.teardowns, openItems: () => this.openItems, checkouts: () => this.checkouts, channels: () => this.channels, libraries: () => this.libraries, jobKinds: () => this.jobKinds, durable: () => this.durable, stacks: () => this.stacks, intakeOf: () => this.providers.workspaces.intake }), delivery: () => this.delivery, judging: () => this.judging, state: () => this.state, memory: () => this.memory, transcripts: () => this.transcripts, telemetry: () => this.receiver.asked(), events: { connection: (writer, extra) => this.connection(writer, extra), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), appendReading: (session, agent, reading, hook, code) => this.appendReading(session, agent, reading, hook, code), append: (connection, input, backfill) => this.append(connection, input, backfill) }, kernel: { get ready() { return readready(); }, get blocked() { return readblocked(); }, get jobs() { return readjobs(); } }, schedule: { testClock: (params) => this.testClock(params), replayLate: (kept) => this.replayLate(kept), get replaying() { return readreplaying(); }, queue: (work, starting) => this.queue(work, starting) } });
+    this.control = new HubControl({ settings: this.options, services: lazyServices({ wikiWritten: () => this.providers.knowledge.writtenOf, log: () => this.log, people: () => this.people, numbers: () => this.numbers, staging: () => this.staging, agents: () => this.agents, box: () => this.box, extensions: () => this.extensions, supervisor: () => this.supervisor, trust: () => this.trust, runs: () => this.runs, hosts: () => this.hosts, sessionStarts: () => this.sessionStarts, heavy: () => this.heavy, wikiBuild: () => this.wikiBuild, raw: () => this.raw, root: () => this.root, record: () => this.record, now: () => this.now, acceptance: () => this.acceptance, landing: () => this.landing, work: () => this.work, runner: () => this.runner, checkKinds: () => this.checkKinds, canvasSide: () => this.canvasSide, spaces: () => this.spaces, asks: () => this.asks, tasks: () => this.tasks, entries: () => this.entries, store: () => this.store, devices: () => this.devices, confirmer: () => this.confirmer, teardowns: () => this.teardowns, openItems: () => this.openItems, checkouts: () => this.checkouts, channels: () => this.channels, libraries: () => this.libraries, jobKinds: () => this.jobKinds, durable: () => this.durable, stacks: () => this.stacks, intakeOf: () => this.providers.workspaces.intake }), delivery: () => this.delivery, judging: () => this.judging, state: () => this.state, memory: () => this.memory, transcripts: () => this.transcripts, telemetry: () => this.receiver.asked(), events: { connection: (writer, extra) => this.connection(writer, extra), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), appendReading: (session, agent, reading, hook, code) => this.appendReading(session, agent, reading, hook, code), append: (connection, input, backfill) => this.append(connection, input, backfill) }, kernel: { get ready() { return readready(); }, get blocked() { return readblocked(); }, get jobs() { return readjobs(); } }, schedule: { testClock: (params) => this.testClock(params), replayLate: (kept) => this.replayLate(kept), get replaying() { return readreplaying(); }, queue: (work, starting) => this.queue(work, starting) } });
   }
 
   private transcriptReader!: LiveTranscriptReader;
@@ -349,6 +350,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
+  private replayRun: Promise<{ lines: Promise<void>; done: Promise<void> } | undefined> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
   /** The newest hook ID #2026's planted asker read; only that plant reads it. */
@@ -521,7 +523,7 @@ export class Core {
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
-      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad,
+      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir), slept: (from, to) => sleptBetween(this, from, to), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -583,6 +585,8 @@ export class Core {
         return undefined;
       },
       learn: async () => { await this.wikiBuild.build(); await syncRejected(this.raw, this.root.dir); },
+      commands: async () => { await this.ready; return (this.extensions?.installedViews() ?? []).flatMap((v) => v.commands); },
+      run: async (action) => { await this.control.runCommand(action); },
     });
     this.hosts = new Hosts({
       root: this.root.dir, now: this.now, plant: options.plant, raise: async (source, ask, plan) => { await this.ready; return this.asks.raise(this.connection('core'), source, ask, plan); },
@@ -669,7 +673,7 @@ export class Core {
     // Stream events commit in batches; each FULL one commits the batch before it, then itself, and the core's own made in
     // one turn, an answer and the decision it saves, share one (#22, #4425).
     // Each read counted against the call it runs for, where one counts its queries (#1576).
-    this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, ...(this.options.plant === 'commit-each' ? { commitEach: true } : { batched: { busy: () => this.hooksIn > 0 } }), ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
+    this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, ...(this.options.plant === 'commit-each' ? { commitEach: true } : { batched: { busy: () => this.hooksIn > 0 && !this.replaying } }), ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
     if (process.env.DEEP_HUB_TEST_CRASH) this.record = crashing(this.record, process.env.DEEP_HUB_TEST_CRASH);
     if (process.env.DEEP_HUB_TEST_READS) this.record = readsLogged(this.record, process.env.DEEP_HUB_TEST_READS);
     const fixRecords = new FixRecords({ plant: this.options.plant, raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
@@ -755,8 +759,7 @@ export class Core {
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
     if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
       const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
-      const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
-      if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
+      await beatGap(this, beat, now, (from, to) => asks.away(from, to), (data) => this.appendCore('machine.slept', data));
       const shown = await due();
       if (shown) {
         await asks.tick();
@@ -765,7 +768,7 @@ export class Core {
       await this.delivery.continues();
       const waiting = (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
       const held = asks.heldUntil();
-      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) };
+      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) || this.supervisor?.holdsAwake === true };
       return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
     });
   }
@@ -941,7 +944,7 @@ export class Core {
       landingToken: (repo) => this.gateTokens.landing(repo),
       judge: (r) => this.judging.landing.judgeLanding(r), verdict: (claim) => this.judging.landing.recorded(claim),
       sendBack: (r) => this.delivery.landingSendBack(r),
-      appendCore: (kind, data, extra) => this.appendCore(kind, data, extra),
+      appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), sync: () => this.record.sync(), raw: (sql, params) => this.record.raw(sql, params),
     });
     // #1922's planted hosts build a tool's digest wrongly, #2650's keep what they finished, #2402's never clears a
     // handler's failures, #2648's reads notices once and #1853's publishes a method it has no case for:
@@ -968,7 +971,7 @@ export class Core {
       fetched: (sha) => this.libraries?.fetchedFile(sha), readTable: (sha) => { try { return JSON.parse(readFileSync(join(this.root.evidence, 'tables', `${sha}.json`), 'utf8')) as Record<string, unknown>; } catch { return undefined; } }, table: async (sha, record) => { await mkdir(join(this.root.evidence, 'tables'), { recursive: true }); await writeFile(join(this.root.evidence, 'tables', `${sha}.json`), JSON.stringify(record)); }, row: (job, running) => this.state.jobShown(job, running), reserve: (run, usd, step) => this.ledger.reserveCovering(this.connection('core'), run, usd, step), charge: (run, usd) => this.ledger.charge(this.connection('core'), run, usd), approve: (ask, budget) => this.ledger.approveOn(this.connection('core'), ask, budget),
     });
     this.libraries = new Libraries({
-      root: this.root.dir, now: this.now, host: () => this.extensions,
+      root: this.root.dir, now: this.now, host: () => this.extensions, ...(this.options.safe ? { safe: true } : {}),
       keep: async (bytes, kind, source, license) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind, source, redaction: 'complete', license }), `${kind} from ${source}`)).sha256,
       keepFile: async (file, sha256, kind, source, license) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).file({ file, sha256, kind, source, redaction: 'complete', license }), `${kind} from ${source}`)).sha256,
       has: (sha) => this.store.verify(sha),
@@ -995,6 +998,7 @@ export class Core {
     const extensions = this.extensions!;
     await this.spool.replay();
     this.judgeLateClaims();
+    void this.landing.recoverAll().catch((error: unknown) => process.stderr.write(`deep hub: a landing cut short wasn't recovered: ${error instanceof Error ? error.message : String(error)}\n`));
     // The replay is done: the extensions start, and each that can't is unloaded and named.
     await extensions.ready().catch((error: unknown) => process.stderr.write(`deep hub: ${error instanceof Error ? error.message : String(error)}\n`));
     // Your channels (#65): the asks reach you where you said, and each answer a channel returns is checked here.
@@ -1274,9 +1278,9 @@ export class Core {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
-    // What deep-hook spooled ran before this hook, so a replay this hook starts, or one running, goes first.
+    // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
     this.replayLate();
-    const replayed = this.replaying ?? (!this.opened ? this.ready : undefined);
+    const replayed = this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
@@ -1322,11 +1326,10 @@ export class Core {
     // A file a failed replay kept is taken again once appends work again.
     if (!this.spool.waiting(kept)) return;
     // A hub that couldn't start replays nothing; its start reports why.
-    this.replaying = this.ready
-      .then(() => this.spool.replay(), () => undefined)
-      .catch((error: unknown) => process.stderr.write(`deep hub: the spool replay stopped: ${error instanceof Error ? error.message : String(error)}\n`))
+    this.replaying = (this.replayRun = this.ready.then(() => this.spool.run(), () => undefined)).then((run) => run?.done)
       .finally(() => {
         this.replaying = undefined;
+        this.replayRun = undefined;
         // The turns that waited on the replay are judged now, after the hooks queued before.
         void this.queue(async () => {
           for (const session of this.state.sessions.values()) {
@@ -1926,52 +1929,7 @@ export class Core {
    */
   async waitsState(): Promise<{ history: [string, number][]; sessions: Restored[] }> {
     await this.ready;
-    // One read of the recent events, paired by call in memory: no join the database could not index.
-    const events = (await this.record.raw(`SELECT e.session_id AS session, e.kind, e.ts, e.data, s.agent, s.worktree FROM events e JOIN sessions s ON s.id = e.session_id
-      WHERE e.kind IN ('user.ask', 'agent.stop', 'session.end', 'tool.before', 'tool.after', 'session.reading', 'call.overrun') AND e.log_pos > (SELECT COALESCE(MAX(log_pos), 0) - 20000 FROM events) ORDER BY e.log_pos`)) as { session: string; kind: string; ts: number; data: string | Obj; agent: string | null; worktree: string | null }[];
-    const history: [string, number][] = [];
-    const befores = new Map<string, { ts: number; key: string }>();
-    const state = new Map<string, Restored>();
-    for (const e of events) {
-      const d = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Obj;
-      let r = state.get(e.session);
-      if (!r) state.set(e.session, r = { session: e.session, agent: e.agent ?? 'agent', cwd: e.worktree ?? '', lastLine: e.ts, open: [] });
-      const call = typeof d.call === 'string' ? d.call : undefined;
-      switch (e.kind) {
-        case 'user.ask':
-          if (d.from === 'person' || !r.turnStart) { r.ask = excerpt(String(d.text ?? ''), 40) || 'your prompt'; r.turnStart = e.ts; }
-          r.lastLine = e.ts;
-          r.open = [];
-          break;
-        // A child's stop (agent.stop@5 naming the child) ends no turn of the session: its open calls stay open.
-        case 'agent.stop': if (typeof d.child !== 'string') { r.lastLine = e.ts; r.open = []; } break;
-        case 'session.end': state.delete(e.session); break;
-        case 'tool.before':
-          if (call) {
-            const kind = String(d.kind ?? 'unknown');
-            const tool = String(d.tool ?? '');
-            const command = typeof d.command === 'string' ? d.command : null;
-            befores.set(`${e.session}|${call}`, { ts: e.ts, key: historyKey(kind, command, tool) });
-            r.open.push({ call, kind, tool, command, started: e.ts, shown: e.ts });
-          }
-          break;
-        case 'tool.after': {
-          const before = call ? befores.get(`${e.session}|${call}`) : undefined;
-          // A call that ended well teaches the next one its time.
-          if (before && d.outcome === 'ok' && e.ts >= before.ts) history.push([before.key, e.ts - before.ts]);
-          if (call) befores.delete(`${e.session}|${call}`);
-          r.open = r.open.filter((o) => o.call !== call);
-          break;
-        }
-        case 'call.overrun': for (const o of r.open) if (o.call === call) { o.overrun = e.ts; o.shown = e.ts; } break;
-        case 'session.reading':
-          r.lastLine = e.ts;
-          for (const o of r.open) o.shown = e.ts;
-          break;
-        default:
-      }
-    }
-    return { history, sessions: [...state.values()].filter((r) => r.turnStart !== undefined) };
+    return waitsFromRecord((query) => this.record.raw(query));
   }
   /** A line the chat showed of a wait: kept as the session's reading, so the next ten minutes count from it after a restart too. */
   async line(session: string, agent: string, text: string): Promise<void> {

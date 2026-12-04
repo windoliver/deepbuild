@@ -6,7 +6,7 @@ import type { JsonValue } from '@deepbuild/contracts';
 import type { Statement } from 'better-sqlite3';
 import { CHECKED, judge, parseClaimLine, ROLLERS, YOURS, type LearnedChange } from './learned.js';
 import { isAgent, letters } from './rules.js';
-import { gate, type Refusal } from './lifecycle.js';
+import { gate, isNewLease, liveLeaseOfHolder, type Refusal } from './lifecycle.js';
 import type { Db } from './storage.js';
 
 /** One event as the projections read it: the stored row, with its data parsed and migrated. */
@@ -54,7 +54,7 @@ const TABLES: readonly TableDef[] = [
   T('asks', ['id'], 'id TEXT, kind TEXT, key TEXT, question TEXT, options TEXT, recommended TEXT, default_option TEXT, provisional INTEGER, session_id TEXT, owner TEXT, fallback TEXT, deadline INTEGER, later_until INTEGER, pinned_to TEXT, status TEXT NOT NULL DEFAULT \'open\', outcome TEXT NOT NULL DEFAULT \'unanswered\', batch_id TEXT, created INTEGER, answered INTEGER, answer TEXT, decision TEXT'),
   // Indexed by scope: a session starting reads its own decisions back (#824).
   T('decisions', ['id'], 'id TEXT, key TEXT, scope TEXT, answer TEXT, by TEXT, ask_id TEXT, state TEXT, created INTEGER, overruled_by TEXT, applied INTEGER NOT NULL DEFAULT 0', ['scope']),
-  T('leases', ['kind', 'key'], 'kind TEXT, key TEXT, host TEXT, mode TEXT, holder TEXT, expires INTEGER, state TEXT'),
+  T('leases', ['id'], 'id TEXT, kind TEXT, key TEXT, host TEXT, mode TEXT, holder TEXT, expires INTEGER, state TEXT', ['host, kind, key']),
   T('evidence', ['hash'], 'hash TEXT, kind TEXT, type TEXT, size INTEGER, source TEXT, origin TEXT, redaction TEXT, license TEXT, step_times TEXT, derived_from TEXT'),
   { ...T('cites', ['hash', 'kind'], 'hash TEXT, kind TEXT'), fill: CITES_FILL },
   T('commits', ['sha'], 'sha TEXT, session_id TEXT, worktree TEXT, created INTEGER'),
@@ -265,7 +265,7 @@ export class Projector {
         // A session that ends while a prompt of its agent's showed waits on no one (#992).
         if (e.kind === 'session.end') this.stmt("UPDATE sessions SET status = 'finished', ended_log_pos = ?, status_at = ? WHERE id = ? AND status = 'waiting'").run(e.log_pos, e.log_pos, e.session);
         // The session's row shows its newest stop's cause, from the closed set (#85); NULL before any stop.
-        if (e.kind === 'agent.stop') this.up('sessions', { id: e.session, cause: d.cause === 'timed_out' && d.owner === 'you' ? 'offline' : str(d.cause) });
+        if (e.kind === 'agent.stop') this.up('sessions', { id: e.session, cause: str(d.cause) });
       }
       // A reading the hub took of a session is about it, never one of its turn's events.
       // Nor is a subagent's stop: it ends no turn of the session's.
@@ -595,16 +595,17 @@ export class Projector {
         const r = isObj(d.resource) ? d.resource : {};
         const state = { 'lease.acquired': 'held', 'lease.released': 'released', 'lease.stale': 'stale', 'lease.denied': 'denied' }[e.kind];
         const row = { kind: str(r.kind), key: str(r.key), host: str(r.host), mode: str(d.mode), holder: str(d.holder), expires: int(d.expires), state };
-        if (e.kind === 'lease.acquired') this.up('leases', row);
-        else if (e.kind !== 'lease.denied') {
-          // A release or a stale mark is about its own holder's lease: a late one leaves a newer holder's alone.
-          const now = this.stmt("SELECT holder FROM leases WHERE kind = ? AND key = ? AND state IN ('held', 'stale')").get(row.kind, row.key) as { holder: string | null } | undefined;
-          if (!now || now.holder === row.holder) this.up('leases', row);
-        } else {
-          // A denial is not a lease: it takes the key's row only while no one holds it.
-          const held = this.stmt("SELECT state FROM leases WHERE kind = ? AND key = ? AND state IN ('held', 'stale')").get(row.kind, row.key);
-          if (!held) this.up('leases', row);
+        const read = (sql: string, ...params: unknown[]) => this.stmt(sql).get(...params) as Row | undefined;
+        if (e.kind === 'lease.denied') {
+          // A denial is not a lease: it takes a row only while no one holds the key.
+          if (!read("SELECT 1 AS held FROM leases WHERE host IS ? AND kind IS ? AND key IS ? AND state IN ('held', 'stale')", row.host, row.kind, row.key)) this.up('leases', { id: `lease:${e.id}`, ...row });
+          break;
         }
+        // A release or a stale mark is about its own holder's lease: a late one leaves a newer holder's alone.
+        const fresh = isNewLease(e.subject, e.id, read);
+        const own = fresh ? undefined : liveLeaseOfHolder(d, e.subject, e.id, read) ?? (e.kind === 'lease.acquired' ? undefined
+          : read('SELECT id FROM leases WHERE host IS ? AND kind IS ? AND key IS ? AND holder IS ? ORDER BY rowid DESC LIMIT 1', row.host, row.kind, row.key, row.holder));
+        this.up('leases', { id: own ? String(own.id) : fresh ? e.subject! : `lease:${e.id}`, ...row });
         break;
       }
       case 'learn.proposed':

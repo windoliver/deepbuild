@@ -24,8 +24,11 @@ export const SIDE_CLIMB = 2;
 export const lockedSide = (side: SideForm): SideForm & { climb: number; feel: Feel } => ({ ...side, climb: side.climb ?? SIDE_CLIMB, feel: { ...SIDE_FEEL, ...side.feel } });
 export const SIDE_REFUSES = 'reads another form of the play interface, and this one declares the side form';
 
+export interface SpaceForm { units: { pos: Name; yaw?: Name; alive?: Name; side?: Name; hp?: Name; self?: number } }
+
 export interface PlayIface {
   side?: SideForm;
+  space?: SpaceForm;
   grid?: { cells: Name; size: [number, number]; floor?: Name; [k: string]: unknown };
   units?: { cell?: Name; hp?: Name; side?: Name; alive?: Name; self?: number };
   turn?: Name;
@@ -56,6 +59,15 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
   for (const k of ['turn', 'accepted', 'refused'] as const) if (play[k] !== undefined) out.push({ name: k, at: play[k]! });
   for (const group of [play.rewards, play.values]) for (const [k, v] of Object.entries(group ?? {})) out.push({ name: k, at: v });
   for (const k of ['hp', 'side', 'alive'] as const) if (play.units?.[k] !== undefined) out.push({ name: k, at: play.units[k]!, row: me });
+  const seen = new Set(out.map((d) => d.name));
+  for (const form of [play.side?.units, play.space?.units]) {
+    for (const k of ['pos', 'facing', 'yaw', 'alive', 'side', 'hp'] as const) {
+      const at = (form as Record<string, Name | undefined> | undefined)?.[k];
+      if (at === undefined || seen.has(k)) continue;
+      seen.add(k);
+      out.push({ name: k, at, row: form?.self ?? 0 });
+    }
+  }
   if (play.units?.cell !== undefined) out.push({ name: 'cell', at: play.units.cell });
   if (play.grid?.cells !== undefined) out.push({ name: 'cells', at: play.grid.cells });
   if (play.grid?.floor !== undefined) out.push({ name: 'floor', at: play.grid.floor });
@@ -131,8 +143,11 @@ export function outOfRange(values: unknown[], range: [number, number]): { step: 
   for (let k = 0; k < values.length; k++) {
     const list = Array.isArray(values[k]) ? (values[k] as unknown[]) : [values[k]];
     for (let row = 0; row < list.length; row++) {
-      const v = Number(list[row] ?? NaN);
-      if (!Number.isFinite(v) || v < range[0] || v > range[1]) return { step: k, row, value: v };
+      const cells = list[row];
+      for (const coordinate of Array.isArray(cells) && cells.length > 0 ? (cells as unknown[]) : [Array.isArray(cells) ? undefined : cells]) {
+        const v = Number(coordinate ?? NaN);
+        if (!Number.isFinite(v) || v < range[0] || v > range[1]) return { step: k, row, value: v };
+      }
     }
   }
   return undefined;

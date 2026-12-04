@@ -1,4 +1,4 @@
-import { approvedByYou, hiddenReasons, unhidden, type Added, type RecordedRun, type Silenced } from '@deepbuild/gate';
+import { hiddenReasons, unhidden, waivedByYou, type Added, type RecordedRun, type Silenced } from '@deepbuild/gate';
 import type { Waiver } from '@deepbuild/verdicts';
 
 export interface Bare { run: string; mine: Added[]; dir: string }
@@ -11,13 +11,13 @@ export const proposalQuestion = (target: string, change: string): string => `App
 export const PROPOSAL_OPTIONS = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
 export const isKnownFailure = (target: string): boolean => target.startsWith(TARGET);
 
-export function judgedBare(check: string, agent: string, bare: Bare, record: RecordedRun, known: Waiver[], now: number): BareJudged {
+export function judgedBare(check: string, bare: Bare, record: RecordedRun, known: Waiver[], now: number): BareJudged {
   if (!bare.mine.length) return { directives: [], counts: record, reasons: record.failures.map((f) => f.message) };
   const failed = record.outcome === 'failed';
   const un = unhidden(bare.mine, failed ? record.failures : [], bare.dir);
   const cut = (text: string): string => text.slice(0, PROPOSED_TEXT).replace(/[\uD800-\uDBFF]$/, '');
   const directives = un.directives.map((d) => ({ ...d, hid: d.hid.map(cut) }));
-  const approved = failed && un.texts.length > 0 && un.texts.every((t) => approvedByYou(known, agent, check, cut(t), now));
+  const approved = failed && un.texts.length > 0 && un.texts.every((t) => waivedByYou(known, check, cut(t), now));
   if (record.outcome === 'passed' || approved) return { directives, counts: null, reasons: [] };
   return { directives, counts: failed ? { ...record, failures: un.failures.map((f) => ({ ...f, message: cut(f.message) })) } : record, reasons: hiddenReasons(check, directives, record.outcome) };
 }
@@ -46,9 +46,9 @@ export async function knownFailures(raw: Raw, task: string): Promise<Waiver[]> {
     if (asked?.question !== proposalQuestion(p.target, error) || asked.may !== 'trusted_path' || options !== PROPOSAL_OPTIONS.map((o) => `${o.id}\0${o.label}`).join('\n')) continue;
     const on = await raw(`SELECT 1 FROM claims WHERE subject_ref = ? AND id IN (${claims.map(() => '?').join(', ')}) LIMIT 1`, [task, ...claims.map((c) => c.slice(6))]);
     if (!on.length) continue;
-    const [answer] = (await raw(`SELECT json_extract(data, '$.option') AS answer, actor FROM events WHERE kind = 'ask.answered' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [ask])) as { answer: unknown; actor: string }[];
+    const [answer] = (await raw(`SELECT json_extract(data, '$.option') AS answer FROM events WHERE kind = 'ask.answered' AND writer = 'core' AND subject = ? ORDER BY log_pos DESC LIMIT 1`, [ask])) as { answer: unknown }[];
     if (answer?.answer !== 'apply') continue;
-    known.push({ check: p.target.slice(TARGET.length), error, owner: 'you', approved_by: answer.actor, ends: { condition: `${task} closes`, met: false } });
+    known.push({ check: p.target.slice(TARGET.length), error, owner: 'you', approved_by: 'you', ends: { condition: `${task} closes`, met: false } });
   }
   return known;
 }

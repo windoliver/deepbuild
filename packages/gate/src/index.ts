@@ -7,11 +7,11 @@ export { checkSource, namedByConfig, OWN_BY_NAME, ownChanges, ownRead, runnerCon
 export type { ApprovedCheck } from './own.js';
 export { headTrust, pushRecordKit, runPushRecordKit } from './head.js';
 export type { HeadResult, ProviderPush, PushReading, PushRecordReader } from './head.js';
-export { admit, memFree, executeClaim, runHeavy, runTiming, setAsideUnderLoad, slot, verdictMemory, type MemoryWait } from './exec.js';
+export { admit, memFree, executeClaim, idleReading, runHeavy, runTiming, setAsideUnderLoad, slot, verdictMemory, type MemoryWait } from './exec.js';
 export type { ExecCheck, Executed } from './exec.js';
 export { baseProof, openCheckouts, OverBudget } from './checkouts.js';
 export type { BaseCheckout, CheckoutPlant, Checkouts, CheckoutsOptions, ClaimInput, ClaimRun, DeclaredSurface, Snapshot, StandIn, TempCheckout } from './checkouts.js';
-export { approvedByYou, hiddenReasons, unhidden } from './silencers.js';
+export { hiddenReasons, unhidden, waivedByYou } from './silencers.js';
 export type { Added, Silenced } from './silencers.js';
 export { claimVerdict, JUDGE_FAULTS } from './claim.js';
 export { admitKind } from './kinds.js';

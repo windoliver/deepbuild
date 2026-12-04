@@ -11,7 +11,7 @@
 use serde_json::{json, Map, Value};
 
 use crate::backend::{product, rotate};
-use crate::doc::World;
+use crate::doc::{Read, World};
 use crate::module::changed;
 use crate::occurrence::step_flicks;
 
@@ -32,23 +32,50 @@ fn element_ids(scene: &Value, item: &str) -> Vec<String> {
     }
 }
 
-/// #2288: `state`'s `part` (`pos` or `rot`) in `frame` (`{pos, rot}`, an instancer's world
+pub fn poses(reply: &Value, body: &str) -> Option<Vec<[f64; 7]>> {
+    if let Some(text) = reply["poses"][body].as_str() {
+        let bytes = deep_canvas::base64::decode(text)?;
+        let number = |b: &[u8]| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        let row = |r: &[u8]| std::array::from_fn(|i| number(&r[4 * i..]));
+        return Some(
+            bytes
+                .as_chunks::<28>()
+                .0
+                .iter()
+                .map(|r| row(&r[..]))
+                .collect(),
+        );
+    }
+    let pose = |s: &Value| -> Option<[f64; 7]> {
+        let (p, r) = (s["pos"].as_array()?, s["rot"].as_array()?);
+        let all: Vec<f64> = p
+            .iter()
+            .chain(r)
+            .map(Value::as_f64)
+            .collect::<Option<_>>()?;
+        all.try_into().ok()
+    };
+    reply["bodies"][body].as_array()?.iter().map(pose).collect()
+}
+
+/// #2288: `pose`'s `part` (`pos` or `rot`) in `frame` (`{pos, rot}`, an instancer's world
 /// transform), each number an f32: taken back through the frame's inverse; as it is without one.
-fn local(state: &Value, part: &str, frame: &Value) -> Value {
+fn local(pose: &[f64; 7], part: &str, frame: &Value) -> Value {
     let numbers =
         |v: &Value| -> Option<Vec<f64>> { v.as_array()?.iter().map(Value::as_f64).collect() };
-    let (Some(at), Some(q), Some(x)) = (
-        numbers(&frame["pos"]),
-        numbers(&frame["rot"]),
-        numbers(&state[part]),
-    ) else {
-        return state[part].clone();
+    let x = if part == "pos" {
+        &pose[..3]
+    } else {
+        &pose[3..]
+    };
+    let (Some(at), Some(q)) = (numbers(&frame["pos"]), numbers(&frame["rot"])) else {
+        return json!(x);
     };
     let back = [-q[0], -q[1], -q[2], q[3]];
-    let v: Vec<f64> = match (part, x.as_slice()) {
-        ("pos", [a, b, c]) => rotate(back, [a - at[0], b - at[1], c - at[2]]).to_vec(),
-        (_, [a, b, c, d]) => product(back, [*a, *b, *c, *d]).to_vec(),
-        _ => return state[part].clone(),
+    let v: Vec<f64> = match x {
+        [a, b, c] => rotate(back, [a - at[0], b - at[1], c - at[2]]).to_vec(),
+        [a, b, c, d] => product(back, [*a, *b, *c, *d]).to_vec(),
+        _ => return json!(x),
     };
     json!(v.iter().map(|c| f64::from(*c as f32)).collect::<Vec<_>>())
 }
@@ -77,13 +104,36 @@ fn readout(o: &crate::doc::Output, frames: &[Value], every: i64) -> Value {
     json!({"type": ty, "count": 1, "every": every, "linear": false, "hold": o.hold, "steps": steps})
 }
 
+pub fn kept(w: &World, scene: &Value) -> (Vec<String>, Vec<String>) {
+    let skinned = w.outputs.values().filter(|o| o.skin.is_some());
+    let soft = skinned
+        .map(|o| o.from.clone())
+        .filter(|id| w.soft.contains_key(id));
+    let mut posed = std::collections::BTreeSet::new();
+    for o in w.outputs.values() {
+        let to = o.to.as_deref().unwrap_or_default();
+        match (o.from.strip_suffix("#*"), to.strip_prefix("items/")) {
+            (Some(body), Some(item)) => posed.extend(
+                element_ids(scene, item)
+                    .into_iter()
+                    .map(|e| format!("{body}#{e}")),
+            ),
+            (None, _) if to.contains('/') && matches!(o.read, Read::Pose | Read::Position) => {
+                posed.insert(o.from.clone());
+            }
+            _ => {}
+        }
+    }
+    posed.retain(|id| w.bodies.contains_key(id));
+    (soft.collect(), posed.into_iter().collect())
+}
+
 /// The arrays world `id`'s outputs write in `scene` from its bake's `reply`: each `<body>#*`
 /// output's, named `<world>.<output>.pos` and `.rot`, from `bodies` (each body's state after each
 /// step from step 0, `pos` and `rot`), in its instancer's frame (#2288: `frames`); and (#2248)
 /// each output's to a readout, an item its `to` names by its ID, from what the output writes at
 /// each frame.
 pub fn arrays(id: &str, w: &World, scene: &Value, reply: &Value) -> Map<String, Value> {
-    let bodies = &reply["bodies"];
     let mut out = Map::new();
     let rate = reply["outputs"]["frame_rate"].as_str();
     let frame = rate.and_then(|r| crate::bake::frame_rate(&json!(r)).ok());
@@ -99,9 +149,9 @@ pub fn arrays(id: &str, w: &World, scene: &Value, reply: &Value) -> Map<String, 
         let (Some(body), Some(item)) = (body, item) else {
             continue;
         };
-        let rows: Vec<&Vec<Value>> = element_ids(scene, item)
+        let rows: Vec<Vec<[f64; 7]>> = element_ids(scene, item)
             .iter()
-            .filter_map(|e| bodies[format!("{body}#{e}")].as_array())
+            .filter_map(|e| poses(reply, &format!("{body}#{e}")))
             .collect();
         let count = rows.iter().map(|s| s.len()).min().unwrap_or(0);
         let frame = &reply["frames"][item];

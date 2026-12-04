@@ -1,0 +1,57 @@
+# TLC on UniversalTypeBox.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.0.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> UniversalTypeBox.tla
+
+## UniversalTypeBox.cfg
+Model checking completed. No error has been found.
+8260 states generated, 1292 distinct states found, 0 states left on queue.
+
+## UniversalTypeBox.clears-on-refusal.cfg
+Error: Invariant NoLostDraftOnRefusalOrError is violated.
+186 states generated, 122 distinct states found, 108 states left on queue.
+
+## UniversalTypeBox.silent-return.cfg
+Error: Invariant NoSilentDeadKey is violated.
+42 states generated, 32 distinct states found, 28 states left on queue.
+
+## UniversalTypeBox.send-reads-send.cfg
+Error: Invariant ExplicitActionPreview is violated.
+56 states generated, 36 distinct states found, 30 states left on queue.
+
+## UniversalTypeBox.ask-starts-work.cfg
+Error: Invariant UniversalRouting is violated.
+948 states generated, 320 distinct states found, 219 states left on queue.
+
+## UniversalTypeBox.session-not-steered.cfg
+Error: Invariant UniversalRouting is violated.
+412 states generated, 162 distinct states found, 124 states left on queue.
+
+## UniversalTypeBox.rule-as-new-project.cfg
+Error: Invariant UniversalRouting is violated.
+588 states generated, 212 distinct states found, 153 states left on queue.
+
+## UniversalTypeBox.link-as-new-project.cfg
+Error: Invariant UniversalRouting is violated.
+668 states generated, 238 distinct states found, 170 states left on queue.
+
+## UniversalTypeBox.question-starts-work.cfg
+Error: Invariant UniversalRouting is violated.
+724 states generated, 252 distinct states found, 177 states left on queue.
+
+## UniversalTypeBox.draft-waits-for-click.cfg
+Error: Invariant DraftedProposalOpensCard is violated.
+1644 states generated, 432 distinct states found, 224 states left on queue.
+
+# TLC on FourOperatorClosure.tla, 2026-12-03 UTC, openjdk version 21.0.13.1, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup FourOperatorClosure.tla
+
+## FourOperatorClosure.cfg
+Model checking completed. No error has been found.
+13079 states generated, 441 distinct states found, 0 states left on queue.
+
+## FourOperatorClosure.commandk-runs-command.cfg
+Error: Invariant SelectIsStrictlyReadOnly is violated.
+23 states generated, 8 distinct states found, 6 states left on queue.
+
+## FourOperatorClosure.dead-end-preferences.cfg
+Error: Invariant NoDeadEndPreferences is violated.
+25 states generated, 10 distinct states found, 8 states left on queue.

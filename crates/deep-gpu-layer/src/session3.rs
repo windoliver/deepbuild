@@ -2,8 +2,10 @@
 //! view drawing scene3d through the shipped effects and, where status can show, the status stage
 //! after the finish; and one frame drawn into a free slot, its bytes and targets read back.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas_effects::interp::Image;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
@@ -259,6 +261,7 @@ pub fn open_doc(
     timings: bool,
     with_stage: bool,
     doc: &Value,
+    images: BTreeMap<String, Image>,
     samples: Option<u32>,
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
@@ -268,6 +271,7 @@ pub fn open_doc(
     open_with(&on, size, timings, with_stage, samples, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
+        fx.op_images = images;
     })
 }
 

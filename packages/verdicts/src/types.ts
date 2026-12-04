@@ -128,6 +128,7 @@ interface Change { from: string; paths: string[] }
 /** A known failure, accepted by its exact error text. */
 export interface Waiver {
   check: string;
+  test?: string;
   error: string;
   owner: string;
   approved_by: string;

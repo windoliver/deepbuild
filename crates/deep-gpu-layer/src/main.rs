@@ -52,6 +52,7 @@ mod liveview;
 mod lod;
 mod look_ops;
 mod marks2d;
+mod material_at;
 mod op_transition;
 mod opframe;
 mod parity;
@@ -88,7 +89,7 @@ mod video;
 mod view3d;
 mod waiver;
 mod warm;
-#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -1165,6 +1166,7 @@ impl App {
         match self.backend {
             Backend::Noop => "noop",
             Backend::Gpu if cfg!(target_os = "macos") => "metal",
+            Backend::Gpu if cfg!(windows) => "dx12",
             Backend::Gpu => "gpu",
         }
     }

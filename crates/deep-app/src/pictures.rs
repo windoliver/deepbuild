@@ -288,5 +288,5 @@ fn decode(sha256: &str) -> Option<Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::Frame::new(rgba)])))
+    Some(Arc::new(RenderImage::new([image::gpui::frame(rgba)])))
 }

@@ -412,6 +412,8 @@ struct Prog<'a> {
     env: &'a Env<'a>,
     /// The fragment's own normal, where a material harness sweeps it per pixel.
     normal_at: Option<[f64; 3]>,
+    at: Option<Point>,
+    clamps: bool,
     /// Whether a `discard_if` fired in this fragment.
     discarded: bool,
 }
@@ -439,6 +441,8 @@ impl<'a> Prog<'a> {
             size,
             env,
             normal_at: None,
+            at: None,
+            clamps: false,
             discarded: false,
         };
         for (name, out) in &c.op.storage {
@@ -1008,7 +1012,12 @@ impl<'a> Prog<'a> {
                 let f = crate::check::seeded_fields(p.s).map_err(|e| format!("{name}: {e}"))?;
                 let q = as_l(g("p"), Sc::F32, 2).v;
                 let seed = as_l(g("seed"), Sc::U32, 1).v[0] as u32;
-                let at = [q[0], q[1]];
+                let edge = |k: usize| match f.period[k] {
+                    0 => q[k],
+                    n if self.clamps => q[k].clamp(0.0, f64::from(n)),
+                    _ => q[k],
+                };
+                let at = [edge(0), edge(1)];
                 one(
                     Sc::F32,
                     if name == "noise" {
@@ -1150,6 +1159,18 @@ impl<'a> Prog<'a> {
             }
             // The material harness's surface (#486): uv0 is the screen's uv, the position the
             // plane z = 0 from −1 to 1 across it, and the tangent +x with handedness +1.
+            "uv0" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 2], |a| a.uv0)),
+            ),
+            "position" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 3], |a| a.position)),
+            ),
+            "tangent" if self.at.is_some() => V::N(
+                Sc::F32,
+                L::of(&self.at.as_ref().map_or([0.0; 4], |a| a.tangent)),
+            ),
             "uv0" | "position" => {
                 let uv = [
                     pos[0] / f64::from(self.size[0]),
@@ -1286,6 +1307,8 @@ impl<'a> Prog<'a> {
 
 mod inputs;
 pub use inputs::*;
+mod points;
+pub use points::{material_points, Point};
 mod procedural;
 
 /// Runs a checked material operator as `emit::material_harness` draws it: a full-screen surface

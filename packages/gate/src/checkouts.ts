@@ -11,7 +11,7 @@ import type { LeaseTable } from '@deepbuild/leases';
 import type { Supervisor } from '@deepbuild/supervisor';
 import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
 import { gitEnv } from './env.js';
-import { addedSilencers, approvedByYou, bared, hiddenReasons, silences, unhidden, type Added, type Silenced } from './silencers.js';
+import { addedSilencers, bared, hiddenReasons, silences, unhidden, waivedByYou, type Added, type Silenced } from './silencers.js';
 
 export type CheckoutPlant =
   | 'base-in-command-check' | 'any-nonzero-base-exit' | 'any-failure-of-collected-test' | 'snapshot-through-index' | 'snapshot-into-repo' | 'keeps-skip-worktree'
@@ -574,7 +574,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
             const bare = await unsilenced(head.dir, mine, () => runOne(c, head.dir));
             const un = unhidden(mine, bare.outcome === 'passed' ? [] : bare.failures, head.dir);
             directives = un.directives;
-            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && un.texts.length && un.texts.every((t) => approvedByYou(claim.waivers ?? [], GATE, c.check, t, o.now())))) {
+            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && un.texts.length && un.texts.every((t) => waivedByYou(claim.waivers ?? [], c.check, t, o.now())))) {
               r = { ...bare, failures: un.failures };
               records.length = first;
               record(c, r, 1);
