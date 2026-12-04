@@ -137,7 +137,7 @@ fn cobbles(f: [f32; 2], seed: u32) -> [f32; 2] {
                 c[0] as f32 + hash3([c[0], c[1], 2], seed),
                 c[1] as f32 + hash3([c[0], c[1], 3], seed),
             ];
-            let d = ((g[0] - at[0]) * (g[0] - at[0]) + (g[1] - at[1]) * (g[1] - at[1])).sqrt();
+            let d = sqrt((g[0] - at[0]) * (g[0] - at[0]) + (g[1] - at[1]) * (g[1] - at[1]));
             if d < d1 {
                 d2 = d1;
                 d1 = d;
@@ -180,8 +180,8 @@ pub fn pattern(
             [if joint { 0.45 } else { tone }, 0.0]
         }
         4 => {
-            let r = (q[0] * q[0] + q[2] * q[2]).sqrt() * 9.0
-                + 2.0 * fbm(scale(q, [2.0, 0.4, 2.0]), seed);
+            let r =
+                sqrt(q[0] * q[0] + q[2] * q[2]) * 9.0 + 2.0 * fbm(scale(q, [2.0, 0.4, 2.0]), seed);
             [0.7 + 0.3 * smoothstep(0.2, 0.8, fract(r)), 0.0]
         }
         5 => {
@@ -217,4 +217,8 @@ pub fn pattern(
         ],
         _ => [1.0, 0.0],
     })
+}
+
+fn sqrt(x: f32) -> f32 {
+    deep_canvas::ops::sqrt(f64::from(x)) as f32
 }
