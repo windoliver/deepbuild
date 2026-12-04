@@ -13,10 +13,18 @@ export function wilson(k: number, n: number): [number, number] {
   return [k === 0 ? 0 : Math.max(0, centre - half), k === n ? 1 : Math.min(1, centre + half)];
 }
 
-export function readBand([lo, hi]: [number, number], [min, max]: Band): Reading {
+const allOrNone = ([min, max]: Band): boolean => min === max && (min === 0 || min === 1);
+
+function readBand([lo, hi]: [number, number], [min, max]: Band): Reading {
   if (lo >= min && hi <= max) return 'inside';
   if (hi < min || lo > max) return 'outside';
   return 'undecided';
+}
+
+export function readShare(k: number, n: number, band: Band): Reading {
+  if (n === 0) return 'undecided';
+  if (allOrNone(band)) return k === band[0] * n ? 'inside' : 'outside';
+  return readBand(wilson(k, n), band);
 }
 
 export function lastLook(runs: number): number {
@@ -24,6 +32,7 @@ export function lastLook(runs: number): number {
 }
 
 export function readableAt(band: Band, n: number): boolean {
+  if (allOrNone(band)) return true;
   let low = 0;
   let high = n;
   while (low < high) {

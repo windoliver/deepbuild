@@ -12,7 +12,7 @@
 // run that publishes a value outside it with play.out_of_range; and each bot's bands and expectations hold over its runs.
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
-import { crossed, figure, fewestRuns, lastLook, LOOKS_AFTER_FIRST, readableAt, readBand, wilson, type Band } from './band.ts';
+import { crossed, figure, fewestRuns, lastLook, LOOKS_AFTER_FIRST, readableAt, readShare, wilson, type Band } from './band.ts';
 import { kindOf, lower, refusal } from './bots.ts';
 import { declared, goalTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outOfRange, ranged, ruleTest } from './iface.ts';
 import { firstDiffering, goalSteps, outcomeOf, rulesRead, startOf, type Broken, type Judged, type Rules } from './judge.ts';
@@ -259,7 +259,7 @@ const bandsOf = (bot: Bot): [string, Band][] => Object.entries(bot.share ?? {});
 const reachedIn = (runs: Ran[], goal: string): number => runs.filter((r) => r.reached.has(goal)).length;
 
 function undecided(bot: Bot, runs: Ran[]): boolean {
-  return !('model' in bot) && bandsOf(bot).some(([goal, band]) => readBand(wilson(reachedIn(runs, goal), runs.length), band) === 'undecided');
+  return !('model' in bot) && bandsOf(bot).some(([goal, band]) => readShare(reachedIn(runs, goal), runs.length, band) === 'undecided');
 }
 
 function unreadableBand(b: number, bot: Bot, runs: number): string | undefined {
@@ -281,7 +281,7 @@ function held(b: number, bot: Bot, runs: Ran[]): { failed: Failure[]; open: Fail
     const n = runs.length;
     const interval = wilson(k, n);
     const read = `${goal} reached in ${k} of its ${n} runs, share ${n ? k / n : 0}, interval ${figure(interval[0])} to ${figure(interval[1])}`;
-    const reading = readBand(interval, band);
+    const reading = readShare(k, n, band);
     if (reading === 'outside') failed.push(failure(`bot ${b}`, `playtest.band: ${name}: ${read}, outside [${band[0]}, ${band[1]}]`));
     if (reading === 'undecided') open.push(failure(`bot ${b}`, `INCONCLUSIVE: ${name}: ${read}, crosses the ${crossed(interval, band)} of [${band[0]}, ${band[1]}] at its last look`, false));
   }
