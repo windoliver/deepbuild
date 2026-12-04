@@ -111,6 +111,15 @@ export class ExtensionStages {
     return this.back(host, current, 'you rolled it back');
   }
 
+  async crashed(params: Obj): Promise<Obj> {
+    const { id, view, why } = params;
+    if (typeof id !== 'string' || !id || typeof view !== 'string' || typeof why !== 'string') throw refuse('type', '/params', 'Name the extension by its ID, the view whose host stopped and why.', params);
+    const host = this.o.extensions();
+    const current = (await host?.installed())?.find((p) => p.id === id);
+    if (!host || !current) throw refuse('not_found', '/params/id', `No extension ${id} is installed, so there is nothing to roll back.`, id);
+    return this.back(host, current, `its view ${view} stopped 3 times: ${why}`);
+  }
+
   private of(params: Obj): Staged {
     const s = typeof params.stage === 'string' ? this.staged.get(params.stage) : undefined;
     if (!s) throw refuse('not_found', '/params/stage', 'Name a stage extension.stage returned; it holds until its activate.', params.stage);
