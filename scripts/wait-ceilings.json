@@ -104,7 +104,7 @@
   "tests/acceptance/1330/helpers.ts": 5,
   "tests/acceptance/1330/never-started.test.ts": 3,
   "tests/acceptance/1330/start.test.ts": 1,
-  "tests/acceptance/1331/helpers.ts": 3,
+  "tests/acceptance/1331/helpers.ts": 2,
   "tests/acceptance/1332/breaker.test.ts": 1,
   "tests/acceptance/1332/budget.test.ts": 1,
   "tests/acceptance/1332/fixtures/agent.mjs": 5,
