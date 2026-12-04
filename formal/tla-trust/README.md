@@ -84,3 +84,23 @@ Run each from this folder as above, for example:
 ```sh
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RelayAndLearnedLayer.cfg RelayAndLearnedLayer.tla
 ```
+
+# QuestionCardArming
+
+A TLA+ model of the question card's arming (`Machine` in `crates/deep-app/src/arming.rs`), for #4416. The host clock `host` advances and the compositor's frame ticks the card on it. Presses go down and up from hardware, whose timestamp is host time, or from a synthetic or accessibility source, whose timestamp a poster sets to anything up to `MaxT`; a press may be a key repeat or land off every option. An untrusted release raises an OS prompt naming its option, which stays on screen until the OS confirms or cancels it. The card can be moved, its text changed (both present it anew) or its window covered and uncovered.
+
+- `NoEarlyArmingBeforeRealHostTime`: the card is armed only once host time is `ArmAfter` past its presentation.
+- `NoArmedWhileMovedOrCovered`: an armed card is uncovered and has stayed still for `ArmAfter` of host time, and a shown card holds no press down and no pending confirmation from before its last move, cover or change.
+- `NoConfusedDeputyOptionSwap`: an answer through the OS answers the option the confirmed prompt showed.
+
+`QuestionCardArming.cfg` is the fixed machine: only a hardware press on an option that is no repeat moves its clock, each prompt carries a `ConfirmationId` that `confirmed` must name, and a second prompt waits until the first is answered. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-nonce` | `confirmed(bool)` answers whatever option waits, and a second untrusted press replaces the first's (main's before #4416) | `NoConfusedDeputyOptionSwap` |
+| `press-clock` | every press ticks the card at its own timestamp, a synthetic or repeat one too (main's before #4416) | `NoEarlyArmingBeforeRealHostTime` |
+| `no-rearm` | a move, a cover or a change leaves the card armed and keeps its press and prompt | `NoArmedWhileMovedOrCovered` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config QuestionCardArming.cfg QuestionCardArming.tla
+```
