@@ -53,6 +53,7 @@ impl Run {
             centre: self.centre,
             declared_masses_only: self.declared_masses_only,
             twin: self.twin,
+            falls: self.falls,
             test: self.test,
             kit_planted: self.kit_planted,
             leave_ccd_off: self.leave_ccd_off,
@@ -429,8 +430,7 @@ impl Session {
             .by_step
             .get(&self.at)
             .map_or(&[][..], Vec::as_slice);
-        self.b
-            .step(inputs, &Targets::default())
+        motor::step(&mut self.b, &self.w, self.run.falls, inputs, &Targets::default())
             .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.at += 1;
         let k = self.at;
