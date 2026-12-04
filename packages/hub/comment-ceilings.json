@@ -68,7 +68,7 @@
   "packages/hub/src/holds.ts": 110,
   "packages/hub/src/hook-programs.ts": 12,
   "packages/hub/src/hook-replies.ts": 29,
-  "packages/hub/src/hookmap.ts": 108,
+  "packages/hub/src/hookmap.ts": 107,
   "packages/hub/src/host-gate.ts": 11,
   "packages/hub/src/host-link.ts": 26,
   "packages/hub/src/host-sessions.ts": 80,

@@ -144,7 +144,7 @@ impl Texture {
             self.texture.size(),
         );
         self.queue.submit([]);
-        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = crate::wait::poll(&self.device, "surface::windows::write");
     }
 
     fn read(&self, size: [u32; 2]) -> Vec<u8> {
@@ -171,11 +171,7 @@ impl Texture {
         self.queue.submit([encoder.finish()]);
         let slice = buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        if self
-            .device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .is_err()
-        {
+        if crate::wait::poll(&self.device, "surface::windows::read").is_err() {
             return Vec::new();
         }
         let Ok(data) = slice.get_mapped_range() else {

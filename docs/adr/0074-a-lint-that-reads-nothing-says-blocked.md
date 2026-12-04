@@ -1,0 +1,8 @@
+# 0074: a lint that reads nothing says BLOCKED, and the lint lane holds every --root script to it
+
+Decisions in `scripts/lint-root.mjs` and `scripts/empty-root-lint.mjs`, from #4610. `tests/acceptance/4610/` proves them.
+
+- **One reader of `--root`.** `lintRoot(<label>, <script>)` reads the option, and its `needs` and `some` print `BLOCKED <label>: <root> holds no <it>` with a Fix line and exit 2. The root is written with the home folder as `~`. Thirteen lints read their root through it, so none of them treats a missing folder as an empty one.
+- **The first folder is required, the others are read when present.** Where a lint reads two folders, existing suites plant trees holding only the first: #1460's `crates/deep-app/src` without `crates/deep-replica/src`, #1431's `crates` without `vendor`, #4288's `scripts` with an empty `packages/jobs`, #1414's `crates` with no `crates/*/src`. Those trees stay readable. `color-literal-guard` is the exception: its PASS line names `crates/deep-app/panels`, so it needs that folder too.
+- **The lane's check finds `--root` scripts by their text.** It starts each `node scripts/<x>.mjs` command of the lint lane in `scripts/lanes.mjs` whose file names `--root` or calls `lintRoot(`, with `--root <a new empty git folder>` appended. A lint added to the lane later is held with no second list. A stack-trace line fails it before its exit code is read, and so does a script still running after 2 minutes.
+- **`taste.mjs lane` is held too.** It names `--root` and printed `ok: true` at a tree with no taste record, so it now ends `BLOCKED` with exit 2 there.
