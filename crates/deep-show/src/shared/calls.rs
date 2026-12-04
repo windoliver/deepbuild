@@ -532,10 +532,11 @@ impl Hub<'_> {
         // #407: a film a claim's definition audits gets the film audit's issues at show time,
         // read afresh on the patched document; those its last good revision had come back
         // carried.
-        let now = shared.doc.clone();
+        let now = std::mem::take(&mut shared.doc);
         let audited = self.admission_issues(&call.doc, &now);
         let transfers = self.videos_drawn_by_their_transfer(&now);
         let shared = self.shared.get_mut(&call.doc).expect("open");
+        shared.doc = now;
         let mut issues = match audited {
             Some(found) => {
                 let mut kept: Vec<Issue> = issues
@@ -582,9 +583,10 @@ impl Hub<'_> {
         // #935: a strip or spawn template naming a generated sound's asset before its audio.gen
         // passes; only a document that declares `sounds` is read again.
         if shared.doc.get("sounds").is_some() {
-            let now = shared.doc.clone();
+            let now = std::mem::take(&mut shared.doc);
             let unpassed = self.unpassed_sounds(&now);
             let shared = self.shared.get_mut(&call.doc).expect("open");
+            shared.doc = now;
             if !unpassed.is_empty() {
                 take_back(shared, &patched);
                 return Outcome::Refused(unpassed);
