@@ -56,11 +56,11 @@ fn memory() -> u64 {
 
 /// A new picture of one color, as a PNG in the evidence store by its SHA-256; its hash.
 fn put_picture(evidence: &Path, n: u64, blue: u8) -> String {
-    let pixel = image::Rgba([(n & 0xff) as u8, ((n >> 8) & 0xff) as u8, blue, 255]);
-    let picture = image::RgbaImage::from_pixel(SIDE, SIDE, pixel);
+    let pixel = deep_pixels::Rgba([(n & 0xff) as u8, ((n >> 8) & 0xff) as u8, blue, 255]);
+    let picture = deep_pixels::RgbaImage::from_pixel(SIDE, SIDE, pixel);
     let mut png = std::io::Cursor::new(Vec::new());
     picture
-        .write_to(&mut png, image::ImageFormat::Png)
+        .write_to(&mut png, deep_pixels::ImageFormat::Png)
         .expect("encode PNG");
     let png = png.into_inner();
     let sha: String = Sha256::digest(&png)

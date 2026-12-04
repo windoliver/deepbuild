@@ -157,7 +157,7 @@ pub fn judge(
 
 /// An 8-bit RGBA PNG's size and pixels.
 pub fn read_png(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
-    let img = image::open(path).ok()?.to_rgba8();
+    let img = deep_pixels::open(path).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     Some((w, h, img.into_raw()))
 }

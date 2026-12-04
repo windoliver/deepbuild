@@ -333,6 +333,11 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
     }
     let doc = json!({"seed": 0, "items": items});
+    let assets = crate::effects::authored::assets_of(call);
+    let images = match crate::effects::operator_images(&doc, &assets) {
+        Ok(i) => i,
+        Err(e) => return e,
+    };
     let res: BTreeMap<String, f64> = ops
         .iter()
         .map(|op| {
@@ -400,6 +405,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
         let view = color.create_view(&Default::default());
         let mut ops = DocOps::with(&device, &doc, options, check_options, &[], hooks, core);
+        ops.hold_images(&device, &images);
         let mut dispatches = Vec::new();
         let mut gpu_ns: BTreeMap<String, Vec<f64>> = BTreeMap::new();
         let tail = d.create_texture(&wgpu::TextureDescriptor {
