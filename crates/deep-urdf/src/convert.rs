@@ -9,6 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
+use deep_canvas_physics::inertia::principal;
 use deep_canvas_physics::{caps, check, roles, scale};
 use serde_json::{json, Map, Value};
 
@@ -386,8 +387,6 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
         if let Some(inertial) = &l.inertial {
             body.insert("mass".into(), num(inertial.mass));
             if let Some(t) = inertial.tensor {
-                // The file's tensor is about the inertial frame's axes; the body's three moments
-                // are about its own, so it has a place only where no product is left.
                 let q = turned(&rpy(inertial.origin.rpy));
                 let m = mul(
                     &q,
@@ -397,13 +396,16 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
                     ),
                 );
                 let moments = [m[0][0], m[1][1], m[2][2]];
+                let products = [m[0][1], m[0][2], m[1][2]];
                 let largest = moments.iter().fold(0.0, |a: f64, b| a.max(b.abs()));
+                let tensor = [moments, products].concat();
                 if moments.iter().all(|x| *x > 0.0)
-                    && [m[0][1], m[0][2], m[1][2]]
-                        .iter()
-                        .all(|p| p.abs() <= 1e-9 * largest)
+                    && products.iter().all(|p| p.abs() <= 1e-9 * largest)
                 {
                     body.insert("inertia".into(), nums(&moments));
+                } else if principal([m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]]).is_ok()
+                {
+                    body.insert("inertia".into(), nums(&tensor));
                 } else {
                     extra.push(Dropped {
                         element: "inertia".into(),

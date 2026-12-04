@@ -212,6 +212,7 @@ pub enum Twin {
     FlatOnRapier3d,
     WindNoiseFromSin,
     InertiaIgnored,
+    InertiaOffDiagonalDropped,
     /// #2310's wrong wrappers: one that builds every articulated joint as a separate one; one
     /// that drops an articulated joint's limits; and one that leaves every articulated joint at
     /// coordinate 0, whatever its two bodies' poses. And the wrapper under its planted check,
@@ -1118,7 +1119,18 @@ impl Backend for Rapier {
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
-                    MassProperties::new(whole.local_com, whole.mass(), v3(i))
+                    let i = if self.twin == Twin::InertiaOffDiagonalDropped {
+                        let t = deep_canvas_physics::inertia::tensor(&i);
+                        deep_canvas_physics::inertia::Principal::diagonal([t[0], t[1], t[2]])
+                    } else {
+                        i
+                    };
+                    MassProperties::with_principal_inertia_frame(
+                        whole.local_com,
+                        whole.mass(),
+                        v3(i.moments),
+                        rotation(&Rot::Quat(i.frame)),
+                    )
                 });
                 let rb = &mut self.world.bodies[h];
                 rb.set_additional_mass_properties(whole, false);
