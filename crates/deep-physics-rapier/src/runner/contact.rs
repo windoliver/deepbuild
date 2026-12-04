@@ -16,7 +16,7 @@
 use super::*;
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 14] = [
+pub const PLANTED: [&str; 15] = [
     "contact_hz_quarter",
     "static_contact_same_hz",
     "contact_default_30",
@@ -31,6 +31,7 @@ pub const PLANTED: [&str; 14] = [
     "check_reads_range_only",
     "wrapper_leaves_contact_reuse_on",
     "wrapper_turns_contact_reuse_off",
+    "slip_read_from_end_state",
 ];
 
 /// #2308's planted programs, and #2317's two, as `Twin::Small` holds them.
@@ -96,6 +97,7 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "check_reads_range_only" => Twin::Small(Small::RangeOnly),
         "wrapper_leaves_contact_reuse_on" => Twin::Small(Small::ReuseKept),
         "wrapper_turns_contact_reuse_off" => Twin::Small(Small::ReuseOff),
+        "slip_read_from_end_state" => Twin::SlipFromEndState,
         _ => return false,
     };
     true

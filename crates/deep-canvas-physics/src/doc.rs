@@ -389,6 +389,19 @@ impl Reader {
         }
     }
 
+    fn held_still(&mut self, id: &str, m: &Material) {
+        let Some(s) = m.friction_static.filter(|s| *s < m.friction) else {
+            return;
+        };
+        let f = m.friction;
+        self.refuse(
+            "out_of_range",
+            format!("contact_materials/{id}/friction_static"),
+            &Value::from(s),
+            format!("contact material {id}'s friction_static {s} is below its friction {f}; a pair at rest holds at least as hard as one that slides, so set friction_static at or above {f}"),
+        );
+    }
+
     fn opt_num(&mut self, m: &Map<String, Value>, key: &str, path: &str, min: f64) -> Option<f64> {
         m.get(key)?;
         Some(self.num(m, key, path, min, min, f64::MAX))
@@ -544,6 +557,7 @@ impl Reader {
         );
         let defaults = Material {
             friction: self.num(d, "friction", "defaults", 0.5, 0.0, f64::MAX),
+            friction_static: None,
             restitution: self.num(d, "restitution", "defaults", 0.0, 0.0, f64::MAX),
             density: None,
             rolling_resistance: 0.0,
@@ -559,6 +573,7 @@ impl Reader {
                 &p,
                 &[
                     "friction",
+                    "friction_static",
                     "restitution",
                     "density",
                     "rolling_resistance",
@@ -570,6 +585,7 @@ impl Reader {
                 id.clone(),
                 Material {
                     friction: self.num(c, "friction", &p, defaults.friction, 0.0, f64::MAX),
+                    friction_static: self.opt_num(c, "friction_static", &p, 0.0),
                     restitution: self.num(
                         c,
                         "restitution",
@@ -584,6 +600,7 @@ impl Reader {
                     tag: self.text(c, "tag", &p),
                 },
             );
+            self.held_still(&id, &materials[id]);
         }
         let (checkpoint_every, checkpoint_budget) = self.checkpoint(m);
         let budget = &self.obj(

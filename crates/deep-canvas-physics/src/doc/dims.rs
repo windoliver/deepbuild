@@ -47,6 +47,16 @@ impl Reader {
         if let Some(v) = m.get("mode").filter(|v| *v == "kinematic") {
             self.later("mode".into(), v, "kinematic mode");
         }
+        if let Some(v) = m.get("solver").and_then(|s| s.get("slip_speed")) {
+            self.later("solver/slip_speed".into(), v, "solver.slip_speed");
+        }
+        let materials = m.get("contact_materials").and_then(Value::as_object);
+        for (id, c) in materials.into_iter().flatten() {
+            if let Some(v) = c.get("friction_static") {
+                let path = format!("contact_materials/{id}/friction_static");
+                self.later(path, v, "a contact material's friction_static");
+            }
+        }
         for (id, b) in m
             .get("bodies")
             .and_then(Value::as_object)
@@ -321,6 +331,11 @@ mod tests {
                 "outputs",
             ),
             (json!({"mode": "kinematic"}), "mode"),
+            (
+                json!({"contact_materials": {"m": {"friction_static": 0.6}}}),
+                "contact_materials/m/friction_static",
+            ),
+            (json!({"solver": {"slip_speed": 0.02}}), "solver/slip_speed"),
         ];
         for (extra, path) in later {
             assert_eq!(refused(&flat(circle.clone(), extra)), [path]);
