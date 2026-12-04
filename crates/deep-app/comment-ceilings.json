@@ -108,7 +108,7 @@
   "crates/deep-app/src/text.rs": 11,
   "crates/deep-app/src/trusted_input.rs": 29,
   "crates/deep-app/src/unread.rs": 14,
-  "crates/deep-app/src/views.rs": 357,
+  "crates/deep-app/src/views.rs": 356,
   "crates/deep-app/src/views/layout.rs": 12,
   "crates/deep-app/src/views/tests.rs": 15,
   "crates/deep-app/src/welcome.rs": 34,

@@ -2,7 +2,7 @@
 // warm returns it, so an idle hub holds only what it uses.
 export const COLLECTOR = '--expose-gc';
 
-export const NO_IDLE_COLLECTIONS = '--memory-reducer-gc-count=0';
+const NO_IDLE_COLLECTIONS = '--memory-reducer-gc-count=0';
 
 export function relaunchWithoutIdleCollections(): void {
   if (process.platform === 'win32' || process.execArgv.includes(NO_IDLE_COLLECTIONS) || !process.execve) return;

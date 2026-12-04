@@ -33,11 +33,13 @@ use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states
 
 mod cached_panels;
 mod decided_page;
+mod item_at;
 mod layout;
 mod read;
 mod terminal;
 use cached_panels::CachedPanels;
 use decided_page::decided_page;
+use item_at::item_at;
 pub use layout::Layout;
 use read::read;
 
@@ -1595,21 +1597,6 @@ fn keyboard_id(item: &crate::list::Item) -> Option<String> {
         }
         crate::list::Item::Heading { .. } => None,
     }
-}
-
-/// Where the list's keyboard row `on` is among `items`: a row by its id, a project's heading by `project:<project>`.
-fn item_at(items: &[crate::list::Item], on: &str) -> Option<usize> {
-    items
-        .iter()
-        .position(|item| match (item, on.strip_prefix("project:")) {
-            (crate::list::Item::Heading { id, .. }, Some(project)) => {
-                id.strip_prefix("heading:").is_some_and(|name| {
-                    crate::list::project_id((name != "none").then_some(name)) == project
-                })
-            }
-            (item, None) => item.id() == on,
-            _ => false,
-        })
 }
 
 /// A project's heading (#1461) and, inside it, the row the keyboard reaches it by, `project:<project>`, which opens
