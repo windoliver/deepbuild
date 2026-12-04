@@ -584,10 +584,20 @@ pub fn compile_issue(op: &Op) -> Option<Value> {
     }))
 }
 
-fn image_inputs(c: &Checked) -> impl Iterator<Item = (String, graph::Tex)> + '_ {
-    c.op.inputs.values().filter_map(|i| match (&i.from, &i.ty) {
-        (From::Asset(sha), graph::Ty::Tex(kind)) => Some((sha.clone(), *kind)),
-        _ => None,
+fn image_inputs(c: &Checked) -> impl Iterator<Item = (&String, (String, graph::Tex))> + '_ {
+    c.op.inputs
+        .iter()
+        .filter_map(|(name, i)| match (&i.from, &i.ty) {
+            (From::Asset(sha), graph::Ty::Tex(kind)) => Some((name, (sha.clone(), *kind))),
+            _ => None,
+        })
+}
+
+fn image_issue(item: &str, input: &str) -> Value {
+    json!({
+        "code": "asset_missing", "severity": "error", "module": "effects",
+        "operator": item, "item": item, "path": format!("items/{item}/params/inputs/{input}"),
+        "what": format!("the call's assets hold no image for {item}'s input {input}; its fallback draws"),
     })
 }
 

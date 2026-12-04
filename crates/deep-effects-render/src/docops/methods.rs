@@ -510,7 +510,21 @@ impl DocOps {
 
     /// The issues of operators whose pipelines the device rejected.
     pub fn issues(&self) -> Vec<Value> {
-        self.ops.iter().filter_map(compile_issue).collect()
+        let unheld = self.ops.iter().filter_map(|o| {
+            let name = self.unheld_image(&o.runner.as_ref()?.compiled.checked)?;
+            Some(image_issue(&o.item, name))
+        });
+        self.ops
+            .iter()
+            .filter_map(compile_issue)
+            .chain(unheld)
+            .collect()
+    }
+
+    fn unheld_image<'c>(&self, c: &'c Checked) -> Option<&'c String> {
+        image_inputs(c)
+            .find(|(_, k)| !self.images.contains_key(k))
+            .map(|(name, _)| name)
     }
 
     pub(super) fn kernels(&mut self, device: &Device) -> Arc<(Structural, Mips, Fills)> {
@@ -721,7 +735,7 @@ impl DocOps {
             .ops
             .iter()
             .filter_map(|o| o.runner.as_ref())
-            .flat_map(|r| image_inputs(&r.compiled.checked))
+            .flat_map(|r| image_inputs(&r.compiled.checked).map(|(_, k)| k))
             .collect();
         for (sha, kind) in wanted {
             let Some(img) = images.get(&sha) else {
@@ -867,13 +881,18 @@ impl DocOps {
                 _ => 1.0,
             };
             let format = op.format;
-            let mut drew = if op.failed.is_some() || (canonical && op.class == Class::LiveOnly) {
-                Drew::Fallback
-            } else if res <= 0.0 {
-                Drew::Off
-            } else {
-                Drew::Operator
-            };
+            let unheld = op
+                .runner
+                .as_ref()
+                .is_some_and(|r| self.unheld_image(&r.compiled.checked).is_some());
+            let mut drew =
+                if op.failed.is_some() || unheld || (canonical && op.class == Class::LiveOnly) {
+                    Drew::Fallback
+                } else if res <= 0.0 {
+                    Drew::Off
+                } else {
+                    Drew::Operator
+                };
             let item = op.item.clone();
             let op_members = op.members.clone();
             let kind = op.kind;

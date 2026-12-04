@@ -627,6 +627,20 @@ pub fn operator_images(
     doc: &Value,
     assets: &BTreeMap<String, PathBuf>,
 ) -> Result<BTreeMap<String, Image>, Value> {
+    image_inputs(doc)
+        .into_iter()
+        .map(|(sha, path)| Ok((sha.clone(), input_image(assets, &sha, &path)?)))
+        .collect()
+}
+
+pub fn held_images(doc: &Value, assets: &BTreeMap<String, PathBuf>) -> BTreeMap<String, Image> {
+    image_inputs(doc)
+        .into_iter()
+        .filter_map(|(sha, path)| Some((sha.clone(), input_image(assets, &sha, &path).ok()?)))
+        .collect()
+}
+
+fn image_inputs(doc: &Value) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         let Some(op) = deep_canvas_effects::module::operator_of(id, item) else {
@@ -636,19 +650,13 @@ pub fn operator_images(
             continue;
         }
         for (name, input) in op["inputs"].as_object().into_iter().flatten() {
-            let Some(sha) = input["from"]["texture"]
-                .as_str()
-                .map(str::to_ascii_lowercase)
-            else {
-                continue;
-            };
-            if !out.contains_key(&sha) {
-                let path = format!("items/{id}/params/inputs/{name}");
-                out.insert(sha.clone(), input_image(assets, &sha, &path)?);
+            if let Some(sha) = input["from"]["texture"].as_str() {
+                out.entry(sha.to_ascii_lowercase())
+                    .or_insert_with(|| format!("items/{id}/params/inputs/{name}"));
             }
         }
     }
-    Ok(out)
+    out
 }
 
 /// The emitter's and the check's planted wrong programs (#429), from the binary's `--planted`.
