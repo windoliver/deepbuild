@@ -11,7 +11,7 @@ pub(crate) fn picture(
     size: [u32; 2],
     planted: crate::layer::Planted,
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     gpui_draws(marks.iter().copied())?;
     let mut session = Renderer::new_session();
     session.store = store.map(std::path::Path::to_path_buf);
@@ -41,7 +41,7 @@ pub(crate) fn picture(
                     p.0.swap(0, 2);
                 }
                 placed.0 = Draw::Picture {
-                    image: Arc::new(RenderImage::new([deep_pixels::gpui::frame(alone)])),
+                    image: Arc::new(RenderImage::new([image::gpui::frame(alone)])),
                     bounds: None,
                     image_bounds: None,
                 };
@@ -58,7 +58,7 @@ pub(crate) fn status_picture(
     status: &[StatusMark],
     frame: &scene::Frame,
     palette: &scene::Palette,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let mut list = Vec::new();
     status_draws(
         status,

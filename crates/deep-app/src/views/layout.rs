@@ -1,7 +1,5 @@
 //! Which panel fills each region of the window (moved out of views.rs whole, #3292).
 
-use gpui_kit::base::dock::{DockAreaState, DockPlacement, DockState, PanelInfo, PanelState};
-
 use super::*;
 
 /// Which panel fills each region of the window (#1461): the list on the left, and the pages it opens on the right.
@@ -9,7 +7,7 @@ use super::*;
 pub struct Layout {
     /// The list.
     pub sidebar: String,
-    /// The pages, by panel name; `active` is drawn. No tab strip is drawn over them.
+    /// The pages, by panel name; `active` is drawn, one at a time, with no tab strip over them.
     pub center: Vec<String>,
     pub active: usize,
     /// The session's line, drawn on a session's page.
@@ -56,27 +54,6 @@ impl Layout {
             active: 0,
             line: LINE.into(),
             needs_you: NEEDS_YOU.into(),
-        }
-    }
-
-    /// The window's two regions: the list docked left, the pages beside it, and nothing docked anywhere else.
-    pub fn state(&self) -> DockAreaState {
-        let tabs = |names: &[String], active: usize| PanelState {
-            panel_name: "TabPanel".into(), // copy-exception: the dock's panel name, an identity
-            children: names.iter().map(PanelState::new).collect(),
-            info: PanelInfo::tabs(active),
-        };
-        DockAreaState {
-            version: None,
-            center: tabs(&self.center, self.active),
-            left_dock: Some(DockState::new(
-                tabs(std::slice::from_ref(&self.sidebar), 0),
-                DockPlacement::Left,
-                sizes().sidebar,
-                true,
-            )),
-            right_dock: None,
-            bottom_dock: None,
         }
     }
 }

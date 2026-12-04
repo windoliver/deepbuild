@@ -155,6 +155,19 @@ impl Rapier {
         Some((force, torque))
     }
 
+    pub(crate) fn motor_load(&self, h: ImpulseJointHandle, kind: JointKind) -> f32 {
+        let Some(j) = self.world.impulse_joints.get(h).filter(|j| j.data.is_enabled()) else {
+            return 0.0;
+        };
+        let p = &self.world.integration_parameters;
+        let axis = match kind {
+            JointKind::Hinge => JointAxis::AngX,
+            _ => JointAxis::LinX,
+        };
+        let substep = p.dt / p.num_solver_iterations.max(1) as f32;
+        j.data.motor(axis).map_or(0.0, |m| -m.impulse / substep)
+    }
+
     /// Joint `h`'s `joint_coordinate`: a hinge's angle plus its turns, deg; a slider's travel, m.
     fn coordinate(&self, h: ImpulseJointHandle, kind: JointKind) -> Option<f64> {
         let j = self.world.impulse_joints.get(h)?;
@@ -200,6 +213,7 @@ impl Rapier {
                 let s = states.iter().find(|s| &s.id == joint)?;
                 match read {
                     Read::JointCoordinate => s.coordinate,
+                    Read::MotorForce => Some(s.motor),
                     _ => Some(s.force),
                 }
             })
@@ -276,6 +290,7 @@ impl Rapier {
                     coordinate: self.coordinate(*h, *kind),
                     force: f64::from(force),
                     torque: f64::from(torque),
+                    motor: f64::from(self.motor_load(*h, *kind)),
                 }
             })
             .collect();

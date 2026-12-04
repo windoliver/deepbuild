@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 use super::chunks::{copy_of, in_chunks, in_threads, SPLIT_FROM};
 use super::pack_kinds::kind_rules;
 use super::packs::{self, Expansion, Packs, Resolved};
+use super::referrers::Referrers;
 use super::{
     kind_text, member, sort_issues, sort_notices, Issue, Notice, ADJUST_FIELDS, AT_RELATIONS,
     AT_VECTORS, BOX_POINTS, ENVELOPE_KEYS, ID_MAPS, ITEM_KEYS, ITEM_OWN_FIELDS, MAX_DESCRIPTION,
@@ -56,6 +57,7 @@ pub struct CheckResult {
     pub expansions: Vec<Expansion>,
     /// Each pack rule the `kind_rules` check ran, with the pack it came from (#202).
     pub rules_ran: BTreeSet<(String, String)>,
+    pub costs: bool,
 }
 
 impl CheckResult {
@@ -161,6 +163,7 @@ fn check_by(
         mut draws,
         expansions,
         rules_ran,
+        costs,
         ..
     } = head;
     sort_issues(&mut issues);
@@ -177,6 +180,7 @@ fn check_by(
         set_digest: sealed.set_digest.clone(),
         expansions,
         rules_ran,
+        costs,
     }
 }
 
@@ -189,6 +193,7 @@ struct Head<'a> {
     expansions: Vec<Expansion>,
     rules_ran: BTreeSet<(String, String)>,
     resolved: packs::Resolved<'a>,
+    costs: bool,
 }
 
 impl Head<'_> {
@@ -414,6 +419,7 @@ fn lower<'a>(
         expansions,
         rules_ran,
         resolved,
+        costs: false,
     }
 }
 
@@ -447,16 +453,18 @@ fn finish(
     let mut tail = [Tail::Modules, Tail::Budget, Tail::Document];
     let threads = if big { tail.len() } else { 1 };
     let found = in_threads(pool, &mut tail, threads, |part| {
-        let (mut issues, mut notices) = (Vec::new(), Vec::new());
+        let (mut issues, mut notices, mut costs) = (Vec::new(), Vec::new(), false);
         for step in part.iter() {
             match step {
-                Tail::Modules => module_checks(
-                    lowered,
-                    sealed,
-                    packs.planted.module,
-                    &mut issues,
-                    &mut notices,
-                ),
+                Tail::Modules => {
+                    costs = module_checks(
+                        lowered,
+                        sealed,
+                        packs.planted.module,
+                        &mut issues,
+                        &mut notices,
+                    )
+                }
                 Tail::Budget => {
                     budget_check(lowered, sealed, coefficients, sizes, pool, &mut issues)
                 }
@@ -479,11 +487,12 @@ fn finish(
                 }
             }
         }
-        (issues, notices)
+        (issues, notices, costs)
     });
-    for (i, n) in found {
+    for (i, n, costs) in found {
         head.issues.extend(i);
         head.notices.extend(n);
+        head.costs |= costs;
     }
 }
 
@@ -508,10 +517,11 @@ fn module_checks(
     planted: Option<&str>,
     issues: &mut Vec<Issue>,
     notices: &mut Vec<Notice>,
-) {
+) -> bool {
     let Some(items) = member(lowered, "items").and_then(Value::as_object) else {
-        return;
+        return false;
     };
+    let mut any_costs = false;
     let mut cost = 0.0;
     let mut costly = Vec::new();
     // A document holds few kinds and many items: each kind text's rules and costs are looked up once.
@@ -593,6 +603,7 @@ fn module_checks(
         for c in costs.iter() {
             let ms = c(item);
             if ms > 0.0 {
+                any_costs = true;
                 cost += ms;
                 costly.push(id.clone());
             }
@@ -601,7 +612,7 @@ fn module_checks(
     // What an operator declares on each item it applies to counts too (#1417), a graph's layout,
     // in a document no budget class judges: one that names a class is held to its own caps.
     let unbudgeted = crate::budget::of(lowered).is_none();
-    for o in sealed.ops.iter().filter(|_| unbudgeted) {
+    for o in sealed.ops.iter() {
         let Some(c) = o.op.cost else {
             continue;
         };
@@ -611,6 +622,9 @@ fn module_checks(
             }
             let ms = c(item);
             if ms > 0.0 {
+                any_costs = true;
+            }
+            if ms > 0.0 && unbudgeted {
                 cost += ms;
                 if !costly.contains(id) {
                     costly.push(id.clone());
@@ -629,6 +643,7 @@ fn module_checks(
         issue.ids = costly;
         issues.push(issue);
     }
+    any_costs
 }
 
 /// The class's `fill_shaded` (#1634; Light and the light policy): every `light.*` item with
@@ -788,50 +803,6 @@ pub fn recheck_with(
     )
 }
 
-/// Each string an item's params hold, at any depth, with the items that hold it, and each
-/// item's children: what a recheck reads to find the items a change reaches (#896).
-#[derive(Clone, Debug, Default)]
-pub struct Referrers {
-    named_by: BTreeMap<String, BTreeSet<String>>,
-    children: BTreeMap<String, BTreeSet<String>>,
-}
-
-impl Referrers {
-    pub fn of(doc: &Value) -> Referrers {
-        let mut out = Referrers::default();
-        for (id, item) in member(doc, "items")
-            .and_then(Value::as_object)
-            .into_iter()
-            .flatten()
-        {
-            out.update(id, None, Some(item));
-        }
-        out
-    }
-
-    /// Moves `id`'s entries from the item it was to the item it is.
-    pub fn update(&mut self, id: &str, was: Option<&Value>, now: Option<&Value>) {
-        for (item, add) in [(was, false), (now, true)] {
-            let Some(item) = item else { continue };
-            let entry = |map: &mut BTreeMap<String, BTreeSet<String>>, key: &str| {
-                if add {
-                    map.entry(key.to_string())
-                        .or_default()
-                        .insert(id.to_string());
-                } else if let Some(set) = map.get_mut(key) {
-                    set.remove(id);
-                }
-            };
-            if let Some(params) = member(item, "params") {
-                strings_in(params, &mut |s| entry(&mut self.named_by, s));
-            }
-            if let Some(parent) = member(item, "parent").and_then(Value::as_str) {
-                entry(&mut self.children, parent);
-            }
-        }
-    }
-}
-
 /// How a recheck finds the items a change reaches beyond those it changed.
 #[derive(Clone, Copy)]
 enum Reach<'a> {
@@ -880,16 +851,19 @@ fn recheck_by(
     let packed = member(doc, "packs")
         .and_then(Value::as_array)
         .is_some_and(|p| !p.is_empty());
-    let costly = member(doc, "items")
-        .and_then(Value::as_object)
-        .is_some_and(|items| {
-            sealed.ops.iter().filter(|o| o.op.cost.is_some()).any(|o| {
-                items
-                    .iter()
-                    .any(|(id, item)| o.op.applies.is_none_or(|a| a(doc, id, item)))
-            })
-        });
-    if !maps_empty || sealed.has_costs() || costly || packed || member(doc, "budget").is_some() {
+    let costless = matches!(reach, Reach::Index(refs) if refs.costless);
+    let costly = !costless
+        && (sealed.has_costs()
+            || member(doc, "items")
+                .and_then(Value::as_object)
+                .is_some_and(|items| {
+                    sealed.ops.iter().filter(|o| o.op.cost.is_some()).any(|o| {
+                        items
+                            .iter()
+                            .any(|(id, item)| o.op.applies.is_none_or(|a| a(doc, id, item)))
+                    })
+                }));
+    if !maps_empty || costly || packed || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
@@ -1007,6 +981,9 @@ fn recheck_by(
         );
     }
     drop(lent);
+    if costless && head.costs {
+        return None;
+    }
     let fresh = head.issues;
     let touches = |i: &Issue| i.ids.iter().any(|id| affected.contains(id));
     let mut out: Vec<Issue> = prev_issues
@@ -1045,7 +1022,7 @@ impl Drop for Lent<'_> {
 }
 
 /// Calls `f` with each string `value` holds, at any depth.
-fn strings_in(value: &Value, f: &mut dyn FnMut(&str)) {
+pub(super) fn strings_in(value: &Value, f: &mut dyn FnMut(&str)) {
     match value {
         Value::String(s) => f(s),
         Value::Array(list) => list.iter().for_each(|v| strings_in(v, f)),

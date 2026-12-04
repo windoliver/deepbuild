@@ -6,14 +6,14 @@ license = "Apache-2.0"
 publish = false
 
 # Issue #4370: the one image facade every workspace crate decodes, encodes and holds pixels through,
-# over png and zune-jpeg alone. The `image` feature converts to and from the gpui crate's own
-# picture types and encodes a JPEG through it, so no workspace crate names image@0.25 itself.
+# over png and zune-jpeg alone. The `gpui` feature converts to and from GPUI's own picture types,
+# which gpui-kit re-exports (#4454), so no workspace crate names image@0.25 itself.
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
-image = { version = "0.25", default-features = false, features = ["jpeg"], optional = true }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", optional = true }
 png = "0.18"
 zune-core = { version = "0.5", default-features = false }
 zune-jpeg = "0.5"
 
 [features]
-image = ["dep:image"]
+gpui = ["dep:gpui-kit"]

@@ -36,7 +36,7 @@ impl Part {
 const HANDOFF_P95_MS: f64 = 1.;
 const UI_P95_MS: f64 = 0.1;
 
-fn blank(image: &deep_pixels::RgbaImage) -> bool {
+fn blank(image: &image::RgbaImage) -> bool {
     crate::compare::blank_rgba(image.as_raw())
 }
 
@@ -54,7 +54,7 @@ fn p95(mut xs: Vec<f64>) -> f64 {
 }
 
 /// The page alone, captured: what the window holds under the view.
-fn page(app: &mut App, scene_path: &str) -> Result<deep_pixels::RgbaImage, Value> {
+fn page(app: &mut App, scene_path: &str) -> Result<image::RgbaImage, Value> {
     let mut a = Args::new(scene_path, 1);
     a.layer = false;
     let mut run = frames::drive(app, "", &a, &|_| true)?;

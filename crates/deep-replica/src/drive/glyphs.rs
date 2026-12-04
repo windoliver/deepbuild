@@ -14,7 +14,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use deep_pixels::gpui::GpuiImage as RgbaImage;
+use gpui_kit::GpuiImage as RgbaImage;
 use gpui_kit::*;
 
 type GlyphKey = (FontId, GlyphId);
