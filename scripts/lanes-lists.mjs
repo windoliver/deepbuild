@@ -1201,4 +1201,5 @@ byHand.push('tests/acceptance/1555/budget-load.test.mjs');
 for (const file of ['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge']) redrafted[`tests/acceptance/1830/${file}.test.ts`] = 'tests/acceptance/1830-redraft-4609/';
 redrafted['tests/acceptance/1830/helpers.ts'] = 'tests/acceptance/1830-redraft-4609/';
 redrafted['tests/acceptance/568-redraft-1830/judge.test.mjs'] = 'tests/acceptance/1830-redraft-4609/';
-byHand.push(...['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge'].map((file) => `tests/acceptance/1830/${file}.test.ts`), 'tests/acceptance/568-redraft-1830/judge.test.mjs');
+redrafted['tests/acceptance/311-redraft-1830/budgets.test.ts'] = 'tests/acceptance/311-redraft-4609/';
+byHand.push(...['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge'].map((file) => `tests/acceptance/1830/${file}.test.ts`), 'tests/acceptance/568-redraft-1830/judge.test.mjs', 'tests/acceptance/311-redraft-1830/budgets.test.ts');
