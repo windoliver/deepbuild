@@ -28,7 +28,8 @@ use deep_marks_render::layer;
 use serde_json::{json, Map, Value};
 
 use crate::session3::{self, lock, On, Opened};
-use crate::view3d::{pair, png, write_named};
+use crate::view3d_args::pair;
+use crate::view3d_reply::{png, write_named};
 use crate::worker::Worker;
 use crate::{effects, refused, App, Planted};
 

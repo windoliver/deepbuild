@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
-use crate::{refused, view3d, App, Planted};
+use crate::{refused, view3d_call, App, Planted};
 
 /// Pooled mean FLIP at most this passes.
 pub const MEAN: f64 = 0.01;
@@ -175,7 +175,7 @@ fn drawn(app: &mut App, out: &str, view3d: &Value) -> Option<String> {
     v["capture"] = json!([0]);
     v["frames"] = json!(1);
     canonical(&mut v);
-    let reply = view3d::call(app, out, &v);
+    let reply = view3d_call::call(app, out, &v);
     let hash = reply["frames"][0]["final"].as_str()?;
     Some(
         Path::new(out)
@@ -252,7 +252,7 @@ fn state_golden(
     v["frames"] = json!(1);
     v["read"] = json!([key]);
     canonical(&mut v);
-    let reply = view3d::call(app, out, &v);
+    let reply = view3d_call::call(app, out, &v);
     let read = &reply["frames"][0]["read"][key];
     let class = read["class"].as_str().unwrap_or("same_machine");
     let snapshot = read["file"]
