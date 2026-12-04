@@ -1,4 +1,4 @@
-# 0077: A pure-Rust map transcoder, software AV1 off macOS, and a packed reverb
+# 0078: A pure-Rust map transcoder, software AV1 off macOS, and a packed reverb
 
 Status: accepted (#4380).
 
@@ -31,4 +31,5 @@ Status: accepted (#4380).
 - The reverb's comb stage is near the floor of the four-wide form: 3.2 times the base's scalar reverb, measured under a
   load of 76.
 - The packed state is 5.8 times smaller than the JSON it replaces. Lossless packing of the samples (deflate, LZMA,
-  byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller.
+  byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller. The owner lowered #4380's
+  target to 5 times on 2026-12-04.
