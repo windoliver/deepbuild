@@ -9,6 +9,7 @@
 import { read, readdirSync, readFileSync } from 'node:fs';
 import net from 'node:net';
 import { CODES, codePage } from './codes.js';
+import { EXAMPLES, example } from './examples.js';
 import { endpoint, hubAddress } from './paths.js';
 import { shedStartup } from './settle.js';
 import { actionToolList, instructionsFor, nearest, toolList } from './tools.js';
@@ -325,12 +326,13 @@ export async function runMcp(server: 'deep' | 'deep-actions' = 'deep'): Promise<
         send({ id, result: { tools: (server === 'deep' ? await new Hub().tools() : undefined) ?? tools } });
         break;
       case 'resources/list':
-        send({ id, result: { resources: CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })) } });
+        send({ id, result: { resources: [...CODES.map((page) => ({ uri: `deep://codes/${page.code}`, name: page.code, description: page.meaning, mimeType: 'application/json' })), ...(server === 'deep' ? EXAMPLES.map((e) => ({ uri: `deep://examples/${e.family}`, name: e.family, description: e.about, mimeType: 'application/json' })) : [])] } });
         break;
       case 'resources/read': {
         const uri = String(params.uri);
-        const page = /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
-        if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
+        const starters = server === 'deep' && uri.startsWith('deep://examples/');
+        const page = starters ? example(uri.slice('deep://examples/'.length))?.document : /^deep:\/\/codes\/([a-z_]+)$/.exec(uri) ? codePage(uri.slice('deep://codes/'.length)) : undefined;
+        if (!page) send({ id, error: { code: alone ? -32602 : -32002, message: starters ? `No resource ${uri}; the starter examples are ${EXAMPLES.map((e) => `deep://examples/${e.family}`).join(', ')}.` : `No resource ${uri}; the codes' pages are ${CODES.map((p) => `deep://codes/${p.code}`).join(', ')}.` } });
         else send({ id, result: { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(page) }] } });
         break;
       }
