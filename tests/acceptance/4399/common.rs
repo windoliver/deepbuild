@@ -169,7 +169,7 @@ impl UnflushedReverb {
     pub fn process(&mut self, block: &mut [f32]) {
         let (wet, dry) = (self.mix, 1.0 - self.mix);
         let damp = self.damp;
-        for frame in block.chunks_exact_mut(2) {
+        for frame in block.as_chunks_mut::<2>().0 {
             let input = (frame[0] + frame[1]) * INPUT;
             for (ch, sample) in frame.iter_mut().enumerate() {
                 let mut out = 0.0f32;
@@ -225,7 +225,7 @@ impl UnflushedDelay {
 
     pub fn process(&mut self, block: &mut [f32]) {
         let (wet, dry) = (self.mix, 1.0 - self.mix);
-        for frame in block.chunks_exact_mut(2) {
+        for frame in block.as_chunks_mut::<2>().0 {
             for (ch, x) in frame.iter_mut().enumerate() {
                 let at = 2 * self.at + ch;
                 let w = self.line[at];
@@ -277,7 +277,7 @@ impl UnflushedEq {
     }
 
     pub fn process(&mut self, block: &mut [f32]) {
-        for frame in block.chunks_exact_mut(2) {
+        for frame in block.as_chunks_mut::<2>().0 {
             for (ch, x) in frame.iter_mut().enumerate() {
                 let mut v = *x as f64;
                 for (k, c) in self.coefficients.iter().enumerate() {

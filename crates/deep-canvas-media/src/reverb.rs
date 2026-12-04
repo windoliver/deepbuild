@@ -86,8 +86,7 @@ impl State {
                     Some(Line {
                         buf,
                         at,
-                        store: Some(l.get("store")?.as_f64()? as f32)
-                            .filter(|f| f.is_finite())?,
+                        store: Some(l.get("store")?.as_f64()? as f32).filter(|f| f.is_finite())?,
                     })
                 })
                 .collect()

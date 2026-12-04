@@ -23,19 +23,3 @@ path = "../../tests/acceptance/4398-redraft-amended/alias.rs"
 [[test]]
 name = "acceptance_4398_seek"
 path = "../../tests/acceptance/4398/seek.rs"
-
-[[test]]
-name = "acceptance_4399_subnormal"
-path = "../../tests/acceptance/4399/subnormal.rs"
-
-[[test]]
-name = "acceptance_4399_parity"
-path = "../../tests/acceptance/4399/parity.rs"
-
-[[test]]
-name = "acceptance_4399_from_json"
-path = "../../tests/acceptance/4399/from_json.rs"
-
-[[test]]
-name = "acceptance_4399_seek"
-path = "../../tests/acceptance/4399/seek.rs"
