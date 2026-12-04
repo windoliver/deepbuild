@@ -49,7 +49,7 @@ export class Spool {
    * write that never finished, is skipped and recorded naming its offset, and every request after it is kept,
    * one appended right after the cut bytes included. A file is removed only once its events are in a FULL commit.
    */
-  async replay(): Promise<void> {
+  async replay(lined: () => void = () => undefined): Promise<void> {
     const { dir, held, plant } = this.o;
     // One try per host for the pass: a spool of stops from one outage holds later hooks for one try at most.
     const tries = new Map<string, Promise<boolean>>();
@@ -70,7 +70,8 @@ export class Spool {
       syncPath(moved);
       syncPath(dir);
     }
-    for (const name of readdirSync(dir).filter((f) => f.endsWith('.jsonl') && f !== SPOOL).sort()) {
+    const names = readdirSync(dir).filter((f) => f.endsWith('.jsonl') && f !== SPOOL).sort();
+    for (const name of names) {
       const file = join(dir, name);
       let text = readFileSync(file);
       this.o.durable.point('spool_read');
@@ -125,6 +126,7 @@ export class Spool {
           offset = Math.min(end + 1, text.length);
         }
         if (failed) break;
+        if (name === names.at(-1)) lined();
         // The planted wrong program removes the file with its events still in NORMAL commits only.
         if (plant !== 'remove-spool-after-normal') await this.o.sync();
         const now = readFileSync(file);

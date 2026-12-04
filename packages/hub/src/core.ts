@@ -348,6 +348,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
+  private replayedLines: Promise<void> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
   /** The newest hook ID #2026's planted asker read; only that plant reads it. */
@@ -1274,13 +1275,15 @@ export class Core {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
-    // What deep-hook spooled ran before this hook, so a replay this hook starts, or one running, goes first.
+    // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
     this.replayLate();
-    const replayed = this.replaying ?? (!this.opened ? this.ready : undefined);
+    const replayed = this.replayedLines ?? (!this.opened ? this.ready : undefined);
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
-    const intake = Promise.resolve(replayed).finally(() => { this.hooksIn++; }).then(() => Promise.all([prior, tried, item])).then(async () => {
+    const read = Promise.all([prior, tried, item]);
+    read.catch(() => undefined);
+    const intake = Promise.resolve(replayed).finally(() => { this.hooksIn++; }).then(() => read).then(async () => {
       const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
       return this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
     }).finally(() => { this.hooksIn--; });
@@ -1321,11 +1324,15 @@ export class Core {
     // A file a failed replay kept is taken again once appends work again.
     if (!this.spool.waiting(kept)) return;
     // A hub that couldn't start replays nothing; its start reports why.
+    let lined!: () => void;
+    this.replayedLines = new Promise<void>((resolve) => { lined = resolve; });
     this.replaying = this.ready
-      .then(() => this.spool.replay(), () => undefined)
+      .then(() => this.spool.replay(lined), () => undefined)
       .catch((error: unknown) => process.stderr.write(`deep hub: the spool replay stopped: ${error instanceof Error ? error.message : String(error)}\n`))
       .finally(() => {
+        lined();
         this.replaying = undefined;
+        this.replayedLines = undefined;
         // The turns that waited on the replay are judged now, after the hooks queued before.
         void this.queue(async () => {
           for (const session of this.state.sessions.values()) {
