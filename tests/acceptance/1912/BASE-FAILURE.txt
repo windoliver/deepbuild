@@ -1,0 +1,26 @@
+Base commit: 5aee25592, the brief's base; packages/jobs/bake doesn't exist there.
+Built first: npm ci; npm run build --workspaces (both through node scripts/throttle.mjs build).
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1912 --no-file-parallelism --testTimeout=600000
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1912/tsconfig.json exits 0.
+Date: 2026-12-03  Machine: macOS (Apple silicon). Paths: <repo> is the base worktree, ~ the home.
+Result: FAIL, all 7 tests, each for the expected reason: packages/jobs/bake is missing, so no plug-in registers the kind bake, its tool or its checks.
+
+     × AC1 #1912.6a6d7f4c the right bake's left column equals the canvas one texel past its right edge and its top row the row past its bottom, within one code, and tiled 3 × 3 no seam jumps past the tile's own central difference 2ms
+     × AC1 #1912.6a6d7f4c the planted blur-clamps bake fails bake.wrap naming the roughness map and the edge, and stores nothing 0ms
+     × AC2 #1912.aaaeddca every texel of the right bake's base_color, normal and roughness maps equals the canvas at u = (i + 0.5) ÷ size within one code, on a material that changes in every texel 3ms
+     × AC2 #1912.aaaeddca on the same mesh under the same light, the baked material's frame equals the procedural one's within 2 codes on 99.9% of pixels 0ms
+     × AC2 #1912.aaaeddca the planted corner-samples bake shifts the pattern by half a texel and fails bake.texels naming the map, storing nothing 0ms
+     × AC3 #1912.a3450a66 every texel within padding outside a chart equals its nearest chart texel, the base colour across each seam at mips 0 to 3 differs no more than across a non-seam edge, and a rerun is a cache hit on the same hashes 3ms
+     × AC3 #1912.a3450a66 the planted no-padding bake bleeds the background across the seams and fails bake.padding naming the map and the edge, storing nothing 0ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+  7 Error: packages/jobs/bake is missing (no deepbuild.json there), so no plug-in registers the job kind bake, its tool deep-bake@1.0.0 or its checks bake.texels, bake.wrap and bake.padding
+ Test Files  3 failed (3)
+      Tests  7 failed (7)
+
+The fixtures' operators at the base: a probe test, run once through the throttle and then deleted, drew each fixture's procedural
+material (fixtures.ts: layeredStone, waves, tintedChest) on a 1.2 m plane with deep-gpu view3d (cargo build --locked --bin deep-gpu,
+cargo on PATH from /opt/homebrew/opt/rustup/bin). The operator check took all three and each frame varies:
+  stone: drawn, red 118..177
+  waves: drawn, red 44..255
+  tint: drawn, red 101..183
+ ✓ each fixture op passes the operator check and draws on a plane at the base 25382ms
