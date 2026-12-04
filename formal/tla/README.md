@@ -100,6 +100,7 @@ Run a model from this folder, with Java 11 or later as `JAVA` and the TLA+ tools
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config MultiDeviceAndChannels.cfg MultiDeviceAndChannels.tla
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LandingInTurn.cfg LandingInTurn.tla
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LeaseKernel.cfg LeaseKernel.tla
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config SpoolAndPowerCut.cfg SpoolAndPowerCut.tla
 ```
 
 `TLC-RUN.txt` holds one run of each config of each model. #4422 runs this folder in the local preflight.
