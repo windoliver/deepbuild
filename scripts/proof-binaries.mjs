@@ -73,6 +73,7 @@ const HUB_ENTRY = /(?<![\w.@-])packages\/(?:hub|cli)(?![\w-]|\.\w)|(?<![\w./@-])
 const packageEntry = (name) => new RegExp(`(?<![\\w.@-])packages\\/${name}(?![\\w-]|\\.\\w)|(?<![\\w./@-])@deepbuild\\/${name}(?![\\w-]|\\.\\w)`);
 const PACKAGE_HELPERS = [['deep-js-list', packageEntry('checks-command')], ['deep-evidence', packageEntry('evidence')]];
 const INSTALLED_TREE = /(?<![\w.-])install-prefix\.mjs\b/;
+const LISTED_COMMAND = /(?<![\w-])(?:node\s+--test|(?:npx\s+)?vitest\s+run|(?:npx\s+)?jest)(?![\w-])/;
 const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
@@ -107,18 +108,20 @@ export function binaryPlan(cwd, patterns) {
  */
 export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = false) {
   const hubRoots = [], helperRoots = new Map(), debugRoots = [];
-  let reaches = false, helpers = new Set(), debugNames = new Set();
+  let reaches = false, lists = false, helpers = new Set(), debugNames = new Set();
   const names = (text) => {
     if (HUB_ENTRY.test(text)) reaches = true;
     if (INSTALLED_TREE.test(text)) reaches = true;
     for (const [helper, entry] of PACKAGE_HELPERS) if (entry.test(text) || INSTALLED_TREE.test(text)) helpers.add(helper);
     for (const [, name] of text.matchAll(TARGET_DEBUG)) debugNames.add(name);
+    if (LISTED_COMMAND.test(text)) lists = true;
   };
   const sources = [], selfBuilt = [], roots = patterns.flatMap((path) => path.includes('*') ? globSync(path, { cwd }) : [path]);
   for (const root of roots) {
     const seen = new Set(), own = [], builds = [], queue = [{ path: root, requested: null }];
     let readsBin = false, executes = false, buildsItself = false;
     reaches = false;
+    lists = false;
     helpers = new Set();
     debugNames = new Set();
     while (queue.length) {
@@ -197,6 +200,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
     }
     if (readsBin && executes) sources.push(own.join('\n'));
     if (reaches) hubRoots.push(root);
+    if (reaches && lists) helpers.add('deep-js-list');
     for (const helper of helpers) helperRoots.set(helper, [...helperRoots.get(helper) ?? [], root]);
     if (hubBinaries && debugNames.size && !buildsItself) debugRoots.push({ root, names: [...debugNames] });
     if (builds.length) selfBuilt.push({ builds, source: own.join('\n') });

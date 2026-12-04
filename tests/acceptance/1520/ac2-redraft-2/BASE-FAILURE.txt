@@ -104,3 +104,7 @@ run:01M8X9NV3Z5QBAD28F980W4BH1 (fixture-second, 50 s): started +15.3s, finished 
    Start at  22:32:23
    Duration  71.00s (tests 100%)
 
+
+Returned draft (commit 545c52ce9) on the merge base b6f389210, run p4606d on 2026-12-04, macOS arm64, Node 24.22.0; RESULT p4606d base-ac2b exit=1, Test Files 1 failed (1); Tests 1 failed (1):
+   FAIL  tests/acceptance/1520/ac2-redraft-2/overlap.test.ts > #1520.2f9bf4f3 two overlapping checks under the hub use one idle-sleep child, held until the later check ends
+  AssertionError: with the first check running, the hub holds one idle-sleep assertion at +10.0s holders=[] caffeinates=[]

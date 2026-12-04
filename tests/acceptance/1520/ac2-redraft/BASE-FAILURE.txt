@@ -139,3 +139,7 @@ AssertionError: while .deepbuild/checks/journey.sh and .deepbuild/checks/soak.sh
    Duration  121.19s (tests 100%)
 
 exit 1
+
+Returned draft (commit 545c52ce9) on the merge base b6f389210, run p4606d on 2026-12-04, macOS arm64, Node 24.22.0; RESULT p4606d base-ac2a exit=1, Test Files 1 failed (1); Tests 1 failed (1):
+   FAIL  tests/acceptance/1520/ac2-redraft/overlap.test.ts > AC2 #1520.2f9bf4f3 two overlapping checks under the hub use one caffeinate child, held from the later start until the later one ends, and released within 30 s after
+  AssertionError: while .deepbuild/checks/journey.sh and .deepbuild/checks/soak.sh both ran, the hub must hold PreventUserIdleSystemSleep through exactly one caffeinate child of its own; readings that don't (runs: .deepbuild/checks/soak.sh run:01M90GWG48DJAFVMJ33ZK57JDC from +3.0 s to +73.2 s (passed); .deepbuild/checks/journey.sh run:01M90GWG4HZS0HB0PRR562Q4XV from +3.0 s to +23.2 s (passed)): expected [ …(452) ] to deeply equal []
