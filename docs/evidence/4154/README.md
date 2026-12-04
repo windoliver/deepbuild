@@ -19,7 +19,13 @@ Each play copies this repo's `node_modules`, 18,792 files, into its checkout, an
 
 The Dev Drive is `C:\DevDrive\deepbuild.vhdx` (60 GB, expandable), formatted with `format D: /DevDrv`. A startup task, `DeepBuild Dev Drive attach`, attaches it at boot.
 
-## The corpus, at main `fba7ba946` (corpus tree `83d277c96d803c26380184e8097614e9715bdfc6`)
+## The corpus (tree `83d277c96d803c26380184e8097614e9715bdfc6` at both commits)
+
+### At this branch's head `ce11d6d38` (main `1f1b4dc53`)
+
+`tests/acceptance/1355/gate.test.ts`, unchanged, `TEMP` and `TMP` on `D:\tmp`, 2026-12-04 02:41–02:49 UTC, load 1% before and 2% after, 478 s ([gate-test-head.txt](gate-test-head.txt)): its first test passes, every one of the 94 plays whose verdict the fixture fixes getting that verdict, and its wrong-program test passes. Its second test is BLOCKED on the Mac's record, #4361's.
+
+### At main `fba7ba946`
 
 `tests/acceptance/1355/gate.test.ts`, unchanged, `TEMP` and `TMP` on `D:\tmp`:
 
