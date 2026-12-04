@@ -105,7 +105,7 @@ pub const RAPIER3D: Caps = Caps {
         "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't.",
         "A body an articulated joint holds moves by its joints' coordinates alone: a velocity written on it, a launch and a poke are refused, and a grab's force moves it.",
         "Two bodies keep their contact points while they have moved less than solver.length_unit ÷ 20 against each other; a pair that touches a kinematic body or a dynamic body a hinge's motor turns finds them anew at every step, and so does a dynamic body thinner than that distance in each step after it has moved a twentieth of its own thinnest extent.",
-        "A cylinder on its side rolls slower than a rigid one would: down a slope it reads 2.5 to 4.5% short across step rates, solver iterations and cylinder lengths, and the cause is not known.",
+        "A cylinder on its side rolls down a slope from 2% slower than a rigid one would, at 60 Hz and 1 substep, to 0.4% faster, across step rates, substeps and cylinder lengths; the cause is not known.",
     ],
     claims: &CLAIMS,
     sweep: Sweep {
