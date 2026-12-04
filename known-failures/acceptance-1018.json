@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1018/hub.test.ts › AC1 #1018.a7bf0857 one base run serves five sessions: five worktrees from one commit claim a fix whose base run takes 60 s, one base run runs and four read it as carried, all five verdicts within 70 s of the last claim › AC1 five sessions each claim the fix: one base run runs, four claims read it as carried naming it, all PASS within 70 s of the last claim",
+      "note": "",
+      "reason": "retired by #1018: the first draft's AC1 fixture check .deepbuild/checks/cart-discount.sh counts as the agent's own under the #33 own-check rule, so its claims read INCONCLUSIVE asking for approval where the test wants PASS; tests/acceptance/1018-redraft-ac1/ and tests/acceptance/1018-redraft-ac1b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1018-redraft-ac1 and 1018-redraft-ac1b, both passing on main at 2a113a6ce in Mac run r1018c, 2026-12-04)",
+      "redraft": "tests/acceptance/1018-redraft-ac1/shared-base-run.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1018/hub.test.ts › AC1 #1018.a7bf0857 one base run serves five sessions: five worktrees from one commit claim a fix whose base run takes 60 s, one base run runs and four read it as carried, all five verdicts within 70 s of the last claim › AC1 (wrong program keys-runs-by-session) a runner that keys runs by session runs five base runs and fails, naming the second",
+      "note": "",
+      "reason": "retired by #1018: the first draft's AC1 fixture check .deepbuild/checks/cart-discount.sh counts as the agent's own under the #33 own-check rule, so its claims read INCONCLUSIVE asking for approval where the test wants PASS; tests/acceptance/1018-redraft-ac1/ and tests/acceptance/1018-redraft-ac1b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1018-redraft-ac1 and 1018-redraft-ac1b, both passing on main at 2a113a6ce in Mac run r1018c, 2026-12-04)",
+      "redraft": "tests/acceptance/1018-redraft-ac1/shared-base-run.test.ts"
+    }
+  ]
+}
