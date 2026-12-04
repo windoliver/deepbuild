@@ -1,6 +1,6 @@
 //! Issue #990: a hosted terminal and its session as the app shows them, at the reference window, for
 //! `deep-show serve`'s `screenshot` and `ax`. The shell draws the sidebar, whose session rows show
-//! their readings, beside the terminal tab in the center, which draws the terminal's screen through
+//! their readings, beside the terminal page, which draws the terminal's screen through
 //! the app's own grid ([`deep_app::cells::terminal`]) with your composition at its cursor.
 //!
 //! The spec, a JSON file serve writes: `{"terminal": {"cols", "rows", "screen": hex, "preedit"} |
@@ -61,7 +61,7 @@ fn screen_of(spec: &Value) -> Option<Screen> {
     Some(Screen::drawn(cols, rows, &bytes, FG, BG))
 }
 
-/// Opens the shell with the sidebar over the spec's events and the terminal tab in the center.
+/// Opens the shell with the sidebar over the spec's events and the terminal page beside it.
 pub fn open(
     spec: &Value,
     options: WindowOptions,
@@ -141,7 +141,7 @@ pub fn screenshot(spec: &Value) -> Result<Value, String> {
     let mut cx = crate::headless_context();
     let (handle, _) = cx.update(|cx| open(spec, window_options(), cx));
     cx.simulate_scale_factor_change(handle, SCALE);
-    // Two frames: the first lays the dock out and uploads the glyph pages, the second draws warm.
+    // Two frames: the first lays the regions out and uploads the glyph pages, the second draws warm.
     for _ in 0..2 {
         cx.update_window(handle, |_, window, cx| window.render_frame(cx))
             .map_err(|e| e.to_string())?;
@@ -152,12 +152,12 @@ pub fn screenshot(spec: &Value) -> Result<Value, String> {
         .ok_or("the window doesn't draw the part the spec names")?;
     let whole = cx
         .capture_screenshot(handle)
-        .map(deep_pixels::gpui::from_gpui)
+        .map(image::gpui::from_gpui)
         .map_err(|e| format!("offscreen rendering isn't available: {e}"))?;
     let [x, y, w, h] = part.map(|v| v.max(0) as u32);
     let (x, y) = (x.min(whole.width()), y.min(whole.height()));
     let (w, h) = (w.min(whole.width() - x), h.min(whole.height() - y));
-    let image = deep_pixels::imageops::crop_imm(&whole, x, y, w, h).to_image();
+    let image = image::imageops::crop_imm(&whole, x, y, w, h).to_image();
     if let Some(dir) = Path::new(path).parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

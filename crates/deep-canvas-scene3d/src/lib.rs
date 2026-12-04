@@ -51,6 +51,7 @@ pub mod mirror;
 pub mod modifiers;
 pub mod module;
 pub mod overlay;
+pub mod pattern;
 mod placing;
 pub mod pointer;
 pub mod points;

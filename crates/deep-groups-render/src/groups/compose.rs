@@ -5,7 +5,7 @@ impl Groups {
     pub(super) fn laid(
         &mut self,
         device: &Device,
-        image: &deep_pixels::RgbaImage,
+        image: &image::RgbaImage,
         into: &wgpu::Texture,
         size: [u32; 2],
         decode: bool,

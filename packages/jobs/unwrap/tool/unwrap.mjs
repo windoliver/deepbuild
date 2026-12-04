@@ -57,14 +57,14 @@ function flatten(chart, mesh, world, normals, params) {
   return points.map(([x, y]) => [x - box.lo[0], y - box.lo[1]]);
 }
 
-function pack(charts, padding) {
+function pack(charts, padding, margin) {
   const order = charts.map((_, i) => i).sort((a, b) => charts[b].h - charts[a].h || a - b);
   const area = charts.reduce((s, c) => s + (c.w + padding) * (c.h + padding), 0);
   const width = Math.max(Math.sqrt(area), ...charts.map((c) => c.w));
-  let x = 0, y = 0, row = 0;
+  let x = margin, y = margin, row = 0;
   for (const i of order) {
     const c = charts[i];
-    if (x > 0 && x + c.w > width) { x = 0; y += row + padding; row = 0; }
+    if (x > margin && x + c.w > width) { x = margin; y += row + padding; row = 0; }
     c.at = [x, y];
     x += c.w + padding;
     row = Math.max(row, c.h);
@@ -146,7 +146,7 @@ export function unwrap(params, bytes) {
     }
   }
   plant(charts, mesh);
-  pack(charts.filter((c) => !c.shared), PLANT === 'charts-touch' ? 0 : params.padding);
+  pack(charts.filter((c) => !c.shared), PLANT === 'charts-touch' ? 0 : params.padding, params.padding / 2);
   if (PLANT === 'overlap-and-flip' && charts.length > 1) charts[1].at = charts[0].at;
   for (const c of charts) if (c.shared) c.at = c.shared.at;
   const out = { positions: [], uv1: [], source: [], faces: [], items: mesh.items };
