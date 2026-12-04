@@ -6,6 +6,7 @@
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 use serde_json::{json, Map, Value};
 
@@ -14,9 +15,9 @@ use deep_canvas::color::{
     linear_to_oklab, linear_to_srgb, oklab_to_linear, oklab_to_oklch, oklch_to_oklab,
     srgb_to_linear, LinearRgb, Oklab, Oklch, Srgb,
 };
-use deep_canvas::document::arena::{merged_line, read_through, Planted};
+use deep_canvas::document::arena::{merged_line, read_through, timing, Planted};
 use deep_canvas::document::{
-    apply, canonical, check, check_with, merge, merge_as, DocShape, Merged,
+    apply, canonical, check, check_with, merge_as_timed, merge_timed, DocShape, Merged,
 };
 use deep_canvas::grammar::{Handle, Id, Path, Time, TimeContext, UnitContext, UnitLiteral};
 use deep_canvas::kinds::registry;
@@ -283,6 +284,7 @@ fn render_line(input: &Map<String, Value>) -> Value {
 }
 
 fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
+    let started = Instant::now();
     let Ok(Value::Object(mut input)) = serde_json::from_str::<Value>(line) else {
         return bad_input();
     };
@@ -335,8 +337,8 @@ fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
             else {
                 return bad_input();
             };
-            let merged = match input.get("writers") {
-                None => merge(base, a, b, &registry()),
+            let (merged, checking) = match input.get("writers") {
+                None => merge_timed(base, a, b, &registry()),
                 Some(writers) => {
                     let (Some(wa), Some(wb)) = (
                         writers.get("a").and_then(Value::as_str),
@@ -344,10 +346,10 @@ fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
                     ) else {
                         return bad_input();
                     };
-                    merge_as(base, (a, wa), (b, wb), &registry())
+                    merge_as_timed(base, (a, wa), (b, wb), &registry())
                 }
             };
-            match merged {
+            let mut answer = match merged {
                 Merged::Clean(doc) => {
                     match revision_hash(&doc, &DocShape::new(&doc, &registry())) {
                         Ok(hash) => json!({"outcome": "merged", "doc": doc, "hash": hash}),
@@ -367,7 +369,12 @@ fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
                     "outcome": "invalid",
                     "issues": issues.iter().map(|i| i.to_json()).collect::<Vec<_>>(),
                 }),
+            };
+            let include = input.get("include").and_then(Value::as_array);
+            if include.is_some_and(|i| i.iter().any(|v| v == "timing")) {
+                answer["timing"] = timing(started.elapsed(), checking);
             }
+            answer
         }
         [name] if name == "color" => color_line(&input),
         [name] if name == "session" => session_line(&input),

@@ -2,6 +2,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::value::RawValue;
@@ -27,6 +28,7 @@ pub fn merged_line(
     pool: Option<Arc<dyn Pool>>,
     planted: Option<Planted>,
 ) -> Option<String> {
+    let started = Instant::now();
     let mut packs = Packs::default();
     packs.pool = pool;
     let pool = packs.pool.as_deref();
@@ -35,6 +37,7 @@ pub fn merged_line(
         a: Some(a),
         b: Some(b),
         writers: false,
+        timed,
     } = serde_json::from_str(line).ok()?
     else {
         return None;
@@ -152,6 +155,7 @@ pub fn merged_line(
         );
     }
     let checked = |doc: &Value| check_by(doc, &core(), registry, None, &Sizes::new(), &packs);
+    let checking = Instant::now();
     let merged: CheckResult = checked(&doc);
     if !merged.ok {
         let sides = [&a, &b].map(|_| Mutex::new(None));
@@ -167,9 +171,14 @@ pub fn merged_line(
         let fresh = fresh_errors(merged.issues, [a?, b?]);
         if !fresh.is_empty() {
             let issues: Vec<Value> = fresh.iter().map(|i| i.to_json()).collect();
-            return serde_json::to_string(&json!({"outcome": "invalid", "issues": issues})).ok();
+            let mut answer = json!({"outcome": "invalid", "issues": issues});
+            if timed {
+                answer["timing"] = timing(started.elapsed(), checking.elapsed());
+            }
+            return serde_json::to_string(&answer).ok();
         }
     }
+    let checking = checking.elapsed();
     let shape = DocShape::with_kinds(&doc, registry, json!(derived));
     let fields = doc.as_object()?;
     let mut sorted: Vec<(&String, &Value)> = fields.iter().collect();
@@ -230,8 +239,18 @@ pub fn merged_line(
     }
     out.push_str("},\"hash\":\"");
     out.push_str(&hash);
-    out.push_str("\"}");
+    out.push('"');
+    if timed {
+        out.push_str(",\"timing\":");
+        out.push_str(&timing(started.elapsed(), checking).to_string());
+    }
+    out.push('}');
     Some(out)
+}
+
+pub fn timing(total: Duration, checking: Duration) -> Value {
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    json!({"merge_ms": ms(total.saturating_sub(checking)), "check_ms": ms(checking)})
 }
 
 struct Entry<'r, 'a> {
@@ -432,6 +451,7 @@ struct Three<'a> {
     a: Option<RawDoc<'a>>,
     b: Option<RawDoc<'a>>,
     writers: bool,
+    timed: bool,
 }
 
 struct ThreeVisitor;
@@ -449,12 +469,16 @@ impl<'de> Visitor<'de> for ThreeVisitor {
             a: None,
             b: None,
             writers: false,
+            timed: false,
         };
         while let Some(Key(key)) = map.next_key()? {
             match key.as_ref() {
                 "base" => three.base = Some(map.next_value()?),
                 "a" => three.a = Some(map.next_value()?),
                 "b" => three.b = Some(map.next_value()?),
+                "include" => {
+                    three.timed = map.next_value::<Vec<String>>()?.iter().any(|v| v == "timing");
+                }
                 "writers" => {
                     three.writers = true;
                     map.next_value::<IgnoredAny>()?;

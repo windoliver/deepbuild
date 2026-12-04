@@ -11,7 +11,7 @@ use crate::kinds::{lookup, Lookup, Registry};
 
 mod merge;
 
-pub use merge::merged_line;
+pub use merge::{merged_line, timing};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Planted {
