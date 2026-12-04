@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds tests/acceptance/4454/probe with cargo into target/acceptance-4454, against this checkout's deep-images and the merge base's; speed.test.ts times both sides", "timed": ["speed.test.ts"] }
