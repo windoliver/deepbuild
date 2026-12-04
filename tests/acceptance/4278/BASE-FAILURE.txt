@@ -1,0 +1,73 @@
+The suite at the base commit 5aee25592 ("Merge pull request #4641 …"), before any implementation, on macOS:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/4278 --testTimeout=600000 --reporter=verbose
+
+ Test Files  5 failed | 2 passed (7)
+      Tests  7 failed | 6 passed (13)        (under 1 s)
+
+Failed, each for the reason its criterion names (the base reads the share alone over 20 runs and plays no more):
+
+ac1-fails-at-80.test.ts > #4278.2901d5c0 16 of 20, 36 of 40 and 72 of 80 against [0.3, 0.8] fails playtest.band at 80
+runs naming 72 of 80 and 0.815 to 0.949
+  AssertionError: the bot plays runs 0 to 79: [0,1,…,19]: expected [ Array(20) ] to deeply equal [ Array(80) ]
+
+ac3-all-or-none.test.ts > #4278.28bb96de 20 of 20 against [0.3, 0.8] fails playtest.band at 20 runs, interval 0.839 to 1
+  AssertionError: expected 'playtest.band: bot 0 (policy): won re…' to match /(?<![\d.])0\.839(?![\d.])\D{1,8}…/
+  (the base fails playtest.band here, naming 20 of its 20 runs and share 1, but no interval)
+
+ac3-all-or-none.test.ts > #4278.28bb96de 0 of 20 against [0.3, 0.8] fails playtest.band at 20 runs, interval 0 to 0.161
+  AssertionError: expected 'playtest.band: bot 0 (policy): won re…' to match /(?<![\d.])0(?:\.0+)?(?![\d.])\D{1,8}…/
+
+ac4-inconclusive.test.ts > #4278.445bdde8 15 of 20, 30 of 40, 60 of 80 and 120 of 160 reads INCONCLUSIVE at 160 runs
+  AssertionError: runs 0 to 159 are played: expected [ Array(20) ] to deeply equal [ +0, 1, 2, …(151) ]
+
+ac5-refused.test.ts > #4278.4763332e [0.45, 0.55] with the default runs is refused before any run, naming the band,
+160 runs and 382
+  AssertionError: no run is played: expected [ Array(20) ] to deeply equal []
+
+ac6-added-runs.test.ts > #4278.0eb85537 the first criterion's check counts 80 runs, each with its seed, track, outcome
+and replay in the evidence
+  AssertionError: expected 20 to be 80
+
+ac6-added-runs.test.ts > #4278.0eb85537 an always rule broken only in run 57 fails the check, naming that run
+  AssertionError: expected [ Array(20) ] to deeply equal [ Array(80) ]
+  (the base never plays run 57, so the rule is never broken)
+
+Passed at the base, and why that is expected:
+
+ac1-fails-at-80.test.ts > #4278.2901d5c0 the merge base passes the same fixture at 20 runs with a share of 0.8
+  The Proof line's first showing; it runs the merge base's own playtest and prints
+  "merge base: passed, testsRun 20, runs played 20, 16 of 20 reached won, share 0.8".
+
+ac2-passes-at-20.test.ts > #4278.38032dae 11 of 20 against [0.3, 0.8], interval 0.342 to 0.742, passes at 20 runs and
+plays no more
+  The base already passes 11 of 20 (share 0.55) at 20 runs. What this criterion adds over the base is that the new
+  reading still stops at 20; its planted twin below is what shows the test fails a check that plays on.
+
+ac2-passes-at-20.test.ts > #4278.38032dae a planted check that plays 40 runs anyway fails by its count
+  The planted check is the check given `runs: 40`; the assertion fails by its count, as it must on any code.
+
+ac4-inconclusive.test.ts > #4278.445bdde8 a planted check that reads the share alone passes it and fails this test
+  The planted check is the merge base's playtest itself: it passes 15 of 20 (share 0.75) and fails the criterion's test.
+
+ac5-refused.test.ts > #4278.4763332e [0.45, 0.55] with runs: 50, whose last look is 400 runs, is taken
+  The base takes every band; the refusal test above is the one that fails there.
+
+ac7-no-share.test.ts > #4278.16c87294 a check with no share plays 20 runs and its evidence equals the merge base's by hash
+  Criterion 7 compares with the merge base, so it passes at the base by construction:
+  "evidence by hash: here b6d83ff37c99730b098fd5d8d386acbfd18b0746f4b3639bbcdfba29c1b0b90b, merge base b6d83ff37c99730b098fd5d8d386acbfd18b0746f4b3639bbcdfba29c1b0b90b".
+
+Typecheck: node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/4278 exits 0.
+
+Redraft after a dispute (criterion 1's interval, see README: Readings): the assertion now takes the issue's interval as
+figures rounded to three decimals, each bound within 0.001 of 0.815 and 0.949, since the Wilson interval at 1.96 of
+72 of 80 is 0.8148912 to 0.9484530. Rerun at the same base, same command:
+
+ Test Files  5 failed | 2 passed (7)
+      Tests  7 failed | 6 passed (13)
+
+ac1-fails-at-80.test.ts > #4278.2901d5c0 16 of 20, 36 of 40 and 72 of 80 against [0.3, 0.8] fails playtest.band at 80
+runs naming 72 of 80 and the interval 0.815 to 0.949 to within 0.001 at three decimals
+  AssertionError: the bot plays runs 0 to 79: [0,1,…,19]: expected [ Array(20) ] to deeply equal [ Array(80) ]
+
+Every other result is as above. Typecheck exits 0.

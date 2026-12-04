@@ -31,15 +31,7 @@
     "packages/hub/src/session-state.ts session.agent === 'codex'": 1,
     "packages/hub/src/session-state.ts session.agent === 'pi'": 1,
     "packages/hub/src/siblings.ts m.agent === 'claude'": 1,
-    "packages/hub/src/siblings.ts m.agent === 'claude-code'": 1,
-    "packages/hub/src/wiki-build.ts a === 'claude-code'": 1,
-    "packages/hub/src/wiki-build.ts agent === 'claude-code'": 1,
-    "packages/hub/src/wiki-build.ts agent === 'codex'": 1,
-    "packages/hub/src/wiki-build.ts r.agent !== 'cursor'": 1,
-    "packages/hub/src/wiki-build.ts r.agent !== 'pi'": 1,
-    "packages/hub/src/wiki-build.ts r.agent === 'codex'": 1,
-    "packages/hub/src/wiki-build.ts r.agent === 'cursor'": 1,
-    "packages/hub/src/wiki-build.ts r.agent === 'pi'": 1
+    "packages/hub/src/siblings.ts m.agent === 'claude-code'": 1
   },
   "set": {},
   "sql": {

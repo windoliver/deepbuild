@@ -26,6 +26,8 @@ pub struct Targets {
     pub coords: Vec<(String, f64)>,
     /// force → what its channel holds: a drag's medium, m/s, or a spring's point, m.
     pub forces: BTreeMap<String, [f64; 3]>,
+    pub caps: BTreeMap<String, f64>,
+    pub drives: BTreeMap<String, f64>,
 }
 
 /// One entry of the world's input track (Input track entries).
@@ -193,6 +195,7 @@ pub struct JointState {
     /// motor's.
     pub force: f64,
     pub torque: f64,
+    pub motor: f64,
 }
 
 /// #523: a hinge's angle between its bodies, deg in (−180, 180], from the rotation `[x, y, z, w]`
@@ -270,11 +273,13 @@ pub struct VehicleState {
     pub drive: f64,
     pub steer: f64,
     pub brake: f64,
+    pub free_speed: Option<f64>,
 }
 
 /// #251: a vehicle body's own fields in the canonical state, after every body's: the drive, steer
 /// and brake it holds, under the body's ID; then each wheel's, under `<body>#<wheel>`.
 pub const HELD_FIELDS: [&str; 3] = ["drive", "steer", "brake"];
+pub const HELD_LINE_FIELDS: [&str; 4] = ["drive", "steer", "brake", "free_speed"];
 pub const WHEEL_FIELDS: [&str; 3] = ["spin", "spin_rate", "touching"];
 
 /// A deep checkpoint: the backend's whole-world state as its own bytes, stamped with the backend

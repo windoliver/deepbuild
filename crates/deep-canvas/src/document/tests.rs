@@ -69,7 +69,7 @@ fn the_incremental_recheck_gives_the_full_checks_issues() {
             .collect()
     };
     let mut issues = check(&doc).issues;
-    let mut referrers = check::Referrers::of(&doc);
+    let mut referrers = Referrers::of(&doc);
     let mut seed: u64 = 96;
     for n in 0..300 {
         seed = seed
