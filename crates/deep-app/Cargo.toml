@@ -301,3 +301,7 @@ harness = false
 [[test]]
 name = "acceptance_2135"
 path = "../../tests/acceptance/2135/app/later.rs"
+
+[[test]]
+name = "acceptance_4416_arming"
+path = "../../tests/acceptance/4416/arming.rs"
