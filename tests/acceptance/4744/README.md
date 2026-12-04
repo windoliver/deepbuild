@@ -73,9 +73,11 @@ the scene without the operator draws; it proves the comparison sees a drawn box,
 materials. The wrong program for AC2 is the base: a pipeline fails and nothing is shown or raised. Its twin passes at
 the base and fails a player that shows a notice or raises whether or not anything failed.
 
-**Not yet run at the base.** The binaries built and the folder typechecks, but no test grant came in two waits (30
-and 25 minutes) on a loaded machine, so the suite never ran. `BASE-FAILURE.txt` says so, with what each test is
-expected to do there; it is INCONCLUSIVE until the suite runs once at `4746e2084` and that file holds the run.
+**Run at the base.** The suite as of `5edc5e0cc` ran once at `4746e2084` on December 4, 2026, on this Apple silicon
+Mac in headless Chrome 158 under a test grant: 2 failed, 2 passed. AC1's operator box read (0, 0, 0) on the canvas
+against view3d's (137, 217, 255), with Chrome's `RenderPipelineMTL` `XPC_ERROR_CONNECTION_INTERRUPTED` in the
+console; AC2's planted failure reached the browser and the page showed no notice, `probe().raised` `[]`. The AC1
+control and AC2's twin passed. `BASE-FAILURE.txt` holds the run.
 
 ## How AC2 makes a pipeline fail without this Mac's compiler
 
