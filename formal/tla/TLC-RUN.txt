@@ -126,3 +126,21 @@ Error: Invariant MutualExclusion is violated.
 ## LeaseKernel.release-while-starting.cfg
 Error: Invariant NoEarlyRelease is violated.
 479 states generated, 285 distinct states found, 189 states left on queue.
+
+# SpoolAndPowerCut (#4418): run 2026-12-04 UTC, same Java, tla2tools.jar of 2026-12-01, -workers 2.
+
+## SpoolAndPowerCut.cfg
+Model checking completed. No error has been found.
+9998168 states generated, 3264674 distinct states found, 0 states left on queue.
+
+## SpoolAndPowerCut.no-recheck.cfg
+Error: Invariant NoLostSpooledEvent is violated.
+6505 states generated, 2761 distinct states found, 1225 states left on queue.
+
+## SpoolAndPowerCut.ungated.cfg
+Error: Invariant AtMostOnceSideEffects is violated.
+26561 states generated, 11685 distinct states found, 5558 states left on queue.
+
+## SpoolAndPowerCut.removes-before-sync.cfg
+Error: Invariant NoLostSpooledEvent is violated.
+20987 states generated, 9400 distinct states found, 4568 states left on queue.

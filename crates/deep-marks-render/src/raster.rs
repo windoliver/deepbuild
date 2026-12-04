@@ -1089,10 +1089,10 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     p.ctx
         .render_with(&mut pixmap, &mut p.resources, req.config.rasterizer());
     let bytes = pixmap.take_rgba8(ImageAlphaType::Alpha);
-    let image = deep_pixels::RgbaImage::from_raw(u32::from(w), u32::from(h), bytes)
+    let image = image::RgbaImage::from_raw(u32::from(w), u32::from(h), bytes)
         .ok_or_else(|| refused("not_written", &req.out))?;
     image
-        .save_with_format(&req.out, deep_pixels::ImageFormat::Png)
+        .save_with_format(&req.out, image::ImageFormat::Png)
         .map_err(|_| refused("not_written", &req.out))?;
     let mut answer = json!({
         "ok": true, "width": w, "height": h, "offscreen": p.scopes.offscreen, "texts": p.texts,
@@ -1124,13 +1124,13 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         let write = |name: String, pixmap: &Pixmap| -> Result<String, Value> {
             let path = dir.join(name);
             let shown = path.display().to_string();
-            deep_pixels::RgbaImage::from_raw(
+            image::RgbaImage::from_raw(
                 u32::from(w),
                 u32::from(h),
                 pixmap.data_as_u8_slice().to_vec(),
             )
             .ok_or_else(|| refused("not_written", &shown))?
-            .save_with_format(&path, deep_pixels::ImageFormat::Png)
+            .save_with_format(&path, image::ImageFormat::Png)
             .map_err(|_| refused("not_written", &shown))?;
             Ok(shown)
         };
@@ -1285,52 +1285,6 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     }
     let size = [source.width(), source.height()];
     deep_marks_vello::image(out, size, 1.0, &Default::default())
-}
-
-/// #140: `marks` alone over transparent black at `size` px and zoom 1, as `draw` paints them with
-/// no ground and no status marks; straight alpha.
-pub(crate) fn picture(
-    marks: &[&scene::Drawn],
-    size: [u32; 2],
-) -> Result<deep_pixels::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    deep_pixels::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
-        .ok_or_else(|| refused("not_written", "picture"))
-}
-
-/// #506: `marks` over transparent black at `size` px and zoom 1, moved by `shift` px, their
-/// images read from `store` (flat: `<64 hex>`), as the raster draws them: premultiplied alpha.
-pub(crate) fn premultiplied(
-    marks: &[&scene::Drawn],
-    size: [u32; 2],
-    shift: [f64; 2],
-    store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    p.store = store;
-    p.ctx.set_transform(Affine::translate((shift[0], shift[1])));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    deep_pixels::RgbaImage::from_raw(
-        size[0],
-        size[1],
-        pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied),
-    )
-    .ok_or_else(|| refused("not_written", "picture"))
 }
 
 /// Every look role a document names, in black: geometry needs the outline, never its colors.
@@ -1636,9 +1590,11 @@ pub(crate) fn clock_ms() -> f64 {
 mod composite;
 mod glyphs;
 mod path_answer;
+mod pictures;
 mod timing;
 use composite::composite;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
+pub(crate) use pictures::{picture, premultiplied};
 use timing::mix_ms;
 pub use timing::rank_ms;

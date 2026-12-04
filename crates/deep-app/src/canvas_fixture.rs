@@ -248,9 +248,7 @@ mod live {
 
     /// RGBA pixels written as a PNG: its path.
     fn png(file: PathBuf, rgba: Vec<u8>, [w, h]: [u32; 2]) -> Option<String> {
-        deep_pixels::RgbaImage::from_raw(w, h, rgba)?
-            .save(&file)
-            .ok()?;
+        image::RgbaImage::from_raw(w, h, rgba)?.save(&file).ok()?;
         Some(file.display().to_string())
     }
 

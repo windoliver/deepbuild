@@ -647,18 +647,16 @@ fn picture(evidence: &Path, sha: &str) -> Option<Arc<RenderImage>> {
     #[cfg(feature = "canvas-fixture")]
     crate::canvas_fixture::planted_decode();
     let bytes = std::fs::read(evidence.join(sha.get(..2)?).join(sha.get(2..)?)).ok()?;
-    let mut reader = deep_pixels::ImageReader::with_format(
-        std::io::Cursor::new(bytes),
-        deep_pixels::ImageFormat::Png,
-    );
-    let mut limits = deep_pixels::Limits::default();
+    let mut reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+    let mut limits = image::Limits::default();
     limits.max_alloc = Some(64 << 20);
     reader.limits(limits);
     let mut rgba = reader.decode().ok()?.into_rgba8();
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([deep_pixels::gpui::frame(rgba)])))
+    Some(Arc::new(RenderImage::new([image::gpui::frame(rgba)])))
 }
 
 /// A panel's rect inside `area`: at its place from `area`'s corner, shrunk to fit when `area` is smaller, never grown.

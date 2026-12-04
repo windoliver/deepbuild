@@ -436,6 +436,12 @@ impl Source for Arc<deep_images::Store> {
     }
 }
 
+fn affine_of(v: &deep_canvas_marks::drawn::View) -> Affine {
+    Affine::translate((v.center[0], v.center[1]))
+        * Affine::scale(v.k)
+        * Affine::translate((-v.target[0], -v.target[1]))
+}
+
 /// What a session's frame draws: marks2d's draw list, in a build that holds marks2d, else the
 /// core's boxes; and the text module's status marks with the legend, at the document's size.
 pub struct Painted {
@@ -443,6 +449,7 @@ pub struct Painted {
     pub boxes: Vec<CoreBox>,
     pub status: Option<Arc<StatusDrawing>>,
     pub size: [f64; 2],
+    pub camera: Option<deep_canvas_marks::drawn::View>,
 }
 
 /// An item of a canvas module's kind that the core draws as `rect@1` (Kind: `draws_as`): its
@@ -712,7 +719,7 @@ impl Renderer {
                 pictures: Arc::default(),
                 runs: Arc::default(),
                 animated: Arc::default(),
-                view: None,
+                view: painted.camera.as_ref().map(affine_of),
                 noise: BTreeMap::new(),
             });
         };
@@ -726,7 +733,7 @@ impl Renderer {
             pictures,
             runs: drawing.runs.clone(),
             animated: drawing.animated.clone(),
-            view: None,
+            view: painted.camera.as_ref().map(affine_of),
             noise: BTreeMap::new(),
         })
     }

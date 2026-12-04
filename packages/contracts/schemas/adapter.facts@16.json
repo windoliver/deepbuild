@@ -435,6 +435,10 @@
         "tools": {
           "$ref": "#/$defs/texts",
           "description": "The tool calls that are questions to the person."
+        },
+        "hook": {
+          "$ref": "#/$defs/text",
+          "description": "The agent's own hook a question tool fires, where the hub catches it as a question."
         }
       },
       "required": [
@@ -852,6 +856,7 @@
         "args": {
           "$ref": "#/$defs/texts"
         },
+        "files": { "type": "array", "description": "The files whose presence means the agent is signed in, each ~/-relative to the home; any one is enough (#1689).", "items": { "type": "string", "pattern": "^~/[^\\n]+$" } },
         "signedIn": {
           "$ref": "#/$defs/text"
         }

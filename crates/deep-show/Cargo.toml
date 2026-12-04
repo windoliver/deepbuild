@@ -365,6 +365,7 @@ deep-canvas-physics = { path = "../deep-canvas-physics" }
 deep-physics-rapier = { path = "../deep-physics-rapier" }
 # Issue #380: the shipped effects module, in R2's build set beside scene3d.
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-effects-source = { path = "../deep-effects-source" }
 deep-canvas-sandbox = { path = "../deep-canvas-sandbox" }
 # Issue #453: the loop canvas module (geometry.shading), in the full build set.
 deep-canvas-loop = { path = "../deep-canvas-loop" }
@@ -390,7 +391,8 @@ deep-text = { path = "../deep-text" }
 # Issue #402: a terminal's PTY (openpty, login_tty, the window size) and stopping what serve
 # started, by PID; already in the lockfile.
 libc = "0.2"
-deep-pixels = { path = "../deep-pixels", features = ["image"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
+image = { package = "deep-pixels", path = "../deep-pixels" }
 # Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an
 # indexed PNG; both already in the lockfile.
 gif = "0.14"
@@ -433,6 +435,8 @@ crc32fast = "1"
 serde_json = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# #4454: the facade's GPUI frames and captures, only where gpui-kit is.
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "noop", "metal"] }
 deep-replica = { path = "../deep-replica" }
 deep-text-gpui = { path = "../deep-text-gpui" }
