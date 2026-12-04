@@ -175,6 +175,20 @@
       "reason": "retired by #4278's blind redraft: the first draft holds testsRun to 4 x 20 = 80, and under #4278 a band is read from its Wilson interval, so the descender's 20 of 20 (0.839 to 1) crosses its band [0.9, 1] and it plays a look more, each added run counted in testsRun (#4278 criterion 6); tests/acceptance/555-redraft-4278/ is its test. It still runs and reads as LISTED.",
       "approval": "#4278, the owner's choice in its session on 2026-12-04 (\"Blind redraft of #555\") to redraft, blind, #555 criterion 1's test for #4278's added looks",
       "redraft": "tests/acceptance/555-redraft-4278/"
+    },
+    {
+      "id": "tests/acceptance/4291/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each › #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call",
+      "note": "",
+      "reason": "retired by #4291's blind redraft: this first draft judges its timings without each run's idle cores, and since dec2f2f2e (#4609) the timing judge in scripts/benchmark.mjs needs them, so on main it reads INCONCLUSIVE whatever the timings. tests/acceptance/4291-redraft-4609/ is its test, the same two budgets read with idle cores (BASE-RUN.txt). It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redraft in place of this file",
+      "redraft": "tests/acceptance/4291-redraft-4609/"
+    },
+    {
+      "id": "tests/acceptance/4291/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each › #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's",
+      "note": "",
+      "reason": "retired by #4291's blind redraft: this first draft judges its timings without each run's idle cores, and since dec2f2f2e (#4609) the timing judge in scripts/benchmark.mjs needs them, so on main it reads INCONCLUSIVE whatever the timings. tests/acceptance/4291-redraft-4609/ is its test, the same two budgets read with idle cores (BASE-RUN.txt). It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redraft in place of this file",
+      "redraft": "tests/acceptance/4291-redraft-4609/"
     }
   ]
 }
