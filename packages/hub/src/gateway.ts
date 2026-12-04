@@ -4,7 +4,7 @@ import { gatewayIn } from './root-config.js';
 import { GatewayStreams, kindsOf, seqOf } from './gateway-streams.js';
 import { GatewayTokens, SCOPE_TOOLS, type GatewayScope, type GatewayToken } from './gateway-tokens.js';
 import { toolList } from './tools.js';
-import { refusal, type Refusal } from './wire.js';
+import { nextBlock, refusal, type Refusal } from './wire.js';
 
 type Obj = Record<string, unknown>;
 type Code = 'mcp.unauthorized' | 'mcp.scope_denied' | 'mcp.origin_refused' | 'mcp.token_revoked';
@@ -164,8 +164,10 @@ export class McpGateway {
       case 'tools/call': {
         if (!tool || (!scope.has(tool) && !(this.o.skipsScope && (OWN[tool] || toolList().some((t) => t.name === tool))))) return { denied: true };
         const call = called(tool, params.arguments ?? {});
-        const done = 'stray' in call ? { ok: false as const, value: refusal('unlisted_field', `/params/arguments/${call.stray}`, `Leave out ${call.stray}: ${tool} takes ${Object.keys(OWN[tool]!.properties).join(', ')}.`, call.stray) } : await this.o.forward(call.method, call.params);
-        return { outcome: done.ok ? 'accepted' : 'refused', code: done.ok ? null : done.value.code, message: { result: { content: [{ type: 'text', text: JSON.stringify(done.value) }], isError: !done.ok, ...(done.ok ? { structuredContent: done.value } : {}) } } };
+        const done = 'stray' in call ? { ok: false as const, value: refusal('unlisted_field', `/params/arguments/${call.stray}`, `Leave out ${call.stray}: ${tool} takes ${Object.keys(OWN[tool]!.properties).join(', ')}.`, call.stray, false, { code_page: 'deep://codes/unlisted_field' }) } : await this.o.forward(call.method, call.params);
+        if (done.ok) return { outcome: 'accepted', code: null, message: { result: { content: [{ type: 'text', text: JSON.stringify(done.value) }], isError: false, structuredContent: done.value } } };
+        const { next, ...error } = done.value;
+        return { outcome: 'refused', code: error.code, message: { result: { content: [{ type: 'text', text: JSON.stringify(error) }, ...(next ? [nextBlock(next)] : [])], isError: true } } };
       }
       default: return { outcome: 'refused', code: 'unknown_method', message: { error: { code: -32601, message: `Method ${method} not found: the gateway serves initialize, ping, tools/list and tools/call.` } } };
     }

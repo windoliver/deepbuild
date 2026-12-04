@@ -41,11 +41,57 @@ A TLA+ model of three hub protocols shared by several people and devices (#4469)
 | `tried-after-send` | `tried` is kept only once the send ends | `NoDuplicateChannelSendOnRestart` |
 | `resends-timed-out` | a timed-out card is not kept, so the restarted hub sends it again | `NoDuplicateChannelSendOnRestart` |
 
+## LeaseKernel
+
+A TLA+ model of the lease table (`packages/leases/src/index.ts`) and the record's leases projection and lifecycle gate (`packages/record/src/{projections,lifecycle}.ts`), on one host, an exact key held exclusive or shared, and a pool of `PoolSize` units (#4414). A lease's host only decides which leases can conflict: `LeaseKernel-two-hosts.cfg` checks the fix on two hosts with two lease IDs and a pool of one, and `packages/record/test/lifecycle.test.ts` holds the record's two-host cases. Two lease tables share one record. Each decides on what it read of the record, then appends `lease.acquired`; the other's append can land between the two, and the record's gate refuses whichever conflicts with a lease it holds. A table tells its caller granted only once it reads its append back held. A run's process goes `starting`, `tracked`, `ended` (or is cleaned up before it is tracked); a table releases its own leases.
+
+- `MutualExclusion`: no two leases the callers were told they hold, or the record holds, conflict on one host's key (two holders, either exclusive), and no table holds more than `PoolSize` of a pool on a host. A pool's size is its table's; the record does not bound it across tables.
+- `NoProjectionOverwrite`: every lease the record holds has its own row in the projection.
+- `NoEarlyRelease`: no lease is released while its run's process is starting or tracked and not proven ended.
+
+Each run appends at most `MaxIds` leases; `IdsSpent` is the end once they are spent, so TLC still reports any other state with no next step as a deadlock. Hosts, holders and tables are interchangeable, so each config checks one state of each `Symmetric` class; the fix's check takes about 20 s with one worker, within the 100 s that `tests/acceptance/4414/model.test.ts` gives it.
+
+`LeaseKernel.cfg` is the fix. Each other `.cfg` plants one wrong program:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `keyed-by-key` | the projection keyed by `(kind, key)` | `NoProjectionOverwrite` |
+| `no-gate` | `lease.acquired` moves `requested -> held` with no guard | `MutualExclusion` |
+| `ignores-refusal` | a table tells its caller granted without reading back the record's refusal | `MutualExclusion` |
+| `release-while-starting` | `release()` reads only tracked processes, not a run whose process is starting | `NoEarlyRelease` |
+
 Run a model from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
 
 ```sh
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RemoteHostAndRootPlan.cfg RemoteHostAndRootPlan.tla
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config MultiDeviceAndChannels.cfg MultiDeviceAndChannels.tla
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LeaseKernel.cfg LeaseKernel.tla
 ```
 
 `TLC-RUN.txt` holds one run of each config of each model. #4422 runs this folder in the local preflight.
+
+# AgentEndToEndClosure
+
+A TLA+ model of an agent closing its task through the hub's MCP tools (`packages/hub/src/{tools,mcp-operations}.ts`, #4446): it claims with `deep_claim`, runs its checks with `deep_run`, and may slip once, calling a misspelt tool or giving a malformed commit. Each constant is one thing the hub does:
+
+- `Defaults`: `deep_claim({})` binds the session's task, the next attempt, the worktree's HEAD and scope `session`, so no turn is spent on `git rev-parse HEAD` or looking up `task_ref` and `attempt`.
+- `Batch`: `deep_run({ check: "all" })` runs every check the spec names in one call, of `Checks` checks.
+- `Explicit`: `deep_run` has its own case, and a tool the hub doesn't answer is refused `not_found`, never run as a check.
+- `Hints`: every refusal comes with a structured `next`, a call to make or a code's page, so the agent's next turn acts on it.
+
+`ZeroBoilerplateTurns`: no turn is a lookup or a second `deep_run` for one more check. `NoDeadEndOrLoop`: no refusal leaves the agent with no next call, no unknown tool runs a check, and the task closes in two turns plus one per slip.
+
+`AgentEndToEndClosure.cfg` is the hub's design. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `needs-head` | `deep_claim` requires `commit`, `task_ref` and `attempt` | `ZeroBoilerplateTurns` |
+| `one-check-a-call` | `deep_run` takes one check a call | `ZeroBoilerplateTurns` |
+| `default-runs-check` | the switch's `default:` runs `runCheck` | `NoDeadEndOrLoop` |
+| `bare-refusals` | refusals carry prose alone, with no `next` | `NoDeadEndOrLoop` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config AgentEndToEndClosure.cfg AgentEndToEndClosure.tla
+```
+
+The model is of the protocol, not the code: the hub's tests (`packages/hub/test/claim-defaults.test.ts`) and `tests/acceptance/4446` hold the code to each constant.

@@ -2321,6 +2321,20 @@ impl Contract for AdapterFactsV16Schema {
     }
 }
 
+deep_contracts::record!(AdapterFactsV16LaunchResume {
+    pub readBy: String => req, RULE_3;
+    pub args: Vec<String> => req, RULE_40;
+} [req args, req readBy]);
+
+deep_contracts::record!(AdapterFactsV16Launch {
+    pub readBy: String => req, RULE_3;
+    pub conformance: String => req, RULE_3;
+    pub session: AdapterFactsLaunchSession => opt;
+    pub resume: AdapterFactsV16LaunchResume => opt;
+    pub readOnlyJob: AdapterFactsLaunchReadOnlyJob => opt;
+    pub started: AdapterFactsV12LaunchStarted => opt;
+} [req conformance, req readBy, opt readOnlyJob, opt resume, opt session, opt started]);
+
 deep_contracts::record!(AdapterFactsV16SignIn {
     pub readBy: String => req, RULE_3;
     pub conformance: String => req, RULE_3;
@@ -2342,7 +2356,7 @@ deep_contracts::record!(AdapterFactsV16 {
     pub hookTimeouts: AdapterFactsHookTimeouts => req;
     pub routes: AdapterFactsV12Routes => opt;
     pub continuation: AdapterFactsContinuation => req;
-    pub launch: AdapterFactsV12Launch => req;
+    pub launch: AdapterFactsV16Launch => req;
     pub sandbox: AdapterFactsV12Sandbox => opt;
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
@@ -3116,7 +3130,7 @@ deep_contracts::record!(AdapterFactsV9 {
     pub hookTimeouts: AdapterFactsHookTimeouts => req;
     pub routes: AdapterFactsV12Routes => opt;
     pub continuation: AdapterFactsContinuation => req;
-    pub launch: AdapterFactsV12Launch => req;
+    pub launch: AdapterFactsV16Launch => req;
     pub sandbox: AdapterFactsV12Sandbox => opt;
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
@@ -9791,6 +9805,41 @@ deep_contracts::record!(ExtensionManifest {
     pub notices: Vec<String> => opt, RULE_232;
     pub actions: Vec<String> => opt, RULE_232;
 } [opt access, opt actions, opt checks, opt codes, req digest, opt events, req id, opt notices, opt panels, opt provides, opt publisher_key, opt replaces, opt stores, opt uses, req version]);
+} {}}
+
+deep_contracts::hub! {{
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExtensionRolledBackKind;
+
+impl Contract for ExtensionRolledBackKind {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"extension.rolled_back\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"extension.rolled_back\"");
+    }
+}
+
+deep_contracts::record!(ExtensionRolledBackData {
+    pub id: String => req, RULE_215;
+    pub version: String => req, RULE_226;
+    pub restored: String => req, RULE_226;
+    pub why: String => req, RULE_6;
+} [req id, req restored, req version, req why]);
+
+deep_contracts::record!(ExtensionRolledBack {
+    pub v: AcceptanceStateV => req;
+    pub id: String => req, RULE_0;
+    pub kind: ExtensionRolledBackKind => req;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: ExtensionRolledBackData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, req ts, req v, req writer]);
 } {}}
 
 deep_contracts::hub! {{
@@ -19653,6 +19702,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "extension.edges@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionEdges>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "extension.host@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionHost>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "extension.manifest@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionManifest>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "extension.rolled_back@1" => deep_contracts::hub!({deep_contracts::encode::<ExtensionRolledBack>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "fix.recorded@1" => deep_contracts::hub!({deep_contracts::encode::<FixRecorded>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "forge.refused@1" => deep_contracts::hub!({deep_contracts::encode::<ForgeRefused>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "guard.overridden@1" => deep_contracts::hub!({deep_contracts::encode::<GuardOverridden>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,

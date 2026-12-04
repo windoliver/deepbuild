@@ -87,6 +87,17 @@ function releasePacks(): { folder: string; pack?: PackVersion; error?: string }[
 }
 
 /** A version the pack check refused (#1720), kept with its issues so it isn't checked again: `checks` counts the runs. */
+function readable(file: string): PackVersion | undefined {
+  try {
+    const pack = JSON.parse(readFileSync(file, 'utf8')) as PackVersion;
+    if (object(pack) && typeof pack.ref === 'string') return pack;
+    throw Error('it names no ref');
+  } catch (e) {
+    process.stderr.write(`deep hub: ${file} doesn't read (${e instanceof Error ? e.message : String(e)}); safe mode leaves that pack out and as it is\n`);
+    return undefined;
+  }
+}
+
 interface Refusal { ref: string; digest: string; issues: unknown[]; checks: number }
 
 /** Only a copy that passed the canvas pack check is registered. A republished version can't change its bytes. */
@@ -97,13 +108,13 @@ export class Packs {
   /** The release's packs, read, checked and installed once a process, as the canvas core starts (#1720). */
   private shipping?: ReturnType<typeof releasePacks>;
   private release?: Promise<Obj[]>;
-  constructor(root: string) {
+  constructor(root: string, safe = false) {
     this.folder = join(root, 'packs');
     this.checks = { dir: join(this.folder, 'checked'), key: randomBytes(32).toString('hex') };
     mkdirSync(join(this.folder, 'refused'), { recursive: true });
     for (const name of readdirSync(this.folder)) if (name.endsWith('.json')) {
-      const pack = JSON.parse(readFileSync(join(this.folder, name), 'utf8')) as PackVersion;
-      this.held.set(pack.ref, pack);
+      const pack = safe ? readable(join(this.folder, name)) : JSON.parse(readFileSync(join(this.folder, name), 'utf8')) as PackVersion;
+      if (pack) this.held.set(pack.ref, pack);
     }
   }
   private refusalFile(ref: string): string { return join(this.folder, 'refused', `${hash(ref)}.json`); }

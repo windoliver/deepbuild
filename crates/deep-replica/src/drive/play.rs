@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_logic::play::{piece_of, play, Plants};
 use deep_logic::world::World;
-use image::{GrayImage, ImageFormat, Luma};
+use deep_pixels::{GrayImage, ImageFormat, Luma};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -173,6 +173,10 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     let mut reply = play(piece, &stored, call, plants, &mut frame).map_err(refusal)?;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));
+    }
+    if call.get("access").is_some_and(|a| !a.is_null()) {
+        reply["access"] =
+            super::access::report(call, piece, &stored, &reply, out).map_err(refusal)?;
     }
     if call.get("recording").and_then(Value::as_bool) == Some(true) {
         reply["recording"] = json!(recording(&reply, &dir)?);

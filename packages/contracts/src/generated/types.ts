@@ -3431,6 +3431,10 @@ export interface AdapterFactsV16 {
       readBy?: AdapterFactsV16Text;
       args: AdapterFactsV16Texts;
     };
+    resume?: {
+      readBy: AdapterFactsV16Text;
+      args: AdapterFactsV16Texts;
+    };
     readOnlyJob?: {
       readBy?: AdapterFactsV16Text;
       args: AdapterFactsV16Texts;
@@ -6969,6 +6973,10 @@ export interface AdapterFactsV9 {
     conformance: AdapterFactsV9Text;
     session?: {
       readBy?: AdapterFactsV9Text;
+      args: AdapterFactsV9Texts;
+    };
+    resume?: {
+      readBy: AdapterFactsV9Text;
       args: AdapterFactsV9Texts;
     };
     readOnlyJob?: {
@@ -12138,6 +12146,26 @@ export interface ExtensionManifest {
   codes?: Array<string>;
   notices?: Array<string>;
   actions?: Array<string>;
+}
+
+/** extension.rolled_back@1 */
+export interface ExtensionRolledBack {
+  v: 1;
+  id: string;
+  kind: "extension.rolled_back";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    id: string;
+    version: string;
+    restored: string;
+    why: string;
+  };
+  evidence?: Array<string>;
 }
 
 /** fix.recorded@1 */
