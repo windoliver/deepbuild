@@ -2,6 +2,21 @@
 
 Each model's own `.cfg` is the hub's design; each other `.cfg` of that model plants one wrong program, and TLC must find its invariant violated.
 
+## SpoolAndPowerCut
+
+A TLA+ model of deep-hook's spool and the hub's replay of it (`crates/deep-hook/src/spool_file.rs`, `packages/hub/src/spool.ts`), with two hooks spooling while the hub replays (#4418). A hook opens `spool.jsonl` (making it when it's gone), appends its line, then looks whether the path still names the file it wrote and, if not, writes the line again, three tries in all. The hub moves `spool.jsonl` aside and reads the moved file with no wait, replays each line and makes a FULL commit, then reads the file again and replays what landed since, removing it only once a read after a FULL commit finds nothing new. A line already in the record tries no host again. With writers that look at the path, the read again only spares a writer its next try: `NoLostSpooledEvent` holds without it. The hub may crash once at any step, keeping its commits, and the power may go once, taking every commit since the last FULL one and what it did with them.
+
+- `NoLostSpooledEvent`: a hook that finished its spool has its event in the record or its line in a file the hub will still read.
+- `AtMostOnceSideEffects`: no hook's side effects in the record (its asks, holds, counters and its network try's reading) happen twice, a line spooled twice or a file replayed again after a crash before its removal included. A replayed line's network try and its event are one step here: the hub tries no host for a hook whose event is committed, but a crash between a try and its event's commit, or a power cut, can try the host again.
+
+`SpoolAndPowerCut.cfg` is the hub's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-recheck` | a writer that doesn't look at the path after its write, so a line it writes to the moved file once the hub removed it is never read | `NoLostSpooledEvent` |
+| `ungated` | the base's replay: each line's network try runs whether or not its event is in the record already | `AtMostOnceSideEffects` |
+| `removes-before-sync` | a file removed with its events in NORMAL commits only | `NoLostSpooledEvent` |
+
 ## RemoteHostAndRootPlan
 
 A TLA+ model of the hub's remote runs and root plans (`packages/hub/src/hosts.ts`), with each behavior moving one of three parts (#4468):

@@ -1279,8 +1279,7 @@ export class Core {
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
-    this.hooksIn++;
-    const intake = Promise.all([prior, replayed, tried, item]).then(async () => {
+    const intake = Promise.resolve(replayed).finally(() => { this.hooksIn++; }).then(() => Promise.all([prior, tried, item])).then(async () => {
       const duplicate = replayed && (await this.record.raw('SELECT 1 FROM events WHERE id = ? LIMIT 1', [meta.id])).length > 0;
       return this.queue(() => this.handleHook(drafts, meta, writer, Boolean(duplicate)));
     }).finally(() => { this.hooksIn--; });
