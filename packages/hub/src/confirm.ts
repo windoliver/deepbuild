@@ -120,7 +120,7 @@ export class Confirmer {
   }
 
   private async enrollHello(at: number): Promise<string | undefined> {
-    const { stdout, stderr } = await this.helloRan('enroll');
+    const { stdout, stderr } = await this.helloRan('enroll', Buffer.concat([canonicalize({ words: 'set up Windows Hello to confirm your answers to DeepBuild' }), Buffer.from('\n')]));
     const reply = replyOf(stdout);
     if (reply?.error === 'cancelled') return 'the Windows Hello prompt was cancelled';
     if (typeof reply?.public_key !== 'string') return `Windows Hello made no key: ${String(reply?.error ?? (stderr.trim().slice(0, 200) || 'no public key'))}`;

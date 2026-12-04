@@ -1146,6 +1146,7 @@ mod opens;
 pub use opens::*;
 
 /// This process's peak resident memory, in bytes.
+#[cfg(unix)]
 fn peak_rss() -> Option<f64> {
     let mut usage: libc::rusage = unsafe { std::mem::zeroed() };
     // SAFETY: getrusage writes the struct it is given and nothing else.
@@ -1158,6 +1159,35 @@ fn peak_rss() -> Option<f64> {
         1024.0
     };
     Some(usage.ru_maxrss as f64 * scale)
+}
+
+#[cfg(windows)]
+fn peak_rss() -> Option<f64> {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Counters {
+        size: u32,
+        page_faults: u32,
+        peak_working_set: usize,
+        working_set: usize,
+        rest: [usize; 6],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn K32GetProcessMemoryInfo(
+            process: *mut std::ffi::c_void,
+            counters: *mut Counters,
+            size: u32,
+        ) -> i32;
+    }
+    let mut counters = Counters {
+        size: std::mem::size_of::<Counters>() as u32,
+        ..Counters::default()
+    };
+    let read =
+        unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.size) };
+    (read != 0).then_some(counters.peak_working_set as f64)
 }
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {

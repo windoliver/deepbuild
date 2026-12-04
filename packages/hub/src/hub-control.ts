@@ -284,6 +284,8 @@ export class HubControl {
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
       case 'extension.restart': return this.authority.restartExtension(params, context);
+      case 'extension.disable': return this.authority.disableExtension(params, context);
+      case 'project.trust': return this.authority.answerTrust(params, context);
       case 'extension.stage': return this.stages.stage(params, await this.options.state().agentAbove(context.peer));
       case 'extension.verify': return this.stages.verify(params);
       case 'extension.activate': return this.stages.activate(params);

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/playtest",
   "version": "1.0.0",
-  "digest": "d1:3e4e4b80e62e175e445eaec2330b2784c9a9dcbd1d20593f783856eac50b550f",
+  "digest": "d1:3e6ad4af6aac32c56199517923b374d74cfb173e7037998209de72980a5250cb",
   "checks": [
     "playtest",
     "rules.legal",
