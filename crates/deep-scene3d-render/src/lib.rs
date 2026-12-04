@@ -77,6 +77,7 @@ use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surf
 use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
+use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
@@ -1374,14 +1375,6 @@ fn read_list(device: &Device, view: &cull::View) -> Vec<u32> {
         .take(count as usize)
         .copied()
         .collect()
-}
-
-fn view_name(k: usize) -> String {
-    match k {
-        cull::CAMERA => "view".to_string(),
-        cull::KEY_MAP => "key".to_string(),
-        k => format!("cascade{}", k - cull::CASCADES),
-    }
 }
 
 /// A batch's name: its (prototype mesh key, material).

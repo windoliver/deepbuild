@@ -431,8 +431,14 @@ impl Session {
             .by_step
             .get(&self.at)
             .map_or(&[][..], Vec::as_slice);
-        motor::step(&mut self.b, &self.w, self.run.falls, inputs, &Targets::default())
-            .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
+        motor::step(
+            &mut self.b,
+            &self.w,
+            self.run.falls,
+            inputs,
+            &Targets::default(),
+        )
+        .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.at += 1;
         let k = self.at;
         self.rows.insert(

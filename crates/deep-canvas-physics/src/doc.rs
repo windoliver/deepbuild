@@ -129,12 +129,6 @@ pub struct Motor {
     pub line: Option<Line>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Line {
-    pub stall: f64,
-    pub free_speed: f64,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Joint {
     pub kind: JointKind,
@@ -258,6 +252,7 @@ pub use dims::Flat;
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use laws::{held, Law, LAWS};
+pub use line::Line;
 pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
 pub use reads::{Formula, Reduce, Sampled};
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};

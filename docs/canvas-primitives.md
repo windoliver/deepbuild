@@ -1709,6 +1709,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `modifier.gpu` | `mod.sway@1`, `mod.bob@1`, `mod.wave@1`, `mod.spin@1` | closed: ring | a case needs a per-instance deform on the GPU none of the four gives, as a first-party kind with its fixtures | a CPU deform (`mod.displace@1`, `mod.simple_deform@1`, `mod.curve_deform@1`) or an operator's `vertex_offset` output |
 
+#### Field lists: `net`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `net.server@1.auth` | `token`, `none` | closed: record | a host checks a client some other way than a token it holds | auth: none, with the host behind its own gate |
+| `net.server@1.visibility` | `all`, `owner`, `team`, `spatial` | closed: record | a piece names who may see an element some other way than its owner, team or position | all, with the element's bytes left out of the piece's logic arrays |
+
 #### Field lists: `plate`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -10629,7 +10636,7 @@ For: packs and agents that write operators as code they already know: a toon ram
 - Refused: globals, bindings and overrides of its own; `loop` and `while`; a pointer past a function's own locals; recursion; a second entry; any builtin or type the op table lacks
 - Issue: `operator_source {line, column, construct}`
 
-**Semantics:** A source is one way to write an operator's graph, never a second kind of operator. At check the effects module's pinned front end parses it with naga's WGSL parser, finds the entry for the operator's kind and lowers it statement by statement, in source order, to steps of the public op table; anything with no step is refused, naming its line, column and construct, and nothing is approximated. The lowered graph then runs the whole check (Compile, validate and cache): its key is its canonical steps, so a source and a hand-written graph that lower alike share one pipeline; its cost is estimated from those steps; and its determinism class is computed from them (Determinism class). The core writes the WGSL a GPU runs from that graph, as for any graph, so the source's text never reaches naga's backends, a pipeline or the GPU. `deep_query` returns the lowered graph beside the source, each step naming its line.
+**Semantics:** A source is one way to write an operator's graph, never a second kind of operator. At check a pinned front end parses it with naga's WGSL parser. The host lends that front end, with its asset store and op table, to the effects module at the seal, so no canvas module links naga or reads state of its own between checks; a build that lends none refuses a source with `operator_source`. The front end finds the entry for the operator's kind and lowers it statement by statement, in source order, to steps of the public op table; anything with no step is refused, naming its line, column and construct, and nothing is approximated. The lowered graph then runs the whole check (Compile, validate and cache): its key is its canonical steps, so a source and a hand-written graph that lower alike share one pipeline; its cost is estimated from those steps; and its determinism class is computed from them (Determinism class). The core writes the WGSL a GPU runs from that graph, as for any graph, so the source's text never reaches naga's backends, a pipeline or the GPU. `deep_query` returns the lowered graph beside the source, each step naming its line.
 
 **Cost:** Parsing and lowering O(source) once per source hash, off the UI thread, about 1 ms per 300 lines (estimate); then the graph's own check and compile; nothing per frame beyond the graph's cost
 
