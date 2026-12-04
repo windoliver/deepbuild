@@ -31,7 +31,7 @@ import { Beats } from './beat.js';
 import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
-import { forgeAppIn, stackSlotsIn } from './root-config.js';
+import { auditIn, forgeAppIn, stackSlotsIn } from './root-config.js';
 import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
@@ -112,7 +112,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -349,6 +349,7 @@ export class Core {
   private readonly handlerFailures = new HandlerFailures({ appendCore: (kind, data, extra, who) => this.appendCore(kind, data, extra, who), appendReading: (session, agent, reading) => this.appendReading(session, agent, reading) });
   private stopping = false;
   private replaying: Promise<unknown> | undefined;
+  private replayRun: Promise<{ lines: Promise<void>; done: Promise<void> } | undefined> | undefined;
   /** Only the drops-post-tool-use and replay-appends-twice plants read them. */
   private dropped = false;
   /** The newest hook ID #2026's planted asker read; only that plant reads it. */
@@ -521,7 +522,7 @@ export class Core {
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
-      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle,
+      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir), slept: (from, to) => sleptBetween(this, from, to), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -671,7 +672,7 @@ export class Core {
     // Stream events commit in batches; each FULL one commits the batch before it, then itself, and the core's own made in
     // one turn, an answer and the decision it saves, share one (#22, #4425).
     // Each read counted against the call it runs for, where one counts its queries (#1576).
-    this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, ...(this.options.plant === 'commit-each' ? { commitEach: true } : { batched: { busy: () => this.hooksIn > 0 } }), ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
+    this.record = counted(receipting(await openRecord({ path: this.root.ledger, now: this.now, evidence: this.store, readers: transcriptReaders, ...(this.options.plant === 'commit-each' ? { commitEach: true } : { batched: { busy: () => this.hooksIn > 0 && !this.replaying } }), ...(storage ? { storage } : {}), ...(this.options.plant === 'turn-closes-at-child-stop' ? { plant: this.options.plant } : {}), ...(this.replayTold ? { replaying: this.replayTold } : {}) })));
     if (process.env.DEEP_HUB_TEST_CRASH) this.record = crashing(this.record, process.env.DEEP_HUB_TEST_CRASH);
     if (process.env.DEEP_HUB_TEST_READS) this.record = readsLogged(this.record, process.env.DEEP_HUB_TEST_READS);
     const fixRecords = new FixRecords({ plant: this.options.plant, raw: (q, p) => this.record.raw(q, p), appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
@@ -757,8 +758,7 @@ export class Core {
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
     if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
       const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
-      const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
-      if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
+      await beatGap(this, beat, now, (from, to) => asks.away(from, to), (data) => this.appendCore('machine.slept', data));
       const shown = await due();
       if (shown) {
         await asks.tick();
@@ -767,7 +767,7 @@ export class Core {
       await this.delivery.continues();
       const waiting = (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
       const held = asks.heldUntil();
-      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) };
+      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) || this.supervisor?.holdsAwake === true };
       return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
     });
   }
@@ -1277,9 +1277,9 @@ export class Core {
     const pending = this.promptItems.settling.get(meta.id); if (pending) return pending;
     plantedKeeps(this.options.plant, 'keeps-every-hook', meta.id, drafts);
     this.delivery.track(meta);
-    // What deep-hook spooled ran before this hook, so a replay this hook starts, or one running, goes first.
+    // What deep-hook spooled goes before this hook: a replay's lines, not the FULL commit that lets it remove them.
     this.replayLate();
-    const replayed = this.replaying ?? (!this.opened ? this.ready : undefined);
+    const replayed = this.replayRun?.then((run) => run?.lines) ?? (!this.opened ? this.ready : undefined);
     // Network work runs before it queues, so it holds no other hook of any session (#85, #2068).
     const tried = this.tryNetwork(drafts, meta);
     const item = this.promptItems.read(drafts, meta), prior = this.promptItems.ordering.get(meta.session);
@@ -1325,11 +1325,10 @@ export class Core {
     // A file a failed replay kept is taken again once appends work again.
     if (!this.spool.waiting(kept)) return;
     // A hub that couldn't start replays nothing; its start reports why.
-    this.replaying = this.ready
-      .then(() => this.spool.replay(), () => undefined)
-      .catch((error: unknown) => process.stderr.write(`deep hub: the spool replay stopped: ${error instanceof Error ? error.message : String(error)}\n`))
+    this.replaying = (this.replayRun = this.ready.then(() => this.spool.run(), () => undefined)).then((run) => run?.done)
       .finally(() => {
         this.replaying = undefined;
+        this.replayRun = undefined;
         // The turns that waited on the replay are judged now, after the hooks queued before.
         void this.queue(async () => {
           for (const session of this.state.sessions.values()) {
