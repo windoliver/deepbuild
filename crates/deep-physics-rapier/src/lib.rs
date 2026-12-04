@@ -39,6 +39,7 @@ pub mod cast;
 pub mod channels;
 mod character;
 mod dim2;
+mod follow;
 mod forces;
 pub mod fp;
 mod inputs;
@@ -136,6 +137,9 @@ pub enum Twin {
     CheckpointDropsTurns,
     /// The backend caps as before but writes no `fault {kind: speed_cap}`.
     SpeedCapSilent,
+    FollowKeepsRotation,
+    FollowSetsOutright,
+    FollowNormalizes,
     /// A joint's force is its impulse over the whole step, not the substep it came from.
     ForcePerStep,
     /// A kinematic solve that ends its iteration cap past its tolerance reports success.
@@ -815,18 +819,11 @@ impl Rapier {
         ))
     }
 
-    /// Sets what a step reads of its scene (#1918): each kinematic body's next position, keeping
-    /// its rotation; each channel motor's target, touching the joint only when it changes; and in
-    /// kinematic mode the solve's placements, each driven joint at its channel's coordinate (#523:
-    /// kinematic.rs).
-    fn aim(&mut self, t: &Targets) {
-        for (id, pos) in &t.poses {
-            if let Some(h) = self.handle_of(id) {
-                let rb = &mut self.world.bodies[h];
-                let p = Pose::from_parts(v3(*pos), *rb.rotation());
-                rb.set_next_kinematic_position(p);
-            }
-        }
+    /// Sets what a step reads of its scene (#1918): each kinematic body's next pose (#2318); each
+    /// channel motor's target, touching the joint only when it changes; and in kinematic mode the
+    /// solve's placements, each driven joint at its channel's coordinate (#523: kinematic.rs).
+    fn aim(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
+        self.follow(t, turns);
         for (id, h, kind, m) in &self.motors {
             let Some(target) = t.motors.get(id) else {
                 continue;
@@ -1229,13 +1226,14 @@ impl Backend for Rapier {
         self.wheel_rows.clear();
         self.placed.clear();
         self.moved.clear();
+        let (turns, flips) = self.turns(targets)?;
         let resting = self.vehicles.resting(&self.world);
         self.apply(inputs)?;
         self.walk();
         let before = self.before();
         let start = self.start();
         let watched = self.readings();
-        self.aim(targets);
+        self.aim(targets, &turns);
         self.push(targets);
         self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
@@ -1291,6 +1289,7 @@ impl Backend for Rapier {
         self.step += 1;
         self.vehicles.rouse(&mut self.world, &resting);
         self.last = self.gather(&before);
+        self.last.extend(flips);
         self.last.append(&mut self.walked);
         let turned = self.turned(&start);
         self.last.extend(turned);

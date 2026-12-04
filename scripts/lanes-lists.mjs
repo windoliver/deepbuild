@@ -1218,5 +1218,7 @@ byHand.push('tests/acceptance/2315/hub-trust.test.ts');
 redrafted['tests/acceptance/1406/classify.test.mjs'] = 'tests/acceptance/1406-redraft-4689/';
 redrafted['tests/acceptance/1873/load.test.mjs'] = 'tests/acceptance/1873-redraft-4689/';
 byHand.push('tests/acceptance/1406/classify.test.mjs', 'tests/acceptance/1873/load.test.mjs');
+redrafted['tests/acceptance/3421/recorded.test.ts'] = 'tests/acceptance/3421-redraft-4646/';
+byHand.push('tests/acceptance/3421/recorded.test.ts');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
