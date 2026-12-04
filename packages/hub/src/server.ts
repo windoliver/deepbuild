@@ -43,8 +43,7 @@ import { gatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
 import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
-import { writeSynced } from './vfs.js';
-import { restoreShippedEntries, writeHookTables } from './guards.js';
+import { restoreShippedEntries, writeHookTables, writeRules } from './guards.js';
 import { ASKED, CLOSE_AFTER_PASS, mayBreakForm, ONE_PR } from './rule-drafts.js';
 import { budgetFile, readBudget, spend, spentWhy } from './restart-budget.js';
 import { parserInline, parserPool, type Parsers } from './parser-pool.js';
@@ -1067,7 +1066,7 @@ class Hub {
       else if (kept !== undefined) {
         if (!rewrite) return this.rulesSeen.entries;
         try {
-          writeSynced(file, Buffer.from(kept));
+          writeRules(this.root.dir, kept);
           this.rulesRewritten = `${file} ${why}, so deep-hook could match no call against its guards; the hub wrote it again as it last read it.`;
         } catch { /* it can't be written either: deep-hook goes on naming it, and the next change to it is tried again */ }
         this.rulesSeen.key = fileKey(file);
