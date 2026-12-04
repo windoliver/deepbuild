@@ -13,7 +13,7 @@ use common::{run, scratch};
 use serde_json::{json, Value};
 
 fn pixel(path: &Path, x: f64, y: f64) -> [u8; 3] {
-    let p = image::open(path)
+    let p = deep_pixels::open(path)
         .unwrap()
         .to_rgb8()
         .get_pixel(x as u32, y as u32)

@@ -179,6 +179,7 @@ export interface Deep {
         type: string;
         options?: {
             readings?: Array<string>;
+            codes?: Array<string>;
         };
     }): Promise<unknown>;
     registerDevice(params: {

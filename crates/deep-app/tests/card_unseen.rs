@@ -56,8 +56,8 @@ fn stored(bytes: &[u8]) -> String {
 /// A taste call that judges one 100 by 100 picture.
 fn judging_a_picture() -> Value {
     let mut png = std::io::Cursor::new(Vec::new());
-    image::RgbaImage::from_pixel(100, 100, image::Rgba([200, 40, 40, 255]))
-        .write_to(&mut png, image::ImageFormat::Png)
+    deep_pixels::RgbaImage::from_pixel(100, 100, deep_pixels::Rgba([200, 40, 40, 255]))
+        .write_to(&mut png, deep_pixels::ImageFormat::Png)
         .unwrap();
     let picture = json!({"sha256": stored(png.get_ref()), "size": [100, 100]});
     let manifest = stored(json!({"pictures": [picture]}).to_string().as_bytes());
