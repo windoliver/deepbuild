@@ -1,4 +1,4 @@
-# 0072: A promotion ends on a judged build
+# 0076: A promotion ends on a judged build
 
 Status: accepted (#4586).
 
