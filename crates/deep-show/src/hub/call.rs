@@ -11,6 +11,7 @@ pub struct PatchCall {
     pub via: Via,
     pub doc: String,
     pub body: Body,
+    pub timed: bool,
 }
 
 pub enum Call {

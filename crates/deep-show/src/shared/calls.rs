@@ -74,7 +74,9 @@ impl Hub<'_> {
 
     fn patch_shared(&mut self, call: &PatchCall, arrived: Option<i64>, checked: i64) -> Value {
         let mut reply = Map::new();
+        let started = Instant::now();
         let outcome = self.check_patch(call, checked, &mut reply);
+        let apply_ms = started.elapsed().as_secs_f64() * 1000.0;
         let current_rev = self.shared.get(&call.doc).map_or(0, |s| s.current().rev);
         let zero = json!({"created": {}, "updated": 0, "deleted": {}, "unchanged": true});
         let (name, rev, achieved, undo, issues, ids, current) = match outcome {
@@ -165,6 +167,9 @@ impl Hub<'_> {
             reply.insert("cost_delta".into(), none);
         }
         reply.insert("undo".into(), json!(undo));
+        if call.timed {
+            reply.insert("timing".into(), json!({"apply_ms": apply_ms}));
+        }
         // The expansions of the revision current after the patch (#306), as its check made them.
         if let Some(expansions) = self.expansions.get(&call.doc) {
             crate::packs::reply(expansions, None, false, &mut reply);

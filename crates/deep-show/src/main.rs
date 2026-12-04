@@ -892,10 +892,15 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         _ => return None,
     };
     if let Some(body) = body {
+        let timed = c
+            .get("include")
+            .and_then(Value::as_array)
+            .is_some_and(|i| i.iter().any(|v| v == "timing"));
         return Some(Call::Patch(Box::new(PatchCall {
             via,
             doc: doc()?,
             body,
+            timed,
         })));
     }
     let include = match c.get("include") {
