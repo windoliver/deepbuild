@@ -610,6 +610,7 @@ impl Hub<'_> {
         let shared = self.shared.get_mut(&call.doc).expect("open");
         let kept = carried(&issues, &allowed, planted);
         let three = three_after(shared, &patched, cur, items_only);
+        let checked_items = patched.before.len();
         // The marks module checks what the patch wrote, and counts what it costs.
         let cost = match marks_check(
             &shared.doc,
@@ -747,14 +748,17 @@ impl Hub<'_> {
             let now = shared.revs.last().expect("committed");
             crate::video::revise_item_videos(&mut videos, &shared.doc, now.before.keys());
             shared.videos = items_only.then_some((now.rev, videos));
-            shared.three = Some((now.rev, three));
+            let unmigrated = stored.is_empty() && now.before.len() == checked_items;
+            shared.three = unmigrated.then_some((now.rev, three));
             // Its referrers follow the items it changed to the revision it made.
             if let Some((rev, referrers)) = shared.referrers.as_mut().filter(|(r, _)| *r == cur) {
                 let now = shared.revs.last().expect("committed");
                 for (id, was) in &now.before {
                     referrers.update(id, was.as_ref(), shared.doc["items"].get(id));
                 }
-                if let Some(costless) = costless {
+                if !unmigrated {
+                    referrers.costless(false);
+                } else if let Some(costless) = costless {
                     referrers.costless(costless);
                 }
                 *rev = now.rev;
