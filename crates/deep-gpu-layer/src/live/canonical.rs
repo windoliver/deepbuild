@@ -83,7 +83,7 @@ pub fn canonical(app: &mut App, out: &str, call: &Value) -> Value {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn render_canonical(
+pub(super) fn render_canonical(
     device: &Arc<Device>,
     kit: &Kit,
     look: &Look3,

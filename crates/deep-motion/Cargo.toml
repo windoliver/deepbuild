@@ -25,5 +25,9 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # caps nesting at 64 levels. Here because this crate reaches the core's parser, motion's drivers (through its
 # `deep-motion` binary), the text module's field selectors with the one shaper, and the pack check.
 [[test]]
+name = "acceptance_4385_jump_keys"
+path = "../../tests/acceptance/4385/jump_keys.rs"
+
+[[test]]
 name = "acceptance_1468"
 path = "../../tests/acceptance/1468/depth.rs"
