@@ -32,22 +32,20 @@ import { stripTypeScriptTypes } from 'node:module';
 import { basename, isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { AdapterCaps, HookRequestLine } from '@deepbuild/adapters';
-import { HOLD_CHANGE, type Asks, type Delivery, type ResolverAnswer } from '@deepbuild/asks';
-import type { EvidenceStore } from '@deepbuild/evidence';
+import { HOLD_CHANGE, type Delivery, type ResolverAnswer } from '@deepbuild/asks';
 import type { StateSource, StateSourceFill } from '@deepbuild/conformance';
 import type { ChannelCtx, ChannelDelivered, ChannelFill, ChannelItem, ChannelReceived, CheckResult, CheckRunnerFill, CheckSpec, EnvironmentFill, EnvironmentHandle, EnvironmentLease, EnvironmentSpec, SlotFill, SlotKit } from '@deepbuild/conformance';
 import { canonicalize, checkManifest, extensionApi, frozenDigests, hubSlots, registry, sha256Hex, validate, type ApiEntry, type HookContribution, type JsonValue, type Schema } from '@deepbuild/contracts';
-import { contentFree, toJson, ulid, type Connection, type Event, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
-import type { LeaseKind, LeaseResult, LeaseTable } from '@deepbuild/leases';
-import type { Runner } from '@deepbuild/runner';
-import { badDeadline, checkHost, type Host as RunHost, type Supervisor, type Used } from '@deepbuild/supervisor';
+import { contentFree, toJson, ulid, type Connection, type Event, type EventInput, type Receipt } from '@deepbuild/record';
+import type { LeaseKind, LeaseResult } from '@deepbuild/leases';
+import { badDeadline, checkHost, type Host as RunHost, type Used } from '@deepbuild/supervisor';
 import { API, extensionSide } from '../runtime/deep.mjs';
 import { cycleIn, dependents, graph, refusal, resolve, servedAt, type Piece, type UseRow } from './compose.js';
 import { packageDigest } from './digest.js';
 import { botOf, canonical, feelProbe, holdToInput, lackOf, playInput, runSeed, startedAt, unpaired, unprobed, type PlayInput, type Played } from './plays.js';
 import type { HeldJobs, JobBytes, JobCall, JobCounter, Weight } from './job-kinds.js';
 import { Jobs, JobTools, type Answer, type JobListing } from './jobs.js';
-import { Models, type ModelReach } from './models.js';
+import { Models } from './models.js';
 export type { JobListing } from './jobs.js';
 import { AdapterRouting, type Delivered } from './adapter-routing.js';
 export type { Route, Delivered } from './adapter-routing.js';
@@ -62,7 +60,6 @@ import { packsNamed } from './packs-named.js';
 import { schemaBreak } from './schema-break.js';
 import { tally, type Tally } from './tally.js';
 import { Keymap, stopFailed, stopHandlers, Versions } from './lifecycle.js';
-import type { Plant } from './plants.js';
 export type { Plant } from './plants.js';
 import { checkReply, join as joinReplies } from './replies.js';
 import { HandlerMisses, type SetAside } from './aside.js';
@@ -71,73 +68,14 @@ import { SeriesStore, type BoundValue, type Rollup, type Span } from './series.j
 import { Sends, Notices, type SendRow, type SendRule, type NoticeRow } from './sends.js';
 export type { NoticeRow } from './sends.js';
 import { WorkSources, type Added, type DeliveryRow, type WorkEvent, type WorkKitFixture, type WorkPage, type WorkResult, type WorkTask } from './work.js';
-import { AnswerTooLarge, declareSource, handleOf, httpClient, nodeFetch, osSecrets, Sources, HostSources, type HttpClient, type KeyTest, type Polled, type Reading, type Recording, type SecretStore, type SourceRead, type StreamRead } from './sources.js';
+import { AnswerTooLarge, declareSource, handleOf, httpClient, nodeFetch, osSecrets, Sources, HostSources, type KeyTest, type Polled, type Reading, type Recording, type SourceRead, type StreamRead } from './sources.js';
 import { TERMINAL_PLANTS, TERMINAL_PROTOCOL, Terminals, type OpenSpec, type TerminalPlant, type TerminalTab } from './terminals.js';
 import { levelTracks, shellRefusal, type ShellInput } from './shell-plays.js';
-import type { ProjectTrust } from './trust.js';
 import { turnOff, turnOn, type RouteHost } from './routes.js';
 import type { ActionCall, ActionListing, ActionResult, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
+import type { ExtensionHostOptions } from './host-options.js';
+export type { ExtensionHostOptions, ReleaseEntry } from './host-options.js';
 export type { ActionCall, ActionListing, ActionResult, ActionTarget, Conformance, ExtensionHost, HookReply, HookRequest, InstallFrom, Load, Loaded, PackageTests, Refused, RunningEnvironment, RuntimeEnvironment } from './host-api.js';
-
-/** A package inside DeepBuild's signed release, as the release's signed manifest lists it. */
-export interface ReleaseEntry { id: string; version: string; digest: string }
-export interface ExtensionHostOptions {
-  record: RecordStore;
-  /** Every out-of-process package starts through it, in the platform sandbox. */
-  supervisor: Supervisor;
-  trust: ProjectTrust;
-  /** Your ~/.deepbuild: packages install under extensions/, pinned to a version. */
-  home: string;
-  release: ReleaseEntry[];
-  now: () => number;
-  /** Safe mode: the hub loads no extension at all. */
-  safe?: boolean;
-  /** The asks core resolvers are forwarded to; without one, a package can't register a resolver. */
-  asks?: Asks;
-  /** The kernel's one lease table (#237): a manifest's lease kinds are declared in it, and `deep.lease` leases from it. */
-  leases?: LeaseTable;
-  /** The published extension API installs are held to (#139): each method's stability. Default: extensionApi(). */
-  api?: readonly ApiEntry[];
-  /** Methods this host answers `unsupported` to, as a shim that dropped them would: the contract step's planted twin (#139). */
-  unsupported?: readonly string[];
-  plant?: Plant;
-  triple?: string;
-  /** The hosted-terminal host protocol this hub speaks, and the hosts it starts state (#989). Default: TERMINAL_PROTOCOL. */
-  terminalProtocol?: number;
-  /** The OS secret store a source's secret is read from (#364). Default: the Keychain on macOS, and none elsewhere. */
-  secrets?: SecretStore;
-  /** Opens your browser at a sign-in page. Default: macOS's open. */
-  browse?: (url: string) => Promise<void>;
-  /** The HTTP client every source call goes through; it never follows a redirect. Default: Node's fetch. */
-  http?: HttpClient;
-  loopback?: boolean;
-  /** Replay: each source call is answered from this recording, never through the client, and no secret is read. */
-  replay?: Recording;
-  /** False: this host keeps no source call's answer, so `recording()` stays empty, as the hub opens it (#2650). */
-  recording?: boolean;
-  /** The evidence store a series' batch and rollup files go to and are read back from, through their hash (#262). Without one, a series call makes no reading. */
-  evidence?: EvidenceStore;
-  /** The runner R1 built (#366): every plug-in's model job goes through it, on your own agent. Without one, deep.runner.run refuses. */
-  runner?: Runner;
-  /**
-   * The canvas core `deep.canvas.read` reads through (#411): the hub's own, which takes a deep_query call and answers
-   * its reply. Without one, a read is refused.
-   */
-  canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  /**
-   * The replica `deep.canvas.play` plays through (#184): the hub's own, which takes a play call naming the piece by
-   * `<doc>@<rev>` and answers the replica's reply. Without one, a play is refused.
-   */
-  replica?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  /**
-   * The first-party pieces the hub runs itself, env-local among them (#103): each a provider in the composition graph,
-   * whose users are the pieces whose runs used what it provides. A version the host last saw otherwise is a new one.
-   */
-  firstParty?: { id: string; version: string; provides: string[] }[];
-  models?: ModelReach;
-  /** Marks each write of the hosted terminals index as a durable write point, as the hub's test disk numbers them (#996). */
-  point?: () => void;
-}
 
 /** The kit every view's panel passes (#326, #1454), which the app's replica runs. */
 const PANEL_KIT = 'panel@1';

@@ -155,6 +155,12 @@
       "file": "crates/deep-player/src/gpu.rs",
       "fixture": "crates/deep-gpu-layer/fixtures/passes/player_blit.json",
       "twin": "player_blit_twin"
+    },
+    {
+      "pass": "as_written",
+      "file": "crates/deep-canvas-effects/src/source/written.rs",
+      "fixture": "crates/deep-gpu-layer/fixtures/passes/as_written.json",
+      "twin": "as_written_twin"
     }
   ],
   "oracles": [

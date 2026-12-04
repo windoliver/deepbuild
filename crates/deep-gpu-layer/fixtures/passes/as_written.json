@@ -1,0 +1,17 @@
+{
+  "pass": "as_written",
+  "inputs": "written.rs's as-written harness around the WGSL source fn pass(i: In) -> Out { o.color = (i.screen_uv.x, f32(i.pixel.y), i.gain, i.t) }, for a pass whose input gain defaults to 0.6 and whose input t is the track's time, drawn once at t = 0.2 into a 4 × 2 rgba8unorm target cleared to transparent",
+  "size": [4, 2],
+  "channels": 4,
+  "items": [{ "id": "as_written.frame", "at": [0, 0, 4, 2] }],
+  "expect": [
+    { "at": [0, 0], "value": [32, 0, 153, 51], "why": "the harness fills screen_uv with pos.xy / (4, 2) and pixel with pos.xy as u32; pixel (0, 0)'s centre is (0.5, 0.5), so screen_uv.x = 0.125 and 0.125 × 255 = 31.875 rounds to 32; pixel.y = 0; gain 0.6 × 255 = 153; t 0.2 × 255 = 51" },
+    { "at": [1, 0], "value": [96, 0, 153, 51], "why": "centre x 1.5: 1.5 / 4 = 0.375, 0.375 × 255 = 95.625 rounds to 96" },
+    { "at": [2, 0], "value": [159, 0, 153, 51], "why": "centre x 2.5: 2.5 / 4 = 0.625, 0.625 × 255 = 159.375 rounds to 159" },
+    { "at": [3, 0], "value": [223, 0, 153, 51], "why": "centre x 3.5: 3.5 / 4 = 0.875, 0.875 × 255 = 223.125 rounds to 223" },
+    { "at": [0, 1], "value": [32, 255, 153, 51], "why": "the second row's centre y is 1.5, so pixel.y = 1 and 1 × 255 = 255; screen_uv.x reads only x, 32 as in the first row" },
+    { "at": [1, 1], "value": [96, 255, 153, 51], "why": "x 1.5 / 4 = 0.375 → 96, pixel.y = 1 → 255" },
+    { "at": [2, 1], "value": [159, 255, 153, 51], "why": "x 2.5 / 4 = 0.625 → 159, pixel.y = 1 → 255" },
+    { "at": [3, 1], "value": [223, 255, 153, 51], "why": "x 3.5 / 4 = 0.875 → 223, pixel.y = 1 → 255" }
+  ]
+}

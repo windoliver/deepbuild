@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use crate::{refused, App, Planted};
 
+mod as_written;
 mod burn;
 mod depth_upload;
 mod drawn;
@@ -113,6 +114,7 @@ registry! {
     "kit_gpu_pass" => kit_gpu_pass::run,
     "spans_mark" => spans_mark::run,
     "player_blit" => player_blit::run,
+    "as_written" => as_written::run,
 }
 
 pub fn planted_names() -> impl Iterator<Item = &'static str> {

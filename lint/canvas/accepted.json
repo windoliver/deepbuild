@@ -1,4 +1,18 @@
 {
+  "crates/deep-canvas-effects/src/source.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "READER, the asset reader an effect's source text is read through (#205). The registry's operator_rule and trusting_rule are deep-canvas's Rule, a plain fn pointer that cannot carry a reader, so the host sets it. The lint is right: it is state a run could carry on. The owner accepted it on 2026-12-03 with the all-reds PR."
+    }
+  ],
+  "crates/deep-canvas-effects/src/table.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "OVERRIDE, the op table a call's expand or admitting sets for every later operator check (#205), which reach it through the registry's Rule, a plain fn pointer. The lint is right: a call's table carries into later checks. The owner accepted it on 2026-12-03 with the all-reds PR."
+    }
+  ],
   "crates/deep-canvas-marks/src/check.rs": [
     {
       "finding": "a static item",

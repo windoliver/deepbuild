@@ -38,6 +38,7 @@ use deep_scene3d_render::surface::{self, Surface, OUTLINE_PASS, SHARPEN_PASS, UP
 pub const FLICKS_PER_SECOND: u64 = 705_600_000;
 
 mod captured;
+mod finishes;
 mod in_look;
 mod parse;
 mod reports;
@@ -45,6 +46,7 @@ mod window3;
 pub(crate) use parse::*;
 
 use captured::captured;
+use finishes::finishes;
 use in_look::in_look_status;
 use reports::{fill_lights, ground_reports, light_reports};
 use window3::Window3;
@@ -84,22 +86,7 @@ fn run_view(
     let op_passes = crate::op_transition::passes(call, &args.doc, timeline.as_mut(), by_progress)?;
     // #463: each look's operator finish, the document's (`None`) and each named one's, checked
     // and compiled before any frame.
-    let finishes = {
-        let manifests = crate::op_transition::manifests(call)?;
-        let of = |json: &Value, look: &Look3| {
-            let roles = look
-                .roles
-                .iter()
-                .map(|(k, c)| (k.clone(), c.map(|v| f64::from(v) / 255.0)))
-                .collect();
-            crate::look_ops::of(json, &manifests, &roles)
-        };
-        let mut f = BTreeMap::from([(None, of(&args.look_json, &args.look)?)]);
-        for (name, n) in &named {
-            f.insert(Some(name.clone()), of(&n.json, &n.look)?);
-        }
-        f
-    };
+    let finishes = finishes(call, &args.look_json, &args.look, &named)?;
     // #463: a look's operator finish over a render's bytes (BGRA), status boxes kept, its GPU
     // time added to the frame's.
     let finish = |app: &App,

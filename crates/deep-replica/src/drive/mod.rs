@@ -28,6 +28,7 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod redact;
 mod said;
 mod see;
 
@@ -60,6 +61,7 @@ use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
+use redact::redact;
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
 pub const FLICKS: u64 = 705_600_000;
@@ -2198,49 +2200,6 @@ fn copy_record(socket: &Path, token: &str) -> Result<Vec<Value>, String> {
 
 mod animated_png;
 use animated_png::*;
-
-/// A copy of your record with what reads as a secret taken out: values under secret-sounding keys, and strings
-/// shaped like keys and tokens.
-fn redact(value: Value) -> Value {
-    const KEYS: &[&str] = &[
-        "token",
-        "secret",
-        "password",
-        "credential",
-        "authorization",
-        "cookie",
-        "api_key",
-        "private_key",
-    ];
-    const SHAPES: &[&str] = &[
-        "sk-",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "AKIA",
-        "-----BEGIN",
-    ];
-    match value {
-        Value::Object(fields) => Value::Object(
-            fields
-                .into_iter()
-                .map(|(key, v)| {
-                    let lower = key.to_ascii_lowercase();
-                    if KEYS.iter().any(|k| lower.contains(k)) && !v.is_null() {
-                        (key, json!("[redacted]"))
-                    } else {
-                        (key, redact(v))
-                    }
-                })
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.into_iter().map(redact).collect()),
-        Value::String(s) if SHAPES.iter().any(|shape| s.contains(shape)) => json!("[redacted]"),
-        other => other,
-    }
-}
 
 #[cfg(test)]
 mod tests;

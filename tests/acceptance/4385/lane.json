@@ -1,1 +1,1 @@
-{ "alone": true, "why": "own test binary: acceptance_4385_jump_keys is one small cargo test target of pure f64 curve math", "timed": [], "slow": [] }
+{ "alone": true, "why": "binary: acceptance_4385_jump_keys is one small cargo test target of pure f64 curve math", "timed": [], "slow": [] }

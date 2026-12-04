@@ -45,6 +45,7 @@ pub mod links;
 mod live;
 mod nav;
 pub mod net;
+mod probe;
 mod replay;
 pub mod through;
 mod timeline;
@@ -52,6 +53,7 @@ pub mod vehicle;
 pub mod walk;
 
 pub use crate::planted::PLANTED;
+use probe::spatial;
 
 /// The reply to a line that isn't a call.
 pub const BAD_INPUT: &str = r#"{"ok":false,"code":"bad_input"}"#;
@@ -420,53 +422,6 @@ enum Stop {
     Refused(Value),
     /// A step started with the control register set otherwise than results assume.
     Register(u64, String),
-}
-
-/// A ray, sweep or overlap probe as the backend interface's query, or the refusals of its shape
-/// and poses.
-fn spatial(kind: &str, p: &Value) -> Result<Query, Vec<Refusal>> {
-    use deep_canvas_physics::doc::{probe_pose, probe_shape};
-    let path = format!("probe/{kind}");
-    let pose = |k: &str| probe_pose(&p[k], &format!("{path}/{k}"));
-    let v3 = |k: &str| -> Option<[f64; 3]> {
-        let a: Vec<f64> = p
-            .get(k)?
-            .as_array()?
-            .iter()
-            .map(Value::as_f64)
-            .collect::<Option<_>>()?;
-        <[f64; 3]>::try_from(a).ok()
-    };
-    let bad = |what: &str| {
-        vec![Refusal {
-            code: "out_of_range",
-            path: path.clone(),
-            actual: p.clone(),
-            what: what.into(),
-        }]
-    };
-    Ok(match kind {
-        "ray" => Query::Ray {
-            from: v3("from").ok_or_else(|| bad("a ray needs from: vec3"))?,
-            dir: v3("dir")
-                .filter(|d| d.iter().any(|x| *x != 0.0))
-                .ok_or_else(|| bad("a ray needs a dir: vec3 other than 0"))?,
-            max: p
-                .get("max")
-                .map_or(Some(100.0), Value::as_f64)
-                .ok_or_else(|| bad("max is m"))?,
-        },
-        "sweep" => Query::Sweep {
-            shape: probe_shape(&p["shape"], &format!("{path}/shape"))?,
-            from: pose("from")?,
-            to: pose("to")?,
-        },
-        "overlap" => Query::Overlap {
-            shape: probe_shape(&p["shape"], &format!("{path}/shape"))?,
-            at: pose("at")?,
-        },
-        _ => return Err(bad("a probe is output, occurrences, ray, sweep or overlap")),
-    })
 }
 
 impl Run {

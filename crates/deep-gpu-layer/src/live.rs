@@ -17,7 +17,7 @@ use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
 use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
-use deep_canvas::show::{stamp, Writer, WriterKind};
+use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
@@ -642,22 +642,6 @@ impl Session {
             .as_ref()
             .map_or(Class::Figure.limits(), |r| r.limits)
     }
-}
-
-fn writer_of(text: &str) -> Option<Writer> {
-    let (kind, id) = text.split_once(':')?;
-    let kind = match kind {
-        "you" => WriterKind::You,
-        "shell" => WriterKind::Shell,
-        "record" => WriterKind::Record,
-        "agent" => WriterKind::Agent,
-        "plugin" => WriterKind::Plugin,
-        _ => return None,
-    };
-    Some(Writer {
-        kind,
-        id: id.to_string(),
-    })
 }
 
 fn issue(code: &str, path: &str, actual: Value, what: &str) -> Value {
@@ -3065,7 +3049,9 @@ fn render_canonical(
 }
 
 mod canonical;
+mod writer_of;
 pub use canonical::*;
+use writer_of::writer_of;
 
 #[cfg(test)]
 mod tests {

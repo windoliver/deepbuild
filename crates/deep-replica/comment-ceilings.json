@@ -16,7 +16,7 @@
   "crates/deep-replica/src/drive/hubcopy.rs": 21,
   "crates/deep-replica/src/drive/locate.rs": 33,
   "crates/deep-replica/src/drive/memory.rs": 14,
-  "crates/deep-replica/src/drive/mod.rs": 153,
+  "crates/deep-replica/src/drive/mod.rs": 151,
   "crates/deep-replica/src/drive/motion.rs": 47,
   "crates/deep-replica/src/drive/plant.rs": 42,
   "crates/deep-replica/src/drive/play.rs": 27,

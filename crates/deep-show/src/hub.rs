@@ -20,7 +20,6 @@ use std::time::{Duration, Instant};
 use deep_canvas::document::{
     canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
 };
-use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
 use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
 use deep_canvas::show::{
@@ -696,6 +695,7 @@ pub enum Body {
 mod back;
 mod bands;
 mod call;
+mod flicks;
 mod job;
 mod machine;
 mod pack_order;
@@ -706,6 +706,7 @@ mod revise;
 mod schedule_options;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use flicks::flicks;
 pub use job::Job;
 use machine::machine_factor;
 use pack_order::required_first;
@@ -873,15 +874,6 @@ pub fn shipped_look() -> Look {
     let def = look::shipped("clean").expect("the clean look ships");
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// `text` (the time grammar) in flicks, at 60 fps.
-pub fn flicks(text: &str) -> Option<i64> {
-    let ctx = TimeContext {
-        frame_rate: (60, 1),
-        ..TimeContext::default()
-    };
-    Time::parse(text).ok()?.resolve(&ctx).ok()
 }
 
 impl<'a> Hub<'a> {

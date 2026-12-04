@@ -27,3 +27,10 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 [[test]]
 name = "acceptance_1468"
 path = "../../tests/acceptance/1468/depth.rs"
+
+# Issue #4385: the acceptance test, written blind in tests/acceptance/4385: jump keys at one flick
+# never divide by zero. Here, outside the deep-canvas* crates, because the canvas lint reads only a
+# target root inside its crate.
+[[test]]
+name = "acceptance_4385_jump_keys"
+path = "../../tests/acceptance/4385/jump_keys.rs"

@@ -270,8 +270,10 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 mod animated;
 mod held;
 mod lacks;
+mod stats_json;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
 use lacks::{gpui_draws, gpui_lacks};
+use stats_json::stats_json;
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -2676,15 +2678,6 @@ fn thread_cpu_ms() -> f64 {
 /// The allocations the image service has made so far (#1486 AC3).
 fn service_allocations() -> u64 {
     crate::SERVICE_ALLOCATIONS.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The image service's stats as `live` reports them.
-fn stats_json(s: &deep_images::Stats) -> Value {
-    json!({
-        "bytes": s.bytes, "budget": s.budget, "entries": s.entries, "pending": s.pending,
-        "decoded": s.decoded, "failed": s.failed, "cancelled": s.cancelled, "evicted": s.evicted,
-        "decode_ms": s.decode_ms,
-    })
 }
 
 /// #499: whether a video item's box, at its place, meets `rect`: exactly for an item that isn't
