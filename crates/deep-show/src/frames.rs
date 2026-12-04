@@ -573,9 +573,10 @@ impl<'a> Hub<'a> {
             .map(|h| json!({"of": h.of, "bytes": h.bytes}))
             .collect::<Vec<_>>());
         if let Some(drawing) = drawing {
-            let folded = document
-                .as_ref()
-                .filter(|doc| crate::geometry::popup::has_spreads(doc));
+            let folded = document.as_ref().filter(|doc| {
+                crate::geometry::popup::has_spreads(doc)
+                    || (sides.is_none() && crate::geometry::popup::draws_3d(doc))
+            });
             let drawn = match (&folded, &sides, &document) {
                 (Some(stood), _, _) => self
                     .rgba3d(stood, t, &drawing, e.size)

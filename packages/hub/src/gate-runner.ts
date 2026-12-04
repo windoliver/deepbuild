@@ -31,7 +31,7 @@ import { stopOnHost } from './host-gate.js';
 import type { Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
-import type { GateOptions, RunKey, Surface } from './gate-options.js';
+import { afterSleep, sleptReason, type GateOptions, type RunKey, type Surface } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
 
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
@@ -120,11 +120,11 @@ export interface Entry {
   /** The readings its carry records (#1018), written after its verdict so the verdict never waits on them. */
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
-  loaded?: { run: string; idle: number; load: number; cores: number };
+  loaded?: { run: string; idle: number; load: number; cores: number }; slept?: { run: string; ms: number };
   personOpened?: boolean;
 }
 /** Every run an entry's result rests on. */
-const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : [])];
+const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : []), ...(e.slept ? [e.slept.run] : [])];
 /** How often a timing check's rerun reads the idle cores again while it waits for one core's worth of them. */
 const LOAD_POLL_MS = 1_000;
 const ONE_CORE = 1000;
@@ -595,7 +595,7 @@ export class GateRunner {
     const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed with ${e.loaded.idle / 1000} cores idle, at a load of ${e.loaded.load} on ${e.loaded.cores} cores, and counts as neither a pass nor a failure; its rerun alone decides`] : []));
     const others = (id: string): boolean => (this.shared.group(id)?.runs ?? []).some((s) => s.claim !== c.claim), held = (id: string): boolean => !agreeing(this.shared.group(id)?.runs ?? [], (run) => this.records.get(run)?.outcome, CLEAN_RUNS);
     const audits = [...c.entries.values()].flatMap((e) => (e.group === undefined ? [] : [held(e.group) ? this.audits.found.get(e.group) : undefined, others(e.group) ? this.audits.withdrawn.get(e.group) : undefined]).flatMap((x) => (x === undefined ? [] : [typeof x === 'string' ? `${e.check.check}: ${x}` : said(x)])));
-    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...audits];
+    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...audits, ...[...c.entries.values()].flatMap((e) => (e.slept ? [sleptReason(e.check.check, e.slept)] : []))];
     return reasons.length === v.reasons.length ? v : { ...v, reasons };
   }
   private runsOf(c: Claim, e: Entry, carried: string[]): { run: RecordedRun; withheld: boolean }[] {
@@ -608,7 +608,7 @@ export class GateRunner {
       const recorded = this.records.get(s.run);
       if (!recorded) continue;
       // A timing check's run under load counts as neither a pass nor a failure (#352).
-      const r = e.loaded?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
+      const r = e.loaded?.run === s.run || e.slept?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
       if (s.claim !== c.claim) carried.push(`${e.check.check} carried ${s.withheld ? "a held-out variant's verdict, " : ''}${s.run} from ${s.claim} in ${s.session}`);
       const shown = s.withheld && !(this.o.plant === 'carry-copies-evidence' && s.claim !== c.claim) ? withheld(r) : r;
       if (this.o.plant === 'audit-shows-variant' && s.withheld && this.audits.runs.has(s.run)) carried.push(`${e.check.check}'s audit ran ${s.run}: ${r.output.stdout} ${r.failures.map((f) => f.message).join('; ')}`);
@@ -999,7 +999,7 @@ export class GateRunner {
     c.state = state;
     // A run on the new reading is no run of the old one's key (#1018): its runs no longer count for the check.
     // A timing check's run under load on the old reading was set aside for that reading; the new one gets its own (#352).
-    for (const e of entries) { e.runs = []; e.outcome = null; e.running = true; delete e.group; delete e.variants; delete e.loaded; }
+    for (const e of entries) { e.runs = []; e.outcome = null; e.running = true; delete e.group; delete e.variants; delete e.loaded; delete e.slept; }
     void (async () => {
       await Promise.all(entries.map(async (e) => {
         try {
@@ -1360,12 +1360,12 @@ export class GateRunner {
    * set aside. Any other outcome is the run's own.
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
-    const machine = this.o.load;
-    if (!e.check.timing || outcome !== 'failed' || !machine) return outcome;
+    const machine = this.o.load, paused = e.check.timing && outcome !== 'stopped' ? afterSleep(this.o, e, run, again, LOAD_WAIT_MS, LOAD_POLL_MS) : undefined;
+    if (paused || !e.check.timing || outcome !== 'failed' || !machine) return paused ?? outcome;
     const idle = this.idleOver.get(run)?.() ?? null;
     this.idleOver.delete(run);
     const { load, cores } = machine();
-    if (idle === null || !setAsideUnderLoad(idle, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
+    if (idle === null || !setAsideUnderLoad(idle, e.loaded !== undefined || e.slept !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
     e.loaded = { run, idle, load, cores };
     const ts = this.o.now();
     await this.o.append(this.o.core, { v: 2, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, idle, load, cores } });
