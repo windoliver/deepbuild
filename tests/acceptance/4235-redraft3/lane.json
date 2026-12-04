@@ -1,0 +1,1 @@
+{ "alone": true, "why": "build: arm.rs is a Rust integration test of deep-physics-rapier, wired by crates/deep-physics-rapier/tests/acceptance_4235_redraft3.rs and run by cargo test -p deep-physics-rapier --test acceptance_4235_redraft3, which builds the crate; no file here is a vitest file, so none is listed timed or slow" }
