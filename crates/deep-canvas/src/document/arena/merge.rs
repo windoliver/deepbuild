@@ -55,7 +55,7 @@ pub fn merged_line(
     }
     let outside = match &writers {
         None => Vec::new(),
-        Some(w) => outside_layers(&keys, w.as_ref()?)?,
+        Some(w) => outside_layers(&keys, w.as_ref()?, pool)?,
     };
     if !outside.is_empty() {
         let issues: Vec<Value> = outside.iter().map(|i| i.to_json()).collect();
@@ -429,7 +429,12 @@ fn pick<'v>(
     a: Option<&'v RawValue>,
     b: Option<&'v RawValue>,
 ) -> Option<Option<&'v RawValue>> {
-    if same(a, b)? || same(b, base)? {
+    let text = |x: Option<&RawValue>, y: Option<&RawValue>| x.map(RawValue::get) == y.map(RawValue::get);
+    if text(a, b) || text(b, base) {
+        Some(a)
+    } else if text(a, base) {
+        Some(b)
+    } else if same(a, b)? || same(b, base)? {
         Some(a)
     } else if same(a, base)? {
         Some(b)
@@ -469,9 +474,15 @@ struct Three<'a> {
 
 type Keys<'k, 'a> = BTreeMap<&'k str, [Option<&'k Member<'a>>; 3]>;
 
-fn outside_layers(keys: &Keys<'_, '_>, writers: &[String; 2]) -> Option<Vec<Issue>> {
+fn outside_layers(
+    keys: &Keys<'_, '_>,
+    writers: &[String; 2],
+    pool: Option<&dyn Pool>,
+) -> Option<Vec<Issue>> {
     let by = |key: &str, doc: usize| keys.get(key).and_then(|s| s[doc]).and_then(members_of);
     let mut out = Vec::new();
+    let mut owned_by: [Option<[BTreeMap<&str, bool>; 2]>; 2] = [None, None];
+    let mut rows = Vec::new();
     for (k, writer) in writers.iter().enumerate().filter(|(_, w)| !w.starts_with("you:")) {
         let writes = |layer: &RawValue| {
             let layer: Value = serde_json::from_str(layer.get()).ok()?;
@@ -481,30 +492,43 @@ fn outside_layers(keys: &Keys<'_, '_>, writers: &[String; 2]) -> Option<Vec<Issu
             let layers = by("layers", doc).map(|m| m.0.iter()).into_iter().flatten();
             layers.map(|(id, raw)| Some((id.as_ref(), writes(raw)?))).collect()
         };
-        let (in_base, in_side) = (owned(0)?, owned(k + 1)?);
-        let owns = |layers: &BTreeMap<&str, bool>, item: &RawValue| {
-            let layer = Members::read(item.get())?.get("layer");
-            let layer = layer.and_then(|l| serde_json::from_str::<String>(l.get()).ok());
-            Some(layer.is_some_and(|l| layers.get(l.as_str()) == Some(&true)))
-        };
-        let either = |raw: Option<&RawValue>, ok: &dyn Fn(&RawValue) -> Option<bool>| {
-            raw.map_or(Some(true), ok)
-        };
+        owned_by[k] = Some([owned(0)?, owned(k + 1)?]);
+        let either = |raw: Option<&RawValue>| raw.map_or(Some(true), writes);
         for (id, [x, y, _]) in joined([by("layers", 0), by("layers", k + 1), None])? {
-            if !same(x, y)? && !(either(x, &writes)? && either(y, &writes)?) {
+            if !same(x, y)? && !(either(x)? && either(y)?) {
                 let what = "the side changed another writer's layer";
                 let path = format!("layers/{id}");
                 out.push(Issue::envelope("not_your_layer", path, json!(writer), what));
             }
         }
         for (id, [x, y, _]) in joined([by("items", 0), by("items", k + 1), None])? {
-            let before = either(x, &|i| owns(&in_base, i))?;
-            if !same(x, y)? && !(before && either(y, &|i| owns(&in_side, i))?) {
-                let what = "the side changed an item in another writer's layer";
-                let path = format!("items/{id}");
-                out.push(Issue::error("not_your_layer", id, path, json!(writer), what));
+            if x.map(RawValue::get) != y.map(RawValue::get) {
+                rows.push((k, id, x, y));
             }
         }
+    }
+    let owns = |layers: &BTreeMap<&str, bool>, item: Option<&RawValue>| {
+        let Some(item) = item else {
+            return Some(true);
+        };
+        let layer = Members::read(item.get())?.get("layer");
+        let layer = layer.and_then(|l| serde_json::from_str::<String>(l.get()).ok());
+        Some(layer.is_some_and(|l| layers.get(l.as_str()) == Some(&true)))
+    };
+    let parts = in_chunks(pool, &mut rows, |chunk| {
+        let mut issues = Vec::new();
+        for &mut (k, id, x, y) in chunk {
+            let [in_base, in_side] = owned_by[k].as_ref()?;
+            if !(owns(in_base, x)? && owns(in_side, y)?) && !same(x, y)? {
+                let what = "the side changed an item in another writer's layer";
+                let path = format!("items/{id}");
+                issues.push(Issue::error("not_your_layer", id, path, json!(writers[k]), what));
+            }
+        }
+        Some(issues)
+    });
+    for part in parts {
+        out.extend(part?);
     }
     out.sort_by_key(|i| (i.path.clone(), i.actual.to_string()));
     Some(out)
