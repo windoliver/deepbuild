@@ -42,6 +42,7 @@ use gpui::*;
 struct TrackedWindow {
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
+    frame_request: FrameRequest, // DeepBuild patch (windoliver/deepbuild#4281)
 }
 
 impl TrackedWindow {
@@ -65,9 +66,7 @@ pub struct WindowsPlatform {
     foreground_executor: ForegroundExecutor,
     text_system: Arc<dyn PlatformTextSystem>,
     drop_target_helper: Option<IDropTargetHelper>,
-    /// Flag to instruct the `VSyncProvider` thread to invalidate the directx devices
-    /// as resizing them has failed, causing us to have lost at least the render target.
-    invalidate_devices: Arc<AtomicBool>,
+    frame_wake: Arc<WakeEvent>, // DeepBuild patch (windoliver/deepbuild#4281)
     handle: HWND,
     suspend_resume_notification: RefCell<Option<HPOWERNOTIFY>>,
     power_saving_notification: RefCell<Option<HPOWERNOTIFY>>,
@@ -283,7 +282,7 @@ impl WindowsPlatform {
             disable_direct_composition,
             has_package_identity: has_package_identity(),
             drop_target_helper,
-            invalidate_devices: Arc::new(AtomicBool::new(false)),
+            frame_wake: Arc::new(WakeEvent::new(false)?), // DeepBuild patch (windoliver/deepbuild#4281)
             app_identity: RefCell::new(None),
             system_notifications: RefCell::new(SystemNotificationState::new()),
         })
@@ -315,7 +314,7 @@ impl WindowsPlatform {
             platform_window_handle: self.handle,
             disable_direct_composition: self.disable_direct_composition,
             directx_devices: self.inner.state.directx_devices.borrow().clone().unwrap(),
-            invalidate_devices: self.invalidate_devices.clone(),
+            frame_wake: self.frame_wake.clone(), // DeepBuild patch (windoliver/deepbuild#4281)
             draw_coordinator: self.inner.state.draw_coordinator.clone(),
         }
     }
@@ -422,6 +421,7 @@ impl WindowsPlatform {
             // Not joined: the thread can be sending this thread a message. It exits after its
             // next vsync, and drops its reference to the devices then.
             stop.store(true, Ordering::Release);
+            self.frame_wake.set(); // DeepBuild patch (windoliver/deepbuild#4281)
         }
         self.inner.state.directx_devices.borrow_mut().take();
     }
@@ -436,21 +436,27 @@ impl WindowsPlatform {
         let platform_window: SafeHwnd = self.handle.into();
         let validation_number = self.inner.validation_number;
         let all_windows = Arc::downgrade(&self.raw_window_handles);
-        let invalidate_devices = self.invalidate_devices.clone();
+        let frame_wake = self.frame_wake.clone(); // DeepBuild patch (windoliver/deepbuild#4281)
 
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
             .spawn(move || {
                 let vsync_provider = VSyncProvider::new();
+                // DeepBuild patch (windoliver/deepbuild#4281): park until a window requests a frame or the device is
+                // removed; a frame requested while parked is drawn at once, and the ones after it at each vsync.
+                let mut removal = RemovalWatch::new(&directx_device.device).log_err();
+                let never_parks = frame_path::planted() == frame_path::Planted::VsyncNeverParks;
+                let mut pacer = FramePacer::default();
                 loop {
-                    let signal_source = vsync_provider.wait_for_vsync();
+                    let Some(requested) = all_windows.upgrade().map(|windows| never_parks || windows.read().iter().any(|window| window.frame_request.is_requested())) else {
+                        break;
+                    };
+                    let signal_source = pacer.wait(requested, &frame_wake, removal.as_ref(), &vsync_provider); // DeepBuild patch (windoliver/deepbuild#4281)
                     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
-                    if check_device_lost(&directx_device.device)
-                        || invalidate_devices.fetch_and(false, Ordering::Acquire)
-                    {
+                    if removal.as_ref().is_some_and(RemovalWatch::is_removed) || check_device_lost(&directx_device.device) { // DeepBuild patch (windoliver/deepbuild#4281)
                         if let Err(err) = handle_gpu_device_lost(
                             &mut directx_device,
                             platform_window.as_raw(),
@@ -459,11 +465,13 @@ impl WindowsPlatform {
                         ) {
                             panic!("Device lost: {err}");
                         }
+                        removal = RemovalWatch::new(&directx_device.device).log_err(); // DeepBuild patch (windoliver/deepbuild#4281)
                     }
+                    let Some(signal_source) = signal_source else { continue }; // DeepBuild patch (windoliver/deepbuild#4281)
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
                     };
-                    for hwnd in all_windows.read().iter() {
+                    for hwnd in all_windows.read().iter().filter(|window| window.frame_request.take() || never_parks) { // DeepBuild patch (windoliver/deepbuild#4281)
                         unsafe {
                             if let Some(signal_at) = signal_at {
                                 if IsWindowVisible(hwnd.as_raw()).as_bool()
@@ -752,6 +760,7 @@ impl Platform for WindowsPlatform {
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
+            frame_request: window.state.frame_request.clone(), // DeepBuild patch (windoliver/deepbuild#4281)
         });
 
         Ok(Box::new(window))
@@ -1456,6 +1465,7 @@ impl Drop for WindowsPlatform {
     fn drop(&mut self) {
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
             stop.store(true, Ordering::Release);
+            self.frame_wake.set(); // DeepBuild patch (windoliver/deepbuild#4281)
         }
         unsafe {
             if let Some(notification) = self.suspend_resume_notification.borrow_mut().take() {
@@ -1484,9 +1494,7 @@ pub(crate) struct WindowCreationInfo {
     pub(crate) platform_window_handle: HWND,
     pub(crate) disable_direct_composition: bool,
     pub(crate) directx_devices: DirectXDevices,
-    /// Flag to instruct the `VSyncProvider` thread to invalidate the directx devices
-    /// as resizing them has failed, causing us to have lost at least the render target.
-    pub(crate) invalidate_devices: Arc<AtomicBool>,
+    pub(crate) frame_wake: Arc<WakeEvent>, // DeepBuild patch (windoliver/deepbuild#4281)
     /// Shared with [`WindowsPlatformState::draw_coordinator`] and every other window.
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
 }
@@ -1774,6 +1782,7 @@ fn handle_gpu_device_lost(
         DirectXDevices::new().context("Failed to recreate new DirectX devices after device lost")
     })?;
     log::info!("DirectX devices successfully recreated.");
+    frame_path::recovered(); // DeepBuild patch (windoliver/deepbuild#4281)
 
     let lparam = LPARAM(directx_devices as *const _ as _);
     unsafe {

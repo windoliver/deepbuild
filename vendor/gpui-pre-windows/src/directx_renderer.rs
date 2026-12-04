@@ -22,6 +22,7 @@ use windows::{
 
 use crate::directx_renderer::shader_resources::{RawShaderBytes, ShaderModule, ShaderTarget};
 mod shared_surface; // DeepBuild patch (windoliver/deepbuild#4155)
+mod failed_resize; // DeepBuild patch (windoliver/deepbuild#4281)
 use crate::*;
 use gpui::*;
 
@@ -115,6 +116,7 @@ impl Drop for Annotation<'_> {
     }
 }
 
+#[derive(Clone)] // DeepBuild patch (windoliver/deepbuild#4281)
 struct DirectComposition {
     comp_device: IDCompositionDevice,
     comp_target: IDCompositionTarget,
@@ -283,6 +285,7 @@ impl DirectXRenderer {
 
     fn handle_device_lost_impl(&mut self, directx_devices: &DirectXDevices) -> Result<()> {
         let disable_direct_composition = self.direct_composition.is_none();
+        let lost_composition = frame_path::keeps_lost_composition().then(|| self.direct_composition.clone()).flatten(); // DeepBuild patch (windoliver/deepbuild#4281)
 
         unsafe {
             #[cfg(debug_assertions)]
@@ -324,6 +327,8 @@ impl DirectXRenderer {
 
         let direct_composition = if disable_direct_composition {
             None
+        } else if lost_composition.is_some() {
+            lost_composition // DeepBuild patch (windoliver/deepbuild#4281)
         } else {
             let composition =
                 DirectComposition::new(devices.dxgi_device.as_ref().unwrap(), self.hwnd)?;
@@ -576,6 +581,7 @@ impl DirectXRenderer {
         if self.width == width && self.height == height {
             return Ok(());
         }
+        let old_size = (self.width, self.height); // DeepBuild patch (windoliver/deepbuild#4281)
         self.width = width;
         self.height = height;
 
@@ -590,7 +596,8 @@ impl DirectXRenderer {
         // The app might have moved to a monitor that's attached to a different graphics device.
         // When a graphics device is removed or reset, the desktop resolution often changes, resulting in a window size change.
         // But here we just return the error, because we are handling device lost scenarios elsewhere.
-        unsafe {
+        let _held = frame_path::hold_back_buffer(&resources.swap_chain); // DeepBuild patch (windoliver/deepbuild#4281)
+        let resized = unsafe {
             resources
                 .swap_chain
                 .ResizeBuffers(
@@ -600,8 +607,9 @@ impl DirectXRenderer {
                     RENDER_TARGET_FORMAT,
                     DXGI_SWAP_CHAIN_FLAG(0),
                 )
-                .context("Failed to resize swap chain")?;
-        }
+                .context("Failed to resize swap chain")
+        };
+        if let Err(error) = resized { return self.keep_size(old_size, error); } // DeepBuild patch (windoliver/deepbuild#4281)
 
         resources.recreate_resources(devices, width, height)?;
 
