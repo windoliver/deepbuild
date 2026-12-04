@@ -77,7 +77,7 @@ pub fn open(png: Option<PathBuf>, cx: &mut App) {
 fn shown(
     window: &mut Window,
     frames: u32,
-    done: impl FnOnce(&mut Window, Option<deep_pixels::RgbaImage>, &mut App) + 'static,
+    done: impl FnOnce(&mut Window, Option<image::RgbaImage>, &mut App) + 'static,
 ) {
     window.on_next_frame(move |window, _| {
         let visible = window_view(window)
@@ -97,7 +97,7 @@ fn shown(
 fn read_back(
     window: &mut Window,
     tries: u32,
-    done: impl FnOnce(&mut Window, Option<deep_pixels::RgbaImage>, &mut App) + 'static,
+    done: impl FnOnce(&mut Window, Option<image::RgbaImage>, &mut App) + 'static,
 ) {
     window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
         Some(frame) => done(window, Some(frame), cx),
