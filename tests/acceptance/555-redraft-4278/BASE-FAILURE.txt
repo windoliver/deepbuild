@@ -1,0 +1,42 @@
+# The redraft on the base, 5aee25592 ("Merge pull request #4641 …"), on macOS. Home and worktree paths redacted.
+#
+# Date: 2026-12-04  vitest 5.0.5  darwin-arm64, Node 26.14.0 (no Node 24 on this machine; .node-version names 24.22.0), rustc 1.99.1
+# Built: npm ci and `node scripts/throttle.mjs build --wait 60 -- npm run build --workspaces`, both exit 0.
+# Type check: npx tsc --noEmit -p tests/acceptance/555-redraft-4278 exits 0.
+# Command, once:
+#   NO_COLOR=1 PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/555-redraft-4278
+# Started 00:15:14, granted and vitest started 00:44:00, ended 01:25:18. 1-minute load 20.6 at the start, 14.8 at the end.
+# Most of the 2,478 s was the cold cargo builds of deep-drive (env-plants) and #533's assembler into this checkout's target/.
+
+ RUN  v5.0.5 <worktree>
+
+ ❯ tests/acceptance/555-redraft-4278/ac01-crawler.test.ts (1 test | 1 failed) 2477412ms
+     × #555.c6cb5bbb the bands and the expectation hold, the descender plays a look more while its interval crosses 0.9, every run counts in testsRun, a run reaching no goal plays 4,000 steps, every run replays to the same hashes 2477309ms
+
+ FAIL  tests/acceptance/555-redraft-4278/ac01-crawler.test.ts > … > #555.c6cb5bbb the bands and the expectation hold, …
+Error: deepbuild/playtest's envelope digest d1:3e4e4b80e62e175e445eaec2330b2784c9a9dcbd1d20593f783856eac50b550f isn't its files' digest d1:9905b78a93e1d39a6efd6155a46b948f50247c3b657c730f6bfd4861e4f92544: it changed since it was built, so it isn't installed
+ ❯ Host.admit packages/extension-host/src/host.ts:716:13
+ ❯ Host.install packages/extension-host/src/host.ts:479:10
+ ❯ openHub tests/acceptance/555/helpers.ts:221:42
+ ❯ tests/acceptance/555-redraft-4278/ac01-crawler.test.ts:87:17
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Duration  2478.11s (tests 100%)
+
+# Result: FAILS at the base, but not yet for the reason it was written for, so the expected-reason proof is INCONCLUSIVE.
+#
+# What ran: lockPlay locked the crawler's interface, and the floors of the first 20 seeds, played one step each in the
+# base's replica, all held (32 × 32, one locked, key and exit cell, three floors of 6 to 10 rooms, depth 1).
+#
+# Where it stopped: openHub, the original suite's helper, installing packages/checks/playtest. At the base that
+# package's checked-in envelope digest (deepbuild.json) is not its files' digest, so the base's own host refuses to
+# install it. `git status --ignored packages/checks/playtest` shows no change and no stray file in this checkout: the
+# stale digest is main's at 5aee25592. The original tests/acceptance/555 suite calls the same openHub, so it
+# would stop there too (not run here).
+#
+# The expected reason, not reached: at the base a band is read as one number, so the descender's 20 of 20 holds at 20
+# runs and it plays 20. The redraft then fails at "the runs each bot played, read look by look": the descender played
+# 20 runs, not runs 0 to 39, its band at the look before reading 20 of 20 runs, interval 0.839 to 1 against [0.9, 1],
+# which crosses 0.9; and testsRun 80 is not 60 + 40. That needs the playtest package installed, which this base
+# refuses. The run was not repeated: AGENTS.md caps testing at an hour, grant wait included, and this one took 70 minutes.

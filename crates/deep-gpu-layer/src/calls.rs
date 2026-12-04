@@ -46,6 +46,7 @@ impl App {
             Some("particles") => particles::call(self, out, call),
             Some("trail") => trails::call(self, out, call),
             Some("simplify") => simplify::call(out, call),
+            Some("material_at") => crate::material_at::call(call),
             Some("workers") => textures::workers(self),
             Some("tone") => tone::call(self, out, call),
             Some("host") => host::call(self, out, call),

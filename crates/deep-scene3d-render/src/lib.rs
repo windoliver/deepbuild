@@ -677,7 +677,7 @@ fn solid_record(
         };
         [
             (o.t as f32).to_bits(),
-            op::seed(o.doc_seed, &s.id),
+            deep_canvas_effects::surface::item_seed(o.doc_seed, &s.id),
             (opacity as f32).to_bits(),
             0,
         ]

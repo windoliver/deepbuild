@@ -3135,6 +3135,18 @@
         }
       }
     },
+    "crates/deep-bake/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #1912: the canvas's own evaluation of a material at a point, built to wasm for the bake job's tool and checks."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
+        }
+      }
+    },
     "crates/deep-typeset/Cargo.toml": {
       "dependencies": {
         "mitex": {
