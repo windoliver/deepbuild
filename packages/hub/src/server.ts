@@ -41,7 +41,7 @@ import { plantedStart } from './plant.js';
 import { toolList } from './tools.js';
 import { gatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
-import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refuse, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scope, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { restoreShippedEntries, writeHookTables, writeRules } from './guards.js';
 import { ASKED, CLOSE_AFTER_PASS, mayBreakForm, ONE_PR } from './rule-drafts.js';
@@ -96,7 +96,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   ['person.invite', ['cli']], ['person.revoke', ['cli']],
   ['mcp.pair', ['cli']], ['mcp.revoke', ['cli']],
   // `deep lease` (#1015): a heavy command's place in the queue, its process group once it starts, and its first process's exit.
-  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['extension.stage', ['cli']], ['extension.verify', ['cli']], ['extension.activate', ['cli']], ['extension.rollback', ['cli']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']], ['test.run', ['cli']],
+  ['lease.wait', ['cli']], ['lease.started', ['cli']], ['lease.exited', ['cli']], ['lease.gpu', ['cli']], ['lease.release', ['cli']], ['extension.install', ['cli']], ['extension.restart', ['cli']], ['extension.disable', ['cli']], ['project.trust', ['cli']], ['extension.stage', ['cli']], ['extension.verify', ['cli']], ['extension.activate', ['cli']], ['extension.rollback', ['cli']], ['view.crashed', ['app']], ['guard.add', ['cli']], ['record.backup', ['cli']], ['test.verdict', ['cli']], ['test.run', ['cli']],
   ['hub.maintain', ['app', 'cli']], ['telemetry.start', ['cli']],
   ['mcp.call', ['mcp']], ['mcp.cancel', ['mcp']], ['mcp.tools', ['mcp']], ['evidence.paste', ['app']], ['eval.report', ['cli']],
   // Setup reads your history into the wiki (#356), and records the steps it took (#1100).
@@ -1237,7 +1237,7 @@ class Hub {
     }
     const reply = (work: Promise<unknown>) => work.then(
       (result) => conn.write({ id, result: result ?? {} }),
-      (error: unknown) => conn.write({ id, error: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) }),
+      (error: unknown) => conn.write(refusedLine(id, error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true))),
     );
     const params = isObj(value.params) ? value.params : {};
     switch (method) {
@@ -1253,7 +1253,7 @@ class Hub {
         this.confirming++;
         return void this.core.request({ op: 'call', method: 'you.confirm', params: { command }, context: { role: conn.name, ...(conn.peer ? { peer: conn.peer } : {}) } }).finally(() => this.confirming--).then(
           stopping,
-          (error: unknown) => conn.write({ id, error: error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true) }),
+          (error: unknown) => conn.write(refusedLine(id, error instanceof Refused ? error.refusal : refusal('unavailable', '', error instanceof Error ? error.message : String(error), method, true))),
         );
       }
       case 'hub.restart': {

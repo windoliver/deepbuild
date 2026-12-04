@@ -1,0 +1,12 @@
+{
+  "crates/deep-journey-cdp/src/page.js": [
+    {
+      "find": [
+        "      return all.filter((el) => roles.includes(el.computedRole) && !hiddenForAria(el) && (l.name === undefined || matches(el.computedName, l.name, false)));"
+      ],
+      "wrong": [
+        "      return all.filter((el) => roles.includes(el.computedRole) && !hiddenForAria(el) && (l.name === undefined || matches(el.computedName, l.name, false))).slice(0, 1);"
+      ]
+    }
+  ]
+}

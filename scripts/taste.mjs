@@ -234,6 +234,7 @@ function main(argv) {
   if (opt('now') !== null && Number.isNaN(Date.parse(opt('now')))) throw new Error(`--now ${opt('now')} is not a time`);
   if (command === 'lane') {
     const all = readAllRecords(root, opt('rev'));
+    if (!all.length) throw new Error('BLOCKED: git tracks no taste record (TASTE.json, taste.json or taste-call.json) at the root it reads');
     const failures = all.flatMap((r) => r.failures);
     for (const f of failures) console.error(`FAIL ${f.file}: ${f.reason === 'no-maker' ? 'a call with no maker' : f.reason === 'maker-in-prose' ? 'its maker is prose, not a maker field' : `an agent's call marked as yours in \`${f.field}\``}`);
     const calls = all.filter((r) => r.entry.call);

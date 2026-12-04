@@ -22,9 +22,9 @@ pub fn blank_rgba(rgba: &[u8]) -> bool {
     guard::is_blank(&bgra(rgba))
 }
 
-fn load(path: &str) -> Result<(image::RgbaImage, String), Value> {
+fn load(path: &str) -> Result<(deep_pixels::RgbaImage, String), Value> {
     let bytes = std::fs::read(path).map_err(|e| refused("bad_input", format!("{path}: {e}")))?;
-    let image = image::load_from_memory(&bytes)
+    let image = deep_pixels::load_from_memory(&bytes)
         .map_err(|e| refused("bad_input", format!("{path}: {e}")))?
         .to_rgba8();
     Ok((image, hex(&bytes)))

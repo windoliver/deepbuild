@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { createGunzip } from 'node:zlib';
-import { lockedNpm } from './licenses.mjs';
+import { cargoWorkspaces, lockedNpm } from './licenses.mjs';
 import { openIssues } from './open-issues.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -143,7 +143,8 @@ async function main() {
     return end();
   }
   const crates = new Map(), packages = new Map();
-  for (const [, name, version] of text('Cargo.lock').matchAll(/^\[\[package\]\]\r?\nname = "([^"]+)"\r?\nversion = "([^"]+)"/gm)) crates.set(name, [...new Set([...(crates.get(name) ?? []), version])]);
+  for (const workspace of cargoWorkspaces(root))
+    for (const [, name, version] of text(posix.join(workspace, 'Cargo.lock')).matchAll(/^\[\[package\]\]\r?\nname = "([^"]+)"\r?\nversion = "([^"]+)"/gm)) crates.set(name, [...new Set([...(crates.get(name) ?? []), version])]);
   for (const { name, version } of lockedNpm(root)) packages.set(name, [...new Set([...(packages.get(name) ?? []), version])]);
   const faults = [], quiet = new Map();
   const readers = [

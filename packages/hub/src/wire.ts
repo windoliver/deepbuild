@@ -11,7 +11,7 @@ export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
   'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'ask.hand_on', 'ask.card', 'views.installed', 'command.run', 'agents.read',
-  'session.pause', 'session.rename', 'signin.open', 'box.say', 'box.read', 'session.note', 'doctor.fix', 'card.used', 'memory.list', 'numbers.read',
+  'session.pause', 'session.rename', 'signin.open', 'box.say', 'box.read', 'session.note', 'doctor.fix', 'card.used', 'memory.list', 'numbers.read', 'view.crashed',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];
@@ -30,17 +30,20 @@ export function contractOf(plant: string | undefined): string {
 /** What a stream subscribe asks for (#1575): one session's events, or the list's rows; with none, every event, as the app subscribes. */
 export type Scope = { kind: 'session'; session: string } | { kind: 'list' };
 
+type Next = { tool: string; example_args: Record<string, unknown> } | { code_page: string };
 /**
  * error@5: one refusal. `missing_field` carries the tool's input schema; `not_ready` what loaded of the total and when to
  * call again (#1415).
  */
 export interface Refusal {
   code: string; retryable: boolean; remediation: string; path: string; actual: string; evidence: string[];
-  schema?: Record<string, unknown>; loaded?: number; total?: number; retry_after_ms?: number;
+  schema?: Record<string, unknown>; loaded?: number; total?: number; retry_after_ms?: number; next?: Next;
 }
 const actualText = (actual: unknown): string => (typeof actual === 'string' ? actual : actual === undefined ? '' : JSON.stringify(actual) ?? String(actual));
-export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false): Refusal {
-  return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [] };
+export const nextBlock = (next: Next) => ({ type: 'resource', resource: { uri: 'deep://next', mimeType: 'application/json', text: JSON.stringify({ next }) } });
+export const refusedLine = (id: unknown, { next, ...error }: Refusal) => ({ id, error, ...(next ? { next } : {}) });
+export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false, next?: Next): Refusal {
+  return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [], ...(next ? { next } : {}) };
 }
 /**
  * A refusal thrown through the core or the server, carried to the reply line as is. `whole` is the refused value
@@ -52,8 +55,8 @@ export class Refused extends Error {
   }
 }
 /** A refusal that keeps the whole refused value beside the cut one. */
-export const refuse = (code: string, path: string, remediation: string, actual: unknown = '', retryable = false): Refused =>
-  new Refused(refusal(code, path, remediation, actual, retryable), actualText(actual));
+export const refuse = (code: string, path: string, remediation: string, actual: unknown = '', retryable = false, next?: Next): Refused =>
+  new Refused(refusal(code, path, remediation, actual, retryable, next), actualText(actual));
 
 /** The settled asks or sessions one page of a list read holds, newest first, after every open one (#1576). */
 export const SETTLED_PAGE = 25;

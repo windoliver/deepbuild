@@ -377,6 +377,8 @@ rav1e = { version = "0.8.1", default-features = false, optional = true }
 blake3 = { version = "1", default-features = false, features = ["std"] }
 # Issue #309: the network seam's macOS backend and relay@1.
 deep-relay = { path = "../deep-relay" }
+deep-local-socket = { path = "../deep-local-socket" }
+deep-cpu-time = { path = "../deep-cpu-time" }
 # Issue #549: the net module: net@1, a match's copies, the Join prompt and the check kinds.
 deep-net = { path = "../deep-net" }
 deep-gpu = { path = "../deep-gpu" }
@@ -391,7 +393,7 @@ libc = "0.2"
 # Issue #4395: the record a terminal's readings are written to and its events read from, through SQLite's own
 # bound parameters in place of the sqlite3 CLI; bundled, so no system SQLite is needed.
 rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+deep-pixels = { path = "../deep-pixels", features = ["image"] }
 # Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an
 # indexed PNG; both already in the lockfile.
 gif = "0.14"
