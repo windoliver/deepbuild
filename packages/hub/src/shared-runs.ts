@@ -129,6 +129,7 @@ const KEYS_KEPT = 64;
  */
 export class SharedRuns {
   private readonly groups = new Map<string, Group>();
+  private readonly held = new Map<string, number>();
   /** By stem, the path sets its keys hold, each once. */
   private readonly sets = new Map<string, Map<string, string[]>>();
   /**
@@ -168,13 +169,14 @@ export class SharedRuns {
     if (g) g.runs = g.runs.filter((r) => r.run !== run);
   }
   /** A key's group, its runs read from the record when it left memory. `kept` takes each row read, and says which count. */
-  async fetch(check: string, key: string, kept: (rows: KeptRow[]) => void): Promise<Group | undefined> {
+  async fetch(check: string, key: string, kept: (rows: KeptRow[]) => void, hold?: (id: string) => void): Promise<Group | undefined> {
     const id = `${check}\0${key}`;
     if (!this.groups.has(id) && this.o.read) {
       const rows = await this.o.read.key(key).catch(() => { this.o.unreadable?.(id); return []; });
       const own = rows.filter((r) => r.check === check);
       if (own.length && !this.groups.has(id)) kept(own);
     }
+    if (this.groups.has(id)) hold?.(id);
     return this.groups.get(id);
   }
   /** Reads what the record holds of a key and its stem where either left memory, so a run added to it joins the rest. */
@@ -182,14 +184,22 @@ export class SharedRuns {
     await Promise.all([this.fetch(check, key.id, kept), this.pathsOf(key.stem)]);
   }
   /** The groups of `check` under `stem` whose files hold in `dir` what they held for the key, the one with most runs first. */
-  async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void): Promise<(Group & { digest: string })[]> {
+  async find(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void, hold?: (id: string) => void): Promise<(Group & { digest: string })[]> {
     const found: (Group & { digest: string })[] = [];
     for (const paths of (await this.pathsOf(stem)).values()) {
       const digest = await contents(dir, paths, check);
-      const g = await this.fetch(check, keyId(stem, paths, digest), kept);
+      const g = await this.fetch(check, keyId(stem, paths, digest), kept, hold);
       if (g) found.push({ ...g, digest });
     }
     return found.sort((a, b) => b.runs.length - a.runs.length);
+  }
+  async holding<T>(check: string, stem: string, dir: string, kept: (rows: KeptRow[]) => void, use: (found: (Group & { digest: string })[]) => Promise<T>): Promise<T> {
+    const ids: string[] = [];
+    try {
+      return await use(await this.find(check, stem, dir, kept, (id) => { ids.push(id); this.held.set(id, (this.held.get(id) ?? 0) + 1); }));
+    } finally {
+      for (const id of ids) { const n = this.held.get(id)! - 1; if (n) this.held.set(id, n); else this.held.delete(id); }
+    }
   }
   /** The path sets a stem's keys hold, from the record when the stem left memory. */
   private async pathsOf(stem: string): Promise<Map<string, string[]>> {
@@ -208,7 +218,7 @@ export class SharedRuns {
   /** Of the keys no claim in memory reads, the newest stay: each older one goes, its runs with it. */
   private letGo(): void {
     if (this.groups.size <= KEYS_KEPT) return;
-    const unread = [...this.groups.values()].filter((g) => !this.o.used?.(g.id));
+    const unread = [...this.groups.values()].filter((g) => !this.held.has(g.id) && !this.o.used?.(g.id));
     for (const g of unread.slice(0, Math.max(0, unread.length - KEYS_KEPT))) {
       this.groups.delete(g.id);
       this.o.gone?.(g.id, g.runs);

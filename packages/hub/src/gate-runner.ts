@@ -368,25 +368,25 @@ export class GateRunner {
    * key, by stem and snapshot, is what the check waits for; null when there is none and the check runs on its own.
    */
   private async carry(c: Claim, e: Entry, dir: string): Promise<'carried' | { wait: Promise<void> } | null> {
-    // #33's planted gate reads no result it had for a head whose inputs didn't change: each claim's runs stand alone.
-    // #1331's planted lander runs every check again on a moved head, so nothing carries across its judgements.
-    // Nor does a check with a spent variant (#3229): which of a key's runs were on it isn't known of another hub's, so it runs its own.
     if (this.onStack(e, dir) || this.spentOf(c, e).length || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'))) return null;
     const stem = await this.stemOf(c, e, null, dir);
-    for (const g of await this.shared.find(e.check.check, stem, dir, this.take)) {
-      if (this.unread.has(g.id) || this.audits.barred(await c.repo, g)) continue;
-      await this.prune(g.id);
-      // Results are shared across sessions: a later claim of the session that ran a key runs its own, as it did before.
-      if (!this.runsOn(g.id).some((s) => s.session !== sessionOf(c.session))) continue;
-      if (!this.decided(e, g.id)) continue;
-      if (e.audit || chosen(this.audits.config, this.o.plant, e.check.check, g.paths, g.digest)) { e.audit ??= g; return null; }
-      e.group = g.id;
-      e.outcome = this.runsOn(g.id).every((x) => this.records.get(x.run)?.outcome === 'passed') ? 'passed' : 'carried';
-      e.readings = this.readings.saved(c.repo, sessionOf(c.session), this.runsOn(g.id));
-      return 'carried';
-    }
-    const going = this.going.get(`${stem}\0${c.snapshot}`);
-    return going && going.session !== sessionOf(c.session) ? { wait: this.readings.waited(c.repo, going) } : null;
+    const read = await this.shared.holding(e.check.check, stem, dir, this.take, async (found) => {
+      for (const g of found) {
+        if (this.unread.has(g.id) || this.audits.barred(await c.repo, g)) continue;
+        await this.prune(g.id);
+        // Results are shared across sessions: a later claim of the session that ran a key runs its own, as it did before.
+        if (!this.runsOn(g.id).some((s) => s.session !== sessionOf(c.session))) continue;
+        if (!this.decided(e, g.id)) continue;
+        if (e.audit || chosen(this.audits.config, this.o.plant, e.check.check, g.paths, g.digest)) { e.audit ??= g; return 'audit'; }
+        e.group = g.id;
+        e.outcome = this.runsOn(g.id).every((x) => this.records.get(x.run)?.outcome === 'passed') ? 'passed' : 'carried';
+        e.readings = this.readings.saved(c.repo, sessionOf(c.session), this.runsOn(g.id));
+        return 'carried';
+      }
+      return undefined;
+    });
+    if (read) return read === 'carried' ? 'carried' : null;
+    const going = this.going.get(`${stem}\0${c.snapshot}`); return going && going.session !== sessionOf(c.session) ? { wait: this.readings.waited(c.repo, going) } : null;
   }
   /**
    * Takes off a key each run whose output is no longer kept, which then counts for its own claim alone: a result is
