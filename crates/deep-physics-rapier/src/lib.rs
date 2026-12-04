@@ -792,19 +792,7 @@ impl Rapier {
     /// kinematic mode the solve's placements, each driven joint at its channel's coordinate (#523:
     /// kinematic.rs).
     fn aim(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
-        let outright = self.twin == Twin::FollowSetsOutright;
-        for (id, pos) in &t.poses {
-            if let Some(h) = self.handle_of(id) {
-                let rb = &mut self.world.bodies[h];
-                let rot = turns.get(id).copied().unwrap_or(*rb.rotation());
-                let p = Pose::from_parts(v3(*pos), rot);
-                if outright {
-                    rb.set_position(p, true);
-                } else {
-                    rb.set_next_kinematic_position(p);
-                }
-            }
-        }
+        self.follow(t, turns);
         for (id, h, kind, m) in &self.motors {
             let Some(target) = t.motors.get(id) else {
                 continue;

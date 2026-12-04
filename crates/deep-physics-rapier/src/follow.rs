@@ -3,10 +3,10 @@ use std::collections::BTreeMap;
 use deep_canvas_physics::backend::Targets;
 use deep_canvas_physics::doc::Refusal;
 use deep_canvas_physics::occurrence::Raw;
-use rapier3d::math::Rotation;
+use rapier3d::math::{Pose, Rotation};
 use serde_json::json;
 
-use crate::{joints, Rapier, Twin};
+use crate::{joints, v3, Rapier, Twin};
 
 fn normalized(q: [f64; 4]) -> [f64; 4] {
     let size = q.iter().map(|x| x * x).sum::<f64>().sqrt();
@@ -56,5 +56,21 @@ impl Rapier {
             turns.insert(id.clone(), Rotation::from_xyzw(x, y, z, w).normalize());
         }
         Ok((turns, flips))
+    }
+
+    pub(crate) fn follow(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
+        let outright = self.twin == Twin::FollowSetsOutright;
+        for (id, pos) in &t.poses {
+            if let Some(h) = self.handle_of(id) {
+                let rb = &mut self.world.bodies[h];
+                let rot = turns.get(id).copied().unwrap_or(*rb.rotation());
+                let p = Pose::from_parts(v3(*pos), rot);
+                if outright {
+                    rb.set_position(p, true);
+                } else {
+                    rb.set_next_kinematic_position(p);
+                }
+            }
+        }
     }
 }
