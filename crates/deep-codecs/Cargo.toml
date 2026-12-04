@@ -15,7 +15,7 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+deep-pixels = { path = "../deep-pixels" }
 # #1488: a still converted at intake is written as a PNG tagged sRGB.
 png = "0.18"
 # Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker.

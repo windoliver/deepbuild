@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": ["      if (!repo || !branch) return undefined;"],
+      "wrong": ["      if (!repo || !branch) return null;"]
+    }
+  ]
+}

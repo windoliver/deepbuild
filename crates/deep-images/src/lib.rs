@@ -118,6 +118,8 @@ pub enum Plant {
     DecoderHoldsAllFrames,
     /// #1488 AC1: a decoder that ignores a photo's EXIF orientation and draws it as stored.
     IgnoresOrientation,
+    AppliesImageGamma,
+    SkipsLinearLight,
 }
 
 impl Plant {
@@ -132,6 +134,8 @@ impl Plant {
             "evictor_ignores_two_frames" => Plant::EvictorIgnoresTwoFrames,
             "decoder_holds_all_frames" => Plant::DecoderHoldsAllFrames,
             "decoder_ignores_orientation" => Plant::IgnoresOrientation,
+            "applies_image_gamma" => Plant::AppliesImageGamma,
+            "skips_linear_light" => Plant::SkipsLinearLight,
             _ => return None,
         })
     }
@@ -259,7 +263,7 @@ struct Shared {
     /// One writer at a time for an asset's proxy rows.
     rows: Mutex<()>,
     /// The last source a cut came from, kept for the next cell of the same atlas.
-    source: Mutex<Option<([u8; 32], Arc<image::RgbaImage>)>>,
+    source: Mutex<Option<([u8; 32], Arc<deep_pixels::RgbaImage>)>>,
     /// #1489: one frame source for each animation a request reached, with the bytes it held when
     /// it last made a frame.
     players: Mutex<HashMap<[u8; 32], Source>>,
@@ -896,7 +900,7 @@ fn source_of(
     store: &Store,
     key: &Key,
     plant: Plant,
-) -> Result<Arc<image::RgbaImage>, Refused> {
+) -> Result<Arc<deep_pixels::RgbaImage>, Refused> {
     let last = || shared.source.lock().unwrap_or_else(|p| p.into_inner());
     if let Some((hash, rgba)) = last().as_ref() {
         if *hash == key.hash {
@@ -905,7 +909,11 @@ fn source_of(
     }
     let bytes = store.read(&key.hash)?;
     lock(shared).stats.source_reads += 1;
-    let rgba = Arc::new(source::decode(&bytes, plant == Plant::IgnoresOrientation)?);
+    let mut decoded = source::decode(&bytes, plant == Plant::IgnoresOrientation)?;
+    if plant == Plant::AppliesImageGamma {
+        source::apply_gamma(&bytes, &mut decoded);
+    }
+    let rgba = Arc::new(decoded);
     if key.crop != [0, 0, rgba.width(), rgba.height()] {
         *last() = Some((key.hash, rgba.clone()));
     }
@@ -942,9 +950,9 @@ fn frame_level(shared: &Shared, store: &Store, key: Key, plant: Plant) -> Result
     let level = if key.crop == [0, 0, w, h] && key.flip == 0 {
         reduce(picture, key.shown(), key.level)
     } else {
-        let whole = image::RgbaImage::from_raw(w, h, picture.to_vec())
+        let whole = deep_pixels::RgbaImage::from_raw(w, h, picture.to_vec())
             .ok_or(source::refused("asset_undecodable"))?;
-        let cut = image::imageops::crop_imm(&whole, x, y, cw, ch).to_image();
+        let cut = deep_pixels::imageops::crop_imm(&whole, x, y, cw, ch).to_image();
         reduce(
             source::flipped(cut, key.flip).as_raw(),
             key.shown(),
@@ -988,10 +996,14 @@ fn make(
             on_crop: true,
         });
     }
+    let reduce = match plant {
+        Plant::SkipsLinearLight => level::reduce_codes,
+        _ => reduce,
+    };
     let level = if key.crop == [0, 0, decoded.width(), decoded.height()] && key.flip == 0 {
         reduce(decoded.as_raw(), key.shown(), key.level)
     } else {
-        let cut = image::imageops::crop_imm(&*decoded, x, y, w, h).to_image();
+        let cut = deep_pixels::imageops::crop_imm(&*decoded, x, y, w, h).to_image();
         let rgba = source::flipped(cut, key.flip);
         reduce(rgba.as_raw(), key.shown(), key.level)
     };
