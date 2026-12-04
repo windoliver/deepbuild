@@ -13,6 +13,20 @@
       "reason": "retired by #1018: the first draft's AC1 fixture check .deepbuild/checks/cart-discount.sh counts as the agent's own under the #33 own-check rule, so its claims read INCONCLUSIVE asking for approval where the test wants PASS; tests/acceptance/1018-redraft-ac1/ and tests/acceptance/1018-redraft-ac1b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
       "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1018-redraft-ac1 and 1018-redraft-ac1b, both passing on main at 2a113a6ce in Mac run r1018c, 2026-12-04)",
       "redraft": "tests/acceptance/1018-redraft-ac1/shared-base-run.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1018-audits/key-fault.test.ts › #1018.623ff4a3 a key fault is caught and named: a key built without files read through a symlink carries A's PASS to B, whose fixtures/rates.json differs; at audit.rate 1 the audit run fails, both claims read INCONCLUSIVE naming both runs and fixtures/rates.json, and every other result carried on such a key is withdrawn › #1018.623ff4a3 with key-leaves-out-symlink-reads and audit.rate 1, B's audit of journey:checkout fails, both claims read INCONCLUSIVE naming both runs and fixtures/rates.json, and B's carried rates-listed result is withdrawn",
+      "note": "",
+      "reason": "retired by #1018: the first draft's audits-off control wants session B to read PASS on A's run, but B changes fixtures/rates.json, which the check loads, so under the #33 own-check rule B reads INCONCLUSIVE asking for approval whatever audits do; tests/acceptance/1018-redraft-ac8/ and tests/acceptance/1018-redraft-ac8b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1018-redraft-ac8 and 1018-redraft-ac8b, both 2/2 at PR 4667's head dabaeb138 in Mac run r1018g, 2026-12-04)",
+      "redraft": "tests/acceptance/1018-redraft-ac8/key-fault.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1018-audits/key-fault.test.ts › #1018.623ff4a3 a key fault is caught and named: a key built without files read through a symlink carries A's PASS to B, whose fixtures/rates.json differs; at audit.rate 1 the audit run fails, both claims read INCONCLUSIVE naming both runs and fixtures/rates.json, and every other result carried on such a key is withdrawn › #1018.623ff4a3 (wrong program: audits off, audit.rate 0, with key-leaves-out-symlink-reads) B passes on A's run and fails this test, naming fixtures/rates.json",
+      "note": "",
+      "reason": "retired by #1018: the first draft's audits-off control wants session B to read PASS on A's run, but B changes fixtures/rates.json, which the check loads, so under the #33 own-check rule B reads INCONCLUSIVE asking for approval whatever audits do; tests/acceptance/1018-redraft-ac8/ and tests/acceptance/1018-redraft-ac8b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1018-redraft-ac8 and 1018-redraft-ac8b, both 2/2 at PR 4667's head dabaeb138 in Mac run r1018g, 2026-12-04)",
+      "redraft": "tests/acceptance/1018-redraft-ac8/key-fault.test.ts"
     }
   ]
 }
