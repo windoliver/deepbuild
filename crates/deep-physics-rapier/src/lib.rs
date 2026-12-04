@@ -10,7 +10,6 @@ use deep_canvas_physics::backend::{
     Backend, BodyState, Canonical, Checkpoint, Held, Hit, Input, JointState, Query, ShapeRef,
     State, Targets, VehicleState, FIELDS,
 };
-use deep_canvas_physics::bake::{Build, Pin};
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
     BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
@@ -34,6 +33,8 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 
 mod articulated;
 mod belt;
+mod built;
+pub use built::{build, build_2d};
 pub mod bound;
 pub mod cast;
 pub mod channels;
@@ -71,55 +72,6 @@ fn tally(_method: &'static str) {
 
 /// The code of a checkpoint refused at restore.
 pub const CHECKPOINT_REFUSED: &str = "physics.checkpoint_refused";
-
-/// `name version f1,f2`, as build.rs writes a resolved crate.
-fn pin(text: &str) -> Pin {
-    let mut w = text.splitn(3, ' ');
-    let mut next = || w.next().unwrap_or_default().to_string();
-    let (name, version, features) = (next(), next(), next());
-    Pin {
-        name,
-        version,
-        features: features
-            .split(',')
-            .filter(|f| !f.is_empty())
-            .map(String::from)
-            .collect(),
-    }
-}
-
-/// This build as cargo resolved it (build.rs): this crate, rapier3d and the crates under it whose
-/// results it depends on, the target triple and rustc.
-pub fn build() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND"),
-        env!("DEEP_PHYSICS_PINS"),
-        env!("DEEP_PHYSICS_CARRIED"),
-    )
-}
-
-/// #2098: this build as a 2D world runs on it: rapier2d and the crates under it, so a 2D world's
-/// bake key and runtime digest name them, and a 3D world's stay what they were.
-pub fn build_2d() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND_2D"),
-        env!("DEEP_PHYSICS_PINS_2D"),
-        env!("DEEP_PHYSICS_CARRIED_2D"),
-    )
-}
-
-fn built(backend: &str, pins: &str, carried: &str) -> Build {
-    let pins_of = |text: &str| text.split(';').filter(|s| !s.is_empty()).map(pin).collect();
-    Build {
-        implementation: env!("CARGO_PKG_NAME").into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        backend: pin(backend),
-        pins: pins_of(pins),
-        carried: pins_of(carried),
-        target: env!("DEEP_PHYSICS_TARGET").into(),
-        rustc: env!("DEEP_PHYSICS_RUSTC").into(),
-    }
-}
 
 /// `x` moved `ulps` f32 values, toward +∞ when positive.
 fn by_ulps(x: f32, ulps: i64) -> f32 {
