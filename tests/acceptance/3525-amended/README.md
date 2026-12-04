@@ -51,7 +51,9 @@ Everything is removed after its file. Nothing leaves 127.0.0.1, and processes ar
   `camera@1.projection`. `read` gets the gallery's first example hash, else a guide a search hit names. `assets` gets
   `query: "stool"`. `fetch` gets the library and the model id. `bindings` names a document and logic item that don't
   exist (see Open). Any answer, refusals included, is accepted: the check is what changed. A form in the enum
-  without a known argument builder fails `BLOCKED: ...`, naming it.
+  this job didn't know (the work added `coverage`) gets schema-valid arguments from the listed schema: `op` alone,
+  each nullable field left null, any non-nullable field its enum's first value or an empty value of its type. Only a
+  field of a type that can't be built that way fails `BLOCKED: ...`, naming the form.
 
 ## Reading of the criterion
 

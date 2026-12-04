@@ -289,6 +289,27 @@ const ARGS: Record<string, (s: Seen) => Line> = {
 const FIRST = ['list', 'gallery', 'search'];
 const CHANGES = /^(ask|job|evidence|asset|doc|canvas|revision|run|process|library|pack)\./;
 
+function valueOf(field: Line): unknown {
+  const types = Array.isArray(field?.type) ? field.type as string[] : [field?.type];
+  if (types.includes('null')) return null;
+  if (Array.isArray(field?.enum) && field.enum.length) return field.enum[0];
+  if (types.includes('string')) return '';
+  if (types.includes('integer') || types.includes('number')) return 0;
+  if (types.includes('boolean')) return false;
+  if (types.includes('array')) return [];
+  return undefined;
+}
+function schemaArgs(op: string, properties: Line): ((s: Seen) => Line) | undefined {
+  const args: Line = { op };
+  for (const [name, field] of Object.entries(properties)) {
+    if (name === 'op') continue;
+    const value = valueOf(field as Line);
+    if (value === undefined) return undefined;
+    if (value !== null) args[name] = value;
+  }
+  return () => args;
+}
+
 export interface FormsRun { ops: string[]; calls: { op: string; args: Line; isError: boolean; reply: string }[]; failures: string[] }
 
 const nameAsset = (hash: string): string => {
@@ -302,7 +323,9 @@ export async function callEveryForm(w: World): Promise<FormsRun> {
   const ops = tool?.inputSchema?.properties?.op?.enum;
   if (!Array.isArray(ops)) throw Error(`BLOCKED: tools/list holds no deep_kinds with an op enum: ${JSON.stringify(listed).slice(0, 800)}`);
   const forms = (ops as unknown[]).filter((o): o is string => typeof o === 'string');
-  const unknown = forms.filter((o) => !ARGS[o]);
+  const properties = (tool!.inputSchema.properties ?? {}) as Line;
+  const built = new Map(forms.map((o) => [o, ARGS[o] ?? schemaArgs(o, properties)]));
+  const unknown = forms.filter((o) => !built.get(o));
   if (unknown.length) throw Error(`BLOCKED: deep_kinds lists forms this test can't build arguments for: ${unknown.join(', ')}`);
 
   const warm = await w.mcp.kinds({ op: 'list' });
@@ -318,7 +341,7 @@ export async function callEveryForm(w: World): Promise<FormsRun> {
   const calls: FormsRun['calls'] = [];
   const thumbnails = new Set<string>();
   for (const op of [...FIRST.filter((o) => forms.includes(o)), ...forms.filter((o) => !FIRST.includes(o))]) {
-    const args = ARGS[op]!(seen);
+    const args = built.get(op)!(seen);
     const o = await w.mcp.kinds(args);
     if (op === 'list' || op === 'gallery' || op === 'search') seen[op as keyof Seen] = o;
     if (op === 'assets') for (const r of (o.value.rows as Line[] | undefined) ?? []) if (typeof r?.thumbnail === 'string') thumbnails.add(r.thumbnail);
