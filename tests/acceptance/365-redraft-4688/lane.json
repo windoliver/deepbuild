@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times a polled source call beyond the network, a store lookup over 100,000 rows at p95 and a 1 s schedule's lateness, each in five runs judged by judgeLimit on the idle cores", "timed": ["budgets.test.ts"] }
