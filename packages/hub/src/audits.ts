@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { readdir, readFile, realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import type { RecordedRun } from '@deepbuild/gate';
 import { isObj } from './hub-shared.js';
@@ -43,13 +43,17 @@ export async function readsIn(dir: string, read: readonly string[]): Promise<Map
 
 export async function linkedIn(dir: string, read: readonly string[]): Promise<Set<string>> {
   const root = await realpath(dir).catch(() => dir);
+  const wanted = new Set(read);
   const linked = new Set<string>();
-  await Promise.all(read.map(async (p) => {
-    if (!(await lstat(join(dir, p)).then((s) => s.isSymbolicLink(), () => false))) return;
-    linked.add(p);
-    const target = await realpath(join(dir, p)).then((real) => inside(root, real), () => null);
+  for (const e of await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => [])) {
+    if (!e.isSymbolicLink()) continue;
+    const link = relative(dir, join(e.parentPath, e.name)).split(sep).join('/');
+    if (link.split('/').some((s) => s === 'node_modules' || s === '.git')) continue;
+    const target = await realpath(join(dir, link)).then((real) => inside(root, real), () => null);
+    if (!wanted.has(link) && !(target && wanted.has(target))) continue;
+    linked.add(link);
     if (target) linked.add(target);
-  }));
+  }
   return linked;
 }
 
