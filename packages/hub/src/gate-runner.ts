@@ -20,7 +20,8 @@ import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
 import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
-import { plantedKeeps, type Plant } from './plant.js';
+import { plantedKeeps } from './plant.js';
+import { shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
 import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
 import { agreeing, Audits, chosen, linkedIn, readsIn, said } from './audits.js';
@@ -144,17 +145,6 @@ export type { KeptRow } from './shared-runs.js';
 const RECORDS_KEPT = 64;
 /** Whether a check's result ended as one a later claim on the same tree may carry (#82). */
 const ended = (e: Entry | undefined): boolean => e !== undefined && !e.running && e.outcome !== null && e.runs.length > 0 && KEPT.has(e.outcome);
-/**
- * What a send-back shows of a run's output (#323): its error output first, cut to its last 2,000 characters. A cut of
- * a string keeps the whole string it was cut from alive, so the tail is copied out: a recorded run holds 2,000
- * characters, never the output the store holds by its digests (#2652).
- */
-function shownOf(o: RecordedRun['output'], plant: Plant | undefined): string {
-  const parts = [o.stderr, o.stdout].filter((t) => t.trim());
-  // #2652's planted runner keeps the first 2,000 characters in place of the last.
-  const shown = plant === 'keeps-output-head' ? parts.map((t) => t.slice(0, 2000)).join('\n').slice(0, 2000) : parts.map((t) => t.slice(-2000)).join('\n').slice(-2000);
-  return JSON.parse(JSON.stringify(shown)) as string;
-}
 const sessionOf = (session: string): string => `session:${session.replace(/[^0-9A-Za-z]/g, '')}`;
 /** Writes a state reading into a checkout, where a check reads it. */
 async function hold(dir: string, files: Record<string, string>): Promise<void> {
