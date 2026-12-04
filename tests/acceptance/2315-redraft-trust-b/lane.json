@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the ports a dev hub leases for its stacks: each file starts a dev hub, starts stacks through an installed environment@1 provider and stops them by PID" }

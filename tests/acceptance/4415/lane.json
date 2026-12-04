@@ -1,0 +1,1 @@
+{ "alone": true, "why": "real hubs: three files start #1331's world (a hub, a fixture forge on 127.0.0.1 and Vitest checks per judgement) and kill and restart that hub by PID; model.test.ts runs TLC on every LandingInTurn config", "slow": ["crash.test.ts", "moved-main.test.ts", "model.test.ts"] }
