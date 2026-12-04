@@ -166,6 +166,8 @@ impl Baked {
     }
 }
 
+type Each<'e> = dyn FnMut(usize, &dyn Fn(&mut [f64])) + 'e;
+
 /// A baked array as the column view folds it, in the JSON form or as binary columns.
 pub trait Steps {
     /// Its element type's name, row count, step length and whether it is linear.
@@ -175,7 +177,7 @@ pub trait Steps {
     /// The rows step `i` hands over, or with `cut` those its cut marks.
     fn rows(&self, i: usize, cut: bool, into: &mut BTreeSet<usize>);
     /// Each element step `i` wrote: its row and what writes its numbers.
-    fn elements(&self, i: usize, each: &mut dyn FnMut(usize, &dyn Fn(&mut [f64])));
+    fn elements(&self, i: usize, each: &mut Each<'_>);
 }
 
 impl Steps for Value {
@@ -202,7 +204,7 @@ impl Steps for Value {
         super::rows_of(&self["steps"][i][field], into);
     }
 
-    fn elements(&self, i: usize, each: &mut dyn FnMut(usize, &dyn Fn(&mut [f64]))) {
+    fn elements(&self, i: usize, each: &mut Each<'_>) {
         for run in self["steps"][i]["values"].as_array().into_iter().flatten() {
             let start = run[0].as_u64().unwrap_or(0) as usize;
             for (j, v) in run[1].as_array().into_iter().flatten().enumerate() {
@@ -234,7 +236,7 @@ impl Steps for Baked {
         }
     }
 
-    fn elements(&self, i: usize, each: &mut dyn FnMut(usize, &dyn Fn(&mut [f64]))) {
+    fn elements(&self, i: usize, each: &mut Each<'_>) {
         for slice in self.slices(i) {
             for (row, b) in slice.elements() {
                 each(row, &|out| slice.elem.numbers(b, out));
@@ -285,7 +287,7 @@ mod tests {
         for t in [0, 9, 10, 20, 35] {
             let typed = super::super::mapped(&read, &baked, t, None);
             let from_json = super::super::mapped(&read, &json, t, None);
-            assert_eq!(typed, from_json, "t = {t}");
+            assert_eq!(format!("{typed:?}"), format!("{from_json:?}"), "t = {t}");
         }
         let at_zero = super::super::mapped(&read, &baked, 0, None).expect("mapped");
         assert_eq!(at_zero.hidden, [false, true, false]);

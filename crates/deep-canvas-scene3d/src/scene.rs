@@ -24,7 +24,7 @@ pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::Memo;
-use crate::{light, look::Look3, trail::frame_interval};
+use crate::{light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -2482,9 +2482,7 @@ pub(crate) fn evaluate_compiled(
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
         if crate::slots::fed(params) {
             let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
-            let fed_at = (&at, &of[..], &from[..], assets);
-            let doc = (map, outlines.logic);
-            crate::slots::place(doc, id, params, t, fed_at, &protos, sink)?;
+            place((map, outlines.logic), id, params, t, (&at, &of, &from, assets), &protos, sink)?;
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
