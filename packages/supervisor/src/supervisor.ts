@@ -182,9 +182,7 @@ class LocalSupervisor implements Supervisor {
   /** Each run whose cleanup left a process running: checked again each tick until every one is proven gone. */
   private readonly lingering = new Set<Run>();
   private closed = false;
-  /** The one idle-sleep assertion its runs hold while any goes (#1520). */
   private readonly awake = new Awake();
-  /** Whether a work run holds the machine awake now (#1520): the hub's beat watches for a sleep while one does. */
   get holdsAwake(): boolean {
     return this.awake.held;
   }
@@ -846,7 +844,6 @@ class LocalSupervisor implements Supervisor {
     });
     let settle: (exit: Exit) => void = () => undefined;
     r.exit = new Promise((resolve) => { settle = resolve; });
-    // The machine stays awake until a work run ends (#1520).
     if (spec.awake) {
       this.awake.hold();
       void r.exit.then(() => this.awake.end());

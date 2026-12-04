@@ -377,7 +377,6 @@ export class Core {
   private people!: People;
   /** How far test.clock has stepped the hub's clock past the wall clock deep-hook stamps hooks by (#965). */
   private stepped = 0;
-  /** The machine's sleeps the beat saw since this start (#1520), the latest 64, each from and to on the hub's clock. */
   private readonly sleeps: { from: number; to: number; ms: number }[] = [];
 
   /**
@@ -523,7 +522,6 @@ export class Core {
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
       capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad,
-      // A timing check's run that spanned a sleep reruns once, alone (#1520).
       slept: (from, to) => this.sleeps.filter((z) => z.from >= from && z.from < to).reduce((ms, z) => ms + z.ms, 0), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
@@ -735,10 +733,6 @@ export class Core {
     // so a backfill never feeds it. The hub takes each continue's route every beat, since an answer records them too.
     // While the Mac sleeps no beat runs: a beat that finds the wall clock far past the last one tells the asks core the
     // hub didn't run in between, which moves the deadline of each ask that hadn't shown (#908).
-    // The hub's clock past the monotonic one, which stands still while the Mac sleeps, is recorded once as machine.slept
-    // (#1520): a test steps it with test.clock, and an event loop held up under load moves both alike, so no sleep. A run
-    // going at the beat before it says so on its page, and a timing check's run going then reruns once. The beat keeps
-    // going while a work run holds the Mac awake, so the beat before a sleep is at most a beat before it.
     let beat = { wall: Date.now(), mono: performance.now(), at: this.now(), beating: true };
     const landed = async (): Promise<number> => Number(((await this.record.raw(`SELECT COALESCE(MAX(log_pos), 0) AS pos FROM events WHERE kind IN ('agent.stop', 'verdict.made', 'session.gone', 'session.end')`)) as { pos: number }[])[0]?.pos ?? 0);
     let ticked = await landed();
@@ -779,7 +773,6 @@ export class Core {
     });
   }
 
-  /** A sleep of the machine the beat saw, from the last beat before it to the first after, and how long it slept (#1520). */
   private async slept(from: number, to: number, ms: number): Promise<void> {
     this.sleeps.push({ from, to, ms });
     if (this.sleeps.length > 64) this.sleeps.shift();

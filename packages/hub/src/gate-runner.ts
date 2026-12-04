@@ -17,7 +17,7 @@ import { basename, dirname, join } from 'node:path';
 import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
-import { ulidTime } from './wire.js';
+import { afterSleep, sleptReason } from './gate-sleep.js';
 import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps, type Plant } from './plant.js';
@@ -117,9 +117,7 @@ export interface Entry {
   /** The readings its carry records (#1018), written after its verdict so the verdict never waits on them. */
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
-  loaded?: { run: string; load: number; cores: number };
-  /** A timing check's run that spanned a sleep of the machine (#1520): it counts as nothing, and its rerun alone decides. */
-  slept?: { run: string; ms: number };
+  loaded?: { run: string; load: number; cores: number }; slept?: { run: string; ms: number };
   personOpened?: boolean;
 }
 /** Every run an entry's result rests on. */
@@ -170,8 +168,6 @@ export class GateRunner {
   private readonly turnEnds = new Map<string, TurnEnd>();
   /** The slow lane's queue: at most one place per session and check, the newest snapshot's. */
   private readonly queue = new SlowQueue<Entry>();
-  /** The reruns of timing runs a sleep paused, one at a time so each runs alone (#1520). */
-  private sleptReruns: Promise<unknown> = Promise.resolve();
   /** The held places, at most one per session and check; and the place each newest record stands for, until it starts. */
   private readonly holding = new Map<string, Held>();
   /** The queued places recorded as waiting for a slot (#3562), each until it starts or a newer snapshot takes it. */
@@ -608,9 +604,7 @@ export class GateRunner {
     }
     // The run under load stays attached to the verdict, with its reading (#352).
     const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed at a load of ${e.loaded.load} on ${e.loaded.cores} cores and counts as neither a pass nor a failure; its rerun alone decides`] : []));
-    // And the run a sleep paused (#1520).
-    const slept = [...c.entries.values()].flatMap((e) => (e.slept ? [`${e.check.check}'s ${e.slept.run} was going when the machine slept ${e.slept.ms >= 3_600_000 ? `${+(e.slept.ms / 3_600_000).toFixed(1)} h` : `${Math.ceil(e.slept.ms / 60_000)} min`} and counts as neither a pass nor a failure; its rerun alone decides`] : []));
-    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...slept];
+    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...[...c.entries.values()].flatMap((e) => (e.slept ? [sleptReason(e.check.check, e.slept)] : []))];
     return reasons.length === v.reasons.length ? v : { ...v, reasons };
   }
   /**
@@ -1384,12 +1378,8 @@ export class GateRunner {
    * set aside. Any other outcome is the run's own.
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
-    if (!e.check.timing || outcome === 'stopped') return outcome;
-    // A run going at the beat before a sleep: its handle's time on the hub's clock is at or before it.
-    const asleep = e.loaded || e.slept || !this.o.slept ? 0 : this.o.slept(ulidTime(run.slice(4)), this.o.now());
-    if (asleep > 0) return this.afterSleep(e, run, asleep, again);
-    const machine = this.o.load;
-    if (outcome !== 'failed' || !machine) return outcome;
+    const machine = this.o.load, paused = e.check.timing && outcome !== 'stopped' ? afterSleep(this.o, e, run, again, LOAD_WAIT_MS, LOAD_POLL_MS) : undefined;
+    if (paused || !e.check.timing || outcome !== 'failed' || !machine) return paused ?? outcome;
     const { load, cores } = machine();
     if (!setAsideUnderLoad(load, cores, e.loaded !== undefined || e.slept !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
     e.loaded = { run, load, cores };
@@ -1403,27 +1393,6 @@ export class GateRunner {
     const rerun = await again();
     e.runs.push(rerun);
     return this.o.ended(rerun);
-  }
-  /**
-   * A timing check's run going when the machine went to sleep (#1520): its time is the sleep's as much as its files', so
-   * it counts as neither a pass nor a failure and is rerun once, alone: after any other such rerun, once no other run
-   * works and the load is under the cores; that run decides. One never left alone in 30 minutes leaves the check uncounted.
-   */
-  private async afterSleep(e: Entry, run: string, ms: number, again: () => Promise<string>): Promise<string> {
-    e.slept = { run, ms };
-    const alone = this.sleptReruns.then(async () => {
-      const loaded = (): boolean => { const m = this.o.load?.(); return m !== undefined && m.load > m.cores; };
-      for (const until = this.o.now() + LOAD_WAIT_MS; (this.o.busy?.() ?? 0) > 0 || loaded();) {
-        if (this.o.stopping()) return 'stopped';
-        if (this.o.now() >= until) return 'uncounted';
-        await new Promise((done) => setTimeout(done, LOAD_POLL_MS));
-      }
-      const rerun = await again();
-      e.runs.push(rerun);
-      return this.o.ended(rerun);
-    });
-    this.sleptReruns = alone.catch(() => undefined);
-    return alone;
   }
   private async staleRun(session: string, run: string, e: Entry): Promise<void> {
     const ts = this.o.now();

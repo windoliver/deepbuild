@@ -71,10 +71,6 @@ export interface StartSpec {
    * one, the run is stopped and its exit names the limit.
    */
   limits?: { memory_mb: number; file_mb: number };
-  /**
-   * It is DeepBuild's own work, a check or a timing step, a runner job or a stop's build (#1520): while any such run goes the machine is
-   * kept from idle sleep. A warm stack, a hosted terminal and the other runs that wait for use hold nothing.
-   */
   awake?: true;
 }
 /** A run stopped at one of its limits: which, its value (`max`) and, for memory, the reading that passed it, all in MiB. */
@@ -171,7 +167,6 @@ export interface SupervisorOptions {
   crash?: 'start-recorded' | 'spawned';
 }
 export interface Supervisor extends Host {
-  /** Whether a work run holds the machine awake now (#1520). */
   readonly holdsAwake: boolean;
   read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
