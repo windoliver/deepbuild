@@ -1,16 +1,17 @@
 // The fixture forge for #1331 (README: The fixture forge): GitHub as far as landing reaches it, on 127.0.0.1. It sits in
 // front of #1325's fixture forge (tests/acceptance/1325/forge.ts, imported by path, not copied), which holds the bare
 // repos, git over HTTP, pull requests, statuses and merges. This layer adds what #1331 reads and writes that those
-// don't have: issues and their comments, a pull request's body, author and activity time, merged and closed states, and
-// GitHub's closing keywords on a merge. It decides nothing about DeepBuild. With `drop` set it is the planted forge of
-// the seventh criterion: it answers a merge `merged: true` and then drops one file from the commit it made.
+// don't have: issues and their comments, a pull request's body, author and activity time, merged and closed states, the
+// ref update of main, and GitHub's closing keywords on a landing. It decides nothing about DeepBuild. With `drop` set it
+// is the planted forge of the seventh criterion: it answers a landing as asked and then drops one file from main's commit.
 import { execFile } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { GateForge } from '../1325/forge.ts';
+import { GateForge, type Who } from '../1325/forge.ts';
 
 type Obj = Record<string, unknown>;
 const GIT_ENV = { PATH: process.env.PATH ?? '/usr/bin:/bin', GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', LC_ALL: 'C' };
@@ -21,13 +22,13 @@ export const git = (cwd: string, args: string[], env: Record<string, string> = {
 export interface Issue { number: number; title: string; body: string; state: 'open' | 'closed'; comments: { body: string; at: number }[]; closedAt: number | null; closedBy: string | null }
 export interface PullMeta { body: string; login: string; created: number; updated: number; merged: boolean; mergedSha: string | null; closed: boolean }
 export interface Call { method: string; path: string; at: number; body: string }
-export interface Drop { /** The merge (1 is the first) that loses the file. */ nth: number; path: string }
+export interface Drop { /** The landing, merges and ref updates of main counted together (1 is the first), that loses the file. */ nth: number; path: string }
 
 export class LandForge {
   readonly calls: Call[] = [];
   readonly issues = new Map<number, Issue>();
   readonly pulls = new Map<number, PullMeta>();
-  /** Merges in the order they began, with when each began and ended. */
+  /** Pull requests merged, by a merge or a ref update of main holding their head, in the order they began, with when each began and ended. */
   readonly merges: { pr: number; began: number; ended: number; sha: string }[] = [];
   maxInFlight = 0;
   private inFlight = 0;
@@ -123,6 +124,7 @@ export class LandForge {
       return send(200, { number: Number(m[1]), state: meta?.closed ? 'closed' : 'open' });
     }
     if (method === 'PUT' && (m = new RegExp(`^${root}/pulls/(\\d+)/merge$`).exec(url.pathname))) return this.merge(req, url, body, Number(m[1]), send);
+    if (method === 'PATCH' && url.pathname === `${root}/git/refs/heads/main`) return this.updateMain(req, body, send);
 
     const r = await this.forward(req, url, body);
     if (method === 'GET' && r.status === 200 && new RegExp(`^${root}/pulls(/\\d+)?$`).test(url.pathname)) {
@@ -135,7 +137,7 @@ export class LandForge {
     res.end(r.text);
   }
 
-  /** A merge: made by the fixture's real forge; the planted forge then drops its file. GitHub's closing keywords close the issues the body names. */
+  /** A merge: made by the fixture's real forge. A ref update of main (PATCH git/refs/heads/main): a fast-forward unless forced, by a token with contents write, through main's rulesets as a push and not a pull request's merge; it merges each open pull request whose head main then holds. The planted forge then drops its file from either. GitHub's closing keywords close the issues the body names. */
   private async merge(req: http.IncomingMessage, url: URL, body: Buffer, pr: number, send: (s: number, v: unknown) => void): Promise<void> {
     const began = Date.now();
     this.maxInFlight = Math.max(this.maxInFlight, ++this.inFlight);
@@ -143,34 +145,68 @@ export class LandForge {
       const r = await this.forward(req, url, body);
       if (r.status !== 200) return send(r.status, JSON.parse(r.text || '{}'));
       let sha = String((JSON.parse(r.text) as Obj).sha);
-      const nth = ++this.mergeCount;
-      if (this.drop && this.drop.nth === nth) {
-        const bare = this.bare;
-        const step = async (args: string[], env: Record<string, string> = {}): Promise<string> => {
-          const r = await git(bare, args, env);
-          if (r.code !== 0) throw new Error(`the planted forge's drop failed at \`git ${args[0]}\` (exit ${r.code}): ${r.out}`);
-          return r.out;
-        };
-        const parents = (await step(['rev-list', '--parents', '-n', '1', sha])).split(' ').slice(1);
-        const idx = `${bare}/dh1331.index`;
-        // update-index refuses a bare repository; an empty work tree (never written to) lets it edit the temporary index.
-        const work = await mkdtemp(join(tmpdir(), 'dh1331-drop-'));
-        const env = { GIT_INDEX_FILE: idx, GIT_WORK_TREE: work, GIT_AUTHOR_NAME: 'GitHub', GIT_AUTHOR_EMAIL: 'noreply@example.invalid', GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@example.invalid' };
-        let dropped: string;
-        try {
-          await step(['read-tree', sha], env);
-          await step(['update-index', '--force-remove', '--', this.drop.path], env);
-          const tree = await step(['write-tree'], env);
-          dropped = await step(['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', `Merge pull request #${pr}`], env);
-          await step(['update-ref', 'refs/heads/main', dropped, sha]);
-        } finally { await rm(work, { recursive: true, force: true }); await rm(idx, { force: true }); }
-        sha = dropped;
-      }
-      const meta = this.pulls.get(pr);
-      if (meta) { meta.merged = true; meta.mergedSha = sha; meta.updated = Date.now(); for (const n of /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi[Symbol.matchAll](meta.body)) this.closeByMerge(Number(n[1])); }
-      this.merges.push({ pr, began, ended: Date.now(), sha });
+      if (this.drop?.nth === ++this.mergeCount) sha = await this.dropFrom(sha, this.drop.path, `Merge pull request #${pr}`);
+      this.merged(pr, began, sha);
       send(200, { sha, merged: true, message: 'Pull Request successfully merged' });
     } finally { this.inFlight--; }
+  }
+  private async updateMain(req: http.IncomingMessage, body: Buffer, send: (s: number, v: unknown) => void): Promise<void> {
+    const began = Date.now();
+    this.maxInFlight = Math.max(this.maxInFlight, ++this.inFlight);
+    try {
+      const gate = this.gate as unknown as { who(header: string | undefined): Who | null | undefined; may(who: Who, permission: string, level: 'read' | 'write'): boolean };
+      const who = gate.who(req.headers.authorization);
+      if (who === undefined) return send(401, { message: 'Bad credentials' });
+      if (!who || who.kind === 'jwt' || (who.kind === 'app' && who.issued.repositories && !who.issued.repositories.includes(this.repoName.split('/')[1]!))) return send(404, { message: 'Not Found' });
+      if (!gate.may(who, 'contents', 'write')) return send(403, { message: 'Resource not accessible by integration' });
+      let ask: Obj;
+      try { ask = JSON.parse(body.toString('utf8') || '{}') as Obj; } catch { return send(400, { message: 'Problems parsing JSON' }); }
+      const sha = typeof ask.sha === 'string' ? ask.sha : '';
+      if (!/^[0-9a-f]{40}$/.test(sha) || (await git(this.bare, ['cat-file', '-e', `${sha}^{commit}`])).code !== 0) return send(422, { message: 'Object does not exist' });
+      const current = (await git(this.bare, ['rev-parse', 'refs/heads/main'])).out;
+      const ff = (await git(this.bare, ['merge-base', '--is-ancestor', current, sha])).code === 0;
+      if (!ff && ask.force !== true) return send(422, { message: 'Update is not a fast forward' });
+      const found = this.gate.violations({ who, ref: 'refs/heads/main', old: current, next: sha, ff, viaPull: false });
+      if (found.length) return send(422, { message: `Repository rule violations found\n\n${found.join('\n')}\n` });
+      const held: number[] = [];
+      for (const [pr, meta] of [...this.pulls].sort(([x], [y]) => x - y)) {
+        if (meta.merged || meta.closed) continue;
+        const head = String((((await (await fetch(`${this.gate.inner.url}/repos/${this.repoName}/pulls/${pr}`)).json()) as Obj).head as Obj | undefined)?.sha ?? '');
+        if (head && (await git(this.bare, ['merge-base', '--is-ancestor', head, sha])).code === 0) held.push(pr);
+      }
+      if ((await git(this.bare, ['update-ref', 'refs/heads/main', sha, current])).code !== 0) return send(422, { message: 'Update is not a fast forward' });
+      appendFileSync(join(this.bare, '..', '..', '..', `${this.repoName.replace('/', '-')}.pushes`), `${current} ${sha} refs/heads/main ${Math.floor(Date.now() / 1000)} ${who.login}\n`);
+      let took = sha;
+      if (this.drop?.nth === ++this.mergeCount) took = await this.dropFrom(sha, this.drop.path, (await git(this.bare, ['show', '-s', '--format=%B', sha])).out);
+      for (const pr of held) this.merged(pr, began, took);
+      send(200, { ref: 'refs/heads/main', url: `${this.url}/repos/${this.repoName}/git/refs/heads/main`, object: { sha, type: 'commit', url: `${this.url}/repos/${this.repoName}/git/commits/${sha}` } });
+    } finally { this.inFlight--; }
+  }
+  private async dropFrom(sha: string, path: string, message: string): Promise<string> {
+    const bare = this.bare;
+    const step = async (args: string[], env: Record<string, string> = {}): Promise<string> => {
+      const r = await git(bare, args, env);
+      if (r.code !== 0) throw new Error(`the planted forge's drop failed at \`git ${args[0]}\` (exit ${r.code}): ${r.out}`);
+      return r.out;
+    };
+    const parents = (await step(['rev-list', '--parents', '-n', '1', sha])).split(' ').slice(1);
+    const idx = `${bare}/dh1331.index`;
+    // update-index refuses a bare repository; an empty work tree (never written to) lets it edit the temporary index.
+    const work = await mkdtemp(join(tmpdir(), 'dh1331-drop-'));
+    const env = { GIT_INDEX_FILE: idx, GIT_WORK_TREE: work, GIT_AUTHOR_NAME: 'GitHub', GIT_AUTHOR_EMAIL: 'noreply@example.invalid', GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@example.invalid' };
+    try {
+      await step(['read-tree', sha], env);
+      await step(['update-index', '--force-remove', '--', path], env);
+      const tree = await step(['write-tree'], env);
+      const dropped = await step(['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-m', message], env);
+      await step(['update-ref', 'refs/heads/main', dropped, sha]);
+      return dropped;
+    } finally { await rm(work, { recursive: true, force: true }); await rm(idx, { force: true }); }
+  }
+  private merged(pr: number, began: number, sha: string): void {
+    const meta = this.pulls.get(pr);
+    if (meta) { meta.merged = true; meta.mergedSha = sha; meta.updated = Date.now(); for (const n of /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi[Symbol.matchAll](meta.body)) this.closeByMerge(Number(n[1])); }
+    this.merges.push({ pr, began, ended: Date.now(), sha });
   }
   private closeByMerge(n: number): void {
     const issue = this.issues.get(n);

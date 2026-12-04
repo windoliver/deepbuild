@@ -1,0 +1,10 @@
+{
+  "formal/tla/LandingInTurn.cfg": [
+    {
+      "find": [
+        "SPECIFICATION Spec"
+      ],
+      "wrong": []
+    }
+  ]
+}
