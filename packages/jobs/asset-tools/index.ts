@@ -4,6 +4,7 @@ import { bones, coverage, hulls } from './check/mesh.mjs';
 import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
+import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -201,6 +202,31 @@ async function modelingJobs(deep: any): Promise<void> {
   await deep.registerJob('render', { schema: { params: RENDER, inputs: { scene: GLB } }, outputs: { still: { media: 'image/png' } }, key: ['tool', 'params', 'inputs'], output_checks: [], qualification: { fixtures: [] }, runner: true });
 }
 
+const TESSELLATE = object({
+  from: { enum: ['step', 'brep', 'usd'] },
+  units: { enum: ['m', 'cm', 'mm', 'in', 'from_file'], default: 'from_file' },
+  up: { enum: ['y', 'z', 'from_file'], default: 'from_file' },
+  error: { oneOf: [{ type: 'number', exclusiveMinimum: 0, maximum: 1 }, { type: 'string', pattern: '^\\s*[0-9]*\\.?[0-9]+(e-?[0-9]+)?\\s*(m|cm|mm|in)\\s*$' }], default: 0.001 },
+  angle: { type: 'number', exclusiveMinimum: 0, maximum: 90, default: 15 },
+  max_edge: { type: 'number', minimum: 0, default: 0 },
+  heal: { type: 'boolean', default: false },
+  parts: { enum: ['body', 'face_group'], default: 'body' },
+  max_triangles: { type: 'integer', minimum: 1, maximum: 4294967295, default: 500000 },
+  look: { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' },
+}, ['from']);
+const files = (v: unknown): Buffer[] => (Array.isArray(v) ? v : []).map((x) => Buffer.from(String(x), 'base64'));
+
+async function cadJob(deep: any): Promise<void> {
+  await deep.registerCheck('tessellate.frame', meshCheck('tessellate.frame', (p, s) => frameHolds(p, bytes(s.job?.inputs?.file), bytes(s.outputs?.mesh))));
+  await deep.registerCheck('tessellate.mesh', meshCheck('tessellate.mesh', (p, s) => meshHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report))));
+  await deep.registerCheck('tessellate.look', meshCheck('tessellate.look', (p, s) => lookHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report), bytes(s.outputs?.look), files(s.job?.inputs?.look))));
+  await deep.registerJob('tessellate', {
+    schema: { params: TESSELLATE, inputs: { file: { media: 'application/octet-stream' }, look: { ...JSON_FILE, many: true } } },
+    outputs: { mesh: GLB, report: JSON_FILE, look: JSON_FILE }, key: ['tool', 'params', 'inputs'], output_checks: ['tessellate.frame', 'tessellate.mesh', 'tessellate.look'],
+    qualification: { fixtures: [{ name: 'cube-1in', params: { from: 'step' }, inputs: { file: fixture('cube-1in.step') }, expect: {} }] }, outside: true,
+  });
+}
+
 export default async function (deep: any): Promise<void> {
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
@@ -245,4 +271,5 @@ export default async function (deep: any): Promise<void> {
   });
   await meshJobs(deep);
   await modelingJobs(deep);
+  await cadJob(deep);
 }

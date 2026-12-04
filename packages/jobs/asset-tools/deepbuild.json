@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:2a6c0f172d982f48bede4862b79dd91860be9c23b9efbe36669c73e360a07137",
+  "digest": "d1:a37492b71c10c4234129656a681081fe13967bdecfb951f9f301d4aaab1c1f79",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -10,7 +10,10 @@
     "boolean.result",
     "remesh.quad_ratio",
     "remesh.error",
-    "fracture.hulls"
+    "fracture.hulls",
+    "tessellate.frame",
+    "tessellate.mesh",
+    "tessellate.look"
   ],
   "jobs": [
     "table.derive",
@@ -23,7 +26,8 @@
     "fracture",
     "simulate",
     "render",
-    "light"
+    "light",
+    "tessellate"
   ],
   "job_tools": [
     {
