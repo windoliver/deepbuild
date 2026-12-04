@@ -1,0 +1,12 @@
+{
+  "packages/record/src/trust.ts": [
+    {
+      "find": [
+        "      held.set(real, trusted);"
+      ],
+      "wrong": [
+        "      held.set(real, held.get(real) ?? trusted);"
+      ]
+    }
+  ]
+}

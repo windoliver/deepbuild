@@ -92,6 +92,7 @@ pub const NEEDS: &[&str] = &[
     "doctor.fix",
     "card.used",
     "memory.list",
+    "view.crashed",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";

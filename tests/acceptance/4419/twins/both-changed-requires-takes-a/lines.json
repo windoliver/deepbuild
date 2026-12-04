@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/document/merge.rs": [
+    {
+      "find": [
+        "pub fn merge(base: &Value, a: &Value, b: &Value, registry: &Registry) -> Merged {"
+      ],
+      "wrong": [
+        "pub fn merge(base: &Value, a: &Value, b: &Value, registry: &Registry) -> Merged {",
+        "    let b = if a.get(\"requires\") != base.get(\"requires\") && b.get(\"requires\") != base.get(\"requires\") { a } else { b };"
+      ]
+    }
+  ]
+}

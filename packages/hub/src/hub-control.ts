@@ -284,10 +284,13 @@ export class HubControl {
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
       case 'extension.restart': return this.authority.restartExtension(params, context);
+      case 'extension.disable': return this.authority.disableExtension(params, context);
+      case 'project.trust': return this.authority.answerTrust(params, context);
       case 'extension.stage': return this.stages.stage(params, await this.options.state().agentAbove(context.peer));
       case 'extension.verify': return this.stages.verify(params);
       case 'extension.activate': return this.stages.activate(params);
       case 'extension.rollback': return this.stages.rollback(params, await this.options.state().agentAbove(context.peer));
+      case 'view.crashed': return this.stages.crashed(params);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };
