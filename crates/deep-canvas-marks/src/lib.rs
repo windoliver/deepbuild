@@ -39,6 +39,7 @@ pub mod fx;
 pub mod grid_image;
 mod grid_rules;
 pub mod implicit;
+mod inert;
 pub mod key;
 pub mod layout;
 pub mod light;
