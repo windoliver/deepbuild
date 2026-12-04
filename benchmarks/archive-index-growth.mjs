@@ -4,7 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
 import { append, write } from '../tests/acceptance/2365/probe/fixture.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 
@@ -18,7 +18,7 @@ if (process.argv[2] === 'judge') {
   } else {
     const samples = report.runs.slice(1);
     const targets = {};
-    for (const name of ['ms', 'maxGapMs', 'rise']) targets[name] = judgeLimit({ limit: task.targets[name], runs: samples.map((r) => r[name]), fingerprint: report.machine, loads: samples.map((r) => r.load) });
+    for (const name of ['ms', 'maxGapMs', 'rise']) targets[name] = judgeLimit({ limit: task.targets[name], runs: samples.map((r) => r[name]), fingerprint: report.machine, loads: samples.map((r) => r.load), idle: samples.map((r) => r.idle) });
     targets.readBytes = { status: report.runs.every((r) => Number.isSafeInteger(r.readBytes) && r.readBytes > 0 && r.readBytes < task.targets.readBytes) ? 'PASS' : 'FAIL', runs: report.runs.map((r) => r.readBytes) };
     const status = ['FAIL', 'BLOCKED', 'INCONCLUSIVE'].find((s) => Object.values(targets).some((v) => v.status === s)) ?? 'PASS';
     console.log(JSON.stringify({ status, targets, reason: Object.entries(targets).filter(([, v]) => v.status !== 'PASS').map(([k, v]) => `${k}: ${v.reason ?? v.status}`).join('; ') }));
@@ -28,13 +28,14 @@ if (process.argv[2] === 'judge') {
   const id = '34761000-0000-4000-a000-000000000100';
   const path = (home) => join(home, '.claude/projects/-tmp-dh3476-work-long-session', `${id}.jsonl`);
   const probe = (home, now, ...mode) => {
-    const load = { start: loadavg()[0] };
+    const load = { start: loadavg()[0] }, mark = idleMark();
     const result = spawnSync(process.execPath, ['--expose-gc', join(root, 'tests/acceptance/3476/probe/refresh.mjs'), home, String(now), ...mode], { encoding: 'utf8', timeout: 3_600_000, maxBuffer: 64 << 20, env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, LC_ALL: 'C' } });
     load.end = loadavg()[0];
+    const idle = idleSince(mark);
     if (result.status !== 0) throw Error(`archive-index-growth child failed: ${result.stderr}`);
     const line = result.stdout.split('\n').find((l) => l.includes('"at":"result"'));
     if (!line) throw Error('archive-index-growth child reported no result');
-    const reading = { ...JSON.parse(line), load };
+    const reading = { ...JSON.parse(line), load, idle };
     if (reading.error) throw Error(reading.error);
     return reading;
   };
@@ -58,8 +59,8 @@ if (process.argv[2] === 'judge') {
     for (let n = 0; n < 6; n++) {
       const copy = join(directory, `sample-${n}`);
       cpSync(home, copy, { recursive: true });
-      const { ms, maxGapMs, rise, read, load } = probe(copy, 1_800_003_600_000, 'refresh');
-      runs.push({ ms, maxGapMs, rise, readBytes: read.bytes, load });
+      const { ms, maxGapMs, rise, read, load, idle } = probe(copy, 1_800_003_600_000, 'refresh');
+      runs.push({ ms, maxGapMs, rise, readBytes: read.bytes, load, idle });
       rmSync(copy, { recursive: true, force: true });
     }
     console.log(JSON.stringify({ task: task.id, machine: fingerprint(), source: { bytes: before.bytes, toolShare: before.toolShare, longest: before.longest }, firstIndex: { textBytes, indexBytes }, runs }));
