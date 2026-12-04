@@ -19,7 +19,7 @@ const cargoHome = resolve(process.env.CARGO_HOME ?? join(homedir(), '.cargo'));
 const stage = join(target, 'typeset-stage');
 const crate = join(stage, 'crates/deep-typeset');
 rmSync(stage, { recursive: true, force: true });
-mkdirSync(join(crate, '.cargo'), { recursive: true, preserveTimestamps: true });
+mkdirSync(join(crate, '.cargo'), { recursive: true });
 cpSync(join(root, 'crates/deep-typeset'), crate, { recursive: true, preserveTimestamps: true });
 cpSync(join(root, 'vendor'), join(crate, 'vendor'), { recursive: true, preserveTimestamps: true });
 cpSync(join(root, 'rust-toolchain.toml'), join(crate, 'rust-toolchain.toml'));
