@@ -1,5 +1,6 @@
 use super::*;
 use crate::states::{keys_unchanged, taken_for_creates};
+use deep_canvas_media::doc::{self as media_doc, drawn_item};
 pub use paths::paths_of;
 use paths::{merge_paths, written_paths};
 
@@ -503,13 +504,17 @@ impl Hub<'_> {
         let mut notices = Vec::new();
         let mut skipped = Vec::new();
         // A minted document's is checked in full, as its whole revision is (#1721).
+        let mut reached = changed.clone();
+        reached.extend(stored.iter().map(|(id, _)| id.clone()));
         let issues = if added.is_some() || removed_entries.is_some() || minted {
             None
         } else {
-            if shared.referrers.as_ref().is_none_or(|(rev, _)| *rev != cur) {
-                shared.referrers = Some((cur, Referrers::of(&shared.doc)));
+            if !matches!(&shared.referrers, Some((rev, ..)) if *rev == cur) {
+                let mut drawers = drawers_of(&shared.doc);
+                drawers.extend(reached.iter().cloned());
+                shared.referrers = Some((cur, Referrers::of(&shared.doc), drawers));
             }
-            let (_, referrers) = shared.referrers.as_ref().expect("made above");
+            let (_, referrers, _) = shared.referrers.as_ref().expect("made above");
             recheck_with(
                 &mut shared.doc,
                 &last,
@@ -538,8 +543,16 @@ impl Hub<'_> {
         // read afresh on the patched document; those its last good revision had come back
         // carried.
         let now = std::mem::take(&mut shared.doc);
+        let draws = |id: &String| draws_video(&now["items"], id);
+        let quiet = !(added.is_some() || removed_entries.is_some() || minted)
+            && (shared.referrers.as_ref().filter(|(rev, ..)| *rev == cur))
+                .is_some_and(|(.., drawers)| !drawers.iter().chain(&reached).any(draws));
+        let drawn = match quiet {
+            true => media_doc::drawn_strips(&now),
+            false => media_doc::drawn_videos(&now),
+        };
         let audited = self.admission_issues(&call.doc, &now);
-        let transfers = self.videos_drawn_by_their_transfer(&now);
+        let transfers = self.transfer_issues(&now, drawn);
         let shared = self.shared.get_mut(&call.doc).expect("open");
         shared.doc = now;
         let mut issues = match audited {
@@ -737,10 +750,16 @@ impl Hub<'_> {
             let shared = self.shared.get_mut(&call.doc).expect("open");
             shared.older.remove(&layer);
             // Its referrers follow the items it changed to the revision it made.
-            if let Some((rev, referrers)) = shared.referrers.as_mut().filter(|(r, _)| *r == cur) {
+            let made = shared.referrers.as_mut().filter(|(r, ..)| *r == cur);
+            if let Some((rev, referrers, drawers)) = made {
                 let now = shared.revs.last().expect("committed");
                 for (id, was) in &now.before {
-                    referrers.update(id, was.as_ref(), shared.doc["items"].get(id));
+                    let item = shared.doc["items"].get(id);
+                    referrers.update(id, was.as_ref(), item);
+                    match item.and_then(|i| drawn_item(id, i)) {
+                        Some(_) => drawers.insert(id.clone()),
+                        None => drawers.remove(id),
+                    };
                 }
                 *rev = now.rev;
             }
@@ -1271,7 +1290,9 @@ impl Hub<'_> {
         self.open_shared();
         let calls = &self.scenario.calls;
         let Some(clock) = self.scenario.clock else {
-            return calls.iter().map(|c| self.call(c)).collect();
+            let written: Vec<String> = calls.iter().map(|c| self.call(c).to_string()).collect();
+            let read = |text: &String| serde_json::from_str(text).unwrap_or(Value::Null);
+            return written.iter().map(read).collect();
         };
         let mut replies = vec![Value::Null; calls.len()];
         let mut order: Vec<usize> = (0..calls.len()).collect();
@@ -1463,4 +1484,16 @@ fn entry_deletes(mut patch: Value, doc: &Value) -> (Value, Vec<(String, String)>
         });
     }
     (patch, entries)
+}
+
+fn draws_video(items: &Value, id: &str) -> bool {
+    items.get(id).is_some_and(|i| drawn_item(id, i).is_some())
+}
+
+fn drawers_of(doc: &Value) -> BTreeSet<String> {
+    let items = doc["items"].as_object().into_iter().flatten();
+    items
+        .filter(|(id, item)| drawn_item(id, item).is_some())
+        .map(|(id, _)| id.clone())
+        .collect()
 }

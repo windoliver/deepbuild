@@ -140,9 +140,9 @@ pub struct Shared {
     /// The layers that hold an item of a kind's older major, which their writer's next patch
     /// migrates (Migration), so a patch reads its layer's kinds only when there is one.
     pub older: BTreeSet<String>,
-    /// Who names and who hangs from each item, as of the revision it gives (#896): a patch's
-    /// recheck finds what it reaches by these, and a revision made another way rebuilds them.
-    pub referrers: Option<(u64, Referrers)>,
+    /// Who names and hangs from each item, and which may draw a video, as of the revision it gives
+    /// (#896): a patch's recheck finds what it reaches by these; another revision rebuilds them.
+    pub referrers: Option<(u64, Referrers, BTreeSet<String>)>,
     /// A minted document's newest revision number, a refused whole revision's too (#1721); `None`
     /// for a document a release stored.
     pub numbers: Option<u64>,

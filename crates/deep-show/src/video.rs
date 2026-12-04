@@ -263,9 +263,17 @@ impl Hub<'_> {
     }
 
     pub(crate) fn videos_drawn_by_their_transfer(&mut self, doc: &Value) -> Vec<Issue> {
+        self.transfer_issues(doc, media_doc::drawn_videos(doc))
+    }
+
+    pub(crate) fn transfer_issues(
+        &mut self,
+        doc: &Value,
+        drawn: Vec<(String, String, String)>,
+    ) -> Vec<Issue> {
         let reads_transfer = self.scenario.planted != Some(Planted::ChecksMatrixAndRangeOnly);
         let mut issues = Vec::new();
-        for (id, path, named) in drawn_videos(doc) {
+        for (id, path, named) in drawn {
             let sha = doc
                 .pointer(&format!("/assets/{named}/sha256"))
                 .and_then(Value::as_str)
@@ -287,31 +295,4 @@ impl Hub<'_> {
         }
         issues
     }
-}
-
-fn drawn_videos(doc: &Value) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
-    for (sid, s) in doc["strips"].as_object().into_iter().flatten() {
-        if let Some(a) = media_doc::strip_asset(s) {
-            out.push((sid.clone(), format!("strips/{sid}/src"), a.to_string()));
-        }
-    }
-    for (iid, item) in doc["items"].as_object().into_iter().flatten() {
-        let p = &item["params"];
-        let named = match item["kind"].as_str() {
-            Some("media.strip@1") => media_doc::strip_asset(p).map(|a| (a, "src")),
-            Some("image@1") if p.get("frames").is_some() => {
-                p["asset"].as_str().map(|a| (a, "asset"))
-            }
-            _ => None,
-        };
-        if let Some((a, field)) = named {
-            out.push((
-                iid.clone(),
-                format!("items/{iid}/params/{field}"),
-                a.to_string(),
-            ));
-        }
-    }
-    out
 }

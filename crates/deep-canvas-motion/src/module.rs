@@ -616,7 +616,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
             .channels
             .iter()
             .find(|c| c.target.owner == owner);
-        if let Some(x) = keyed.and_then(|c| program.channel_value(&state, &c.id)) {
+        if let Some(x) = keyed.and_then(|c| program.channel_value(state, &c.id)) {
             fields.push((vec!["params".into(), "data".into(), name], Datum::Num(x)));
         }
     }

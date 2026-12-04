@@ -9,6 +9,35 @@ pub fn strip_asset(strip: &Value) -> Option<&str> {
     src.as_str().or_else(|| src.get("asset")?.as_str())
 }
 
+pub fn drawn_videos(doc: &Value) -> Vec<(String, String, String)> {
+    let mut out = drawn_strips(doc);
+    let items = doc["items"].as_object().into_iter().flatten();
+    out.extend(items.filter_map(|(iid, item)| drawn_item(iid, item)));
+    out
+}
+
+pub fn drawn_strips(doc: &Value) -> Vec<(String, String, String)> {
+    let strips = doc["strips"].as_object().into_iter().flatten();
+    let drawn = |(sid, s): (&String, &Value)| {
+        strip_asset(s).map(|a| (sid.clone(), format!("strips/{sid}/src"), a.to_string()))
+    };
+    strips.filter_map(drawn).collect()
+}
+
+pub fn drawn_item(iid: &str, item: &Value) -> Option<(String, String, String)> {
+    let p = &item["params"];
+    let (a, field) = match item["kind"].as_str() {
+        Some("media.strip@1") => strip_asset(p).map(|a| (a, "src")),
+        Some("image@1") if p.get("frames").is_some() => p["asset"].as_str().map(|a| (a, "asset")),
+        _ => None,
+    }?;
+    Some((
+        iid.to_string(),
+        format!("items/{iid}/params/{field}"),
+        a.to_string(),
+    ))
+}
+
 fn gcd(a: i64, b: i64) -> i64 {
     if b == 0 {
         a.abs().max(1)
