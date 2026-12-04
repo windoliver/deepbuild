@@ -859,9 +859,17 @@
     "text": "它没有指明文件夹",
     "source": "4ca3e3b19ca0095b3e7fd21108f7476b10f906640df88c668c4189e092d98984"
   },
+  "installed.quarantined": {
+    "text": "{0} 已崩溃 3 次，因此在应用重新启动前保持关闭：{1}",
+    "source": "2edf6243070185b6401f1176ac4b8b7886d0c48865d43adbc942005449e0754d"
+  },
   "installed.ran": {
     "text": "{0} 已运行。",
     "source": "4f091938d13e563345af9bba24782eebf8acefea0d34fadd67f906733f7bfcf6"
+  },
+  "installed.rolled_back": {
+    "text": "{0} 已崩溃 3 次，因此改为运行它的上一个版本：{1}",
+    "source": "c5034f7d49fed49d819728d77f124783596640699687c2c5c689f973d9fa435d"
   },
   "installed.rules": {
     "text": "规则",

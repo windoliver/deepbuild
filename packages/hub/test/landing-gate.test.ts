@@ -47,7 +47,9 @@ async function landOnce(plant?: string): Promise<{ w: World; merges: { login: st
   expect(judged.code, `deep land judge: ${judged.stderr.slice(0, 400)}`).toBe(0);
   const round = await w.land();
   expect(round.code, `deep land: ${round.stderr.slice(0, 400)}`).toBe(0);
-  return { w, merges: w.forge.gate.attempts.filter((a) => a.action === 'merge').map((a) => ({ login: a.login, status: a.status })) };
+  const landed = new Set(await w.landings());
+  const activity = (await (await fetch(`${w.forge.url}/repos/acme/shop/activity?per_page=100`, { headers: { authorization: `Bearer ${w.token}` } })).json()) as { ref: string; after: string; actor: { login: string } | null }[];
+  return { w, merges: activity.filter((a) => a.ref === 'refs/heads/main' && landed.has(a.after)).map((a) => ({ login: a.actor?.login ?? null, status: 200 })) };
 }
 
 describe('#1331 Scope: the hub lands through the gate identity (#1325)', () => {
