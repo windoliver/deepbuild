@@ -2172,6 +2172,7 @@ dependencies = [
  "ed25519-dalek",
  "gpui-kit",
  "gpui-pre-apple",
+ "gpui-pre-windows",
  "gpui-shell",
  "image",
  "libc",
@@ -2425,6 +2426,10 @@ name = "deep-contracts"
 version = "0.0.0"
 
 [[package]]
+name = "deep-cpu-time"
+version = "0.0.0"
+
+[[package]]
 name = "deep-dieline-reader"
 version = "0.0.0"
 
@@ -2482,6 +2487,7 @@ dependencies = [
  "serde_json",
  "web-time",
  "wgpu",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -2519,6 +2525,7 @@ dependencies = [
  "deep-text",
  "gpui-kit",
  "gpui-pre-apple",
+ "gpui-pre-windows",
  "gpui-shell",
  "libc",
  "meshopt",
@@ -2627,6 +2634,7 @@ dependencies = [
  "deep-canvas-sandbox",
  "deep-canvas-test-modules",
  "deep-catalog",
+ "deep-cpu-time",
  "deep-sandbox-wasmtime",
  "gimli 0.33.0",
  "libc",
@@ -2761,6 +2769,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-canvas-physics",
  "deep-canvas-scene3d",
+ "deep-cpu-time",
  "rapier2d",
  "rapier3d",
  "serde_json",
@@ -2959,12 +2968,14 @@ dependencies = [
  "deep-canvas-test-modules",
  "deep-canvas-vector",
  "deep-codecs",
+ "deep-cpu-time",
  "deep-dieline-reader",
  "deep-effects-render",
  "deep-effects-source",
  "deep-gpu",
  "deep-groups-render",
  "deep-images",
+ "deep-local-socket",
  "deep-logic",
  "deep-lottie-reader",
  "deep-marks-raster",
@@ -5154,8 +5165,6 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8badbaa4129a88e4d2fdaa1615fc61b2a59d4ebb2ac36e5de51f75598f0dd992"
 dependencies = [
  "accesskit",
  "accesskit_windows",

@@ -147,29 +147,23 @@ fn origin_of(worktree: &std::path::Path) -> Option<String> {
     })
 }
 
-#[derive(Clone, Copy)]
-enum Asked {
-    Learned,
-    Costs,
-}
-
-fn question_read(words: &str) -> Option<Asked> {
+fn question_read(words: &str) -> Option<&'static str> {
     let said = words.trim().to_lowercase();
     let said: Vec<&str> = said
         .trim_end_matches(['?', '!', '.'])
         .split_whitespace()
         .collect();
     match said.join(" ").as_str() {
-        "what did you learn" => Some(Asked::Learned),
-        "what costs me most" => Some(Asked::Costs),
+        "what did you learn" => Some("memory.list"),
+        "what costs me most" => Some(crate::record::NUMBERS),
         _ => None,
     }
 }
 
-fn answer(read: Option<Asked>, heard: &Value) -> String {
+fn answer(read: Option<&str>, heard: &Value) -> String {
     let rows = |key: &str| heard[key].as_array().cloned().unwrap_or_default();
     match read {
-        Some(Asked::Learned) => {
+        Some("memory.list") => {
             let lessons: Vec<String> = rows("lessons")
                 .iter()
                 .filter_map(|lesson| lesson["text"].as_str().map(crate::question::visible))
@@ -180,7 +174,7 @@ fn answer(read: Option<Asked>, heard: &Value) -> String {
                 copy::fill("words.learned", &[&lessons.join("; ")])
             }
         }
-        Some(Asked::Costs) => {
+        Some(crate::record::NUMBERS) => {
             let rows = rows("rows");
             let most = rows
                 .iter()
@@ -497,11 +491,13 @@ impl WordsBox {
             let heard = cx
                 .background_spawn(async move {
                     match read {
-                        Some(Asked::Learned) => crate::hub::call_app("memory.list", json!({})),
-                        Some(Asked::Costs) => crate::record::numbers(),
+                        Some(crate::record::NUMBERS) => {
+                            crate::record::numbers().map_err(|error| crate::hub::why(&error))
+                        }
+                        Some(method) => crate::hub::call_app(method, json!({}))
+                            .map_err(|error| crate::hub::why(&error)),
                         None => Ok(Value::Null),
                     }
-                    .map_err(|error| crate::hub::why(&error))
                 })
                 .await;
             let _ = this.update_in(cx, |this, _, cx| {

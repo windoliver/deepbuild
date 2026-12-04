@@ -378,6 +378,8 @@ rav1e = { version = "0.8.1", default-features = false, optional = true }
 blake3 = { version = "1", default-features = false, features = ["std"] }
 # Issue #309: the network seam's macOS backend and relay@1.
 deep-relay = { path = "../deep-relay" }
+deep-local-socket = { path = "../deep-local-socket" }
+deep-cpu-time = { path = "../deep-cpu-time" }
 # Issue #549: the net module: net@1, a match's copies, the Join prompt and the check kinds.
 deep-net = { path = "../deep-net" }
 deep-gpu = { path = "../deep-gpu" }

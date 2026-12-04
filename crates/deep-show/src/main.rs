@@ -18,7 +18,6 @@ mod capture;
 use call_fields::{eval_rows, rect, strings};
 mod clip;
 mod clock;
-mod cost_file;
 mod costs;
 mod counting;
 mod data_hash;
@@ -86,6 +85,7 @@ mod present;
 mod preview;
 mod print;
 mod probe;
+mod processes;
 mod query;
 mod registries;
 mod required_dependencies;
@@ -96,6 +96,7 @@ mod runs;
 mod sandbox;
 mod scene3d;
 mod seams;
+#[cfg_attr(windows, path = "serve_unsupported.rs")]
 mod serve;
 mod shaper;
 mod shared;
@@ -142,8 +143,6 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
-#[cfg(test)]
-use deep_canvas::cost;
 use deep_canvas::cost::Coefficients;
 use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
@@ -2676,7 +2675,7 @@ fn main() {
     };
     // The cost model reads its coefficients before any scenario: a file a debug build measured
     // answers none.
-    let coefficients = match cost_file::coefficients(costs.as_deref()) {
+    let coefficients = match costs::coefficients(costs.as_deref()) {
         Ok(c) => c,
         Err(refused) => {
             let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});

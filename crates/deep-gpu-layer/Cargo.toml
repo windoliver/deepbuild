@@ -84,6 +84,11 @@ wgpu = { version = "30", default-features = false }
 # issue #854: a cold start timed from the process's spawn, as the kernel records it.
 libc = "0.2"
 
+[target.'cfg(windows)'.dependencies]
+deep-app = { path = "../deep-app" }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
+gpui-pre-windows = { version = "=0.3.14", features = ["test-support"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 deep-app = { path = "../deep-app" }
 deep-replica = { path = "../deep-replica" }

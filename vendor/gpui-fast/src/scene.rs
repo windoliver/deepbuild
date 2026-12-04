@@ -459,8 +459,7 @@ impl Scene {
             native_views_start: 0,
             native_views_iter: native_views.iter().peekable(),
             fast_native_indices,
-            chrome_start: 0, // DeepBuild patch (windoliver/deepbuild#1434)
-            chrome_iter: self.chrome.iter().peekable(),
+            chrome_start: 0, chrome_iter: self.chrome.iter().peekable(), // DeepBuild patch (windoliver/deepbuild#1434)
         }
     }
 }
@@ -1234,6 +1233,7 @@ pub struct PaintSurface {
     pub content_mask: ContentMask<ScaledPixels>,
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     pub image_buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
+    #[cfg(target_os = "windows")] pub shared_handle: isize, // DeepBuild patch (windoliver/deepbuild#4155)
 }
 
 impl From<PaintSurface> for Primitive {

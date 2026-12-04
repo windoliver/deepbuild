@@ -51,10 +51,7 @@ pub const CALLS: [&str; 4] = [
     "events.read",
     "numbers.read",
 ];
-
-pub fn numbers() -> Result<Value, crate::hub::HubError> {
-    crate::hub::call_app(CALLS[3], serde_json::json!({}))
-}
+pub const NUMBERS: &str = CALLS[3];
 
 /// The events one refetch asks for at a time.
 const PAGE: usize = 1000;
@@ -1013,6 +1010,10 @@ pub fn history() -> Vec<Value> {
         Some(Source::Local(_, record, _)) => record.to_vec(),
         None => Vec::new(),
     })
+}
+
+pub fn numbers() -> Result<Value, HubError> {
+    crate::hub::call_app(NUMBERS, json!({}))
 }
 
 pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {

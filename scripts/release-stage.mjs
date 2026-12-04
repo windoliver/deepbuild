@@ -59,8 +59,9 @@ const cargo = existsSync(join(cargoHome, 'bin', 'cargo')) ? join(cargoHome, 'bin
 // No compiler wrapper (a build cache your cargo config may name): the release compiles with rustc itself.
 const cargoEnv = { ...process.env, CARGO_HOME: cargoHome, RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(home, '.rustup'), RUSTC_WRAPPER: '' };
 run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-hook', '-p', 'deep-js-list', '-p', 'deep-evidence', ...(WINDOWS ? [] : ['-p', 'deep-supervisor'])], cargoEnv);
-if (!WINDOWS) run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
+run(cargo, ['build', '--release', '--locked', '-q', '-p', 'deep-show', '--bin', 'deep-show'], cargoEnv);
 const HOST = `${process.platform}-${process.arch}`;
+const DXC = join(process.env['ProgramFiles(x86)'] ?? 'C:/Program Files (x86)', 'Windows Kits', '10', 'Redist', 'D3D', process.arch === 'arm64' ? 'arm64' : 'x64');
 const builds = new Map([[HOST, join(REPO, 'target', 'release')]]);
 const LINUX = { x64: ['x86_64-unknown-linux-musl', 'x86_64-linux-musl'], arm64: ['aarch64-unknown-linux-musl', 'aarch64-linux-musl'] };
 const zig = [...(process.env.PATH ?? '').split(':'), '/opt/homebrew/bin', '/usr/local/bin'].map((d) => join(d, 'zig')).find((p) => existsSync(p));
@@ -184,7 +185,8 @@ for (const [platform, release] of builds) {
   const sources = {
     ...Object.fromEntries(platformBins.map((name) => [platform === HOST ? program(name) : name, join(release, platform === HOST ? program(name) : name)])),
     'better_sqlite3.node': join(REPO, 'node_modules', 'better-sqlite3', 'prebuilds', `${platform}.node`),
-    ...(platform === HOST && !WINDOWS && { 'deep-show': join(REPO, 'target', 'release', 'deep-show') }),
+    ...(platform === HOST && { [program('deep-show')]: join(REPO, 'target', 'release', program('deep-show')) }),
+    ...(platform === HOST && WINDOWS && { 'dxcompiler.dll': join(DXC, 'dxcompiler.dll'), 'dxil.dll': join(DXC, 'dxil.dll') }),
   };
   for (const [name, from] of Object.entries(sources)) {
     if (!existsSync(from)) fail(`${from} is not built for ${platform}`);
