@@ -3501,6 +3501,7 @@ export interface AdapterFactsV16 {
     readBy: AdapterFactsV16Text;
     conformance: AdapterFactsV16Text;
     tools: AdapterFactsV16Texts;
+    hook?: AdapterFactsV16Text;
   };
   transcripts: {
     readBy: AdapterFactsV16Text;
@@ -7045,6 +7046,11 @@ export interface AdapterFactsV9 {
     readBy: AdapterFactsV9Text;
     conformance: AdapterFactsV9Text;
     tools: AdapterFactsV9Texts;
+    hook?: AdapterFactsV9Text;
+  };
+  slashCommands?: {
+    readBy: AdapterFactsV9Text;
+    commands: AdapterFactsV9Texts;
   };
   transcripts: {
     readBy: AdapterFactsV9Text;
