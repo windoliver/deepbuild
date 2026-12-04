@@ -20,8 +20,6 @@
     "packages/hub/src/kinds.ts of.agent === 'codex'": 1,
     "packages/hub/src/mcp-operations.ts ?.agent === 'codex'": 1,
     "packages/hub/src/questions.ts meta.agent !== 'codex'": 1,
-    "packages/hub/src/rule-load.ts recorded === 'claude'": 1,
-    "packages/hub/src/rules.ts agent === 'codex'": 1,
     "packages/hub/src/server.ts agent === 'claude-code'": 2,
     "packages/hub/src/server.ts meta.agent !== 'claude'": 1,
     "packages/hub/src/server.ts meta.agent !== 'claude-code'": 1,
@@ -39,14 +37,9 @@
     "packages/hub/src/siblings.ts m.agent === 'claude-code'": 1,
     "packages/hub/src/status.ts r.agent === 'codex'": 1,
     "packages/hub/src/status.ts row.agent !== 'claude'": 1,
-    "packages/hub/src/status.ts row.agent !== 'claude-code'": 1,
-    "packages/hub/src/tool-load.ts agent !== 'claude'": 1,
-    "packages/hub/src/tool-load.ts agent !== 'claude-code'": 1
+    "packages/hub/src/status.ts row.agent !== 'claude-code'": 1
   },
-  "set": {
-    "packages/hub/src/rules.ts ['claude-code', 'claude', 'codex'].includes(": 1,
-    "packages/hub/src/server.ts ['claude-code', 'claude', 'codex'].includes(": 1
-  },
+  "set": {},
   "sql": {
     "packages/hub/src/stop-judging.ts agent = 'codex'": 1,
     "packages/hub/src/stop-judging.ts e.agent = 'codex'": 1
@@ -55,7 +48,6 @@
     "packages/hub/src/core.ts registry().get('codex'": 1,
     "packages/hub/src/paseo-reading.ts coverage('paseo'": 1,
     "packages/hub/src/paseo-reading.ts coveredBy('paseo'": 1,
-    "packages/hub/src/stop-judging.ts coveredBy('codex'": 1,
-    "packages/hub/src/tool-load.ts adapterOf('claude-code'": 1
+    "packages/hub/src/stop-judging.ts coveredBy('codex'": 1
   }
 }
