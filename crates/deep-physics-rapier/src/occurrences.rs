@@ -20,8 +20,8 @@ type Found = (u32, bool, Vector, Vector, Vector);
 /// The world as a step found it.
 #[derive(Default)]
 pub(crate) struct Before {
-    touching: Vec<Pair>,
-    sensing: Vec<Pair>,
+    touching: Vec<u128>,
+    sensing: Vec<u128>,
     bodies: Vec<Option<Found>>,
 }
 
@@ -33,7 +33,16 @@ impl Before {
     }
 }
 
-fn sorted(pairs: &mut Vec<Pair>) {
+fn packed(((a, b), (c, d)): &Pair) -> u128 {
+    u128::from(*a) << 96 | u128::from(*b) << 64 | u128::from(*c) << 32 | u128::from(*d)
+}
+
+fn unpacked(k: u128) -> Pair {
+    let part = |shift: u32| (k >> shift) as u32;
+    ((part(96), part(64)), (part(32), part(0)))
+}
+
+fn sorted(pairs: &mut Vec<u128>) {
     pairs.sort_unstable();
     pairs.dedup();
 }
@@ -99,12 +108,15 @@ impl Rapier {
     pub(crate) fn before(&mut self) -> Before {
         let mut out = std::mem::take(&mut self.found);
         out.touching.clear();
-        let touching = self.touching().into_iter();
+        let touching = self
+            .world
+            .contact_pairs()
+            .filter(|p| p.has_any_active_contact());
         out.touching
-            .extend(touching.map(|p| self.key(p.collider1, p.collider2)));
+            .extend(touching.map(|p| packed(&self.key(p.collider1, p.collider2))));
         sorted(&mut out.touching);
         out.sensing.clear();
-        out.sensing.extend(self.sensing());
+        out.sensing.extend(self.sensing().iter().map(packed));
         sorted(&mut out.sensing);
         out.bodies.clear();
         for (_, h) in &self.bodies {
@@ -222,23 +234,30 @@ impl Rapier {
             std::hint::black_box(self.rebuilt_uses());
         }
         let mut out = Vec::new();
-        let touching = self.touching();
-        let mut now: Vec<Pair> = touching
-            .iter()
-            .map(|p| self.key(p.collider1, p.collider2))
-            .collect();
-        sorted(&mut now);
-        let was = |set: &[Pair], p: &Pair| set.binary_search(p).is_ok();
-        for pair in &touching {
-            if !was(&before.touching, &self.key(pair.collider1, pair.collider2)) {
-                self.began(before, pair, &mut out);
+        let mut stayed = vec![false; before.touching.len()];
+        for pair in self.touching() {
+            match before
+                .touching
+                .binary_search(&packed(&self.key(pair.collider1, pair.collider2)))
+            {
+                Ok(i) => stayed[i] = true,
+                Err(_) => self.began(before, pair, &mut out),
             }
         }
-        let mut ended: Vec<&Pair> = before.touching.iter().filter(|p| !was(&now, p)).collect();
-        let sensing = self.sensing();
-        let mut sensed = sensing.clone();
-        sorted(&mut sensed);
-        let mut left: Vec<&Pair> = before.sensing.iter().filter(|p| !was(&sensed, p)).collect();
+        let gone = |was: &[u128], stayed: Vec<bool>| -> Vec<Pair> {
+            let kept = was.iter().zip(stayed).filter(|(_, stayed)| !stayed);
+            kept.map(|(p, _)| unpacked(*p)).collect()
+        };
+        let mut ended = gone(&before.touching, stayed);
+        let mut stayed = vec![false; before.sensing.len()];
+        let mut entered = Vec::new();
+        for p in self.sensing() {
+            match before.sensing.binary_search(&packed(&p)) {
+                Ok(i) => stayed[i] = true,
+                Err(_) => entered.push(p),
+            }
+        }
+        let mut left = gone(&before.sensing, stayed);
         if self.reverse_pairs {
             ended.reverse();
             left.reverse();
@@ -246,14 +265,14 @@ impl Rapier {
         out.extend(
             ended
                 .into_iter()
-                .filter_map(|p| self.raw("contact_end", *p, Payload::None)),
+                .filter_map(|p| self.raw("contact_end", p, Payload::None)),
         );
-        for p in sensing.iter().filter(|p| !was(&before.sensing, p)) {
-            out.extend(self.raw("sensor_enter", *p, Payload::None));
+        for p in entered {
+            out.extend(self.raw("sensor_enter", p, Payload::None));
         }
         out.extend(
             left.into_iter()
-                .filter_map(|p| self.raw("sensor_exit", *p, Payload::None)),
+                .filter_map(|p| self.raw("sensor_exit", p, Payload::None)),
         );
         for (id, h) in &self.bodies {
             let rb = &self.world.bodies[*h];
