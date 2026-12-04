@@ -21,9 +21,10 @@ use deep_canvas_physics::backend::{
 use deep_canvas_physics::bake::read::{self as bake_read, Poses};
 use deep_canvas_physics::bake::{self, Build, Parts};
 use deep_canvas_physics::caps::{Caps, RAPIER3D};
-use deep_canvas_physics::check::{check, fix, mass_ratios, MASS_RATIO};
+use deep_canvas_physics::check::{check, fix, mass_ratios, motor_steps, MASS_RATIO, MOTOR_STEP};
 use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
+use deep_canvas_physics::motor::{self, Falls};
 use deep_canvas_physics::occurrence;
 use deep_canvas_physics::pairs::{pairs, Brief};
 use deep_canvas_physics::ring::{Kept, Ring};
@@ -80,6 +81,7 @@ pub struct Run {
     inertia_scale: deep_canvas_physics::scale::Planted,
     /// #523's backend twins.
     twin: Twin,
+    falls: Falls,
     build: Build,
     /// #522's twins: what a restore leaves out; a ring that drops its oldest; a scrub that forks;
     /// a late entry's restore that keeps the replaced steps' occurrences, or that forks; a live
@@ -223,7 +225,7 @@ pub fn timed_step() -> bool {
     TIMED.with(|t| {
         t.borrow_mut()
             .as_mut()
-            .is_some_and(|(_, b, _)| b.step(&[], &Targets::default()).is_ok())
+            .is_some_and(|(w, b, _)| motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok())
     })
 }
 
@@ -483,6 +485,7 @@ impl Run {
             declared_masses_only: false,
             inertia_scale: deep_canvas_physics::scale::Planted::None,
             twin: Twin::None,
+            falls: Falls::WithSpeed,
             build: crate::build(),
             restore: Restore::Whole,
             ring_drops_oldest: false,
@@ -539,6 +542,8 @@ impl Run {
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
+            Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
+            Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
             Some(name)
                 if !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
@@ -576,6 +581,18 @@ impl Run {
                 json!({"check": "document.validate", "code": MASS_RATIO, "severity": "warning",
                        "ids": [joint, a, b], "path": format!("joints/{joint}"), "actual": ratio,
                        "ratio": ratio, "t": Value::Null, "what": what, "fix": fix(MASS_RATIO)})
+            })
+            .collect()
+    }
+
+    fn motor_steps(w: &World, b: &Rapier) -> Vec<Value> {
+        motor_steps(w, |j| b.inverse_inertia(j))
+            .into_iter()
+            .map(|(joint, change, free)| {
+                let what = format!("joint {joint}'s motor can change its speed by {change:.4} in one step at its stall, more than a quarter of its free speed {free}, so the step can't follow its line");
+                json!({"check": "document.validate", "code": MOTOR_STEP, "severity": "warning",
+                       "ids": [joint], "path": format!("joints/{joint}/motor"), "actual": change,
+                       "t": Value::Null, "what": what, "fix": fix(MOTOR_STEP)})
             })
             .collect()
     }
@@ -705,6 +722,7 @@ impl Run {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
                     Read::JointCoordinate => (false, [j.coordinate.unwrap_or(0.0), 0.0]),
+                    Read::MotorForce => (false, [j.motor, 0.0]),
                     _ => (true, [j.force, j.torque]),
                 };
                 let e = t.readings.entry(id.clone()).or_insert((pair, Vec::new()));
@@ -781,7 +799,7 @@ impl Run {
                 .by_step
                 .get(&(k - 1))
                 .map_or(&[][..], Vec::as_slice);
-            b.step(inputs, &targets)
+            motor::step(b, w, self.falls, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
             if self.engine_order {
                 t.occurrences
@@ -885,7 +903,9 @@ impl Run {
                 {
                     Ok((w, b)) => {
                         let (soft, backend) = held::held(&w, &b.held());
-                        json!({"ok": true, "issues": contact::warned(self, &w, [self.mass_ratios(&w, &b), deep_canvas_physics::scale::issues(&w, self.inertia_scale)].concat()), "built": b.built(),
+                        let mut lints = [self.mass_ratios(&w, &b), deep_canvas_physics::scale::issues(&w, self.inertia_scale)].concat();
+                        lints.extend(Self::motor_steps(&w, &b));
+                        json!({"ok": true, "issues": contact::warned(self, &w, lints), "built": b.built(),
                                "soft": soft, "backend": backend})
                     }
                     Err(e) => json!({"ok": true, "issues": e["issues"]}),
@@ -1078,7 +1098,7 @@ impl Run {
                 for k in 0..steps()? {
                     let inputs = track.by_step.get(&k).map_or(&[][..], Vec::as_slice);
                     let at = std::time::Instant::now();
-                    let stepped = b.step(inputs, &Targets::default());
+                    let stepped = motor::step(&mut b, &w, self.falls, inputs, &Targets::default());
                     ms.push(at.elapsed().as_secs_f64() * 1e3);
                     if let Err(r) = stepped {
                         return Some(json!({"ok": false, "issues": [issue(&r)]}));
@@ -1430,8 +1450,7 @@ impl Live {
             .by_step
             .get(&(k - 1))
             .map_or(&[][..], Vec::as_slice);
-        self.b
-            .step(inputs, &targets)
+        motor::step(&mut self.b, &self.w, Falls::WithSpeed, inputs, &targets)
             .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.steps = k;
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);

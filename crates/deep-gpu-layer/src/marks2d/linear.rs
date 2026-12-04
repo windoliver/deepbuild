@@ -16,14 +16,14 @@ fn encode(v: f64) -> u8 {
 }
 
 /// A straight sRGB-encoded pixel as linear light, premultiplied.
-fn lin(p: &deep_pixels::Rgba<u8>) -> [f64; 4] {
+fn lin(p: &image::Rgba<u8>) -> [f64; 4] {
     let a = f64::from(p[3]) / 255.0;
     [decode(p[0]) * a, decode(p[1]) * a, decode(p[2]) * a, a]
 }
 
 /// `source` (straight sRGB-encoded) composited into `acc` (linear light, premultiplied) at
 /// `alpha`, in `mode`.
-fn blend_into(acc: &mut [[f64; 4]], source: &deep_pixels::RgbaImage, alpha: f64, mode: Blend) {
+fn blend_into(acc: &mut [[f64; 4]], source: &image::RgbaImage, alpha: f64, mode: Blend) {
     for (d, p) in acc.iter_mut().zip(source.pixels()) {
         let s = lin(p).map(|v| v * alpha);
         let (ab, as_) = (d[3], s[3]);
@@ -52,10 +52,10 @@ fn blend_into(acc: &mut [[f64; 4]], source: &deep_pixels::RgbaImage, alpha: f64,
 /// each run of marks outside a blended group drawn by Vello CPU and laid over source-over, and
 /// each blended group's content blended in its mode.
 pub(crate) fn over(
-    base: &deep_pixels::RgbaImage,
+    base: &image::RgbaImage,
     marks: &[&Drawn],
     size: [u32; 2],
-) -> Result<deep_pixels::RgbaImage, Refusal> {
+) -> Result<image::RgbaImage, Refusal> {
     let mut acc: Vec<[f64; 4]> = base.pixels().map(lin).collect();
     let picture =
         |run: Vec<Drawn>| layer::vello(&run.into_iter().map(Arc::new).collect::<Vec<_>>(), size);
@@ -98,11 +98,11 @@ pub(crate) fn over(
         }
         i = end;
     }
-    let mut out = deep_pixels::RgbaImage::new(size[0], size[1]);
+    let mut out = image::RgbaImage::new(size[0], size[1]);
     for (o, p) in out.pixels_mut().zip(&acc) {
         let a = p[3];
         if a > 0.0 {
-            *o = deep_pixels::Rgba([
+            *o = image::Rgba([
                 encode(p[0] / a),
                 encode(p[1] / a),
                 encode(p[2] / a),

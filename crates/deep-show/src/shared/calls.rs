@@ -1,9 +1,10 @@
 use super::*;
 use crate::states::{keys_unchanged, taken_for_creates};
-use deep_canvas_media::doc::{self as media_doc, drawn_item};
+use entries::entry_deletes;
 pub use paths::paths_of;
 use paths::{merge_paths, written_paths};
 
+mod entries;
 mod history;
 mod paths;
 
@@ -503,18 +504,15 @@ impl Hub<'_> {
         let mut expansions = None;
         let mut notices = Vec::new();
         let mut skipped = Vec::new();
+        let mut costless = None;
         // A minted document's is checked in full, as its whole revision is (#1721).
-        let mut reached = changed.clone();
-        reached.extend(stored.iter().map(|(id, _)| id.clone()));
         let issues = if added.is_some() || removed_entries.is_some() || minted {
             None
         } else {
-            if !matches!(&shared.referrers, Some((rev, ..)) if *rev == cur) {
-                let mut drawers = drawers_of(&shared.doc);
-                drawers.extend(reached.iter().cloned());
-                shared.referrers = Some((cur, Referrers::of(&shared.doc), drawers));
+            if shared.referrers.as_ref().is_none_or(|(rev, _)| *rev != cur) {
+                shared.referrers = Some((cur, Referrers::of(&shared.doc)));
             }
-            let (_, referrers, _) = shared.referrers.as_ref().expect("made above");
+            let (_, referrers) = shared.referrers.as_ref().expect("made above");
             recheck_with(
                 &mut shared.doc,
                 &last,
@@ -535,26 +533,33 @@ impl Hub<'_> {
             );
             let result = check_sized(&shared.doc, sealed, &self.packs, &sizes);
             expansions = Some(result.expansions);
+            costless = Some(!result.costs);
             skipped = crate::verdict::unknown_items(&result.notices);
             notices = result.notices;
             result.issues
         });
+        let items_only =
+            undoing.is_none() && added.is_none() && removed_entries.is_none() && !minted;
+        let mut videos = match &shared.videos {
+            Some((rev, videos)) if *rev == cur && items_only => {
+                let mut videos = videos.clone();
+                crate::video::revise_item_videos(&mut videos, &shared.doc, patched.before.keys());
+                videos
+            }
+            _ => crate::video::item_videos(&shared.doc),
+        };
+        let drawn = crate::video::videos_named(&shared.doc, &videos);
         // #407: a film a claim's definition audits gets the film audit's issues at show time,
         // read afresh on the patched document; those its last good revision had come back
         // carried.
-        let now = std::mem::take(&mut shared.doc);
-        let draws = |id: &String| draws_video(&now["items"], id);
-        let quiet = !(added.is_some() || removed_entries.is_some() || minted)
-            && (shared.referrers.as_ref().filter(|(rev, ..)| *rev == cur))
-                .is_some_and(|(.., drawers)| !drawers.iter().chain(&reached).any(draws));
-        let drawn = match quiet {
-            true => media_doc::drawn_strips(&now),
-            false => media_doc::drawn_videos(&now),
+        let audited = if self.audits_film(&call.doc) {
+            let now = self.shared[&call.doc].doc.clone();
+            self.admission_issues(&call.doc, &now)
+        } else {
+            None
         };
-        let audited = self.admission_issues(&call.doc, &now);
-        let transfers = self.transfer_issues(&now, drawn);
+        let transfers = self.transfer_issues(drawn);
         let shared = self.shared.get_mut(&call.doc).expect("open");
-        shared.doc = now;
         let mut issues = match audited {
             Some(found) => {
                 let mut kept: Vec<Issue> = issues
@@ -612,6 +617,8 @@ impl Hub<'_> {
         }
         let shared = self.shared.get_mut(&call.doc).expect("open");
         let kept = carried(&issues, &allowed, planted);
+        let three = three_after(shared, &patched, cur, items_only);
+        let checked_items = patched.before.len();
         // The marks module checks what the patch wrote, and counts what it costs.
         let cost = match marks_check(
             &shared.doc,
@@ -619,6 +626,7 @@ impl Hub<'_> {
             &self.look.light,
             &self.startup.sealed,
             minted,
+            three,
         ) {
             Ok(cost) => cost,
             Err(issue) => {
@@ -724,11 +732,9 @@ impl Hub<'_> {
                         (fields, owners)
                     })
                 }),
-            issues: if issues == *last {
-                Rc::clone(&last)
-            } else {
-                Rc::new(issues)
-            },
+            issues: Some(Rc::clone(&last))
+                .filter(|l| **l == issues)
+                .unwrap_or_else(|| Rc::new(issues)),
             // The check ran before the writer's layer was migrated and stored: `read` takes the
             // stored revision's notices when asked.
             notices: OnceCell::new(),
@@ -749,17 +755,21 @@ impl Hub<'_> {
             // The writer's layer holds no older major now: this patch migrated it.
             let shared = self.shared.get_mut(&call.doc).expect("open");
             shared.older.remove(&layer);
+            let now = shared.revs.last().expect("committed");
+            crate::video::revise_item_videos(&mut videos, &shared.doc, now.before.keys());
+            shared.videos = items_only.then_some((now.rev, videos));
+            let unmigrated = stored.is_empty() && now.before.len() == checked_items;
+            shared.three = unmigrated.then_some((now.rev, three));
             // Its referrers follow the items it changed to the revision it made.
-            let made = shared.referrers.as_mut().filter(|(r, ..)| *r == cur);
-            if let Some((rev, referrers, drawers)) = made {
+            if let Some((rev, referrers)) = shared.referrers.as_mut().filter(|(r, _)| *r == cur) {
                 let now = shared.revs.last().expect("committed");
                 for (id, was) in &now.before {
-                    let item = shared.doc["items"].get(id);
-                    referrers.update(id, was.as_ref(), item);
-                    match item.and_then(|i| drawn_item(id, i)) {
-                        Some(_) => drawers.insert(id.clone()),
-                        None => drawers.remove(id),
-                    };
+                    referrers.update(id, was.as_ref(), shared.doc["items"].get(id));
+                }
+                if !unmigrated {
+                    referrers.costless(false);
+                } else if let Some(costless) = costless {
+                    referrers.costless(costless);
                 }
                 *rev = now.rev;
             }
@@ -1426,6 +1436,15 @@ fn coalesce_key(call: &PatchCall) -> Option<&str> {
 }
 
 impl Hub<'_> {
+    fn audits_film(&self, doc_id: &str) -> bool {
+        self.scenario.claims.iter().any(|(_, c)| {
+            c.deliverables.iter().any(|d| d == doc_id)
+                && c.requirements
+                    .iter()
+                    .any(|r| r.check["kind"] == deep_canvas::film_audit::FILM_AUDIT)
+        })
+    }
+
     /// The reply of a patch a later one with its coalesce key superseded: nothing applied, and
     /// the patch that carries its value.
     fn superseded(
@@ -1454,46 +1473,4 @@ impl Hub<'_> {
             "current": null,
         })
     }
-}
-
-/// #1801: the patch less its `delete` ops that name no item but an entry of another map keyed
-/// by ID (`constraints`, `drivers` and the rest), and those entries as `(map, ID)`, in op order.
-fn entry_deletes(mut patch: Value, doc: &Value) -> (Value, Vec<(String, String)>) {
-    let mut entries = Vec::new();
-    if let Some(ops) = patch.get_mut("ops").and_then(Value::as_array_mut) {
-        ops.retain(|op| {
-            if op.get("op").and_then(Value::as_str) != Some("delete") {
-                return true;
-            }
-            let Some(id) = op.get("id").and_then(Value::as_str) else {
-                return true;
-            };
-            if doc["items"].get(id).is_some() {
-                return true;
-            }
-            match ID_MAPS
-                .iter()
-                .find(|m| doc.get(**m).and_then(|x| x.get(id)).is_some())
-            {
-                Some(map) => {
-                    entries.push((map.to_string(), id.to_string()));
-                    false
-                }
-                None => true,
-            }
-        });
-    }
-    (patch, entries)
-}
-
-fn draws_video(items: &Value, id: &str) -> bool {
-    items.get(id).is_some_and(|i| drawn_item(id, i).is_some())
-}
-
-fn drawers_of(doc: &Value) -> BTreeSet<String> {
-    let items = doc["items"].as_object().into_iter().flatten();
-    items
-        .filter(|(id, item)| drawn_item(id, item).is_some())
-        .map(|(id, _)| id.clone())
-        .collect()
 }

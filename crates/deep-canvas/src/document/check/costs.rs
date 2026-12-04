@@ -21,7 +21,7 @@ struct Costs {
 }
 
 #[derive(Debug, Default)]
-pub(super) struct CostCache(Mutex<Costs>);
+pub(in crate::document) struct CostCache(Mutex<Costs>);
 
 impl Clone for CostCache {
     fn clone(&self) -> Self {
@@ -32,7 +32,7 @@ impl Clone for CostCache {
 }
 
 impl CostCache {
-    pub(super) fn stale(&mut self, id: &str) {
+    pub(in crate::document) fn stale(&mut self, id: &str) {
         let costs = self.0.get_mut().unwrap_or_else(|e| e.into_inner());
         if costs.built {
             costs.stale.insert(id.to_owned());

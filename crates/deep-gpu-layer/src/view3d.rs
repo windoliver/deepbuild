@@ -683,7 +683,7 @@ pub(crate) fn play(
                     for px in bgra.as_chunks_mut::<4>().0 {
                         px.swap(0, 2);
                     }
-                    let Some(frame) = deep_pixels::RgbaImage::from_raw(w, h, bgra) else {
+                    let Some(frame) = image::RgbaImage::from_raw(w, h, bgra) else {
                         continue;
                     };
                     shown.push(OverlayPicture {
@@ -692,9 +692,9 @@ pub(crate) fn play(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([
-                            deep_pixels::gpui::frame(frame),
-                        ])),
+                        image: Arc::new(crate::window::RenderImage::new([crate::window::frame(
+                            frame,
+                        )])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -706,12 +706,12 @@ pub(crate) fn play(
                                 px.swap(0, 2);
                             }
                             let (w, h) = (u32::from(p.size[0]), u32::from(p.size[1]));
-                            let image = deep_pixels::RgbaImage::from_raw(w, h, bgra)?;
+                            let image = image::RgbaImage::from_raw(w, h, bgra)?;
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
                                 image: Arc::new(crate::window::RenderImage::new([
-                                    deep_pixels::gpui::frame(image),
+                                    crate::window::frame(image),
                                 ])),
                             })
                         }),

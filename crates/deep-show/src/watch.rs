@@ -458,10 +458,8 @@ fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderImage>> {
         let v = u32::from_le(*w);
         *w = u32::to_le((v & 0xff00_ff00) | ((v >> 16) & 0xff) | ((v & 0xff) << 16));
     }
-    let frame = deep_pixels::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([deep_pixels::gpui::frame(
-        frame,
-    )])))
+    let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
+    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
 }
 
 /// Arms the frame `seq`: `left` display-link callbacks, each a wakeup, the last notifying the

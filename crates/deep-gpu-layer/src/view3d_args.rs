@@ -854,7 +854,7 @@ pub(crate) fn dirt_png(
         .get(sha)
         .ok_or_else(|| refused("asset_missing", path))?;
     let bytes = std::fs::read(file).map_err(|_| refused("asset_missing", path))?;
-    let img = deep_pixels::load_from_memory(&bytes)
+    let img = image::load_from_memory(&bytes)
         .map_err(|_| refused("out_of_range", path))?
         .to_rgba8();
     let mut out = deep_canvas_effects::interp::Image::new(img.width(), img.height());

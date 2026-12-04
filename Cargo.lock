@@ -2174,7 +2174,6 @@ dependencies = [
  "gpui-pre-apple",
  "gpui-pre-windows",
  "gpui-shell",
- "image",
  "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -2196,6 +2195,14 @@ dependencies = [
  "unicode-segmentation",
  "wgpu",
  "wgpu-profiler",
+]
+
+[[package]]
+name = "deep-bake"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-effects",
+ "serde_json",
 ]
 
 [[package]]
@@ -2458,6 +2465,9 @@ dependencies = [
 name = "deep-evidence"
 version = "0.0.0"
 dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex",
  "sha2 0.11.1",
 ]
 
@@ -2573,7 +2583,7 @@ dependencies = [
  "gif",
  "image-webp",
  "png",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "web-time",
  "wide",
 ]
@@ -2771,7 +2781,7 @@ name = "deep-pixels"
 version = "0.0.0"
 dependencies = [
  "bytemuck",
- "image",
+ "gpui-kit",
  "png",
  "zune-core",
  "zune-jpeg",

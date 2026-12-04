@@ -53,6 +53,7 @@ mod lod;
 mod look_ops;
 mod marks2d;
 mod marks2d_call;
+mod material_at;
 mod op_transition;
 mod opframe;
 mod parity;

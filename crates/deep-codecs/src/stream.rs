@@ -452,7 +452,7 @@ fn pngs<R: BufRead, W: Write>(
     }
     let mut size = None;
     for (k, path) in files.iter().enumerate() {
-        let img = match deep_pixels::open(path) {
+        let img = match image::open(path) {
             Ok(i) => i.into_rgba8(),
             Err(e) if k == 0 => return Err(unreadable(e)),
             Err(e) => {

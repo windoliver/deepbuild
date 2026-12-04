@@ -125,16 +125,31 @@ fn a_merge_with_writers_answers_as_merge_as_does_inside_and_outside_their_layers
     let (mut a, mut b) = (doc.clone(), doc.clone());
     a["items"]["x"]["params"]["width"] = json!(7);
     b["items"]["s"]["params"]["width"] = json!(8);
-    cases.push(("each writer in its own layer", ["you:you", "agent:thread-b"], a, b));
+    cases.push((
+        "each writer in its own layer",
+        ["you:you", "agent:thread-b"],
+        a,
+        b,
+    ));
     let (a, mut b) = (doc.clone(), doc.clone());
     b["items"]["x"]["params"]["width"] = json!(9);
     b["items"]["s"]["layer"] = json!("main");
-    cases.push(("an agent's edits in another writer's layer", ["you:you", "agent:thread-b"], a, b));
+    cases.push((
+        "an agent's edits in another writer's layer",
+        ["you:you", "agent:thread-b"],
+        a,
+        b,
+    ));
     let (a, mut b) = (doc.clone(), doc.clone());
     b["layers"]["main"]["title"] = json!("Mine");
     b["items"]["t"] = json!({"id": "t", "kind": "test.slab@3", "layer": "side", "name": "t",
                              "order": "a3", "params": {"width": 2}});
-    cases.push(("an agent retitles another writer's layer", ["you:you", "agent:thread-b"], a, b));
+    cases.push((
+        "an agent retitles another writer's layer",
+        ["you:you", "agent:thread-b"],
+        a,
+        b,
+    ));
     for (name, [wa, wb], a, b) in &cases {
         let line = json!({"base": doc, "a": a, "b": b, "writers": {"a": wa, "b": wb}});
         let slow = answered(merge_as(&doc, (a, wa), (b, wb), &registry()));

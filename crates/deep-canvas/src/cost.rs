@@ -920,6 +920,41 @@ mod tests {
     }
 
     #[test]
+    fn a_document_no_item_costs_in_is_rechecked_by_its_changed_items_until_one_costs() {
+        use crate::document::{check_in, recheck_with, Packs, Referrers};
+        let sealed = sized_with_tick();
+        let mut doc = board(2, false);
+        doc["items"]["s0"]["params"]["rows"] = json!(0);
+        let whole = check_in(&doc, &sealed);
+        assert!(!whole.costs);
+        let mut referrers = Referrers::of(&doc);
+        referrers.costless(true);
+        let packs = Packs::default();
+        let changed = std::collections::BTreeSet::from(["s0".to_string()]);
+        doc["items"]["s0"]["params"]["box"] = json!([0, 0, 2, 2]);
+        let listed = |issues: &[crate::document::Issue]| -> Vec<Value> {
+            issues.iter().map(crate::document::Issue::to_json).collect()
+        };
+        let rechecked = recheck_with(
+            &mut doc,
+            &whole.issues,
+            &changed,
+            &sealed,
+            &referrers,
+            &packs,
+        )
+        .expect("no item costs");
+        assert_eq!(listed(&rechecked), listed(&check_in(&doc, &sealed).issues));
+        doc["items"]["s0"]["params"]["rows"] = json!(4);
+        assert!(check_in(&doc, &sealed).costs);
+        assert_eq!(
+            recheck_with(&mut doc, &rechecked, &changed, &sealed, &referrers, &packs),
+            None,
+            "an item costs now: the whole document is summed"
+        );
+    }
+
+    #[test]
     fn a_file_from_a_build_that_isnt_optimized_is_refused_naming_its_profile() {
         let file = |build: &str| format!(r#"{{"fingerprint": {{}}, {build} "terms": {{}}}}"#);
         let dev = Coefficients::read(&file(

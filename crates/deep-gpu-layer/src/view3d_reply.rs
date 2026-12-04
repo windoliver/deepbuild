@@ -12,10 +12,10 @@ use deep_canvas_scene3d::shore::Field;
 use deep_canvas_scene3d::spans::{Kept, Span};
 use deep_canvas_scene3d::strokes::Dab;
 use deep_effects_render::frame::Effects;
-use deep_pixels::ImageEncoder as _;
 use deep_scene3d_render::status::{COLORS_PASS, GUARD_PASS};
 use deep_scene3d_render::surface::{OUTLINE_PASS, SHARPEN_PASS, UPSCALE_PASS};
 use deep_scene3d_render::{Counts, SHADOW_PASS};
+use image::ImageEncoder as _;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
@@ -475,17 +475,12 @@ impl Played {
 
 pub(crate) fn png(rgba: &[u8], size: [u32; 2]) -> Result<Vec<u8>, Value> {
     let mut out = Vec::new();
-    deep_pixels::codecs::png::PngEncoder::new_with_quality(
+    image::codecs::png::PngEncoder::new_with_quality(
         &mut out,
-        deep_pixels::codecs::png::CompressionType::Fast,
-        deep_pixels::codecs::png::FilterType::Sub,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
     )
-    .write_image(
-        rgba,
-        size[0],
-        size[1],
-        deep_pixels::ExtendedColorType::Rgba8,
-    )
+    .write_image(rgba, size[0], size[1], image::ExtendedColorType::Rgba8)
     .map_err(|e| refused("not_written", e.to_string()))?;
     Ok(out)
 }
@@ -541,8 +536,8 @@ pub(crate) fn labels_json(scene: &Scene, out: &str) -> Result<(Value, Value), Va
     for page in sampled {
         let bytes = &scene.pages[page as usize].bytes;
         let mut png = Vec::new();
-        deep_pixels::codecs::png::PngEncoder::new(&mut png)
-            .write_image(bytes, PAGE, PAGE, deep_pixels::ExtendedColorType::L8)
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(bytes, PAGE, PAGE, image::ExtendedColorType::L8)
             .map_err(|e| refused("not_written", e.to_string()))?;
         pages.push(json!({"page": page, "png": write_named(out, &png, "png")?}));
     }

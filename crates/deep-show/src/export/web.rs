@@ -439,7 +439,56 @@ fn gpu_needs(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Value {
     } else {
         vec![]
     };
-    json!({"features": features, "any_of": any_of, "limits": {}})
+    json!({"features": features, "any_of": any_of, "limits": operator_limits(doc)})
+}
+
+fn operator_limits(doc: &Value) -> Map<String, Value> {
+    use deep_scene3d_render::{
+        fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
+        SCENE_FRAGMENT_STORAGE_BUFFERS,
+    };
+    let items = doc["items"].as_object();
+    let named = |id: &str| items.and_then(|i| i.get(id));
+    let mut most = FragmentBindings {
+        sampled_textures: SCENE_FRAGMENT_SAMPLED_TEXTURES,
+        storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS,
+    };
+    let mut limits = Map::new();
+    for (_, i) in items
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| i["kind"] == "material@1")
+    {
+        let Some((id, item)) = i["params"]["op"]
+            .as_str()
+            .and_then(|id| Some((id, named(id)?)))
+        else {
+            continue;
+        };
+        let op = deep_canvas_scene3d::scene::SolidOp {
+            id: id.to_string(),
+            item: std::sync::Arc::new(item.clone()),
+            t: 0.0,
+            doc_seed: 0,
+        };
+        if let Some(b) = fragment_bindings(&op) {
+            if b.sampled_textures > most.sampled_textures {
+                most.sampled_textures = b.sampled_textures;
+                limits.insert(
+                    "maxSampledTexturesPerShaderStage".into(),
+                    json!(b.sampled_textures),
+                );
+            }
+            if b.storage_buffers > most.storage_buffers {
+                most.storage_buffers = b.storage_buffers;
+                limits.insert(
+                    "maxStorageBuffersPerShaderStage".into(),
+                    json!(b.storage_buffers),
+                );
+            }
+        }
+    }
+    limits
 }
 
 /// A map's size and whether it can become a block format: a KTX2 map of whole 4 × 4 blocks with
@@ -451,7 +500,7 @@ fn map_size(bytes: &[u8]) -> Option<(u32, u32, bool)> {
         let (w, h, levels) = (at(20)?, at(24)?.max(1), at(40)?);
         return Some((w, h, w % 4 == 0 && h % 4 == 0 && levels == full_chain(w, h)));
     }
-    let reader = deep_pixels::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
     let (w, h) = reader.ok()?.into_dimensions().ok()?;
     Some((w, h, false))
 }
@@ -1250,5 +1299,64 @@ impl Hub<'_> {
             receipt["share"] = s;
         }
         Ok(receipt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gpu_needs;
+    use serde_json::{json, Value};
+
+    fn with_images(images: usize, light: bool) -> Value {
+        let mut inputs = serde_json::Map::new();
+        let mut steps = serde_json::Map::new();
+        steps.insert("uv".into(), json!({"op": "uv0@1", "args": {}}));
+        let mut out = "c".to_string();
+        steps.insert(
+            "c".into(),
+            json!({"op": "const@1", "args": {"value": [1, 0, 1], "type": "vec3"}}),
+        );
+        for k in 0..images {
+            inputs.insert(
+                format!("img{k}"),
+                json!({"type": "texture", "from": {"texture": format!("{k:064x}")}}),
+            );
+            steps.insert(
+                format!("s{k}"),
+                json!({"op": "sample@1", "args": {"tex": format!("img{k}"), "uv": "uv"}}),
+            );
+            steps.insert(
+                format!("r{k}"),
+                json!({"op": "split@1", "args": {"x": format!("s{k}"), "pick": "x"}}),
+            );
+            steps.insert(format!("v{k}"), json!({"op": "compose@1", "args": {"x": format!("r{k}"), "y": format!("r{k}"), "z": format!("r{k}")}}));
+            steps.insert(
+                format!("a{k}"),
+                json!({"op": "add@1", "args": {"a": out, "b": format!("v{k}")}}),
+            );
+            out = format!("a{k}");
+        }
+        let mut op = json!({"kind": "material", "origin": "composed", "about": "images", "inputs": inputs, "steps": steps, "outputs": {"base_color": out}, "cost": {"ns_per_px": 50}});
+        if light {
+            op["light"] = json!({"steps": {"k": {"op": "const@1", "args": {"value": [0.5, 0, 0], "type": "vec3"}}}, "outputs": {"radiance": "k"}});
+        }
+        json!({"items": {
+            "imageop": {"kind": "gpu.material@1", "params": op},
+            "facem": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "op": "imageop"}},
+        }})
+    }
+
+    #[test]
+    fn a_bundle_whose_operators_bind_past_webgpus_defaults_asks_for_the_most_any_binds() {
+        let limits = |doc: &Value| gpu_needs(doc, &|_| None)["limits"].clone();
+        assert_eq!(limits(&with_images(0, false)), json!({}));
+        assert_eq!(
+            limits(&with_images(2, false)),
+            json!({"maxSampledTexturesPerShaderStage": 18})
+        );
+        assert_eq!(
+            limits(&with_images(1, true)),
+            json!({"maxSampledTexturesPerShaderStage": 17, "maxStorageBuffersPerShaderStage": 9})
+        );
     }
 }

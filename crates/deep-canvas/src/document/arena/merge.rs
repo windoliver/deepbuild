@@ -14,11 +14,11 @@ use crate::cost::Sizes;
 use crate::document::check::{check_by, CheckResult};
 use crate::document::chunks::in_chunks;
 use crate::document::kind_text;
-use crate::document::Issue;
 use crate::document::merge::fresh_errors;
 use crate::document::packs::Packs;
 use crate::document::requires::{count_kind, printed_kinds, write_kinds};
 use crate::document::shape::{DocShape, ItemShape};
+use crate::document::Issue;
 use crate::kinds::{lookup, Lookup, Registry};
 use crate::registry::core;
 use crate::schedule::Pool;
@@ -429,7 +429,8 @@ fn pick<'v>(
     a: Option<&'v RawValue>,
     b: Option<&'v RawValue>,
 ) -> Option<Option<&'v RawValue>> {
-    let text = |x: Option<&RawValue>, y: Option<&RawValue>| x.map(RawValue::get) == y.map(RawValue::get);
+    let text =
+        |x: Option<&RawValue>, y: Option<&RawValue>| x.map(RawValue::get) == y.map(RawValue::get);
     if text(a, b) || text(b, base) {
         Some(a)
     } else if text(a, base) {
@@ -483,14 +484,20 @@ fn outside_layers(
     let mut out = Vec::new();
     let mut owned_by: [Option<[BTreeMap<&str, bool>; 2]>; 2] = [None, None];
     let mut rows = Vec::new();
-    for (k, writer) in writers.iter().enumerate().filter(|(_, w)| !w.starts_with("you:")) {
+    for (k, writer) in writers
+        .iter()
+        .enumerate()
+        .filter(|(_, w)| !w.starts_with("you:"))
+    {
         let writes = |layer: &RawValue| {
             let layer: Value = serde_json::from_str(layer.get()).ok()?;
             Some(layer.get("writer").and_then(Value::as_str) == Some(writer.as_str()))
         };
         let owned = |doc: usize| -> Option<BTreeMap<&str, bool>> {
             let layers = by("layers", doc).map(|m| m.0.iter()).into_iter().flatten();
-            layers.map(|(id, raw)| Some((id.as_ref(), writes(raw)?))).collect()
+            layers
+                .map(|(id, raw)| Some((id.as_ref(), writes(raw)?)))
+                .collect()
         };
         owned_by[k] = Some([owned(0)?, owned(k + 1)?]);
         let either = |raw: Option<&RawValue>| raw.map_or(Some(true), writes);
@@ -522,7 +529,13 @@ fn outside_layers(
             if !(owns(in_base, x)? && owns(in_side, y)?) && !same(x, y)? {
                 let what = "the side changed an item in another writer's layer";
                 let path = format!("items/{id}");
-                issues.push(Issue::error("not_your_layer", id, path, json!(writers[k]), what));
+                issues.push(Issue::error(
+                    "not_your_layer",
+                    id,
+                    path,
+                    json!(writers[k]),
+                    what,
+                ));
             }
         }
         Some(issues)
@@ -557,7 +570,10 @@ impl<'de> Visitor<'de> for ThreeVisitor {
                 "a" => three.a = Some(map.next_value()?),
                 "b" => three.b = Some(map.next_value()?),
                 "include" => {
-                    three.timed = map.next_value::<Vec<String>>()?.iter().any(|v| v == "timing");
+                    three.timed = map
+                        .next_value::<Vec<String>>()?
+                        .iter()
+                        .any(|v| v == "timing");
                 }
                 "writers" => {
                     let w: Value = map.next_value()?;

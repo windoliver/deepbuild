@@ -140,9 +140,11 @@ pub struct Shared {
     /// The layers that hold an item of a kind's older major, which their writer's next patch
     /// migrates (Migration), so a patch reads its layer's kinds only when there is one.
     pub older: BTreeSet<String>,
-    /// Who names and hangs from each item, and which may draw a video, as of the revision it gives
-    /// (#896): a patch's recheck finds what it reaches by these; another revision rebuilds them.
-    pub referrers: Option<(u64, Referrers, BTreeSet<String>)>,
+    /// Who names and who hangs from each item, as of the revision it gives (#896): a patch's
+    /// recheck finds what it reaches by these, and a revision made another way rebuilds them.
+    pub referrers: Option<(u64, Referrers)>,
+    pub videos: Option<(u64, crate::video::ItemVideos)>,
+    pub three: Option<(u64, bool)>,
     /// A minted document's newest revision number, a refused whole revision's too (#1721); `None`
     /// for a document a release stored.
     pub numbers: Option<u64>,
@@ -186,6 +188,8 @@ impl Shared {
             lost: BTreeMap::new(),
             older: BTreeSet::new(),
             referrers: None,
+            videos: None,
+            three: None,
             numbers: None,
             stopped: None,
         }
@@ -821,6 +825,28 @@ fn marks(doc: &Value, items: &Map<String, Value>, palette: &Palette) -> Result<i
         .sum())
 }
 
+fn three_after(shared: &Shared, patched: &Patched, cur: u64, items_only: bool) -> bool {
+    use deep_canvas_scene3d::scene::has_3d;
+    let alone = |id: &String, item: &Value| has_3d(&json!({"items": {id: item}}));
+    let known = shared.three.filter(|(rev, _)| *rev == cur && items_only);
+    let now = patched
+        .before
+        .keys()
+        .any(|id| shared.doc["items"].get(id).is_some_and(|i| alone(id, i)));
+    let was = || {
+        patched
+            .before
+            .iter()
+            .any(|(id, item)| item.as_ref().is_some_and(|i| alone(id, i)))
+    };
+    match known {
+        _ if now => true,
+        Some((_, false)) => false,
+        Some((_, true)) if !was() => true,
+        _ => has_3d(&shared.doc),
+    }
+}
+
 /// The marks module's check of the items a patch wrote, and what it changed in the cost model
 /// (Patch: result). The items it wrote are drawn as they are now and as they were, beside what
 /// they read (their ancestors, the items their params name, and those other maps target), so a
@@ -837,8 +863,9 @@ fn marks_check(
     palette: &Palette,
     sealed: &Sealed,
     minted: bool,
+    three: bool,
 ) -> Result<Value, Box<Issue>> {
-    let flat = minted || deep_canvas_scene3d::scene::has_3d(doc);
+    let flat = minted || three;
     let draws_kind = |item: &Value| {
         let kind = item["kind"].as_str().unwrap_or_default();
         knows(kind) && (!flat || scene::KINDS.contains(&kind))

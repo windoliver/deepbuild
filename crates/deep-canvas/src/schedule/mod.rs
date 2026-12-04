@@ -26,6 +26,7 @@
 //! node reads from every item enter by the root of a [`KeyTree`] over their keys, so a changed
 //! item rekeys them by its path in the tree (#896).
 
+mod alike;
 mod bytes;
 mod cache;
 mod canonical_in;
@@ -1636,20 +1637,12 @@ impl Session {
                     .all(|(k, v)| k == "items" || l.doc.get(k) == Some(v))),
                 "a member the patch did not name as reached changed"
             );
-            // A per-document operator's `applies` reads no item, so it is asked once, not per ID.
-            let documents_alike = ids.is_empty()
-                || s.sealed
-                    .ops
-                    .iter()
-                    .all(|sop| match (sop.op.applies, sop.op.per) {
-                        (Some(f), Per::Document) => {
-                            f(&l.doc, "", &Value::Null) == f(doc, "", &Value::Null)
-                        }
-                        _ => true,
-                    });
-            if !documents_alike {
-                return None;
-            }
+        }
+        if !self.documents_apply_alike(s, doc, ids) {
+            return None;
+        }
+        {
+            let l = self.loaded.as_ref()?;
             for id in ids {
                 let &at = l.index.get(*id)?;
                 let mut value = items.get(*id)?.clone();
