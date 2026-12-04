@@ -248,6 +248,36 @@ mod tests {
 
     /// What has no place is listed once each, by its element and its name; nothing else is.
     #[test]
+    fn an_inertia_out_of_scale_with_its_link_is_warned_in_the_report() {
+        let coin = r#"<robot name="c"><link name="coin"><inertial><mass value="0.005"/>
+            <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001"/></inertial>
+            <collision><geometry><cylinder radius="0.02" length="0.01"/></geometry></collision></link></robot>"#;
+        let (document, report) = converted(coin);
+        let world = document["worlds"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .next()
+            .unwrap();
+        let warned: Vec<(&Value, &Value, &Value)> = report["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| (&i["code"], &i["ids"], &i["path"]))
+            .collect();
+        let one = (
+            &json!("physics.inertia_scale"),
+            &json!(["coin"]),
+            &json!(format!("worlds/{world}/bodies/coin/inertia")),
+        );
+        assert_eq!(warned, [one, one, one]);
+        let (_, report) = converted(&format!(
+            r#"<robot name="r"><link name="l">{BLOCK}</link></robot>"#
+        ));
+        assert_eq!(report["issues"], json!([]));
+    }
+
+    #[test]
     fn what_has_no_place_is_listed() {
         let (document, report) = converted(&format!(
             r#"<robot name="rig">

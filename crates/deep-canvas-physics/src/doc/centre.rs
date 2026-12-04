@@ -33,7 +33,7 @@ fn turn(axis: usize, deg: f64) -> M {
 
 /// `rot` as a matrix: a quaternion, or degrees about X, then Y, then Z, each about the axis the
 /// turns before it left, as a backend builds a pose.
-fn matrix(rot: &Rot) -> M {
+pub(crate) fn matrix(rot: &Rot) -> M {
     match rot {
         Rot::Deg(d) => mul(&mul(&turn(0, d[0]), &turn(1, d[1])), &turn(2, d[2])),
         Rot::Quat(q) => {
