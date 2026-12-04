@@ -193,6 +193,7 @@ impl Hub<'_> {
             boxes: Vec::new(),
             status: None,
             size: frame,
+            camera: None,
         };
         let evidence = &self.scenario.evidence;
         if let Ok(drawn) = self.renderer.prepare_drawing(&painted, evidence) {

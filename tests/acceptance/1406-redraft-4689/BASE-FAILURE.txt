@@ -1,0 +1,94 @@
+Base run of the #4689 redraft of #1406's classify suite.
+
+Base:     62ccac081 (main 74cdf84fb plus #4689's blind acceptance suite; no implementation of #4689)
+Platform: macOS (darwin, arm64, 12 cores), Node v24.22.0
+Command:  PATH=$HOME/.nvm/versions/node/v24.22.0/bin:$PATH node --test tests/acceptance/1406-redraft-4689/*.test.mjs
+Result:   2 tests, 2 fail, both at their assertions (no import error, no TypeError). Exit 1.
+          The checkout's path is shown as <checkout>.
+
+Why each fails on the base: the base classify reads its fourth argument as the one-minute load and compares it with
+availableParallelism(), here planted at 1024 cores in the child.
+- #1406.28b2532a: idleSince reads 1501 (1.5 cores idle). The base takes 1501 as a load above 1024 cores and sets the
+  failure apart as INCONCLUSIVE ("unmeasured at load 1501"); the test wants it in fresh as FAIL.
+- #1406.9024eb9f: idleSince reads 640 (0.64 cores idle). The base takes 640 as a load below 1024 cores, so the failure
+  stands in fresh as FAIL; the test wants it in unsure as INCONCLUSIVE naming the reading.
+
+Not part of the base run: in a scratch copy whose classify sets a timing failure apart when idle is a number under
+1000 (message "unmeasured with 0.64 cores idle at load 0.5"), both tests pass.
+
+----
+✖ #1406.28b2532a AC2 a baseline timing failure with one core or more idle reads FAIL from classify, even beside a load above the core count (866.521666ms)
+✖ #1406.9024eb9f AC3 the same failure with under one core idle reads INCONCLUSIVE, naming the idle reading, even beside a load below the core count (1098.829458ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2050.114291
+
+✖ failing tests:
+
+test at tests/acceptance/1406-redraft-4689/classify.test.mjs:47:1
+✖ #1406.28b2532a AC2 a baseline timing failure with one core or more idle reads FAIL from classify, even beside a load above the core count (866.521666ms)
+  AssertionError [ERR_ASSERTION]: with 1.5 cores idle the failure is not in fresh as FAIL
+  idle read 1501 thousandths, planted 1.5 of 1024 cores beside a load of 2048
+  {
+    "known": [],
+    "fresh": [],
+    "unsure": [
+      {
+        "id": "tests/acceptance/9406/timed.test.mjs > a budget",
+        "state": "INCONCLUSIVE",
+        "message": "a timing budget, unmeasured at load 1501"
+      }
+    ]
+  }
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1406-redraft-4689/classify.test.mjs:49:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1406-redraft-4689/classify.test.mjs:53:1
+✖ #1406.9024eb9f AC3 the same failure with under one core idle reads INCONCLUSIVE, naming the idle reading, even beside a load below the core count (1098.829458ms)
+  AssertionError [ERR_ASSERTION]: with 0.64 cores idle the failure is not INCONCLUSIVE
+  idle read 640 thousandths, planted 0.64 of 1024 cores beside a load of 0.5
+  {
+    "known": [],
+    "fresh": [
+      {
+        "id": "tests/acceptance/9406/timed.test.mjs > a budget",
+        "state": "FAIL",
+        "message": "p50 2.1x the merge base"
+      }
+    ],
+    "unsure": []
+  }
+  + actual - expected
+  
+  + undefined
+  - 'INCONCLUSIVE'
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/1406-redraft-4689/classify.test.mjs:56:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

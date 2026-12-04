@@ -50,6 +50,7 @@ fn raw(
         Read::ContactCount => vec![f64::from(body()?.contacts)],
         Read::JointCoordinate => vec![joint()?.coordinate.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],
+        Read::MotorForce => vec![joint()?.motor],
         Read::Grounded => flag(walker()?.grounded),
         Read::Sliding => flag(walker()?.sliding),
         Read::Crouched => flag(walker()?.crouched),

@@ -202,7 +202,7 @@ test('results come from the runners\' reports and cargo\'s lines, each by an ID 
   });
 });
 
-test('a failure main already has reads apart from a new one, and a timing budget missed under load is INCONCLUSIVE', () => {
+test('a failure main already has reads apart from a new one, and a timing budget missed with under one core idle is INCONCLUSIVE', () => {
   const baseline = { failures: { 'tests/a.test.ts › old': 'fails on main' }, lint: { 'canvas-lint: crates/x/src/a.rs a static item': 1 }, timing: ['tests/b.test.ts › budget'] };
   const failures = [
     { id: 'tests/a.test.ts › old', state: 'FAIL', message: 'x' }, { id: 'tests/a.test.ts › fresh', state: 'FAIL', message: 'y' },
@@ -210,7 +210,7 @@ test('a failure main already has reads apart from a new one, and a timing budget
   ];
   // The same finding at another line is main's; a second one is new.
   const findings = lintFindings('/repo', 'canvas-lint', 'FAIL canvas-lint: crates/x/src/a.rs:12:3 a static item\nFAIL canvas-lint: crates/x/src/a.rs:40:1 a static item\n', 1);
-  const { known, fresh, unsure } = classify(failures, findings, baseline);
+  const { known, fresh, unsure } = classify(failures, findings, baseline, 500);
   assert.deepEqual(known.map(({ id }) => id), ['tests/a.test.ts › old', 'canvas-lint: crates/x/src/a.rs a static item']);
   assert.deepEqual(fresh.map(({ id }) => id), ['tests/a.test.ts › fresh', 'canvas-lint: crates/x/src/a.rs a static item']);
   assert.deepEqual(unsure.map(({ id, state }) => `${state} ${id}`), ['INCONCLUSIVE tests/b.test.ts › budget', 'BLOCKED tests/c.test.ts › blocked']);
