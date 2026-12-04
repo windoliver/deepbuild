@@ -7,7 +7,7 @@
 // else, which runs in parallel, and those it leaves to a person or to a lane of its own don't run: they leave the run
 // INCONCLUSIVE, naming them. Its timed files run last, one at a time
 // under a timed grant, and only with --timed: unrun, they leave the run INCONCLUSIVE. Failures main already has
-// (known-failures.json) read apart from new ones, and a timing budget missed at a load above the core count reads INCONCLUSIVE. So does a
+// (known-failures.json) read apart from new ones, and a timing budget missed with under one core idle over the timed files reads INCONCLUSIVE (#4689). So does a
 // skip, or BLOCKED by its note, unless the same file's `skips` list covers it, which is printed.
 //
 //   node scripts/affected.mjs [--list] [--wide] [--settled] [--timed] [--slow] [--results=<file>] [path ...]
@@ -48,6 +48,7 @@ import { binaryNames, binaryPlan, buildBinaries, buildInPlace, builtIn, commandF
 import { claimShards, cloneBuilds, roomy, shardsRoom } from './shards.mjs';
 import { acquire, asking, descendants, killTree, release } from './throttle.mjs';
 import { begun, keep, look, reportOptions } from './job-look.mjs';
+import { idleMark, idleSince } from './benchmark.mjs';
 
 export { cargoResults, crates, reportResults };
 
@@ -407,15 +408,16 @@ export function lintFindings(cwd, name, output, status) {
 
 /**
  * Each failure as new, already failing on main (the baseline names it, or its lint finding as many times), or
- * INCONCLUSIVE for a timing budget the baseline names when the load is above the core count, where a Mac can't measure
- * it; at or below the core count the budget was measurable, so its failure stands.
+ * INCONCLUSIVE for a timing budget the baseline names when `idle`, idleSince's thousandths of a core over the timed
+ * files, is under one core, whatever the load (#4689); with a core or more, or no reading, its failure stands.
  */
-export function classify(failures, findings, baseline, load = loadavg()[0]) {
-  const loaded = load > availableParallelism();
+export function classify(failures, findings, baseline, idle = null) {
+  const loaded = typeof idle === 'number' && idle < 1000;
+  const load = loadavg()[0];
   const known = [], fresh = [], unsure = [];
   for (const failure of failures) {
     if (failure.state !== 'FAIL') unsure.push(failure);
-    else if (loaded && baseline.timing.includes(failure.id)) unsure.push({ ...failure, state: 'INCONCLUSIVE', message: `a timing budget, unmeasured at load ${load.toFixed(0)}` });
+    else if (loaded && baseline.timing.includes(failure.id)) unsure.push({ ...failure, state: 'INCONCLUSIVE', message: `a timing budget, unmeasured with ${idle / 1000} cores idle over the timed files (load ${load.toFixed(0)})` });
     else if (baseline.failures[failure.id]) known.push({ ...failure, message: baseline.failures[failure.id] });
     else fresh.push(failure);
   }
@@ -1038,9 +1040,12 @@ async function main(args) {
         jobs.push({ ...job, files: group });
       }
     };
-    if (runTimed) {
+    let idle = null;
+    if (runTimed && timedFiles.vitest.length + timedFiles.node.length) {
+      const mark = idleMark();
       await timedJobs('vitest', timedFiles.vitest);
       await timedJobs('node', timedFiles.node);
+      idle = idleSince(mark);
     }
 
     if (stopped) return console.log(`BLOCKED affected: stopped by ${stopped}; its jobs were stopped and none of their results is read; logs in ${logs}`), 128 + constants.signals[stopped];
@@ -1106,7 +1111,7 @@ async function main(args) {
     }
     const baseline = { failures: {}, ...readKnown(root) };
     const { covered, open } = readSkips(skips, baseline.skips, timed);
-    const { known, fresh, unsure } = classify([...failures, ...open], findings, baseline);
+    const { known, fresh, unsure } = classify([...failures, ...open], findings, baseline, idle);
     for (const { id, message } of known) console.log(`KNOWN ${id}${message === 'lint' ? '' : `: ${message}`}`);
     for (const { id, state, message } of unsure) console.log(`${state} ${id}${message ? `: ${message}` : ''}`);
     for (const { id, note, reason } of covered) console.log(`LISTED ${id}${note ? `: ${note}` : ''} (${reason})`);
