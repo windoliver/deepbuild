@@ -10,8 +10,8 @@
 // `PASS exits`; exit 1 on a finding. `--root <dir>` reads another checkout's code.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { lintRoot } from './lint-root.mjs';
 
 /** The packages whose code a command runs, and where exits are set. */
 const PACKAGES = ['cli', 'hub', 'reading', 'conformance'];
@@ -21,12 +21,8 @@ const RUNS_ANOTHER = { leaseCommand: 'deep lease', mcpExecCommand: 'deep mcp-exe
 const SERVICE_EXITS = { 'packages/hub/src/server.ts': { RESTART_EXIT: "the installed hub's restart, which launchd or systemd reads (#2973, #2975)" } };
 const MEANING = ['done', 'failed or refused', 'not understood, nothing ran', 'not decided or not checked'];
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED exits: --root takes a folder\n  Fix: node scripts/exit-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('exits', 'exit-lint');
+needs('packages/contracts/schemas/exit.code@1.json', ...PACKAGES.flatMap((name) => [`packages/${name}/package.json`, `packages/${name}/src`]));
 const codes = JSON.parse(readFileSync(join(root, 'packages/contracts/schemas/exit.code@1.json'), 'utf8')).enum.map(Number);
 
 const sources = (dir) => readdirSync(dir).flatMap((name) => {

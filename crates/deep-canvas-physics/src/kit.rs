@@ -22,6 +22,7 @@ mod chains;
 mod fixtures;
 mod frames;
 mod laws;
+mod scales;
 pub mod scan;
 mod sensors;
 mod small;
@@ -219,6 +220,11 @@ pub enum Measure {
     /// that leaves it farthest from the answer; a fail names the first step that leaves it past
     /// the tolerance.
     Rides { body: &'static str },
+    Force {
+        output: &'static str,
+        from: usize,
+        to: usize,
+    },
 }
 
 /// One fixture of the behavior part.
@@ -235,6 +241,7 @@ pub struct Fixture {
     /// over its first so many steps and then holds: the part a scene's channel plays for a motor
     /// whose `target` names a path.
     pub ramps: Vec<(&'static str, f64, u64)>,
+    pub lifts: Vec<(&'static str, f64, u64)>,
     pub measure: Measure,
     pub answer: f64,
     pub tolerance: Tolerance,
@@ -254,6 +261,9 @@ impl Fixture {
                "tolerance": tolerance_json(self.tolerance), "caps": self.caps});
         for (joint, to, steps) in &self.ramps {
             out["ramps"][joint] = json!({"to": to, "steps": steps});
+        }
+        for (body, accel, steps) in &self.lifts {
+            out["lifts"][body] = json!({"accel": accel, "steps": steps});
         }
         out
     }
@@ -372,11 +382,26 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
                 .poses
                 .insert((*id).into(), [0, 1, 2].map(|i| from[i] + v[i] * s));
         }
+        for (id, a, steps) in &f.lifts {
+            let from = body_of(&start, id)
+                .ok_or_else(|| format!("{id} isn't a body"))?
+                .pos;
+            let (s, held) = (k as f64 / rate, *steps as f64 / rate);
+            let rise = if s <= held {
+                0.5 * a * s * s
+            } else {
+                0.5 * a * held * held + a * held * (s - held)
+            };
+            targets
+                .poses
+                .insert((*id).into(), [from[0], from[1] + rise, from[2]]);
+        }
         for (joint, to, steps) in &f.ramps {
             let target = to * k.min(*steps) as f64 / *steps as f64;
             targets.motors.insert((*joint).into(), target);
         }
-        b.step(&inputs, &targets).map_err(|r| r.what)?;
+        crate::motor::step(b, w, crate::motor::Falls::WithSpeed, &inputs, &targets)
+            .map_err(|r| r.what)?;
         t.rows
             .extend(occurrence::sorted(k as u32, b.occurrences(), &rank));
         t.states.push(b.read());
@@ -536,6 +561,16 @@ fn reading(value: Option<f64>, extra: Value) -> Reading {
         extra: extra.as_object().cloned().unwrap_or_default(),
         broke: None,
     }
+}
+
+fn farthest(values: impl Iterator<Item = (usize, f64)>, answer: f64) -> Option<(usize, f64)> {
+    values.reduce(|a, b| {
+        if (b.1 - answer).abs() > (a.1 - answer).abs() {
+            b
+        } else {
+            a
+        }
+    })
 }
 
 /// The measure's reading of a run.
@@ -770,16 +805,23 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let steps = t.states.iter().enumerate().take(to + 1).skip(from + 1);
             let loads =
                 steps.filter_map(|(k, s)| Some((k, body_of(s, body)?.contact_impulse * t.rate)));
-            let worst = loads.reduce(|a, b| {
-                if (b.1 - f.answer).abs() > (a.1 - f.answer).abs() {
-                    b
-                } else {
-                    a
-                }
-            });
+            let worst = farthest(loads, f.answer);
             reading(
                 worst.map(|w| w.1),
                 json!({"body": body, "step": worst.map(|w| w.0)}),
+            )
+        }
+        Measure::Force { output, from, to } => {
+            let o = w.outputs.get(*output);
+            let steps = t.states.iter().enumerate().take(to + 1).skip(from + 1);
+            let forces = steps.filter_map(|(k, s)| {
+                let v = crate::reading::value(o?, w, s, &t.joints[k], &t.characters[k])?;
+                Some((k, v[0]))
+            });
+            let worst = farthest(forces, f.answer);
+            reading(
+                worst.map(|w| w.1),
+                json!({"output": output, "step": worst.map(|w| w.0)}),
             )
         }
         Measure::Angle { joint, from } => {
@@ -932,6 +974,9 @@ fn named_measure(m: &Measure) -> String {
         }
         Measure::Load { body, from, to } => {
             format!("contact impulse of {body} per step's length over steps {from} to {to}, N")
+        }
+        Measure::Force { output, from, to } => {
+            format!("output {output}'s contact_force over steps {from} to {to}, N")
         }
         Measure::Angle { joint, from } => {
             format!("coordinate of joint {joint} from step {from} on, deg")

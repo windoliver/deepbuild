@@ -81,7 +81,7 @@ export class HubReadings {
     let nearest = folder;
     while (!existsSync(nearest)) nearest = dirname(nearest);
     const [real, own] = [await realpath(nearest), await realpath(this.options.services.root.dir)];
-    if (real === own || real.startsWith(`${own}/`)) throw new Refused(refusal('conflict', '/params/folder', `Back up outside DeepBuild's own folder ${own}, which the backup copies.`, folder));
+    if ((real === own || real.startsWith(`${own}/`)) && !`${real}/`.startsWith(`${own}/versions/`)) throw new Refused(refusal('conflict', '/params/folder', `Back up outside DeepBuild's own folder ${own}, which the backup copies.`, folder));
     // Only an empty folder, made yours alone: nothing in it is read or written through, and no one else reads the copy.
     if (existsSync(folder) && readdirSync(folder).length > 0) throw new Refused(refusal('conflict', '/params/folder', `${folder} isn't empty; back up into an empty folder, or one that doesn't exist yet.`, folder));
     await mkdir(folder, { recursive: true, mode: 0o700 });

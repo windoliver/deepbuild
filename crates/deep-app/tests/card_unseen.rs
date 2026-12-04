@@ -11,7 +11,6 @@ use deep_app::arming::{Client, Source, ARM_AFTER};
 use deep_app::question::{Controller, Did, Input, Phase, Target};
 use deep_app::shown::{force_seen, Seen};
 use deep_app::{card, open, record, views};
-use gpui_kit::base::dock::DockArea;
 use gpui_kit::{
     px, size, AnyWindowHandle, AppContext as _, Bounds, Empty, HeadlessAppContext, NoopTextSystem,
     Point, WindowBounds, WindowOptions, WindowVisibility,
@@ -56,8 +55,8 @@ fn stored(bytes: &[u8]) -> String {
 /// A taste call that judges one 100 by 100 picture.
 fn judging_a_picture() -> Value {
     let mut png = std::io::Cursor::new(Vec::new());
-    deep_pixels::RgbaImage::from_pixel(100, 100, deep_pixels::Rgba([200, 40, 40, 255]))
-        .write_to(&mut png, deep_pixels::ImageFormat::Png)
+    image::RgbaImage::from_pixel(100, 100, image::Rgba([200, 40, 40, 255]))
+        .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
     let picture = json!({"sha256": stored(png.get_ref()), "size": [100, 100]});
     let manifest = stored(json!({"pictures": [picture]}).to_string().as_bytes());
@@ -122,8 +121,8 @@ impl Page {
             .into();
         cx.draw_on_request();
         cx.update_window(window, |_, window, cx| {
-            let dock = cx.new(|cx| DockArea::new("deepbuild", None, window, cx));
-            open::set_shell(&dock, window.window_handle(), cx);
+            let regions = cx.new(|cx| views::Regions::new(&views::Layout::app(false), window, cx));
+            open::set_shell(&regions, window.window_handle(), cx);
         })
         .unwrap();
         Page {

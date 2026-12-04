@@ -129,7 +129,7 @@ impl Hub<'_> {
     fn dirt(&self, sha: &str) -> Result<Image, Unfit> {
         let bytes = crate::evidence::read(&self.scenario.evidence, sha)
             .ok_or_else(|| unfit("asset_missing"))?;
-        let img = deep_pixels::load_from_memory(&bytes).map_err(|_| unfit("unreadable_image"))?;
+        let img = image::load_from_memory(&bytes).map_err(|_| unfit("unreadable_image"))?;
         let img = img.to_rgba8();
         let mut out = Image::new(img.width(), img.height());
         for (p, px) in out.px.iter_mut().zip(img.pixels()) {

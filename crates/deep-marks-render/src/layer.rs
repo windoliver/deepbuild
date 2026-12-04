@@ -44,7 +44,7 @@ pub fn palette_where(
 }
 
 /// The layer's marks over transparent black at `size` px, drawn by Vello CPU; straight alpha.
-pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<deep_pixels::RgbaImage, Value> {
+pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     crate::raster::picture(&marks, size)
 }
@@ -56,7 +56,7 @@ pub fn premultiplied(
     size: [u32; 2],
     shift: [f64; 2],
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     crate::raster::premultiplied(&marks, size, shift, store)
 }
@@ -80,7 +80,7 @@ pub fn gpui(
     size: [u32; 2],
     planted: Planted,
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     crate::macos::picture(cx, &marks, size, planted, store)
 }
@@ -121,7 +121,7 @@ pub fn status(
     record: &deep_canvas_marks::scene::Record,
     look: &Value,
     frame: &deep_canvas_marks::scene::Frame,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let marks = status_marks(doc, items, record, look)?;
     let (look, _) = status_look(look)?;
     crate::macos::status_picture(cx, &marks, frame, palette_of(&look, Theme::Light))
