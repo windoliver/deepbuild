@@ -75,7 +75,7 @@ fn rgb(palette: &BTreeMap<String, [f64; 3]>, role: &str) -> Result<[f64; 3], Val
 
 fn gray(path: &str) -> Result<(u32, u32, Vec<f32>), Value> {
     let unread = |e: &dyn std::fmt::Display| refused("asset_unreadable", format!("{path}: {e}"));
-    let reader = deep_pixels::ImageReader::open(path).and_then(|r| r.with_guessed_format());
+    let reader = image::ImageReader::open(path).and_then(|r| r.with_guessed_format());
     let image = (reader.map_err(|e| unread(&e))?.decode()).map_err(|e| unread(&e))?;
     let g = image.to_luma8();
     let (w, h) = g.dimensions();

@@ -346,11 +346,11 @@ fn options_of(planted: Option<Planted>) -> Options {
 struct Asks {
     options: Options,
     /// A 3D layer's pixels, under its marks.
-    base: Option<deep_pixels::RgbaImage>,
+    base: Option<image::RgbaImage>,
     /// Keep the float pixels and each blend's inputs.
     keep: bool,
     /// `--planted`: the other writers' pixels.
-    other: Option<deep_pixels::RgbaImage>,
+    other: Option<image::RgbaImage>,
 }
 
 /// A layer's marks drawn on the app's device, read back: by Vello GPU, or through the group
@@ -445,7 +445,7 @@ fn draw2(
     renderer: &str,
     marks: &[Arc<Drawn>],
     ev: &Evaluated,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let size = ev.size;
     match renderer {
         "vello_cpu" => layer::vello(marks, size),
@@ -473,7 +473,7 @@ fn gpui2(
     marks: &[Arc<Drawn>],
     size: [u32; 2],
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let planted = layer::Planted {
         shifts_glyphs: app.planted == Some(Planted::ShiftsGlyphQuads),
         paths_apart: app.planted == Some(Planted::SectorsSourceOver),
@@ -487,14 +487,14 @@ fn gpui2(
     _: &[Arc<Drawn>],
     _: [u32; 2],
     _: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     Err(refused(
         "unsupported_platform",
         "GPUI draws a 2D writer layer on its Metal renderer, on macOS",
     ))
 }
 
-fn write_png(out: &str, image: &deep_pixels::RgbaImage) -> Result<String, Value> {
+fn write_png(out: &str, image: &image::RgbaImage) -> Result<String, Value> {
     write_named(
         out,
         &png(image.as_raw(), [image.width(), image.height()])?,
@@ -520,17 +520,13 @@ fn kept(out: &str, side: &mut Value, p: &Picture) -> Result<(), Value> {
 }
 
 /// `--planted`: the writers' layers under `l`, for a backdrop that reads the frame so far.
-fn other_writers(
-    app: &App,
-    l: &Layer2,
-    ev: &Evaluated,
-) -> Result<Option<deep_pixels::RgbaImage>, Value> {
+fn other_writers(app: &App, l: &Layer2, ev: &Evaluated) -> Result<Option<image::RgbaImage>, Value> {
     if app.planted != Some(Planted::BackdropReadsOtherWriter) {
         return Ok(None);
     }
-    let mut under = deep_pixels::RgbaImage::new(ev.size[0], ev.size[1]);
+    let mut under = image::RgbaImage::new(ev.size[0], ev.size[1]);
     for below in ev.layers.iter().take_while(|b| b.id != l.id) {
-        deep_pixels::imageops::overlay(&mut under, &layer::vello(&below.marks, ev.size)?, 0, 0);
+        image::imageops::overlay(&mut under, &layer::vello(&below.marks, ev.size)?, 0, 0);
     }
     Ok(Some(under))
 }
@@ -674,7 +670,7 @@ fn draw3(app: &App, ev: &Evaluated, l: &Layer2, keep: bool) -> Result<Picture, V
         planted: None,
     };
     let rgba = parity::offscreen3(&on, scene.clone(), look.clone(), settings, ev.size)?;
-    let base = deep_pixels::RgbaImage::from_raw(ev.size[0], ev.size[1], rgba)
+    let base = image::RgbaImage::from_raw(ev.size[0], ev.size[1], rgba)
         .ok_or_else(|| refused("no_read_back", "the 3D layer"))?;
     if keep || groups::composited(l.marks.iter().map(|m| &**m)) {
         let asks = Asks {
@@ -1166,12 +1162,12 @@ pub(crate) fn close2(app: &mut App, ui: &deep_gpu::view::Ui) {
     app.worker.run(|state| state.view2d = None);
 }
 
-fn picture_of(image: &deep_pixels::RgbaImage) -> Arc<crate::window::RenderImage> {
+fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
     let mut bgra = image.clone();
     for p in bgra.pixels_mut() {
         p.0.swap(0, 2);
     }
-    Arc::new(crate::window::RenderImage::new([deep_pixels::gpui::frame(
+    Arc::new(crate::window::RenderImage::new([crate::window::frame(
         bgra,
     )]))
 }
@@ -1348,11 +1344,7 @@ fn status_in_backdrop(
 }
 
 #[cfg(target_os = "macos")]
-fn status_picture(
-    app: &mut App,
-    call: &Value,
-    ev: &Evaluated,
-) -> Result<deep_pixels::RgbaImage, Value> {
+fn status_picture(app: &mut App, call: &Value, ev: &Evaluated) -> Result<image::RgbaImage, Value> {
     layer::status(
         &mut app.cx,
         &ev.doc,
@@ -1364,7 +1356,7 @@ fn status_picture(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn status_picture(_: &mut App, _: &Value, _: &Evaluated) -> Result<deep_pixels::RgbaImage, Value> {
+fn status_picture(_: &mut App, _: &Value, _: &Evaluated) -> Result<image::RgbaImage, Value> {
     Err(refused(
         "unsupported_platform",
         "GPUI draws status marks on macOS",

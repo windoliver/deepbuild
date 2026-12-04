@@ -14,6 +14,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { refuse, ulid } from './wire.js';
 import { callAsYou } from './client.js';
+import { agentWords } from './socket-adapters.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
@@ -27,10 +28,11 @@ const PRESENT_MS = 2000;
  * reaches a checkout.
  */
 function canvasCore(): string {
-  const shipped = fileURLToPath(new URL('./deep-show', import.meta.url));
+  const core = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
+  const shipped = fileURLToPath(new URL(`./${core}`, import.meta.url));
   if (existsSync(shipped)) return shipped;
   const repo = fileURLToPath(new URL('../../../', import.meta.url));
-  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, 'deep-show')).filter((p) => existsSync(p));
+  const built = ['release', 'debug'].map((p) => join(repo, 'target', p, core)).filter((p) => existsSync(p));
   if (!built.length) throw refuse('unavailable', '', `No canvas core is built under ${join(repo, 'target')}; run cargo build --bin deep-show first.`, 'deep-show', true);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }
@@ -384,7 +386,7 @@ export class WorldFile {
 export function nameOf(file: Obj, session: string, agent: string): string {
   const names = isObj(file.names) ? file.names : {};
   const named = names[session] ?? names[agent];
-  return typeof named === 'string' ? named : `${agent === 'codex' ? 'Codex' : agent === 'claude-code' ? 'Claude Code' : agent}: ${session.slice(0, 8)}`;
+  return typeof named === 'string' ? named : `${agentWords(agent)}: ${session.slice(0, 8)}`;
 }
 
 /**

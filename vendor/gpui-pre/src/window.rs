@@ -11198,3 +11198,5 @@ mod inspector_tests {
         .expect("closed inspector has no bookkeeping and no style overrides");
     }
 }
+
+mod shared_surface; // DeepBuild patch (windoliver/deepbuild#4155)

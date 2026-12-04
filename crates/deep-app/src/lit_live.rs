@@ -385,7 +385,7 @@ pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
             std::process::exit(2);
         };
         let (w, h) = sdr.dimensions();
-        let write = |name: &str, image: &deep_pixels::RgbaImage| -> String {
+        let write = |name: &str, image: &image::RgbaImage| -> String {
             let path = dir.join(name);
             if let Err(why) = image.save(&path) {
                 eprintln!("deep-app --chrome --color-check: {why}");
@@ -440,16 +440,16 @@ pub fn color_check(window: &mut Window, _: &mut App, dir: PathBuf) {
     });
 }
 
-fn write_export(dir: &Path, sdr: &deep_pixels::RgbaImage) -> String {
+fn write_export(dir: &Path, sdr: &image::RgbaImage) -> String {
     let path = dir.join("export.png");
     let mut bytes = Vec::new();
-    let encoded = deep_pixels::codecs::png::PngEncoder::new(&mut bytes);
-    if let Err(why) = deep_pixels::ImageEncoder::write_image(
+    let encoded = image::codecs::png::PngEncoder::new(&mut bytes);
+    if let Err(why) = image::ImageEncoder::write_image(
         encoded,
         sdr.as_raw(),
         sdr.width(),
         sdr.height(),
-        deep_pixels::ExtendedColorType::Rgba8,
+        image::ExtendedColorType::Rgba8,
     )
     .map_err(|e| e.to_string())
     .and_then(|()| std::fs::write(&path, &bytes).map_err(|e| e.to_string()))

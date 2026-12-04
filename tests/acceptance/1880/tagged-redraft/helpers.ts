@@ -13,7 +13,7 @@ const CLI = join(REPO, 'packages', 'cli', 'dist', 'main.js');
 export const AC = {
   codexOnly: '#1880.28966ae3',
   claudeReader: '#1880.964d40e3',
-  noNameBranch: '#1880.f9683a09',
+  noNameBranch: '#1880.fe1487a3',
 } as const;
 
 const DRAFTED_AT = '654c560c1468816186f16ab34830840b96746f0c';

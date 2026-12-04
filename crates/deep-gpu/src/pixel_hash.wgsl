@@ -53,10 +53,8 @@ fn main(
 ) {
     var acc = vec4<u32>(0u);
     for (var i = gid.x; i < p.count; i += p.threads) {
-        for (var l = 0u; l < 4u; l++) {
-            let h = lane(p.seeds[l], i);
-            acc[l] = select(acc[l] + h, acc[l] ^ h, without_position);
-        }
+        let h = vec4<u32>(lane(p.seeds[0], i), lane(p.seeds[1], i), lane(p.seeds[2], i), lane(p.seeds[3], i));
+        acc = select(acc + h, acc ^ h, without_position);
     }
     for (var l = 0u; l < 4u; l++) {
         if without_position {
