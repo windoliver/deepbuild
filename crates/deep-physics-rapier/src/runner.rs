@@ -48,6 +48,7 @@ pub mod net;
 mod replay;
 pub mod through;
 mod timeline;
+pub mod turn;
 pub mod vehicle;
 pub mod walk;
 
@@ -552,7 +553,8 @@ impl Run {
                     && !dims::planted(name, &mut run)
                     && !links::planted(name, &mut run)
                     && !through::planted(name, &mut run)
-                    && !laws::planted(name, &mut run) =>
+                    && !laws::planted(name, &mut run)
+                    && !turn::planted(name, &mut run) =>
             {
                 return None
             }
