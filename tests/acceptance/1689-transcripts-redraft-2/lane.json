@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: ac2-transcripts.test.mjs starts two real hubs (deep hub run), which need deep-hook built under target/ and each bind the OTLP port and the socket under its own home", "slow": ["ac2-transcripts.test.mjs"] }
