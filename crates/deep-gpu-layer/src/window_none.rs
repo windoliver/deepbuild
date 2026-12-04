@@ -22,9 +22,13 @@ pub fn unwatch(_: &Ui) {}
 pub struct RenderImage;
 
 impl RenderImage {
-    pub fn new(_: impl IntoIterator<Item = deep_pixels::gpui::GpuiFrame>) -> Self {
+    pub fn new(_: impl IntoIterator<Item = image::Frame>) -> Self {
         RenderImage
     }
+}
+
+pub fn frame(picture: image::RgbaImage) -> image::Frame {
+    image::Frame::new(picture)
 }
 
 #[derive(Clone, Debug)]
@@ -105,7 +109,7 @@ impl Win {
         paint.shown = Some(frame);
     }
 
-    pub fn capture(&self, _: &mut HeadlessAppContext) -> Result<deep_pixels::RgbaImage, String> {
+    pub fn capture(&self, _: &mut HeadlessAppContext) -> Result<image::RgbaImage, String> {
         Err(NO_CAPTURE.into())
     }
 

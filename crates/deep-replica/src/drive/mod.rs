@@ -28,6 +28,8 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod png_file;
+mod record_copy;
 mod said;
 mod see;
 
@@ -47,8 +49,8 @@ use deep_app::{
     notify::{NotificationSetting, Notifier, NOTIFY_AFTER},
     views::{AppState, Kind, Layout, AGENTS, HOME, NEEDS_YOU, SESSION, WELCOME},
 };
-use deep_pixels::RgbaImage;
 use gpui_kit::{test::TestWindowExt as _, *};
+use image::RgbaImage;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -60,6 +62,8 @@ use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
+use png_file::write_png;
+use record_copy::{copy_agents, copy_record};
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
 pub const FLICKS: u64 = 705_600_000;
@@ -716,8 +720,6 @@ impl Replica {
                                     area,
                                     placed_as.as_deref().unwrap_or("panel"),
                                     view.clone().into(),
-                                    window,
-                                    cx,
                                 ),
                                 (None, true) => {}
                                 (None, false) => {
@@ -1723,7 +1725,7 @@ impl Replica {
         let mut image = self
             .cx
             .capture_screenshot(self.window)
-            .map(deep_pixels::gpui::from_gpui)
+            .map(image::gpui::from_gpui)
             .map_err(|e| {
                 fail(
                     "blocked",
@@ -2095,7 +2097,7 @@ fn fill(image: &mut RgbaImage, b: [i64; 4], color: [u8; 4]) {
     let (x0, y0, x1, y1) = clip(image, b);
     for y in y0..y1 {
         for x in x0..x1 {
-            image.put_pixel(x, y, deep_pixels::Rgba(color));
+            image.put_pixel(x, y, image::Rgba(color));
         }
     }
 }
@@ -2135,7 +2137,7 @@ fn with_strips(
     let (x0, y0, x1, y1) = clip(image, crop);
     let (w, h) = (x1 - x0, y1 - y0);
     let strip = if highlights.is_empty() { 0 } else { strip };
-    let mut out = RgbaImage::from_pixel(w + strip, h + strip, deep_pixels::Rgba([0, 0, 0, 0]));
+    let mut out = RgbaImage::from_pixel(w + strip, h + strip, image::Rgba([0, 0, 0, 0]));
     for y in 0..h {
         for x in 0..w {
             out.put_pixel(x, y, *image.get_pixel(x0 + x, y0 + y));
@@ -2149,98 +2151,8 @@ fn with_strips(
     out
 }
 
-fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
-    use deep_pixels::ImageEncoder as _;
-    let mut bytes = Vec::new();
-    deep_pixels::codecs::png::PngEncoder::new(&mut bytes)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            deep_pixels::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| fail("blocked", format!("PNG: {e}")))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
-    }
-    std::fs::write(path, &bytes)
-        .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
-    Ok(sha256(&bytes))
-}
-
-fn copy_agents(socket: &Path, token: &str) -> Option<Value> {
-    let mut client = deep_app::hub::HubClient::connect(socket).ok()?;
-    client.hello_app(token).ok()?;
-    client.call("agents.read", json!({})).ok().map(redact)
-}
-
-/// Your record's whole log, read as the app reads it, page by page, redacted; the connection closes when this returns.
-fn copy_record(socket: &Path, token: &str) -> Result<Vec<Value>, String> {
-    const PAGE: usize = 1000;
-    let mut client = deep_app::hub::HubClient::connect(socket).map_err(|e| format!("{e:?}"))?;
-    client.hello_app(token).map_err(|e| format!("{e:?}"))?;
-    let (mut events, mut after) = (Vec::new(), 0);
-    loop {
-        let page = client
-            .call("events.read", json!({"after": after, "limit": PAGE}))
-            .map_err(|e| format!("{e:?}"))?;
-        let read = page["events"].as_array().cloned().unwrap_or_default();
-        // A page the hub's byte cap ended says `more` however few events it holds (#1576).
-        let full = read.len() == PAGE || page["more"] == true;
-        events.extend(read.into_iter().map(redact));
-        after = page["log_pos"].as_u64().unwrap_or(after);
-        if !full {
-            return Ok(events);
-        }
-    }
-}
-
 mod animated_png;
 use animated_png::*;
-
-/// A copy of your record with what reads as a secret taken out: values under secret-sounding keys, and strings
-/// shaped like keys and tokens.
-fn redact(value: Value) -> Value {
-    const KEYS: &[&str] = &[
-        "token",
-        "secret",
-        "password",
-        "credential",
-        "authorization",
-        "cookie",
-        "api_key",
-        "private_key",
-    ];
-    const SHAPES: &[&str] = &[
-        "sk-",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "AKIA",
-        "-----BEGIN",
-    ];
-    match value {
-        Value::Object(fields) => Value::Object(
-            fields
-                .into_iter()
-                .map(|(key, v)| {
-                    let lower = key.to_ascii_lowercase();
-                    if KEYS.iter().any(|k| lower.contains(k)) && !v.is_null() {
-                        (key, json!("[redacted]"))
-                    } else {
-                        (key, redact(v))
-                    }
-                })
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.into_iter().map(redact).collect()),
-        Value::String(s) if SHAPES.iter().any(|shape| s.contains(shape)) => json!("[redacted]"),
-        other => other,
-    }
-}
 
 #[cfg(test)]
 mod tests;

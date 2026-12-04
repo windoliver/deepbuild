@@ -263,7 +263,7 @@ struct Shared {
     /// One writer at a time for an asset's proxy rows.
     rows: Mutex<()>,
     /// The last source a cut came from, kept for the next cell of the same atlas.
-    source: Mutex<Option<([u8; 32], Arc<deep_pixels::RgbaImage>)>>,
+    source: Mutex<Option<([u8; 32], Arc<image::RgbaImage>)>>,
     /// #1489: one frame source for each animation a request reached, with the bytes it held when
     /// it last made a frame.
     players: Mutex<HashMap<[u8; 32], Source>>,
@@ -900,7 +900,7 @@ fn source_of(
     store: &Store,
     key: &Key,
     plant: Plant,
-) -> Result<Arc<deep_pixels::RgbaImage>, Refused> {
+) -> Result<Arc<image::RgbaImage>, Refused> {
     let last = || shared.source.lock().unwrap_or_else(|p| p.into_inner());
     if let Some((hash, rgba)) = last().as_ref() {
         if *hash == key.hash {
@@ -950,9 +950,9 @@ fn frame_level(shared: &Shared, store: &Store, key: Key, plant: Plant) -> Result
     let level = if key.crop == [0, 0, w, h] && key.flip == 0 {
         reduce(picture, key.shown(), key.level)
     } else {
-        let whole = deep_pixels::RgbaImage::from_raw(w, h, picture.to_vec())
+        let whole = image::RgbaImage::from_raw(w, h, picture.to_vec())
             .ok_or(source::refused("asset_undecodable"))?;
-        let cut = deep_pixels::imageops::crop_imm(&whole, x, y, cw, ch).to_image();
+        let cut = image::imageops::crop_imm(&whole, x, y, cw, ch).to_image();
         reduce(
             source::flipped(cut, key.flip).as_raw(),
             key.shown(),
@@ -1003,7 +1003,7 @@ fn make(
     let level = if key.crop == [0, 0, decoded.width(), decoded.height()] && key.flip == 0 {
         reduce(decoded.as_raw(), key.shown(), key.level)
     } else {
-        let cut = deep_pixels::imageops::crop_imm(&*decoded, x, y, w, h).to_image();
+        let cut = image::imageops::crop_imm(&*decoded, x, y, w, h).to_image();
         let rgba = source::flipped(cut, key.flip);
         reduce(rgba.as_raw(), key.shown(), key.level)
     };

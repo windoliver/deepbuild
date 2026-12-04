@@ -1,0 +1,40 @@
+Base ea69fb929, 2026-12-04T06:04Z, macOS, deep-drive copied to $TMPDIR/dd4437w3-bin-501/.
+$ node node_modules/vitest/vitest.mjs run --root tests/acceptance/4437-redraft-workflows-3 --no-file-parallelism --testTimeout=5400000
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4437-redraft3/tests/acceptance/4437-redraft-workflows-3
+
+ ❯ workflows.test.ts (4 tests | 1 failed) 8356ms
+   ❯ AC4 #4437.d23ca11b Every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown (4)
+     × AC4 with the board plug-in installed, Refresh board chosen in ⌘K only drafts it in the box and runs on Return, and its page opens from ⌘K into the page region of a list | page window 505ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  workflows.test.ts > AC4 #4437.d23ca11b Every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown > AC4 with the board plug-in installed, Refresh board chosen in ⌘K only drafts it in the box and runs on Return, and its page opens from ⌘K into the page region of a list | page window
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "run the plug-in command Refresh board, interaction 1 (Select: ⌘K, \"Refresh board\", Return) wrote command.run {\"action\":\"ext.board.refresh\"}",
++   "run the plug-in command Refresh board, interaction 1 (Select: ⌘K, \"Refresh board\", Return): the box holds \"\", not a draft naming \"Refresh board\"",
++   "run the plug-in command Refresh board doesn't reach its goal: the Type interaction ran no command.run of ext.board.refresh: it wrote []",
++   "open the plug-in page Board: alpha from ⌘K, interaction 1 (Select: ⌘K, \"Board: alpha\", Return): the window has 3 top-level regions, not two (list | page): page/Board/alpha [0,0,520,1964], lane [1052,0,1440,1812], box [1052,1812,1440,128]",
++ ]
+
+ ❯ workflows.test.ts:28:33
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 3 passed (4)
+   Start at  22:04:21
+   Duration  8.80s (tests 96%, transform 3%, import 1%)
+
+exit=1
+
+$ node node_modules/typescript/bin/tsc -p tests/acceptance/4437-redraft-workflows-3/tsconfig.json
+exit=0

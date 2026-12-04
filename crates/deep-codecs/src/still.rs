@@ -7,9 +7,9 @@
 
 use std::io::Cursor;
 
-use deep_pixels::codecs::jpeg::JpegDecoder;
-use deep_pixels::metadata::Orientation;
-use deep_pixels::{DynamicImage, ImageDecoder, RgbaImage};
+use image::codecs::jpeg::JpegDecoder;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, RgbaImage};
 use serde_json::{json, Value};
 
 use crate::{Format, Job, Opened, Planted};
@@ -109,7 +109,7 @@ pub fn shown(size: [u32; 2], o: Orientation) -> [u32; 2] {
 /// service draws it; as stored for the wrong program that `ignores` the tag.
 pub fn png_size(data: &[u8], stored: [u32; 2], ignores: bool) -> [u32; 2] {
     let read = || {
-        deep_pixels::codecs::png::PngDecoder::new(Cursor::new(data))
+        image::codecs::png::PngDecoder::new(Cursor::new(data))
             .ok()?
             .orientation()
             .ok()
@@ -158,12 +158,12 @@ fn jpeg_color(icc: Option<&[u8]>, gray: bool) -> Value {
 /// A PNG or JPEG decoded to straight RGBA, its EXIF orientation applied unless `ignores`. Its size
 /// passed the worker's caps by its header first.
 pub fn rgba(data: &[u8], ignores: bool) -> Result<RgbaImage, String> {
-    let reader = deep_pixels::ImageReader::new(Cursor::new(data))
+    let reader = image::ImageReader::new(Cursor::new(data))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
-    // What it decodes to is held to the default cap, as `deep_pixels::load_from_memory` holds it.
-    (deep_pixels::Limits::default().reserve(decoder.total_bytes())).map_err(|e| e.to_string())?;
+    // What it decodes to is held to the default cap, as `image::load_from_memory` holds it.
+    (image::Limits::default().reserve(decoder.total_bytes())).map_err(|e| e.to_string())?;
     let o = match ignores {
         true => Orientation::NoTransforms,
         false => decoder.orientation().unwrap_or(Orientation::NoTransforms),

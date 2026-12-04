@@ -54,7 +54,7 @@
   "crates/deep-scene3d-render/src/motion.rs": 52,
   "crates/deep-scene3d-render/src/motion.wgsl": 27,
   "crates/deep-scene3d-render/src/oit.rs": 18,
-  "crates/deep-scene3d-render/src/op.rs": 68,
+  "crates/deep-scene3d-render/src/op.rs": 66,
   "crates/deep-scene3d-render/src/op.wgsl": 29,
   "crates/deep-scene3d-render/src/origin.rs": 14,
   "crates/deep-scene3d-render/src/outline.wgsl": 15,

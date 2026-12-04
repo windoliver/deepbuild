@@ -119,6 +119,7 @@ pub(super) fn admitted(
         digest: admitted_digest(&reg.def.name, entry, value, &since)?,
         since,
         twin,
+        description: None,
         kit,
     })
 }

@@ -1196,6 +1196,9 @@ byHand.push(...redrafted4481.map(([path]) => path));
 const redrafted4009 = ['caps', 'cost', 'reference', 'planted'].map((name) => [`tests/acceptance/4009/${name}.test.ts`, 'tests/acceptance/4009-redraft-fixtures/']);
 Object.assign(redrafted, Object.fromEntries(redrafted4009));
 byHand.push(...redrafted4009.map(([path]) => path));
+const redrafted4483 = ['spawns', 'latency'].map((name) => [`tests/acceptance/4483/${name}.test.ts`, 'tests/acceptance/4483-redraft-0b77cdca/']);
+Object.assign(redrafted, Object.fromEntries(redrafted4483));
+byHand.push(...redrafted4483.map(([path]) => path));
 
 redrafted['tests/acceptance/37/redraft-ac16/budgets.test.ts'] = 'tests/acceptance/37/redraft-ac16-4373-2/';
 redrafted['tests/acceptance/37/redraft-ac16-4373/budgets.test.ts'] = 'tests/acceptance/37/redraft-ac16-4373-2/';
@@ -1211,3 +1214,10 @@ byHand.push(...['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge'].map((file
 byHand.push('tests/acceptance/1891/ac4-typecheck.test.mjs');
 redrafted['tests/acceptance/2315/hub-trust.test.ts'] = 'tests/acceptance/2315-redraft-trust-a/';
 byHand.push('tests/acceptance/2315/hub-trust.test.ts');
+redrafted['tests/acceptance/1406/classify.test.mjs'] = 'tests/acceptance/1406-redraft-4689/';
+redrafted['tests/acceptance/1873/load.test.mjs'] = 'tests/acceptance/1873-redraft-4689/';
+byHand.push('tests/acceptance/1406/classify.test.mjs', 'tests/acceptance/1873/load.test.mjs');
+redrafted['tests/acceptance/3421/recorded.test.ts'] = 'tests/acceptance/3421-redraft-4646/';
+byHand.push('tests/acceptance/3421/recorded.test.ts');
+redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
+byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');

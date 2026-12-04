@@ -1,0 +1,21 @@
+[package]
+name = "acceptance-4454-probe"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-4454-probe"
+path = "src/main.rs"
+
+[dependencies]
+deep-images = { path = "../../../../crates/deep-images" }
+
+[profile.release]
+opt-level = 3
+debug = 0
+lto = false
+incremental = false
+
+[workspace]
