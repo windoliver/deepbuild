@@ -1185,3 +1185,8 @@ byHand.push(...redrafted4481.map(([path]) => path));
 const redrafted4009 = ['caps', 'cost', 'reference', 'planted'].map((name) => [`tests/acceptance/4009/${name}.test.ts`, 'tests/acceptance/4009-redraft-fixtures/']);
 Object.assign(redrafted, Object.fromEntries(redrafted4009));
 byHand.push(...redrafted4009.map(([path]) => path));
+
+redrafted['tests/acceptance/37/redraft-ac16/budgets.test.ts'] = 'tests/acceptance/37/redraft-ac16-4373-2/';
+redrafted['tests/acceptance/37/redraft-ac16-4373/budgets.test.ts'] = 'tests/acceptance/37/redraft-ac16-4373-2/';
+redrafted['tests/acceptance/4373/budgets.test.ts'] = 'tests/acceptance/4373-redraft-ac3/';
+byHand.push('tests/acceptance/37/redraft-ac16/budgets.test.ts', 'tests/acceptance/37/redraft-ac16-4373/budgets.test.ts', 'tests/acceptance/4373/budgets.test.ts');
