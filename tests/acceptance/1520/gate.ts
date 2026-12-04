@@ -1,10 +1,3 @@
-// AC6's world: a timing check run by the gate on a session's claim. A Claude Code session is played through the real
-// deep-hook binary as the child of a stand-in agent process (fixtures/agent.mjs); its ask's definition is handed to the
-// kernel (DEEP_HUB_TEST_DRAFTS) with one requirement checked by a timing check (`timing: true`, #352); its turn writes
-// the deliverable and stops, and the gate runs the check on the stop's claim. The machine's load the hub reads is
-// DEEP_HUB_TEST_LOAD, held at 0.5 on 4 cores (DEEP_HUB_TEST_CORES), so no run here is ever under load and only the
-// sleep can set one aside. Adapted from tests/acceptance/352/helpers.ts (same repo, same license); kept here so a
-// redraft of 352 never moves this suite.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -36,7 +29,6 @@ export function git(cwd: string, args: string[]): string {
 }
 
 export interface World { tmp: string; home: string; root: string; repo: string; confirm: string; drafts: string; load: string; base: string }
-/** `<tmp>/h` is HOME; `<tmp>/repo` a git repository with one commit on main (`base`) holding the spec and `files`. */
 export function makeWorld(drafts: Draft[], files: Record<string, string>): World {
   const tmp = tempDir();
   const home = join(tmp, 'h');
@@ -65,12 +57,10 @@ export function makeWorld(drafts: Draft[], files: Record<string, string>): World
   return { tmp, home, root, repo: realpathSync(repo), confirm, drafts: draftsFile, load, base };
 }
 
-/** The hub with the world's test settings, and the stepped clock. */
 export function startGateHub(w: World): Promise<Hub> {
   return startHub(w, { DEEP_HUB_TEST_CONFIRM: w.confirm, DEEP_HUB_TEST_DRAFTS: w.drafts, DEEP_HUB_TEST_STOP_HOLD_MS: '20000', DEEP_HUB_TEST_LOAD: w.load, DEEP_HUB_TEST_CLOCK_STEPS: '1' });
 }
 
-// ---- The session's agent process (fixtures/agent.mjs): the parent of every deep-hook run of the session.
 class Agent {
   private static n = 0;
   private buffer = '';
@@ -115,7 +105,6 @@ class Agent {
 const assistant = (content: Line[], stop: string): Line => ({ type: 'assistant', message: { model: 'claude-haiku-5-5', id: `msg_${randomBytes(12).toString('hex')}`, type: 'message', role: 'assistant', content, stop_reason: stop, usage: { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 10 } } });
 let calls = 0;
 
-/** A Claude Code session: its transcript, its own Claude Code process, and its hooks fired through deep-hook. */
 export class ClaudeSession {
   readonly id = randomUUID();
   readonly transcript: string;

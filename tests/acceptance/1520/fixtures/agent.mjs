@@ -1,25 +1,4 @@
 #!/usr/bin/env node
-// One session's agent (Claude Code or Codex), as far as its hooks and its MCP server go (README, Playing the agents):
-// a long-lived process per session whose children are that session's deep-hook runs (its waiter among them) and its
-// one `deep mcp`, as a real session's hook commands and MCP server are the agent's children. So the hub binds the
-// session to this process, never to the test runner, and `deep inbox answer` / `deep race` run by the test (a sibling
-// of this process, not its descendant) are your terminal, outside every session's process tree. It decides nothing
-// about DeepBuild. Copied from tests/acceptance/352/fixtures/agent.mjs, itself from 323's (same repo, same license), which added:
-// a `child` command starts another copy of this program as this process's own child, the agent process of a child
-// session a lead starts (README, A lead's own child sessions), and `via` routes later commands to it.
-//
-//   node agent.mjs <deep-hook> <node> <deep cli>   one JSON command per stdin line, JSON answers per stdout line, by `n`
-//
-// A hook command: {n, args, cwd, input, timeoutMs}: runs `<deep-hook> <args…>` in `cwd`, `input` on its stdin, this
-// process's environment (with `env` laid over it), and stops it (SIGKILL) at `timeoutMs`. Answers {n, pid} once it
-// starts, then {n, code, signal, stdout, stderr, ms, timedOut, ended} once it ends. Several may run at once (a waiter).
-// An MCP line: {n, mcp, cwd, timeoutMs}: writes the JSON-RPC line `mcp` to this session's `deep mcp` (started once, in
-// `cwd`, as `<node> <deep cli> mcp`), and answers {n, reply} with the line whose id is the request's, or {n, reply:
-// null} for a notification, or {n, failed} at `timeoutMs`.
-// A child: {n, child: <name>, env}: starts `node agent.mjs …` as this process's child under `name`, with `env` laid
-// over this environment; answers {n, pid}. {n, via: <name>, …command} sends the command to that child and relays its
-// answers.
-// On SIGTERM, or when stdin closes, it stops every child still going, then exits.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +30,7 @@ function mcpLine(c) {
   }
   const from = mcp.lines.length;
   const finish = () => { clearTimeout(timer); mcp.wakers.delete(check); };
+  // deadline: a deep mcp that never replies fails the line instead of hanging the session
   const timer = setTimeout(() => { finish(); out({ n: c.n, failed: `deep mcp gave no reply to ${line.id} in ${c.timeoutMs} ms: ${mcp.stderr}` }); }, c.timeoutMs ?? 120_000);
   const check = () => {
     for (let i = from; i < mcp.lines.length; i++) {
@@ -70,7 +50,6 @@ function startChild(c) {
   running.add(child);
   children.set(c.child, child);
   child.stdin.on('error', () => undefined);
-  // The child's answers carry the numbers this process gave it, which are the test's own: relayed as they are.
   createInterface({ input: child.stdout }).on('line', (l) => process.stdout.write(`${l}\n`));
   child.on('close', () => running.delete(child));
   out({ n: c.n, pid: child.pid });
@@ -97,6 +76,7 @@ createInterface({ input: process.stdin }).on('line', (raw) => {
   let timedOut = false;
   child.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
   child.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
+  // deadline: a deep-hook run that never ends is stopped at its timeout, so the test gets an answer
   const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, c.timeoutMs ?? 60_000);
   const done = (code, signal, extra = '') => {
     clearTimeout(timer);
@@ -110,7 +90,7 @@ createInterface({ input: process.stdin }).on('line', (raw) => {
   child.stdin.end(c.input ?? '');
 });
 const stop = () => {
-  for (const child of running) try { child.kill('SIGKILL'); } catch { /* gone */ }
+  for (const child of running) try { child.kill('SIGKILL'); } catch { continue; }
   process.exit(0);
 };
 process.on('SIGTERM', stop);

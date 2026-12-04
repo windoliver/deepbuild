@@ -46,6 +46,14 @@ record), each while it keeps the start time first seen for it.
 time stops the test `BLOCKED` or `INCONCLUSIVE` (never a pass). Two allowances are the suite's own: the hub may take 5 s
 from a run's start to hold its assertion (AC1), and each "30 s after" read is made at 31 s.
 
+**Waits.** A wait polls the record (`events.read`) or `pmset -g assertions` until what it waits for holds, and gives
+up at a deadline as `BLOCKED`, `INCONCLUSIVE` or a failure. Under the owner's rule for this suite, the fixed waits left
+are absence windows, each marked `// absence: <tag> <why>` beside it: AC1's read 31 s after the run ends, AC3's read
+2 s after the kill, AC4's 40 s of reads with only the ask open, AC6's 10 s into the first run before the step and 5 s
+after the verdict, and AC7's 15 s before the baseline and 35 s after the run. AC5 steps the clock once the run is in
+the record as started and not finished, and reads the record once the run has finished and a `machine.slept` is in
+it (or 5 s after the finish).
+
 ## The surface
 
 - **The hub**: `deep hub run` with HOME a temp folder (root `<home>/.deepbuild`), `DEEP_HUB_TEST_CORES=4`, read
@@ -85,7 +93,7 @@ Each test's name carries its criterion's tag (`#1520.<first 8 hex of the SHA-256
 | AC2 `#1520.2f9bf4f3` | `ac2-redraft/overlap.test.ts` and `ac2-redraft-2/overlap.test.ts` | the blind redrafts that replaced this row's first draft. The first draft started two `run.start` checks on the slow lane, where the second waited for the first on every run, on the base and on the work alike (the first redraft found the slow lane had one slot at the cores that suite gives the hub), so the checks it needs never overlapped and it could end only `INCONCLUSIVE`. Two blind redrafts, written from the issue, the design and the base alone, made the checks overlap (one through the gate's journey checks with more slow slots, one with two `run.start` checks it saw overlap in the record on the base), failed on the base at their assertions and passed on the work, which decides against the first draft (design: Dogfooding). See each redraft's README and `BASE-FAILURE.txt`. |
 | AC3 `#1520.2a47c7e1` | `crash.test.ts` | a 300 s check runs and the hub holds its assertion (read until it does, up to 60 s); SIGKILL to the hub's PID; 2 s later no assertion of the hub's, nor of the PIDs seen holding it. |
 | AC4 `#1520.3723b73b` | `ask.test.ts` | `deep start approve`'s ask open and no run: no read in the 40 s after it is raised shows an assertion of the hub's. Control in the same test: a check then started on the same hub must hold one within 20 s. |
-| AC5 `#1520.ff0ab501` | `sleep.test.ts` | a 40 s check with a 10-minute deadline, the clock stepped 2 h 10 s into it: exactly one `machine.slept` spanning the 2 h; the run's `run.finished` outcome is `passed` (a hub that counts the gap against the deadline fails here, the message naming the check); no stop of the run at its deadline; `deep read run:<id>` says `paused` and `slept 2 h`. |
+| AC5 `#1520.ff0ab501` | `sleep.test.ts` | a 40 s check with a 10-minute deadline, the clock stepped 2 h once the run is in the record as started and not yet finished: exactly one `machine.slept` spanning the 2 h; the run's `run.finished` outcome is `passed` (a hub that counts the gap against the deadline fails here, the message naming the check); no stop of the run at its deadline; `deep read run:<id>` says `paused` and `slept 2 h`. |
 | AC6 `#1520.a3bd04e2` | `timing.test.ts` | the timing check's first run on the claim is stepped over 2 h 10 s in and fails (its time comes 75 s after the stop): two runs of the check on the claim; the first's finish stays in the record; the rerun starts after it ended and runs alone (no other run starts, ends or is going meanwhile); the rerun passes and the verdict is PASS, so the failed first run counted neither way. |
 | AC7 `#1520.9d58db06` | `settings.test.ts` | `pmset -g custom` the same before the hub starts and after a 30 s check and the hub's stop; no `ask.created` but the hub doctor's setup asks of a fresh home (`data.proves` starting `doctor `, raised about Claude Code's settings whether or not anything runs; one naming sleep, awake, caffeinate, pmset or a power setting still counts), and `deep inbox` lists no other ask. Control in the same test: the hub held its assertion at some read while the check ran. |
 

@@ -1,11 +1,6 @@
-// AC7: holding the Mac awake changes no system setting and asks nothing. `pmset -g custom` is read before the hub
-// starts and after a fixture check has run and the hub has stopped, and must read the same; the record holds no ask
-// but the doctor's setup asks of a fresh home (about Claude Code's settings, `data.proves` `doctor <item>`, none naming
-// sleep or power), and `deep inbox` lists no other ask. While the check runs the hub must hold its idle-sleep assertion: the control that makes this
-// a run in which keeping awake happened, so a hub with no keep-awake at all fails this test too.
 import { expect, test } from 'vitest';
 import {
-  AC7, allEvents, customSettings, deep, finishedOf, heldWords, hubHeld, load, makeHome, must, shown, sleep, startCheck, startHub, startedOf, stopHub,
+  AC7, allEvents, customSettings, deep, finishedOf, heldWords, hubHeld, load, makeHome, must, pause, shown, sleep, startCheck, startHub, startedOf, stopHub,
   type Ev, type Line, type Sample,
 } from './helpers.ts';
 
@@ -19,6 +14,7 @@ test(`${AC7} pmset -g custom reads the same before and after a run, and nothing 
   let baseline: string[] = [];
   let doctor: string[] = [];
   try {
+    // absence: #1520.9d58db06 the hub's doctor raises a fresh home's setup asks at start or a while after with no event saying it is done, so the baseline waits 15 s for them
     await sleep(15_000);
     const first = await deep(h, ['inbox', '--json']);
     must(first.code === 0, `BLOCKED: deep inbox --json must list your asks: ${shown(first)}`);
@@ -29,12 +25,11 @@ test(`${AC7} pmset -g custom reads the same before and after a run, and nothing 
       const events = await allEvents(hub);
       if (startedOf(events, check.run)) samples.push(hubHeld(hub.pid));
       done = finishedOf(events, check.run) !== undefined;
-      if (!done) await sleep(2000);
+      if (!done) await pause(2000);
     }
+    // absence: #1520.9d58db06 nothing asks you anything is shown only over a stretch after the run, 35 s covering the issue's 30 s release window, before the record and inbox are read
     await sleep(35_000);
     const events = await allEvents(hub);
-    // The hub's doctor raises a fresh home's setup problems (data.proves `doctor <item>`, Claude Code's settings here)
-    // whether or not anything runs, at start or a while after: those aren't this issue's, unless one is about sleep.
     const about = (e: Ev) => /sleep|awake|caffeinate|pmset|power setting/i.test(JSON.stringify(e.data));
     const setup = (e: Ev) => String(e.data?.proves ?? '').startsWith('doctor ') && !about(e);
     doctor = events.filter((e) => e.kind === 'ask.created' && setup(e)).map((e) => `ask:${e.id}`);

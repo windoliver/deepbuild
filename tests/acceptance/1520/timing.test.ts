@@ -1,9 +1,3 @@
-// AC6: a timing check whose run spans the 2 h sleep counts as neither a pass nor a failure and reruns once, alone, as a
-// run under load does (#352). The gate runs the timing check `.deepbuild/checks/speed.sh` on a session's claim (gate.ts);
-// its test waits 45 s, then fails until a time the agent's change sets (75 s after the stop). The hub's clock is stepped
-// 2 h (test.clock) 10 s into the claim's first run of it. That run fails (before its time) after spanning the sleep: it
-// must stay in the record, count neither way, and be followed by exactly one rerun that runs alone and decides, so the
-// claim's verdict is PASS. A hub that counts the first run fails the verdict; one that never reruns has one run.
 import { expect, test } from 'vitest';
 import { AC6, HOUR, allEvents, control, listed, load, must, said, settle, sleep, stopHub, type Ev } from './helpers.ts';
 import { ClaudeSession, makeWorld, startGateHub, type Draft } from './gate.ts';
@@ -20,7 +14,6 @@ const DRAFT: Draft = {
 };
 
 const claimsOf = (events: readonly Ev[], ref: string): Set<string> => new Set(events.filter((e) => e.kind === 'claim.made' && e.data.task_ref === ref).map((e) => `claim:${e.id}`));
-/** The timing check's runs on the session's claims (the merge base's run told apart by its commit), each with its finish. */
 function speedRuns(events: readonly Ev[], ref: string, base: string): { started: Ev; finished: Ev | undefined }[] {
   const claims = claimsOf(events, ref);
   return events.filter((e) => e.kind === 'run.started' && claims.has(String(e.data.claim)) && String(e.data.check).includes('speed') && e.data.commit !== base)
@@ -35,7 +28,6 @@ test(`${AC6} a timing check whose run spans the 2 h sleep reruns once alone; the
     const s = new ClaudeSession(w, w.repo);
     await s.start();
     await s.typed(ASK);
-    // The agent reads while its definition drafts: a hook deep-hook spooled under load reaches the hub with a later one.
     const locked = (all: Ev[]) => all.some((e) => e.kind === 'definition.locked' && all.some((u) => u.kind === 'user.ask' && u.session === s.id && Array.isArray(u.data.tasks) && u.data.tasks.includes(e.data.task_ref)));
     let events = await settle(hub, locked, 10_000);
     for (const end = Date.now() + 600_000; !locked(events) && Date.now() < end;) {
@@ -52,6 +44,7 @@ test(`${AC6} a timing check whose run spans the 2 h sleep reruns once alone; the
     events = await settle(hub, (all) => speedRuns(all, ref!, w.base).length > 0, 600_000);
     const first = speedRuns(events, ref!, w.base)[0];
     must(first !== undefined, `BLOCKED: the timing check never ran on the session's claim (${load()}): ${listed(events.filter((e) => e.kind.startsWith('run.') || e.kind === 'claim.made'))}`);
+    // absence: #1520.a3bd04e2 the first run must be going 10 s before the step, shown by no finish in those 10 s, so the sleep falls inside it and not at its start
     await sleep(10_000);
     must(!speedRuns(await allEvents(hub), ref!, w.base)[0]!.finished, `INCONCLUSIVE: the timing check's first run ended before the step, so it didn't span the sleep (${load()})`);
     await control(hub, 'test.clock', { advance_ms: 2 * HOUR });
@@ -59,6 +52,7 @@ test(`${AC6} a timing check whose run spans the 2 h sleep reruns once alone; the
 
     events = await settle(hub, (all) => verdicts(all, ref!).length > 0 && speedRuns(all, ref!, w.base).every((r) => r.finished), 1_200_000);
     must(verdicts(events, ref!).length > 0, `BLOCKED: the claim got no verdict within 20 minutes (${load()}): ${listed(events.filter((e) => e.kind.startsWith('run.') || e.kind === 'verdict.made'))}`);
+    // absence: #1520.a3bd04e2 "reruns once" needs no third run after the verdict, shown only over a stretch of time: 5 s more before the runs are counted
     await sleep(5000);
     events = await allEvents(hub);
     const runs = speedRuns(events, ref!, w.base);
