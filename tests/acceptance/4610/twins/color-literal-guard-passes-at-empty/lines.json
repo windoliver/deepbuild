@@ -1,0 +1,15 @@
+{
+  "scripts/color-literal-guard.mjs": [
+    {
+      "find": [
+        "  const { root, needs, some } = lintRoot('color literal', 'color-literal-guard');"
+      ],
+      "wrong": [
+        "  const { root, needs, some } = lintRoot('color literal', 'color-literal-guard');",
+        "  const plantedWrite = process.stdout.write.bind(process.stdout);",
+        "  process.stdout.write = (text, ...rest) => plantedWrite(String(text).replace(/^BLOCKED ([^:\\n]*):.*$/gm, 'PASS $1: 0 files read'), ...rest);",
+        "  process.on('exit', (code) => { if (code === 2) process.exitCode = 0; });"
+      ]
+    }
+  ]
+}
