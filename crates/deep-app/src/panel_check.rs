@@ -16,6 +16,7 @@ use gpui_kit::{assets::Assets, test::TestWindowExt as _, *};
 use serde_json::{json, Value};
 
 use crate::hosted::{element, stale_mark, unknown_element, Host, Rect, STUCK};
+use crate::panel_guest::{click_handler, fault_text, laid_out, Ask, Guest, Told};
 use crate::panel_panes::{Panes, Relabeled};
 use crate::panel_tree::{parse, refused_op, Node};
 
@@ -380,14 +381,14 @@ impl Check {
     }
 }
 
-fn panel_args(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
+fn panel_args(args: &[String]) -> Result<(Option<PathBuf>, PathBuf), String> {
     if flag(args, "--origin").as_deref() != Some("agent_built") {
         return Err(
             "--origin agent_built: a panel of any other origin isn't run through this".into(),
         );
     }
     Ok((
-        flag(args, "--host").ok_or("--host PATH")?.into(),
+        flag(args, "--host").map(PathBuf::from),
         flag(args, "--panel").ok_or("--panel DIR")?.into(),
     ))
 }
@@ -423,9 +424,14 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         .question
         .clone()
         .map(|question| json!({ "question": question }));
+    let runtime = if host_path.is_some() {
+        "panel_host"
+    } else {
+        "in_process"
+    };
     let write = |result: &str, host: Option<u32>, trees: &[Value], found: &[Value]| {
         let report = json!({
-            "result": result, "origin": "agent_built", "runtime": "panel_host", "appPid": app_pid, "hostPid": host,
+            "result": result, "origin": "agent_built", "runtime": runtime, "appPid": app_pid, "hostPid": host,
             "trees": trees, "violations": found, "card": card,
         });
         std::fs::write(&out, report.to_string()).map_err(|error| error.to_string())
@@ -460,22 +466,68 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         eprintln!("deep-app panel-check: {error}");
         Ok(1)
     };
+    let Some(host_path) = host_path else {
+        let (events, inbox) = mpsc::channel();
+        let checked = (|| {
+            let source = std::fs::read_to_string(panel.join("main.js"))
+                .map_err(|error| format!("{}/main.js: {error}", panel.display()))?;
+            let to_check = events.clone();
+            let guest = Guest::start(source, move |told| {
+                to_check.send(Event::Guest(told)).is_ok()
+            })?;
+            let mut last = None;
+            for update in 0..updates {
+                guest.ask(Ask::Render)?;
+                let tree = match inbox.recv() {
+                    Ok(Event::Guest(Told::Tree(tree))) => {
+                        tree.map_err(|fault| fault.to_string())?
+                    }
+                    _ => return Err("the panel's guest sent no tree".to_owned()),
+                };
+                let (shown, found) = checked_tree(&mut check, update, &laid_out(&tree))?;
+                held.found.extend(found);
+                held.trees.push(shown);
+                last = Some(tree);
+            }
+            if let Some(png) = &png {
+                check.png(png)?;
+            }
+            Ok::<_, String>((guest, last))
+        })();
+        let guest = match checked {
+            Ok(guest) => guest,
+            Err(error) => return stopped(error, &held),
+        };
+        let failed = !held.found.is_empty();
+        write(
+            if failed { "fail" } else { "pass" },
+            None,
+            &held.trees,
+            &held.found,
+        )?;
+        if !serving {
+            return Ok(i32::from(failed));
+        }
+        let author = Author::of(args, &panel)?;
+        let served = serve_in_process(
+            check,
+            guest,
+            (events, inbox),
+            app_pid,
+            &author,
+            &mut held,
+            |result, held| write(result, None, &held.trees, &held.found),
+        );
+        return served.or_else(|error| stopped(error, &held));
+    };
     let checked = (|| {
         let mut host = Host::start(&host_path, &panel, serving, None)?;
         host_pid.set(Some(host.pid));
         for update in 0..updates {
             let (tree, _) = host.update()?;
-            if let Some(kind) = unknown_element(&tree) {
-                held.found
-                    .push(json!({ "kind": "unknown_element", "update": update, "element": kind }));
-                held.trees.push(tree.to_json(&[]));
-                continue;
-            }
-            let bounds = check.lay_out(tree.clone())?;
-            held.found
-                .extend(violations(update, &bounds, check.area, check.card)?);
-            held.found.extend(unreadable(update, &tree));
-            held.trees.push(tree.to_json(&bounds));
+            let (shown, found) = checked_tree(&mut check, update, &tree)?;
+            held.found.extend(found);
+            held.trees.push(shown);
         }
         if let Some(png) = &png {
             check.png(png)?;
@@ -508,6 +560,38 @@ enum Event {
     Closed,
     HostLine(String),
     HostGone,
+    Guest(Told),
+}
+
+fn read_commands(events: mpsc::Sender<Event>) {
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if let Ok(value) = serde_json::from_str(&line) {
+                let _ = events.send(Event::Command(value));
+            }
+        }
+        let _ = events.send(Event::Closed);
+    });
+}
+
+fn say(value: Value) {
+    let mut stdout = std::io::stdout().lock();
+    let _ = writeln!(stdout, "{value}").and_then(|()| stdout.flush());
+}
+
+fn checked_tree(
+    check: &mut Check,
+    update: usize,
+    tree: &Node,
+) -> Result<(Value, Vec<Value>), String> {
+    if let Some(kind) = unknown_element(tree) {
+        let found = json!({ "kind": "unknown_element", "update": update, "element": kind });
+        return Ok((tree.to_json(&[]), vec![found]));
+    }
+    let bounds = check.lay_out(tree.clone())?;
+    let mut found = violations(update, &bounds, check.area, check.card)?;
+    found.extend(unreadable(update, tree));
+    Ok((tree.to_json(&bounds), found))
 }
 
 /// A report's result when a served tree couldn't be checked.
@@ -588,15 +672,7 @@ fn serve(
     report: impl Fn(&str, &Held) -> Result<(), String>,
 ) -> Result<i32, String> {
     let (events, inbox) = mpsc::channel();
-    let commands = events.clone();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if let Ok(value) = serde_json::from_str(&line) {
-                let _ = commands.send(Event::Command(value));
-            }
-        }
-        let _ = commands.send(Event::Closed);
-    });
+    read_commands(events.clone());
     let host_lines = std::mem::replace(&mut host.lines, mpsc::channel().1);
     std::thread::spawn(move || {
         while let Ok(line) = host_lines.recv() {
@@ -604,10 +680,6 @@ fn serve(
         }
         let _ = events.send(Event::HostGone);
     });
-    let say = |value: Value| {
-        let mut stdout = std::io::stdout().lock();
-        let _ = writeln!(stdout, "{value}").and_then(|()| stdout.flush());
-    };
     let mut ready = json!({ "ready": true, "appPid": app_pid, "hostPid": host.pid });
     if let Some(planted) = &author.planted {
         ready["planted"] = json!(planted);
@@ -834,6 +906,7 @@ fn serve(
                     _ => {}
                 }
             }
+            Ok(Event::Guest(_)) => {}
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if waiting.is_some() && since.elapsed() > STUCK {
                     let _ = host.child.kill();
@@ -845,6 +918,150 @@ fn serve(
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return finish(held, untold),
+        }
+    }
+}
+
+fn serve_in_process(
+    mut check: Check,
+    (guest, mut last): (Guest, Option<deep_panel_runtime::Node>),
+    (events, inbox): (mpsc::Sender<Event>, mpsc::Receiver<Event>),
+    app_pid: u32,
+    author: &Author,
+    held: &mut Held,
+    report: impl Fn(&str, &Held) -> Result<(), String>,
+) -> Result<i32, String> {
+    read_commands(events);
+    let mut ready = json!({ "ready": true, "appPid": app_pid, "hostPid": null });
+    if let Some(planted) = &author.planted {
+        ready["planted"] = json!(planted);
+    }
+    say(ready);
+    guest.ask(Ask::Tick)?;
+    let mut untold = false;
+    let mut closed = false;
+    let mut newest: u64 = 0;
+    let mut owner = false;
+    let mut moves: Vec<Value> = Vec::new();
+    let mut waiting: Option<String> = None;
+    let mut queue: std::collections::VecDeque<Value> = Default::default();
+    let settle = |held: &Held| {
+        report(
+            if held.found.is_empty() {
+                UNTOLD
+            } else {
+                "fail"
+            },
+            held,
+        )
+    };
+    let refused = |moves: &mut Vec<Value>, owner: &mut bool, serial: Value| {
+        *owner = false;
+        moves.push(json!({ "serial": serial, "result": "refused" }));
+    };
+    loop {
+        while waiting.is_none() {
+            let Some(command) = queue.pop_front() else {
+                break;
+            };
+            match command["cmd"].as_str().unwrap_or_default() {
+                "focus_owner" => say(json!({ "owner": if owner { "panel" } else { "app" } })),
+                "focus_log" => say(json!({ "moves": moves })),
+                "shown" => say(match check.shown(command["png"].as_str()) {
+                    Ok((tree, stale)) => {
+                        json!({ "panel": author.panel, "stale": stale, "tree": tree })
+                    }
+                    Err(error) => json!({ "error": error }),
+                }),
+                "invalidate" => {
+                    guest.ask(Ask::Render)?;
+                    waiting = Some("invalidate".to_owned());
+                }
+                "press" => {
+                    newest += 1;
+                    let id = command["id"].as_str().unwrap_or_default();
+                    match last.as_ref().and_then(|tree| click_handler(tree, id)) {
+                        Some(handler) => {
+                            guest.ask(Ask::Press(handler, deep_panel_runtime::Serial(newest)))?;
+                            waiting = Some("press".to_owned());
+                        }
+                        None => say(
+                            json!({ "error": format!("no button {id} with a click on the last tree") }),
+                        ),
+                    }
+                }
+                "blur" => {
+                    owner = false;
+                    say(json!({}));
+                }
+                other => say(json!({ "error": format!("no command {other}") })),
+            }
+        }
+        if closed && waiting.is_none() && queue.is_empty() {
+            return match (held.found.is_empty(), untold) {
+                (false, _) => report("fail", held).map(|()| 1),
+                (true, true) => report(UNTOLD, held).map(|()| 2),
+                (true, false) => report("pass", held).map(|()| 0),
+            };
+        }
+        match inbox.recv() {
+            Ok(Event::Command(command)) if command["cmd"] == "ping" => {
+                say(json!({ "pong": command["seq"] }))
+            }
+            Ok(Event::Command(command)) => queue.push_back(command),
+            Ok(Event::Closed) => closed = true,
+            Ok(Event::Guest(Told::Tree(Ok(tree)))) => {
+                waiting = None;
+                let update = held.trees.len();
+                let (shown, found) = checked_tree(&mut check, update, &laid_out(&tree))?;
+                held.trees.push(shown.clone());
+                if !found.is_empty() {
+                    held.found.extend(found.iter().cloned());
+                    settle(held)?;
+                }
+                last = Some(tree);
+                say(json!({ "tree": shown, "violations": found }));
+            }
+            Ok(Event::Guest(Told::Tree(Err(fault)))) => {
+                waiting = None;
+                untold = true;
+                settle(held)?;
+                check.failed(author.planted.as_deref())?;
+                author.tell(&json!(fault.to_string()))?;
+                say(json!({ "error": fault_text(&fault), "stale": true }));
+            }
+            Ok(Event::Guest(Told::Pressed(pressed))) => {
+                waiting = None;
+                match pressed {
+                    Ok(pressed) => {
+                        for moved in pressed {
+                            match moved {
+                                deep_panel_runtime::Move::Granted { serial, .. } => {
+                                    owner = true;
+                                    moves.push(json!({ "serial": serial.0, "result": "moved" }));
+                                }
+                                deep_panel_runtime::Move::Refused { .. } => {
+                                    refused(&mut moves, &mut owner, json!(newest))
+                                }
+                            }
+                        }
+                        say(json!({ "serial": newest }));
+                    }
+                    Err(fault) => say(json!({ "error": fault_text(&fault) })),
+                }
+            }
+            Ok(Event::Guest(Told::Timed(timed))) => {
+                let serial = if newest == 0 {
+                    Value::Null
+                } else {
+                    json!(newest)
+                };
+                for _ in timed.unwrap_or_default() {
+                    refused(&mut moves, &mut owner, serial.clone());
+                }
+            }
+            Ok(Event::HostLine(_) | Event::HostGone) => {}
+            Err(_) => return Err("the check's own channel closed".to_owned()),
         }
     }
 }
@@ -864,6 +1081,7 @@ const WARMUP: usize = 64;
 
 fn run_bench(args: &[String]) -> Result<(), String> {
     let (host_path, panel) = panel_args(args)?;
+    let host_path = host_path.ok_or("--host PATH")?;
     let runs: usize = flag(args, "--runs")
         .and_then(|n| n.parse().ok())
         .ok_or("--runs N")?;

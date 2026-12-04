@@ -118,6 +118,7 @@ gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe43812
 quickjs-jit-runtime = "=0.14.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+deep-panel-runtime = { path = "../deep-panel-runtime" }
 # Issue #390: the canvas's text (a label, a readout) shaped by deep-text and drawn from its atlas
 # through the GPUI patch's mask sprite. The chrome keeps GPUI's own text, and the screens harness
 # builds its headless context on the platform's text system, so this crate stays outside the
@@ -202,7 +203,7 @@ deep-play = { path = "../deep-play", default-features = false, features = ["scen
 wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]
-deep-app = { path = ".", features = ["spike", "fixtures"] }
+deep-app-tested = { package = "deep-app", path = ".", features = ["spike", "fixtures"] }
 gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
 # Issue #4370: tests/acceptance/995/redraft/panel.rs, a blind redraft no edit may reach, encodes its
 # pictures through image@0.25 itself; gpui keeps that version in the tree.

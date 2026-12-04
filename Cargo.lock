@@ -2164,6 +2164,7 @@ dependencies = [
  "deep-images",
  "deep-local-socket",
  "deep-marks-gpui",
+ "deep-panel-runtime",
  "deep-pixels",
  "deep-play",
  "deep-scene3d-render",
