@@ -21,7 +21,7 @@ export const WAVE_MS = 90_000;
 
 const number = (i: number): string => String(i).padStart(3, '0');
 export const checkOf = (i: number): string => `.deepbuild/checks/key-${number(i)}`;
-const testOf = (i: number): string => `test/keys/key-${number(i)}.test.mjs`;
+const testOf = (i: number): string => `test/keys/key-${number(i)}.mjs`;
 const testBody = (i: number): string =>
   `import { test } from 'node:test';\nimport assert from 'node:assert/strict';\n\ntest('key ${number(i)} holds', () => {\n  assert.equal(${i} + 1, ${i + 1});\n});\n`;
 
@@ -73,7 +73,7 @@ export function auditWorld(trees: number): Trees {
 }
 
 const brief = (r: Reading): string =>
-  JSON.stringify(r.claims.map((c) => ({ claim: c.claim, outcome: c.outcome, line: c.line.slice(0, 300) })));
+  JSON.stringify(r.claims.map((c) => ({ claim: c.claim, outcome: c.outcome, line: c.line.slice(0, 300), reasons: JSON.stringify(c.verdicts.at(-1)?.data.reasons ?? null).slice(0, 600) })));
 
 async function claimOnce(hub: Hub, w: Trees, trees: string[], bound: number): Promise<Reading> {
   const workers: Worker[] = [];

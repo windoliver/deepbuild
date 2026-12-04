@@ -55,10 +55,19 @@ The real hub (`deep hub run`), deep-hook and #29's Claude Code stand-in run the 
   - the root's `config.json` holds `"audit": {"rate": 0.05, "seed": 7}` beside your ask settings.
 
   Its repo is #31's sample repo (`SEEDED`) plus 200 checks, in one commit on `main`. Each check
-  `.deepbuild/checks/key-NNN` is one command line, `node --test test/keys/key-NNN.test.mjs`, and each test file holds a
-  test of its own. So there are 200 keys: each check's digest and read files differ from every other's. The handed
-  definition for the prompt has 200 requirements, one per check, with `on_base: passes` (no base runs). The worktrees
-  are cut from that commit.
+  `.deepbuild/checks/key-NNN` is one command line, `node --test test/keys/key-NNN.mjs`, and each file holds a
+  node:test test of its own. So there are 200 keys: each check's digest and read files differ from every other's. The
+  handed definition for the prompt has 200 requirements, one per check, with `on_base: passes` (no base runs). The
+  worktrees are cut from that commit.
+
+  The files are named `key-NNN.mjs`, not `key-NNN.test.mjs`. The command check kind plants a control in every file of
+  the checkout named `*.test.*` or `*.spec.*` (`packages/checks-command/src/controls.ts`). It does that for each run and
+  takes the control out when that run ends. A claim's runs share one checkout. With 200 such files and runs going at
+  once, one run's removal shifts the lines of another run's control. The first draft's writer read INVALID that way:
+  "can't fail: the report can't record a failure: its control … failed at …:14, not at …:18". 93 of its 200 runs were
+  `uncounted`. A control also changes the bytes a run reads, which would keep reads from carrying. `node --test` runs a
+  file it is named whatever its name, and its reporter still counts the test. The criterion is about audits, not
+  controls, so the files hold no control.
 - **The writer** (`writerRunsEveryKey`). The first session claims `src/cart.ts` fixed and runs all 200 checks.
   - Its claim must read PASS with 200 clean runs.
   - Otherwise the scenario is BLOCKED (thrown): no read could carry.
@@ -138,6 +147,11 @@ time the hub started; starting the hub again between the two runs catches both.
   BLOCKED.
 
 ## Open points
+
+- **The returned draft.** The first draft was BLOCKED at the writer's step, at the base and at the change alike. The
+  controls' race made its claim INVALID, and a verdict other than PASS only rises, so its other checks read "runs still
+  to come". This draft changes only the key files' names (`key-NNN.mjs`) and adds the last verdict's reasons to the
+  writer's BLOCKED message. The criterion, the scale, the judgements, the plant and the bounds are unchanged.
 
 - **Which run is an audit.** No audit event exists at the base, so an audit is read from behaviour: a run on a reader's
   own claim of a check whose result would carry. If the implementation marks audit runs in the record, these tests
