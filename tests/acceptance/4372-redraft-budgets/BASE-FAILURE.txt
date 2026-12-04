@@ -25,6 +25,8 @@ FAIL  #4372.7fb08c63 canvas-game-state's deep-gpu run of the fed 100,000-slot in
       after it was written, so `--locked` refuses. No program is assembled and deep-gpu never runs, so the base gives no
       reading: BLOCKED, not a budget result. benchmarks/game-state.mjs fails the same way at the base. This job does not
       fix it; the run reads a budget only once that lockfile builds.
+      After this run the floor's check was corrected to allow deep-gpu's `ref_unresolved` camera refusal of a document
+      with no items (see README); that code sits after the assembler step, so this result is unchanged and was not rerun.
 
 PASS  #4372.b49eb497 planted twin … (runs anywhere; see TWINS-RUN.txt)
 PASS  #4372.7fb08c63 planted twin … (runs anywhere; see TWINS-RUN.txt)

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   ABOVE_FLOOR_LIMIT_MB, TARGET, assembleGameStateGpuPrograms, cargoBuild, fiveReadingsAfterWarmUp, gameStateGpuDocuments, gameStateGpuLine,
-  gameStateLook, judgeReadings, megabytesAboveFloor, runLineForPeakResident, withNoItems,
+  gameStateLook, judgeReadings, megabytesAboveFloor, refusalsBesidesTheMissingCamera, runLineForPeakResident, withNoItems,
 } from './helpers.mjs';
 
 const REFERENCE_MAC = { model: 'Mac17,10', chip: 'Apple M5 Max', memoryBytes: 64 * 2 ** 30, power: 'ac', lowPowerMode: false, thermalState: 'nominal', macosBuild: '25A1' };
@@ -21,18 +21,19 @@ test('#4372.7fb08c63 canvas-game-state\'s deep-gpu run of the fed 100,000-slot i
   const documents = gameStateGpuDocuments(assembled.programs);
   const empty = { swarm: withNoItems(documents.swarm), field: withNoItems(documents.field) };
   let n = 0;
-  const drawn = (docs) => {
+  const drawn = (docs, refusals) => {
     const out = join(dir, `out-${n++}`);
     mkdirSync(out);
     const { answer, peakBytes } = runLineForPeakResident(deepGpu, ['run'], gameStateGpuLine(out, docs, look, assembled.programs));
     assert.equal(answer.ok, true, `deep-gpu answered ${JSON.stringify(answer).slice(0, 1500)}`);
-    assert.deepEqual(answer.replies.filter((reply) => reply.code), [], `no view3d call is refused: ${JSON.stringify(answer).slice(0, 1500)}`);
+    assert.deepEqual(refusals(answer), [], `no view3d call is refused but as allowed: ${JSON.stringify(answer).slice(0, 1500)}`);
     rmSync(out, { recursive: true, force: true });
     return peakBytes;
   };
+  const anyRefusal = (answer) => answer.replies.filter((reply) => reply.code);
   const peaks = [];
   const readings = fiveReadingsAfterWarmUp(() => {
-    const pair = { runPeakBytes: drawn(documents), floorPeakBytes: drawn(empty) };
+    const pair = { runPeakBytes: drawn(documents, anyRefusal), floorPeakBytes: drawn(empty, refusalsBesidesTheMissingCamera) };
     peaks.push(pair);
     return megabytesAboveFloor(pair);
   });

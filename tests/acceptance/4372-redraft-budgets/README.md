@@ -68,8 +68,12 @@ benchmark run), run as `$CARGO_TARGET_DIR/debug/deep-canvas merge` (or `target/`
   `live`, `gen` and `pos` are the `crowd` logic program's columns; `field` the 256 × 256 plate whose overlay `fogger`
   feeds. Both documents are game-state.mjs's, unchanged.
 - The floor: the same line, the same calls with the same look, sizes, frames and assets, on the same two documents with
-  `items: {}` and no `camera` (it names an item).
-- Each answer must be `ok: true` with no reply carrying a `code`, for the run and the floor.
+  `items: {}`, everything else unchanged. The document's `camera` then names no item, and at the base `deep-gpu run`
+  answers each such view `{"code": "ref_unresolved", "reason": "camera"}` (probed once on this base: `ok: true`, both
+  replies that refusal, 166,330,368 bytes peak resident). The owner's note defines the floor as these commands on a
+  document with no items, so that refusal is the floor's answer, not an error.
+- The run's answer must be `ok: true` with no reply carrying a `code`; the floor's must be `ok: true` with no reply
+  carrying a code other than that missing-camera refusal.
 - Peak resident of each process: `/usr/bin/time -l`'s `maximum resident set size`, read by `parsePeakRss`.
 - The reading: (run's peak − floor's peak) / 10⁶, in MB. 200 MB is read as 200 × 10⁶ bytes, the stricter of MB and MiB.
 

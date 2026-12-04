@@ -178,8 +178,11 @@ export function gameStateGpuDocuments(p) {
 }
 
 export function withNoItems(doc) {
-  const { camera, ...rest } = doc;
-  return { ...rest, items: {} };
+  return { ...doc, items: {} };
+}
+
+export function refusalsBesidesTheMissingCamera(answer) {
+  return answer.replies.filter((reply) => reply.code && !(reply.code === 'ref_unresolved' && reply.reason === 'camera'));
 }
 
 export function gameStateGpuLine(out, documents, look, p) {
