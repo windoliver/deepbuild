@@ -77,6 +77,7 @@ use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surf
 use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
+use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
@@ -5115,11 +5116,9 @@ impl Renderer {
                     }
                     // A cascade the frame doesn't redraw keeps its list and draws nothing.
                     if k < cull::CASCADES || stale.contains(&(k - cull::CASCADES)) {
-                        self.counts.indirect.push((
-                            item.clone(),
-                            cull::view_name(k),
-                            batch_name(key),
-                        ));
+                        self.counts
+                            .indirect
+                            .push((item.clone(), view_name(k), batch_name(key)));
                     }
                     if self.cpu_cull {
                         let planes = cull::planes(clip);
@@ -6810,7 +6809,7 @@ impl Renderer {
                     let Some(view) = view else { continue };
                     rows.push(KeptRow {
                         item: item.unwrap_or_default().to_string(),
-                        view: cull::view_name(k),
+                        view: view_name(k),
                         batch: batch_name(key),
                         ids: read_list(device, view)
                             .iter()
@@ -6847,10 +6846,8 @@ impl Renderer {
             views.push(cull::KEY_MAP);
         }
         views.extend((0..self.cascaded.list.len()).map(|i| cull::CASCADES + i));
-        let mut out: Vec<(String, Vec<String>)> = views
-            .iter()
-            .map(|k| (cull::view_name(*k), Vec::new()))
-            .collect();
+        let mut out: Vec<(String, Vec<String>)> =
+            views.iter().map(|k| (view_name(*k), Vec::new())).collect();
         let mut seen = Vec::new();
         for id in &self.order {
             let Some(batch) = self.batches.get(id) else {

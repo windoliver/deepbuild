@@ -20,7 +20,7 @@ use deep_canvas_physics::backend::{
 };
 use deep_canvas_physics::bake::{self, Build, Parts};
 use deep_canvas_physics::caps::{Caps, RAPIER3D};
-use deep_canvas_physics::check::{check, fix, mass_ratios, motor_steps, MASS_RATIO, MOTOR_STEP};
+use deep_canvas_physics::check::{check, fix};
 use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
 use deep_canvas_physics::motor::{self, Falls};
@@ -50,6 +50,7 @@ mod replay;
 mod rows;
 pub mod through;
 mod timeline;
+mod validate_warnings;
 pub mod vehicle;
 pub mod walk;
 
@@ -223,9 +224,9 @@ thread_local! {
 /// is none or the step is refused.
 pub fn timed_step() -> bool {
     TIMED.with(|t| {
-        t.borrow_mut()
-            .as_mut()
-            .is_some_and(|(w, b, _)| motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok())
+        t.borrow_mut().as_mut().is_some_and(|(w, b, _)| {
+            motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok()
+        })
     })
 }
 
@@ -513,40 +514,6 @@ impl Run {
             Some(_) => {}
         }
         Some(run)
-    }
-
-    /// #523: `physics.mass_ratio` for each joint whose two dynamic bodies' masses, declared or
-    /// density × volume, differ by more than 10:1; the planted check reads declared masses only.
-    fn mass_ratios(&self, w: &World, b: &Rapier) -> Vec<Value> {
-        let mass = |id: &str| {
-            let declared = w.bodies.get(id).and_then(|x| x.mass);
-            if self.declared_masses_only {
-                declared
-            } else {
-                declared.or_else(|| b.shapes_mass(id))
-            }
-        };
-        mass_ratios(w, mass)
-            .into_iter()
-            .map(|(joint, a, b, ratio)| {
-                let what = format!("joint {joint} holds {a} and {b}, whose masses differ by {ratio:.4}:1, more than 10:1, so the chain jitters or blows apart");
-                json!({"check": "document.validate", "code": MASS_RATIO, "severity": "warning",
-                       "ids": [joint, a, b], "path": format!("joints/{joint}"), "actual": ratio,
-                       "ratio": ratio, "t": Value::Null, "what": what, "fix": fix(MASS_RATIO)})
-            })
-            .collect()
-    }
-
-    fn motor_steps(w: &World, b: &Rapier) -> Vec<Value> {
-        motor_steps(w, |j| b.inverse_inertia(j))
-            .into_iter()
-            .map(|(joint, change, free)| {
-                let what = format!("joint {joint}'s motor can change its speed by {change:.4} in one step at its stall, more than a quarter of its free speed {free}, so the step can't follow its line");
-                json!({"check": "document.validate", "code": MOTOR_STEP, "severity": "warning",
-                       "ids": [joint], "path": format!("joints/{joint}/motor"), "actual": change,
-                       "t": Value::Null, "what": what, "fix": fix(MOTOR_STEP)})
-            })
-            .collect()
     }
 
     /// The reply line to one call line.
@@ -855,7 +822,11 @@ impl Run {
                 {
                     Ok((w, b)) => {
                         let (soft, backend) = held::held(&w, &b.held());
-                        let mut lints = [self.mass_ratios(&w, &b), deep_canvas_physics::scale::issues(&w, self.inertia_scale)].concat();
+                        let mut lints = [
+                            self.mass_ratios(&w, &b),
+                            deep_canvas_physics::scale::issues(&w, self.inertia_scale),
+                        ]
+                        .concat();
                         lints.extend(Self::motor_steps(&w, &b));
                         json!({"ok": true, "issues": contact::warned(self, &w, lints), "built": b.built(),
                                "soft": soft, "backend": backend})

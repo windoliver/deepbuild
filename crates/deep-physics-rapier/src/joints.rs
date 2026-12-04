@@ -155,7 +155,12 @@ impl Rapier {
     }
 
     pub(crate) fn motor_load(&self, h: ImpulseJointHandle, kind: JointKind) -> f32 {
-        let Some(j) = self.world.impulse_joints.get(h).filter(|j| j.data.is_enabled()) else {
+        let Some(j) = self
+            .world
+            .impulse_joints
+            .get(h)
+            .filter(|j| j.data.is_enabled())
+        else {
             return 0.0;
         };
         let p = &self.world.integration_parameters;
