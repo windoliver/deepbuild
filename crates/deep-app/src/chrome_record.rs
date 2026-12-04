@@ -147,7 +147,7 @@ impl Recorder {
         })
     }
 
-    pub fn push(&mut self, frame: &image::RgbaImage) -> Result<(), String> {
+    pub fn push(&mut self, frame: &deep_pixels::RgbaImage) -> Result<(), String> {
         if frame.dimensions() != (self.width, self.height) {
             return Err(format!(
                 "a {}x{} frame in a {}x{} recording",
@@ -165,7 +165,7 @@ impl Recorder {
         Ok(())
     }
 
-    fn bgra(&self, frame: &image::RgbaImage) -> Result<*mut CVBuffer, String> {
+    fn bgra(&self, frame: &deep_pixels::RgbaImage) -> Result<*mut CVBuffer, String> {
         let mut buffer: *mut CVBuffer = std::ptr::null_mut();
         unsafe {
             let made = CVPixelBufferCreate(
@@ -317,8 +317,8 @@ mod tests {
         let (w, h) = (320, 200);
         let mut recorder = Recorder::new(&path, w, h, 30).unwrap();
         for i in 0..150u32 {
-            let frame = image::RgbaImage::from_fn(w, h, |x, y| {
-                image::Rgba([
+            let frame = deep_pixels::RgbaImage::from_fn(w, h, |x, y| {
+                deep_pixels::Rgba([
                     ((x + i * 2) % 256) as u8,
                     (y % 256) as u8,
                     (i % 256) as u8,

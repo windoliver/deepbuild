@@ -234,7 +234,9 @@
   "installed.kit_reads": "panel@1 reads {0}",
   "installed.needs_you": "Needs you",
   "installed.no_folder": "it names no folder",
+  "installed.quarantined": "{0} crashed 3 times, so it stays off until the app starts again: {1}",
   "installed.ran": "{0} ran.",
+  "installed.rolled_back": "{0} crashed 3 times, so its version before this one runs instead: {1}",
   "installed.rules": "Rules",
   "installed.update_failed": "{0} couldn't update, so it shows its last good view, marked stale: {1}",
   "kinds.approve_runs": {

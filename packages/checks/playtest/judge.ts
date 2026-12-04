@@ -5,10 +5,17 @@
 // the replay's comparison: the first checkpoint whose full-state hash differs. A goal is a test of a step's values:
 // an array path true when nonzero, or an expression over the play interface's names (iface.ts).
 import type { RuleTest } from './iface.ts';
-import type { Outcome, PlayAnswer } from './types.ts';
+import type { Outcome, PlayAnswer, Span } from './types.ts';
 
-/** A goal compiled: its name and whether a play's values reach it at step k. */
-export interface Judged { name: string; at: (values: Record<string, unknown[]>, k: number) => boolean }
+export const FLICKS = 705_600_000;
+
+/** A goal compiled: its name, whether a play's values reach it at step k, and its hold (#4277). */
+export interface Judged { name: string; at: (values: Record<string, unknown[]>, k: number) => boolean; hold?: Span }
+
+export const holdSteps = (hold: Span | undefined, step: number): number =>
+  hold === undefined ? 1 : typeof hold === 'number' ? Math.ceil(Math.round(((hold * FLICKS) / step) * 1e6) / 1e6) : hold.steps;
+
+export interface Held { hold: number; longest: number; from?: number; step?: number }
 
 /** How far a measure moved between two of its values: a number's difference, a position's straight-line distance. */
 export function moved(a: unknown, b: unknown): number {
@@ -20,14 +27,24 @@ export function moved(a: unknown, b: unknown): number {
 /** The step a play starts at, its first checkpoint's: 0, or (#1047) the step of the save it starts from. What it recorded for each step is listed from there. */
 export const startOf = (play: PlayAnswer): number => play.checkpoints[0]?.step ?? 0;
 
-/** The first step each goal is true in a play, or undefined for one it never reaches. */
-export function goalSteps(play: PlayAnswer, goals: Judged[]): Map<string, number | undefined> {
+/** Each goal in a play (#4277): reached at the first step its test has been true for its hold, counted from the play's first step. */
+export function goalsHeld(play: PlayAnswer, goals: Judged[]): Map<string, Held> {
   const at = startOf(play);
   return new Map(goals.map((g) => {
-    for (let k = 0; k < play.steps; k++) if (g.at(play.values, k)) return [g.name, at + k];
-    return [g.name, undefined];
+    const hold = holdSteps(g.hold, play.step);
+    let run = 0;
+    let longest = 0;
+    for (let k = 0; k < play.steps; k++) {
+      run = g.at(play.values, k) ? run + 1 : 0;
+      longest = Math.max(longest, run);
+      if (run >= hold) return [g.name, { hold, longest, from: at + k - hold + 1, step: at + k }];
+    }
+    return [g.name, { hold, longest }];
   }));
 }
+
+export const goalSteps = (play: PlayAnswer, goals: Judged[]): Map<string, number | undefined> =>
+  new Map([...goalsHeld(play, goals)].map(([name, h]) => [name, h.step]));
 
 /**
  * A run's outcome, with the step it happened. `within` counts steps; with `active` (#1048, a model bot's run), only the
@@ -36,7 +53,9 @@ export function goalSteps(play: PlayAnswer, goals: Judged[]): Map<string, number
 export function outcomeOf(play: PlayAnswer, goals: Judged[], stuck: { measure: string; by: number; within: number } | undefined, active?: (k: number) => boolean): Outcome {
   if (play.bot_trap) return { kind: 'invalid', step: Number(play.bot_trap['step'] ?? 0), why: `its bot trapped at its step ${String(play.bot_trap['step'])} (${String(play.bot_trap['kind'])})` };
   const at = startOf(play);
-  const reached = [...goalSteps(play, goals).values()];
+  const held = goalsHeld(play, goals);
+  const reached = [...held.values()].map((h) => h.step);
+  const holding = (k: number): boolean => goals.some((g) => { const s = held.get(g.name)!.step; return (s === undefined || at + k < s) && g.at(play.values, k); });
   const done = goals.length && reached.every((k) => k !== undefined) ? Math.max(...(reached as number[])) : undefined;
   const failures: Outcome[] = [];
   if (play.trap) failures.push({ kind: 'trap', step: Number(play.trap['step']), trap: play.trap });
@@ -54,7 +73,7 @@ export function outcomeOf(play: PlayAnswer, goals: Judged[], stuck: { measure: s
       if (moved(list[k], list[anchor]) >= stuck.by) {
         anchor = k;
         still = 0;
-      } else if ((still += !active || active(k) ? 1 : 0) >= stuck.within) {
+      } else if ((still += (!active || active(k)) && !holding(k) ? 1 : 0) >= stuck.within) {
         failures.push({ kind: 'stuck', step: at + k, from_step: at + anchor, measure: stuck.measure });
         break;
       }

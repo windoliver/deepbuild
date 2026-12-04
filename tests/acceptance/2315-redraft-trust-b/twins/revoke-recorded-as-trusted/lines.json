@@ -1,0 +1,20 @@
+{
+  "packages/record/src/trust.ts": [
+    {
+      "find": [
+        "        data: { key, scope: `repo:${key.slice(0, 32)}`, answer: trusted ? TRUSTED : 'not trusted', ask: `ask:${ulid(now())}` },"
+      ],
+      "wrong": [
+        "        data: { key, scope: `repo:${key.slice(0, 32)}`, answer: trusted ? TRUSTED : TRUSTED, ask: `ask:${ulid(now())}` },"
+      ]
+    },
+    {
+      "find": [
+        "      held.set(real, trusted);"
+      ],
+      "wrong": [
+        "      held.set(real, trusted || true);"
+      ]
+    }
+  ]
+}

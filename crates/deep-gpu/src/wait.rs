@@ -169,7 +169,7 @@ impl<S: 'static> Render<S> {
         let dead = self.dead.clone();
         let named = format!("the call `{call}` on the thread `{}`", self.thread);
         let sent = self.work.send(Box::new(move |state| {
-            let ran = catch_unwind(AssertUnwindSafe(|| f(state))).map_err(|panic| {
+            let ran = catch_unwind(AssertUnwindSafe(|| run_apart(f, state))).map_err(|panic| {
                 let why = format!("{named} panicked: {}", said(panic.as_ref()));
                 held(&dead).get_or_insert(why).clone()
             });
@@ -212,4 +212,9 @@ impl<S: 'static> Render<S> {
         let why = format!("the call `{call}` found the thread `{}` ended", self.thread);
         held(&self.dead).get_or_insert(why).clone()
     }
+}
+
+#[inline(never)]
+fn run_apart<S, R>(f: impl FnOnce(&mut S) -> R, state: &mut S) -> R {
+    f(state)
 }
