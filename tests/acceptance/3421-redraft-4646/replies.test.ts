@@ -8,8 +8,12 @@ const ROOT = join(realpathSync('/tmp'), `dh3421-${process.pid}`);
 const MODES = ['hub away', 'hub up'] as const;
 const DISPATCHES = ['https:', '', 'api.github.com', 'repos', 'acme', 'app', 'actions', 'workflows', 'deploy.yml', 'dispatches'].join('/');
 type Mode = (typeof MODES)[number];
+const TRIES = 5;
+const SPOOL_NOTICE = /^deep-hook: (?:spooled \S+, but its sync didn't finish within the hook's 50 ms|could not spool \S+ within the hook's 50 ms|could not spool \S+: [^\n]*)\n/gm;
+const WATCHDOG = ["couldn't read this call and check it against the guards that hold while the hub doesn't answer within 500 ms", "couldn't read its guards in ~/.deepbuild/rules.json within 500 ms"];
+const HUB_UNANSWERED = 'which holds while the hub ';
 
-interface Reading { code: number | null; signal: NodeJS.Signals | null; stdout: Buffer; stderr: Buffer }
+interface Reading { code: number | null; signal: NodeJS.Signals | null; stdout: Buffer; stderr: Buffer; outOfTime: boolean }
 interface Session { id: string; cwd: string; transcript: string }
 interface Tool { tool_name: string; tool_input: Record<string, unknown> }
 interface Call { label: string; session: Session; tool: Tool; extra: Record<string, string> }
@@ -110,10 +114,10 @@ function calls(w: World): Call[] {
   ];
 }
 
-function hook(binary: string, home: string, call: Call, index: number): Promise<Reading> {
+function hook(binary: string, home: string, call: Call, index: number, attempt: number, mode: Mode): Promise<Reading> {
   const body = {
     session_id: call.session.id, transcript_path: call.session.transcript, cwd: call.session.cwd,
-    hook_event_name: 'PreToolUse', permission_mode: 'default', ...call.tool, tool_use_id: `toolu_3421_${index}`, ...call.extra,
+    hook_event_name: 'PreToolUse', permission_mode: 'default', ...call.tool, tool_use_id: `toolu_3421_${index}_${attempt}`, ...call.extra,
   };
   return new Promise((resolve) => {
     const child = spawn(binary, ['claude-code', 'PreToolUse'], { cwd: call.session.cwd, env: childEnv(home), stdio: ['pipe', 'pipe', 'pipe'] });
@@ -125,24 +129,33 @@ function hook(binary: string, home: string, call: Call, index: number): Promise<
     const timer = setTimeout(() => child.kill('SIGKILL'), 120_000); // deadline: a hook the hub holds waits out its hold (up to 45 s staged); past 2 minutes it is stuck, and the kill shows in its reading
     child.on('close', (code, signal) => {
       clearTimeout(timer);
-      resolve({ code, signal, stdout: Buffer.concat(out), stderr: Buffer.concat(err) });
+      const stderr = Buffer.from(Buffer.concat(err).toString('latin1').replace(SPOOL_NOTICE, ''), 'latin1');
+      const said = stderr.toString('utf8');
+      const outOfTime = WATCHDOG.some((words) => said.includes(words)) || (mode === 'hub up' && said.includes(HUB_UNANSWERED));
+      resolve({ code, signal, stdout: Buffer.concat(out), stderr, outOfTime });
     });
     child.stdin.on('error', () => undefined);
     child.stdin.end(JSON.stringify(body));
   });
 }
 
-async function readings(binary: string, mode: Mode): Promise<{ labels: string[]; got: Reading[] }> {
+async function readings(binary: string, mode: Mode): Promise<{ labels: string[]; got: Reading[]; late: string[] }> {
   const w = world(mode);
   const list = calls(w);
   const hub = mode === 'hub up' ? await startHub(w.home) : undefined;
   const got: Reading[] = [];
+  const late: string[] = [];
   try {
-    for (const [index, call] of list.entries()) got.push(await hook(binary, w.home, call, index));
+    for (const [index, call] of list.entries()) {
+      let reading = await hook(binary, w.home, call, index, 0, mode);
+      for (let attempt = 1; reading.outOfTime && attempt < TRIES; attempt++) reading = await hook(binary, w.home, call, index, attempt, mode);
+      if (reading.outOfTime) late.push(`${mode}, call ${index + 1} \`${call.label.replace(/\n/g, '⏎')}\``);
+      got.push(reading);
+    }
   } finally {
     if (hub) await stopHub(hub);
   }
-  return { labels: list.map((call) => call.label), got };
+  return { labels: list.map((call) => call.label), got, late };
 }
 
 function around(bytes: Buffer, at: number): string {
@@ -200,10 +213,14 @@ describe("#3421.8b9bca28 deep-hook's replies for #316's recorded calls are byte 
     const differences: string[] = [];
     const unsteady: string[] = [];
     const first = new Map<Mode, Reading>();
+    const late: string[] = [];
     for (const mode of MODES) {
       const before = await readings(BASE_HOOK, mode);
       const now = await readings(HEAD_HOOK, mode);
       const again = await readings(BASE_HOOK, mode);
+      for (const [side, read] of [['merge base', before], ['this checkout', now], ['merge base again', again]] as const) {
+        late.push(...read.late.map((call) => `${call} on ${side}`));
+      }
       const pkill = before.got[0];
       if (pkill) first.set(mode, pkill);
       before.labels.forEach((label, index) => {
@@ -214,6 +231,9 @@ describe("#3421.8b9bca28 deep-hook's replies for #316's recorded calls are byte 
         if (change) differences.push(`${name}: ${change}`);
       });
     }
+    if (late.length) {
+      throw Error(`INCONCLUSIVE: in ${TRIES} tries deep-hook or the hub ran out of time on these calls, so their replies can't be read:\n${late.join('\n')}`);
+    }
     const [away, up] = [first.get('hub away'), first.get('hub up')];
     if (!away || !up || !differs(away, up)) {
       throw Error(`BLOCKED: the merge base's reply to \`pkill -f node\` is the same with the hub up as with it away, so the hub answered nothing and no reply was read`);
@@ -222,5 +242,5 @@ describe("#3421.8b9bca28 deep-hook's replies for #316's recorded calls are byte 
       throw Error(`INCONCLUSIVE: the merge base's own replies differ between two runs, so these calls can't be compared byte for byte:\n${unsteady.join('\n')}`);
     }
     expect(differences, "calls whose reply differs from the merge base's").toEqual([]);
-  }, 3_600_000); // deadline: about 50 calls three times in each mode, a few held by the hub up to their 10 s or 45 s holds
+  }, 3_600_000); // deadline: about 50 calls three times in each mode, a call out of time taken up to five times, a few held by the hub up to their 10 s or 45 s holds
 });

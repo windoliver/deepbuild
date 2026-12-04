@@ -67,16 +67,37 @@ merge base's deep-hook, then builds it again and runs them through this checkout
 the merge base's. Session IDs, tool-use IDs, commit dates and paths are the same each time, so nothing but the program
 changes.
 
+**What is not the call's reply, and readings that ran out of time.** Read at the base (`crates/deep-hook/src/main.rs`,
+`spool_by`), deep-hook adds a line of its own to stderr when its spool write or sync doesn't end within the hook's
+50 ms: `deep-hook: spooled <id>, but its sync didn't finish within the hook's 50 ms`, `deep-hook: could not spool <id>
+within the hook's 50 ms` or `deep-hook: could not spool <id>: <error>`. The line names the request's fresh ID and comes
+only when the disk is slow, so it says how loaded the machine was, not what the hook replied. Every such whole line is
+taken out of stderr on every side before the bytes are compared. Nothing else is taken out. The first redraft compared
+it too, and failed at a load of 30 to 93 when the merge base's two runs of `echo hi` differed only by that line.
+
+Two other outcomes come from the clock and not the call: deep-hook's watchdog denial past its 500 ms
+(`couldn't read this call … within 500 ms`, `couldn't read its guards … within 500 ms`), and, with the hub up, a reply
+that is deep-hook's own hub-away or hub-late denial (`which holds while the hub …`). That means the hub's answer came
+too late. A reading like that is taken again, with a new tool-use ID, up to five times. The decision to take it again
+reads only those words and never compares the bytes with the other side. A call still out of time after five tries
+fails the test as INCONCLUSIVE, naming the call and the side.
+
 **What it asserts.**
 
-1. Setup check, thrown as BLOCKED, outside the assertion: the merge base's reply to `pkill -f node` with the hub up
+1. Out of time (above), thrown as INCONCLUSIVE, outside the assertion.
+2. Setup check, thrown as BLOCKED, outside the assertion: the merge base's reply to `pkill -f node` with the hub up
    must differ from its reply with the hub away. Otherwise no hub answered and no reply was read, and the test must
    not pass.
-2. Steadiness check, thrown as INCONCLUSIVE, outside the assertion: the merge base's two runs must agree byte for byte
+3. Steadiness check, thrown as INCONCLUSIVE, outside the assertion: the merge base's two runs must agree byte for byte
    on every call. A call they disagree on can't be compared, so the test fails naming it and never passes.
-3. The assertion: for every call in both modes, this checkout's exit code (or signal), stdout bytes and stderr bytes
-   equal the merge base's first run. `expect(differences).toEqual([])` lists every differing call by mode, number and
+4. The assertion: for every call in both modes, this checkout's exit code (or signal), stdout bytes and stderr bytes
+   equal the merge base's first run, with the spool lines above taken out. `expect(differences).toEqual([])` lists every differing call by mode, number and
    command or tool and path, with the first differing byte's offset and the bytes around it.
+
+Checks 1 to 3 stay outside the assertion on purpose. Each one means the readings can't be compared. If one of them
+failed at the assertion, the before lane would count a merge base that only ran slow or drifted as having failed this
+criterion. With the spool line taken out and slow readings taken again, they should come up only when a run really
+can't be read.
 
 ## Readings where the issue leaves a choice
 
