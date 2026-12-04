@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: voices.test.ts and sweep.test.ts time deep-show runs (32 synth voices' render share, a seek's restore and render forward, a 50-preset pack check's sweep) and judge each budget with scripts/benchmark.mjs's judgeLimit on five runs after a warm-up, by the cores each run left idle", "timed": ["voices.test.ts", "sweep.test.ts"] }
