@@ -9,10 +9,11 @@ use std::collections::BTreeMap;
 
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::expr::V;
+use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use crate::backend::{Backend, CharacterState, JointState, State};
+use crate::backend::{Backend, CharacterState, Input, JointState, State};
 use crate::doc::{Output, Read, Reduce, World};
 use crate::occurrence::step_flicks;
 
@@ -27,6 +28,63 @@ fn euler(q: &[f64]) -> Vec<f64> {
     [rx, ry, rz].map(ops::deg).to_vec()
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Planted {
+    #[default]
+    None,
+    OverFrame,
+    AcrossInputs,
+}
+
+const WRITES_VELOCITY: [&str; 3] = ["launch", "place", "set"];
+
+#[derive(Clone, Debug, Default)]
+pub struct Change {
+    linear: BTreeMap<String, [f64; 3]>,
+    planted: Planted,
+    frame: i64,
+}
+
+pub type Accelerations = BTreeMap<String, [f64; 3]>;
+
+impl Change {
+    pub fn new(planted: Planted, frame: i64) -> Self {
+        Change {
+            linear: BTreeMap::new(),
+            planted,
+            frame,
+        }
+    }
+
+    pub fn after(&mut self, w: &World, s: &State, inputs: &[Input]) -> Accelerations {
+        let per = match self.planted {
+            Planted::OverFrame => self.frame as f64 / FLICKS_PER_SECOND as f64,
+            _ => 1.0 / w.step_rate,
+        };
+        let written = |id: &str| {
+            self.planted != Planted::AcrossInputs
+                && inputs.iter().any(|i| {
+                    WRITES_VELOCITY.contains(&i.kind.as_str())
+                        && i.target.split('#').next() == Some(id)
+                })
+        };
+        let mut out = Accelerations::new();
+        for b in &s.bodies {
+            let a = match self.linear.get(&b.id) {
+                Some(v) if !written(&b.id) => [0, 1, 2].map(|i| (b.linear[i] - v[i]) / per),
+                _ => [0.0; 3],
+            };
+            out.insert(b.id.clone(), a);
+            self.linear.insert(b.id.clone(), b.linear);
+        }
+        out
+    }
+}
+
+fn length(v: &[f64]) -> f64 {
+    ops::sqrt(v.iter().map(|x| x * x).sum())
+}
+
 /// What `read` reads of `from` in `s`: one number or one vector; an angle its rotation
 /// `[x, y, z, w]`, which [`shown`] turns into degrees.
 fn raw(
@@ -35,6 +93,7 @@ fn raw(
     s: &State,
     joints: &[JointState],
     walkers: &[CharacterState],
+    change: &Accelerations,
 ) -> Option<Vec<f64>> {
     let body = || s.bodies.iter().find(|b| b.id == from);
     let joint = || joints.iter().find(|j| j.id == from);
@@ -44,7 +103,9 @@ fn raw(
         Read::Position => body()?.pos.to_vec(),
         Read::Velocity => body()?.linear.to_vec(),
         Read::Angle => body()?.rot.to_vec(),
-        Read::Speed => vec![ops::sqrt(body()?.linear.iter().map(|x| x * x).sum())],
+        Read::Speed => vec![length(&body()?.linear)],
+        Read::Acceleration => change.get(from)?.to_vec(),
+        Read::AccelerationSize => vec![length(change.get(from)?)],
         Read::Mass => vec![body()?.mass],
         Read::Energy => vec![body()?.energy],
         Read::ContactCount => vec![f64::from(body()?.contacts)],
@@ -104,10 +165,11 @@ pub fn value(
     s: &State,
     joints: &[JointState],
     walkers: &[CharacterState],
+    change: &Accelerations,
 ) -> Option<Vec<f64>> {
     if let Some(f) = &o.expr {
         let var = |(from, read): &(String, Read)| {
-            let v = shown(*read, raw(*read, from, s, joints, walkers)?);
+            let v = shown(*read, raw(*read, from, s, joints, walkers, change)?);
             Some(match v.as_slice() {
                 [x] => V::S(*x),
                 v => {
@@ -124,7 +186,7 @@ pub fn value(
         });
     }
     let Some(fold) = o.reduce else {
-        return raw(o.read, &o.from, s, joints, walkers);
+        return raw(o.read, &o.from, s, joints, walkers, change);
     };
     let (id, part) = match o.from.split_once('#') {
         Some((id, part)) => (id, Some(part)),
@@ -143,21 +205,38 @@ pub fn value(
     Some((0..3).map(folded).collect())
 }
 
+pub fn changes(w: &World) -> bool {
+    w.outputs.values().any(|o| {
+        o.read.of_change()
+            || o.expr
+                .iter()
+                .any(|f| f.reads.iter().any(|r| r.1.of_change()))
+    })
+}
+
 /// After a step of `b`: each valued output's value onto its list in `values`.
 pub fn take(
     b: &impl Backend,
     w: &World,
-    joints: &[JointState],
-    walkers: &[CharacterState],
+    (joints, walkers): (&[JointState], &[CharacterState]),
+    (change, inputs): (&mut Change, &[Input]),
     values: &mut BTreeMap<String, Vec<Vec<f64>>>,
 ) {
     if !w.outputs.values().any(Output::valued) {
         return;
     }
     let s = b.read();
+    let accelerations = match changes(w) {
+        true => change.after(w, &s, inputs),
+        false => Accelerations::new(),
+    };
     for (id, o) in w.outputs.iter().filter(|(_, o)| o.valued()) {
-        let v = value(o, w, &s, joints, walkers).unwrap_or_else(|| vec![f64::NAN]);
-        values.entry(id.clone()).or_default().push(v);
+        let list = values.entry(id.clone()).or_default();
+        if list.len() as u64 > s.step {
+            continue;
+        }
+        let v = value(o, w, &s, joints, walkers, &accelerations).unwrap_or_else(|| vec![f64::NAN]);
+        list.push(v);
     }
 }
 
@@ -305,7 +384,10 @@ mod tests {
         let s = state([0.0, 0.0, h, h], [3.0, -4.0, 0.0]);
         let of = |id: &str| {
             let o = &w.outputs[id];
-            shown(o.read, value(o, &w, &s, &[], &[]).expect("a value"))
+            shown(
+                o.read,
+                value(o, &w, &s, &[], &[], &Accelerations::new()).expect("a value"),
+            )
         };
         let turn = of("turn");
         assert!(turn[0].abs() < 1e-9 && turn[1].abs() < 1e-9 && (turn[2] - 90.0).abs() < 1e-9);
@@ -396,7 +478,9 @@ mod tests {
             bodies: Vec::new(),
             soft: vec![soft],
         };
-        let of = |id: &str| value(&w.outputs[id], &w, &s, &[], &[]).expect("a value");
+        let of = |id: &str| {
+            value(&w.outputs[id], &w, &s, &[], &[], &Accelerations::new()).expect("a value")
+        };
         assert_eq!(of("sum"), [6.0, 5.5, -1.0]);
         assert_eq!(of("mean"), [1.5, 1.375, -0.25]);
         assert_eq!(of("max"), [3.0, 2.0, 0.0], "of the two pinned ends");

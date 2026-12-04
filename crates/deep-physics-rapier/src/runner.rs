@@ -105,6 +105,7 @@ pub struct Run {
     set_applies_both: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
+    acceleration: deep_canvas_physics::reading::Planted,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::cell::RefCell<BTreeMap<String, live::View>>,
@@ -400,6 +401,7 @@ struct Trace {
     /// #2035: by body, each state a place's step ended in (cut.rs).
     cuts: deep_canvas_physics::cut::Cuts,
     moved: Vec<Value>,
+    change: deep_canvas_physics::reading::Change,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -501,6 +503,7 @@ impl Run {
             centre: centre::Plant::None,
             set_applies_both: false,
             through: deep_canvas_physics::through::Planted::None,
+            acceleration: deep_canvas_physics::reading::Planted::None,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
         };
@@ -534,6 +537,12 @@ impl Run {
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
+            Some("acceleration_over_frame") => {
+                run.acceleration = deep_canvas_physics::reading::Planted::OverFrame
+            }
+            Some("acceleration_across_launch") => {
+                run.acceleration = deep_canvas_physics::reading::Planted::AcrossInputs
+            }
             Some(name)
                 if !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
@@ -695,7 +704,15 @@ impl Run {
             };
             t.positions.entry(id.clone()).or_default().push(p);
         }
-        let walkers = walk::readings(b, w, &joints, t);
+        let inputs = match k > start {
+            true => plan
+                .track
+                .by_step
+                .get(&(k - 1))
+                .map_or(&[][..], Vec::as_slice),
+            false => &[],
+        };
+        let walkers = walk::readings(b, w, (&joints, inputs), t);
         for (id, o) in w.outputs.iter().filter(|(_, o)| o.read.of_joint()) {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
@@ -815,6 +832,7 @@ impl Run {
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
+            change: deep_canvas_physics::reading::Change::new(self.acceleration, frame),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
