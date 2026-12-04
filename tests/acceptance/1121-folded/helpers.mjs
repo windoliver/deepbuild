@@ -97,12 +97,6 @@ export function allPass(ran, files, count) {
   assert.equal(ran.status, 0, `vitest exits 0 on ${files.join(', ')}:\n${ran.output.slice(-2000)}`);
 }
 
-export function summary(output) {
-  const counts = {};
-  for (const [, key, value] of output.matchAll(/^(?:#|ℹ)\s+(tests|suites|pass|fail|cancelled|skipped|todo)\s+(\d+)\s*$/gm)) counts[key] = Number(value);
-  return counts;
-}
-
 export function copyCheckout(box) {
   const to = join(box.dir, 'copy');
   const files = execFileSync('git', ['ls-files', '-z', '-co', '--exclude-standard'], { cwd: CHECKOUT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).split('\0').filter(Boolean);

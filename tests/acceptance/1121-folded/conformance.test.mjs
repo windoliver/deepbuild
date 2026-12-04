@@ -2,19 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { allPass, buildWorkspaces, childEnv, copyCheckout, HOURS, onReferenceMac, PLATFORM, REFERENCE_MAC, run, sandbox, shown, unrun, vitest } from './helpers.mjs';
+import { buildWorkspaces, childEnv, copyCheckout, HOURS, PLATFORM, run, sandbox, shown, unrun, vitest } from './helpers.mjs';
 
 const GENERATOR = 'tests/acceptance/313/generator.test.ts';
 const PACKAGING = 'tests/acceptance/313/packaging.test.ts';
 const PLANTED = 't1121.planted@1';
 const RIGHT = "enum_off_list: 'enum'";
 const WRONG = "enum_off_list: 'required'";
-
-test('#1121.7ac41325 tests/acceptance/313/generator.test.ts and packaging.test.ts pass on main, on the Linux dev machine and on the reference Mac', HOURS, async (t) => {
-  if (process.platform !== 'linux' && !onReferenceMac()) return t.skip(unrun(`the Linux dev machine or ${REFERENCE_MAC}`));
-  const box = sandbox(t);
-  allPass(await vitest(box, [GENERATOR, PACKAGING]), [GENERATOR, PACKAGING]);
-});
 
 test('#1121.2d3f8ad4 a lint that fails still fails the packaging test, and a mutation with the wrong code still fails AC15', HOURS, async (t) => {
   if (process.platform !== 'linux' && process.platform !== 'darwin') return t.skip(unrun('Linux or macOS'));

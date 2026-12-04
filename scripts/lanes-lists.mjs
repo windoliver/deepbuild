@@ -1041,9 +1041,9 @@ Object.assign(redrafted, { 'tests/acceptance/567/fast.test.ts': 'tests/acceptanc
 byHand.push('tests/acceptance/567/fast.test.ts');
 redrafted['tests/acceptance/567/session.live.test.ts'] = 'tests/acceptance/567/redraft-1715-live/';
 byHand.push('tests/acceptance/567/redraft-1715-live/session.live.test.ts');
-for (const name of ['crash', 'misjudge']) {
-  redrafted[`tests/acceptance/1334-redraft-2565/${name}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
-  byHand.push(`tests/acceptance/1334-redraft-2565/${name}.test.mjs`);
+for (const file of ['1865/crash', '1865/misjudge', '2565/crash', '2565/misjudge']) {
+  redrafted[`tests/acceptance/1334-redraft-${file}.test.mjs`] = 'tests/acceptance/1334-redraft-2570/';
+  byHand.push(`tests/acceptance/1334-redraft-${file}.test.mjs`);
 }
 for (const file of ['2570/exiting', '2570/start', '2570-redraft-ac1/exiting', '2570-redraft-4/exiting', '2570-redraft-4/start']) {
   redrafted[`tests/acceptance/${file}.test.mjs`] = 'tests/acceptance/2570-redraft-5/';

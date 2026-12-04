@@ -13,8 +13,7 @@ node --test --test-concurrency=1 'tests/acceptance/1121-folded/*.test.mjs'
 ```
 
 Each test builds what it needs (`npm run build --workspaces` or one package's closure, `cargo build`), then runs the
-suite the criterion names as a child, exactly by file, and reads its report: Vitest's JSON report, or `node --test`'s
-summary and a per-case reporter (`cases.mjs`). A skipped, pending, todo or cancelled case is never counted as a pass.
+suite the criterion names as a child, exactly by file, and reads its Vitest JSON report. A skipped, pending, todo or cancelled case is never counted as a pass.
 On a machine a criterion doesn't name, the test skips with a note starting `INCONCLUSIVE:` that names the platform it
 needs. `lane.json` puts the folder in `alone` (it runs other suites' hubs, hosts, windows and builds) and
 `lists-mac.test.mjs` in `timed` (it runs #1477's timed files).
@@ -31,10 +30,10 @@ needs. `lane.json` puts the folder in `alone` (it runs other suites' hubs, hosts
 | `#1121.8a098019` 348 places passes on Linux, unchanged | `tracked.test.mjs` › `#1121.8a098019 …` | The Spark (Linux) | `load-untracked-slow-scan` |
 | `#1121.fb8be588` off macOS `lists_1477`'s memory verdict INCONCLUSIVE/BLOCKED naming the platform | `lists-linux.test.mjs` | The Spark (Linux), with a display | `footprint-off-mac` |
 | `#1121.57264dc8` on macOS `lists_1477` judges as today; #1477's tests pass | `lists-mac.test.mjs` | A reference Mac, quiet (timed) | `mac-footprint-unread` |
-| `#1121.7ac41325` (retired: amended to `#1121.67106686`, tested in `tests/acceptance/1121-amended/`) | `conformance.test.mjs` › `#1121.7ac41325 …`, listed retired in `scripts/known-failures.json` | — | — |
+| `#1121.7ac41325` (amended to `#1121.67106686`) | removed; tested in `tests/acceptance/1121-amended/` | — | — |
 | `#1121.2d3f8ad4` a failing lint fails packaging; a wrong-code mutation fails AC15 | `conformance.test.mjs` › `#1121.2d3f8ad4 …` | Either (Linux or macOS) | `lint-swallows-findings` (lint half only) |
-| `#1121.2c3ed7a4` (retired: amended to `#1121.e837fd7c`, tested in `tests/acceptance/1121-amended/`) | `hub-suite.test.mjs` › `#1121.2c3ed7a4 …`, listed retired in `scripts/known-failures.json` | — | — |
-| `#1121.5414dc3f` (retired: amended to `#1121.51b03bba`, tested in `tests/acceptance/1121-amended/`) | `hub-suite.test.mjs` › `#1121.5414dc3f …`, listed retired in `scripts/known-failures.json` | — | — |
+| `#1121.2c3ed7a4` (amended to `#1121.e837fd7c`) | removed with `hub-suite.test.mjs`; tested in `tests/acceptance/1121-amended/` | — | — |
+| `#1121.5414dc3f` (amended to `#1121.51b03bba`) | removed with `hub-suite.test.mjs`; tested in `tests/acceptance/1121-amended/` | — | — |
 
 Reference Macs are the models in `crates/deep-show/reference-macs.json` (as `scripts/benchmark.mjs` names them),
 read with `sysctl -n hw.model`. "The Spark" is any Linux machine to these tests; the issue's runs are on linux-arm64.
@@ -54,14 +53,11 @@ read with `sysctl -n hw.model`. "The Spark" is any Linux machine to these tests;
   `t1121.planted@1` with a keyword no node type has, checks the conformance lint really fails on it, then runs
   `packaging.test.ts`'s lint case in the copy and expects it to fail; then plants `enum_off_list: 'required'` in the
   copy's generator and expects AC15's two code cases to fail.
-- **hub-suite**: builds the workspaces and deep-hook. On the Mac it runs the criterion's command as written and reads
-  the summary; on Linux it adds the spec reporter and `cases.mjs` to read each case's state, failure type and message.
 
 ## The base and the twins
 
 The issue says the folded fixes merged in November, so every test here is expected to **pass on the base** on its
-machine (2c3ed7a4 is the exception to watch: `scripts/lanes-lists.mjs` keeps three 1334 files by hand behind their
-redrafts, and the criterion's command still runs them). So each criterion needs a planted wrong program.
+machine. So each criterion needs a planted wrong program.
 
 Twins are in the **line form** (`twins/<name>/lines.json`, `tests/acceptance/1832/README.md`), not whole files.
 `scripts/twins-lint.mjs --listed` refuses any twin added to `scripts/whole-file-twins.json` ("a twin is never added to
@@ -93,8 +89,6 @@ the list"), so that list is unchanged. No twin edits a file under the test paths
   criterion stays open.
 - **`#1121.57264dc8`, "#1477's tests"**: the lane-run files, `built.test.ts` and `redraft/record.test.ts`;
   `record.test.ts` is by hand behind its redraft.
-- **`#1121.7ac41325`'s "or recorded as not judged by the owner's decision"** isn't a test: without a Linux pass the
-  criterion stays open unless the owner records that decision.
 - **`#1121.b19c4794`'s twin** depends on the scan not having tracked the package by the time `load` returns; expected,
   not shown.
 - `lane.json` is new here; whoever lands the folder may move its entries into `scripts/lanes-lists.mjs` instead.
