@@ -14,8 +14,8 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use deep_pixels::gpui::GpuiImage as RgbaImage;
 use gpui_kit::*;
-use image::RgbaImage;
 
 type GlyphKey = (FontId, GlyphId);
 /// A row of glyphs: the clip they're drawn under and their baseline, in whole device pixels.

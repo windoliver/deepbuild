@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-physics build up to date with cargo through #191's prebuild and runs it from the target folder; ac5-import.test.ts also loads packages/jobs/import/urdf/urdf.wasm; no file is timed or slow" }

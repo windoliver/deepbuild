@@ -244,6 +244,19 @@ impl Hub<'_> {
         let resolve = |hub: &Hub, t: &EvalTime| hub.resolve_time(&job.doc, t).map_err(refuse);
         let frames = match &job.range {
             Span::Unbuilt(form) => return Err(json!({"code": "range_unbuilt", "range": form})),
+            Span::Asset(sha) => {
+                let made = doc
+                    .get("assets")
+                    .and_then(Value::as_object)
+                    .and_then(|a| a.values().find(|e| e["sha256"].as_str() == Some(sha)))
+                    .map(|e| &e["job"])
+                    .filter(|j| j["kind"].as_str() == Some("render"));
+                return Err(match made {
+                    Some(j) => json!({"code": "render_still_not_a_frame", "asset": sha, "job": j,
+                        "why": format!("{sha} is the still of the render job {}, display only: an item may show it as an image, and no export takes it as a frame", j["key"].as_str().unwrap_or("with no key"))}),
+                    None => json!({"code": "range_unbuilt", "range": "still.asset"}),
+                });
+            }
             Span::Stages => {
                 return Err(
                     json!({"code": "range_unbuilt", "range": "stages", "why": "range: stages is the pdf handout's"}),
