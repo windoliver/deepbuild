@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: inertia.rs is a Rust file the implementer wires into deep-canvas-physics's lib as a child module of check.rs, run by cargo test -p deep-canvas-physics --lib acceptance_4240 as the README says; no file here is a vitest file, so none is listed timed or slow" }

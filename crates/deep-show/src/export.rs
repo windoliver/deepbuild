@@ -660,6 +660,7 @@ pub enum Span {
     Between(EvalTime, EvalTime),
     Still(EvalTime),
     Marker(String),
+    Asset(String),
     /// #507: each stage's settled still, the pdf handout's pages.
     Stages,
     /// A range form the issue lists that this build does not write, by its name.
@@ -684,11 +685,14 @@ pub fn parse(c: &Map<String, Value>) -> Option<Job> {
         Some(Value::String(w)) if w == "stages" => Span::Stages,
         Some(Value::Array(a)) if a.len() == 2 => Span::Between(at(&a[0])?, at(&a[1])?),
         Some(Value::Object(o)) => match (o.get("still"), o.get("ranges"), o.get("frames")) {
-            (Some(Value::Object(st)), _, _) => match (st.get("t"), st.get("marker")) {
-                (Some(t), None) => Span::Still(at(t)?),
-                (None, Some(m)) => Span::Marker(m.as_str()?.to_string()),
-                _ => return None,
-            },
+            (Some(Value::Object(st)), _, _) => {
+                match (st.get("t"), st.get("marker"), st.get("asset")) {
+                    (Some(t), None, None) => Span::Still(at(t)?),
+                    (None, Some(m), None) => Span::Marker(m.as_str()?.to_string()),
+                    (None, None, Some(a)) => Span::Asset(a.as_str()?.to_string()),
+                    _ => return None,
+                }
+            }
             (_, Some(_), _) => Span::Unbuilt("ranges"),
             (_, _, Some(_)) => Span::Unbuilt("frames"),
             _ => return None,
