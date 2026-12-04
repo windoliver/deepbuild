@@ -24,6 +24,7 @@ use crate::reverb::{self, Reverb};
 use crate::ring::Ring;
 use crate::shape::{
     Crush, CrushSpec, CrushState, Modulate, ModulateSpec, ModulateState, Shaper, ShaperSpec,
+    ShaperState, SHAPER_LATENCY,
 };
 use crate::FLICKS;
 
@@ -380,6 +381,7 @@ impl ProcKind {
         match self {
             ProcKind::Limiter(s) => s.latency(rate) as i64,
             ProcKind::Pitch(s) => (Pitch::samples(s, rate) / 2) as i64,
+            ProcKind::Shaper(_) => SHAPER_LATENCY,
             _ => 0,
         }
     }
@@ -592,8 +594,7 @@ enum UnitState {
     Limiter(LimiterState),
     Delay(DelayState),
     Pitch(PitchState),
-    /// A shaper keeps nothing.
-    Shaper,
+    Shaper(ShaperState),
     Crush(CrushState),
     Modulate(ModulateState),
 }
@@ -607,7 +608,7 @@ impl UnitState {
             UnitState::Limiter(s) => s.bytes(),
             UnitState::Delay(s) => s.bytes(),
             UnitState::Pitch(s) => s.bytes(),
-            UnitState::Shaper => 0,
+            UnitState::Shaper(s) => s.bytes(),
             UnitState::Crush(_) => 24,
             UnitState::Modulate(s) => s.bytes(),
         }
@@ -655,7 +656,7 @@ impl Unit {
             Unit::Limiter(l) => UnitState::Limiter(l.state.clone()),
             Unit::Delay(d) => UnitState::Delay(d.state.clone()),
             Unit::Pitch(p) => UnitState::Pitch(p.state.clone()),
-            Unit::Shaper(_) => UnitState::Shaper,
+            Unit::Shaper(u) => UnitState::Shaper(u.state.clone()),
             Unit::Crush(u) => UnitState::Crush(u.state),
             Unit::Modulate(u) => UnitState::Modulate(u.state.clone()),
         }
@@ -680,14 +681,14 @@ impl Unit {
                 }
             }
             (Unit::Pitch(p), UnitState::Pitch(s)) => p.state.clone_from(s),
+            (Unit::Shaper(u), UnitState::Shaper(s)) => u.state.clone_from(s),
             (Unit::Crush(u), UnitState::Crush(s)) => u.state = *s,
             (Unit::Modulate(u), UnitState::Modulate(s)) => u.state.clone_from(s),
             _ => {}
         }
     }
     /// Its tail, in flicks: to −120 dBFS for a reverb and a delay, its line for a limiter and a
-    /// pitch shifter, its largest delay for modulate, none for an eq, a compressor, a shaper or
-    /// a crush.
+    /// pitch shifter, its largest delay for modulate, none for an eq, a compressor or a crush.
     fn tail(&self, kind: &ProcKind, rate: i64) -> i64 {
         let samples = |n: i64| {
             let f = n as i128 * FLICKS as i128;
@@ -699,6 +700,7 @@ impl Unit {
             (_, ProcKind::Delay(s)) => samples(Delay::tail(s, rate)),
             (_, ProcKind::Pitch(s)) => samples(Pitch::samples(s, rate) as i64),
             (_, ProcKind::Modulate(s)) => samples(Modulate::tail(s, rate)),
+            (_, ProcKind::Shaper(_)) => samples(SHAPER_LATENCY),
             _ => 0,
         }
     }

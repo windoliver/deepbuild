@@ -536,7 +536,7 @@ impl Vello2d {
         marks: &[&Drawn],
         size: [u32; 2],
         options: Options,
-    ) -> Result<image::RgbaImage, Value> {
+    ) -> Result<deep_pixels::RgbaImage, Value> {
         let extent = wgpu::Extent3d {
             width: size[0],
             height: size[1],
@@ -575,7 +575,7 @@ pub fn read_back(
     texture: &wgpu::Texture,
     size: [u32; 2],
     format: wgpu::TextureFormat,
-) -> Result<image::RgbaImage, Value> {
+) -> Result<deep_pixels::RgbaImage, Value> {
     let extent = wgpu::Extent3d {
         width: size[0],
         height: size[1],
@@ -622,7 +622,7 @@ pub fn read_back(
             out.extend_from_slice(&straight([r, p[1], b, p[3]]));
         }
     }
-    image::RgbaImage::from_raw(size[0], size[1], out)
+    deep_pixels::RgbaImage::from_raw(size[0], size[1], out)
         .ok_or_else(|| refused("not_written", "vello_gpu picture"))
 }
 
@@ -639,7 +639,7 @@ fn straight(p: [u8; 4]) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     /// The version of `name` this crate resolves in Cargo.lock (#2497). The lock may hold several
-    /// versions of one name: it holds vello_cpu 0.0.8 for deep-typeset beside the 0.3.0 drawn here.
+    /// versions of one name.
     /// Then this crate's own entry lists the dependency with its version; with a single version it
     /// lists the bare name, and the entry of that name holds the version.
     fn resolved(name: &str) -> Option<String> {
