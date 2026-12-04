@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times a warm-up and five release deep-show exports of a 10 s 1080p60 H.264 film with AAC, judging the receipt's fidelity decode at 1.25 s and color probe at 1 s with each run's idle cores", "timed": ["budgets.test.mjs"] }
