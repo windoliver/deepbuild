@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 33] = [
+pub const PLANTED: [&str; 35] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -40,6 +40,8 @@ pub const PLANTED: [&str; 33] = [
     "set_applies_both",
     "joint_ignores_frame_b_axis",
     "shapeless_mass_ignored",
+    "inertia_scale_above_zero_only",
+    "inertia_scale_own_centre",
     "occurrences_rebuild_uses",
     "take_reads_twice",
 ];

@@ -495,9 +495,20 @@ fn run_check(args: &[String]) -> Result<i32, String> {
     )?;
     if serving {
         let author = Author::of(args, &panel)?;
-        let served = serve(check, host, app_pid, &author, &mut held, |result, held| {
-            write(result, host_pid.get(), &held.trees, &held.found)
-        });
+        let runs = Runs {
+            path: host_path,
+            current: panel,
+            previous: flag(args, "--previous").map(PathBuf::from),
+        };
+        let served = serve(
+            check,
+            host,
+            &runs,
+            app_pid,
+            &author,
+            &mut held,
+            |result, held| write(result, host_pid.get(), &held.trees, &held.found),
+        );
         return served.or_else(|error| stopped(error, &held));
     }
     Ok(i32::from(failed))
@@ -506,8 +517,87 @@ fn run_check(args: &[String]) -> Result<i32, String> {
 enum Event {
     Command(Value),
     Closed,
-    HostLine(String),
-    HostGone,
+    HostLine(u64, String),
+    HostGone(u64),
+    Started(u64, Result<Host, String>),
+}
+
+struct Runs {
+    path: PathBuf,
+    current: PathBuf,
+    previous: Option<PathBuf>,
+}
+
+fn forward(host: &mut Host, events: &mpsc::Sender<Event>, run: u64) {
+    let lines = std::mem::replace(&mut host.lines, mpsc::channel().1);
+    let events = events.clone();
+    std::thread::spawn(move || {
+        while let Ok(line) = lines.recv() {
+            if events.send(Event::HostLine(run, line)).is_err() {
+                return;
+            }
+        }
+        let _ = events.send(Event::HostGone(run));
+    });
+}
+
+fn version_of(dir: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("gpui-shell.json")).ok()?;
+    let manifest: Value = serde_json::from_str(&text).ok()?;
+    manifest["version"].as_str().map(str::to_owned)
+}
+
+struct Breaker {
+    run: u64,
+    crashes: usize,
+    counted: usize,
+    quarantined: bool,
+    running: PathBuf,
+}
+
+impl Breaker {
+    fn crash(
+        &mut self,
+        why: &str,
+        runs: &Runs,
+        name: &str,
+        check: &mut Check,
+        events: &mpsc::Sender<Event>,
+    ) -> Result<bool, String> {
+        self.run += 1;
+        self.crashes += 1;
+        if crate::hosted::struck(&runs.current, Instant::now()) {
+            let back = runs.previous.clone().filter(|_| !self.quarantined);
+            self.quarantined = true;
+            let Some(back) = back else {
+                self.counted = self.crashes;
+                let said = crate::copy::fill("installed.quarantined", &[&name, &why]);
+                check.lay_out(Node {
+                    kind: "v_flex".to_owned(),
+                    label: None,
+                    ops: Vec::new(),
+                    children: vec![Node {
+                        kind: "text".to_owned(),
+                        label: Some(said),
+                        ops: Vec::new(),
+                        children: Vec::new(),
+                    }],
+                })?;
+                return Ok(false);
+            };
+            self.running = back;
+        }
+        let (path, dir, events, run) = (
+            runs.path.clone(),
+            self.running.clone(),
+            events.clone(),
+            self.run,
+        );
+        std::thread::spawn(move || {
+            let _ = events.send(Event::Started(run, Host::start(&path, &dir, true, None)));
+        });
+        Ok(true)
+    }
 }
 
 /// A report's result when a served tree couldn't be checked.
@@ -582,6 +672,7 @@ impl Author {
 fn serve(
     mut check: Check,
     mut host: Host,
+    runs: &Runs,
     app_pid: u32,
     author: &Author,
     held: &mut Held,
@@ -597,13 +688,7 @@ fn serve(
         }
         let _ = commands.send(Event::Closed);
     });
-    let host_lines = std::mem::replace(&mut host.lines, mpsc::channel().1);
-    std::thread::spawn(move || {
-        while let Ok(line) = host_lines.recv() {
-            let _ = events.send(Event::HostLine(line));
-        }
-        let _ = events.send(Event::HostGone);
-    });
+    forward(&mut host, &events, 0);
     let say = |value: Value| {
         let mut stdout = std::io::stdout().lock();
         let _ = writeln!(stdout, "{value}").and_then(|()| stdout.flush());
@@ -624,6 +709,14 @@ fn serve(
     let mut spent = true;
     let mut owner = false;
     let mut moves = std::mem::take(&mut host.moves);
+    let mut host = Some(host);
+    let mut breaker = Breaker {
+        run: 0,
+        crashes: 0,
+        counted: 0,
+        quarantined: false,
+        running: runs.current.clone(),
+    };
     // The command waiting on the host; others wait behind it.
     let mut waiting: Option<Value> = None;
     let mut since = Instant::now();
@@ -701,7 +794,7 @@ fn serve(
                     }
                 };
                 let Some(message) = message else { continue };
-                if host.send(message).is_ok() {
+                if host.as_mut().is_some_and(|host| host.send(message).is_ok()) {
                     waiting = Some(command);
                     since = Instant::now();
                     break;
@@ -715,22 +808,55 @@ fn serve(
         if closed && waiting.is_none() && queue.is_empty() {
             return finish(held, untold);
         }
-        match inbox.recv_timeout(Duration::from_millis(20)) {
+        let event = match inbox.recv_timeout(Duration::from_millis(20)) {
+            Ok(Event::HostLine(run, _) | Event::HostGone(run) | Event::Started(run, _))
+                if run != breaker.run =>
+            {
+                continue;
+            }
+            event => event,
+        };
+        let crashed = match event {
             // Liveness is the app's own, so a ping passes whatever waits on the host.
             Ok(Event::Command(command)) if command["cmd"] == "ping" => {
-                say(json!({ "pong": command["seq"] }))
+                say(json!({ "pong": command["seq"] }));
+                None
             }
-            Ok(Event::Command(command)) => queue.push_back(command),
-            Ok(Event::Closed) => closed = true,
-            Ok(Event::HostGone) => {
-                gone = true;
-                untold = true;
-                settle(held)?;
-                if waiting.take().is_some() {
-                    say(json!({ "error": "host_gone" }));
+            Ok(Event::Command(command)) if command["cmd"] == "panel_state" => {
+                say(json!({
+                    "state": if breaker.quarantined { "quarantined" } else { "live" },
+                    "crashes": breaker.counted,
+                    "hostPid": host.as_ref().map(|host| host.pid),
+                    "version": version_of(&breaker.running),
+                }));
+                None
+            }
+            Ok(Event::Command(command)) => {
+                queue.push_back(command);
+                None
+            }
+            Ok(Event::Closed) => {
+                closed = true;
+                None
+            }
+            Ok(Event::Started(_, Ok(mut fresh))) => {
+                forward(&mut fresh, &events, breaker.run);
+                breaker.counted = breaker.crashes;
+                waiting = None;
+                if fresh.send(json!({ "cmd": "invalidate" })).is_ok() {
+                    waiting = Some(json!({ "cmd": "invalidate", "quiet": true }));
+                    since = Instant::now();
                 }
+                host = Some(fresh);
+                gone = false;
+                None
             }
-            Ok(Event::HostLine(line)) => {
+            Ok(Event::Started(_, Err(why))) => Some(why),
+            Ok(Event::HostGone(_)) => Some("host_gone".to_owned()),
+            Ok(Event::HostLine(_, line)) => {
+                let Some(host) = host.as_mut() else {
+                    continue;
+                };
                 let reply: Value = serde_json::from_str(&line)
                     .map_err(|_| format!("the panel host wrote {line:?}"))?;
                 if !reply["move"].is_null() {
@@ -765,9 +891,16 @@ fn serve(
                 for unbound in reply["unbound"].as_array().into_iter().flatten() {
                     author.tell_unbound(unbound)?;
                 }
-                let cmd = waiting
-                    .take()
-                    .and_then(|command| command["cmd"].as_str().map(str::to_owned));
+                let taken = waiting.take();
+                let quiet = taken
+                    .as_ref()
+                    .is_some_and(|command| command["quiet"] == true);
+                let tell = |value: Value| {
+                    if !quiet {
+                        say(value);
+                    }
+                };
+                let cmd = taken.and_then(|command| command["cmd"].as_str().map(str::to_owned));
                 if cmd.as_deref() == Some("write") {
                     if let Some(Ok(tree)) = reply["tree"].as_str().map(parse) {
                         check.lay_out(tree)?;
@@ -787,7 +920,7 @@ fn serve(
                                     held.trees.push(tree.to_json(&[]));
                                     held.found.push(json!({ "kind": "unknown_element", "update": update, "element": kind }));
                                     settle(held)?;
-                                    say(json!({ "error": format!("unknown_element {kind}") }));
+                                    tell(json!({ "error": format!("unknown_element {kind}") }));
                                 }
                                 None => {
                                     let bounds = check.lay_out(tree.clone())?;
@@ -799,7 +932,7 @@ fn serve(
                                         held.found.extend(found.iter().cloned());
                                         settle(held)?;
                                     }
-                                    say(
+                                    tell(
                                         json!({ "tree": tree.to_json(&bounds), "violations": found }),
                                     );
                                 }
@@ -812,14 +945,14 @@ fn serve(
                             settle(held)?;
                             check.failed(author.planted.as_deref())?;
                             author.tell(&json!(error))?;
-                            say(json!({ "error": error, "stale": true }));
+                            tell(json!({ "error": error, "stale": true }));
                         }
                         None => {
                             untold = true;
                             settle(held)?;
                             check.failed(author.planted.as_deref())?;
                             author.tell(&reply["error"])?;
-                            say(json!({ "error": reply["error"], "stale": true }));
+                            tell(json!({ "error": reply["error"], "stale": true }));
                         }
                     },
                     Some("press") => {
@@ -833,18 +966,42 @@ fn serve(
                     Some("blur") => say(json!({})),
                     _ => {}
                 }
+                None
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if waiting.is_some() && since.elapsed() > STUCK {
+                if let (Some(host), true) =
+                    (host.as_mut(), waiting.is_some() && since.elapsed() > STUCK)
+                {
                     let _ = host.child.kill();
                     gone = true;
                     untold = true;
-                    waiting = None;
+                    if waiting
+                        .take()
+                        .is_some_and(|command| command["quiet"] != true)
+                    {
+                        say(json!({ "error": "host_stuck" }));
+                    }
                     settle(held)?;
-                    say(json!({ "error": "host_stuck" }));
                 }
+                None
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => return finish(held, untold),
+        };
+        if let Some(why) = crashed {
+            host = None;
+            gone = true;
+            untold = true;
+            settle(held)?;
+            if waiting
+                .take()
+                .is_some_and(|command| command["quiet"] != true)
+            {
+                say(json!({ "error": "host_gone" }));
+            }
+            if breaker.crash(&why, runs, &author.panel, &mut check, &events)? {
+                waiting = Some(json!({ "cmd": "start", "quiet": true }));
+                since = Instant::now();
+            }
         }
     }
 }
