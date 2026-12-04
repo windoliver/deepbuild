@@ -111,7 +111,9 @@ this test starts; its PID is the hook line's `ppid`. Claude Code's transcript is
 `~/.claude/projects/<work folder>/`, Codex's and `quessarine`'s an empty rollout under `~/.codex/sessions/2026/12/03/`,
 each with Codex's required payload fields (`model`, `permission_mode`, `turn_id`). paseo's and `vandrelisk`'s hooks are
 `agent.turn.before` and `agent.turn.after` with paseo's payload fields and no transcript. Each session sends two hooks
-(the second makes its process watched), then its process is killed, and the record is read through `events.read`
+(the second makes its process watched). The core checks a hook against its session after the hub acknowledges it,
+so the test waits, for up to 30 s, until the second hook's event (`user.ask`, or `agent.stop` for paseo's turn end)
+is in the record for that session; checked or not, the hook's event is recorded. Only then is its process killed, and the record is read through `events.read`
 (`session.gone`, `session.end`) with the CLI's control token, matched by session ID, polled for up to 30 s.
 
 ## The tests

@@ -156,7 +156,7 @@ export async function claudeSession(hub, id) {
   const transcript = transcriptAt(join(hub.home, '.claude', 'projects', hub.work.replace(/[^0-9A-Za-z]/g, '-'), `${id}.jsonl`));
   const send = (event, extra) => hook(hub, 'claude-code', alive.pid, event, { session_id: id, transcript_path: transcript, cwd: hub.work, hook_event_name: event, ...extra });
   const hooks = [await send('SessionStart', { source: 'startup' }), await send('UserPromptSubmit', { prompt: 'Say the package name', prompt_id: `p-${id.slice(0, 8)}` })];
-  return { id, agent: 'claude-code', process: alive, hooks };
+  return handled(hub, { id, agent: 'claude-code', process: alive, hooks }, 'user.ask');
 }
 
 export async function codexSession(hub, agent, id) {
@@ -164,7 +164,7 @@ export async function codexSession(hub, agent, id) {
   const transcript = transcriptAt(join(hub.home, '.codex', 'sessions', '2026', '12', '03', `rollout-2026-12-03T10-00-00-${id}.jsonl`));
   const send = (event, extra) => hook(hub, agent, alive.pid, event, { session_id: id, transcript_path: transcript, cwd: hub.work, hook_event_name: event, model: 'gpt-test', permission_mode: 'default', ...extra });
   const hooks = [await send('SessionStart', { source: 'startup' }), await send('UserPromptSubmit', { prompt: 'Say the package name', turn_id: `turn-${id.slice(0, 8)}` })];
-  return { id, agent, process: alive, hooks };
+  return handled(hub, { id, agent, process: alive, hooks }, 'user.ask');
 }
 
 export async function paseoSession(hub, agent, id) {
@@ -172,7 +172,7 @@ export async function paseoSession(hub, agent, id) {
   const tag = id.slice(0, 8);
   const send = (event, extra) => hook(hub, agent, alive.pid, event, { hook_event_name: event, session_id: id, cwd: hub.work, provider: 'copilot', paseo_agent: `agent-${tag}`, bind: `bind-${tag}`, ...extra });
   const hooks = [await send('agent.turn.before', { turn_id: `turn-${tag}` }), await send('agent.turn.after', { turn_id: `turn-${tag}`, outcome: 'completed' })];
-  return { id, agent, process: alive, hooks };
+  return handled(hub, { id, agent, process: alive, hooks }, 'agent.stop');
 }
 
 function call(hub, method, params) {
@@ -204,10 +204,10 @@ function call(hub, method, params) {
   });
 }
 
-async function endings(hub) {
+async function eventsOf(hub, kinds) {
   const out = [];
   for (let after = 0; ;) {
-    const page = (await call(hub, 'events.read', { after, limit: 1000, kinds: ['session.gone', 'session.end'] })).events ?? [];
+    const page = (await call(hub, 'events.read', { after, limit: 1000, kinds })).events ?? [];
     if (!page.length) return out;
     out.push(...page);
     after = page.at(-1).log_pos;
@@ -219,13 +219,21 @@ const ofSession = (event, session) => (event.session ?? event.session_id) === se
 export async function endingsOf(hub, session, until) {
   const deadline = Date.now() + 30_000;
   for (;;) {
-    const found = (await endings(hub)).filter((e) => ofSession(e, session));
+    const found = (await eventsOf(hub, ['session.gone', 'session.end'])).filter((e) => ofSession(e, session));
     if (until(found) || Date.now() > deadline) return found;
     await new Promise((resolve) => setTimeout(resolve, 500)); // deadline: the hub checks agents' processes each second, so the record is polled twice a second for up to 30 s
   }
 }
 
-export const gone = (found) => found.some((e) => e.kind === 'session.gone');
+async function handled(hub, session, kind) {
+  const deadline = Date.now() + 30_000;
+  while (!(await eventsOf(hub, [kind])).some((e) => ofSession(e, session)) && Date.now() <= deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250)); // deadline: the core checks a hook against its session after acknowledging it, so its process lives until the hook's event is recorded, polled for up to 30 s
+  }
+  return session;
+}
+
+export const gone =(found) => found.some((e) => e.kind === 'session.gone');
 export const closedAtExit = (found) => found.some((e) => e.kind === 'session.end' && e.data?.reason === 'process_exited');
 export const refused = (session) => session.hooks.filter((h) => h.timedOut || !h.ack || typeof h.ack !== 'object' || h.ack.error !== undefined);
 export const said = (session, found) => JSON.stringify({ agent: session.agent, hooks: session.hooks.map((h) => ({ event: h.event, timedOut: h.timedOut, ack: h.ack })), endings: found.map((e) => ({ kind: e.kind, data: e.data })) });
