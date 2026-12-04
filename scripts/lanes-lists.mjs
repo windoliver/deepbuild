@@ -1211,3 +1211,5 @@ byHand.push(...['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge'].map((file
 byHand.push('tests/acceptance/1891/ac4-typecheck.test.mjs');
 redrafted['tests/acceptance/2315/hub-trust.test.ts'] = 'tests/acceptance/2315-redraft-trust-a/';
 byHand.push('tests/acceptance/2315/hub-trust.test.ts');
+redrafted['tests/acceptance/3421/recorded.test.ts'] = 'tests/acceptance/3421-redraft-4646/';
+byHand.push('tests/acceptance/3421/recorded.test.ts');
