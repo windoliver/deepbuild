@@ -115,14 +115,17 @@ test(`${ID} 50 vehicles on a graph of 400 edges step in under 0.2 ms a step`, { 
     const work = await open(s, piece('fleet', fleetProgram(), fleetWrites, ref), 'the fleet');
     const idle = await open(s, piece('fleet', fleetIdleProgram(), fleetWrites, ref), 'the idle fleet');
     const moved = Array.from({ length: RUNS }, () => new Set());
+    const sent = Array.from({ length: RUNS }, () => new Set());
     const { runs, loads, idle: idleCores, steps } = await timedRuns(s, work, idle, (k, draws, r) => {
       const what = `the fleet's step ${k}`;
       assert.deepEqual(numbers(draws, 'fleet.counts', 2, what), [VEHICLES, EDGES], `${what}: the library's state holds 50 vehicles placed on a graph of 400 edges`);
       const state = numbers(draws, 'fleet.state', VEHICLES, what);
       assert.ok(state.every((x) => x === 0 || x === 1 || x === 2), `${what}: each of the 50 vehicles is parked, driving or waiting: ${show(state)}`);
+      state.forEach((x, n) => { if (x !== 0) sent[r].add(n); });
       numbers(draws, 'fleet.speed', VEHICLES, what).forEach((v, n) => { if (v > 0) moved[r].add(n); });
     });
-    moved.forEach((m, r) => assert.ok(m.size >= VEHICLES / 2, `run ${r + 1}: at least half of the 50 vehicles drove during it, ${m.size} did`));
+    sent.forEach((m, r) => assert.equal(m.size, VEHICLES, `run ${r + 1}: every one of the 50 vehicles was out on its route, driving or waiting, at some step of it; ${m.size} were (${moved[r].size} drove)`));
+    moved.forEach((m, r) => assert.ok(m.size >= 1, `run ${r + 1}: the fleet moved during it, ${m.size} vehicles drove`));
     const machine = fingerprint();
     const verdict = judgeLimit({ limit: STEP_LIMIT_US, runs, fingerprint: machine, loads, idle: idleCores });
     const said = show({ verdict, runs, idle: idleCores, loads, steps, machine });

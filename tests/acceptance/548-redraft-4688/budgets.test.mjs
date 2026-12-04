@@ -18,6 +18,7 @@ const CHUNKS = 12;
 const FRAMES = 600;
 const WARM = 12;
 const HOVERS = 400;
+const SETTLE = 120;
 const BAKE_STEPS = 4800;
 const EVERY = 60;
 
@@ -171,7 +172,9 @@ test("#548.154ef157 a preview of a 4 MiB state takes under 1 ms: a frame whose h
     const run = driver(bin);
     try {
       const s = await view(run, big);
-      ok(await run.call({ call: 'frame', session: s, play: true }), 'frame');
+      let last = ok(await run.call({ call: 'frame', session: s, play: true }), 'frame');
+      for (let n = 0; n < SETTLE && (last.steps !== 0 || last.stale !== false); n++) last = ok(await run.call({ call: 'frame', session: s }), 'frame');
+      assert.ok(last.steps === 0 && last.stale === false, `the paused view has run every step its playhead needs within ${SETTLE} still frames, before any frame is timed: ${show({ steps: last.steps, stale: last.stale, at: last.at, want: last.want })}`);
       const change = [];
       const still = [];
       for (let n = 0; n < HOVERS; n++) {

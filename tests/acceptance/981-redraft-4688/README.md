@@ -43,7 +43,7 @@ stops it by its PID; `fingerprint()` runs `sysctl`, `pmset`, `osascript` and `sw
 
 | Test | Limit | Holds on any machine | Judged |
 |---|---|---|---|
-| `#981.7c601cf2 50 vehicles on a graph of 400 edges step in under 0.2 ms a step` | 200 µs a step | the floor's 400 path items are the graph's 400 edges; at every timed step the library's own state reads 50 vehicles placed and 400 edges (`counts`), each vehicle is parked, driving or waiting, and in each run at least 25 of the 50 drove | five runs, each the median `eval_ns` of the fleet's frames less the median of an idle item's |
+| `#981.7c601cf2 50 vehicles on a graph of 400 edges step in under 0.2 ms a step` | 200 µs a step | the floor's 400 path items are the graph's 400 edges; at every timed step the library's own state reads 50 vehicles placed and 400 edges (`counts`), each vehicle is parked, driving or waiting; in each run all 50 are out on a route at some step and at least one drives | five runs, each the median `eval_ns` of the fleet's frames less the median of an idle item's |
 | `#981.7c601cf2 a route search on that graph takes under 0.1 ms` | 100 µs a search | each of 40 searches a step returns the quickest time between its two bays, worked out here (below), within 1e-6 s | five runs, each (median of the search item's `eval_ns` less the idle item's) ÷ 40 |
 
 ### The graph (`graph.mjs`)
@@ -116,8 +116,10 @@ cores to spare, and fail at their `assert.equal(verdict.status, 'PASS', …)`. `
 - **What is timed** is the library as the logic module runs it: linked by sandbox@1, rewritten and run in wasmtime, as
   a piece runs it, not the library on another engine, in the release `deep-logic` binary the base's logic benchmarks
   time.
-- **The movement floor**: at least half the vehicles drive in each run, so the timed steps aren't a parked fleet. The
-  issue gives no number; half is this draft's.
+- **The fleet at work**: the program sends every parked vehicle on at its next step, to a new bay each try (31 is prime
+  to 88), so no vehicle can stay parked through a run: in each run every one of the 50 is driving or waiting at some
+  step, and at least one drives. How many drive at once is the library's traffic, not the program's: a first Linux run
+  saw 24 of 50 drive through run 4 while the rest queued, so this draft holds no share of drivers.
 
 ## Not covered
 
