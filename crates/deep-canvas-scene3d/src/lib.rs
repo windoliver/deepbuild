@@ -23,6 +23,7 @@ pub mod field;
 pub mod fixtures;
 pub mod flare;
 pub mod flow;
+pub mod flow3d;
 pub mod frames;
 /// The look's finish in f64, which the look module owns (#418).
 pub use deep_canvas_marks::finish;

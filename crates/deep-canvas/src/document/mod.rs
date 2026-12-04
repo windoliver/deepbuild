@@ -182,6 +182,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "anchors",
 ];
 
 /// Whether `<group>/<name>` is one of an item's own channels: a field of its `adjust`, or its

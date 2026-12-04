@@ -1898,7 +1898,7 @@ pub(crate) fn evaluate_compiled(
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
                 }
-                "mesh.logic@1" => {
+                "mesh.logic@1" | crate::flow3d::KIND => {
                     let at = (map, program, look, outlines, t);
                     chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
@@ -3340,7 +3340,10 @@ fn is_3d_or_contributed(kind: &str) -> bool {
     // A mesh read from the store draws in 3D too, so a scene of glTF models alone is one (#1729).
     is_3d(kind)
         || crate::contributed::draws(kind)
-        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1")
+        || matches!(
+            kind,
+            "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1" | "mesh.ribbon@1"
+        )
 }
 
 pub fn has_3d(doc: &Value) -> bool {

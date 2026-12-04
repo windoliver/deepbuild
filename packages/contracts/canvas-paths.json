@@ -1155,6 +1155,28 @@
       }
     },
     {
+      "entry": "mesh.ribbon@1",
+      "registry": "kind@1",
+      "module": "scene3d",
+      "section": "Mesh ribbon `mesh.ribbon@1`",
+      "paths": {
+        "rays": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#475"
+        },
+        "final": {
+          "answer": "refused",
+          "code": "path_undefined",
+          "task": "#178"
+        },
+        "web": {
+          "answer": "same",
+          "held_by": "document.determinism"
+        }
+      }
+    },
+    {
       "entry": "mesh.sequence@1",
       "registry": "kind@1",
       "module": "scene3d",
