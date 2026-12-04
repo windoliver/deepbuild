@@ -3431,6 +3431,10 @@ export interface AdapterFactsV16 {
       readBy?: AdapterFactsV16Text;
       args: AdapterFactsV16Texts;
     };
+    resume?: {
+      readBy: AdapterFactsV16Text;
+      args: AdapterFactsV16Texts;
+    };
     readOnlyJob?: {
       readBy?: AdapterFactsV16Text;
       args: AdapterFactsV16Texts;
@@ -6969,6 +6973,10 @@ export interface AdapterFactsV9 {
     conformance: AdapterFactsV9Text;
     session?: {
       readBy?: AdapterFactsV9Text;
+      args: AdapterFactsV9Texts;
+    };
+    resume?: {
+      readBy: AdapterFactsV9Text;
       args: AdapterFactsV9Texts;
     };
     readOnlyJob?: {

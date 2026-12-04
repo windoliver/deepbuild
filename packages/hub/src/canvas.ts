@@ -14,6 +14,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { refuse, ulid } from './wire.js';
 import { callAsYou } from './client.js';
+import { agentWords } from './socket-adapters.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
 
 type Obj = Record<string, unknown>;
@@ -384,7 +385,7 @@ export class WorldFile {
 export function nameOf(file: Obj, session: string, agent: string): string {
   const names = isObj(file.names) ? file.names : {};
   const named = names[session] ?? names[agent];
-  return typeof named === 'string' ? named : `${agent === 'codex' ? 'Codex' : agent === 'claude-code' ? 'Claude Code' : agent}: ${session.slice(0, 8)}`;
+  return typeof named === 'string' ? named : `${agentWords(agent)}: ${session.slice(0, 8)}`;
 }
 
 /**

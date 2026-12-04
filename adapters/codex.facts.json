@@ -27,6 +27,10 @@
   "launch": {
     "readBy": "how DeepBuild starts the agent headless: a scripted session in a pseudo-terminal, a read-only job on stdin",
     "conformance": "codex/launch/flags",
+    "resume": {
+      "readBy": "the command a person runs to take a session back up, the session's ID in {session}, in the hub's answer to \"still going?\"",
+      "args": ["resume", "{session}"]
+    },
     "readOnlyJob": {
       "readBy": "DeepBuild's own jobs: Codex's sandbox off because macOS can't nest Seatbelt (exit 71, every command, reads too), so the supervisor's sandbox is what confines it; none of the user's config or MCP servers, prompt on stdin",
       "args": [
