@@ -2,8 +2,8 @@
   "wasm_bindgen": "0.2.129",
   "set": "full",
   "files": {
-    "player.js": "4dc942b86fcd5ae02a4559839f36c5fc94429986ec45995e1b89933c5ea85113",
-    "player_bg.wasm": "ce1b92d4668696466eb437df3fc136c542f10746fc940b66a55fa155ff059c58"
+    "player.js": "fcd4e1d05c14928c03866c17bf64a6469a50cb8fb276d0dd9b514a0abff3c0de",
+    "player_bg.wasm": "2630255fc87ead5185aa85fb21615bb8eaf7d4df02cfea19f6f9bc18f4e4e7d2"
   },
   "core_version": "0.0.0",
   "set_digest": "e93c8744a082d31fa67b2222a912663b667218994313abfd167c07f250f70ffe",
