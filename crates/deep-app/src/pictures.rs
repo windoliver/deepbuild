@@ -277,10 +277,10 @@ pub fn image(sha256: &str) -> Option<Arc<RenderImage>> {
 
 fn decode(sha256: &str) -> Option<Arc<RenderImage>> {
     let bytes = std::fs::read(stored(sha256)?).ok()?;
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+    let mut reader = deep_pixels::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
-    let mut limits = image::Limits::default();
+    let mut limits = deep_pixels::Limits::default();
     limits.max_alloc = Some(64 << 20);
     reader.limits(limits);
     let mut rgba = reader.decode().ok()?.into_rgba8();
@@ -288,5 +288,5 @@ fn decode(sha256: &str) -> Option<Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::Frame::new(rgba)])))
+    Some(Arc::new(RenderImage::new([deep_pixels::gpui::frame(rgba)])))
 }

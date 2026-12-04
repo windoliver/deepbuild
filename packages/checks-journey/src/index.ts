@@ -119,7 +119,7 @@ export interface Requirement { req: string; depth: Depth; oracle: 'code' | 'mode
 interface TasteAsk { kind: 'taste'; screenshot: string; reading: string }
 /** What the core would make of the run for a requirement: the checks that count, and the verdict row that applies. */
 export interface Cover { counted: string[]; wouldBe: 'PASS' | 'FAIL' | 'INVALID' | 'BLOCKED' | 'INCONCLUSIVE'; reasons: string[]; ask?: TasteAsk; sendBack: boolean; failure?: Failure }
-export interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
+interface LayoutStep { id: string; line: number | null; state: 'read' | 'not reached'; findings: Finding[]; screenshot: string | null; marked: string | null }
 export interface LayoutProfile { name: ProfileName; width: number; height: number; theme: 'light' | 'dark'; environment: Record<string, string>; key: string; outcome: JourneyRun['outcome']; failures: Failure[]; steps: LayoutStep[] }
 export interface LayoutReading { journey: string; run: string; profiles: LayoutProfile[]; record: string | null }
 export interface KeysReading { journey: string; run: string; outcome: JourneyRun['outcome']; failures: Failure[]; steps: KeysStep[]; video: string | null; trace: string | null; record: string | null }
@@ -326,7 +326,7 @@ async function runBrowser(o: JourneyRunOptions, journey: Journey, text: string, 
   const plantedDeadline = o.plant === 'deadline-under-expect';
   const deadlineOf = (s: Journey['steps'][number]): number => stepDeadline(o, s);
   const job: Job = {
-    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? false, ...(extra.keys ? { keys: extra.keys } : {}), settleMs: 4000, hold: o.environment?.plant === 'swap-partway', masks: journey.masks.map((m) => toDriver(m)!),
+    url: stack.url, profile: { ...(extra.profile ?? PROFILE), reducedMotion }, video: true, trace: true, settle: extra.settle ?? false, layout: extra.layout ?? false, ...(extra.keys ? { keys: extra.keys } : {}), settleMs: 4000, hold: o.environment?.plant === 'swap-partway', ...(journey.virtualTime ? { virtual_time: true } : {}), masks: journey.masks.map((m) => toDriver(m)!),
     // The planted runner sets each step's deadline under its expect's timeout, so an element that never shows overruns the step.
     steps: journey.steps.map((s) => ({ id: s.id, line: s.line, deadlineMs: deadlineOf(s), timeoutMs: plantedDeadline ? s.timeoutMs : timeoutUnder(s.deadlineMs, s.timeoutMs), actions: s.actions, expects: s.expects })),
     endState: journey.endState.filter((c) => !c.readback).map((c) => ({ id: c.id, line: c.line, oracle: c.oracle, ...(c.driverLocator ? { locator: c.driverLocator } : {}), ...(c.text !== undefined ? { text: c.text } : {}), ...(c.visible !== undefined ? { visible: c.visible } : {}) })),
@@ -352,7 +352,7 @@ async function runBrowser(o: JourneyRunOptions, journey: Journey, text: string, 
   run.tree = run.served.served === 'checkout' ? treeDigest(o.checkout) : null;
   try {
     await record(o, journey, text, stack.url, run, driven, writer, scrub, extra.source ?? o.run);
-    return { report: driven.report, render: driven.report ? renderOf(driven) : null };
+    return { report: driven.report, render: driven.report && job.settle ? renderOf(driven) : null };
   } finally {
     // The driver's process is reaped with the stack's teardown, after the run's time: its report and files are read.
     reaping.push(driven.settled.then(() => discard(driven)));

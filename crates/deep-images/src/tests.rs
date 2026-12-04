@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use image::{ImageFormat, RgbaImage};
+use deep_pixels::{ImageFormat, RgbaImage};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -21,7 +21,7 @@ fn store() -> Arc<Store> {
 
 /// A `w × h` PNG of one color put in `store`, by its hash.
 fn put(store: &Store, w: u32, h: u32, color: [u8; 4]) -> [u8; 32] {
-    let image = RgbaImage::from_pixel(w, h, image::Rgba(color));
+    let image = RgbaImage::from_pixel(w, h, deep_pixels::Rgba(color));
     let mut png = std::io::Cursor::new(Vec::new());
     image.write_to(&mut png, ImageFormat::Png).unwrap();
     let bytes = png.into_inner();
