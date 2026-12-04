@@ -2319,7 +2319,7 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "sky@1" if sky.is_none() => {
-                    sky = Some(crate::sky::parse(id, params, look, assets)?);
+                    sky = Some(crate::sky::parse(id, params, look, assets, outlines.planted)?);
                 }
                 k if light::KINDS.contains(&k) => {
                     let m = world(&items, id);
@@ -2743,6 +2743,9 @@ pub(crate) fn evaluate_compiled(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
+    if let Some(k) = sky.as_mut().filter(|k| k.atmosphere.is_some()) {
+        air(k, sun.as_ref(), &mut lights, camera.eye[1]);
+    }
     let probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
     // #149: a drawing look lights its marks from its own light, with no Light item.
     if let (None, true, Some(l)) = (&sun, lights.is_empty(), drawn_light(look)) {
@@ -2874,6 +2877,40 @@ pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t:
         &mut Vec::new(),
     );
     world(&items, id)
+}
+
+fn air(sky: &mut crate::sky::Sky, sun: Option<&Sun>, lights: &mut [light::Light], eye_y: f64) {
+    let Some(a) = sky.atmosphere.as_ref() else {
+        return;
+    };
+    if sky.environment.is_none() {
+        sky.environment = Some(crate::sky::Environment {
+            from: crate::sky::Source::Sky,
+            intensity: 1.0,
+            rotation: 0.0,
+            size: 128,
+            mix: None,
+            sun_from: None,
+        });
+    }
+    let named = sky.sun.as_deref().or(sun.map(|s| s.id.as_str()));
+    let Some(l) = named.and_then(|id| {
+        lights
+            .iter_mut()
+            .find(|l| l.id == id && l.kind == light::LightKind::Sun)
+    }) else {
+        return;
+    };
+    let toward = l.dir.map(|v| -v);
+    let tint = a.sun_tint(toward);
+    sky.air_sun = Some(crate::sky::AirSun {
+        toward,
+        light: l.color.map(|c| c * l.intensity),
+        tint,
+        angle: l.angle,
+        height: eye_y.max(0.0).round(),
+    });
+    l.color = [0, 1, 2].map(|k| l.color[k] * tint[k]);
 }
 
 /// The document's light probes, each captured or baked from what it sees (#427). Figures and

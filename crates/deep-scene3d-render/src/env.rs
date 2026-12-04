@@ -3,6 +3,8 @@
 //! roughness m ÷ (mips − 1) (env.wgsl), and projected into nine irradiance coefficients. The
 //! solids read both through the lights' bind group; nothing here is rebuilt while the key holds.
 
+use deep_canvas_scene3d::atmosphere::{self, Tables};
+use deep_canvas_scene3d::sky::AirSun;
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::sky::{Sky, Source};
 use deep_gpu::device::Device;
@@ -596,12 +598,35 @@ pub fn source(sky: &Sky, from: &Source) -> Equirect {
     }
 }
 
+/// The atmosphere's sky as an equirectangular image, through its sky-view table at the eye's
+/// height and the key sun.
+pub fn air(tables: &Tables, sun: Option<&AirSun>) -> (Equirect, Vec<[f64; 3]>) {
+    let Some(s) = sun else {
+        return (Equirect::from_fn([4, 2], |_| [0.0; 3]), Vec::new());
+    };
+    let view = atmosphere::sky_view(tables, s.height, s.toward);
+    let e = Equirect::from_fn([512, 256], |d| {
+        let c = atmosphere::sky_view_at(&view, d);
+        [0, 1, 2].map(|k| c[k] * s.light[k])
+    });
+    (e, view)
+}
+
 /// The key a cube is prefiltered by: what its source reads and its size.
 pub fn key(sky: &Sky, from: &Source, size: u32) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
     size.hash(&mut h);
     match from {
+        Source::Sky if sky.atmosphere.is_some() => {
+            3u8.hash(&mut h);
+            sky.atmosphere.as_ref().map(|a| a.key()).hash(&mut h);
+            if let Some(s) = &sky.air_sun {
+                for v in s.toward.iter().chain(&s.light).chain(&[s.height]) {
+                    v.to_bits().hash(&mut h);
+                }
+            }
+        }
         Source::Sky => {
             0u8.hash(&mut h);
             for v in sky.top.iter().chain(&sky.low).chain(&[sky.stars]) {

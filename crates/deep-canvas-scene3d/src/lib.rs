@@ -1,6 +1,7 @@
 //! The scene3d canvas module's R2 subset (issue #378): see the crate manifest.
 
 pub mod arrays;
+pub mod atmosphere;
 pub mod attrs;
 pub mod bevel;
 pub mod bind;

@@ -170,6 +170,8 @@ struct Lights {
     fill: vec4<f32>,
     // x: what a world point's distance along the forward axis is measured from.
     fill_view: vec4<f32>,
+    shafts: vec4<f32>,
+    shaft_lights: vec4<u32>,
 };
 
 @group(1) @binding(0) var<uniform> lights: Lights;
@@ -2661,7 +2663,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         if sss_pass && sw > 0.0 {
             sss_lobe(in, facing, s, m, curved, raw, lit);
         }
-        return targets(see_through(lit, alpha, mode), in.pick);
+        return targets(see_through(lit + shaft_light(in.world, in.pos.xy), alpha, mode), in.pick);
     }
     let facing = max(dot(n, frame.light.xyz), 0.0);
     // A sun (w > 0) lights by its illuminance over an ambient quarter; with none, the view's own
@@ -2681,7 +2683,8 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
     let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
     let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct);
     let a = in.emission.w;
-    return targets(vec4<f32>(fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) * a, a), in.pick);
+    let shaded = fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) + shaft_light(in.world, in.pos.xy);
+    return targets(vec4<f32>(shaded * a, a), in.pick);
 }
 
 // ---- the per-pixel resolve (#424; Object: see-through order): a per-pixel item's fragments

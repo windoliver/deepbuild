@@ -35,6 +35,7 @@ pub mod local_tone;
 pub mod maps;
 mod mesh;
 pub mod mirror;
+pub mod shafts;
 mod module;
 mod motion;
 mod oit;
@@ -476,6 +477,8 @@ struct LightsUniform {
     /// The fill lights' clusters and what their depth is measured from (#1634; fill.rs).
     fill: [f32; 4],
     fill_view: [f32; 4],
+    shafts: [f32; 4],
+    shaft_lights: [u32; 4],
 }
 }
 
@@ -1440,6 +1443,9 @@ struct EnvState {
     to: Option<env::Cube>,
     /// The blurred background's cubes (#426), from and to: one mip at the blur's roughness.
     bg: [Option<env::Cube>; 2],
+    air: Option<deep_canvas_scene3d::atmosphere::Tables>,
+    air_builds: u32,
+    sky_view_builds: u32,
 }
 
 /// A camera as the effects read it: world to clip (column-major), the eye and the near plane.
@@ -2238,6 +2244,9 @@ impl Renderer {
         });
         let env = EnvState {
             prefilter: env::Prefilter::new(d),
+            air: None,
+            air_builds: 0,
+            sky_view_builds: 0,
             buffer: uniform_buffer("scene3d env", std::mem::size_of::<EnvUniform>()),
             sampler: d.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("scene3d env"),
@@ -3313,8 +3322,20 @@ impl Renderer {
                 let partial = self.planted.prefilter_over_frames;
                 let behind = self.env.cube.as_ref().is_some_and(|c| c.filled < c.mips);
                 if self.env.cube.as_ref().map(|c| c.key) != Some(key) || (partial && behind) {
-                    let source = (video.map(|v| backdrop::equirect(v.1)))
-                        .unwrap_or_else(|| env::source(sky, &e.from));
+                    let source = match (&e.from, &sky.atmosphere, video) {
+                        (deep_canvas_scene3d::sky::Source::Sky, Some(a), None) => {
+                            if self.env.air.as_ref().map(|t| t.key) != Some(a.key()) {
+                                self.env.air =
+                                    Some(deep_canvas_scene3d::atmosphere::Tables::build(a));
+                                self.env.air_builds += 1;
+                            }
+                            let tables = self.env.air.as_ref().expect("built above");
+                            self.env.sky_view_builds += u32::from(sky.air_sun.is_some());
+                            env::air(tables, sky.air_sun.as_ref()).0
+                        }
+                        _ => (video.map(|v| backdrop::equirect(v.1)))
+                            .unwrap_or_else(|| env::source(sky, &e.from)),
+                    };
                     let filled = match (&self.env.cube, partial) {
                         (Some(c), true) if c.key == key => Some(c.filled + 1),
                         (_, true) => Some(1),
@@ -3376,6 +3397,8 @@ impl Renderer {
             self.rebind_lights(device);
         }
         self.counts.env_builds = self.env.prefilter.builds;
+        self.counts.air_builds = self.env.air_builds;
+        self.counts.sky_view_builds = self.env.sky_view_builds;
         if let Some(sky) = &scene.sky {
             let inv = ao::invert(camera);
             for c in 0..4 {
@@ -3421,7 +3444,18 @@ impl Renderer {
             // illuminance over the disk's solid angle (never in the environment, which the light
             // itself already lights).
             u.sun[3] = 2.0;
-            if let Some(l) = sky.sun.as_ref().and_then(|id| {
+            if let (Some(a), Some(s)) = (&sky.atmosphere, &sky.air_sun) {
+                u.bg[0] = 2.0;
+                if a.sun_disk {
+                    let radius = (s.angle.max(0.01) / 2.0).to_radians();
+                    let omega = std::f64::consts::TAU * (1.0 - radius.cos());
+                    u.sun = v4(s.toward, radius.cos());
+                    u.sun_color = v4(
+                        [0, 1, 2].map(|k| s.light[k] * s.tint[k] / omega),
+                        0.0,
+                    );
+                }
+            } else if let Some(l) = sky.sun.as_ref().and_then(|id| {
                 scene
                     .lights
                     .iter()
@@ -3579,6 +3613,8 @@ impl Renderer {
             answers: [[0.0; 4]; SHADED],
             fill: [0.0; 4],
             fill_view: [0.0; 4],
+            shafts: [0.0; 4],
+            shaft_lights: [0; 4],
         };
         // Each light's local map (#446).
         let mut local_of = BTreeMap::new();
@@ -3654,6 +3690,7 @@ impl Renderer {
             let local = local_of.get(&i).copied().unwrap_or(0);
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
+        (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();
         let mut order = light::fill_order(&scene.lights, scores);
