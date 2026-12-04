@@ -75,6 +75,34 @@ value, message, plant, test file or other helper changed.
 - **Why it weakens nothing.** `must` throws under the same condition (`!ok`) with the same text; only the error's
   class changes, so a wrong program still fails each test and a right one still passes it.
 
+## Redraft for #4415: the ref update of main
+
+Fourth dispute, from #4415, on `forge.ts`; the first three redrafts stand. #4415 lands a change by advancing main with
+GitHub's ref update, `PATCH /repos/<repo>/git/refs/heads/main` with `{ "sha": "<the judged merge commit>", "force":
+false }`, not by `PUT .../pulls/<n>/merge`. `LandForge` served only the merge; the ref update fell through to #1325's
+forge, which answers 404, so every landing was refused and AC1, AC4, AC5 and AC7 failed whatever a lander following
+#4415 did (as did the suites built on `LandForge`). No criterion's reading, expected value, assertion, message, plant or
+test file changed.
+
+- **The change.** `LandForge` also serves the ref update, as GitHub documents it: 401 for a token the forge doesn't
+  know, 403 without contents write (the caller resolved as #1325's forge resolves one), 422 `Object does not exist` for
+  a commit the forge doesn't hold, 422 `Update is not a fast forward` when the commit doesn't descend from main (force
+  false), 422 `Repository rule violations found` when a ruleset on main refuses it (judged by #1325's rules as a push,
+  not a pull request's merge, so only a bypass actor in mode `always` passes), else 200 with
+  `{ "ref": "refs/heads/main", "object": { "sha", "type": "commit" } }`. It logs the update for `GET /activity` as a
+  merge is logged.
+- **What the suites read off it, as off a merge.** Each open pull request whose head the new main holds is marked merged
+  (`merged`, `mergedSha`, `updated`), the issues its closing keywords name close, and it gets a `merges` entry (`pr`,
+  `began`, `ended`, `sha` = the commit main took); the call counts in `maxInFlight` as a merge does. `drop.nth` counts
+  merges and ref updates together: on the nth, the forge answers 200 as asked and then writes main to a commit with the
+  same parents and message, less the file, exactly as for a merge. `PUT .../pulls/<n>/merge` is unchanged (the hub's
+  Send back revert still merges that way); the drop's git steps moved into one helper both use.
+- **Checked on its own** at the base with a throwaway script: unknown token 401, a person without write 403, a missing
+  commit 422, a commit behind main 422; a ref update to the merge of branch one marked #1 merged and closed `#100` by
+  merge; with `drop: { nth: 2 }` a second ref update answered 200 with the asked sha while main held only `a.txt` and
+  `b.txt` and `merges` named the dropped commit; a following `PUT` merge still merged; under a ruleset requiring pull
+  requests a ref update was refused while the admin bypass was `pull_request`, and went through once it was `always`.
+
 ## Run
 
 ```sh

@@ -160,6 +160,9 @@ unicode-segmentation = "1"
 # through deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps its paths (#4454).
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 
+[target.'cfg(windows)'.dependencies]
+gpui-pre-windows = "=0.3.14"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 # Issue #1606: the device key is a Keychain item only the app that made it reads (the version already in the tree).
@@ -302,3 +305,7 @@ harness = false
 [[test]]
 name = "acceptance_2135"
 path = "../../tests/acceptance/2135/app/later.rs"
+
+[[test]]
+name = "acceptance_4416_arming"
+path = "../../tests/acceptance/4416/arming.rs"

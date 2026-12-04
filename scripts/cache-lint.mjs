@@ -9,19 +9,11 @@
 // on a finding. `--root <dir>` checks another checkout.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { stripRust } from './rust-source.mjs';
+import { lintRoot } from './lint-root.mjs';
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED cache: --root takes a folder\n  Fix: node scripts/cache-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
-if (!existsSync(root)) {
-  console.log(`BLOCKED cache: no checkout at ${root}\n  Fix: node scripts/cache-lint.mjs [--root <checkout>]`);
-  process.exit(2);
-}
+const { root, needs, some } = lintRoot('cache', 'cache-lint');
+needs('crates');
 
 // The holders the issue names, each a cache that must declare its bounds where its file is: a struct's fields, or
 // statics (struct null).
@@ -73,7 +65,7 @@ function holder(code, owner) {
 
 const findings = [];
 let declared = 0;
-const scanned = ['crates', 'vendor'].map((d) => join(root, d)).filter((d) => existsSync(d)).flatMap(files);
+const scanned = some(['crates', 'vendor'].map((d) => join(root, d)).filter((d) => existsSync(d)).flatMap(files), 'Rust file under crates or vendor');
 for (const file of scanned) {
   const path = relative(root, file).split(sep).join('/');
   const text = readFileSync(file, 'utf8');
@@ -139,4 +131,4 @@ if (findings.length) {
   console.log('  Fix: declare both bounds on the cache, `// cache: entries <n>, bytes <n>`, and hold it to them.');
   process.exit(1);
 }
-console.log(`PASS cache: ${declared} long-lived caches declare a bound in entries and in bytes`);
+console.log(`PASS cache: ${declared} long-lived caches declare a bound in entries and in bytes, in ${scanned.length} files read`);

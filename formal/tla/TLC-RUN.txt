@@ -61,6 +61,25 @@ Error: Invariant SingleUseInviteAtomic is violated.
 Error: Invariant SingleUseInviteAtomic is violated.
 103 states generated, 73 distinct states found, 24 states left on queue.
 
+## LandingInTurn.cfg
+Model checking completed. No error has been found.
+72410 states generated, 21146 distinct states found, 0 states left on queue.
+
+## LandingInTurn.merge-on-moved-main.cfg
+Error: Invariant NoUnjudgedTreeOnMain is violated.
+303 states generated, 188 distinct states found, 135 states left on queue.
+
+## LandingInTurn.pause-per-worktree.cfg
+Error: Invariant RepoWidePauseAcrossWorktrees is violated.
+8574 states generated, 3907 distinct states found, 2120 states left on queue.
+
+## LandingInTurn.unsynced-intent.cfg
+Error: Invariant NoLostIssueCloseOnCrash is violated.
+407 states generated, 251 distinct states found, 181 states left on queue.
+
+## LandingInTurn.window-any-outcome.cfg
+Error: Invariant NeverLandFailOrInvalid is violated.
+151 states generated, 105 distinct states found, 81 states left on queue.
 ## AgentEndToEndClosure.cfg
 Model checking completed. No error has been found.
 11 states generated, 6 distinct states found, 0 states left on queue.

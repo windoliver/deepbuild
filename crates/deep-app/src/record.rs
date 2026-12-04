@@ -45,7 +45,13 @@ fn thread_of<'a>(threads: &'a HashMap<String, String>, session: &'a Value) -> &'
 }
 
 /// The hub methods this reader calls, which the app's hello check lists (`hub::NEEDS`); no other module names them.
-pub const CALLS: [&str; 3] = ["inbox.read", "stream.subscribe", "events.read"];
+pub const CALLS: [&str; 4] = [
+    "inbox.read",
+    "stream.subscribe",
+    "events.read",
+    "numbers.read",
+];
+pub const NUMBERS: &str = CALLS[3];
 
 /// The events one refetch asks for at a time.
 const PAGE: usize = 1000;
@@ -1004,6 +1010,10 @@ pub fn history() -> Vec<Value> {
         Some(Source::Local(_, record, _)) => record.to_vec(),
         None => Vec::new(),
     })
+}
+
+pub fn numbers() -> Result<Value, HubError> {
+    crate::hub::call_app(NUMBERS, json!({}))
 }
 
 pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {
