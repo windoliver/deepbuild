@@ -1,0 +1,1 @@
+{"ops":["difference"],"solver":"manifold","triangles":32,"parts":[{"name":"block","triangles":24},{"name":"slot","triangles":8}],"volume":0.22800001078844098,"genus":1}
