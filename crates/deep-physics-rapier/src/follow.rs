@@ -8,6 +8,8 @@ use serde_json::json;
 
 use crate::{joints, v3, Rapier, Twin};
 
+type Turns = (BTreeMap<String, Rotation>, Vec<Raw>);
+
 fn normalized(q: [f64; 4]) -> [f64; 4] {
     let size = q.iter().map(|x| x * x).sum::<f64>().sqrt();
     if size > 0.0 && size.is_finite() {
@@ -18,10 +20,7 @@ fn normalized(q: [f64; 4]) -> [f64; 4] {
 }
 
 impl Rapier {
-    pub(crate) fn turns(
-        &self,
-        t: &Targets,
-    ) -> Result<(BTreeMap<String, Rotation>, Vec<Raw>), Box<Refusal>> {
+    pub(crate) fn turns(&self, t: &Targets) -> Result<Turns, Box<Refusal>> {
         let (mut turns, mut flips) = (BTreeMap::new(), Vec::new());
         if self.twin == Twin::FollowKeepsRotation {
             return Ok((turns, flips));
