@@ -386,7 +386,7 @@ fn scene_image(n: &Value, scale: f32) -> Option<std::sync::Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    let image = std::sync::Arc::new(RenderImage::new([image::Frame::new(rgba)]));
+    let image = std::sync::Arc::new(RenderImage::new([deep_pixels::gpui::frame(rgba)]));
     SCENES.with(|s| s.borrow_mut().insert(key, image.clone()));
     Some(image)
 }
@@ -1179,7 +1179,7 @@ pub(crate) mod live {
     pub(crate) fn read_back(
         window: &mut Window,
         tries: u32,
-        done: impl FnOnce(Option<image::RgbaImage>, &mut Window, &mut App) + 'static,
+        done: impl FnOnce(Option<deep_pixels::RgbaImage>, &mut Window, &mut App) + 'static,
     ) {
         window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
             Some(frame) => done(Some(frame), window, cx),

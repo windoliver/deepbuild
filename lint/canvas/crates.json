@@ -55,7 +55,7 @@
   "bytemuck": { "version": "1.25.2", "class": "no float math", "why": "Plain-data casts for read-fonts and the rasterizer; no arithmetic." },
   "bytemuck_derive": { "version": "1.12.1", "class": "compile time only", "why": "bytemuck's derive macros; run in the compiler only." },
   "bitflags": { "version": "2.13.2", "class": "no float math", "why": "Flag sets in harfrust; integer code only." },
-  "icu_segmenter": { "version": "2.3.0", "class": "no float math", "why": "UAX #14 line breaks for parley, rule- and dictionary-based; its LSTM model (exp, tanh) is behind the lstm feature, which only a whole-workspace build turns on (deep-typeset's typst, #220), and deep-text builds the non-complex line segmenter, which never runs it. Carried under vendor/ with #2434's hunks, which send that model's exp and tanh to core_maths (docs/adr/0041)." },
+  "icu_segmenter": { "version": "2.3.0", "class": "no float math", "why": "UAX #14 line breaks for parley, rule- and dictionary-based; its LSTM model (exp, tanh) is behind the lstm feature, which only deep-typeset's typst turns on (#220), in its own workspace since #4370, and deep-text builds the non-complex line segmenter, which never runs it. Carried under vendor/ with #2434's hunks, which send that model's exp and tanh to core_maths (docs/adr/0041)." },
   "icu_segmenter_data": { "version": "2.3.0", "class": "no float math", "why": "icu_segmenter's baked break rules; data only." },
   "icu_properties": { "version": "2.3.0", "class": "no float math", "why": "Unicode properties for parley's analysis; table lookups only." },
   "icu_properties_data": { "version": "2.3.0", "class": "no float math", "why": "icu_properties' baked tables; data only." },

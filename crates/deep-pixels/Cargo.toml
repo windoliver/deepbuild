@@ -1,0 +1,19 @@
+[package]
+name = "deep-pixels"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+# Issue #4370: the one image facade every workspace crate decodes, encodes and holds pixels through,
+# over png and zune-jpeg alone. The `image` feature converts to and from the gpui crate's own
+# picture types and encodes a JPEG through it, so no workspace crate names image@0.25 itself.
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"], optional = true }
+png = "0.18"
+zune-core = { version = "0.5", default-features = false }
+zune-jpeg = "0.5"
+
+[features]
+image = ["dep:image"]

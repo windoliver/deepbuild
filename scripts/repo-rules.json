@@ -91,7 +91,36 @@
       }
     ]
   },
+  "singleVersion": [
+    "vello_cpu",
+    "vello_common",
+    "wasm-encoder",
+    "glam",
+    "png",
+    "zune-jpeg",
+    "gif"
+  ],
   "deps": {
+    "tests/vendor-raster/Cargo.toml": {
+      "dependencies": {
+        "glam": {
+          "spec": "^0.33",
+          "why": "Issue #4370: convert through the vendored nalgebra's glam 0.33 conversions, the one glam left in the lock; test-only."
+        },
+        "nalgebra": {
+          "spec": "* path=../../vendor/nalgebra",
+          "why": "Issue #4370: run the vendored nalgebra without its glam 0.30 to 0.32 conversions through its public API; test-only."
+        },
+        "resvg": {
+          "spec": "* path=../../vendor/resvg",
+          "why": "Issue #4370: draw PNG, JPEG and GIF pictures through the vendored resvg on gif 0.14 and zune-jpeg 0.5; test-only."
+        },
+        "tiny-skia": {
+          "spec": "* path=../../vendor/tiny-skia",
+          "why": "Issue #4370: decode and encode PNG pixmaps and masks through the vendored tiny-skia on png 0.18; test-only."
+        }
+      }
+    },
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
         "new-spec": {
@@ -157,6 +186,10 @@
         "jest": {
           "spec": "30.5.2",
           "why": "Issue #30: AC3's Jest run, which the acceptance tests run from the repo's node_modules; the user approved adding it."
+        },
+        "playwright": {
+          "spec": "1.64.1",
+          "why": "Issue #4373: development only now that journeys run on the direct CDP engine (crates/deep-journey-cdp); acceptance tests, spikes and evidence scripts still drive a browser with it, and `npx playwright install chromium` fills the browser cache the engine finds Chromium in."
         },
         "vitest": {
           "spec": "5.0.5",
@@ -234,9 +267,9 @@
           "spec": "^3",
           "why": "Issue #1454: the app signs its answers as the device you paired; the version already in the tree."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #339: the captured frame as gpui's RenderImage, and the held run's frame written as a PNG; on every platform the app builds on since the frame's pixels became a gpui image (show.rs). Already in gpui's tree."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #339: the captured frame as gpui's RenderImage, and the held run's frame written as a PNG; on every platform the app builds on since the frame's pixels became a gpui image (show.rs). Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "deep-text": {
           "spec": "* path=../deep-text",
@@ -271,6 +304,10 @@
         "deep-app": {
           "spec": "* path=.",
           "why": "Issue #1457: the app binary holds the product alone, so its own tests build it again with the spike and fixtures features they read."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #4370: #995's redraft panel test (acceptance_995) reads its pictures through image@0.25 itself, and test files are never edited; gpui keeps that version in the tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -414,9 +451,9 @@
           "spec": "^0.10",
           "why": "Issue #124: deep_drive names its snapshots, screenshots, frames and trace by SHA-256, as the evidence store does. Already in the workspace tree."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #124: masks, highlight strips and PNG encoding of deep_drive's screenshots and recorded frames, on GPUI's own RgbaImage. Already in gpui's tree."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #124: masks, highlight strips and PNG encoding of deep_drive's screenshots and recorded frames, on GPUI's own RgbaImage. Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "crc32fast": {
           "spec": "^1",
@@ -1088,6 +1125,22 @@
         }
       }
     },
+    "crates/deep-journey-cdp/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4373: the pipe pair Chromium is controlled over, placed at its descriptors 3 and 4 between fork and exec; already in the lockfile."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #4373: inflates a screenshot's PNG so a settled screen is two frames equal outside the masks, as the Node driver did with zlib; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4373: the DevTools Protocol messages, one JSON value each; already in the lockfile."
+        }
+      }
+    },
     "crates/deep-text-render/Cargo.toml": {
       "dependencies": {
         "deep-replica": {
@@ -1230,9 +1283,9 @@
           "spec": "* path=../deep-text-gpui",
           "why": "Issue #391: shapes and paints each text mark through the canvas's atlas, never GPUI's text system."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #391: the RgbaImage a writer-layer cache holds and hands GPUI as a RenderImage; already in the workspace tree through gpui."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #391: the RgbaImage a writer-layer cache holds and hands GPUI as a RenderImage. Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "serde_json": {
           "spec": "^1",
@@ -1478,9 +1531,9 @@
           "spec": "* path=../deep-text",
           "why": "Issue #393: the canvas's own shaper for text in snapshots, and the bundled faces the look resolves against."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG; already in the workspace tree."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG. Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "serde_json": {
           "spec": "^1",
@@ -1858,9 +1911,9 @@
           "spec": "^1",
           "why": "Issue #377: the test render module's region records, written to a storage buffer."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #377: window captures written as PNGs, and the blank guard's comparisons read from PNGs."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #377: window captures written as PNGs, and the blank guard's comparisons read from PNGs. Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "serde_json": {
           "spec": "^1",
@@ -2168,9 +2221,9 @@
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a frame's 2D view and the mediums an item's paint lays. Already in the workspace tree."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. The version already in the tree."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "deep-effects-source": {
           "spec": "* path=../deep-effects-source",
@@ -2242,9 +2295,9 @@
           "spec": "^1",
           "why": "Issue #1561: #2032's occluder segments and bins cast to bytes for the light pass's buffers (moved with lightfx.rs from deep-gpu-layer)."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer)."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer). Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "serde_json": {
           "spec": "^1",
@@ -2490,9 +2543,9 @@
           "spec": "^0.10",
           "why": "Issue #498: every job names the file it read or wrote by its SHA-256; already in the tree."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #498: PNG images decoded in the worker; already in the tree (deep-show, deep-app)."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #498: PNG images decoded in the worker. Issue #4370: through the workspace's one picture facade, not image@0.25."
         },
         "png": {
           "spec": "^0.18",
@@ -2647,8 +2700,8 @@
           "why": "Issue #238: deep-sandbox's JSON lines and the kit's file. Already in the workspace tree."
         },
         "wat": {
-          "spec": "=1.263.0",
-          "why": "Issue #238: assembles sandbox@1's kit programs from their text; the version wasmtime 49.0.5 already pulls in."
+          "spec": "=1.258.3",
+          "why": "Issue #238: assembles sandbox@1's kit programs from their text; #4370: the release on wasmparser 0.258.3, the one wasmtime 49.0.5 parses with, so the lock holds one wasmparser and one wasm-encoder."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -2814,10 +2867,6 @@
           "spec": "0.0.0",
           "why": "Issue #37: the Depth type a run and a requirement carry (journey or live), types only."
         },
-        "playwright": {
-          "spec": "1.64.1",
-          "why": "Issue #37: the browser driver journeys run on; the design names Playwright, and its Chromium is the fixed browser build of the environment profile."
-        },
         "yaml": {
           "spec": "2.9.1",
           "why": "Issue #37: journey files and feature entries under .deepbuild/ are YAML; env-local's pinned parser."
@@ -2923,8 +2972,8 @@
           "why": "Issue #531: an item's bake key and its step and state hashes; issue #534 takes 0.11, already in the tree (deep-gpu-layer), whose SHA-256 uses the CPU's SHA instructions, for a 4 MiB checkpoint's and save's hashes."
         },
         "wat": {
-          "spec": "=1.263.0",
-          "why": "Issue #532: assembles logic.budget's calibration programs."
+          "spec": "=1.258.3",
+          "why": "Issue #532: assembles logic.budget's calibration programs; #4370: the release on wasmparser 0.258.3, the one wasmtime 49.0.5 parses with, so the lock holds one wasmparser and one wasm-encoder."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -3002,9 +3051,9 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #1486: the pinned sRGB transfer the levels average through, in linear light."
         },
-        "image": {
-          "spec": "^0.25",
-          "why": "Issue #1486: PNG and JPEG pictures decoded inside the decode caps; already in the tree (deep-codecs, deep-show, deep-app)."
+        "deep-pixels": {
+          "spec": "* path=../deep-pixels",
+          "why": "Issue #4370: PNG and JPEG pictures decoded inside the decode caps, through the workspace's one picture facade."
         },
         "sha2": {
           "spec": "^0.10",
@@ -3025,6 +3074,10 @@
         "png": {
           "spec": "^0.18",
           "why": "Issue #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own decoders, used directly so a frame source can move between the service's workers; already in the tree under image."
+        },
+        "wide": {
+          "spec": "^1",
+          "why": "Issue #4370: a level's block sums four lanes at a time (NEON, AVX or SSE2); already in the tree (rapier, simba)."
         }
       }
     },
@@ -3217,6 +3270,26 @@
         "zune-inflate": {
           "spec": "=0.2.54",
           "why": "Issue #732: inflates a deck's deflated zip entries in the pptx export's fidelity reader, apart from the writer's packing; already in the workspace tree."
+        }
+      }
+    },
+    "spikes/4373/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Spike #4373: the two pipes Chromium's --remote-debugging-pipe reads on fd 3 and writes on fd 4, and the driver's own peak RSS."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4373: the DevTools protocol's messages and the probe's report."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Spike #4373: the AV1 encoder a WebM journey video would take in Rust, already in the workspace's lock (BSD-2-Clause), read for its memory and speed."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5.15",
+          "why": "Spike #4373: decodes the screencast's JPEG frames for the encoder; already in the workspace's lock."
         }
       }
     },
@@ -3939,6 +4012,30 @@
         "ring": {
           "spec": "^0.17",
           "why": "Issue #1355: SHA-256 of the socket's path, which names its pipe on Windows as the hub names it; deep-hook's own digest crate, already in the lockfile."
+        }
+      }
+    },
+    "crates/deep-pixels/Cargo.toml": {
+      "dependencies": {
+        "bytemuck": {
+          "spec": "^1",
+          "why": "Issue #4370: a buffer's bytes read as pixels without a copy; already in the tree."
+        },
+        "image": {
+          "spec": "^0.25",
+          "why": "Issue #4370: behind the `image` feature only, the gpui crate's own picture types and a JPEG encode; gpui keeps image@0.25 in the tree."
+        },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #4370: the picture facade's codecs, in place of image@0.25; already in the tree."
+        },
+        "zune-core": {
+          "spec": "^0.5",
+          "why": "Issue #4370: the picture facade's codecs, in place of image@0.25; already in the tree."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5",
+          "why": "Issue #4370: the picture facade's codecs, in place of image@0.25; already in the tree."
         }
       }
     },
