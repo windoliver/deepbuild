@@ -39,7 +39,10 @@ does two unit checks of one stop (BASE-FAILURE.txt), which is why the hub gets 6
 
 ## What it asserts
 
-`pmset -g assertions` and `ps` are read every 1.5 s from just before the stop until 40 s after the later check ends.
+`pmset -g assertions` and `ps` are read back to back, each reading starting when the one before ends, from just before
+the stop until the first reading taken 40 s or more after the later check ends; the test waits on that reading, not on a
+timer. Identical readings in a row are shown once in the printed timeline, with their count. The only timer bounds the
+hub's start (120 s, then BLOCKED).
 Only assertions the hub's own process tree holds, or a `caffeinate` whose `-w` names the hub's PID (pmset's "on behalf
 of Process ID <hub>") count; every other process's assertion is ignored. With the runs' times from the record:
 

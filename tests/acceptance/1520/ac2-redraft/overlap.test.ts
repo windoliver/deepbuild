@@ -1,18 +1,11 @@
-// #1520 AC2: two checks that run at the same time under the hub use one idle-sleep child, held until the later one ends.
-// A typed turn changes src/cart.ts and stops green; the gate runner starts its two slow checks together (a 20 s one and
-// a 70 s one) on the stop's snapshot, in the hub's two slow slots. Through the whole of both runs, `pmset -g assertions` read every 1.5 s shows one
-// `caffeinate` of the hub's holding PreventUserIdleSystemSleep, the same process before and after the shorter run ends,
-// and none 30 s after the longer run ends. Through the real hub, deep-hook and Claude Code payloads (README).
 import { afterEach, expect, test } from 'vitest';
-import { allEvents, cleanup, Clock, judgedAt, opened, Session, settle, sleep, stopHub, TASK, type Ev } from '../../965/helpers.ts';
-import { AC2, ASSERTION, LONG, LONG_MS, sampler, SHORT, shownSample, startHub, world, type Sample } from './helpers.ts';
+import { allEvents, cleanup, Clock, judgedAt, opened, Session, settle, stopHub, TASK, type Ev } from '../../965/helpers.ts';
+import { AC2, ASSERTION, LONG, LONG_MS, sampler, SHORT, shownSample, shownTimeline, startHub, world, type Sample } from './helpers.ts';
 
 afterEach(cleanup, 60_000);
 
-/** How long after a run's start the hub may take to show its assertion, and the slack of one reading. */
 const START_SLACK = 5000;
 const READ_SLACK = 2000;
-/** The issue's release limit. */
 const RELEASE = 30_000;
 
 interface Span { check: string; run: string; start: number; end: number | undefined; outcome: string | undefined }
@@ -46,17 +39,16 @@ test(`${AC2} two overlapping checks under the hub use one caffeinate child, held
       both = spans(events, stop.claim);
       if (!finished(events)) throw Error(`BLOCKED: the stop's two slow checks did not both start and end within ${LONG_MS / 60_000 + 8} minutes: ${both.map((x) => shownSpan(x, t0)).join('; ') || 'neither started'}; the line was "${seen.line}"`);
       const lastEnd = Math.max(...both.map((x) => x.end!));
-      await sleep(Math.max(0, lastEnd + RELEASE + 10_000 - Date.now()));
+      await reading.until((x) => x.at >= lastEnd + RELEASE + 10_000);
     } finally {
       samples = await reading.stop();
     }
 
     const [first, later] = [...both].sort((a, b) => a.end! - b.end!) as [Span, Span];
     const laterStart = Math.max(first.start, later.start);
-    const timeline = `runs: ${both.map((x) => shownSpan(x, t0)).join('; ')}; readings:\n  ${samples.map((x) => shownSample(x, t0)).join('\n  ')}`;
+    const timeline = `runs: ${both.map((x) => shownSpan(x, t0)).join('; ')}; readings:\n  ${shownTimeline(samples, t0)}`;
     console.log(`${AC2}\n  ${timeline}`);
 
-    // The precondition: the two checks really ran at the same time, long enough to be read.
     if (!(laterStart + START_SLACK + READ_SLACK < first.end!)) throw Error(`BLOCKED: the two checks did not overlap long enough to read (${timeline.split('; readings')[0]})`);
     const inOverlap = samples.filter((x) => x.at >= laterStart + START_SLACK && x.at <= first.end! - READ_SLACK);
     const inTail = samples.filter((x) => x.at >= first.end! + READ_SLACK && x.at <= later.end! - READ_SLACK);

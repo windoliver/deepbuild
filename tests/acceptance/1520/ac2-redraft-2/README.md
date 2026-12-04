@@ -22,12 +22,12 @@ the machine's one table and another suite's hub could show in it.
 ## The surface
 
 - The hub as a process: `deep hub run --root <temp>/root`, with `HOME` a temp folder, as a person runs it.
-- Two checks through the hub's `run.start` (cli role): `fixture-first`, a Node program that runs 45 s, then 15 s later
-  `fixture-second`, one that runs 50 s. `run.start` is the supervisor's run of a named check for a claim (the same
+- Two checks through the hub's `run.start` (cli role): `fixture-first`, a Node program that runs 45 s and writes a mark
+  file 15 s in, then, once that file exists, `fixture-second`, one that runs 50 s. `run.start` is the supervisor's run of a named check for a claim (the same
   path the gate's check runs take), so both run under the hub as its own children.
 - The record through `events.read`: each run's `run.started` and `run.finished`, which prove the overlap.
-- The machine, read only, about once a second from the first check's start until the later one ends:
-  `pmset -g assertions` (its "Listed by owning process" lines) and `ps`.
+- The machine, read only, back to back (each read starts when the last ends) from the first check's start until the
+  later one ends: `pmset -g assertions` (its "Listed by owning process" lines) and `ps`.
 
 ## What it asserts
 
@@ -57,3 +57,10 @@ See `BASE-FAILURE.txt`.
 under `/tmp/dl1520b-*` and removed afterwards. The hub is stopped by its PID; afterwards only its own leftover
 descendants (a command line carrying this suite's marker or its root, or a `caffeinate` tied to it) are stopped, by
 PID, after checking the PID still runs that same command.
+
+## Waits
+
+No fixed wait (the repo's wait and comment ratchets). Every wait ends on its event: the hub's ready line, a reply on
+the socket, a record event, the first check's mark file, the hub's exit. Record and file waits re-read after each
+machine read. The one timer, `within` in `helpers.ts`, only bounds such a wait (`// deadline:`); the 45 s and 50 s
+runs are the fixture programs' own, inside the checks.

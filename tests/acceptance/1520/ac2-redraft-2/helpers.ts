@@ -1,30 +1,25 @@
-// Test-side tools for #1520 AC2 (README): a temp HOME and hub root, the hub as a process (`deep hub run --root`), a
-// small client for its line protocol (cli role: run.start, events.read), and read-only views of the machine: the
-// process table (`ps`) and `pmset -g assertions`. Adapted from tests/acceptance/1106/helpers.ts; this suite keeps its
-// own copy.
-//
-// Safety: nothing here changes a setting or sleeps the Mac; `pmset` is only ever run with `-g` (read). Only
-// assertions held by the hub's own process tree, or by a `caffeinate` waiting on a PID in that tree (`-w <pid>`), are
-// ever counted; other processes' assertions are never counted, touched or stopped. Every process stopped is one this
-// suite started (the hub), or a descendant of it whose command line carries this suite's marker or is a caffeinate
-// tied to the hub, and only by PID. Folders are under /tmp/dl1520b-* and removed afterwards.
-
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import net from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { afterAll } from 'vitest';
 
 export const REPO = fileURLToPath(new URL('../../../../', import.meta.url));
 export const CLI = join(REPO, 'packages/cli/dist/main.js');
 export const NODE = process.execPath;
-/** Carried in every fixture check's command line, so only this suite's runs are ever stopped by it. */
 export const MARKER = 'dl1520b-fixture-check';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Line = { [key: string]: any };
-export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const run = promisify(execFile);
+
+export function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  // deadline: only ever raced against the event a wait is for (a reply, an exit, the next read), so a hang becomes a failure
+  const late = new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), Math.max(0, ms)); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 for (const key of Object.keys(process.env)) if (key.startsWith('CLAUDE') || key.startsWith('DEEP_') || key.startsWith('CODEX')) delete process.env[key];
 const made: string[] = [];
@@ -45,24 +40,22 @@ export function tempDir(): string {
 }
 afterAll(() => { for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-export async function waitFor<T>(probe: () => Promise<T | undefined | false> | T | undefined | false, timeoutMs: number, what: string): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
+export async function waitFor<T>(probe: () => Promise<T | undefined | false> | T | undefined | false, timeoutMs: number, what: string, next: () => Promise<unknown>): Promise<T> {
+  const end = Date.now() + timeoutMs;
   for (;;) {
     const value = await probe();
     if (value !== undefined && value !== false) return value;
-    if (Date.now() > deadline) throw Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
-    await sleep(100);
+    if (Date.now() > end) throw Error(`timed out after ${timeoutMs} ms waiting for ${what}`);
+    await within(next(), end - Date.now());
   }
 }
 
-// ---- The machine, read only.
 export interface Proc { pid: number; ppid: number; command: string }
-export function processes(): Proc[] {
-  const out = execFileSync('/bin/ps', ['-A', '-ww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 });
-  return out.split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter((m) => m !== null).map((m) => ({ pid: Number(m![1]), ppid: Number(m![2]), command: m![3]! }));
+export async function processes(): Promise<Proc[]> {
+  const { stdout } = await run('/bin/ps', ['-A', '-ww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' }, maxBuffer: 64 * 1024 * 1024 });
+  return stdout.split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter((m) => m !== null).map((m) => ({ pid: Number(m![1]), ppid: Number(m![2]), command: m![3]! }));
 }
-/** The hub's process and every process under it. */
-export function tree(root: number, all: Proc[] = processes()): Proc[] {
+export function tree(root: number, all: Proc[]): Proc[] {
   const found = new Map<number, Proc>();
   const self = all.find((p) => p.pid === root);
   if (self) found.set(root, self);
@@ -73,7 +66,6 @@ export function tree(root: number, all: Proc[] = processes()): Proc[] {
   return [...found.values()];
 }
 const isCaffeinate = (command: string) => /(^|\/)caffeinate(\s|$)/.test(command.split(/\s+/)[0] ?? '');
-/** A caffeinate waiting on one of these PIDs (`-w <pid>`, `-w<pid>` or inside a flag group such as `-iw <pid>`). */
 function waitsOn(command: string, pids: Set<number>): boolean {
   const words = command.split(/\s+/);
   for (let i = 1; i < words.length; i++) {
@@ -84,10 +76,9 @@ function waitsOn(command: string, pids: Set<number>): boolean {
   }
   return false;
 }
-/** One assertion `pmset -g assertions` lists under "Listed by owning process". */
 export interface Held { pid: number; name: string; type: string; line: string }
-export function assertions(): { text: string; held: Held[] } {
-  const text = execFileSync('/usr/bin/pmset', ['-g', 'assertions'], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+export async function assertions(): Promise<{ text: string; held: Held[] }> {
+  const { stdout: text } = await run('/usr/bin/pmset', ['-g', 'assertions'], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
   const held: Held[] = [];
   for (const line of text.split('\n')) {
     const m = /^\s*pid (\d+)\(([^)]*)\): \[0x[0-9a-fA-F]+\] \S+ (\w+) named:/.exec(line);
@@ -95,19 +86,17 @@ export function assertions(): { text: string; held: Held[] } {
   }
   return { text, held };
 }
-/** What the hub holds at one moment: its own processes' idle-sleep assertions, and the caffeinates tied to it. */
 export interface Sample { at: number; holders: Held[]; caffeinates: Proc[] }
-export function sample(hub: number): Sample {
-  const all = processes();
+export async function sample(hub: number): Promise<Sample> {
+  const all = await processes();
   const mine = tree(hub, all);
   const pids = new Set(mine.map((p) => p.pid));
   const caffeinates = all.filter((p) => isCaffeinate(p.command) && (pids.has(p.pid) || waitsOn(p.command, pids)));
   const ours = new Set([...pids, ...caffeinates.map((p) => p.pid)]);
-  const { held } = assertions();
+  const { held } = await assertions();
   return { at: Date.now(), holders: held.filter((h) => h.type === 'PreventUserIdleSystemSleep' && ours.has(h.pid)), caffeinates };
 }
 
-// ---- The hub.
 export interface Hub { pid: number; root: string; socket: string; child: ChildProcess; exit: Promise<unknown>; stderr(): string }
 export async function startHub(root: string): Promise<Hub> {
   mkdirSync(root, { recursive: true });
@@ -123,58 +112,67 @@ export async function startHub(root: string): Promise<Hub> {
     });
     void exit.then(() => resolve(undefined));
   });
-  const line = await Promise.race([ready, sleep(120_000).then(() => undefined)]);
+  const line = await within(ready, 120_000);
   const hub = { pid: child.pid!, root, socket: line?.socket as string, child, exit, stderr: () => err };
   if (!line?.ready) { await stopHub(hub); throw Error(`BLOCKED: the hub didn't start (deep hub run --root ${root}): ${err.slice(0, 2000)}`); }
   return hub;
 }
 const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } };
-/** Stops the hub by its PID, then any of its descendants this suite can name as its own, by PID. */
+const signal = (pid: number, name: NodeJS.Signals): void => { try { process.kill(pid, name); } catch { return; } };
 export async function stopHub(hub: Hub): Promise<void> {
-  const under = tree(hub.pid).filter((p) => p.pid !== hub.pid);
+  const under = tree(hub.pid, await processes()).filter((p) => p.pid !== hub.pid);
   const pids = new Set(under.map((p) => p.pid));
-  const leftovers = [...under, ...processes().filter((p) => isCaffeinate(p.command) && waitsOn(p.command, new Set([hub.pid, ...pids])))]
+  const leftovers = [...under, ...(await processes()).filter((p) => isCaffeinate(p.command) && waitsOn(p.command, new Set([hub.pid, ...pids])))]
     .filter((p) => p.command.includes(MARKER) || p.command.includes(hub.root) || isCaffeinate(p.command));
   if (alive(hub.pid)) {
-    try { process.kill(hub.pid, 'SIGTERM'); } catch { /* gone */ }
-    await Promise.race([hub.exit, sleep(20_000)]);
-    if (alive(hub.pid)) try { process.kill(hub.pid, 'SIGKILL'); } catch { /* gone */ }
+    signal(hub.pid, 'SIGTERM');
+    await within(hub.exit, 20_000);
+    if (alive(hub.pid)) signal(hub.pid, 'SIGKILL');
   }
-  await sleep(1000);
-  const now = new Map(processes().map((p) => [p.pid, p.command]));
-  for (const p of leftovers) if (now.get(p.pid) === p.command) try { process.kill(p.pid, 'SIGKILL'); } catch { /* gone */ }
+  let now = new Map<number, string>();
+  const survivors = async () => {
+    now = new Map((await processes()).map((p) => [p.pid, p.command]));
+    return leftovers.every((p) => now.get(p.pid) !== p.command);
+  };
+  await waitFor(survivors, 5_000, 'the hub\'s leftovers to exit on their own', () => Promise.resolve()).catch(() => undefined);
+  for (const p of leftovers) if (now.get(p.pid) === p.command) signal(p.pid, 'SIGKILL');
 }
 
-/** A client of the hub's line protocol with the cli role. */
 export class Client {
   private buffer = '';
   private lines: Line[] = [];
   private ids = 0;
+  private wakers = new Set<() => void>();
   private constructor(private readonly sock: net.Socket) {
+    const wake = () => { for (const w of this.wakers) w(); this.wakers.clear(); };
     sock.setEncoding('utf8');
     sock.on('data', (chunk: string) => {
       this.buffer += chunk;
       let i: number;
       while ((i = this.buffer.indexOf('\n')) >= 0) {
-        try { this.lines.push(JSON.parse(this.buffer.slice(0, i)) as Line); } catch { /* not a line of ours */ }
+        const text = this.buffer.slice(0, i);
         this.buffer = this.buffer.slice(i + 1);
+        try { this.lines.push(JSON.parse(text) as Line); } catch { continue; }
       }
+      wake();
     });
-    sock.on('error', () => undefined);
+    sock.on('error', wake);
+    sock.on('close', wake);
   }
+  private changed(): Promise<void> { return new Promise((resolve) => this.wakers.add(resolve)); }
   static async open(hub: Hub): Promise<Client> {
     const sock = net.connect(hub.socket);
     await new Promise<void>((resolve, reject) => { sock.once('connect', resolve); sock.once('error', reject); });
     const c = new Client(sock);
-    await waitFor(() => c.lines.length > 0, 30_000, "the hub's hello");
+    await waitFor(() => c.lines.length > 0, 30_000, "the hub's hello", () => c.changed());
     sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token: readFileSync(join(hub.root, 'control.token'), 'utf8').trim() })}\n`);
-    await waitFor(() => c.lines.some((l) => l.role === 'cli'), 30_000, 'the cli role');
+    await waitFor(() => c.lines.some((l) => l.role === 'cli'), 30_000, 'the cli role', () => c.changed());
     return c;
   }
   async call(method: string, params: unknown = {}, timeoutMs = 60_000): Promise<Line> {
     const id = `${method}#${++this.ids}`;
     this.sock.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
-    const reply = await waitFor(() => this.lines.find((l) => l.id === id), timeoutMs, `the reply to ${method}`);
+    const reply = await waitFor(() => this.lines.find((l) => l.id === id), timeoutMs, `the reply to ${method}`, () => this.changed());
     if ('error' in reply) throw Error(`${method} refused: ${JSON.stringify(reply.error)}`);
     return reply.result as Line;
   }
@@ -192,15 +190,14 @@ export class Client {
   close(): void { this.sock.destroy(); }
 }
 
-/** A fixture check: `run.start` of a Node program that runs `seconds` and exits 0, named `check`, for a made-up claim. */
-export async function startCheck(client: Client, cwd: string, check: string, seconds: number): Promise<string> {
-  const script = `/* ${MARKER} ${check} */ setTimeout(() => process.exit(0), ${seconds * 1000})`;
-  const { run } = await client.call('run.start', {
+export async function startCheck(client: Client, cwd: string, check: string, seconds: number, mark?: { file: string; afterSeconds: number }): Promise<string> {
+  const signalAt = mark ? `setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(mark.file)}, ''), ${mark.afterSeconds * 1000}); ` : '';
+  const script = `/* ${MARKER} ${check} */ ${signalAt}setTimeout(() => process.exit(0), ${seconds * 1000})`;
+  const { run: id } = await client.call('run.start', {
     check, claim: 'claim:01K1520AC2OVERLAP0000000000', commit: '1520152015201520152015201520152015201520', argv: [NODE, '-e', script], cwd,
   }, 180_000);
-  return run as string;
+  return id as string;
 }
-/** A run's start and finish in the record (ts in ms), once they are there. */
 export function spans(events: Line[], run: string): { started: number | undefined; finished: number | undefined; finishedData: Line | undefined } {
   const started = events.find((e) => e.kind === 'run.started' && (e.subject === run || e.data?.run === run));
   const finished = events.find((e) => e.kind === 'run.finished' && (e.subject === run || e.data?.run === run));
