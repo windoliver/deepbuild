@@ -1,0 +1,1 @@
+{ "alone": false, "why": "node built-ins only: copies the check and the lists into temp trees, reads git show of the base, and reads a replica dump when given one; no build, no timing", "timed": [], "slow": [] }
