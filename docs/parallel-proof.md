@@ -34,6 +34,8 @@ The Mac is the only machine whose results can count as budgets, and the only one
 | Unit lanes, `cargo test`, proof lanes and Stryker for a Mac session | The Spark, by remote lane, once T7 and T8 land | Cores and memory, without loading the Mac |
 | Docs-only changes | The Mac | Nothing to build |
 
+On the reference Windows machine a run that copies a checkout's dependencies, such as `tests/acceptance/1355/gate.test.ts`, keeps `TEMP` and `TMP` on a trusted Dev Drive (ReFS, the copy-on-write staging the design names for Windows) in a folder your account has full control of, with a `python3` that is no venv's, with pytest, first on `PATH` (#4154). On NTFS, Microsoft Defender holds a copy of this repo's `node_modules` to 6.6 s alone and 11.9 s two at once, past the gate's 8 s budget; on the Dev Drive it takes 2.7 and 3.5 s. A fresh Dev Drive's root grants your account only Modify, and a run at low integrity can't label its checkout there (Windows error 5).
+
 A Spark `cargo test` is never PASS on its own: its record lists the tests absent by platform, by comparison with the Mac's reference list (`cargo test -- --list` per target, written into the Mac's evidence record), and the lane is INCONCLUSIVE (platform). First the whole workspace has to build and test on Linux aarch64 (T8): deep-app and its five dependents fail because `image` sits in deep-app's macOS-only dependencies while `picture()` uses it unguarded, `lsof` is hardcoded at its macOS path, and deep-hook's `O_NOFOLLOW` is the x86_64 value, so on aarch64 its symlink refusal does nothing.
 
 ## 4. Build reuse: fixed-path workspaces, not relocated targets
