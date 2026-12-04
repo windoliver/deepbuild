@@ -1,1 +1,0 @@
-{ "alone": true, "why": "timing: starts a hub per test on a stepped clock with two check slots, and times each stop's 300 s journey start against 60 s wake-ups and the fast-lane checks, as tests/acceptance/965/ does" }
