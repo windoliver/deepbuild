@@ -1577,6 +1577,8 @@ impl Live {
                 &mut v.pool,
                 &v.fusing,
             );
+            let images = crate::effects::held_images(&rev.doc, &self.args.assets);
+            v.ops.hold_images(&self.device, &images);
             v.pool.log.warming = false;
             rev.warm = Warm::default();
             v.canonical_draws_live_only = self.plants.render_back_live_only;
@@ -2961,6 +2963,8 @@ fn render_canonical(
     }
     let (options, planted) = plants.ops;
     view.ops = DocOps::new(device, &doc, options, planted, fail);
+    view.ops
+        .hold_images(device, &crate::effects::held_images(&doc, assets));
     view.canonical_draws_live_only = plants.render_back_live_only;
     view.want_targets(&doc, plants.builds_unread_targets);
     let (rung, resolution) = live.unwrap_or((Rung::Base, 1.0));

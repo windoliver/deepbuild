@@ -269,8 +269,11 @@ mod tests {
         let evidence =
             std::env::temp_dir().join(format!("deep-536-hex-hit-{}", std::process::id()));
         let mut png = Vec::new();
-        image::RgbaImage::from_pixel(16, 16, image::Rgba([40, 120, 200, 255]))
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        deep_pixels::RgbaImage::from_pixel(16, 16, deep_pixels::Rgba([40, 120, 200, 255]))
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                deep_pixels::ImageFormat::Png,
+            )
             .expect("a png");
         let sha: String = Sha256::digest(&png)
             .iter()

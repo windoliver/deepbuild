@@ -31,6 +31,7 @@ const fixes = {
   body: "Put <file>.statement.json beside it: drawn, with the script that drew it, or agreed, with a maintainer's signed agreement (scripts/body-fixtures.mjs).",
   leftover: "Remove it: a merge or patch tool's leftover, which nothing reads. Only a vendored crate's own files under vendor/ keep one.",
   security: 'Keep SECURITY.md linking this repository\'s private report form, keep that link in .github/ISSUE_TEMPLATE/config.yml\'s contact_links with a name and an about, each key on one line, and keep the one line ending <!-- security rule --> the same in CONTRIBUTING.md and SECURITY.md, editing both together.',
+  single: 'Bring the dependency that pulls in the second version to the version the rest of the lock holds (cargo tree -i <name>@<version> names it), then run cargo update -p <name>@<version>.',
 };
 const cardHeadings = 'What it is for|Where new code goes|What it may import|Deviations'.split('|');
 // Each pattern's match is the reported value; a home path's placeholders and shared folders don't match.
@@ -446,6 +447,21 @@ function noteSize() {
   }
 }
 
+function checkSingleVersions(names) {
+  if (!names.length) return;
+  const before = results.length;
+  let lock;
+  try {
+    lock = readFileSync(join(root, 'Cargo.lock'), 'utf8');
+  } catch (error) {
+    return report('BLOCKED', 'single-version', `Cargo.lock cannot be read (${error.code ?? error.message})`, fixes.read);
+  }
+  const versions = new Map(names.map((name) => [name, []]));
+  for (const [, name, version] of lock.matchAll(/^\[\[package\]\]\r?\nname = "([^"]+)"\r?\nversion = "([^"]+)"/gm)) versions.get(name)?.push(version);
+  for (const [name, held] of versions) if (held.length > 1) report('FAIL', 'single-version', `Cargo.lock holds ${name} at ${held.length} versions (${held.join(', ')}); ${config} singleVersion allows one`, fixes.single);
+  if (results.length === before) report('PASS', 'single-version', `Cargo.lock holds at most one version of each of ${names.join(', ')}`);
+}
+
 // #2010: the physics build carries no feature or flag that changes its results (scripts/physics-build.mjs).
 function checkPhysicsBuild() {
   const run = spawnSync(process.execPath, [join(root, 'scripts', 'physics-build.mjs')], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -516,7 +532,9 @@ function readConfig() {
     for (const [section, names] of Object.entries(sections ?? {}))
       for (const [name, entry] of Object.entries(names ?? {}))
         for (const field of ['spec', 'why']) if (typeof entry?.[field] !== 'string' || !entry[field].trim()) problems.push(`${manifest} ${section} ${name} has no ${field}`);
-  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {}, licenses: rules.licenses };
+  const single = rules?.singleVersion ?? [];
+  if (!Array.isArray(single) || single.some((name) => typeof name !== 'string' || !name.trim())) problems.push('singleVersion is not a list of crate names');
+  return problems.length ? { error: `${config}: ${problems[0]}` } : { allowed, listed: rules.deps ?? {}, licenses: rules.licenses, single };
 }
 
 checkWorkflows();
@@ -544,6 +562,8 @@ if (files) {
 }
 if (rules.error) report('INVALID', 'licenses', rules.error, fixes.config);
 else await checkLicenses(rules.licenses);
+if (rules.error) report('INVALID', 'single-version', rules.error, fixes.config);
+else checkSingleVersions(rules.single);
 checkPhysicsBuild();
 checkDisplayText();
 checkBodyFixtures();
