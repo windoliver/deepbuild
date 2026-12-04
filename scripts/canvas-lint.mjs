@@ -85,6 +85,7 @@ const fixes = {
   build: 'Remove the build script from the crate in scope: generate nothing at build time, or move the generation to a crate a check never reads.',
   allow: "Remove the attribute: the canvas lint's lints are forbidden, so no allow, expect or warn in the code lifts one.",
   include: 'Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate.',
+  hot: 'Read the document arena\'s typed columns and the bakes\' column slices in the module, and keep serde_json at the ingress and egress boundary (parse, reply, CLI, file) outside it.',
   srgb: 'Decode and encode sRGB through deep_canvas::color::srgb_decode and srgb_encode, the core\'s curve on its pinned power.',
 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -225,7 +226,8 @@ function readScope(list) {
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const colored = metadata.workspace_members.map((id) => packages.get(id)).filter((pkg) => colorCrates.includes(pkg.name) || closure.has(pkg.id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
-  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored };
+  const members = metadata.workspace_members.map((id) => packages.get(id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored, members };
 }
 
 const platformPower = /(?:\.|\bf(?:32|64)\s*::\s*)powf\s*\(/g;
@@ -248,6 +250,54 @@ function scanColor(colored) {
       }
     }
   }
+}
+
+const hotModules = ['eval', 'frame', 'view3d', 'marks2d'];
+const hotCrates = ['deep-gpu', 'deep-gpu-layer', 'deep-logic', 'deep-play', 'deep-physics-rapier', 'deep-show'];
+const drawsCanvas = (name) => name.startsWith(canvasPrefix) || name.endsWith('-render') || hotCrates.includes(name);
+const untypedJson = /\bserde_json\b|\bjson\s*!\s*[([{]|\bValue\b/g;
+
+function hotPath(inCrate) {
+  const steps = inCrate.replace(/\.rs$/, '').split('/').filter((step) => step !== 'src' && step !== 'mod');
+  if (steps.some((step) => step === 'tests' || step.endsWith('_tests')) || steps.at(-1) === 'main' || steps.at(-1) === 'lib') return false;
+  return steps.some((step, k) => hotModules.includes(step) || (step === 'read' && steps[k - 1] === 'bake'));
+}
+
+function testSpans(code) {
+  const spans = [];
+  for (const match of code.matchAll(/#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/g)) {
+    let end = match.index + match[0].length;
+    for (let depth = 1; end < code.length && depth > 0; end++) {
+      if (code[end] === '{') depth++;
+      else if (code[end] === '}') depth--;
+    }
+    spans.push([match.index, end]);
+  }
+  return spans;
+}
+
+function scanHotPaths(members) {
+  let files = 0;
+  for (const { name, root: crateRoot } of members) {
+    const src = join(crateRoot, 'src');
+    if (!drawsCanvas(name)) continue;
+    if (!existsSync(src)) continue;
+    for (const file of readdirSync(src, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath ?? file.path, file.name);
+      const inCrate = toPosix(relative(crateRoot, path));
+      if (!file.isFile() || !file.name.endsWith('.rs') || !hotPath(inCrate)) continue;
+      files++;
+      const source = readFileSync(path, 'utf8');
+      const code = stripRust(source);
+      const tests = testSpans(code);
+      for (const match of code.matchAll(untypedJson)) {
+        if (tests.some(([start, end]) => match.index >= start && match.index < end)) continue;
+        const before = source.slice(0, match.index);
+        report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} untyped JSON (${match[0].replace(/\s+/g, '')}) in a hot-path module, which evaluates or draws every frame or reads a bake`, fixes.hot);
+      }
+    }
+  }
+  return files;
 }
 
 // libm is pinned so every check reads one implementation of each function; that holds only while
@@ -637,7 +687,7 @@ try {
   const { list, error } = readList();
   const listing = readAccepted();
   accepted = listing.accepted ?? {};
-  const { crates, scope, thirdParty, colored } = readScope(list ?? {});
+  const { crates, scope, thirdParty, colored, members } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
   if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
@@ -645,6 +695,7 @@ try {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
     scanColor(colored);
+    const hot = scanHotPaths(members);
     let lines = 0;
     for (const [file, entries] of Object.entries(accepted))
       for (const { finding, count } of entries) {
@@ -654,7 +705,7 @@ try {
     runClippy(scope);
     const curvesOnly = colored.map((crate) => crate.name).filter((name) => !crates.includes(name));
     const curves = curvesOnly.length ? ` and ${plural(curvesOnly.length, 'crate')} read for sRGB curves (${curvesOnly.join(', ')})` : '';
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed, ${plural(hot, 'hot-path file')} free of untyped JSON${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);
