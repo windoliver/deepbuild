@@ -1697,6 +1697,9 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
 | `mesh.asset@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
+| `mesh.ribbon@1.dash` | `none` | closed: determinism | never: a ribbon without dashes says `none` | nothing |
+| `mesh.ribbon@1.profile` | `flat`, `round` | closed: determinism | a ribbon needs a section neither flat nor round | nothing |
+| `mesh.ribbon@1.via` | `auto` | closed: determinism | a ribbon needs a course neither an arc nor a curve gives | a `curve@1` item named in `via` |
 | `mesh.sequence@1.interpolate` | `none`, `linear` | closed: determinism | frames need blending by more than a straight line | more frames |
 | `mesh.sequence@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
 
@@ -2821,6 +2824,8 @@ For: a piece built from public data: the files it reads, each with its publisher
 **Lands:** R1 basic layered, with the memory format; R2 the memory rules and the rest; R3 the map beyond code; R6 `graph.layout@1`, with the circular, shell, spiral, force, stress, spectral and bipartite layouts as a first-party pack, `mix` and `appear`
 
 **As built (#915):** `sankey` ships in `packs/flow-1.0.0` (`deepbuild/flow@1.0.0`, written by `scripts/flow-pack.mjs` from `src/flow.rs`) beside the kind `flow.sankey@1`, a graph written as `{graph, flow, layout}` that expands into one `graph@1` item, and its rules `flow.balance`, `flow.forward` (a value below 0) and `flow.band_width` (a band width typed in place of its value), each refusing, with a planted twin each. A source's own inflow is its node's `value`, drawn as a band into its in-side. The provider ranks and orders the nodes from the graph and its values; the graph module draws the boxes and bands at every frame from the frame's values, so a driver moves them with no relayout, and a counter reads a row as `items/<instance>#<row ID>/value`. A driver on an instance's input that the recipe passes whole writes the derived item's param. Decisions: `docs/adr/0054-flow-diagrams.md`.
+
+**As built (#1051):** `flow3d` ships in the same pack as the kind `flow.flow3d@1 {from, to, via, value, scale: m per unit, profile, dash}`, which expands into one `mesh.ribbon@1` item (Mesh ribbon `mesh.ribbon@1`) hanging from the instance, and its rules `flow.ribbon_width` (a width typed in place of its value) and `flow.forward` (a value below 0), each refusing, with a planted twin each. `flow.scale` takes m per unit for it. An item keeps `anchors: {name → {pos, rot}}`, in its own frame, for its ends. Decisions: `docs/adr/0078-flow-ribbons.md`.
 
 #### Graph and layout memory: network layouts
 
@@ -4611,6 +4616,29 @@ For: a cape or a flag a cloth library steps in logic, a rope or a soft blob whos
 **It can never:** Change the item's topology; skin an item built on another lattice; write back into logic
 
 **Lands:** R6, with the logic module and scene3d
+
+#### Mesh ribbon `mesh.ribbon@1`
+
+For: a flow between two parts of a 3D lab, such as a kettle into its thermal store or a lamp into light and heat, drawn by the flow pack's `flow.flow3d@1`
+
+**Fields**
+
+- `mesh.ribbon@1 {from: ID (or ID#anchor), to: ID (or ID#anchor), via: curve ID | auto = auto, value: number, scale: m per unit, profile: flat | round = flat, dash: {length: m, speed: m/s per unit} | none = none}`
+- As built (#1051): a `flow.flow3d@1` instance expands into one, hanging from the instance, and its evaluated ribbon reads as `items/<instance>/ribbon`: `{width: m, start, end: [x, y, z], dash_travel: m}`
+
+**Semantics:** A ribbon from the point `from` names to the point `to` names, each the item's anchor (`anchors: {name → {pos, rot}}` in its own frame) at its world transform at t, along the `via` curve's samples or, with `auto`, a quadratic arc that rises 0.35 of the distance between the ends. It is value × scale m wide at t: the width of a flat strip that stands upright in the plane of its course, drawn on both sides, or the diameter of a round tube. With `dash`, dashes `length` long with gaps as long draw in the look's accent along it, travelling speed × the integral of the value since the transport's start, so they march from `from` to `to` at a pace that reads the value; under reduced motion they hold still while the width still follows the value. Seeking equals playing.
+
+**Cost:** One mesh of 48 pieces, and one more at each dash's ends, each 4 vertices flat or 24 round, built in world space each frame: about 200 vertices flat and 1,200 round, under 0.1 ms; at most 1,024 dashes along a ribbon. Budget class: as the scene.
+
+**It can never:** Draw a width that isn't its value times the scale; take a negative value (the flow pack refuses it); run its dashes from `to` to `from`
+
+**Paths**
+
+| Entry | rays | final | web |
+|---|---|---|---|
+| `mesh.ribbon@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
+
+**Lands:** R6, with scene3d, motion and the flow pack
 
 #### Instance `instance@1`: cycles
 
@@ -7002,12 +7030,12 @@ A removable singularity is a function of its own: sinc's interval form holds 1 a
 - `damping: {linear: 1/s = 0, angular: 1/s = 0}`
 - `gravity_scale: f32 = 1`; `ccd: bool = false`; `sleep: bool = true`
 - `locks: {linear, angular: [bool; 3]}`
-- `follow: channel path` (kinematic only)
+- `follow: item path` (kinematic only: an item's `at`, a pose, or a field of three numbers such as its `at/pos`, a position)
 - `active: bool = true`
 - `anchors: {name → local point, m}`
 - `priority: i32 = 0`
 
-**Semantics:** A dynamic body is integrated by the backend. Its weight acts at the centre its shapes give, a declared `mass` shared among them by volume, or at `centre_of_mass` when that's written: its inertia stays what its shapes give about their own centre, now taken about the written point, unless `inertia` is written, which is then about the written point. `inertia`, when written, is its moments about its own x, y and z axes through its centre of mass, each above 0, in place of the ones its shapes give at its mass, so twice its shapes' halves its angular acceleration under the same torque. A written moment more than 10 times the one its shapes give at its mass about the same centre and axis, or under a tenth of it, raises the lint `physics.inertia_scale`, a warning naming the body, the axis, both moments and their ratio, since a moment in the wrong unit passes every law a body's moments obey. A dynamic body with no shapes weighs its written `mass` at its origin, turning with its written `inertia` or, with none, not at all, as a point; one with no shapes and no `mass` is refused at check with `physics.missing_field`, naming `mass`. In a 2D world a point is `[x, y]`, `pose.rot` is one number of degrees about +Z, `velocity.angular` one of deg/s, and `locks` are `{linear: [x, y], angular: bool}`. A `pose` output reads the body's own origin either way, never its centre of mass, so a drawn item doesn't move when the field is written. `centre_of_mass` on a static, kinematic or character body is refused at check, naming the field, and so is a point outside the bounds of the body's shapes, naming those bounds. A kinematic body moves to its `follow` target at t(k+1) over the step; that channel is evaluated at t(k+1) inside the step, before the solve. An inactive body is skipped until an `activate` input; a body that appears mid-run is declared inactive and activated. A body with `item` is built at that item's world position and rotation at t = 0. One with `each` is one body per element of the scene's `instance@1` item, addressed `<body>#<element id>`, each with the body's own fields, built in element-ID order at the instancer's world transform at t = 0 × the element's row: its written columns' row, or the element a scatter (`from: distribute(…)`) lays out. Each counts against `capacity.bodies`. Scale stays out of physics: an item, an instancer or an element whose transform scales it is refused with `physics.scaled`, naming it and the scale, so a shape carries its size in metres. A body with both `item` and `each`, or with either and a `pose`, is refused, and so is either outside a scene.
+**Semantics:** A dynamic body is integrated by the backend. Its weight acts at the centre its shapes give, a declared `mass` shared among them by volume, or at `centre_of_mass` when that's written: its inertia stays what its shapes give about their own centre, now taken about the written point, unless `inertia` is written, which is then about the written point. `inertia`, when written, is its moments about its own x, y and z axes through its centre of mass, each above 0, in place of the ones its shapes give at its mass, so twice its shapes' halves its angular acceleration under the same torque. A written moment more than 10 times the one its shapes give at its mass about the same centre and axis, or under a tenth of it, raises the lint `physics.inertia_scale`, a warning naming the body, the axis, both moments and their ratio, since a moment in the wrong unit passes every law a body's moments obey. A dynamic body with no shapes weighs its written `mass` at its origin, turning with its written `inertia` or, with none, not at all, as a point; one with no shapes and no `mass` is refused at check with `physics.missing_field`, naming `mass`. In a 2D world a point is `[x, y]`, `pose.rot` is one number of degrees about +Z, `velocity.angular` one of deg/s, and `locks` are `{linear: [x, y], angular: bool}`. A `pose` output reads the body's own origin either way, never its centre of mass, so a drawn item doesn't move when the field is written. `centre_of_mass` on a static, kinematic or character body is refused at check, naming the field, and so is a point outside the bounds of the body's shapes, naming those bounds. A kinematic body moves to its `follow` target at t(k+1) over the step, so what rests on it is carried and what it meets is pushed; that target is evaluated at t(k+1) inside the step, before the solve. A `follow` that names an item's `at` gives the body that item's `at/pos` and `at/rot`, as its channels set them; one that names its `at/pos` gives the position and leaves the rotation as written. The rotation is three numbers of degrees about x, y and z, or a `quat` channel keyed on that `at/rot`, which only physics reads, taken as written. A rotation that isn't a finite unit quaternion is refused at the step it is read, naming the body and the step. A turn read from degrees of 180° or more in one step writes `fault {kind: speed_cap}` naming the body, since its direction can't be told; one read from a quaternion is taken the short way. An inactive body is skipped until an `activate` input; a body that appears mid-run is declared inactive and activated. A body with `item` is built at that item's world position and rotation at t = 0. One with `each` is one body per element of the scene's `instance@1` item, addressed `<body>#<element id>`, each with the body's own fields, built in element-ID order at the instancer's world transform at t = 0 × the element's row: its written columns' row, or the element a scatter (`from: distribute(…)`) lays out. Each counts against `capacity.bodies`. Scale stays out of physics: an item, an instancer or an element whose transform scales it is refused with `physics.scaled`, naming it and the scale, so a shape carries its size in metres. A body with both `item` and `each`, or with either and a `pose`, is refused, and so is either outside a scene.
 
 **Cost:** O(1) per awake body per substep; about 0 while asleep
 
