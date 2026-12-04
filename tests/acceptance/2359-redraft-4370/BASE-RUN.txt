@@ -1,0 +1,213 @@
+Runs of tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+at the base commit 39ad482f9, made 2026-12-02T18:50Z on macOS 27.2 arm64 (18 cores, load average 33.3 34.7 37.2
+over 1, 5 and 15 min), node v24.22.2, cargo 1.99.1 (5f94df478 2026-08-27). Every command ran with the toolchain's
+folder first on PATH (PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH), where cargo is. Durations
+are replaced by <ms>, the checkout's path by <checkout> and the brief's scratch folder, which is outside the
+repository, by <scratch>.
+
+SHA-256 of the files as run:
+  27a4db0f46f6fed13600d046dad582b8f30e04ee0ae76a3b80db2b7ea3eb51bc  tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+  771582c6d461e2a85273be5f352781d0ce0509b700b0ddbe6161feaa75d9ab30  tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+  bbc5f132f050c9d6fade6877234f90c1ce8a2c95ecce456a020d9d17a24eb3bf  Cargo.lock (the base's, 1,310 packages)
+  f2816464ce3b2bd1a0ac72d989896949c558e0af1c64fa1e95f42920d62d3eb4  <scratch>/moved/Cargo.lock (1,189 packages)
+  f68b88fb7d0482de79ce01f734ac6ffe5d84593ac4a412d55eede5035a642510  <scratch>/moved/crates/deep-typeset/Cargo.lock (342 packages)
+  17e5f205f2b0e21d83d25214a79e32380c5b21100a46cde0942a7aeb17043200  <scratch>/plant.mjs
+
+Nothing reads the network. The Cargo test runs `cargo metadata --format-version 1 --locked --offline
+--manifest-path <workspace>/Cargo.toml` in each workspace it reads, with CARGO_NET_OFFLINE=true and
+RUSTUP_AUTO_INSTALL=0. No build ran. This job wrote nothing in the checkout outside this folder, and the base's
+Cargo.lock hashed the same before and after run 1. The moved tree's two lockfiles hashed the same before and after
+runs 2 and 4 to 6.
+
+The moved shape. Issue #4370's scope moves crates/deep-typeset into a standalone workspace with its own Cargo.lock.
+No such tree is in the base, so one was made in <scratch>/moved, outside the repository:
+
+  git archive HEAD | tar -x -C <scratch>/moved                    (from <checkout>; no target/)
+  root Cargo.toml: "crates/deep-typeset", removed from [workspace] members; nothing else changed
+  crates/deep-typeset/Cargo.toml: an empty [workspace] table appended; nothing else changed
+  .cargo/config.toml: unchanged; its [patch.crates-io] citationberg and [patch."https://github.com/mitex-rs/mitex"]
+    mitex-spec / mitex-spec-gen entries stay there and apply to both workspaces under the tree
+  cp Cargo.lock crates/deep-typeset/Cargo.lock
+  (cd crates/deep-typeset && cargo metadata --offline --format-version 1)   exit 0: pruned to that workspace
+  cargo metadata --offline --format-version 1                                exit 0: root re-resolved
+  cp <checkout>/tests/acceptance/2359-redraft-{3502,4370}/dependencies.test.mjs into the tree at the same paths
+
+Both resolutions printed "patch ... was not used in the crate graph" for the other workspace's patches, and each
+lockfile records them under [[patch.unused]]. Afterwards the root lock holds no deep-typeset, no rkyv, no
+mitex-spec with a link to rkyv and no citationberg link to quick-xml; deep-typeset's lock holds citationberg 0.7.0 ->
+quick-xml 0.41.0 and mitex-spec 0.2.7 -> rkyv 0.8.18, the base's releases.
+
+The plants. Runs 4 to 6 give node `--import <scratch>/plant.mjs`, a preload kept in the scratch folder and not in the
+repository. In the test's process it stands in front of the two things the tests read for deep-typeset's workspace:
+`readFileSync` of crates/deep-typeset/Cargo.lock returns that lock with the plant applied to its text, and
+`spawnSync` of cargo with `--manifest-path .../crates/deep-typeset/Cargo.toml` runs Cargo as the test calls it and
+applies the same plant to the JSON Cargo printed. The root workspace's reads pass through untouched, and the test
+files are not changed. As the process exits the preload prints how often it planted. These are lock-graph plants, as
+the first draft's planted copies are: they show what the tests say of a graph of that shape, never that Cargo
+resolves one.
+
+  old-quick-xml  quick-xml 0.41.0 (citationberg's) set to 0.38.4, with citationberg's edge to it
+  old-rkyv       rkyv 0.8.18 set to 0.7.46
+  no-path        citationberg's edge to quick-xml and mitex-spec's edge to rkyv dropped; both crates stay in the lock
+
+Every run, with what this file and 2359-redraft-3502's file made of it:
+
+  run tree     plant           this file         3502 redraft      what the tests read
+  1   base     (none)          8 pass            8 pass, the same  one workspace: the base's Cargo.lock and its cargo metadata
+  2   moved    (none)          8 pass            2 pass, 6 fail    root lock for rsa; deep-typeset's lock for quick-xml and rkyv
+  3   moved-   (none)          2 pass, 6 fail    -                 moved tree without crates/deep-typeset/Cargo.lock: root lock for all three
+  4   moved    old-quick-xml   6 pass, 2 fail    -                 run 2, quick-xml 0.38.4 on citationberg's edge in deep-typeset's lock
+  5   moved    old-rkyv        6 pass, 2 fail    -                 run 2, rkyv 0.7.46 under mitex-spec in deep-typeset's lock
+  6   moved    no-path         2 pass, 6 fail    -                 run 2, deep-typeset's lock present but with no path to quick-xml or rkyv
+  7   moved=   (none)          2 pass, 6 fail    -                 crates/deep-typeset/Cargo.lock a copy of the root's, not pruned
+
+Runs 3 and 7 were made in a copy of the moved tree, <scratch>/moved-nolock, removed afterwards.
+
+== 1. The base, as the checkout holds it. Expected: all 8 pass with one workspace read, as the 3502 redraft does.
+$ node --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+ℹ rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-app@0.0.0 -> gpui-shell@0.11.0 -> quickjs-jit-stdlib@0.14.1 -> rsa@0.10.0-rc.18
+rsa: RUSTSEC-2023-0071: locked 0.10.0-rc.18, requires >= 0.10.0; deep-panel-host@0.0.0 -> gpui-shell@0.11.0 -> quickjs-jit-stdlib@0.14.1 -> rsa@0.10.0-rc.18
+✔ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+ℹ quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.38.4
+✔ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+ℹ rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.7.46
+✔ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+ℹ deep-app@0.0.0 -> gpui-shell@0.11.0 -> quickjs-jit-stdlib@0.14.1 -> rsa@0.10.0
+ℹ deep-panel-host@0.0.0 -> gpui-shell@0.11.0 -> quickjs-jit-stdlib@0.14.1 -> rsa@0.10.0
+ℹ deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.41.0
+ℹ deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.8.18
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+ℹ Suppression configs inspected: none present. #2298 advisory result is NOT covered; see README.md.
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms <ms>
+exit 0
+
+$ node --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+exit 0
+Its lines, durations replaced, are this file's above, line for line (compared with diff).
+
+== 2. The moved tree. Expected: this file passes 8, reading rsa from the root workspace and quick-xml and rkyv from
+deep-typeset's. The 3502 redraft fails, finding no deep-typeset in the root lock.
+$ cd <scratch>/moved && node --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+exit 0
+Its lines, durations replaced, are run 1's, line for line (compared with diff): the same routes and releases, now
+read from two lockfiles and two resolutions.
+
+$ cd <scratch>/moved && node --test tests/acceptance/2359-redraft-3502/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✖ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✖ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✖ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+ℹ pass 2
+ℹ fail 6
+  ✖ planted rsa@0.10.0-rc.18 / planted quick-xml@0.38.4 / planted rkyv@0.7.46:
+    AssertionError [ERR_ASSERTION]: cannot plant quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195 without its actual affected path
+  ✖ locked quick-xml on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: missing affected path deep-typeset -> citationberg -> quick-xml'
+  ✖ locked rkyv on its affected path
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rkyv: RUSTSEC-2026-0235: missing affected path deep-typeset -> mitex-spec -> rkyv'
+  ✖ Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: missing affected path deep-typeset -> citationberg -> quick-xml',
+    +   'rkyv: RUSTSEC-2026-0235: missing affected path deep-typeset -> mitex-spec -> rkyv'
+exit 1
+
+== 3. The moved tree with crates/deep-typeset/Cargo.lock deleted. Expected: this file falls back to the root lock
+for all three rules, finds no deep-typeset there, and fails as the 3502 redraft does in run 2. A deep-typeset that is
+read nowhere is not a pass.
+$ cd <scratch>/moved-nolock && node --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+ℹ pass 2
+ℹ fail 6
+The six failing tests and their messages are the 3502 redraft's in run 2, line for line.
+exit 1
+
+== 4. Planted old quick-xml in deep-typeset's lock. Expected: the quick-xml test and the Cargo test fail, naming
+quick-xml and both advisories. The planted tests still pass: each sets every affected copy to its fixed release first.
+$ cd <scratch>/moved && PLANT=old-quick-xml node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+✔ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+plant old-quick-xml: 5 reads of crates/deep-typeset/Cargo.lock and 1 of its cargo metadata output planted
+ℹ pass 6
+ℹ fail 2
+  ✖ locked quick-xml on its affected path, and ✖ Cargo resolves offline and locked, each:
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: locked 0.38.4, requires >= 0.41.0; deep-typeset@0.0.0 -> typst@0.15.1 -> typst-library@0.15.1 -> hayagriva@0.10.1 -> citationberg@0.7.0 -> quick-xml@0.38.4'
+exit 1
+
+== 5. Planted old rkyv in deep-typeset's lock. Expected: the rkyv test and the Cargo test fail, naming rkyv and its
+advisory.
+$ cd <scratch>/moved && PLANT=old-rkyv node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+✔ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✔ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+plant old-rkyv: 5 reads of crates/deep-typeset/Cargo.lock and 1 of its cargo metadata output planted
+ℹ pass 6
+ℹ fail 2
+  ✖ locked rkyv on its affected path, and ✖ Cargo resolves offline and locked, each:
+    AssertionError [ERR_ASSERTION]: affected dependency paths must use the fixed releases
+    +   'rkyv: RUSTSEC-2026-0235: locked 0.7.46, requires >= 0.8.17; deep-typeset@0.0.0 -> mitex-spec-gen@0.2.7 -> mitex-spec@0.2.7 -> rkyv@0.7.46'
+exit 1
+
+== 6. deep-typeset's lock present, with no path. Expected: "missing affected path", not a pass.
+$ cd <scratch>/moved && PLANT=no-path node --import <scratch>/plant.mjs --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+✔ AC1 #2359.74e0b9bf: locked rsa on its affected path (<ms>)
+✖ AC1 #2359.74e0b9bf: planted rsa@0.10.0-rc.18 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: locked quick-xml on its affected path (<ms>)
+✖ AC1 #2359.74e0b9bf: planted quick-xml@0.38.4 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: locked rkyv on its affected path (<ms>)
+✖ AC1 #2359.74e0b9bf: planted rkyv@0.7.46 fails with crate/advisory diagnostics (<ms>)
+✖ AC1 #2359.74e0b9bf: Cargo resolves offline and locked, with fixed versions on the resolved paths (<ms>)
+✔ AC3 #2359.4f887837 (suppression-config portion only): no stale ignores or RSA workaround (<ms>)
+plant no-path: 5 reads of crates/deep-typeset/Cargo.lock and 1 of its cargo metadata output planted
+ℹ pass 2
+ℹ fail 6
+  ✖ the three planted tests, each:
+    AssertionError [ERR_ASSERTION]: cannot plant quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195 without its actual affected path
+  ✖ locked quick-xml on its affected path
+    +   'quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: missing affected path deep-typeset -> citationberg -> quick-xml'
+  ✖ locked rkyv on its affected path
+    +   'rkyv: RUSTSEC-2026-0235: missing affected path deep-typeset -> mitex-spec -> rkyv'
+  ✖ Cargo resolves offline and locked, with fixed versions on the resolved paths
+    +   'quick-xml: RUSTSEC-2026-0194, RUSTSEC-2026-0195: missing affected path deep-typeset -> citationberg -> quick-xml',
+    +   'rkyv: RUSTSEC-2026-0235: missing affected path deep-typeset -> mitex-spec -> rkyv'
+exit 1
+
+== 7. crates/deep-typeset/Cargo.lock a byte copy of the moved root lock (no deep-typeset in it), unpruned. Expected:
+locked resolution refuses to rewrite it, and the lock tests find no path. A lockfile that Cargo would change is not
+resolution proof.
+$ cd <scratch>/moved-nolock && cp Cargo.lock crates/deep-typeset/Cargo.lock && node --test tests/acceptance/2359-redraft-4370/dependencies.test.mjs
+ℹ pass 2
+ℹ fail 6
+  ✖ the three planted tests and the two lock tests: run 6's messages
+  ✖ Cargo resolves offline and locked, with fixed versions on the resolved paths
+    AssertionError [ERR_ASSERTION]: FAIL/BLOCKED: offline locked resolution failed; no resolver proof
+    error: cannot update the lock file <repo>/crates/deep-typeset/Cargo.lock because --locked was passed to prevent this
+exit 1
+The copied lock hashed the same after the run (f2816464...), so the test left it unwritten.

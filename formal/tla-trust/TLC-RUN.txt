@@ -20,3 +20,23 @@ Error: Invariant ZeroLargeSecretBoundaryLeak is violated.
 ## ArchiveScrubAndRotation.fixed-margin.cfg
 Error: Invariant ZeroLargeSecretBoundaryLeak is violated.
 532 states generated, 382 distinct states found, 118 states left on queue.
+
+# TLC on QuestionCardArming.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> QuestionCardArming.tla
+
+## QuestionCardArming.cfg
+Model checking completed. No error has been found.
+81944 states generated, 3104 distinct states found, 0 states left on queue.
+
+## QuestionCardArming.no-nonce.cfg
+Error: Invariant NoConfusedDeputyOptionSwap is violated.
+6370 states generated, 377 distinct states found, 204 states left on queue.
+
+## QuestionCardArming.press-clock.cfg
+Error: Invariant NoEarlyArmingBeforeRealHostTime is violated.
+23 states generated, 5 distinct states found, 1 states left on queue.
+
+## QuestionCardArming.no-rearm.cfg
+Error: Invariant NoArmedWhileMovedOrCovered is violated.
+331 states generated, 29 distinct states found, 19 states left on queue.
+

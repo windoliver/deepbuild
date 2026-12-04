@@ -1,0 +1,97 @@
+Base commit 5aee25592. Command, from the worktree root:
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/4654 --no-file-parallelism
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/4654-acceptance/tests/acceptance/4654
+
+ ❯ image-input.test.ts (2 tests | 2 failed) 5088ms
+   ❯ a pass operator’s texture input by hash in view3d (2)
+     × a pass’s image input is the image, not the frame: its output equals the PNG’s pixels ÷ 255, or view3d refuses the input by name 2898ms
+     × an image the call’s assets don’t hold is never drawn as something else: view3d refuses it with a code naming the input 304ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  image-input.test.ts > a pass operator’s texture input by hash in view3d > a pass’s image input is the image, not the frame: its output equals the PNG’s pixels ÷ 255, or view3d refuses the input by name
+AssertionError: expected '4096 of 4096 pixels differ from the i…' to be '0 of 4096 pixels differ from the imag…' // Object.is equality
+
+Expected: "0 of 4096 pixels differ from the image, 0 read the frame's grey 0.5; first: "
+Received: "4096 of 4096 pixels differ from the image, 4096 read the frame's grey 0.5; first: (0, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0000, 0.0000, 0.9020, 1.0000; (1, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0157, 0.0000, 0.9020, 1.0000; (2, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0314, 0.0000, 0.9020, 1.0000; (3, 0) reads 0.5000, 0.5000, 0.5000, 1.0000, the image is 0.0471, 0.0000, 0.9020, 1.0000"
+
+ ❯ image-input.test.ts:61:8
+     59|     }
+     60|     expect(`${wrong.length} of ${SIZE[0] * SIZE[1]} pixels differ from…
+     61|       .toBe(`0 of ${SIZE[0] * SIZE[1]} pixels differ from the image, 0…
+       |        ^
+     62|   }, 3_600_000);
+     63|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  image-input.test.ts > a pass operator’s texture input by hash in view3d > an image the call’s assets don’t hold is never drawn as something else: view3d refuses it with a code naming the input
+AssertionError: view3d drew no frames for a missing image: {"frames":[{"frame":0,"settled":true,"samples":{"drawn":1,"settling":false},"history":{"mode":"none","shows":0,"window":[],"rendered":[]},"resident":[],"selection":[],"hdr":{"state":"off","headroom":1},"frame_seq":0,"pixel_hash":"9830079576264da32eca4a716b4dd624b7a2e54265481f223fedf227cd8db384","final":"a9d93161f0c3eda8c947d3f96735ca5a79802ca042e73a40d695708681aba606","read":{"show.color":{"format":"rgba16float","size":[64,64],"file":"7c0a45bb3d29e989f3044a7925490dbf0ce5f7769ca68b411dceb158c4a77b38","png":"a9d93161f0c3eda8c947d3f96735ca5a79802ca042e73a40d695708681aba606","class":"same_machine"}},"operators":[{"item":"show","operator":"show","drew":"operator"}]}],"passes":[{"name":"scene3d.geometry","reads":[],"writes":["linear","ids","depth"]},{"name":"scene3d.output","reads":["linear"],"writes":["final"]}],"status":{"shows":false,"look":"document","distance":null,"guard":null,"marks":[],"legend":[]},"surface":{"internal_scale":1,"upscale":"none","sharpen":0.2,"size_px":[64,64],"internal_px":[64,64],"mirror_px":null,"msaa":4},"render_targets":[{"name":"color","sample_count":4},{"name":"ids","sample_count":4},{"name":"depth","sample_count":4}],"layers":[{"layer":"main","writer":"agent:sess-alpha","band":"agent"}],"operator_pipelines":["107b65aadb3f2873a36cb99161d11b18"],"packs":[],"notices":[]}: expected [ { frame: +0, settled: true, …(10) } ] to be undefined
+
+- Expected:
+undefined
+
++ Received:
+[
+  {
+    "final": "a9d93161f0c3eda8c947d3f96735ca5a79802ca042e73a40d695708681aba606",
+    "frame": 0,
+    "frame_seq": 0,
+    "hdr": {
+      "headroom": 1,
+      "state": "off",
+    },
+    "history": {
+      "mode": "none",
+      "rendered": [],
+      "shows": 0,
+      "window": [],
+    },
+    "operators": [
+      {
+        "drew": "operator",
+        "item": "show",
+        "operator": "show",
+      },
+    ],
+    "pixel_hash": "9830079576264da32eca4a716b4dd624b7a2e54265481f223fedf227cd8db384",
+    "read": {
+      "show.color": {
+        "class": "same_machine",
+        "file": "7c0a45bb3d29e989f3044a7925490dbf0ce5f7769ca68b411dceb158c4a77b38",
+        "format": "rgba16float",
+        "png": "a9d93161f0c3eda8c947d3f96735ca5a79802ca042e73a40d695708681aba606",
+        "size": [
+          64,
+          64,
+        ],
+      },
+    },
+    "resident": [],
+    "samples": {
+      "drawn": 1,
+      "settling": false,
+    },
+    "selection": [],
+    "settled": true,
+  },
+]
+
+ ❯ image-input.test.ts:70:91
+     68|     const doc = writeJson(dir, 'picture.json', pictureDoc(asset.sha));
+     69|     const reply = runOne(bin(), dir, view3dCall(doc, SIZE, { read: ['s…
+     70|     expect(reply['frames'], `view3d drew no frames for a missing image…
+       |                                                                                           ^
+     71|     expect(refusalNamesInput(reply), `view3d refuses with a code namin…
+     72|   }, 3_600_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:20:23
+   Duration  5.38s (tests 98%, transform 1%, import 1%)
+
