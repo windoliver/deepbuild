@@ -113,7 +113,7 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -523,7 +523,7 @@ export class Core {
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
-      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir),
+      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir), slept: (from, to) => sleptBetween(this, from, to), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -759,8 +759,7 @@ export class Core {
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
     if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
       const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
-      const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
-      if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
+      await beatGap(this, beat, now, (from, to) => asks.away(from, to), (data) => this.appendCore('machine.slept', data));
       const shown = await due();
       if (shown) {
         await asks.tick();
@@ -769,7 +768,7 @@ export class Core {
       await this.delivery.continues();
       const waiting = (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
       const held = asks.heldUntil();
-      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) };
+      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) || this.supervisor?.holdsAwake === true };
       return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
     });
   }

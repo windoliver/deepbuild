@@ -3026,6 +3026,7 @@ dependencies = [
 name = "deep-synth-job"
 version = "0.0.0"
 dependencies = [
+ "deep-canvas",
  "deep-canvas-media",
  "serde_json",
 ]
