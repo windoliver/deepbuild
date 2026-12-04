@@ -834,7 +834,9 @@ mod tests {
     };
     use serde_json::{json, Value};
 
-    use super::{mount_with, unknown_element, update_of, Hosted, Taken, Update};
+    #[cfg(unix)]
+    use super::mount_with;
+    use super::{unknown_element, update_of, Hosted, Taken, Update};
     use crate::panel_tree::{parse, Node};
 
     const BUTTON: &str =
@@ -1069,6 +1071,7 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     fn fake_host(name: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
         use std::os::unix::fs::PermissionsExt as _;
         let root = std::env::temp_dir().join(format!("deep-hosted-{name}-{}", std::process::id()));
@@ -1086,6 +1089,7 @@ mod tests {
         (host, panel, log)
     }
 
+    #[cfg(unix)]
     #[gpui_kit::test]
     fn an_installed_view_whose_first_tree_passes_is_placed_though_no_one_holds_it(
         cx: &mut TestAppContext,
@@ -1108,6 +1112,7 @@ mod tests {
         assert_eq!(*placed.borrow(), vec![true]);
     }
 
+    #[cfg(unix)]
     #[gpui_kit::test]
     fn an_installed_view_whose_first_tree_is_refused_is_never_placed(cx: &mut TestAppContext) {
         let (host, panel, _) = fake_host("refused");
@@ -1128,6 +1133,7 @@ mod tests {
         assert_eq!(*placed.borrow(), vec![Some("held".to_owned())]);
     }
 
+    #[cfg(unix)]
     #[gpui_kit::test]
     fn each_page_host_runs_from_a_copy_of_its_own_that_goes_with_it(cx: &mut TestAppContext) {
         let (host, panel, log) = fake_host("pages");

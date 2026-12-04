@@ -46,8 +46,10 @@ impl RecordReader {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::super::*;
 
+    #[cfg(unix)]
     #[test]
     fn the_windows_reader_presents_the_token_of_a_hub_started_after_it() {
         use std::io::{BufRead, BufReader, Write};

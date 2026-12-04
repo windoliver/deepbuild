@@ -854,9 +854,11 @@ pub(crate) fn needs_you_heading(
         Some(value),
     )
     .justify_between()
+    .gap(sizes().space(1))
     .group("needs-you-heading")
     .child(
         div()
+            .min_w_0()
             .flex()
             .items_center()
             .gap(sizes().space(1))
@@ -871,9 +873,10 @@ pub(crate) fn needs_you_heading(
                     .aria_label(name)
                     .aria_value(empty.value())
                     .min_h(sizes().space(4))
+                    .min_w_0()
                     .flex()
                     .items_center()
-                    .children(drawn),
+                    .children(drawn.map(|drawn| div().min_w_0().truncate().child(drawn))),
             )
             .children((!popped).then(|| {
                 // An icon of the set at a row's size (#1592), drawn on hover and named in the tree at rest.
@@ -1054,7 +1057,71 @@ fn mark_name(ask: bool, value: &str, entry: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{mark_name, states};
+    use gpui_kit::test::TestWindowExt as _;
+    use gpui_kit::{
+        div, AppContext as _, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
+    };
+
+    use super::{mark_name, needs_you_heading, states};
+    use crate::chrome::sizes;
+    use crate::empties::Empty;
+    use crate::views::heading;
+
+    struct ListWithTheHubDown;
+
+    impl Render for ListWithTheHubDown {
+        fn render(
+            &mut self,
+            _: &mut gpui_kit::Window,
+            _: &mut gpui_kit::Context<Self>,
+        ) -> impl IntoElement {
+            let (s, now) = (sizes(), crate::views::now());
+            let down = Empty::Unreachable {
+                since: Some(now - 60_000),
+            };
+            div()
+                .w(s.sidebar)
+                .flex()
+                .flex_col()
+                .child(needs_you_heading(
+                    0,
+                    down,
+                    now,
+                    false,
+                    crate::chrome::chrome(true),
+                ))
+                .child(div().flex().child(
+                    heading("title-alone", crate::copy::text("views.needs_you")).flex_none(),
+                ))
+        }
+    }
+
+    #[gpui_kit::test]
+    fn the_hub_down_count_sits_apart_from_needs_you_and_ends_inside_the_list(
+        cx: &mut TestAppContext,
+    ) {
+        let window = cx.add_window(|_, _| ListWithTheHubDown);
+        let [row, title, count] = cx
+            .update_window(window.into(), |_, window, cx| {
+                window.render_frame(cx);
+                ["heading:needs-you", "title-alone", "sidebar-count"].map(|id| window.find(id))
+            })
+            .unwrap();
+        let (row, title, count) = (row.bounds(), title.bounds(), count.bounds());
+        let (pad, gap) = (sizes().space(1), sizes().space(1));
+        assert!(
+            count.left() >= row.left() + pad + title.size.width + gap,
+            "the count starts at {:?}, under {gap:?} past Needs you, which ends at {:?}",
+            count.left(),
+            row.left() + pad + title.size.width
+        );
+        assert!(
+            count.right() <= row.right() - pad,
+            "the count ends at {:?}, past the list's edge at {:?}",
+            count.right(),
+            row.right() - pad
+        );
+    }
 
     #[test]
     fn only_an_open_asks_mark_says_needs_you() {
