@@ -252,6 +252,7 @@ mod solver;
 mod vehicle;
 mod wind;
 pub use centre::bounds;
+pub(crate) use centre::{apply, matrix, mul};
 pub use character::{Character, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
 pub use heightfield::HEIGHTFIELD_SAMPLES;

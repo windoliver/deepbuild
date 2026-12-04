@@ -52,6 +52,7 @@ impl Run {
             vehicle: self.vehicle,
             centre: self.centre,
             declared_masses_only: self.declared_masses_only,
+            inertia_scale: self.inertia_scale,
             twin: self.twin,
             falls: self.falls,
             test: self.test,
