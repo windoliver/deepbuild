@@ -4,6 +4,7 @@
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { LINE_WIDTH, verdictLine, type LineRequirement, type LineState, type Outcome, type Result } from '@deepbuild/verdicts';
 import { activePlant } from './plant.js';
+import { resumeCommand } from './socket-adapters.js';
 import { elapsed } from './promises.js';
 import { watched, watchWords } from './watch.js';
 
@@ -159,9 +160,9 @@ export function statusAnswer(claim: ClaimState | undefined, f: StatusFacts): str
     const short = verdictLine({ ...s, ...(s.held ? { held: s.held.map((h) => ({ ...h, reason: '' })) } : {}), ...(s.watch ? { watch: { ...s.watch, why: '' } } : {}) }, room);
     if ([...short].length <= room) first = short;
   }
-  const resume = f.agent === 'codex' ? `codex resume ${f.session}` : `claude --resume ${f.session}`;
+  const resume = resumeCommand(f.agent, f.session);
   return [
     `${first}${tail}`,
-    `work: ${f.worktree} · session ${f.session.slice(0, 8)} (${f.agent}) · resume: ${resume} · deep://sessions/${f.session}`,
+    `work: ${f.worktree} · session ${f.session.slice(0, 8)} (${f.agent})${resume === undefined ? '' : ` · resume: ${resume}`} · deep://sessions/${f.session}`,
   ].join('\n');
 }
