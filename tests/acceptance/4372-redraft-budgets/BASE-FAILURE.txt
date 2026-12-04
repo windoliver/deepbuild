@@ -1,0 +1,32 @@
+Run once at the base, 7fd6b13eb ("Merge pull request #4687 …"), on a Mac17,10 (M5 Max, 64 GB), Dec 4 2026, under a test
+grant: at the base neither test reaches a reading, so no timed grant was taken.
+
+  CARGO_TARGET_DIR=<this tree>/target PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 600 -- \
+    node --test tests/acceptance/4372-redraft-budgets/merge.test.mjs tests/acceptance/4372-redraft-budgets/game-state.test.mjs
+
+tests 4, pass 2, fail 2.
+
+FAIL  #4372.b49eb497 a 10,000-item heavy.scene merge reads timing.merge_ms under 25 ms in five runs after a warm-up, the checks
+      in timing.check_ms not counted
+      deep-canvas builds; the warm-up merge answers `outcome: "merged"` with all 10,009 items, but no `timing`:
+        AssertionError: an answer to a line with "include": ["timing"] carries timing.check_ms: null
+      The base's `deep-canvas merge` reads only `base`, `a`, `b` and `writers` and answers {outcome, doc, hash}. This is the
+      reason expected. (A probe of the same line before the run: merged, 10,009 items, hash f708ad67…, about 305 ms for the
+      whole process under load, no timing field.)
+
+FAIL  #4372.7fb08c63 canvas-game-state's deep-gpu run of the fed 100,000-slot instancer peaks under 200 MB resident above
+      deep-gpu's floor in five runs after a warm-up
+      BLOCKED: #544's assembler, which benchmarks/game-state.mjs assembles its programs with, doesn't build:
+        cargo build --locked --release --manifest-path ~/…/tests/acceptance/544/wat/Cargo.toml exited 101:
+        warning: patch `accesskit_macos v0.26.3 (…/vendor/accesskit_macos)` was not used in the crate graph
+        … (the same warning for each of the workspace's [patch] entries) …
+        error: cannot update the lock file …/tests/acceptance/544/wat/Cargo.lock because --locked was passed to prevent this
+      tests/acceptance/544/wat/Cargo.lock lacks [[patch.unused]] entries for the patches the workspace's patch table added
+      after it was written, so `--locked` refuses. No program is assembled and deep-gpu never runs, so the base gives no
+      reading: BLOCKED, not a budget result. benchmarks/game-state.mjs fails the same way at the base. This job does not
+      fix it; the run reads a budget only once that lockfile builds.
+
+PASS  #4372.b49eb497 planted twin … (runs anywhere; see TWINS-RUN.txt)
+PASS  #4372.7fb08c63 planted twin … (runs anywhere; see TWINS-RUN.txt)
+
+The two twins test the reading and judging helpers, so they pass at the base by design.
