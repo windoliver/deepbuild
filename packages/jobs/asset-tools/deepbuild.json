@@ -1,19 +1,29 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:ffe011fd145ad0a499102026bafc37a7aa84ff1276c2063398d8816cb8194d5f",
+  "digest": "d1:2a6c0f172d982f48bede4862b79dd91860be9c23b9efbe36669c73e360a07137",
   "checks": [
     "data.derived",
     "impostor.coverage",
     "convex.hulls",
-    "bone_map.required"
+    "bone_map.required",
+    "boolean.result",
+    "remesh.quad_ratio",
+    "remesh.error",
+    "fracture.hulls"
   ],
   "jobs": [
     "table.derive",
     "impostor",
     "convex",
     "bone_map",
-    "retarget"
+    "retarget",
+    "boolean",
+    "remesh",
+    "fracture",
+    "simulate",
+    "render",
+    "light"
   ],
   "job_tools": [
     {
@@ -35,6 +45,22 @@
     {
       "kind": "retarget",
       "tool": "deep-retarget@1.0.0"
+    },
+    {
+      "kind": "boolean",
+      "tool": "manifold-boolean@3.5.5"
+    },
+    {
+      "kind": "remesh",
+      "tool": "deep-remesh@1.0.0"
+    },
+    {
+      "kind": "fracture",
+      "tool": "deep-fracture@1.0.0"
+    },
+    {
+      "kind": "light",
+      "tool": "deep-light@1.0.0"
     }
   ],
   "requires": {
