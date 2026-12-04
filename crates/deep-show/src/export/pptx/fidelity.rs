@@ -259,7 +259,7 @@ impl Hub<'_> {
         let mut worst = f64::INFINITY;
         for (k, (st, png)) in staged.iter().zip(&rendered).enumerate() {
             let n = k + 1;
-            let img = deep_pixels::load_from_memory(png)
+            let img = image::load_from_memory(png)
                 .map_err(|e| fail(vec![json!({"code": "export.fidelity", "slide": n, "stage": st.marker, "what": format!("slide {n}'s render doesn't decode: {e}")})]))?
                 .to_rgba8();
             if img.dimensions() != (u32::from(o.slide[0]), u32::from(o.slide[1])) {
