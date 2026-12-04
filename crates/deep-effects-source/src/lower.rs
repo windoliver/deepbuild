@@ -7,7 +7,7 @@ use naga::{
 };
 use serde_json::{json, Map, Value};
 
-use crate::graph::Issue;
+use deep_canvas_effects::graph::Issue;
 
 mod loops;
 
@@ -49,7 +49,7 @@ pub struct Lower<'a> {
     pub inputs: Vec<String>,
     pub markers: BTreeMap<String, String>,
     pub maxima: BTreeMap<String, f64>,
-    pub plants: crate::source::Plants,
+    pub plants: deep_canvas_effects::source::Plants,
     pub bind: BTreeMap<Handle<naga::GlobalVariable>, Val>,
     pub steps: Vec<Map<String, Value>>,
     pub lines: BTreeMap<String, (u32, u32)>,
@@ -140,7 +140,7 @@ impl<'a> Lower<'a> {
             inputs: Vec::new(),
             markers: BTreeMap::new(),
             maxima: BTreeMap::new(),
-            plants: crate::source::Plants::default(),
+            plants: deep_canvas_effects::source::Plants::default(),
             bind: BTreeMap::new(),
             steps: vec![Map::new()],
             lines: BTreeMap::new(),
@@ -1077,7 +1077,7 @@ impl<'a> Lower<'a> {
         self.block(&mut fr, &mut st, &body);
         self.stack.pop();
         let count = self.counts.pop().unwrap_or(0);
-        if count > crate::check::MAX_STEPS {
+        if count > deep_canvas_effects::check::MAX_STEPS {
             let name = self.m.functions[f].name.clone().unwrap_or_default();
             let line = self.at(self.m.functions.get_span(f)).unwrap_or(at);
             self.issues.push(source_issue(
@@ -1086,7 +1086,7 @@ impl<'a> Lower<'a> {
                 &name,
                 format!(
                     "{name} lowers to {count} steps, past {}",
-                    crate::check::MAX_STEPS
+                    deep_canvas_effects::check::MAX_STEPS
                 ),
             ));
         }
@@ -1402,7 +1402,9 @@ pub fn rename(map: &mut Map<String, Value>, from: &str, to: &str) {
             Value::Array(a) => a.iter_mut().for_each(|x| walk(x, from, to)),
             Value::Object(o) => {
                 for (k, x) in o.iter_mut() {
-                    if !crate::graph::LITERAL_FIELDS.contains(&k.as_str()) && k != "op" {
+                    if !deep_canvas_effects::graph::LITERAL_FIELDS.contains(&k.as_str())
+                        && k != "op"
+                    {
                         walk(x, from, to);
                     }
                 }

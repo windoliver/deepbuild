@@ -79,7 +79,11 @@ impl Regions {
     }
 
     pub(crate) fn show_named(&mut self, name: &str, cx: &mut Context<Self>) -> bool {
-        match self.pages.iter().position(|page| page.panel_name(cx) == name) {
+        match self
+            .pages
+            .iter()
+            .position(|page| page.panel_name(cx) == name)
+        {
             Some(at) => {
                 self.show_at(at, cx);
                 true
@@ -186,16 +190,9 @@ impl Render for Regions {
                     .when(cfg!(feature = "plant-tab-strip"), |column| {
                         column.child(tab_strip(&self.pages, cx))
                     })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .w_full()
-                            .children(page.map(|page| {
-                                page.view()
-                                    .cached(StyleRefinement::default().size_full())
-                            })),
-                    ),
+                    .child(div().flex_1().min_h_0().w_full().children(
+                        page.map(|page| page.view().cached(StyleRefinement::default().size_full())),
+                    )),
             )
     }
 }
