@@ -12,13 +12,14 @@ type FixtureFile = string | { base64: string };
 interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
-  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean }>; tables?: string };
+  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep }>; tables?: string };
   outputs: Record<string, { media?: string }>;
   key: string[];
   output_checks: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
 }
+export type Keep = Record<string, Record<string, string[]>>;
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
 export interface Weight { name: string; sha256: string }
 /**
@@ -48,9 +49,22 @@ export type JobBytes = Record<string, Uint8Array | Uint8Array[]>;
 /** A qualification fixture's inputs as bytes: each text in UTF-8 or each file from base64, a list as a list, and an empty list for a `many` input it leaves out. */
 export function fixtureInputs(inputs: JobKind['schema']['inputs'], given: Record<string, FixtureFile | FixtureFile[]>): JobBytes {
   const file = (t: FixtureFile): Uint8Array => (typeof t === 'string' ? Buffer.from(t, 'utf8') : Buffer.from(t.base64, 'base64'));
-  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map(file) : file(t)]));
+  const bytes: JobBytes = Object.fromEntries(Object.entries(given).map(([n, t]) => [n, Array.isArray(t) ? t.map((x) => kept(inputs[n]?.keep, file(x))) : kept(inputs[n]?.keep, file(t))]));
   for (const [n, d] of Object.entries(inputs)) if (d.many && !bytes[n]) bytes[n] = [];
   return bytes;
+}
+export function kept(keep: Keep | undefined, file: Uint8Array): Uint8Array {
+  if (!keep) return file;
+  let doc: unknown;
+  try { doc = JSON.parse(Buffer.from(file).toString('utf8')); } catch { doc = undefined; }
+  if (!isPlain(doc)) throw Error(`the input is no JSON object, and its kind reads only the ${Object.keys(keep).join(', ')} its keep rule keeps`);
+  const out: Record<string, unknown> = { ...doc };
+  for (const [map, rule] of Object.entries(keep)) {
+    const members = out[map];
+    if (!isPlain(members)) continue;
+    out[map] = Object.fromEntries(Object.entries(members).filter(([, m]) => isPlain(m) && Object.entries(rule).every(([field, values]) => values.includes(m[field] as string))));
+  }
+  return new TextEncoder().encode(JSON.stringify(out));
 }
 /** The inputs as a tool reads them on stdin: each file's bytes in base64, a list as a list. */
 export function encodedInputs(inputs: JobBytes): Record<string, string | string[]> {
@@ -126,6 +140,8 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   // A kind whose params hold everything it reads, such as typeset (#220), declares no inputs.
   if (!isPlain(k.schema) || !isPlain(k.schema.params) || !isPlain(k.schema.inputs)) throw Error(`the job kind ${kind} declares no params schema and inputs`);
   if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many}}, many true or false`);
+  const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
+  if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);

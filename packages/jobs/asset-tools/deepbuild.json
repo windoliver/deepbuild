@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:ffe011fd145ad0a499102026bafc37a7aa84ff1276c2063398d8816cb8194d5f",
+  "digest": "d1:485bccfec85c51cb23d19f724e7ac13718e128d1444165483626c7dfd2217303",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -13,7 +13,8 @@
     "impostor",
     "convex",
     "bone_map",
-    "retarget"
+    "retarget",
+    "navigate"
   ],
   "job_tools": [
     {
@@ -35,6 +36,10 @@
     {
       "kind": "retarget",
       "tool": "deep-retarget@1.0.0"
+    },
+    {
+      "kind": "navigate",
+      "tool": "deep-navigate@1.0.0"
     }
   ],
   "requires": {
