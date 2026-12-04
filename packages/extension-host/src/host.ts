@@ -1002,9 +1002,9 @@ class Host implements ExtensionHost {
     const real = realpathSync(folder);
     const left = (this.inside.get(real) ?? 0) - 1;
     if (left > 0) { this.inside.set(real, left); return; }
-    this.inside.delete(real);
-    for (const ext of this.packsOf(real)) await this.unload(ext);
+    await this.distrusted(real);
   }
+  async distrusted(folder: string): Promise<void> { const real = realpathSync(folder); this.inside.delete(real); for (const ext of this.packsOf(real)) await this.unload(ext); }
   projectViews(): ProjectView[] {
     return [...this.inside.keys()].flatMap((project) => this.viewsOf(project));
   }

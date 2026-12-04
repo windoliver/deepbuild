@@ -54,7 +54,7 @@
   "packages/hub/src/fix-command.ts": 3,
   "packages/hub/src/footprint-doctor.ts": 8,
   "packages/hub/src/forge-port.ts": 1,
-  "packages/hub/src/forge.ts": 54,
+  "packages/hub/src/forge.ts": 52,
   "packages/hub/src/gate-command.ts": 3,
   "packages/hub/src/gate-options.ts": 29,
   "packages/hub/src/gate-record.ts": 9,

@@ -893,8 +893,6 @@ alone.push('tests/acceptance/3234-redraft-ac3/');
 byHand.push('tests/acceptance/3234/card.test.ts');
 alone.push('tests/acceptance/3234-redraft-ac6/');
 alone.push('tests/acceptance/1881-redraft-2047/');
-timed.push('tests/acceptance/1881-redraft-2047/suites85.test.ts');
-slow.push('tests/acceptance/1881-redraft-2047/suites85.test.ts');
 
 byHand.push('tests/acceptance/112/eval.test.ts', 'tests/acceptance/112/ci.test.ts', 'tests/acceptance/2077/removal.test.ts', 'tests/acceptance/2495/report.test.ts');
 
@@ -1207,3 +1205,5 @@ redrafted['tests/acceptance/568-redraft-1830/judge.test.mjs'] = 'tests/acceptanc
 redrafted['tests/acceptance/311-redraft-1830/budgets.test.ts'] = 'tests/acceptance/311-redraft-4609/';
 byHand.push(...['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge'].map((file) => `tests/acceptance/1830/${file}.test.ts`), 'tests/acceptance/568-redraft-1830/judge.test.mjs', 'tests/acceptance/311-redraft-1830/budgets.test.ts');
 byHand.push('tests/acceptance/1891/ac4-typecheck.test.mjs');
+redrafted['tests/acceptance/2315/hub-trust.test.ts'] = 'tests/acceptance/2315-redraft-trust-a/';
+byHand.push('tests/acceptance/2315/hub-trust.test.ts');
