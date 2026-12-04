@@ -106,7 +106,7 @@ for (const [name, lines] of idleless) {
   if (lines.length > allowed) for (const line of lines) findings.push([name, line, 'no-idle']);
   else if (lines.length < allowed) findings.push([name, 0, 'lower', `${allowed} to ${lines.length}`]);
 }
-for (const [name, allowed] of Object.entries(unread)) if (!idleless.has(name)) findings.push([name, 0, 'lower', `${allowed} to none`]);
+for (const [name, allowed] of Object.entries(unread)) if (!idleless.has(name) && existsSync(join(root, name))) findings.push([name, 0, 'lower', `${allowed} to none`]);
 
 // #3300: a reading a suite makes up and hands to `node benchmarks/canvas.mjs judge` must give each run `loadStart` and
 // `loadEnd`, as the judge reads them since #1830, or its verdict reads INCONCLUSIVE on every machine. The suites are the
