@@ -13,7 +13,7 @@ use deep_canvas_physics::backend::{
 use deep_canvas_physics::bake::{Build, Pin};
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
-    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Pose as DocPose, Read,
+    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
     Refusal, Rot, Rule, Shape, World,
 };
 use deep_canvas_physics::occurrence::Raw;
@@ -260,7 +260,7 @@ pub struct Rapier {
     kin: Option<kinematic::Kinematic>,
     jams: Vec<String>,
     /// #523: each output watching levels on a joint's reading: (output, joint, read, levels).
-    watched: Vec<(String, String, Read, Vec<f64>)>,
+    watched: Vec<(String, Output)>,
     /// The world's step length, flicks, which a crossing's time counts in.
     step_flicks: i64,
     /// #523's planted twin, if any.
@@ -937,7 +937,7 @@ impl Backend for Rapier {
             .outputs
             .iter()
             .filter(|(_, o)| !o.crossings.is_empty())
-            .map(|(id, o)| (id.clone(), o.from.clone(), o.read, o.crossings.clone()))
+            .map(|(id, o)| (id.clone(), o.clone()))
             .collect();
         self.step_flicks = deep_canvas_physics::occurrence::step_flicks(w);
         self.last.clear();
@@ -1240,14 +1240,7 @@ impl Backend for Rapier {
             .map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let q = rb.rotation();
-                // Each contact's impulse as it pushed this body, summed over its pairs.
-                let mut impulse = Vector::ZERO;
-                for c in rb.colliders() {
-                    for pair in self.world.contact_pairs_with(*c) {
-                        let sign = if pair.collider1 == *c { -1.0 } else { 1.0 };
-                        impulse += pair.total_impulse() * sign;
-                    }
-                }
+                let (impulse, pushes) = self.pushes(rb);
                 BodyState {
                     id: id.clone(),
                     pos: back(rb.translation()),
@@ -1260,6 +1253,7 @@ impl Backend for Rapier {
                     linear: back(rb.linvel()),
                     angular: back(rb.angvel() * (180.0 / PI)),
                     contact_impulse: f64::from(impulse.length()),
+                    pushes,
                     sleeping: rb.is_sleeping(),
                     ..self.measured(rb)
                 }
