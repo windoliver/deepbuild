@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac10-budget.test.mjs times five pptx exports of a 20-stage piece with two 3D stages against 5 s on a reference Mac", "timed": ["ac10-budget.test.mjs"] }

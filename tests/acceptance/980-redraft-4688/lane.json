@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs times one-step live frames of a 2,000-entity process@1 model in deep-logic, judged at 0.3 ms a step with each run's idle cores", "timed": ["budget.test.mjs"] }

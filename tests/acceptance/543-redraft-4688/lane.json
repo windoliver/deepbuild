@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: release deep-show times a point on a 4,097 x 4,097 terrain plate, a pick and a focus move on 10,000 rows, and a 16 KiB text read-region fill, five runs each judged on the cores left idle", "timed": ["point.test.ts", "pick.test.ts", "focus.test.ts", "fill.test.ts"] }

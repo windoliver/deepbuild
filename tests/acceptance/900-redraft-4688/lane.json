@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs times the match transform ranking 5,000 rows over three columns per typed entry, judged by judgeLimit on the cores left idle over each run, so another suite beside it would take the cores it times", "timed": ["budget.test.mjs"] }
