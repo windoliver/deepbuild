@@ -2319,6 +2319,20 @@ impl Contract for AdapterFactsV16Schema {
     }
 }
 
+deep_contracts::record!(AdapterFactsV16LaunchResume {
+    pub readBy: String => req, RULE_3;
+    pub args: Vec<String> => req, RULE_40;
+} [req args, req readBy]);
+
+deep_contracts::record!(AdapterFactsV16Launch {
+    pub readBy: String => req, RULE_3;
+    pub conformance: String => req, RULE_3;
+    pub session: AdapterFactsLaunchSession => opt;
+    pub resume: AdapterFactsV16LaunchResume => opt;
+    pub readOnlyJob: AdapterFactsLaunchReadOnlyJob => opt;
+    pub started: AdapterFactsV12LaunchStarted => opt;
+} [req conformance, req readBy, opt readOnlyJob, opt resume, opt session, opt started]);
+
 deep_contracts::record!(AdapterFactsV16RuleLoad {
     pub readBy: String => req, RULE_3;
     pub conformance: String => req, RULE_3;
@@ -2332,7 +2346,7 @@ deep_contracts::record!(AdapterFactsV16 {
     pub hookTimeouts: AdapterFactsHookTimeouts => req;
     pub routes: AdapterFactsV12Routes => opt;
     pub continuation: AdapterFactsContinuation => req;
-    pub launch: AdapterFactsV12Launch => req;
+    pub launch: AdapterFactsV16Launch => req;
     pub sandbox: AdapterFactsV12Sandbox => opt;
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
@@ -3106,7 +3120,7 @@ deep_contracts::record!(AdapterFactsV9 {
     pub hookTimeouts: AdapterFactsHookTimeouts => req;
     pub routes: AdapterFactsV12Routes => opt;
     pub continuation: AdapterFactsContinuation => req;
-    pub launch: AdapterFactsV12Launch => req;
+    pub launch: AdapterFactsV16Launch => req;
     pub sandbox: AdapterFactsV12Sandbox => opt;
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;

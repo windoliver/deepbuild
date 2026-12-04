@@ -87,7 +87,7 @@
   "crates/deep-app/src/probes/hdr.rs": 2,
   "crates/deep-app/src/probes/notification_center.rs": 9,
   "crates/deep-app/src/probes/unsupported.rs": 2,
-  "crates/deep-app/src/question.rs": 166,
+  "crates/deep-app/src/question.rs": 165,
   "crates/deep-app/src/question/escapes.rs": 10,
   "crates/deep-app/src/question/faults.rs": 13,
   "crates/deep-app/src/question/look.rs": 3,

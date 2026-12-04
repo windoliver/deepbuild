@@ -1,0 +1,12 @@
+{
+  "packages/asks/src/index.ts": [
+    {
+      "find": [
+        "    for (const [session, id] of [...this.offline]) { const stop = this.newest(session); if (stop?.id === id && !this.typedAfter(stop) && this.reached < stop.ts) continue; this.offline.delete(session); if (stop?.id === id && !this.typedAfter(stop)) { await this.continueFrom(stop, 'transient', null, now); acted = true; } }"
+      ],
+      "wrong": [
+        "    for (const [session, id] of [...this.offline]) { const stop = this.newest(session); if (stop?.id === id && !this.typedAfter(stop) && this.reached === -Infinity) continue; this.offline.delete(session); if (stop?.id === id && !this.typedAfter(stop)) { await this.continueFrom(stop, 'transient', null, now); acted = true; } }"
+      ]
+    }
+  ]
+}
