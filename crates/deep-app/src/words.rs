@@ -289,6 +289,9 @@ impl WordsBox {
                 }
                 InputEvent::Change => {
                     this.hint = false;
+                    if input.read(cx).value().trim().is_empty() {
+                        this.beside = None;
+                    }
                     if let Some(card) = answering(cx) {
                         let words = input.read(cx).value().to_string();
                         card.update(cx, |card, cx| card.type_words(&words, cx));
@@ -316,13 +319,17 @@ impl WordsBox {
         }
     }
 
+    fn steering(&self, cx: &App) -> Option<String> {
+        steering(cx).filter(|_| self.beside.is_none())
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         let words = self.input.read(cx).value().trim().to_owned();
         if words == self.read.0 {
             return;
         }
         self.read = (words.clone(), Read::Unknown);
-        if words.is_empty() || answering(cx).is_some() || steering(cx).is_some() {
+        if words.is_empty() || answering(cx).is_some() || self.steering(cx).is_some() {
             return;
         }
         if is_question(&words) {
@@ -390,7 +397,7 @@ impl WordsBox {
         if words.is_empty() {
             return;
         }
-        if let Some(session) = steering(cx) {
+        if let Some(session) = self.steering(cx) {
             return self.steer(session, words, window, cx);
         }
         if let Some(link) = link_in(&words) {
@@ -823,7 +830,7 @@ impl WordsBox {
         if crate::plain::planted("box-reads-send") {
             return copy::text("words.send");
         }
-        if steering(cx).is_some() {
+        if self.steering(cx).is_some() {
             return copy::text("words.steer");
         }
         match self.read {
