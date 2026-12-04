@@ -57,13 +57,13 @@ pub(crate) fn bake(
         }
         let (soft, posed) = written::kept(&w, doc);
         (call["read"], call["poses"]) = (json!(soft), json!(posed));
-        let reply = run.answer(&call).unwrap_or(Value::Null);
+        let (reply, poses) = run.answer_posed(&call).unwrap_or_default();
         if reply["ok"] != json!(true) {
             return Err(
                 json!({"code": "physics_refused", "reason": format!("worlds/{id}"), "bake": reply}),
             );
         }
-        arrays.extend(written::arrays(id, &w, doc, &reply));
+        arrays.extend(written::arrays(id, &w, doc, &reply, &poses));
         // #524: an output to an item path draws as the channels deep_show writes for it.
         let frame = deep_canvas_physics::bake::frame_rate(&rate).map_or(step, |(_, f)| f);
         let frames: Vec<i64> = (0..)
@@ -74,6 +74,7 @@ pub(crate) fn bake(
             id,
             &w,
             &reply,
+            &poses,
             &frames,
             false,
             &mut channels,

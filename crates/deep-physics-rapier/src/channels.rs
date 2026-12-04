@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use deep_canvas_physics::bake::read::{widened, Poses};
 use deep_canvas_physics::doc::{Read, World};
 use deep_canvas_physics::occurrence::step_flicks;
 use serde_json::{json, Map, Value};
@@ -40,12 +41,22 @@ pub fn pose_at(
     hold: bool,
     cuts: &BTreeSet<u64>,
 ) -> Option<([f64; 3], [f64; 4])> {
+    pose_in(|k| states.get(k).and_then(pose_of), t, step, hold, cuts)
+}
+
+fn pose_in(
+    state: impl Fn(usize) -> Option<Pose>,
+    t: i64,
+    step: i64,
+    hold: bool,
+    cuts: &BTreeSet<u64>,
+) -> Option<Pose> {
     let (k, rem) = ((t / step) as usize, t % step);
-    let a = pose_of(states.get(k)?)?;
+    let a = state(k)?;
     if rem == 0 || hold {
         return Some(a);
     }
-    let Some(b) = states.get(k + 1).and_then(pose_of) else {
+    let Some(b) = state(k + 1) else {
         return Some(a);
     };
     if cuts.contains(&(k as u64 + 1)) {
@@ -99,12 +110,12 @@ fn keyed<V: Into<Value>>(
 type Pose = ([f64; 3], [f64; 4]);
 
 fn poses_about_cuts(
-    states: &[Value],
+    state: impl Fn(usize) -> Option<Pose>,
     cuts: &BTreeSet<u64>,
     step: i64,
     frames: &[i64],
 ) -> Vec<(String, i64, Pose)> {
-    let state = |k: u64| states.get(k as usize).and_then(pose_of);
+    let state = |k: u64| state(k as usize);
     let mut keys = Vec::new();
     for k in cuts.iter().filter(|k| **k > 0) {
         let (Some(left), Some(placed)) = (state(k - 1), state(*k)) else {
@@ -135,6 +146,7 @@ pub fn output_channels(
     id: &str,
     w: &World,
     reply: &Value,
+    poses: &Poses,
     frames: &[i64],
     whole: bool,
     out: &mut Map<String, Value>,
@@ -147,24 +159,22 @@ pub fn output_channels(
         let Some(to) = o.to.as_ref().filter(|t| t.contains('/')) else {
             continue;
         };
-        let states = match reply["poses"].get(&o.from) {
-            Some(_) => deep_canvas_physics::written::poses(reply, &o.from)
-                .unwrap_or_default()
-                .iter()
-                .map(|p| json!({"pos": &p[..3], "rot": &p[3..]}))
-                .collect(),
-            None => bodies[&o.from].as_array().cloned().unwrap_or_default(),
+        let rows = poses.of(&o.from);
+        let states = bodies[&o.from].as_array().map_or(&[][..], Vec::as_slice);
+        let state = |k: usize| match rows {
+            Some(rows) => rows.get(k).map(widened),
+            None => states.get(k).and_then(pose_of),
         };
         let cuts = deep_canvas_physics::cut::of(&reply["outputs"], &o.from);
         let poses: Vec<_> = frames
             .iter()
-            .filter_map(|t| pose_at(&states, *t, step, o.hold, &cuts))
+            .filter_map(|t| pose_in(state, *t, step, o.hold, &cuts))
             .collect();
         let blends = deep_canvas_physics::planted("launch_from_blends_frames");
         let about_cuts = if o.hold || blends {
             Vec::new()
         } else {
-            poses_about_cuts(&states, &cuts, step, frames)
+            poses_about_cuts(state, &cuts, step, frames)
         };
         let name = |part: &str| format!("physics-{id}-{oid}-{part}");
         match (o.read, to.strip_suffix("/at")) {
@@ -272,7 +282,8 @@ mod tests {
         let w = check(&world, &RAPIER3D, &TABLE).expect("the world checks");
         let frames: Vec<i64> = (0..=60).map(|f| f * 11_760_000).collect();
         let mut out = Map::new();
-        output_channels("w", &w, &reply, &frames, false, &mut out).expect("channels");
+        output_channels("w", &w, &reply, &Poses::default(), &frames, false, &mut out)
+            .expect("channels");
         let channel = |id: &str| &out[&format!("physics-w-{id}-value")];
         let shape = |id: &str| (channel(id)["type"].clone(), channel(id)["target"].clone());
         assert_eq!(
