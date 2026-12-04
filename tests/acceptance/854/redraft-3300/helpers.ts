@@ -18,6 +18,10 @@ export * from '../helpers.ts';
  * is the same on every Mac.
  */
 export const LOAD_AT_REST = 1;
+/** A made-up run's idle cores over it, in thousandths of a core: four, at rest. judgeLimit reads a run with under one core idle,
+ * or none read, as loaded (#4609); `node benchmarks/canvas.mjs judge` reads them as `idle` (canvas-judge.mjs `idleOf`).
+ */
+export const IDLE_AT_REST = 4000;
 /** A made-up idle run's window: shown throughout its 60.01 s, as the idle task records a window held on screen (#1551). */
 export const SHOWN = { state: 'shown', shown_ms: 60_010 } as const;
 
@@ -27,7 +31,7 @@ export function patchRun(run: number, msOf: (patch: number) => number, ranOf: (p
     const ms = msOf(k + 1);
     return { patch: k + 1, item: `r${String(k).padStart(5, '0')}`, frame: 100 * run + 2 * (k + 1), cpu_ms: ms * 0.75, gpu_ms: ms * 0.25, ms, ran: ranOf(k + 1) };
   });
-  return { p95_ms: percentile(samples.map((s) => s.ms), 0.95), samples: samples as unknown as JsonValue[], loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST };
+  return { p95_ms: percentile(samples.map((s) => s.ms), 0.95), samples: samples as unknown as JsonValue[], loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST, idle: IDLE_AT_REST };
 }
 
 /** The tokenizer the first agent adapter's facts pin, as a report names it; a made-up one where none is pinned. */
@@ -50,12 +54,12 @@ export function synthetic(key: TaskKey, profile: string | null = 'release'): Jso
       return { ...base, items: ITEMS, patches: PATCHES, runs: five((r) => patchRun(r, () => 1, () => ({ 'core.transform': 1, 'marks2d.frame': 1 }))) };
     case 'read':
       return { ...base, items: ITEMS, tokenizer: pinnedTokenizer(),
-        runs: five(() => ({ summary: { ms: 5, tokens: 800, bytes: 3_200, rows: 0 }, page: { ms: 20, tokens: 30_000, bytes: 120_000, rows: PAGE_ROWS, next: 'c1000' }, loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST })) };
+        runs: five(() => ({ summary: { ms: 5, tokens: 800, bytes: 3_200, rows: 0 }, page: { ms: 20, tokens: 30_000, bytes: 120_000, rows: PAGE_ROWS, next: 'c1000' }, loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST, idle: IDLE_AT_REST })) };
     case 'idle':
       return { ...base, fixture: 'benchmarks/canvas/figure.json', seconds: IDLE_SECONDS,
-        runs: five(() => ({ opened_frames: 1, seconds: 60.01, frames: 0, drawn: [], wakeups: 0, cpu_ms: 6, cpu_fraction: 6 / 60_010, window: { ...SHOWN }, loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST })) };
+        runs: five(() => ({ opened_frames: 1, seconds: 60.01, frames: 0, drawn: [], wakeups: 0, cpu_ms: 6, cpu_fraction: 6 / 60_010, window: { ...SHOWN }, loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST, idle: IDLE_AT_REST })) };
     case 'replica':
       return { ...base, fixture: 'benchmarks/canvas/figure.json',
-        runs: five(() => ({ ms: 150, pipelines: [{ name: 'marks2d.fill', on_first_frame: false }, { name: 'text.glyphs', on_first_frame: false }], loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST })) };
+        runs: five(() => ({ ms: 150, pipelines: [{ name: 'marks2d.fill', on_first_frame: false }, { name: 'text.glyphs', on_first_frame: false }], loadStart: LOAD_AT_REST, loadEnd: LOAD_AT_REST, idle: IDLE_AT_REST })) };
   }
 }
