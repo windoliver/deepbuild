@@ -498,3 +498,17 @@ export function picturesListed(store: string, evidence: string): string[] | unde
 export function lazyServices<T extends Record<string, () => unknown>>(read: T): { [K in keyof T]: ReturnType<T[K]> } {
   return Object.defineProperties({}, Object.fromEntries(Object.entries(read).map(([key, get]) => [key, { get }]))) as { [K in keyof T]: ReturnType<T[K]> };
 }
+
+const sleeps = new WeakMap<object, { from: number; to: number; ms: number }[]>();
+
+export async function noteSleep(owner: object, gap: number, beatAt: number | undefined, at: number, record: (data: { from: number; to: number; slept_ms: number }) => Promise<unknown>): Promise<void> {
+  const ms = Math.round(gap);
+  if (ms <= SLEPT) return;
+  const list = sleeps.get(owner) ?? [];
+  list.push({ from: beatAt ?? at - ms, to: at, ms });
+  sleeps.set(owner, list.slice(-64));
+  await record({ from: beatAt ?? at - ms, to: at, slept_ms: ms });
+}
+
+export const sleptBetween = (owner: object, from: number, to: number): number =>
+  (sleeps.get(owner) ?? []).filter((z) => z.from >= from && z.from < to).reduce((ms, z) => ms + z.ms, 0);
