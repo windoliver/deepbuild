@@ -15,7 +15,7 @@
     "load-before-tracked"
   ],
   "#1121.8a098019": [
-    "load-before-tracked"
+    "load-untracked-slow-scan"
   ],
   "#1121.fb8be588": [
     "footprint-off-mac"
