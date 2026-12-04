@@ -14,7 +14,7 @@ import type { StopJudgingOptions } from './stop-judging-options.js';
 /** How long a landing's judgement waits for its verdict (#1331). */
 const VERDICT_WAIT_MS = 30 * 60_000;
 
-interface Judged { claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[] }
+interface Judged { claim: string; outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle?: string | null }[]; reasons: string[] }
 
 export class LandingJudge {
   constructor(private readonly o: {
@@ -69,13 +69,13 @@ export class LandingJudge {
       for (;;) {
         await this.o.written(made.claim)?.catch(() => undefined);
         const v = this.services.gate.verdictOf(made.claim);
-        const [row] = !v || v.outcome !== 'pending' ? (await this.services.record.raw(`SELECT outcome, requirements FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [made.claim.slice(6)])) as { outcome: Outcome; requirements: string | null }[] : [];
+        const [row] = !v || v.outcome !== 'pending' ? (await this.services.record.raw(`SELECT outcome, requirements, reasons FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [made.claim.slice(6)])) as { outcome: Outcome; requirements: string | null; reasons: string | null }[] : [];
         // A verdict that waits only on your answer to requirements whose oracle is you, every other one passed, waits on
         // no check (#1345): it's judged now, INCONCLUSIVE, with those requirements pending, and never recorded as made.
         const calls = !row && v && v.requirements.some((q) => q.oracle === 'person' && q.outcome === 'pending') && v.requirements.every((q) => q.outcome === 'PASS' || (q.oracle === 'person' && q.outcome === 'pending'));
         if (row || calls) {
           const read = row ? JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string; oracle?: string }[] : v!.requirements;
-          return { claim: made.claim, outcome: row?.outcome ?? 'INCONCLUSIVE', requirements: await this.landingRequirements(made.task, read) };
+          return { claim: made.claim, outcome: row?.outcome ?? 'INCONCLUSIVE', requirements: await this.landingRequirements(made.task, read), reasons: JSON.parse(row?.reasons ?? '[]') as string[] };
         }
         if (Date.now() > until) return undefined;
         await new Promise((done) => setTimeout(done, 200));
@@ -93,9 +93,9 @@ export class LandingJudge {
     return read.map((q) => ({ req: q.req, text: settled.get(q.req)?.text ?? q.req, settled_by: settled.get(q.req)?.settled_by ?? null, outcome: q.outcome, oracle: q.oracle ?? null }));
   }
   /** A landed claim's newest recorded verdict (#1345): one your answers to its calls made; undefined while none is recorded. */
-  async recorded(claim: string): Promise<{ outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle: string | null }[] } | undefined> {
-    const [row] = (await this.services.record.raw(`SELECT v.outcome AS outcome, v.requirements AS requirements, c.subject_ref AS task FROM verdicts v JOIN claims c ON c.id = v.claim_id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { outcome: Outcome; requirements: string | null; task: string | null }[];
+  async recorded(claim: string): Promise<{ outcome: Outcome; requirements: { req: string; text: string; settled_by: string | null; outcome: string; oracle: string | null }[]; reasons: string[] } | undefined> {
+    const [row] = (await this.services.record.raw(`SELECT v.outcome AS outcome, v.requirements AS requirements, v.reasons AS reasons, c.subject_ref AS task FROM verdicts v JOIN claims c ON c.id = v.claim_id WHERE v.claim_id = ? ORDER BY v.created DESC LIMIT 1`, [claim.slice(6)])) as { outcome: Outcome; requirements: string | null; reasons: string | null; task: string | null }[];
     if (!row?.task) return undefined;
-    return { outcome: row.outcome, requirements: await this.landingRequirements(row.task, JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string; oracle?: string }[]) };
+    return { outcome: row.outcome, requirements: await this.landingRequirements(row.task, JSON.parse(row.requirements ?? '[]') as { req: string; outcome: string; oracle?: string }[]), reasons: JSON.parse(row.reasons ?? '[]') as string[] };
   }
 }

@@ -17,7 +17,7 @@ import { createServer } from 'node:http';
 import { loadavg, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, judgeLimit } from './benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit } from './benchmark.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const WASM32 = 'wasm32-unknown-unknown';
@@ -70,19 +70,19 @@ const p95 = (ms) => rank(ms, 0.95);
 /** Each run's step p50 and p95, ms. */
 const spread = (timed) => ({ p50: timed.map((r) => rank(r.ms, 0.5)), p95: timed.map((r) => p95(r.ms)) });
 
-/** A timed host from its five runs, each `{ms, top}` with its `load`: its verdict, slowest step and what a FAIL names. */
+/** A timed host from its five runs, each `{ms, top}` with its `load` and `idle`: its verdict, slowest step and what a FAIL names. */
 function judged(host, targetTriple, engine, timed) {
   const runs = timed.map((r) => p95(r.ms));
-  const loads = timed.map((r) => r.load);
+  const loads = timed.map((r) => r.load), idle = timed.map((r) => r.idle);
   let slowest = null;
   timed.forEach((r, i) => r.ms.forEach((ms, k) => {
     if (!slowest || ms > slowest.ms) slowest = { run: i + 1, step: k + 1, ms, pair: r.top[k]?.pair ?? null, tests: r.top[k]?.tests ?? 0 };
   }));
-  const judge = judgeLimit({ limit, runs, fingerprint: fingerprint(), loads });
+  const judge = judgeLimit({ limit, runs, fingerprint: fingerprint(), loads, idle });
   const name = (u) => `${u.body}/shapes/${u.index} (${u.shape})`;
   const what = judge.status !== 'FAIL' ? null
     : `${host}: step_p95 is over ${limit} ms in all five runs (${runs.map((r) => r.toFixed(3)).join(', ')} ms); its slowest step, step ${slowest.step} of run ${slowest.run} at ${slowest.ms.toFixed(3)} ms, ran the most narrow-phase tests (${slowest.tests}) between ${slowest.pair ? slowest.pair.map(name).join(' and ') : 'no pair'}`;
-  return { verdict: judge.status, target: targetTriple, engine, profile: 'release', runs, loads, slowest, reason: judge.reason ?? null, what };
+  return { verdict: judge.status, target: targetTriple, engine, profile: 'release', runs, loads, idle, slowest, reason: judge.reason ?? null, what };
 }
 
 const blocked = (what) => ({ verdict: 'BLOCKED', target: null, engine: null, profile: 'release', runs: [], loads: [], slowest: null, reason: what, what: null });
@@ -94,12 +94,12 @@ function timeApp() {
   let triple;
   for (let i = 0; i < RUNS; i++) {
     for (const bin of builds) {
-      const start = loadavg()[0];
+      const start = loadavg()[0], mark = idleMark();
       const r = call({ call: 'time', ...subject, steps }, bin);
-      const end = loadavg()[0];
+      const end = loadavg()[0], idle = idleSince(mark);
       if (!r.ok) { process.stderr.write(`deep-physics time: ${JSON.stringify(r)}\n`); process.exit(1); }
       if (bin === physics) triple = r.target;
-      (bin === physics ? timed : earlier).push({ ms: r.ms, top: r.top, load: { start, end } });
+      (bin === physics ? timed : earlier).push({ ms: r.ms, top: r.top, load: { start, end }, idle });
     }
   }
   const host = judged('app', triple, 'native', timed);
@@ -148,7 +148,7 @@ try {
 async function timeWeb() {
   cargo(['rustc', '--release', '--locked', '-p', 'deep-physics-rapier', '--lib', '--crate-type', 'cdylib', '--target', WASM32]);
   const wasm = readFileSync(join(target, WASM32, 'release', 'deep_physics_rapier.wasm'));
-  const loads = {};
+  const loads = {}, marks = {}, idle = {};
   let settle;
   const posted = new Promise((res) => { settle = res; });
   const server = createServer((req, res) => {
@@ -164,7 +164,11 @@ async function timeWeb() {
         res.end('ok');
         let v;
         try { v = JSON.parse(body); } catch { v = { error: `unreadable post: ${body.slice(0, 500)}` }; }
-        if (req.url === '/mark') (loads[v.run] ??= {})[v.at] = at;
+        if (req.url === '/mark') {
+          (loads[v.run] ??= {})[v.at] = at;
+          if (v.at === 'start') marks[v.run] = idleMark();
+          else if (marks[v.run]) idle[v.run] = idleSince(marks[v.run]);
+        }
         else settle(v);
       });
       return;
@@ -183,7 +187,7 @@ async function timeWeb() {
   try {
     const out = await posted;
     if (out.error) { process.stderr.write(`headless Chrome: the page failed: ${out.error}\n`); process.exit(1); }
-    const timed = out.out.map((r, i) => ({ ms: r.ms, top: r.top, load: loads[i + 1] }));
+    const timed = out.out.map((r, i) => ({ ms: r.ms, top: r.top, load: loads[i + 1], idle: idle[i + 1] ?? null }));
     return judged('web', out.out[0].target, out.userAgent, timed);
   } finally {
     // Chrome and its helpers are this script's own process group (a detached child): stopped by its PID.

@@ -5,6 +5,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
 import { RUNS } from './canvas-judge.mjs';
 
 function core(binary, lines) {
@@ -32,14 +33,14 @@ export async function packChecks({ root, release }) {
     const pack_checks = { dir: join(dir, 'checked'), key: randomBytes(32).toString('hex') };
     const world = { evidence: join(dir, 'evidence'), sessions: {}, panels: { main: { rect: [0, 0, 800, 600] } }, docs: {}, record: {}, packs, pack_checks };
     const once = async (filled) => {
-      const loadStart = loadavg()[0];
+      const loadStart = loadavg()[0], mark = idleMark();
       const [, first, held] = await core(binary, [{ world }, { call: { call: 'deep_kinds', op: 'list' } }, { call: { call: 'packs' } }]);
       const { packs: rows, counts } = held.value.reply ?? {};
       const refused = (rows ?? []).filter((r) => r.state !== 'installed').map((r) => `${r.pack}@${r.version}`);
       if (first.value.ok !== true || rows?.length !== packs.length || refused.length) throw Error(`the core didn't install the release's ${packs.length} packs: ${JSON.stringify({ refused, first: first.value, rows }).slice(0, 1500)}`);
       const ran = rows.filter((r) => r.checks !== 0).map((r) => `${r.pack}@${r.version}`);
       if (filled && (ran.length || Object.values(counts ?? { none: 1 }).some((n) => n !== 0))) throw Error(`a core on a filled store ran pack checks: ${JSON.stringify({ ran, counts })}`);
-      return { first_reply_ms: first.ms, loadStart, loadEnd: loadavg()[0] };
+      return { first_reply_ms: first.ms, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
     };
     await once(false);
     await once(true);
