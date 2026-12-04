@@ -13,9 +13,6 @@
     "packages/hub/src/core.ts meta.agent === 'pi'": 1,
     "packages/hub/src/core.ts s.agent === 'claude'": 1,
     "packages/hub/src/core.ts s.agent === 'codex'": 1,
-    "packages/hub/src/doctor.ts i.agent === 'claude-code'": 1,
-    "packages/hub/src/doctor.ts u.agent === 'claude-code'": 1,
-    "packages/hub/src/doctor.ts u.agent === 'codex'": 1,
     "packages/hub/src/hub-shared.ts meta.agent === 'codex'": 1,
     "packages/hub/src/kinds.ts of.agent === 'codex'": 1,
     "packages/hub/src/mcp-operations.ts ?.agent === 'codex'": 1,
@@ -34,10 +31,7 @@
     "packages/hub/src/session-state.ts session.agent === 'codex'": 1,
     "packages/hub/src/session-state.ts session.agent === 'pi'": 1,
     "packages/hub/src/siblings.ts m.agent === 'claude'": 1,
-    "packages/hub/src/siblings.ts m.agent === 'claude-code'": 1,
-    "packages/hub/src/status.ts r.agent === 'codex'": 1,
-    "packages/hub/src/status.ts row.agent !== 'claude'": 1,
-    "packages/hub/src/status.ts row.agent !== 'claude-code'": 1
+    "packages/hub/src/siblings.ts m.agent === 'claude-code'": 1
   },
   "set": {},
   "sql": {
