@@ -25,7 +25,8 @@ naga = { version = "30", default-features = false, features = ["wgsl-in", "msl-o
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 wgpu-profiler = "0.28"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-deep-pixels = { path = "../deep-pixels" }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
+image = { package = "deep-pixels", path = "../deep-pixels" }
 
 # Issue #1312: criteria 1 and 2's acceptance tests, written blind in tests/acceptance/1312 (here, not in
 # deep-canvas-effects, whose canvas lint scans only files inside the crate): the shipped particles

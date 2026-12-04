@@ -143,6 +143,8 @@ export interface ExtensionHostOptions {
 const PANEL_KIT = 'panel@1';
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
+const BAND_LAST_LOOK = 8;
+const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && b['share'] !== undefined);
 /** How long one run of a work source has (#66). */
 const WORK_RUN_MS = 30 * 60_000;
 const CHANNEL = 'channel@1';
@@ -1005,9 +1007,9 @@ class Host implements ExtensionHost {
     const real = realpathSync(folder);
     const left = (this.inside.get(real) ?? 0) - 1;
     if (left > 0) { this.inside.set(real, left); return; }
-    this.inside.delete(real);
-    for (const ext of this.packsOf(real)) await this.unload(ext);
+    await this.distrusted(real);
   }
+  async distrusted(folder: string): Promise<void> { const real = realpathSync(folder); this.inside.delete(real); for (const ext of this.packsOf(real)) await this.unload(ext); }
   projectViews(): ProjectView[] {
     return [...this.inside.keys()].flatMap((project) => this.viewsOf(project));
   }
@@ -1721,7 +1723,7 @@ class Host implements ExtensionHost {
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
-        const runs = typeof input.runs === 'number' ? input.runs : 20;
+        const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded(input) ? BAND_LAST_LOOK : 1);
         const given = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
         if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
@@ -2402,8 +2404,13 @@ class Host implements ExtensionHost {
     const lacks: string[] = [];
     // Each run's track, one copy a run: runs that recorded the same track need as many copies among the evidence.
     const byTrack = new Map<string, string[]>();
+    let counted = 0;
     bots.forEach((bot, b) => {
-      for (let i = 0; i < runs; i++) {
+      const playedRun = (i: number): boolean => running.played.some((p) => p.seed === runSeed(input.seed as number, i) && (bot === undefined || p.bot === bot));
+      let looked = runs;
+      while (banded(input) && looked < runs * BAND_LAST_LOOK && playedRun(looked)) looked *= 2;
+      counted += looked;
+      for (let i = 0; i < looked; i++) {
         const seed = runSeed(input.seed as number, i);
         const name = `${bots.length > 1 || bot !== undefined ? `bot ${b} ` : ''}run ${i} (seed ${seed})`;
         const plays = running.played.filter((p) => p.seed === seed && (bot === undefined || p.bot === bot));
@@ -2419,7 +2426,7 @@ class Host implements ExtensionHost {
       if (!copies) lacks.push(...names.map((n) => `${n}'s track among its evidence`));
       else lacks.push(`a copy of its track for each of ${names.join(', ')}, which recorded the same track: ${copies} of ${names.length} among its evidence`);
     }
-    if (result.testsRun !== runs * bots.length) lacks.push(`counting its ${runs * bots.length} runs: it counted ${result.testsRun}`);
+    if (result.testsRun !== counted) lacks.push(`counting its ${counted} runs: it counted ${result.testsRun}`);
     return lacks;
   }
   private kindOwner(kind: string): Ext | undefined {

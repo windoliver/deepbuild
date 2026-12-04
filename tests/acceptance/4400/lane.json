@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: spring.rs is a Rust integration test of deep-canvas-motion's Spring, built as its own cargo test binary in the shared target dir through the [[test]] entry the README names; no file here is a vitest file, so none is timed or slow", "timed": [], "slow": [] }

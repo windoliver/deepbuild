@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 35] = [
+pub const PLANTED: [&str; 37] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -42,6 +42,8 @@ pub const PLANTED: [&str; 35] = [
     "shapeless_mass_ignored",
     "inertia_scale_above_zero_only",
     "inertia_scale_own_centre",
+    "motor_cap_held_at_stall",
+    "motor_cap_never_past_stall",
     "acceleration_over_frame",
     "acceleration_across_launch",
 ];

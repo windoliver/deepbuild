@@ -291,12 +291,21 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
 }
 
 /// Every map the `material@1` items of `doc` name: what a host makes ready before it draws, such
-/// as the web player at load (#1040).
+/// as the web player at load (#1040), and the image inputs of the operator each one names (#4653).
 pub fn material_maps(doc: &Value) -> MapUses {
     let mut uses = MapUses::new();
     let items = doc.get("items").and_then(Value::as_object).into_iter();
     for (_, i) in items.flatten().filter(|(_, i)| i["kind"] == "material@1") {
         let p = &i["params"];
+        let op = (p["op"].as_str())
+            .map(|id| &doc["items"][id])
+            .filter(|o| o["kind"] == "gpu.material@1");
+        let inputs = op.and_then(|o| o["params"]["inputs"].as_object());
+        for (_, input) in inputs.into_iter().flatten() {
+            if let Some(sha) = input["from"]["texture"].as_str() {
+                map_use(&mut uses, &sha.to_ascii_lowercase(), "operator", None);
+            }
+        }
         let maps = ["base_color", "metallic_roughness", "emission", "occlusion"];
         let fields = (maps.map(|f| (f, &p["maps"][f])).into_iter())
             .chain([("normal_map", &p["normal_map"])]);
@@ -1491,5 +1500,25 @@ mod tests {
             .collect();
         assert_eq!(caps, [32, 32, 32, 512, 2048, 2048]);
         assert_eq!(fill_shaded(None), MOST_FILL);
+    }
+
+    #[test]
+    fn a_materials_operator_names_its_image_inputs_as_maps_to_make_ready() {
+        let a = "a".repeat(64);
+        let b = "B".repeat(64);
+        let doc = serde_json::json!({"items": {
+            "mat": {"kind": "material@1", "params": {"op": "op"}},
+            "op": {"kind": "gpu.material@1", "params": {"inputs": {
+                "one": {"type": "texture", "from": {"texture": a}},
+                "two": {"type": "texture", "from": {"texture": b}},
+                "k": {"type": "float", "from": {"param": "k"}},
+            }}},
+        }});
+        let maps = material_maps(&doc);
+        let named: Vec<(&str, &str)> = maps.iter().map(|(k, u)| (k.as_str(), u.role())).collect();
+        assert_eq!(
+            named,
+            [(a.as_str(), "data"), (b.to_ascii_lowercase().as_str(), "data")]
+        );
     }
 }
