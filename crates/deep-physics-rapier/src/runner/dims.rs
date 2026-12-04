@@ -30,6 +30,7 @@ pub(super) fn planted(name: &str, run: &mut Run) -> bool {
         "world_2d_built_on_rapier3d" => Twin::FlatOnRapier3d,
         "wind_noise_from_platform_sin" => Twin::WindNoiseFromSin,
         "inertia_ignored" => Twin::InertiaIgnored,
+        "inertia_off_diagonal_dropped" => Twin::InertiaOffDiagonalDropped,
         _ => return false,
     };
     true
