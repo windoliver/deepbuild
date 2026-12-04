@@ -1089,10 +1089,10 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
     p.ctx
         .render_with(&mut pixmap, &mut p.resources, req.config.rasterizer());
     let bytes = pixmap.take_rgba8(ImageAlphaType::Alpha);
-    let image = deep_pixels::RgbaImage::from_raw(u32::from(w), u32::from(h), bytes)
+    let image = image::RgbaImage::from_raw(u32::from(w), u32::from(h), bytes)
         .ok_or_else(|| refused("not_written", &req.out))?;
     image
-        .save_with_format(&req.out, deep_pixels::ImageFormat::Png)
+        .save_with_format(&req.out, image::ImageFormat::Png)
         .map_err(|_| refused("not_written", &req.out))?;
     let mut answer = json!({
         "ok": true, "width": w, "height": h, "offscreen": p.scopes.offscreen, "texts": p.texts,
@@ -1124,13 +1124,13 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         let write = |name: String, pixmap: &Pixmap| -> Result<String, Value> {
             let path = dir.join(name);
             let shown = path.display().to_string();
-            deep_pixels::RgbaImage::from_raw(
+            image::RgbaImage::from_raw(
                 u32::from(w),
                 u32::from(h),
                 pixmap.data_as_u8_slice().to_vec(),
             )
             .ok_or_else(|| refused("not_written", &shown))?
-            .save_with_format(&path, deep_pixels::ImageFormat::Png)
+            .save_with_format(&path, image::ImageFormat::Png)
             .map_err(|_| refused("not_written", &shown))?;
             Ok(shown)
         };

@@ -1338,6 +1338,18 @@ function syncFolder(dir: string): void {
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
 
+export function newerSchema(path: string): number | undefined {
+  if (!existsSync(path)) return undefined;
+  const db = openReadOnly(path);
+  try {
+    const hasMeta = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get() !== undefined;
+    const schema = hasMeta ? Number((db.prepare("SELECT value FROM meta WHERE key = 'schema'").get() as { value: string } | undefined)?.value ?? SCHEMA_VERSION) : SCHEMA_VERSION;
+    return schema > SCHEMA_VERSION ? schema : undefined;
+  } finally {
+    db.close();
+  }
+}
+
 export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
 type Last = { id: string; log_pos: number } | undefined;
 const lastOf = (db: Db): Last => db.prepare('SELECT id, log_pos FROM events ORDER BY log_pos DESC LIMIT 1').get() as Last;

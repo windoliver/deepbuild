@@ -471,9 +471,9 @@ fn image_of(
         px.swap(0, 2);
         px[3] = (f64::from(px[3]) * opacity).round() as u8;
     }
-    let frame_image = deep_pixels::RgbaImage::from_raw(w, h, bgra)
+    let frame_image = image::RgbaImage::from_raw(w, h, bgra)
         .ok_or_else(|| refused("asset_undecodable", &format!("items/{item}/params/asset")))?;
-    let image = Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame_image)]));
+    let image = Arc::new(RenderImage::new([image::gpui::frame(frame_image)]));
     IMAGES.add(1, picture_bytes(&image));
     session.images.insert(key, (image.clone(), frame));
     Ok(Some(Pictured {
@@ -593,9 +593,9 @@ fn placed_copy(
         .0
         .iter_mut()
         .for_each(|px| px.swap(0, 2));
-    let frame_image = deep_pixels::RgbaImage::from_raw(u32::from(ow), u32::from(oh), out)
+    let frame_image = image::RgbaImage::from_raw(u32::from(ow), u32::from(oh), out)
         .ok_or_else(|| refused("asset_undecodable", ""))?;
-    let image = Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame_image)]));
+    let image = Arc::new(RenderImage::new([image::gpui::frame(frame_image)]));
     let hull = [x0 / zoom, y0 / zoom, (x1 - x0) / zoom, (y1 - y0) / zoom];
     PLACED.add(1, picture_bytes(&image));
     session.placed.insert(key, (image.clone(), hull, frame));
@@ -1138,9 +1138,7 @@ impl Renderer {
         for p in picture.pixels_mut() {
             p.0.swap(0, 2);
         }
-        Ok(Arc::new(RenderImage::new([deep_pixels::gpui::frame(
-            picture,
-        )])))
+        Ok(Arc::new(RenderImage::new([image::gpui::frame(picture)])))
     }
 
     /// The draws for marks, with each path's tessellation from the cache.
@@ -1400,7 +1398,7 @@ impl Renderer {
         surface_handle: AnyWindowHandle,
         draws: &Rc<RefCell<Vec<Placed>>>,
         list: Vec<Placed>,
-    ) -> Option<deep_pixels::RgbaImage> {
+    ) -> Option<image::RgbaImage> {
         *draws.borrow_mut() = list;
         self.cx
             .update_window(surface_handle, |_, window, cx| window.render_frame(cx))
@@ -1408,7 +1406,7 @@ impl Renderer {
         self.cx
             .capture_screenshot(surface_handle)
             .ok()
-            .map(deep_pixels::gpui::from_gpui)
+            .map(image::gpui::from_gpui)
     }
 
     /// Evaluates the document at `t`, builds the frame with its caches, and presents it through
@@ -1694,12 +1692,12 @@ impl Renderer {
                 for px in bgra.as_chunks_mut::<4>().0 {
                     px.swap(0, 2);
                 }
-                let image = deep_pixels::RgbaImage::from_raw(w, h, bgra)
+                let image = image::RgbaImage::from_raw(w, h, bgra)
                     .ok_or_else(|| refused("no_capture", ""))?;
                 session.layers.insert(
                     key,
                     LayerCache {
-                        image: Arc::new(RenderImage::new([deep_pixels::gpui::frame(image)])),
+                        image: Arc::new(RenderImage::new([image::gpui::frame(image)])),
                         entry,
                     },
                 );

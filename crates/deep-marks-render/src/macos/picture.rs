@@ -11,7 +11,7 @@ pub(crate) fn picture(
     size: [u32; 2],
     planted: crate::layer::Planted,
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     gpui_draws(marks.iter().copied())?;
     let mut session = Renderer::new_session();
     session.store = store.map(std::path::Path::to_path_buf);
@@ -41,7 +41,7 @@ pub(crate) fn picture(
                     p.0.swap(0, 2);
                 }
                 placed.0 = Draw::Picture {
-                    image: Arc::new(RenderImage::new([deep_pixels::gpui::frame(alone)])),
+                    image: Arc::new(RenderImage::new([image::gpui::frame(alone)])),
                     bounds: None,
                     image_bounds: None,
                 };
@@ -58,7 +58,7 @@ pub(crate) fn status_picture(
     status: &[StatusMark],
     frame: &scene::Frame,
     palette: &scene::Palette,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let mut list = Vec::new();
     status_draws(
         status,
@@ -76,7 +76,7 @@ fn picture_of(
     cx: &mut HeadlessAppContext,
     list: &[Placed],
     size: [u32; 2],
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let whole = rect([0.0, 0.0, f64::from(size[0]), f64::from(size[1])]);
     let over = |ground: u8| {
         let mut over = vec![(Draw::Quad(fill_quad(whole, hsla([ground; 3]))), None)];
@@ -120,7 +120,7 @@ fn picture_of(
     if black.dimensions() != (size[0], size[1]) || white.dimensions() != black.dimensions() {
         return Err(refused("no_capture", "size"));
     }
-    let mut out = deep_pixels::RgbaImage::new(size[0], size[1]);
+    let mut out = image::RgbaImage::new(size[0], size[1]);
     for ((o, b), w) in out.pixels_mut().zip(black.pixels()).zip(white.pixels()) {
         let shown = (0..3)
             .map(|c| f64::from(w[c]) - f64::from(b[c]))
@@ -132,7 +132,7 @@ fn picture_of(
             continue;
         }
         let un = |c: u8| (f64::from(c) / a).round().min(255.0) as u8;
-        *o = deep_pixels::Rgba([un(b[0]), un(b[1]), un(b[2]), a8]);
+        *o = image::Rgba([un(b[0]), un(b[1]), un(b[2]), a8]);
     }
     Ok(out)
 }
