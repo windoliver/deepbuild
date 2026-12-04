@@ -789,6 +789,7 @@ redrafted['tests/acceptance/2896/refusals.test.ts'] = 'tests/acceptance/2896-red
 byHand.push('tests/acceptance/2896/refusals.test.ts');
 redrafted['tests/acceptance/4446/refusals.test.ts'] = 'tests/acceptance/4446-redraft-next/';
 redrafted['tests/acceptance/4398/alias.rs'] = 'tests/acceptance/4398-redraft-amended/';
+redrafted['tests/acceptance/4240/inertia.rs'] = 'tests/acceptance/4240-redraft-fields/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
 alone.push('tests/acceptance/981/');
