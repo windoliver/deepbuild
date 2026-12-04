@@ -15,6 +15,7 @@ use deep_canvas::schedule::{
     default_view, HashVersion, OpIssue, Session as DocSession, Target, Val,
 };
 use deep_canvas_marks::modules::{Drawing, Run, StatusDrawing};
+use deep_cpu_time::thread_ns as thread_cpu_ns;
 use serde_json::{json, Map, Value};
 
 use crate::evidence;
@@ -1090,17 +1091,6 @@ impl<'a> Hub<'a> {
 
 /// Flicks in a second: the document clock's unit.
 const FLICKS_PER_SECOND: f64 = 705_600_000.0;
-
-/// The calling thread's CPU time, in ns.
-fn thread_cpu_ns() -> u64 {
-    let mut t = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `t` is a valid timespec for the call to fill.
-    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
-    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
-}
 
 /// Hands the render worker each text of `document` whose shaping the cost model estimates past
 /// 1 ms, cold, and whose run the shaped-run cache doesn't hold yet; what to wait for.
