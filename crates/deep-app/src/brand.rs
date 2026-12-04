@@ -7,6 +7,8 @@ pub const APP_ICON: &[u8] = include_bytes!("../../../brand/DeepBuild.icns");
 /// The menu-bar template at 1x and 2x: black on transparent, shown at 16 pt, tinted by macOS.
 pub const MENU_BAR_TEMPLATE: &[u8] = include_bytes!("../../../brand/png/trayTemplate.png");
 pub const MENU_BAR_TEMPLATE_2X: &[u8] = include_bytes!("../../../brand/png/trayTemplate@2x.png");
+pub const TRAY_ICON: &[u8] = include_bytes!("../../../brand/png/favicon-16.png");
+pub const TRAY_ICON_2X: &[u8] = include_bytes!("../../../brand/png/favicon-32.png");
 /// The title-bar mark: the small cut, for uses at 24 px and below.
 pub const TITLE_BAR_MARK: &[u8] = include_bytes!("../../../brand/symbol-small-ink.svg");
 /// The welcome screen's artwork: the stacked lockup, tinted with the look's ink in the window's appearance (#1172).

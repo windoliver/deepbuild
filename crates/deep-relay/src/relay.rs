@@ -13,7 +13,6 @@ use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::net::{TcpListener, TcpStream};
-use std::os::fd::AsRawFd;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -133,23 +132,52 @@ const READ_BUFFER_BYTES: usize = 4096;
 const MESSAGES_A_TURN: usize = 64;
 const ACCEPT_AGAIN_AFTER: Duration = Duration::from_millis(100);
 
+#[cfg(unix)]
+type Socket = i32;
+#[cfg(windows)]
+type Socket = usize;
+
 #[repr(C)]
 struct PollFd {
-    fd: i32,
+    fd: Socket,
     events: i16,
     revents: i16,
 }
 
+#[cfg(unix)]
 const POLLIN: i16 = 1;
+#[cfg(unix)]
 const POLLOUT: i16 = 4;
+#[cfg(windows)]
+const POLLIN: i16 = 0x300;
+#[cfg(windows)]
+const POLLOUT: i16 = 0x10;
 
 #[cfg(target_os = "linux")]
 type PollCount = std::ffi::c_ulong;
 #[cfg(not(target_os = "linux"))]
 type PollCount = std::ffi::c_uint;
 
+#[cfg(unix)]
 extern "C" {
     fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "ws2_32")]
+extern "system" {
+    #[link_name = "WSAPoll"]
+    fn poll(fds: *mut PollFd, count: PollCount, timeout_ms: i32) -> i32;
+}
+
+#[cfg(unix)]
+fn socket_of(socket: &impl std::os::fd::AsRawFd) -> Socket {
+    socket.as_raw_fd()
+}
+
+#[cfg(windows)]
+fn socket_of(socket: &impl std::os::windows::io::AsRawSocket) -> Socket {
+    socket.as_raw_socket() as Socket
 }
 
 fn wait_for(fds: &mut [PollFd], wait: Option<Duration>) {
@@ -169,7 +197,7 @@ enum Link {
 }
 
 struct Conn {
-    fd: i32,
+    fd: Socket,
     link: Option<Link>,
     two: Rc<Cell<bool>>,
     seat: Option<(MatchId, u8)>,
@@ -289,7 +317,7 @@ impl Relay {
             .max_frame_size(largest);
         let two = Rc::new(Cell::new(false));
         let mut conn = Conn {
-            fd: stream.as_raw_fd(),
+            fd: socket_of(&stream),
             link: None,
             two: two.clone(),
             seat: None,
@@ -429,7 +457,7 @@ pub fn serve(
         let now = Instant::now();
         let listening = if now >= listen_from { POLLIN } else { 0 };
         let mut fds = vec![PollFd {
-            fd: listener.as_raw_fd(),
+            fd: socket_of(&listener),
             events: listening,
             revents: 0,
         }];
