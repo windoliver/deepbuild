@@ -5,7 +5,7 @@ export const COLLECTOR = '--expose-gc';
 export const NO_IDLE_COLLECTIONS = '--memory-reducer-gc-count=0';
 
 export function relaunchWithoutIdleCollections(): void {
-  if (process.execArgv.includes(NO_IDLE_COLLECTIONS) || !process.execve) return;
+  if (process.platform === 'win32' || process.execArgv.includes(NO_IDLE_COLLECTIONS) || !process.execve) return;
   process.execve(process.execPath, [process.execPath, ...process.execArgv, NO_IDLE_COLLECTIONS, ...process.argv.slice(1)], process.env);
 }
 

@@ -86,7 +86,7 @@ interface JobDeps {
   triple: string;
   plant?: string | undefined;
 }
-interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string }
+interface Cached { outputs: Record<string, string>; build: string | null; triple?: string; base?: string; kind?: string; tool?: string; readings?: Record<string, number> }
 interface Qualification { build: string | null; fixtures: Record<string, Record<string, string>> }
 interface BytesDiffer { code: 'bytes_differ'; kind: string; tool: string; key: string; held: { triple: string | null; build: string | null; outputs: Record<string, string> }; rerun: { triple: string | null; build: string | null; outputs: Record<string, string> } }
 type Tool = ReturnType<Host['jobs']>[number]['tools'][number];
@@ -283,6 +283,14 @@ export class Jobs {
     const held = this.kinds().find((k) => k.kind === kind);
     if (typeof kind !== 'string' || !held) return refused(`no installed package registers the job kind ${String(kind)}`);
     const pinned = held.tools.find((t) => t.tool === tool);
+    if (typeof tool === 'string' && PINNED.test(tool) && !pinned && held.descriptor.runner) {
+      return this.blocked(`runner ${kind} ${tool}`, {
+        cause: `${kind} runs ${tool} only through the private runner, and no runner plug-in that holds ${tool} is installed; nothing was sent`,
+        question: `${tool} can't run for ${kind}: it runs only through the private runner, and none that holds it is installed. Install the runner?`,
+        steps: [`Install the private runner's plug-in, kept outside the public repo, with ${tool} for ${kind}`, `Run the job on ${tool} again`],
+        where: 'the private runner, outside the public repo', why: `${kind} runs an outside tool only through the private runner`, proves: `deep_job listing ${tool} for ${kind}`,
+      });
+    }
     if (typeof tool !== 'string' || !PINNED.test(tool) || !pinned) {
       return refused(`deep_job runs only a tool of ${kind} pinned by name@version as its list names one (${held.tools.map((t) => t.tool).join(', ') || 'none qualified'}); ${JSON.stringify(tool)} isn't one, and nothing ran`);
     }
@@ -347,10 +355,10 @@ export class Jobs {
       ...(url && { sent: cache === 'hit' ? [] : sent }), ...(weights && { weights }),
     });
     const madeBy = { tool: tool.slice(0, tool.indexOf('@')), version: tool.slice(tool.indexOf('@') + 1), input: hashes(bytes) };
-    const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss'): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: madeBy }])), receipt: receipt(build, cache) });
+    const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings: Record<string, number> = {}): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: madeBy }])), receipt: { ...readings, ...receipt(build, cache) } });
 
     const cached = this.saved.cache[key];
-    if (cached && (await Promise.all(Object.values(cached.outputs).map((sha) => this.d.has(sha)))).every(Boolean)) return done(cached.outputs, cached.build, 'hit');
+    if (cached && (await Promise.all(Object.values(cached.outputs).map((sha) => this.d.has(sha)))).every(Boolean)) return done(cached.outputs, cached.build, 'hit', cached.readings);
 
     // A running job with this key: this request joins it, passes no gate, sends nothing and starts nothing. The
     // planted runner job-second-call runs the tool again.
@@ -490,7 +498,7 @@ export class Jobs {
     return { reply: { status: 'BLOCKED', cause: `${tool}'s price wasn't reserved: ${JSON.stringify(out)}; nothing was sent`, ...('ask' in out ? { ask: out.ask } : {}) } };
   }
   /** The tool's one run for a key, its outputs held until the kind's output checks pass, then kept and cached. */
-  private async call(host: Host, held: ReturnType<Host['jobs']>[number], pinned: Tool, { key, base }: { key: string; base: string }, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, receipt: (build: string | null, cache: 'hit' | 'miss') => Obj, done: (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss') => Obj, stop: AbortSignal, spend?: { run: string; usd: number }): Promise<Obj> {
+  private async call(host: Host, held: ReturnType<Host['jobs']>[number], pinned: Tool, { key, base }: { key: string; base: string }, params: Record<string, JsonValue>, bytes: Record<string, Uint8Array | Uint8Array[]>, receipt: (build: string | null, cache: 'hit' | 'miss') => Obj, done: (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings?: Record<string, number>) => Obj, stop: AbortSignal, spend?: { run: string; usd: number }): Promise<Obj> {
     const { kind } = held;
     const { tool } = pinned;
     // While its tool runs, the job has a row that counts from the tool's own counters (#1925). Nothing here waits on
@@ -523,6 +531,7 @@ export class Jobs {
     // Its outputs are held here until every output check passes: before that, no store, no cache, nothing an item can name.
     const encoded = Object.fromEntries(outputs.map((n) => [n, Buffer.from(wrote[n]!).toString('base64')]));
     const read = Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map((x) => Buffer.from(x).toString('base64')) : Buffer.from(b).toString('base64')]));
+    const readings: Record<string, number> = {};
     for (const check of held.descriptor.output_checks) {
       const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
@@ -530,6 +539,7 @@ export class Jobs {
         const why = ran.failures.map((f) => f.message).join('; ');
         return { status: 'failed', check, outcome: ran.outcome, reason: `${tool}'s output fails ${kind}'s output check ${check} (${ran.outcome}${why ? `: ${why}` : ''}); nothing was kept, so no item can name it`, receipt: receipt(pinned.build, 'miss') };
       }
+      Object.assign(readings, ran.readings);
     }
     const tables = held.descriptor.schema.tables;
     let record: unknown;
@@ -549,9 +559,9 @@ export class Jobs {
     const rerun = { triple: this.d.triple, build: pinned.build, outputs: kept };
     const notices = Object.entries(this.saved.cache).filter(([k, c]) => k !== key && c.base === base && !sameOutputs(c.outputs, kept))
       .map(([, c]): BytesDiffer => ({ code: 'bytes_differ', kind, tool, key, held: { triple: c.triple ?? null, build: c.build, outputs: c.outputs }, rerun }));
-    this.saved.cache[key] = { outputs: kept, build: pinned.build, triple: this.d.triple, base, kind, tool };
+    this.saved.cache[key] = { outputs: kept, build: pinned.build, triple: this.d.triple, base, kind, tool, ...(Object.keys(readings).length && { readings }) };
     this.save();
-    const answer = done(kept, pinned.build, 'miss');
+    const answer = done(kept, pinned.build, 'miss', readings);
     if (used && isObj(answer.receipt)) answer.receipt.used = used;
     return notices.length ? { ...answer, notices } : answer;
   }
