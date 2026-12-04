@@ -290,6 +290,7 @@ export class HubControl {
       case 'extension.verify': return this.stages.verify(params);
       case 'extension.activate': return this.stages.activate(params);
       case 'extension.rollback': return this.stages.rollback(params, await this.options.state().agentAbove(context.peer));
+      case 'view.crashed': return this.stages.crashed(params);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };

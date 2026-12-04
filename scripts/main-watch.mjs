@@ -16,7 +16,7 @@
 // nothing else fails there; the issue reopens naming the failure, and landings open again. A revert that conflicts or
 // doesn't clear main starts an attempt on that issue, a headless agent run, and only once that has ended with main
 // still red is a person asked, once: a GitHub issue titled `Ask: …`.
-// State is kept under ~/.deepbuild/main-watch/, one file per watched checkout. Each run of main's head also writes
+// State is kept under ~/.deepbuild/main-watch/, one file per watched repo, owner/name, shared by its worktrees (#4415). Each run of main's head also writes
 // settled.json there: the acceptance suites of closed issues that were clean in its last 10 runs, which affected.mjs
 // leaves to this job (#3064).
 import { spawnSync } from 'node:child_process';
@@ -52,7 +52,8 @@ const repo = (() => {
   return top.stdout.trim();
 })();
 const home = join(homedir(), '.deepbuild', 'main-watch');
-const key = createHash('sha256').update(repo).digest('hex').slice(0, 16);
+const origin = tryGit(repo, 'remote', 'get-url', 'origin').stdout?.trim() ?? '';
+const key = createHash('sha256').update(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(origin)?.[1] ?? repo).digest('hex').slice(0, 16);
 const stateFile = join(home, `${key}.json`);
 const tree = join(home, key, 'tree');
 
