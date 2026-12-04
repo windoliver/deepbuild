@@ -2128,17 +2128,13 @@
     "text": "添加仓库",
     "source": "e8ca77db4f78b100e44c6478d353c44ae1d2ee7d9220d4085bc0342f89508bef"
   },
-  "words.appearance": {
-    "text": "外观",
-    "source": "3907fa7f80722a6fc58cd8c1bd30abf7638095d6774f183b6e831b7093957d1b"
-  },
-  "words.appearance_now": {
-    "text": "主题跟随 macOS 的浅色或深色外观，使用系统字体的默认大小。",
-    "source": "e3f86c60daecf9b6d1a4bc6f1536a0347c3211d48d85e5e6ca11de975bab3b06"
-  },
   "words.ask_deepbuild": {
     "text": "询问 DeepBuild",
     "source": "bb108b5feb3c94cadf633722c10c64e0738a4ee7d40bf864b2ac551eaf95157a"
+  },
+  "words.command_waits": {
+    "text": "{0} 只在你批准它的卡片后才会运行。按 Return 会把这些话发给中枢，由它画出卡片。",
+    "source": "97c6361d15f3742de366ea28dd0eeea6f97955064555b6541e204ade42612e78"
   },
   "words.costs_most": {
     "text": "{0} 花费最多：{1}。",
@@ -2159,14 +2155,6 @@
   "words.hub_didnt_take": {
     "text": "中枢没有接收：{0}",
     "source": "aab71d768e83e990038f0e34b5ae663cd41ba1b357c7c3dd1869a55786817280"
-  },
-  "words.keys": {
-    "text": "按键",
-    "source": "f0d66a79c138e951c2f840fcd94ea9bdf399f745088a832a9ba49cf07f7125de"
-  },
-  "words.keys_now": {
-    "text": "⌘K 打开命令和页面；按 Return 发送输入框中的文字。",
-    "source": "0b764cedf91ee9099b103458a45cc5c2ccef8a0db036dbefc3c2a3979b0091cf"
   },
   "words.learned": {
     "text": "我学到的：{0}",

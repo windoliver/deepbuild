@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use deep_logic::play::{piece_of, play, Plants};
 use deep_logic::world::World;
-use deep_pixels::{GrayImage, ImageFormat, Luma};
+use image::{GrayImage, ImageFormat, Luma};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 

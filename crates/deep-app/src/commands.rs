@@ -684,7 +684,11 @@ impl Palette {
         if self.preferences && query.trim().is_empty() {
             return listed
                 .into_iter()
-                .filter(|entry| matches!(entry, Entry::Preference { .. }))
+                .filter(|entry| match entry {
+                    Entry::Preference { .. } => true,
+                    Entry::Action { name } => PREFERENCE_ACTIONS.contains(&name.as_str()),
+                    _ => false,
+                })
                 .collect();
         }
         let hits = self.found.iter().flat_map(|found| found.hits.iter());
@@ -725,7 +729,7 @@ impl Palette {
         }
         self.hide(window, cx);
         let address = match &entry {
-            // A command runs, and a preference opens the box with its change drafted: neither is a page.
+            // A command and a preference each open the box with their words drafted (#4437): neither is a page.
             Entry::Command { .. } | Entry::Preference { .. } => {
                 (self.open)(&entry, window, cx);
                 return;
@@ -768,6 +772,8 @@ impl Palette {
         cx.notify();
     }
 }
+
+const PREFERENCE_ACTIONS: &[&str] = &["Keyboard shortcuts"]; // copy-exception: an action's identity; label() draws it
 
 /// The key ⌘K shows beside an entry: an action's from the keymap, as a menu draws it (#1462).
 fn shown_key(entry: &Entry) -> Option<String> {
