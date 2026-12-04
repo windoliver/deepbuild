@@ -36,7 +36,7 @@ pub(crate) fn packed(past: u32, turns: i32) -> u128 {
 /// bodies' velocities (deg), and each dynamic body's speed and turn rate.
 #[derive(Default)]
 pub(crate) struct Start {
-    hinges: Vec<(ImpulseJointHandle, f64, f64)>,
+    hinges: Vec<(usize, f64, f64)>,
     bodies: Vec<(usize, f32, f32)>,
 }
 
@@ -81,8 +81,9 @@ impl Rapier {
         let hinges = self
             .joints
             .iter()
-            .filter(|(_, _, k)| *k == JointKind::Hinge)
-            .filter_map(|(_, h, _)| Some((*h, self.angle(*h)?, self.turn_rate(*h)?)))
+            .enumerate()
+            .filter(|(_, (_, _, k))| *k == JointKind::Hinge)
+            .filter_map(|(i, (_, h, _))| Some((i, self.angle(*h)?, self.turn_rate(*h)?)))
             .collect();
         let bodies = self
             .bodies
@@ -100,12 +101,12 @@ impl Rapier {
     /// After the step: each hinge's turn counted, and the faults of each cap the step met.
     pub(crate) fn turned(&mut self, s: &Start) -> Vec<Raw> {
         let mut out = Vec::new();
-        for (h, a0, rate) in &s.hinges {
+        for (i, a0, rate) in &s.hinges {
+            let (id, h, _) = &self.joints[*i];
             let Some(a1) = self.angle(*h) else { continue };
             let crossed = turn(*a0, a1);
-            let id = self.joints.iter().find(|j| j.1 == *h).map(|j| j.0.clone());
             if rate.abs() >= 180.0 && self.twin != Twin::SpeedCapSilent {
-                out.extend(id.as_deref().map(|id| fault(id, "speed_cap")));
+                out.push(fault(id, "speed_cap"));
             }
             if crossed != 0 {
                 if let Some(j) = self.world.impulse_joints.get_mut(*h, false) {
@@ -249,12 +250,9 @@ impl Rapier {
     pub(crate) fn measured(&self, rb: &RigidBody) -> BodyState {
         let energy =
             rb.kinetic_energy() + rb.gravitational_potential_energy(0.0, self.world.gravity);
-        let pairs = rb.colliders().iter();
-        let pairs = pairs.flat_map(|c| self.world.contact_pairs_with(*c));
         BodyState {
             mass: f64::from(rb.mass()),
             energy: f64::from(energy),
-            contacts: pairs.filter(|p| p.has_any_active_contact()).count() as u32,
             ..BodyState::default()
         }
     }

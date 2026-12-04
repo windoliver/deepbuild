@@ -43,6 +43,7 @@ pub(crate) struct World2 {
     hit_threshold: f32,
     /// What the last step wrote.
     pub(crate) last: Vec<Raw>,
+    pub(crate) solved: std::time::Duration,
 }
 
 fn v2(a: [f64; 3]) -> Vector {
@@ -263,7 +264,7 @@ impl World2 {
         #[cfg(feature = "test-nan-plant")]
         self.plant_nan();
         let before = self.before();
-        self.world.step();
+        crate::timed(&mut self.solved, || self.world.step());
         self.step += 1;
         self.last = self.gather(&before);
         let faults = self.nan_faults();
@@ -407,6 +408,7 @@ impl World2 {
     /// come to rest or woken; and a `fault {kind: speed_cap}` for each body the backend capped.
     fn gather(&self, before: &Before) -> Vec<Raw> {
         let kind = |name: &str| code(name).expect("a physics kind");
+        crate::tally("uses");
         let mut uses = BTreeMap::new();
         let mut owner = BTreeMap::new();
         for (n, (id, h)) in self.bodies.iter().enumerate() {

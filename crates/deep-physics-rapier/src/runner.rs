@@ -103,6 +103,8 @@ pub struct Run {
     centre: centre::Plant,
     /// #2371's twin: a track keeps both of two `set`s of one target and path on one step.
     set_applies_both: bool,
+    rebuild_uses: bool,
+    reads_twice: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
     /// The views this runner holds open, by session (#522).
@@ -500,6 +502,8 @@ impl Run {
             vehicle: crate::VehiclePlant::None,
             centre: centre::Plant::None,
             set_applies_both: false,
+            rebuild_uses: false,
+            reads_twice: false,
             through: deep_canvas_physics::through::Planted::None,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
@@ -534,6 +538,8 @@ impl Run {
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
+            Some("occurrences_rebuild_uses") => run.rebuild_uses = true,
+            Some("take_reads_twice") => run.reads_twice = true,
             Some(name)
                 if !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
@@ -634,6 +640,7 @@ impl Run {
         let w = laws::check(v, self).map_err(refused)?;
         let mut b = Rapier {
             restore_any_version: self.restore_any_version,
+            rebuild_uses: self.rebuild_uses,
             reverse_pairs: cfg!(feature = "test-reverse-pairs"),
             twin: self.twin,
             test: self.test.map(|t| (t.name, t.caps)),
@@ -695,7 +702,14 @@ impl Run {
             };
             t.positions.entry(id.clone()).or_default().push(p);
         }
-        let walkers = walk::readings(b, w, &joints, t);
+        let due = (k - start).is_multiple_of(plan.every);
+        let valued = w.outputs.values().any(|o| o.valued());
+        let read = (due || valued).then(|| b.read());
+        let walkers = walk::readings(b, w, &joints, read.as_ref(), t);
+        let read = match self.reads_twice && valued {
+            true => due.then(|| b.read()),
+            false => read,
+        };
         for (id, o) in w.outputs.iter().filter(|(_, o)| o.read.of_joint()) {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
@@ -708,8 +722,7 @@ impl Run {
         }
         vehicle::take(b, w, t, (k, start, plan.every));
         centre::take(self, b, w, &c, t);
-        if (k - start).is_multiple_of(plan.every) {
-            let read = b.read();
+        if let Some(read) = read.filter(|_| due) {
             let dropped = deep_canvas_physics::planted("play_bake_drops_read_body")
                 .then(|| t.poses.keys().next().cloned())
                 .flatten();
@@ -1150,19 +1163,20 @@ impl Run {
                     Ok(t) => t,
                     Err(e) => return Some(e),
                 };
-                let mut ms = Vec::new();
+                let (mut ms, mut solver_ms) = (Vec::new(), Vec::new());
                 let mut top = Vec::new();
                 for k in 0..steps()? {
                     let inputs = track.by_step.get(&k).map_or(&[][..], Vec::as_slice);
-                    let at = std::time::Instant::now();
+                    let (at, solved) = (std::time::Instant::now(), b.solved());
                     let stepped = b.step(inputs, &Targets::default());
                     ms.push(at.elapsed().as_secs_f64() * 1e3);
+                    solver_ms.push((b.solved() - solved).as_secs_f64() * 1e3);
                     if let Err(r) = stepped {
                         return Some(json!({"ok": false, "issues": [issue(&r)]}));
                     }
                     top.push(most_tested(&w, &b));
                 }
-                Some(json!({"ok": true, "target": self.build.target, "ms": ms, "top": top}))
+                Some(json!({"ok": true, "target": self.build.target, "ms": ms, "solver_ms": solver_ms, "top": top}))
             }
             "time_build" => {
                 let built = self

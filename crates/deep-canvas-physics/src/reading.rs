@@ -12,7 +12,7 @@ use deep_canvas::expr::V;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use crate::backend::{Backend, CharacterState, JointState, State};
+use crate::backend::{CharacterState, JointState, State};
 use crate::doc::{Output, Read, Reduce, World};
 use crate::occurrence::step_flicks;
 
@@ -143,20 +143,16 @@ pub fn value(
     Some((0..3).map(folded).collect())
 }
 
-/// After a step of `b`: each valued output's value onto its list in `values`.
+/// After a step that left `s`: each valued output's value onto its list in `values`.
 pub fn take(
-    b: &impl Backend,
+    s: &State,
     w: &World,
     joints: &[JointState],
     walkers: &[CharacterState],
     values: &mut BTreeMap<String, Vec<Vec<f64>>>,
 ) {
-    if !w.outputs.values().any(Output::valued) {
-        return;
-    }
-    let s = b.read();
     for (id, o) in w.outputs.iter().filter(|(_, o)| o.valued()) {
-        let v = value(o, w, &s, joints, walkers).unwrap_or_else(|| vec![f64::NAN]);
+        let v = value(o, w, s, joints, walkers).unwrap_or_else(|| vec![f64::NAN]);
         values.entry(id.clone()).or_default().push(v);
     }
 }
