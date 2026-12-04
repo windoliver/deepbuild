@@ -89,13 +89,7 @@ pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
             #[cfg(feature = "plant-page-drops-param")]
             let page = json!({ "name": page["name"] });
             let mounted = if HOSTED.with(|hosted| hosted.borrow().contains(panel)) {
-                let name = entry.name().to_owned();
-                let shown: crate::hosted::Shown = Box::new(move |shown, cx| {
-                    if let Err(why) = shown {
-                        failed(&name, &why, cx);
-                    }
-                });
-                crate::hosted::mount(entry.name(), panel, Some(&page), |_| Ok(()), shown, cx)
+                crate::hosted::mount(entry.name(), panel, Some(&page), |_| Ok(()), cx)
                     .map(AnyView::from)
             } else {
                 crate::mount_page(&runtime, panel, &page, window, cx)
@@ -218,35 +212,14 @@ pub fn load(
                 .map_err(|e| e.to_string())?;
             if view["origin"] == "shipped" {
                 return crate::mount_panel(runtime, &dir, window, cx)
-                    .map(|view| Some(AnyView::from(view)))
+                    .map(AnyView::from)
                     .map_err(|e| format!("{e:#}"));
             }
             HOSTED.with(|hosted| hosted.borrow_mut().insert(dir.clone()));
-            let handle = window.window_handle();
-            let (named, panel, area) = (name.to_owned(), dir.clone(), area.clone());
-            let (views_in_commands, republish) = (views_in_commands.clone(), republish.clone());
-            let shown: crate::hosted::Shown = Box::new(move |shown, cx| {
-                match shown {
-                    Ok(view) => {
-                        let _ = handle.update(cx, |_, window, cx| {
-                            views::place(&area, &named, view.into(), window, cx);
-                            window.refresh();
-                        });
-                    }
-                    Err(why) => {
-                        failed(&named, &why, cx);
-                        views_in_commands
-                            .borrow_mut()
-                            .retain(|view| view.panel != panel);
-                    }
-                }
-                republish(cx);
-            });
-            crate::hosted::mount(name, &dir, None, first_tree(&dir), shown, cx).map(|_| None)
+            crate::hosted::mount(name, &dir, None, first_tree(&dir), cx).map(AnyView::from)
         });
         match mounted {
-            Ok(Some(mounted)) => views::place(&area, name, mounted, window, cx),
-            Ok(None) => {}
+            Ok(mounted) => views::place(&area, name, mounted, window, cx),
             Err(why) => {
                 failed(name, &why, cx);
                 continue;

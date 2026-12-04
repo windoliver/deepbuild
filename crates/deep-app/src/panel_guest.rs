@@ -4,9 +4,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use deep_panel_runtime::{Fault, Limits, Move, Panel, Serial, Value};
-
-use crate::panel_tree::{Node, Op};
+use deep_panel_runtime::{Fault, Limits, Move, Panel, Serial};
 
 const TICK: Duration = Duration::from_millis(20);
 
@@ -91,49 +89,5 @@ pub(crate) fn fault_text(fault: &Fault) -> String {
     match fault {
         Fault::Fuel => "fuel".to_owned(),
         other => other.to_string(),
-    }
-}
-
-fn behavior(name: &str) -> bool {
-    matches!(name, "id" | "track_focus" | "tab_stop")
-        || name.starts_with("on_")
-        || (name.starts_with("overflow_") && name.ends_with("scroll"))
-}
-
-pub(crate) fn laid_out(node: &deep_panel_runtime::Node) -> Node {
-    let ops = node
-        .ops
-        .iter()
-        .filter_map(|(name, value)| {
-            let args = match value {
-                Value::Number(number) => format!("Number({number:?})"),
-                Value::Text(text) => format!("Str({text:?})"),
-                Value::Flag(true) => String::new(),
-                Value::Flag(false) => return None,
-                Value::Handler(_) => "fn".to_owned(),
-            };
-            Some(Op {
-                style: !behavior(name),
-                name: (*name).to_owned(),
-                args,
-            })
-        })
-        .collect();
-    Node {
-        kind: node.kind.to_owned(),
-        label: node.text.clone(),
-        ops,
-        children: node.children.iter().map(laid_out).collect(),
-    }
-}
-
-pub(crate) fn click_handler(node: &deep_panel_runtime::Node, id: &str) -> Option<u32> {
-    let named = matches!(node.op("id"), Some(Value::Text(text)) if text == id);
-    match node.op("on_click") {
-        Some(Value::Handler(index)) if named => Some(*index),
-        _ => node
-            .children
-            .iter()
-            .find_map(|child| click_handler(child, id)),
     }
 }

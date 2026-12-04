@@ -8,7 +8,8 @@ use std::io::{BufRead as _, Write as _};
 
 use serde_json::{json, Value};
 
-use crate::hosted::{unknown_element, Host};
+use crate::hosted::unknown_element;
+use crate::panel_host::Host;
 use crate::panel_check::Check;
 use crate::panel_tree::{text_arg, Node, Op};
 

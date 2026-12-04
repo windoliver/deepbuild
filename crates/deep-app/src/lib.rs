@@ -81,6 +81,8 @@ pub mod panel_check;
 #[cfg(feature = "panel-check")]
 mod panel_guest;
 #[cfg(feature = "panel-check")]
+mod panel_host;
+#[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
 #[cfg(feature = "panel-check")]
@@ -577,7 +579,7 @@ pub fn refresh_panels(cx: &mut App) {
     for view in mounted {
         view.update(cx, |view, cx| view.refresh(cx));
     }
-    hosted::refresh();
+    hosted::refresh(cx);
 }
 
 /// The checks a panel passes before gpui-shell reads it, then `@deepbuild/panel` written where gpui-shell resolves it.

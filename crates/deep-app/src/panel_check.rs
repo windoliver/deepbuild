@@ -15,8 +15,9 @@ use std::{
 use gpui_kit::{assets::Assets, test::TestWindowExt as _, *};
 use serde_json::{json, Value};
 
-use crate::hosted::{element, stale_mark, unknown_element, Host, Rect, STUCK};
-use crate::panel_guest::{click_handler, fault_text, laid_out, Ask, Guest, Told};
+use crate::hosted::{click_handler, element, laid_out, stale_mark, unknown_element, Rect};
+use crate::panel_host::{Host, STUCK};
+use crate::panel_guest::{fault_text, Ask, Guest, Told};
 use crate::panel_panes::{Panes, Relabeled};
 use crate::panel_tree::{parse, refused_op, Node};
 

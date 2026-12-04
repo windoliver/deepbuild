@@ -274,7 +274,7 @@ fn refuse_name(at: &str, name: &str, per_frame_checked: bool) -> Result<(), Stri
     }
 }
 
-fn scripts(dir: &Path) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn scripts(dir: &Path) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     let mut open = vec![dir.to_path_buf()];
     let mut folders = 0;
