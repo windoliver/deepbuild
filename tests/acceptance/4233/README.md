@@ -116,8 +116,8 @@ wasm32-unknown-unknown. The folder runs alone (`lane.json`).
 
 ## Filling base-readings.json
 
-`base-readings.json` holds only a seed, `{"seed-of-the-base-reading": ""}`. With wiring 2 added at base commit
-`74cdf84fb`, run `cargo test --locked -p deep-physics-rapier --test acceptance_4233_hashes ac3_every_kit_world`. It
+`base-readings.json` holds only a seed, `{"seed-of-the-base-reading": ""}`. With wiring 2 added at the change's
+merge base with main (AC3's base), run `cargo test --locked -p deep-physics-rapier --test acceptance_4233_hashes ac3_every_kit_world`. It
 fails on the seed and prints one line starting `READINGS `. Write that line's JSON object, keys sorted, into
 `base-readings.json`. Take it at the base, never at the change: readings taken from an implementation prove nothing.
 `hashes.rs` names nothing the issue adds, so it compiles at the base; `friction.rs` doesn't (see `BASE-FAILURE.txt`).
@@ -129,6 +129,19 @@ At base commit `74cdf84fb` too, `friction.rs:108` failed to compile with E0451: 
 `Rapier` visible, while only `twin` is public. `kit_rows` now builds `Rapier::default()` and then sets its public
 `twin`. No other line, value or judge changed. Item 3 of "What the implementer adds" means the same backend, built
 this way.
+
+## Redraft 2
+
+Against main `f78424ba8`, `friction.rs:69` failed to compile with E0063: #4234 added a public field to
+`kit::Fixture`, `lifts: Vec<(&'static str, f64, u64)>`, and `Fixture` has no `Default`, so `travel_fixture`'s
+literal must name it. It now sets `lifts: Vec::new()`, as it already sets `ramps` and `moves`: none of the suite's
+worlds lifts a body. No other line, value, judge, world, tolerance or test name changed. Every other public type the
+suite names from `kit.rs` (`Measure::Travel`, `Tolerance`, `Planted`, `run`, `all`, the report's `results`) and from
+`deep-physics-rapier` (`Rapier::default()` with its public `twin`, `Run::new`, `Run::answer`) reads as before at
+`f78424ba8`; `hashes.rs` builds no `Fixture` and is unchanged. The suite was written from `74cdf84fb` and that stays its
+base for what was read. "Filling base-readings.json" named `74cdf84fb` as where to take the readings; it now names
+the change's merge base with main, which AC3 judges against: main changed the kit after `74cdf84fb` (#4234 added
+lifts), so readings from `74cdf84fb` could differ from the merge base's for reasons that aren't #4233's.
 
 ## On the base
 

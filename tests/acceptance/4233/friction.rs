@@ -73,6 +73,7 @@ fn travel_fixture(name: &str, world: Value, steps: u64, answer: f64, tolerance: 
         track: json!([]),
         moves: Vec::new(),
         ramps: Vec::new(),
+        lifts: Vec::new(),
         measure: Measure::Travel { body: "block", step: steps as usize },
         answer,
         tolerance,
