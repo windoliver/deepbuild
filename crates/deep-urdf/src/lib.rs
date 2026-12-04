@@ -254,6 +254,9 @@ mod tests {
               <material name="paint"/>
               <link name="base">{BLOCK}<visual name="skin"><geometry><sphere radius="1"/></geometry></visual></link>
               <link name="drift"><inertial><origin rpy="0 0 0.3"/><mass value="1"/>
+                <inertia ixx="0.05" ixy="0.06" ixz="0" iyy="0.05" iyz="0" izz="0.1"/></inertial>
+                <collision><geometry><sphere radius="0.1"/></geometry></collision></link>
+              <link name="tilt"><inertial><origin rpy="0 0 0.5235987755982988"/><mass value="1"/>
                 <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.03"/></inertial>
                 <collision><geometry><sphere radius="0.1"/></geometry></collision></link>
               <link name="turn">{BLOCK}</link>
@@ -307,6 +310,8 @@ mod tests {
             world["bodies"]["drift"].get("inertia").is_none()
                 && world["bodies"]["drift"]["mass"] == 1
         );
+        let tilt = &world["bodies"]["tilt"]["inertia"];
+        assert_eq!(tilt.as_array().map(Vec::len), Some(6), "{tilt}");
     }
 
     /// A root with a shape and no mass stands still, a turned shape keeps its turn, a slider's

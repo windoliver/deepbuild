@@ -71,7 +71,7 @@ pub struct Body {
     pub angular: [f64; 3],
     pub mass: Option<f64>,
     /// #2098: kg·m², its moments about its own axes through its centre of mass, when written.
-    pub inertia: Option<[f64; 3]>,
+    pub inertia: Option<crate::inertia::Principal>,
     /// #2240: the local point its weight acts at, m; `None` leaves it where its shapes put it.
     pub centre_of_mass: Option<[f64; 3]>,
     pub linear_damping: f64,

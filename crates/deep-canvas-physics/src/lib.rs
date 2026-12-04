@@ -11,6 +11,7 @@ pub mod cut;
 pub mod doc;
 pub mod fast;
 pub mod golden;
+pub mod inertia;
 pub mod kit;
 pub mod module;
 pub mod nav;
