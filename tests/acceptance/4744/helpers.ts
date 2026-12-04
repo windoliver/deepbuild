@@ -97,7 +97,7 @@ export function sceneItems(operator: boolean): Record<string, JsonObject> {
     ...(operator ? {
       tint: {
         kind: 'gpu.material@1', name: 'Operator tint',
-        params: { kind: 'material', origin: 'composed', about: 'The #4744 fixture: one const@1 step.', inputs: {}, steps: { c: { op: 'const@1', args: { value: OPERATOR_COLOR, type: 'vec3' } } }, outputs: { base_color: 'c' }, cost: { ns_per_px: 50 } },
+        params: { origin: 'composed', about: 'The #4744 fixture: one const@1 step.', inputs: {}, steps: { c: { op: 'const@1', args: { value: OPERATOR_COLOR, type: 'vec3' } } }, outputs: { base_color: 'c' }, cost: { ns_per_px: 50 } },
       },
     } : {}),
     facem: { kind: 'material@1', params: operator ? { base_color: [1, 1, 1, 1], roughness: 0.8, op: 'tint' } : { base_color: [...PLAIN_COLOR, 1], roughness: 0.8 } },
