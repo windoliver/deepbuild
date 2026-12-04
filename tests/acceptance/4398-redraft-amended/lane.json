@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-canvas-media and its two acceptance binaries, which run oversampled shapers over 5760-sample windows; own build slot" }

@@ -59,6 +59,7 @@ pub mod hdr_fixture;
 pub mod hdr_layer;
 pub mod hosted;
 pub mod hub;
+#[cfg(unix)]
 pub mod hub_down;
 pub mod icons;
 /// #1486: chrome thumbnails through the one image service.

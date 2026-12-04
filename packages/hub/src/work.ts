@@ -27,6 +27,7 @@ import { mergeOf, onlyWindow, type Landing, type Outcome, type RaiseCall } from 
 import type { Plant } from './plant.js';
 import type { Starts } from './starts.js';
 import type { WorkspaceService } from './workspaces-port.js';
+import { agentWords as agentName } from './socket-adapters.js';
 import { refusal, Refused } from './wire.js';
 import { authored, byMilestone, meets, ruleOf, whyOut, type Listed, type Rule } from './work-rule.js';
 import { forgeFetch } from '@deepbuild/github';
@@ -1023,7 +1024,6 @@ export class Work {
 const answerOf = (c: CallRow): 'PASS' | 'FAIL' | 'unanswered' => (c.how === 'ask.defaulted' || !c.answer ? 'unanswered' : c.answer === YES ? 'PASS' : c.answer === SEND_BACK ? 'FAIL' : 'unanswered');
 
 /** An agent by the name people know it by. */
-const agentName = (agent: string): string => (agent === 'claude-code' ? 'Claude Code' : agent === 'codex' ? 'Codex' : agent);
 
 /** The issues a body's `### Depends on` list names, one `- #<n>` a line. */
 function dependsOn(body: string): number[] {

@@ -1,0 +1,34 @@
+One run of tests/acceptance/4419 at the base, 51a747be4, December 3, 2026. <checkout> is this job's worktree.
+
+model.test.ts, run with JAVA and TLA2TOOLS set, vitest 4 with a config that includes only this folder:
+
+ × #4419.3f202bc5 TLC checks formal/tla-canvas/CanvasMergeAndUndo.tla with its .cfg exhaustively and finds 0 violations of NoParentCycleInCleanMerge, NoDanglingRefInCleanMerge, NoSilentRequiresConflictDrop, NoCrossLayerOwnershipViolation
+   AssertionError: <checkout>/formal/tla-canvas/CanvasMergeAndUndo.tla exists: expected false to be true
+ × #4419.3f202bc5 TLC reports each planted merger's invariant violated: no-check a parent cycle or dangling reference, whole-requires a dropped requires conflict, no-owner a cross-layer write
+   AssertionError: <checkout>/formal/tla-canvas/CanvasMergeAndUndo.no-check.cfg exists: expected false to be true
+ Tests  2 failed (2)
+
+Criterion 1 fails at the base for the expected reason: the model and its planted configs do not exist.
+
+merge.test.ts: INCONCLUSIVE, not run. It builds deep-canvas with cargo, which runs only under a build grant of
+scripts/lease. Two waits got none:
+
+  scripts/lease cargo build --locked --bin deep-canvas
+  INCONCLUSIVE no grant: no build grant came within 30 min
+
+  DEEP_LEASE_WAIT=20 scripts/lease node node_modules/vitest/vitest.mjs run ... tests/acceptance/4419
+  INCONCLUSIVE no grant: no build grant came within 20 min
+
+The machine's load report at the time: 66.8% of minutes above the cores, 16 build requests queued. Criteria 2
+(#4419.f88da7fc) and 3 (#4419.6910f2db) are therefore not shown failing at the base by a run. What each is expected
+to give there, read from the base's merge.rs and not run:
+
+- criterion 2, first test: each of the cycle, delete-and-reference and budget merges answers "merged", so
+  "the merge is invalid" fails.
+- criterion 2, second test: the cross-layer write answers "merged" (the base ignores writers), so
+  "cross-layer overwrite is invalid" fails.
+- criterion 3: disjoint params and at fields of you.x are a conflict on items/you.x in both orders, so the bytes
+  match but "disjoint params and at fields merge" fails.
+
+The fixtures were not checked by `deep-canvas check` either: that each side alone carries no error of its case's
+code is asserted inside the first criterion 2 test, so a fixture the check refuses shows there on the first run.

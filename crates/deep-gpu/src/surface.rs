@@ -5,6 +5,9 @@
 
 use crate::device::Device;
 
+#[cfg(windows)]
+mod windows;
+
 /// The format every slot holds: BGRA8, premultiplied, its values sRGB-encoded.
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
 
@@ -35,7 +38,9 @@ impl Path {
 /// What GPUI shows for a slot: on macOS the pixel buffer it composites.
 #[cfg(target_os = "macos")]
 pub type Shown = objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>;
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub type Shown = std::sync::Arc<windows::Shared>;
+#[cfg(not(any(target_os = "macos", windows)))]
 pub type Shown = std::sync::Arc<std::sync::Mutex<Vec<u8>>>;
 
 /// One slot's storage on one path: the surface seam each platform fills (#140).
@@ -62,7 +67,9 @@ pub fn allocate(device: &Device, path: Path, size: [u32; 2]) -> Result<Box<dyn H
     match path {
         #[cfg(target_os = "macos")]
         Path::ZeroCopy => macos::ZeroCopy::new(device, size).map(|s| Box::new(s) as _),
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        Path::ZeroCopy => windows::ZeroCopy::new(device, size).map(|s| Box::new(s) as _),
+        #[cfg(not(any(target_os = "macos", windows)))]
         Path::ZeroCopy => Err("no zero-copy handoff on this platform".into()),
         Path::Copy => Copy::new(device, size).map(|s| Box::new(s) as _),
     }
@@ -128,7 +135,9 @@ impl Copy {
         });
         #[cfg(target_os = "macos")]
         let shown = macos::pixel_buffer(size)?;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        let shown = windows::Shared::copied(device, size)?;
+        #[cfg(not(any(target_os = "macos", windows)))]
         let shown = Shown::new(vec![0; (size[0] * size[1] * 4) as usize].into());
         Ok(Self {
             size,
@@ -204,7 +213,15 @@ impl Handoff for Copy {
                     dst[y * stride..y * stride + row].copy_from_slice(&src[..row]);
                 }
             });
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(windows)]
+            self.shown.write(
+                &data
+                    .chunks_exact(padded)
+                    .take(self.size[1] as usize)
+                    .flat_map(|src| src[..row].iter().copied())
+                    .collect::<Vec<u8>>(),
+            );
+            #[cfg(not(any(target_os = "macos", windows)))]
             {
                 let mut shown = self.shown.lock().unwrap_or_else(|e| e.into_inner());
                 for (to, from) in shown.chunks_exact_mut(row).zip(data.chunks_exact(padded)) {
@@ -223,7 +240,9 @@ impl Handoff for Copy {
     fn read(&self) -> Vec<u8> {
         #[cfg(target_os = "macos")]
         return macos::read(&self.shown, self.size);
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(windows)]
+        return self.shown.read();
+        #[cfg(not(any(target_os = "macos", windows)))]
         return self.shown.lock().unwrap_or_else(|e| e.into_inner()).clone();
     }
 }

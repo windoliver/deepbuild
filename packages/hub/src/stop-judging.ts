@@ -763,13 +763,13 @@ export class StopJudging {
     const sized = await this.options.services.sizing.keysIn(session).catch(() => new Set<string>());
     const open = async () => ((await this.options.services.record.raw(`SELECT key, status FROM asks WHERE session_id = ? AND (status = 'answered' OR (status IN ('open', 'later') AND provisional = 0)) AND id NOT IN (SELECT delivery FROM deliveries WHERE outcome = 'delivered')`, [session])) as { key: string; status: string }[])
       .some((a) => a.status === 'answered' || (!sized.has(a.key) && !this.options.services.holds.offers.has(a.key)));
-    if (this.options.settings.plant !== 'no-stop-count' && r.continued >= this.options.delivery().cap()) {
+    if (this.options.settings.plant !== 'no-stop-count' && r.continued >= this.options.delivery().cap(meta.agent)) {
       // One more block would pass Claude Code's cap and be overridden: what would continue the turn waits for its next prompt.
       if (!r.sendBacks.length && !await open()) return undefined;
       r.later.push(...r.sendBacks.splice(0));
       r.capped = true;
       this.options.schedule.askingSoon();
-      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap()} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);
+      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap(meta.agent)} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);
       return undefined;
     }
     if (r.sendBacks.length) {
