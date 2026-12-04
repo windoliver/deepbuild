@@ -8,9 +8,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
-import { FOREIGN } from '@deepbuild/adapters';
+import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
 import { isRecord as isObj } from '@deepbuild/contracts';
-import { adapterName, adapterOf } from './adapter-facts.js';
 import { tomlValue } from './codex-settings.js';
 
 type Cause = 'over_budget' | 'shadowed' | 'past_index_limit' | 'untrusted';
@@ -294,17 +293,14 @@ export function marksOf(path: string, line: number, lost: readonly Lost[], recor
   }
   return marks;
 }
-const stems = new Map<string, Map<string, string>>();
+const shipped = loaders();
+const stemOf = new Map(shipped.map((l) => [l.adapter, l.agent]));
+const adapterOfName = (name: string): string => ADAPTERS[name] ?? name;
 /** The agent a recorded session ran, as its facts file names it. */
 export const agentOf = (recorded: string | null | undefined): string => {
   const name = String(recorded ?? '');
-  const adapter = FOREIGN.has(name) ? undefined : adapterName(name);
-  if (adapter === undefined) return name;
-  const folder = process.env.DEEP_HUB_TEST_FACTS ?? '';
-  const byAdapter = stems.get(folder) ?? new Map(loaders().map((l) => [l.adapter, l.agent]));
-  stems.set(folder, byAdapter);
-  return byAdapter.get(adapter) ?? name;
+  return FOREIGN.has(name) ? name : (stemOf.get(adapterOfName(name)) ?? name);
 };
-export const hearsScopedRules = (agent: string): boolean => !FOREIGN.has(agent) && isObj((adapterOf(agent)?.facts as Record<string, unknown> | undefined)?.ruleLoad);
+export const hearsScopedRules = (agent: string): boolean => !FOREIGN.has(agent) && stemOf.has(adapterOfName(agent));
 /** The paths a session.loaded event's data names. */
 export const pathsOf = (data: unknown): string[] => (isObj(data) && Array.isArray(data.files) ? data.files.flatMap((f) => (isObj(f) && typeof f.path === 'string' ? [f.path] : [])) : []);
