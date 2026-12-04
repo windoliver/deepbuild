@@ -7,7 +7,7 @@ use gpui_kit::{
     ParentElement as _, Point, Render, Styled as _, TestAppContext, Window, WindowBounds,
     WindowOptions,
 };
-use gpui_shell::{ScriptView, ShellRuntime};
+use deep_app::{hosted::Hosted, Runtime};
 
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -93,7 +93,7 @@ fn names_place(text: &str, file: &str, line: usize) -> bool {
         .any(|(at, _)| !text[at + place.len()..].starts_with(|next: char| next.is_ascii_digit()))
 }
 
-struct Slot(Option<Entity<ScriptView>>);
+struct Slot(Option<Entity<Hosted>>);
 
 impl Render for Slot {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -103,8 +103,8 @@ impl Render for Slot {
 
 struct Loaded {
     window: AnyWindowHandle,
-    view: Entity<ScriptView>,
-    _runtime: Rc<ShellRuntime>,
+    view: Entity<Hosted>,
+    _runtime: Rc<Runtime>,
 }
 
 fn start_app(cx: &mut TestAppContext) {
@@ -217,22 +217,13 @@ fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loa
         }
         Ok(loaded) => {
             let view = loaded.view.clone();
-            let (build_error, tree) = cx
+            let tree = cx
                 .update_window(loaded.window, |_, window, cx| {
                     window.render_frame(cx);
-                    let view = view.read(cx);
-                    (
-                        view.build_error().map(|error| error.to_string()),
-                        view.snapshot().map(|snapshot| snapshot.debug_tree()),
-                    )
+                    view.read(cx).tree().map(|tree| tree.debug_tree())
                 })
                 .unwrap_or_else(|error| blocked("the window didn't draw", format!("{error:?}")));
-            println!("#1847 load of {PLAIN}: Ok, build error {build_error:?}, tree {tree:?}");
-            if let Some(error) = build_error {
-                failures.push(format!(
-                    "the panel {PLAIN} loads but doesn't build: {error}"
-                ));
-            }
+            println!("#1847 load of {PLAIN}: Ok, tree {tree:?}");
             match tree {
                 None => failures.push(format!("the panel {PLAIN} loads but draws no tree")),
                 Some(tree) if !tree.contains(PLAIN_WORDS) => failures.push(format!(

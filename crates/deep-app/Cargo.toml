@@ -119,6 +119,8 @@ quickjs-jit-runtime = "=0.14.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 deep-panel-runtime = { path = "../deep-panel-runtime" }
+# Issue #4375: a mount's error keeps its causes for a caller that prints them (the version already in the tree).
+anyhow = "1"
 # Issue #390: the canvas's text (a label, a readout) shaped by deep-text and drawn from its atlas
 # through the GPUI patch's mask sprite. The chrome keeps GPUI's own text, and the screens harness
 # builds its headless context on the platform's text system, so this crate stays outside the

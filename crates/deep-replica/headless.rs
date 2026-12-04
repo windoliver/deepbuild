@@ -37,7 +37,7 @@ mod suite {
         AnyWindowHandle, AppContext as _, HeadlessAppContext, Hsla, Rgba, TestAppContext,
         TestDispatcher,
     };
-    use gpui_shell::{ScriptView, ShellRuntime};
+    use deep_app::hosted::Hosted;
     use serde_json::{json, Value};
 
     const SCRIPT: &str = "shell:deepbuild-panel/";
@@ -363,10 +363,9 @@ mod suite {
         cx: HeadlessAppContext,
         handle: AnyWindowHandle,
         shell: gpui_kit::Entity<deep_app::views::Shell>,
-        /// The runtime and the mounted applications outlive the window, as in the app; a
-        /// mounted application that drops releases the retained state its panels made.
-        _runtime: Rc<ShellRuntime>,
-        _mounted: Vec<gpui_kit::Entity<ScriptView>>,
+        /// The runtime and the mounted panels outlive the window, as in the app.
+        _runtime: Rc<deep_app::Runtime>,
+        _mounted: Vec<gpui_kit::Entity<Hosted>>,
     }
 
     /// Opens the shell on `layout` with the script panels under `panels` registered first.
@@ -656,18 +655,6 @@ mod suite {
     // The canvas.
 
     fn canvas_component_in_registry() {
-        let registry = deep_app::components().expect("the component registry");
-        let described = deep_app::canvas::describe(&registry).expect("Canvas is registered");
-        write_json(&out().join("canvas.json"), &described);
-        let arguments: Vec<&str> = described["arguments"]
-            .as_array()
-            .expect("arguments")
-            .iter()
-            .map(|argument| argument["name"].as_str().expect("a name"))
-            .collect();
-        assert_eq!(arguments, ["scene", "color"]);
-        assert_eq!(described["retainedState"], json!(true));
-
         let layout = Layout {
             center: vec![script("canvas")],
             ..Layout::shipped("home")

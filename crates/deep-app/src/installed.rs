@@ -1,19 +1,17 @@
 //! Issue #1454: the views you installed, in the real window. The hub lists every loaded package's views with what
-//! `panel@1` said of them. A view that passed mounts in its area, from a copy of its folder, since gpui-shell writes
-//! files beside a script it runs and the installed bytes are the ones their digest names. Its pages and commands, and
-//! the shipped pages, go to ⌘K. One that didn't ship with the app runs in a panel host, with its pages (#358).
+//! `panel@1` said of them. A view that passed mounts in its area, from a copy of its folder, so the installed bytes
+//! are the ones their digest names. Its pages and commands, and the shipped pages, go to ⌘K. Every view runs in the
+//! app's own panel guest, with its pages (#4375).
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui_kit::*;
-use gpui_shell::ShellRuntime;
 use serde_json::{json, Value};
 
 use crate::address::Address;
 use crate::commands::{entries, Entry, Open, Palette, View};
 use crate::copy;
-use crate::panel_tree::Node;
 use crate::views;
 
 /// The pages ⌘K always lists, which View lists too (#1462): Home, Needs you, Agents, Rules and Decided, then each
@@ -72,7 +70,7 @@ pub fn failed(name: &str, why: &str, cx: &mut App) {
 }
 
 /// What opening a ⌘K entry does in the app: a command runs off the main thread, a page mounts in the page region.
-pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
+pub fn opener() -> Open {
     Rc::new(move |entry, window, cx| match entry {
         Entry::Command { name, action } => {
             run_command(name, action, cx);
@@ -88,14 +86,13 @@ pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
             let page = entry.page_props()?;
             #[cfg(feature = "plant-page-drops-param")]
             let page = json!({ "name": page["name"] });
-            let mounted = if HOSTED.with(|hosted| hosted.borrow().contains(panel)) {
-                crate::hosted::mount(entry.name(), panel, Some(&page), |_| Ok(()), cx)
-                    .map(AnyView::from)
-            } else {
-                crate::mount_page(&runtime, panel, &page, window, cx)
-                    .map(AnyView::from)
-                    .map_err(|error| format!("{error:#}"))
-            };
+            let mounted = crate::admit(panel)
+                .map_err(|error| format!("{error:#}"))
+                .and_then(|()| {
+                    let unheld = crate::panel_rules::unheld;
+                    crate::hosted::mount(entry.name(), panel, Some(&page), unheld, cx)
+                })
+                .map(AnyView::from);
             match mounted {
                 Ok(view) => Some(view),
                 Err(error) => {
@@ -134,27 +131,6 @@ fn copy_of(extension: &str, name: &str) -> PathBuf {
     crate::hub::root().join("app").join("panels").join(folder)
 }
 
-thread_local! {
-    static HOSTED: std::cell::RefCell<std::collections::HashSet<PathBuf>> = Default::default();
-}
-
-fn first_tree(dir: &Path) -> fn(&Node) -> Result<(), String> {
-    fn held(tree: &Node) -> Result<(), String> {
-        match crate::panel_rules::findings(tree).into_iter().next() {
-            Some(found) => Err(found.text),
-            None => Ok(()),
-        }
-    }
-    fn earlier(_: &Node) -> Result<(), String> {
-        Ok(())
-    }
-    if crate::panel_rules::held_to(dir) >= crate::panel_rules::REVISION {
-        held
-    } else {
-        earlier
-    }
-}
-
 /// One listed view: whether `panel@1` passed, the planted app taking every one.
 fn may_mount(view: &Value) -> bool {
     cfg!(feature = "plant-panel-skips-kit") || view["kit"] == "PASS"
@@ -164,7 +140,6 @@ fn may_mount(view: &Value) -> bool {
 /// and the app's log names why.
 pub fn load(
     palette: &Entity<Palette>,
-    runtime: &Rc<ShellRuntime>,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -210,13 +185,9 @@ pub fn load(
             }
             std::fs::write(dir.join(crate::panel_rules::RECORD), record.to_string())
                 .map_err(|e| e.to_string())?;
-            if view["origin"] == "shipped" {
-                return crate::mount_panel(runtime, &dir, window, cx)
-                    .map(AnyView::from)
-                    .map_err(|e| format!("{e:#}"));
-            }
-            HOSTED.with(|hosted| hosted.borrow_mut().insert(dir.clone()));
-            crate::hosted::mount(name, &dir, None, first_tree(&dir), cx).map(AnyView::from)
+            crate::admit(&dir).map_err(|e| format!("{e:#}"))?;
+            let first = crate::panel_rules::first_tree(&dir);
+            crate::hosted::mount(name, &dir, None, first, cx).map(AnyView::from)
         });
         match mounted {
             Ok(mounted) => views::place(&area, name, mounted, window, cx),

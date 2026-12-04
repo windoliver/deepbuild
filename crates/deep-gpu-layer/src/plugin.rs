@@ -1,6 +1,5 @@
 //! The plug-in fixture (README: The plug-in fixture): a plug-in beside a live GPU-layer view. Its
-//! panel runs in the app's panel runtime (gpui-shell with the app's registry and the `deepbuild`
-//! module), which offers no GPU and no drawing surface; its documents go to the canvas core as the
+//! panel runs in the app's panel guest, which offers no GPU and no drawing surface; its documents go to the canvas core as the
 //! plug-in's revisions, which carry descriptions, never pixels, surfaces or shaders. With a panel
 //! (#380), the script's view takes the panel's header strip in the window and the panel's canvas
 //! view below it draws the plug-in's first presented 3D document through the GPU layer.
@@ -88,7 +87,7 @@ fn texts(tree: &str) -> Vec<String> {
 
 #[cfg(target_os = "macos")]
 struct Host {
-    view: Option<Entity<gpui_shell::ScriptView>>,
+    view: Option<Entity<deep_app::hosted::Hosted>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -137,11 +136,7 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let view = host.read(cx).view.clone()?;
-            let view = view.read(cx);
-            if view.build_error().is_some() {
-                return None;
-            }
-            view.snapshot().map(|s| s.debug_tree())
+            view.read(cx).tree().map(|tree| tree.debug_tree())
         })
         .ok()
         .flatten();
@@ -300,11 +295,7 @@ fn in_panel(
     })();
     let tree = view.and_then(|v| {
         app.cx.update(|cx| {
-            let v = v.read(cx);
-            if v.build_error().is_some() {
-                return None;
-            }
-            v.snapshot().map(|s| s.debug_tree())
+            v.read(cx).tree().map(|tree| tree.debug_tree())
         })
     });
     if let Some(win) = app.window.as_ref() {

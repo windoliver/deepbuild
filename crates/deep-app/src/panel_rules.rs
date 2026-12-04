@@ -12,9 +12,9 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use gpui_kit::{App, Entity};
-use gpui_shell::ScriptView;
 
-use crate::panel_tree::{color, number, parse, text_arg, Node};
+use crate::hosted::{FirstCheck, Hosted};
+use crate::panel_tree::{color, number, text_arg, Node};
 
 /// The kit's revision: what a panel with no record of an earlier install is held to.
 pub const REVISION: u64 = 2;
@@ -78,15 +78,29 @@ pub fn findings(tree: &Node) -> Vec<Finding> {
     walk.found
 }
 
-/// What they find in the tree `view` last built: nothing where it built none, or one this can't read.
-pub fn of_view(view: &Entity<ScriptView>, cx: &App) -> Vec<Finding> {
-    let tree = view
-        .read(cx)
-        .snapshot()
-        .map(|snapshot| snapshot.debug_tree());
-    tree.and_then(|text| parse(&text).ok())
-        .map(|tree| findings(&tree))
-        .unwrap_or_default()
+/// What they find in the tree `view` last showed: nothing where it showed none.
+pub fn of_view(view: &Entity<Hosted>, cx: &App) -> Vec<Finding> {
+    view.read(cx).tree().map(findings).unwrap_or_default()
+}
+
+/// What a panel's first tree must pass to show: the rules, for a panel held to this revision.
+pub fn first_tree(dir: &Path) -> FirstCheck {
+    if held_to(dir) >= REVISION {
+        held
+    } else {
+        unheld
+    }
+}
+
+fn held(tree: &Node) -> Result<(), String> {
+    match findings(tree).into_iter().next() {
+        Some(found) => Err(found.text),
+        None => Ok(()),
+    }
+}
+
+pub fn unheld(_: &Node) -> Result<(), String> {
+    Ok(())
 }
 
 /// All the text a node shows: its own, and the text under it.
@@ -233,6 +247,7 @@ impl Walk {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::panel_tree::parse;
 
     fn codes(tree: &str) -> Vec<(&'static str, String)> {
         findings(&parse(tree).unwrap())

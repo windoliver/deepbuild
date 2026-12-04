@@ -106,8 +106,6 @@ enum Mode {
 }
 
 fn main() {
-    // The signed app has no allow-jit entitlement (#358), so no panel in it may ask for native code.
-    rquickjs_jit::deny_native_code();
     // Issue #1434: `--chrome <fixture> (--snapshot <png> | --idle <s> | --frames <n>)`, in a chrome-fixture build.
     #[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
     if std::env::args().nth(1).as_deref() == Some("--chrome") {
@@ -314,8 +312,7 @@ fn main() {
             window_min_size: Some(deep_app::frame::smallest()),
             ..gpui_kit::component::TitleBar::window_options()
         };
-        let opener = deep_app::installed::opener(runtime.clone());
-        let mounts = runtime.clone();
+        let opener = deep_app::installed::opener();
         let palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>> = Default::default();
         let made = palette.clone();
         let (window, _) = open_window(options, cx, move |window, cx| {
@@ -388,7 +385,7 @@ fn main() {
         .expect("open window");
         #[cfg(not(feature = "plant-spike-window"))]
         if opens {
-            load_installed(window, palette, mounts, cx);
+            load_installed(window, palette, cx);
         }
         // An assistive client asks the window what is focused; gpui's view knows, so the window asks it (#1462).
         #[cfg(target_os = "macos")]
@@ -406,7 +403,6 @@ fn main() {
 fn load_installed(
     window: AnyWindowHandle,
     palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>>,
-    runtime: std::rc::Rc<gpui_shell::ShellRuntime>,
     cx: &mut App,
 ) {
     cx.spawn(async move |cx| {
@@ -419,7 +415,7 @@ fn load_installed(
             return;
         };
         let _ = window.update(cx, |_, window, cx| {
-            deep_app::installed::load(&palette, &runtime, window, cx)
+            deep_app::installed::load(&palette, window, cx)
         });
     })
     .detach();

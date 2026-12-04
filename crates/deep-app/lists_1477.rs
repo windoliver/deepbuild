@@ -334,7 +334,8 @@ impl TableDelegate for KitRows {
     }
 }
 
-/// The panel arm's script: the same rows through gpui-shell's DataTable and its `render_cell`.
+/// The panel arm's script: the same rows through the toolkit's DataTable and its `render_cell`, which the panel guest
+/// refuses before it loads (#4375).
 const PANEL: &str = r#"import { View, div } from "gpui-kit";
 import { DataTableState, DataTable } from "gpui-component";
 const KEYS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
@@ -587,10 +588,13 @@ fn arm(name: &str) -> Json {
                 Made::Kit(cells) => Body::Kit(cx.new(|cx| TableState::new(KitRows { cells }, window, cx))),
                 Made::Panel(dir) => {
                     let runtime = deep_app::new_runtime().expect("the panel runtime");
-                    let loaded = runtime.load_application(&dir, "main.js").expect("the panel loads");
-                    let view = runtime.mount_application(&loaded, window, cx).expect("the panel mounts");
-                    std::mem::forget(runtime);
-                    Body::Panel(view.into())
+                    match deep_app::mount_panel_unheld(&runtime, &dir, window, cx) {
+                        Ok(view) => Body::Panel(view.into()),
+                        Err(error) => {
+                            run3.borrow_mut().missed = Some(format!("the panel's table drew no rows: {error:#}"));
+                            Body::Blank
+                        }
+                    }
                 }
                 Made::Ours(rows) => {
                     let v = cx.new(|cx| TableView::new(rows, vec![WIDTH; COLUMNS], cx));

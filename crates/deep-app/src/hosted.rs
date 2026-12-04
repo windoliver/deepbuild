@@ -265,7 +265,7 @@ pub(crate) fn stale_mark() -> Div {
 }
 
 
-type FirstCheck = fn(&Node) -> Result<(), String>;
+pub type FirstCheck = fn(&Node) -> Result<(), String>;
 
 pub struct Hosted {
     name: String,
@@ -280,6 +280,7 @@ pub struct Hosted {
     serial: u64,
     owner: Option<u32>,
     ticking: bool,
+    slots: Vec<String>,
 }
 
 thread_local! {
@@ -300,6 +301,12 @@ fn declares_clipboard_write(dir: &Path) -> bool {
     })
 }
 
+fn data(cx: &App) -> serde_json::Value {
+    let mut data = crate::record_for_host();
+    data["theme"] = crate::chrome::panel_colors(cx);
+    data
+}
+
 pub fn refresh(cx: &mut App) {
     let live: Vec<Entity<Hosted>> = LIVE.with(|live| {
         let mut live = live.borrow_mut();
@@ -309,7 +316,7 @@ pub fn refresh(cx: &mut App) {
     if live.is_empty() {
         return;
     }
-    let asked = json!({ "data": crate::record_for_host() });
+    let asked = json!({ "data": data(cx) });
     for view in live {
         view.update(cx, |view, cx| {
             let taken = view.asked(&asked, cx);
@@ -326,6 +333,14 @@ enum Taken {
 }
 
 impl Hosted {
+    pub fn tree(&self) -> Option<&Node> {
+        self.tree.as_ref()
+    }
+
+    pub fn slots(&self) -> &[String] {
+        &self.slots
+    }
+
     fn new(
         name: &str,
         panel: Panel,
@@ -346,12 +361,16 @@ impl Hosted {
             serial: 0,
             owner: None,
             ticking: false,
+            slots: Vec::new(),
         }
     }
 
     fn asked(&mut self, asked: &serde_json::Value, cx: &mut Context<Self>) -> Taken {
         match self.panel.ask(asked) {
             Ok(answer) => {
+                if let Some(slots) = answer.value["slots"].as_array() {
+                    self.slots = slots.iter().filter_map(|slot| slot.as_str().map(str::to_owned)).collect();
+                }
                 self.effects(&answer, None, cx);
                 self.draw()
             }
@@ -614,18 +633,49 @@ pub fn mount(
     first: FirstCheck,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    let panel = Panel::load_files("main.js", &scripts_of(dir)?, Limits::default())
-        .map_err(|fault| fault.to_string())?;
-    let clipboard =
-        CLIPBOARD_AS_DECLARED.with(std::cell::Cell::get) && declares_clipboard_write(dir);
-    let mut asked = json!({ "data": crate::record_for_host() });
+    let mut asked = json!({ "data": data(cx) });
     if let Some(page) = page {
         asked["mount"] = json!({ "props": { "page": page } });
     }
+    let view = shown(name, dir, None, &asked, first, cx)?;
+    if page.is_none() {
+        let slots = view.read(cx).slots.clone();
+        crate::script_panel::register(dir.to_path_buf(), &slots, first, cx);
+    }
+    Ok(view)
+}
+
+/// Mounts the view a panel's `init` registered for `slot`, in a guest of its own.
+pub fn mount_slot(
+    name: &str,
+    dir: &Path,
+    slot: &str,
+    first: FirstCheck,
+    cx: &mut App,
+) -> Result<Entity<Hosted>, String> {
+    let asked = json!({ "data": data(cx), "mount": { "slot": slot } });
+    shown(name, dir, Some(json!({ "data": data(cx) })), &asked, first, cx)
+}
+
+fn shown(
+    name: &str,
+    dir: &Path,
+    before: Option<serde_json::Value>,
+    asked: &serde_json::Value,
+    first: FirstCheck,
+    cx: &mut App,
+) -> Result<Entity<Hosted>, String> {
+    let mut panel = Panel::load_files("main.js", &scripts_of(dir)?, Limits::default())
+        .map_err(|fault| fault.to_string())?;
+    if let Some(before) = before {
+        panel.ask(&before).map_err(|fault| fault.to_string())?;
+    }
+    let clipboard =
+        CLIPBOARD_AS_DECLARED.with(std::cell::Cell::get) && declares_clipboard_write(dir);
     let mut taken = Taken::Kept;
     let view = cx.new(|cx| {
         let mut view = Hosted::new(name, panel, first, clipboard, cx);
-        taken = view.asked(&asked, cx);
+        taken = view.asked(asked, cx);
         view
     });
     match taken {

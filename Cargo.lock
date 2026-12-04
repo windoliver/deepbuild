@@ -2150,6 +2150,7 @@ name = "deep-app"
 version = "0.0.0"
 dependencies = [
  "accesskit_macos",
+ "anyhow",
  "block2 0.6.2",
  "chrono",
  "deep-app",

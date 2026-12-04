@@ -1,9 +1,8 @@
 //! Issue #1425: `@deepbuild/panel`, the one module a panel imports, so a panel never names the toolkit under it.
 //!
-//! The names it serves are the checked-in catalog's (`panel-catalog.json`): the module's core (a view, an element, the
-//! layout helpers, the dock, DeepBuild's canvas), the toolkit components on the catalog, and the data the app serves.
-//! gpui-shell resolves the module: a panel's bare `@deepbuild/panel` is a file under its own root, which [`serve`]
-//! writes there before each load, re-exporting each name from the toolkit module the catalog says serves it.
+//! The names it offers are the checked-in catalog's (`panel-catalog.json`): the module's core (a view, an element, the
+//! layout helpers, the dock, DeepBuild's canvas), the components on the catalog, and the data the app serves. The panel
+//! guest's prelude is the module (#4375).
 //!
 //! [`check`] runs at pack check (`panel@1`) and again at load. It refuses a panel that imports a toolkit module, naming
 //! the file and line, or names any module some way the check can't read (`docs/adr/0009`); one that uses a name off the
@@ -26,23 +25,8 @@ const TOOLKIT: [&str; 6] = [
     "gpui-fps",
 ];
 
-/// Where [`serve`] writes the module, under a panel's root: where gpui-shell resolves the bare specifier.
+/// Where DeepBuild wrote the module under a panel's root before #4375: a copy left there is never read as the panel's.
 const SERVED: &str = "@deepbuild/panel.js";
-
-/// The entry `mount_page` writes beside a panel's `main.js`; DeepBuild's, not the panel's.
-pub(crate) const PAGE_ENTRY: &str = ".deepbuild-page.js";
-
-/// The catalog's `from` for a component DeepBuild writes itself (#1470's menu), and its source.
-const MENU_MODULE: &str = "deepbuild-menu";
-const MENU: &str = include_str!("../panel-menu.js");
-
-/// The elements a script builds from, which DeepBuild serves itself (#3233) so that one given a focus handle is a
-/// tab stop, and their source.
-const REACHED: [&str; 3] = ["div", "h_flex", "v_flex"];
-const REACH: &str = include_str!("../panel-reach.js");
-
-const SIGNAL_MODULE: &str = "deepbuild-signal";
-const SIGNAL: &str = include_str!("../panel-signal.js");
 
 /// The most scripts, and the most folders, the check reads in a panel.
 const MAX_SCRIPTS: usize = 256;
@@ -108,84 +92,6 @@ fn data() -> Vec<&'static str> {
 }
 
 use crate::plain::planted;
-
-/// The module's source: each name on the catalog re-exported from the toolkit module that serves it. A panel that
-/// imports the module whole gets those names and no others. Only #1425's planted pack check, which lets a component
-/// whose script runs per frame through, is served those components too.
-fn source() -> &'static str {
-    static SOURCE: OnceLock<String> = OnceLock::new();
-    static PLANTED: OnceLock<String> = OnceLock::new();
-    static RELEASE_PLANTED: OnceLock<String> = OnceLock::new();
-    if planted("menu-release-always") {
-        RELEASE_PLANTED.get_or_init(|| write_source(false, true))
-    } else if planted("panel-per-frame-unchecked") {
-        PLANTED.get_or_init(|| write_source(true, false))
-    } else {
-        SOURCE.get_or_init(|| write_source(false, false))
-    }
-}
-
-fn write_source(per_frame: bool, release_always: bool) -> String {
-    let catalog = catalog();
-    let mut by_module: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    let per_frame = catalog
-        .not_offered
-        .iter()
-        .filter(|_| per_frame)
-        .filter_map(|(name, (_, from))| Some((name, from.as_ref()?)));
-    for (name, from) in catalog.offered.iter().chain(per_frame) {
-        // DeepBuild's own components are written out below, not re-exported.
-        if from == MENU_MODULE || from == SIGNAL_MODULE || REACHED.contains(&name.as_str()) {
-            continue;
-        }
-        by_module.entry(from).or_default().push(name);
-    }
-    let mut source = String::from(
-        "// Written by DeepBuild each time it loads this panel (#1425): @deepbuild/panel, the one module a panel imports.\n", // copy-exception: script source
-    );
-    for (module, names) in by_module {
-        source.push_str(&format!(
-            "export {{ {} }} from \"{module}\";\n", // copy-exception: script source
-            names.join(", ")
-        ));
-    }
-    source.push_str(&MENU.replace(
-        "const RELEASE_ALWAYS = false;", // copy-exception: script source
-        &format!("const RELEASE_ALWAYS = {release_always};"), // copy-exception: script source
-    ));
-    source.push_str(SIGNAL);
-    source.push_str(REACH);
-    source
-}
-
-/// Writes the module under `dir`, where gpui-shell resolves `@deepbuild/panel`, unless it's there already.
-pub fn serve(dir: &Path) -> std::io::Result<()> {
-    let path = dir.join(SERVED);
-    let folder = path.parent().expect("the module's folder");
-    if std::fs::symlink_metadata(folder).is_ok_and(|meta| meta.is_symlink()) {
-        std::fs::remove_file(folder)?;
-    }
-    let source = source();
-    if std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file())
-        && std::fs::read_to_string(&path).is_ok_and(|text| text == source)
-    {
-        return Ok(());
-    }
-    std::fs::create_dir_all(folder)?;
-    let written = folder.join(format!(".panel.js.{}", std::process::id()));
-    match std::fs::remove_file(&written) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
-        _ => {}
-    }
-    std::io::Write::write_all(
-        &mut std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&written)?,
-        source.as_bytes(),
-    )?;
-    std::fs::rename(written, path)
-}
 
 /// Checks a panel's scripts: `Err` names the file and line of the first import no panel may make, and why.
 pub fn check(dir: &Path) -> Result<(), String> {

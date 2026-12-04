@@ -1,11 +1,10 @@
 //! Issue #337, the gpui-kit spike: a window with a 1,000-row session list and the count of sessions waiting on you,
-//! beside one extension panel run by gpui-shell. Issue #1172 took it out of the shipped binary: it builds only under
+//! beside one extension panel run in the panel guest. Issue #1172 took it out of the shipped binary: it builds only under
 //! the `spike` feature, for the suites that keep #337's and #79's proof and for the planted build that opens it.
 
 use std::rc::Rc;
 
 use gpui_kit::{prelude::FluentBuilder as _, *};
-use gpui_shell::ScriptView;
 
 use crate::{chrome, stocks, views};
 
@@ -89,7 +88,7 @@ pub fn write_report(sessions: &[Session], panel: Option<&str>) -> std::io::Resul
 pub struct Spike {
     sessions: Rc<Vec<Session>>,
     selected: Option<usize>,
-    panel: Option<Entity<ScriptView>>,
+    panel: Option<Entity<crate::hosted::Hosted>>,
     panel_name: Option<String>,
     report: Option<String>,
     /// The welcome pane, once drawn: where a panel would be until one is mounted.
@@ -97,7 +96,7 @@ pub struct Spike {
 }
 
 impl Spike {
-    pub fn new(panel: Option<(String, Entity<ScriptView>)>) -> Self {
+    pub fn new(panel: Option<(String, Entity<crate::hosted::Hosted>)>) -> Self {
         let (panel_name, panel) = panel.unzip();
         Self {
             sessions: Rc::new(sessions()),

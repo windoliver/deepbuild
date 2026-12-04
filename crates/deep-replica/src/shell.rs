@@ -4,7 +4,7 @@ use deep_app::views::{Layout, Shell};
 use gpui_kit::base::dock::{DockArea, DockPlacement};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::*;
-use gpui_shell::{dock::ScriptPanel, ScriptView};
+use deep_app::{hosted::Hosted, script_panel::ScriptPanel};
 
 use crate::WINDOW;
 
@@ -127,20 +127,17 @@ pub fn script_panel(dock: &DockArea, name: &str, cx: &App) -> Option<Entity<Scri
 }
 
 /// What a drawn script view described, as text.
-pub fn script_tree(view: &ScriptView) -> String {
-    assert_eq!(view.build_error(), None, "the script failed to build");
-    view.snapshot()
-        .expect("a drawn script view has a snapshot")
+pub fn script_tree(view: &Hosted) -> String {
+    view.tree()
+        .expect("a drawn script view showed a tree")
         .debug_tree()
 }
 
 /// The ask handles a script view's rows are keyed by, top to bottom: every element in its published description
 /// whose id is an `ask:<id>` handle (#1459). A handle drawn as text is no row, so a view draws its question.
 ///
-/// This reads the description the script published, not pixels: gpui-shell's elements are not
-/// gpui-base observed elements, so their drawn bounds and visibility are not readable headless at
-/// this milestone, and a panel that keyed a hidden or zero-size element by a handle would
-/// still count it as a row. The kit's planted faults are list faults, which this does catch.
+/// This reads the description the script published, not pixels, so a panel that keyed a hidden or zero-size element
+/// by a handle would still count it as a row. The kit's planted faults are list faults, which this does catch.
 pub fn rows_of(tree: &str) -> Vec<String> {
     keyed(tree, "ask:").into_iter().map(|(id, _)| id).collect()
 }

@@ -56,6 +56,33 @@ impl Node {
     pub fn child_key(parent: &str, index: usize) -> String {
         format!("{parent}.{index}")
     }
+
+    /// The tree as [`parse`] reads it: one node a line, two spaces deeper for each level.
+    pub fn debug_tree(&self) -> String {
+        let mut out = String::new();
+        self.write(0, &mut out);
+        out
+    }
+
+    fn write(&self, depth: usize, out: &mut String) {
+        out.push_str(&"  ".repeat(depth));
+        out.push_str(&self.kind);
+        if let Some(label) = &self.label {
+            out.push_str(&format!(" {label:?}"));
+        }
+        for op in &self.ops {
+            let (mark, args) = match op.args.as_str() {
+                "fn" => (':', "(fn)".to_owned()),
+                "" => (if op.style { '.' } else { ':' }, String::new()),
+                args => (if op.style { '.' } else { ':' }, format!("[{args}]")),
+            };
+            out.push_str(&format!(" {mark}{}{args}", op.name));
+        }
+        out.push('\n');
+        for child in &self.children {
+            child.write(depth + 1, out);
+        }
+    }
 }
 
 pub const ROOT: &str = "0";
@@ -382,6 +409,7 @@ mod tests {
         }
         assert_eq!(tree.children[0].label.as_deref(), Some("a \"b\" .w[1]\n"));
         assert_eq!(tree.children[1].children[0].label.as_deref(), Some("x"));
+        assert_eq!(parse(&tree.debug_tree()).unwrap(), tree);
     }
 
     #[test]

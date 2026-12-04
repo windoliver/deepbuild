@@ -1,7 +1,7 @@
 //! Issue #337: every screen rendered and clicked with gpui-kit's test support, no display.
 //!
 //! The panels under `panels/` were written by Claude Code and by Codex from
-//! `docs/spikes/337/panel-brief.md` and gpui-shell's docs. The expected values come from the
+//! `docs/spikes/337/panel-brief.md` and gpui-shell's docs, and run in the panel guest (#4375). The expected values come from the
 //! same recording the panel reads, computed here.
 
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use gpui_kit::{
     point, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId, Entity, Point,
     ScrollDelta, TestAppContext, WindowBounds, WindowOptions,
 };
-use gpui_shell::ScriptView;
+use deep_app::hosted::Hosted;
 
 fn panel_dir(agent: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -23,7 +23,7 @@ fn panel_dir(agent: &str) -> PathBuf {
 fn open(
     cx: &mut TestAppContext,
     panel: Option<&str>,
-) -> (AnyWindowHandle, Entity<Spike>, Option<Entity<ScriptView>>) {
+) -> (AnyWindowHandle, Entity<Spike>, Option<Entity<Hosted>>) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         deep_app::init(cx);
@@ -56,12 +56,14 @@ fn open(
     (window, spike, mounted)
 }
 
-fn tree(cx: &mut TestAppContext, window: AnyWindowHandle, panel: &Entity<ScriptView>) -> String {
+fn tree(cx: &mut TestAppContext, window: AnyWindowHandle, panel: &Entity<Hosted>) -> String {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        let view = panel.read(cx);
-        assert_eq!(view.build_error(), None, "the panel failed to build");
-        view.snapshot().expect("panel snapshot").debug_tree()
+        panel
+            .read(cx)
+            .tree()
+            .expect("the panel showed a tree")
+            .debug_tree()
     })
     .unwrap()
 }
