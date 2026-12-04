@@ -4,6 +4,7 @@
 //! `session`, `render`.
 
 use std::io::{self, BufRead, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{json, Map, Value};
 
@@ -12,10 +13,39 @@ use deep_canvas::color::{
     linear_to_oklab, linear_to_srgb, oklab_to_linear, oklab_to_oklch, oklch_to_oklab,
     srgb_to_linear, LinearRgb, Oklab, Oklch, Srgb,
 };
+use deep_canvas::document::arena::{merged_line, read_through, Planted};
 use deep_canvas::document::{apply, canonical, check, check_with, merge, DocShape, Merged};
 use deep_canvas::grammar::{Handle, Id, Path, Time, TimeContext, UnitContext, UnitLiteral};
 use deep_canvas::kinds::registry;
+use deep_canvas::schedule::Pool;
 use deep_canvas::{render, session};
+
+#[derive(Debug)]
+struct Threads(usize);
+
+impl Pool for Threads {
+    fn performance_cores(&self) -> usize {
+        self.0
+    }
+
+    fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync)) {
+        let next = AtomicUsize::new(0);
+        let work = |thread: usize| loop {
+            let k = next.fetch_add(1, Ordering::Relaxed);
+            if k >= count {
+                break;
+            }
+            job(k, thread);
+        };
+        std::thread::scope(|scope| {
+            for thread in 1..threads.min(count) {
+                let work = &work;
+                scope.spawn(move || work(thread));
+            }
+            work(0);
+        });
+    }
+}
 
 fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
@@ -249,10 +279,17 @@ fn render_line(input: &Map<String, Value>) -> Value {
     json!({"ok": true, "width": image.width, "height": image.height})
 }
 
-fn answer(command: &[String], line: &str) -> Value {
-    let Ok(Value::Object(input)) = serde_json::from_str::<Value>(line) else {
+fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
+    let Ok(Value::Object(mut input)) = serde_json::from_str::<Value>(line) else {
         return bad_input();
     };
+    if let [name] = command {
+        if (name == "apply" || name == "canonical") && input.contains_key("doc") {
+            if let Some(doc) = read_through(line, "doc", &registry(), planted) {
+                input.insert("doc".into(), doc);
+            }
+        }
+    }
     match command {
         [parse, grammar] if parse == "parse" => parse_line(grammar, &input),
         [name] if name == "check" => match (input.get("doc"), input.get("as_build")) {
@@ -317,6 +354,10 @@ fn answer(command: &[String], line: &str) -> Value {
     }
 }
 
+fn text_of(answer: &Value) -> String {
+    serde_json::to_string(answer).unwrap_or_else(|_| bad_input().to_string())
+}
+
 fn known(command: &[String]) -> bool {
     match command {
         [parse, grammar] if parse == "parse" => {
@@ -337,10 +378,20 @@ fn known(command: &[String]) -> bool {
 }
 
 fn main() {
-    let command: Vec<String> = std::env::args().skip(1).collect();
+    let mut command: Vec<String> = std::env::args().skip(1).collect();
+    let mut planted = None;
+    if command.len() == 3
+        && command[1] == "--planted"
+        && ["apply", "canonical", "merge"].contains(&command[0].as_str())
+    {
+        planted = Planted::named(&command[2]);
+        if planted.is_some() {
+            command.truncate(1);
+        }
+    }
     if !known(&command) {
         eprintln!(
-            "deep-canvas: usage: deep-canvas parse <time|unit|path|handle|id> | check | apply | canonical | merge | color | session | render"
+            "deep-canvas: usage: deep-canvas parse <time|unit|path|handle|id> | check | apply | canonical | merge | color | session | render, and apply, canonical or merge --planted <unknown_field_dropped|unknown_fields_reordered>"
         );
         std::process::exit(2);
     }
@@ -349,6 +400,9 @@ fn main() {
     let stdout = io::stdout();
     let mut out = stdout.lock();
     let mut buf = Vec::new();
+    let kinds = registry();
+    let threads = Threads(std::thread::available_parallelism().map_or(1, |n| n.get()));
+    let merges = command.len() == 1 && command[0] == "merge";
     loop {
         buf.clear();
         match reader.read_until(b'\n', &mut buf) {
@@ -357,11 +411,13 @@ fn main() {
         }
         // One answer per line, whatever the line holds: an empty one or one that isn't UTF-8 is
         // `bad_input`, so answers stay in step with inputs.
-        let answer = match std::str::from_utf8(&buf) {
-            Ok(text) => answer(&command, text.trim_end_matches(['\n', '\r'])),
-            Err(_) => bad_input(),
+        let text = match std::str::from_utf8(&buf).map(|t| t.trim_end_matches(['\n', '\r'])) {
+            Ok(line) => merges
+                .then(|| merged_line(line, &kinds, Some(&threads as &dyn Pool), planted))
+                .flatten()
+                .unwrap_or_else(|| text_of(&answer(&command, planted, line))),
+            Err(_) => text_of(&bad_input()),
         };
-        let text = serde_json::to_string(&answer).unwrap_or_else(|_| bad_input().to_string());
         if writeln!(out, "{text}").is_err() {
             break;
         }

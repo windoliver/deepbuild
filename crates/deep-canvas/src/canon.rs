@@ -88,6 +88,17 @@ pub fn canonical_bytes(value: &Value, shape: &dyn Shape) -> Result<Vec<u8>, Cano
     Ok(out)
 }
 
+pub fn canonical_member<'a>(
+    path: &[&'a str],
+    member: &'a Value,
+    shape: &dyn Shape,
+    out: &mut Vec<u8>,
+    first: &mut bool,
+) -> Result<(), CanonError> {
+    let mut steps: Steps<'a> = path.iter().map(|step| Cow::Borrowed(*step)).collect();
+    write_member(member, shape, &mut steps, out, first)
+}
+
 /// A path whose steps borrow the document's keys where they are already NFC.
 type Steps<'a> = Vec<Cow<'a, str>>;
 

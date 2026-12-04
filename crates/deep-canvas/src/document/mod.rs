@@ -17,6 +17,7 @@
 //! - [`Issue`] and [`Notice`], as the check writes them.
 
 mod apply;
+pub mod arena;
 mod check;
 mod chunks;
 mod close;
