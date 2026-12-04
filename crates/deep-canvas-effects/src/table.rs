@@ -83,28 +83,20 @@ impl Override {
     }
 }
 
-static OVERRIDE: std::sync::RwLock<Option<Override>> = std::sync::RwLock::new(None);
-
-pub fn set_override(t: Option<Override>) {
-    *OVERRIDE.write().unwrap_or_else(|e| e.into_inner()) = t;
+pub fn version(table: Option<&Override>) -> u32 {
+    table.map_or(VERSION, |t| t.version)
 }
 
-pub fn current_override() -> Option<Override> {
-    OVERRIDE.read().unwrap_or_else(|e| e.into_inner()).clone()
+pub fn ns_per_unit(table: Option<&Override>) -> f64 {
+    table.map_or(crate::check::NS_PER_UNIT, |t| t.ns_per_unit)
 }
 
-pub fn version() -> u32 {
-    current_override().map_or(VERSION, |t| t.version)
-}
-
-pub fn ns_per_unit() -> f64 {
-    current_override().map_or(crate::check::NS_PER_UNIT, |t| t.ns_per_unit)
-}
-
-pub fn costed(def: &Def, halved: bool, lanes: f64) -> f64 {
-    match current_override() {
+pub fn costed(def: &Def, options: &crate::check::CheckOptions, lanes: f64) -> f64 {
+    match options.table {
         Some(t) => t.weights.get(def.name).copied().unwrap_or(def.weight),
-        None if halved && matches!(def.name, "noise@1" | "fbm@1") => def.weight / 2.0 * lanes,
+        None if options.noise_weight_halved && matches!(def.name, "noise@1" | "fbm@1") => {
+            def.weight / 2.0 * lanes
+        }
         None => def.weight * lanes,
     }
 }

@@ -561,19 +561,17 @@ fn answering(cx: &App) -> Option<Entity<crate::card::Card>> {
 }
 
 /// The preferences ⌘K lists, each with the words it is found by: there is no Settings page, so each opens the box.
-pub const PREFERENCES: &[(&str, &[&str])] = &[
-    (
-        "Sounds", // copy-exception: a preference's identity; ⌘K draws preference_label
-        &[
-            "sound",
-            "sounds",
-            "mute",
-            "unmute",
-            "notifications",
-            "settings",
-        ],
-    ),
-];
+pub const PREFERENCES: &[(&str, &[&str])] = &[(
+    "Sounds", // copy-exception: a preference's identity; ⌘K draws preference_label
+    &[
+        "sound",
+        "sounds",
+        "mute",
+        "unmute",
+        "notifications",
+        "settings",
+    ],
+)];
 
 /// A preference's name as ⌘K draws it in the language shown (#2403); the English name stays its identity.
 fn preference_label(name: &str) -> &str {
@@ -652,7 +650,12 @@ pub fn open_preference(name: &str, window: &mut Window, cx: &mut App) {
 
 pub fn open_command(name: &str, window: &mut Window, cx: &mut App) {
     let words = format!("run {name}"); // copy-exception: words the hub's box reads, sent as your words
-    draft(&words, &copy::fill("words.command_waits", &[&name]), window, cx);
+    draft(
+        &words,
+        &copy::fill("words.command_waits", &[&name]),
+        window,
+        cx,
+    );
 }
 
 /// Opens the box with `words` drafted beside `now`, what it is at present, its input focused.

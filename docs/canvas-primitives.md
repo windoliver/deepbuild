@@ -1697,6 +1697,9 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
 | `mesh.asset@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
+| `mesh.ribbon@1.dash` | `none` | closed: determinism | never: a ribbon without dashes says `none` | nothing |
+| `mesh.ribbon@1.profile` | `flat`, `round` | closed: determinism | a ribbon needs a section neither flat nor round | nothing |
+| `mesh.ribbon@1.via` | `auto` | closed: determinism | a ribbon needs a course neither an arc nor a curve gives | a `curve@1` item named in `via` |
 | `mesh.sequence@1.interpolate` | `none`, `linear` | closed: determinism | frames need blending by more than a straight line | more frames |
 | `mesh.sequence@1.shade` | `smooth`, `flat`, `by_angle` | closed: determinism | a surface needs normals none of smooth, flat or by-angle gives | a `mod.normals@1` step on the item's modifier stack |
 
@@ -1705,6 +1708,13 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
 | `modifier.gpu` | `mod.sway@1`, `mod.bob@1`, `mod.wave@1`, `mod.spin@1` | closed: ring | a case needs a per-instance deform on the GPU none of the four gives, as a first-party kind with its fixtures | a CPU deform (`mod.displace@1`, `mod.simple_deform@1`, `mod.curve_deform@1`) or an operator's `vertex_offset` output |
+
+#### Field lists: `net`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `net.server@1.auth` | `token`, `none` | closed: record | a host checks a client some other way than a token it holds | auth: none, with the host behind its own gate |
+| `net.server@1.visibility` | `all`, `owner`, `team`, `spatial` | closed: record | a piece names who may see an element some other way than its owner, team or position | all, with the element's bytes left out of the piece's logic arrays |
 
 #### Field lists: `plate`
 
@@ -2821,6 +2831,8 @@ For: a piece built from public data: the files it reads, each with its publisher
 **Lands:** R1 basic layered, with the memory format; R2 the memory rules and the rest; R3 the map beyond code; R6 `graph.layout@1`, with the circular, shell, spiral, force, stress, spectral and bipartite layouts as a first-party pack, `mix` and `appear`
 
 **As built (#915):** `sankey` ships in `packs/flow-1.0.0` (`deepbuild/flow@1.0.0`, written by `scripts/flow-pack.mjs` from `src/flow.rs`) beside the kind `flow.sankey@1`, a graph written as `{graph, flow, layout}` that expands into one `graph@1` item, and its rules `flow.balance`, `flow.forward` (a value below 0) and `flow.band_width` (a band width typed in place of its value), each refusing, with a planted twin each. A source's own inflow is its node's `value`, drawn as a band into its in-side. The provider ranks and orders the nodes from the graph and its values; the graph module draws the boxes and bands at every frame from the frame's values, so a driver moves them with no relayout, and a counter reads a row as `items/<instance>#<row ID>/value`. A driver on an instance's input that the recipe passes whole writes the derived item's param. Decisions: `docs/adr/0054-flow-diagrams.md`.
+
+**As built (#1051):** `flow3d` ships in the same pack as the kind `flow.flow3d@1 {from, to, via, value, scale: m per unit, profile, dash}`, which expands into one `mesh.ribbon@1` item (Mesh ribbon `mesh.ribbon@1`) hanging from the instance, and its rules `flow.ribbon_width` (a width typed in place of its value) and `flow.forward` (a value below 0), each refusing, with a planted twin each. `flow.scale` takes m per unit for it. An item keeps `anchors: {name → {pos, rot}}`, in its own frame, for its ends. Decisions: `docs/adr/0078-flow-ribbons.md`.
 
 #### Graph and layout memory: network layouts
 
@@ -4611,6 +4623,29 @@ For: a cape or a flag a cloth library steps in logic, a rope or a soft blob whos
 **It can never:** Change the item's topology; skin an item built on another lattice; write back into logic
 
 **Lands:** R6, with the logic module and scene3d
+
+#### Mesh ribbon `mesh.ribbon@1`
+
+For: a flow between two parts of a 3D lab, such as a kettle into its thermal store or a lamp into light and heat, drawn by the flow pack's `flow.flow3d@1`
+
+**Fields**
+
+- `mesh.ribbon@1 {from: ID (or ID#anchor), to: ID (or ID#anchor), via: curve ID | auto = auto, value: number, scale: m per unit, profile: flat | round = flat, dash: {length: m, speed: m/s per unit} | none = none}`
+- As built (#1051): a `flow.flow3d@1` instance expands into one, hanging from the instance, and its evaluated ribbon reads as `items/<instance>/ribbon`: `{width: m, start, end: [x, y, z], dash_travel: m}`
+
+**Semantics:** A ribbon from the point `from` names to the point `to` names, each the item's anchor (`anchors: {name → {pos, rot}}` in its own frame) at its world transform at t, along the `via` curve's samples or, with `auto`, a quadratic arc that rises 0.35 of the distance between the ends. It is value × scale m wide at t: the width of a flat strip that stands upright in the plane of its course, drawn on both sides, or the diameter of a round tube. With `dash`, dashes `length` long with gaps as long draw in the look's accent along it, travelling speed × the integral of the value since the transport's start, so they march from `from` to `to` at a pace that reads the value; under reduced motion they hold still while the width still follows the value. Seeking equals playing.
+
+**Cost:** One mesh of 48 pieces, and one more at each dash's ends, each 4 vertices flat or 24 round, built in world space each frame: about 200 vertices flat and 1,200 round, under 0.1 ms; at most 1,024 dashes along a ribbon. Budget class: as the scene.
+
+**It can never:** Draw a width that isn't its value times the scale; take a negative value (the flow pack refuses it); run its dashes from `to` to `from`
+
+**Paths**
+
+| Entry | rays | final | web |
+|---|---|---|---|
+| `mesh.ribbon@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
+
+**Lands:** R6, with scene3d, motion and the flow pack
 
 #### Instance `instance@1`: cycles
 
@@ -10601,7 +10636,7 @@ For: packs and agents that write operators as code they already know: a toon ram
 - Refused: globals, bindings and overrides of its own; `loop` and `while`; a pointer past a function's own locals; recursion; a second entry; any builtin or type the op table lacks
 - Issue: `operator_source {line, column, construct}`
 
-**Semantics:** A source is one way to write an operator's graph, never a second kind of operator. At check the effects module's pinned front end parses it with naga's WGSL parser, finds the entry for the operator's kind and lowers it statement by statement, in source order, to steps of the public op table; anything with no step is refused, naming its line, column and construct, and nothing is approximated. The lowered graph then runs the whole check (Compile, validate and cache): its key is its canonical steps, so a source and a hand-written graph that lower alike share one pipeline; its cost is estimated from those steps; and its determinism class is computed from them (Determinism class). The core writes the WGSL a GPU runs from that graph, as for any graph, so the source's text never reaches naga's backends, a pipeline or the GPU. `deep_query` returns the lowered graph beside the source, each step naming its line.
+**Semantics:** A source is one way to write an operator's graph, never a second kind of operator. At check a pinned front end parses it with naga's WGSL parser. The host lends that front end, with its asset store and op table, to the effects module at the seal, so no canvas module links naga or reads state of its own between checks; a build that lends none refuses a source with `operator_source`. The front end finds the entry for the operator's kind and lowers it statement by statement, in source order, to steps of the public op table; anything with no step is refused, naming its line, column and construct, and nothing is approximated. The lowered graph then runs the whole check (Compile, validate and cache): its key is its canonical steps, so a source and a hand-written graph that lower alike share one pipeline; its cost is estimated from those steps; and its determinism class is computed from them (Determinism class). The core writes the WGSL a GPU runs from that graph, as for any graph, so the source's text never reaches naga's backends, a pipeline or the GPU. `deep_query` returns the lowered graph beside the source, each step naming its line.
 
 **Cost:** Parsing and lowering O(source) once per source hash, off the UI thread, about 1 ms per 300 lines (estimate); then the graph's own check and compile; nothing per frame beyond the graph's cost
 
