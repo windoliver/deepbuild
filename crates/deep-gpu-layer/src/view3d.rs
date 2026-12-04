@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use deep_canvas::document::{apply_ops, check_packed, writer_layer, Issue, Packs, Writing};
 use deep_canvas_marks::look::Status;
+use deep_canvas_scene3d::contributed::Fills;
 use deep_canvas_scene3d::label::PAGE;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
@@ -155,7 +156,7 @@ fn run_view(
     // The frames the call draws and how each is reached (#173), the ones logic runs at first.
     let reached = history::order(args.from, args.frames, &args.seeks, &args.history, args.fps);
     let order: Vec<u64> = reached.iter().map(|(n, _)| *n).collect();
-    let mut baked = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
+    let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
     let packed = args.doc["packs"].as_array().is_some_and(|p| !p.is_empty());
     let mut lowered_doc = if packed {
         Some(lowered(&args.doc, &packs)?)
@@ -466,7 +467,7 @@ fn run_view(
                 composed = without_layers(&composed, &args.hidden);
             }
             deep_canvas_physics::written::write(&mut composed, t);
-            baked.settle(&mut composed, t, &memo);
+            logic.settle(&mut composed, t, &memo);
             let mut frame_extra = Map::new();
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
                 *memo.borrow_mut() = Default::default();
@@ -476,6 +477,7 @@ fn run_view(
             let composed = edged(composed, t, app.planted, &mut edges)?;
             let outlines = deep_canvas_scene3d::contributed::Fills {
                 memo: Some(&memo),
+                logic: Some(logic.columns()),
                 ..deep_canvas_scene3d::contributed::Fills::of(pack_sealed()?, plant)
             };
             let mut scene =
@@ -504,7 +506,8 @@ fn run_view(
                 scene.plant_drops_dispersion();
             }
             let selected = (&mut args.selection, &mut viewer_selection);
-            let presented = crate::fed::framed(&mut scene, &composed, t, selected, app.planted);
+            let doc = (&composed, logic.columns());
+            let presented = crate::fed::framed(&mut scene, doc, t, selected, app.planted);
             if build_ms.is_none() {
                 build_ms = Some(started.elapsed().saturating_sub(opening).as_secs_f64() * 1e3);
             }
@@ -520,7 +523,7 @@ fn run_view(
             } else {
                 let at = (&read as deep_canvas_scene3d::scene::Assets<'_>, app.planted);
                 Some(crate::fed::values(
-                    &composed,
+                    (&composed, logic.columns()),
                     &scene,
                     t,
                     &args.evaluate,
@@ -611,8 +614,12 @@ fn run_view(
             }
             // #506's planted core: a view overlay shaded with the main view's light cut.
             if let (Some(s), Some(Planted::OneLightCutPerFrame)) = (sub.as_ref(), app.planted) {
+                let main = Fills {
+                    logic: None,
+                    ..outlines
+                };
                 let main =
-                    evaluate_sourced(&s.main, t, &args.look, &mut labels.twin(), &read, outlines)?;
+                    evaluate_sourced(&s.main, t, &args.look, &mut labels.twin(), &read, main)?;
                 scene.light_cut = Some(deep_canvas_scene3d::light::policy(
                     &scene.lights,
                     &main.camera,
@@ -1218,8 +1225,12 @@ fn run_view(
             if let (Some(s), true) = (sub.as_ref(), keeping) {
                 let mut main = s.main.clone();
                 main["size"] = json!(size);
+                let bare = Fills {
+                    logic: None,
+                    ..outlines
+                };
                 let mut first =
-                    evaluate_sourced(&main, t, &args.look, &mut labels.twin(), &read, outlines)?;
+                    evaluate_sourced(&main, t, &args.look, &mut labels.twin(), &read, bare)?;
                 first.texels.clone_from(&scene.texels);
                 session3::draw(
                     app,
@@ -1844,7 +1855,7 @@ fn run_view(
                 frame.insert("replayed".into(), json!(c.replayed));
                 frame.insert("instances_written".into(), json!(c.instances_written));
                 frame.insert("element_uploads".into(), json!(c.element_uploads));
-                crate::fed::uploads(&mut frame, &composed, c);
+                crate::fed::uploads(&mut frame, (&composed, logic.columns()), c);
                 frame.insert("cpu_culled".into(), json!(c.cpu_culled));
                 frame.insert("counts_read_back".into(), json!(c.counts_read_back));
                 let draws: Vec<Value> = c

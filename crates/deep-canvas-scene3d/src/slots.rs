@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::columns::baked::Arrays;
 use deep_canvas::columns::Mapped;
 use deep_canvas::document::Issue;
 use deep_canvas::schedule::{HashVersion, Hasher};
@@ -352,14 +353,14 @@ impl Unit {
 
 /// Each column of a fed instancer folded at `t`, by name.
 fn folded(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &str,
     params: &Value,
     t: i64,
 ) -> Result<BTreeMap<String, Mapped>, Refused> {
     readers(id, params)
         .iter()
-        .map(|r| Ok((r.name.clone(), arrays::at(map, r, t)?)))
+        .map(|r| Ok((r.name.clone(), arrays::at(map, logic, r, t)?)))
         .collect()
 }
 
@@ -372,12 +373,12 @@ fn value<'m>(cols: &'m BTreeMap<String, Mapped>, name: &str, slot: usize) -> Opt
 /// A fed instancer's slot count and the units its live slots hold at `t`, whether or not they
 /// draw (`drawn`: live, not hidden, and every column in range).
 pub(crate) fn units(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &str,
     params: &Value,
     t: i64,
 ) -> Result<(usize, Vec<(Unit, bool)>), Refused> {
-    let cols = folded(map, id, params, t)?;
+    let cols = folded((map, logic), id, params, t)?;
     let missing = |c: &str| Refused {
         code: "bad_column",
         path: format!("items/{id}/params/{c}"),
@@ -484,7 +485,7 @@ type Sink<'s, 'a> = (
 /// matrix in place of its rest one.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn place<'a>(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &'a str,
     params: &Value,
     t: i64,
@@ -492,7 +493,7 @@ pub(crate) fn place<'a>(
     protos: &BTreeMap<String, Vec<Solid>>,
     (batches_all, layer, bounds, placed): Sink<'_, 'a>,
 ) -> Result<(), Refused> {
-    let (n, units) = units(map, id, params, t)?;
+    let (n, units) = units((map, logic), id, params, t)?;
     let path = format!("items/{id}/params/of");
     let posed = parts(params);
     let mut rigs: Vec<Option<Rig>> = Vec::with_capacity(of.len());
@@ -588,7 +589,7 @@ pub(crate) fn place<'a>(
 /// `None` for another field or an instancer that reads no array. `planted`: a wrong program's
 /// name, the slot-alone address or the pose in the file's axes.
 pub fn reading(
-    doc: &Value,
+    (doc, logic): (&Value, Option<&Arrays>),
     t: i64,
     (id, field): (&str, &str),
     assets: Option<Assets<'_>>,
@@ -604,7 +605,7 @@ pub fn reading(
     if !fed(params) {
         return Ok(None);
     }
-    let (n, mut units) = units(map, id, params, t)?;
+    let (n, mut units) = units((map, logic), id, params, t)?;
     units.retain(|(u, _)| !u.unseen);
     if field == "elements" {
         let doc_seed = deep_canvas::document::seed(map);
@@ -670,7 +671,7 @@ pub fn plant_slot_alone(solids: &mut [Solid]) {
 /// columns); the entries dropped. The planted instancer that addresses elements by slot alone
 /// names a slot, which it keeps while the slot is live, whatever unit holds it.
 pub fn drop_stale(
-    doc: &Value,
+    (doc, logic): (&Value, Option<&Arrays>),
     t: i64,
     selection: &mut Vec<String>,
     planted: Option<&str>,
@@ -686,7 +687,7 @@ pub fn drop_stale(
         };
         let live = held.entry(item.to_string()).or_insert_with(|| {
             let params = map.get("items")?.get(item)?.get("params")?;
-            let (_, units) = units(map, item, params, t).ok().filter(|_| fed(params))?;
+            let (_, units) = (units((map, logic), item, params, t).ok()).filter(|_| fed(params))?;
             let seen = units.iter().filter(|(u, _)| !u.unseen);
             Some(seen.map(|(u, _)| (u.slot, u.gen)).collect())
         });
@@ -748,15 +749,15 @@ mod tests {
             "units#3.1".to_string(),
             "other".to_string(),
         ];
-        assert!(drop_stale(&doc, 9, &mut held, None).is_empty());
-        let dropped = drop_stale(&doc, 10, &mut held, None);
+        assert!(drop_stale((&doc, None), 9, &mut held, None).is_empty());
+        let dropped = drop_stale((&doc, None), 10, &mut held, None);
         assert_eq!(
             dropped,
             vec!["units#1.2".to_string(), "units#3.1".to_string()]
         );
         assert_eq!(held, vec!["other".to_string()]);
         let mut by_slot = vec!["units#1".to_string()];
-        assert!(drop_stale(&doc, 10, &mut by_slot, Some(SLOT_ALONE)).is_empty());
+        assert!(drop_stale((&doc, None), 10, &mut by_slot, Some(SLOT_ALONE)).is_empty());
     }
 
     /// A barrel on a turret on a hull: the turret's yaw carries the barrel round with it, its

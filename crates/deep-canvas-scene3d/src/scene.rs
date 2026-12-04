@@ -2242,7 +2242,7 @@ pub(crate) fn evaluate_compiled(
                                 fog(params, true),
                             )
                         }
-                        None => line(&items, id, params, look, (map, t))?,
+                        None => line(&items, id, params, look, (map, outlines.logic, t))?,
                     };
                     let under = strokes(map, id, item, &mut l, look, seconds)?;
                     bounds.extend(crate::points::ends(&l));
@@ -2482,7 +2482,9 @@ pub(crate) fn evaluate_compiled(
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
         if crate::slots::fed(params) {
             let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
-            crate::slots::place(map, id, params, t, (&at, &of, &from, assets), &protos, sink)?;
+            let fed_at = (&at, &of[..], &from[..], assets);
+            let doc = (map, outlines.logic);
+            crate::slots::place(doc, id, params, t, fed_at, &protos, sink)?;
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
@@ -2791,7 +2793,7 @@ pub(crate) fn evaluate_compiled(
         read_foam: false,
         read_normal: false,
         probes,
-        tints: crate::tints::tints(map, look, t)?,
+        tints: crate::tints::tints((map, outlines.logic), look, t)?,
         covers,
         volumes,
         stroked: BTreeMap::new(),
