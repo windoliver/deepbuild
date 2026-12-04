@@ -1,0 +1,7 @@
+error[E0433]: cannot find `unix` in `os`
+ --> crates\deep-app\src\hub_down.rs:2:14
+error[E0433]: cannot find `unix` in `os`
+   --> crates\deep-app\src\hub_down.rs:233:14
+error[E0599]: no method named `uid` found for struct `std::fs::Metadata` in the current scope
+  --> crates\deep-app\src\hub_down.rs:75:41
+error: could not compile `deep-app` (lib) due to 3 previous errors

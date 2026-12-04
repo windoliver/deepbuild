@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
-use deep_canvas_physics::{caps, check, roles};
+use deep_canvas_physics::{caps, check, roles, scale};
 use serde_json::{json, Map, Value};
 
 use crate::read::{Dropped, Geometry, Joint, Kind, Robot};
@@ -554,6 +554,18 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
         }
     }
     dropped.extend(extra.iter());
+    let issues: Vec<Value> = check::check(&physics, caps::asked(&physics), &roles::TABLE)
+        .map(|w| scale::issues(&w, scale::Planted::None))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|mut i| {
+            i["path"] = json!(format!(
+                "worlds/{world}/{}",
+                i["path"].as_str().unwrap_or("")
+            ));
+            i
+        })
+        .collect();
     let document = json!({
         "format": 1,
         "id": world,
@@ -572,6 +584,7 @@ pub fn convert(robot: &Robot, look: &str) -> Result<(Value, Value), String> {
         "speed_limits": speeds,
         "placed": placed,
         "dropped": dropped.iter().map(|d| json!({"element": d.element, "name": d.name})).collect::<Vec<_>>(),
+        "issues": issues,
     });
     Ok((document, report))
 }
