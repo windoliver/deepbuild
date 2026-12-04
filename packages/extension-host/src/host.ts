@@ -209,6 +209,7 @@ const TEST_MS = 60_000;
 const NETWORK = /\b(fetch|XMLHttpRequest|WebSocket|EventSource)\s*\(|\bnew\s+(XMLHttpRequest|WebSocket|EventSource)\b/;
 /** How often the hub's timer looks for a schedule's run that is due (#365). */
 const TIMER_MS = 250;
+const IDLE_TIMER_MS = 3_600_000;
 const INDEX_NAME = /^[a-z][a-z0-9_.-]*$/;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -285,6 +286,7 @@ class Host implements ExtensionHost {
   /** Each store's items as the record holds them, and their bytes in all, kept as they are put (#365): only this host writes them. */
   private readonly storeItems = new Map<string, { items: Map<string, { value: unknown; generation: number; bytes: number }>; bytes: number }>();
   private timer: NodeJS.Timeout | undefined;
+  private timerMs = 0;
   private readonly processes: PackageProcesses;
   /** The hub's series, once it has an evidence store (#262). */
   private readonly series: SeriesStore | undefined;
@@ -299,12 +301,12 @@ class Host implements ExtensionHost {
       supervisor: options.supervisor, home: options.home, now: options.now, dispatch: (ext, method, params, scope) => this.dispatch(ext, method, params, scope),
       gone: (ext) => { if (this.exts.get(ext.entry.id) === ext) void this.unload(ext); },
     });
-    this.files = new HostFiles(options.home);
+    this.files = new HostFiles(options.home, options.safe === true);
     this.keymap = new Keymap(this.files, options.plant);
     this.entries = this.read('installed.json');
-    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries));
+    this.versions = new Versions(this.files, this.entries, () => this.save('installed.json', this.entries), options.safe !== true);
     // An install recorded before #351 holds the check kinds its manifest declares.
-    for (const e of Object.values(this.entries)) e.holds ??= manifestOf(e.folder).checks ?? [];
+    for (const e of Object.values(this.entries)) e.holds ??= options.safe ? [] : manifestOf(e.folder).checks ?? [];
     this.results = this.read('checked.json');
     this.keys = this.read('keys.json');
     this.jobTools = new JobTools({ entries: this.entries, supervisor: options.supervisor, home: options.home, now: options.now, files: this.files, plant: options.plant, triple: options.triple ?? `${process.arch}-${process.platform}`, ...(options.canvas ? { canvas: options.canvas } : {}) });
@@ -1128,6 +1130,14 @@ class Host implements ExtensionHost {
     await this.work.tick();
     await this.series?.tick();
     await this.processes.rest(this.exts.values());
+    this.timed(this.exts.size === 0 && this.series?.quiet() !== false ? IDLE_TIMER_MS : TIMER_MS);
+  }
+  private timed(ms: number): void {
+    if (!this.isReady || this.closed || this.timerMs === ms) return;
+    clearInterval(this.timer);
+    this.timerMs = ms;
+    this.timer = setInterval(() => void this.tick().catch(() => undefined), ms);
+    this.timer.unref();
   }
   /**
    * Each while-shown cadence that is due (#262): one call a period for the source, however many views bind it, while
@@ -1300,7 +1310,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -1385,6 +1395,7 @@ class Host implements ExtensionHost {
     const hub = this.hubBound(entry, folder, digest);
     const ext = this.ext(entry, folder, manifest, digest, hub ? 'hub' : 'sandbox', 'loaded');
     this.exts.set(entry.id, ext);
+    this.timed(TIMER_MS);
     // Before the hub is ready, it starts at ready: none of its code runs until then.
     if (this.isReady) {
       try {
@@ -1525,7 +1536,7 @@ class Host implements ExtensionHost {
     }
     ext.resolverDrop?.();
     delete ext.resolverDrop;
-    this.routing.drop(ext);
+    this.routing.drop(ext); this.sourceHost.drop(ext); this.loadResults.delete(ext.entry.id);
     // Its routes close with the other ways in, before the drain.
     await this.turnOff(ext.entry.id, ext);
     if (drain) await Promise.all([...ext.reads].map((r) => r.catch(() => undefined)));
@@ -1769,6 +1780,15 @@ class Host implements ExtensionHost {
         if (reads !== undefined) {
           if (!texts(reads) || (reads as string[]).some((r) => !(ext.manifest.sources ?? []).some((x) => x.name === r))) throw Error(`deep.registerCheck: ${type} declares the readings it reads as sources its manifest lists`);
           ext.checkReads.set(type, [...(reads as string[])]);
+        }
+        const codes = (args[1] as { codes?: unknown } | undefined)?.codes;
+        if (codes !== undefined) {
+          if (!texts(codes) || (codes as string[]).some((c) => !(ext.manifest.codes ?? []).includes(c))) {
+            const refusal = `deep.registerCheck: ${type} declares the codes it reports as codes its manifest lists`;
+            ext.refusals.push(refusal);
+            throw Error(refusal);
+          }
+          ext.checkCodes.set(type, [...(codes as string[])]);
         }
         return null;
       }
@@ -2819,8 +2839,11 @@ class Host implements ExtensionHost {
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
     return (this.startedAll && !this.loading.size) || loaded >= total ? undefined : { loaded, total };
   }
-  async checks(): Promise<{ kind: string; extension: string }[]> {
-    return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => ({ kind, extension: ext.entry.id })));
+  async checks(): Promise<{ kind: string; extension: string; codes?: string[] }[]> {
+    return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => {
+      const codes = ext.checkCodes.get(kind);
+      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}) };
+    }));
   }
   async environment(name: string): Promise<RuntimeEnvironment> {
     const ext = this.environmentOwner(name);
@@ -2980,10 +3003,9 @@ class Host implements ExtensionHost {
     this.isReady = true;
     this.terminals.attach();
     // The hub's own timer: schedules fire from it, never from the app's clock (#365).
-    this.timer = setInterval(() => void this.tick().catch(() => undefined), TIMER_MS);
-    this.timer.unref();
+    this.timed(TIMER_MS);
     this.starting = (async () => {
-      await this.firstPartyVersions();
+      if (!this.options.safe) await this.firstPartyVersions();
       const failed: string[] = [];
       for (const ext of [...this.exts.values()]) {
         if (this.closed) return;

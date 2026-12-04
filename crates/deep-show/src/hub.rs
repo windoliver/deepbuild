@@ -1572,6 +1572,7 @@ impl<'a> Hub<'a> {
                 },
             },
             Call::World { doc, world } => self.world_call(doc, world),
+            Call::PlayBake { doc, world } => self.play_bake_call(doc, world),
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
             Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),

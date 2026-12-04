@@ -24,7 +24,7 @@ use vello_cpu::kurbo::Affine;
 use super::Plant;
 
 /// The canvas's evaluation and raster of a shell's documents.
-struct Canvas {
+pub(super) struct Canvas {
     renderer: Renderer,
     look: Look,
     evidence: PathBuf,
@@ -35,13 +35,38 @@ fn refused(what: String) -> Value {
     json!({"ok": false, "code": "not_drawn", "what": what})
 }
 
+pub(super) fn stamped(doc: &Value) -> Result<Value, Value> {
+    if doc.get("layers").is_some() {
+        return Ok(doc.clone());
+    }
+    let writer = Writer {
+        kind: WriterKind::Agent,
+        id: "shell".into(),
+    };
+    let title = doc
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("shell screen")
+        .to_string();
+    stamp(doc.clone(), "doc-shell", &writer, &title)
+        .map_err(|issues| json!({"ok": false, "code": "bad_doc", "what": format!("a screen's document can't be stamped: {issues:?}")}))
+}
+
 impl Canvas {
     fn new(out: &Path, evidence: PathBuf) -> Canvas {
         let def = look::shipped("clean").expect("the clean look ships");
         let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
+        Canvas::in_look(
+            out,
+            evidence,
+            look::resolve(&def, &bundled).expect("the clean look resolves"),
+        )
+    }
+
+    pub(super) fn in_look(out: &Path, evidence: PathBuf, look: Look) -> Canvas {
         Canvas {
             renderer: Renderer::new(),
-            look: look::resolve(&def, &bundled).expect("the clean look resolves"),
+            look,
             evidence,
             frames: out.join("frames"),
         }
@@ -55,21 +80,7 @@ impl Canvas {
         doc: &Value,
         size: [f64; 2],
     ) -> Result<(deep_marks_raster::Drawn, f64, [f64; 2]), Value> {
-        let stamped = if doc.get("layers").is_some() {
-            doc.clone()
-        } else {
-            let writer = Writer {
-                kind: WriterKind::Agent,
-                id: "shell".into(),
-            };
-            let title = doc
-                .get("title")
-                .and_then(Value::as_str)
-                .unwrap_or("shell screen")
-                .to_string();
-            stamp(doc.clone(), "doc-shell", &writer, &title)
-                .map_err(|issues| json!({"ok": false, "code": "bad_doc", "what": format!("a screen's document can't be stamped: {issues:?}")}))?
-        };
+        let stamped = stamped(doc)?;
         let map = stamped
             .as_object()
             .ok_or_else(|| refused("a screen's document is an object".into()))?;
@@ -144,10 +155,13 @@ impl Screens for Canvas {
                 }
             }
         }
-        let image = image::RgbaImage::from_raw(u32::from(px[0]), u32::from(px[1]), rgba)?;
+        let image = deep_pixels::RgbaImage::from_raw(u32::from(px[0]), u32::from(px[1]), rgba)?;
         let mut png = Vec::new();
         image
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                deep_pixels::ImageFormat::Png,
+            )
             .ok()?;
         self.keep(&png)
     }

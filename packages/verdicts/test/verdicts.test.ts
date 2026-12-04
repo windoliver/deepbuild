@@ -535,6 +535,37 @@ describe('a waiver\'s error', () => {
   });
 });
 
+describe('who may approve a waiver, and what it names', () => {
+  const c = check('unit');
+  const timedOut = (test: string): Run => run(c, 'failed', { failures: [failure(test, { message: 'timeout' })] });
+  const waiver = (over: object = {}) => ({ check: 'unit', error: 'timeout', owner: 'you', approved_by: 'you', ends: { condition: 'upstream', met: false }, ...over });
+  it.each(['codex', 'ext:helper', 'session:B', 'claude-code'])('a waiver %s approved for a claude-code claim accepts nothing', (approver) => {
+    const v = verdict(claim({ agent: 'claude-code', checks: [c], runs: [timedOut('test_A')], waivers: [waiver({ approved_by: approver })] }));
+    expect(v.outcome).toBe('FAIL');
+  });
+  it('a waiver you approved for test_A accepts its timeout', () => {
+    const v = verdict(claim({ agent: 'claude-code', checks: [c], runs: [timedOut('test_A')], waivers: [waiver({ test: 'test_A' })] }));
+    expect(v.outcome).not.toBe('FAIL');
+  });
+  it('a waiver for test_A\'s timeout leaves the same timeout in test_B failing', () => {
+    const v = verdict(claim({ agent: 'claude-code', checks: [c], runs: [timedOut('test_B')], waivers: [waiver({ test: 'test_A' })] }));
+    expect(v.outcome).toBe('FAIL');
+  });
+});
+
+describe('a check whose runs recorded no reads', () => {
+  it.each(['package-lock.json', 'Cargo.lock', 'packages/app/package.json', 'tsconfig.json', '.deepbuild/checks.json'])('runs again when %s changes, though another check declares it', (path) => {
+    const a = check('A', { inputs: ['src/**'] }), b = check('B', { inputs: [path, 'src/**'] });
+    const sel = selectReruns(claim({ checks: [a, b], runs: [run(a, 'passed', { commit: C, reads: [] }), run(b, 'passed', { commit: C })], changes: [{ from: C, paths: [path] }] }));
+    expect(sel.rerun).toEqual(['A', 'B']);
+  });
+  it('keeps its PASS from an earlier commit when only another check\'s own file changed', () => {
+    const a = check('A', { inputs: ['src/**'] }), b = check('B', { inputs: ['docs/**'] });
+    const sel = selectReruns(claim({ checks: [a, b], runs: [run(a, 'passed', { commit: C, reads: [] }), run(b, 'passed', { commit: C })], changes: [{ from: C, paths: ['docs/guide.md'] }] }));
+    expect(sel.rerun).toEqual(['B']);
+  });
+});
+
 describe('wording a person reads', () => {
   const fixReq = { req: REQ, depth: 'unit' as const, oracle: 'code' as const, on_base: 'fails' as const };
   it('a fix check with no base result never passes, and names what closes it, not its reason', () => {

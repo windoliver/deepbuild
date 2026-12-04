@@ -28,7 +28,7 @@ pub mod track;
 pub mod wind;
 pub mod written;
 
-pub const PLANTED: [&str; 8] = [
+pub const PLANTED: [&str; 11] = [
     "replay_reads_world_at_parent_time",
     "replay_press_skips_world",
     "logic_steps_in_registration_order",
@@ -37,6 +37,9 @@ pub const PLANTED: [&str; 8] = [
     "grab_drags_on_view_plane",
     "series_samples_at_frames",
     "replay_stalls_world",
+    "play_bake_drops_read_body",
+    "play_bake_keeps_every_body",
+    "play_bake_poses_only",
 ];
 
 static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);

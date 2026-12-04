@@ -1,0 +1,12 @@
+{
+  "packages/record/src/lifecycle.ts": [
+    {
+      "find": [
+        "    else if (!gated) moves.push({ object: target.object, to: target.state });"
+      ],
+      "wrong": [
+        "    else if (!gated || e.kind === 'lease.acquired') moves.push({ object: target.object, to: target.state });"
+      ]
+    }
+  ]
+}

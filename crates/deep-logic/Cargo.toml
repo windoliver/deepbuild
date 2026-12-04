@@ -23,7 +23,7 @@ gimli = { version = "=0.33.0", default-features = false, features = ["read", "st
 base64 = "0.22"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.11"
-wat = "=1.263.0"
+wat = "=1.258.3"
 web-time = "=1.1.0"
 
 # #172: the web player steps the same bytes on the browser's engine through deep-sandbox-wasmtime's
@@ -108,3 +108,21 @@ path = "../../tests/acceptance/2325/refused_before_compile_planted.rs"
 [[test]]
 name = "acceptance_2325_kit_fixtures"
 path = "../../tests/acceptance/2325/kit_fixtures.rs"
+
+# Issue #4371: the acceptance tests, written blind in tests/acceptance/4371.
+[[test]]
+name = "acceptance_4371_cow_checkpoints"
+path = "../../tests/acceptance/4371/cow_checkpoints.rs"
+
+[[test]]
+name = "acceptance_4371_cow_planted"
+path = "../../tests/acceptance/4371/cow_planted.rs"
+
+# Issue #4371: criterion 4 as the owner amended it on 2026-12-03, redrafted blind.
+[[test]]
+name = "acceptance_4371_redraft_ac4_cow_checkpoints"
+path = "../../tests/acceptance/4371-redraft-ac4/cow_checkpoints.rs"
+
+[[test]]
+name = "acceptance_4371_redraft_ac4_cow_planted"
+path = "../../tests/acceptance/4371-redraft-ac4/cow_planted.rs"

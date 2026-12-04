@@ -1,0 +1,12 @@
+{
+  "packages/record/src/switches-off.ts": [
+    {
+      "find": [
+        "  return SWITCHES_OFF.find((s) => s.re.test(line));"
+      ],
+      "wrong": [
+        "  return SWITCHES_OFF.slice(0, 9).find((s) => s.re.test(line));"
+      ]
+    }
+  ]
+}

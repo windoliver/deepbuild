@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use image::{AnimationDecoder as _, RgbaImage};
+use deep_pixels::{AnimationDecoder as _, RgbaImage};
 
 use super::{animated_png, write_png};
 
@@ -12,12 +12,16 @@ fn a_recording_plays_its_frames_in_order_at_its_rate() {
         .enumerate()
         .map(|(i, color)| {
             let path = dir.join(format!("{i}.png"));
-            write_png(&path, &RgbaImage::from_pixel(3, 2, image::Rgba(*color))).ok();
+            write_png(
+                &path,
+                &RgbaImage::from_pixel(3, 2, deep_pixels::Rgba(*color)),
+            )
+            .ok();
             path
         })
         .collect();
     let bytes = animated_png(&frames, 30).expect("the frames assemble");
-    let decoder = image::codecs::png::PngDecoder::new(std::io::Cursor::new(bytes))
+    let decoder = deep_pixels::codecs::png::PngDecoder::new(std::io::Cursor::new(bytes))
         .and_then(|d| d.apng())
         .expect("an animated PNG");
     let played: Vec<_> = decoder

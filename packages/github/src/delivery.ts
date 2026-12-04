@@ -59,8 +59,8 @@ interface GitHubOptions {
 export interface GitHub {
   /** A verdict landed in the record. */
   verdicts(): void;
-  /** One read of the repos sessions work in. */
-  pass(): Promise<void>;
+  /** One read of the repos sessions work in, resolving whether a repo is still watched. */
+  pass(): Promise<boolean>;
 }
 /** A verdict on its way to a status. `sha`, once a pushed commit has its snapshot's tree. */
 interface Going { outcome: string; claim: string; repo: string; cwd: string; at: number; sha?: string }
@@ -327,9 +327,10 @@ export function openGitHub(o: GitHubOptions): GitHub {
     if (w.recheck) setTimeout(() => void pass(), RECHECK_MS).unref();
   };
   let passing = false;
-  const pass = async (): Promise<void> => {
-    if (passing || Date.now() < limited) return;
+  const pass = async (): Promise<boolean> => {
+    if (passing || Date.now() < limited) return true;
     passing = true;
+    let watched = false;
     try {
       for (const [tree, h] of Object.entries(state.held)) if (Date.now() - h.at > HELD_MS) delete state.held[tree];
       const repos = new Map<string, GitHubSession[]>(Object.values(state.held).map((h) => [h.repo, []]));
@@ -337,8 +338,9 @@ export function openGitHub(o: GitHubOptions): GitHub {
         const repo = await originOf(s.cwd);
         if (repo) repos.set(repo, [...repos.get(repo) ?? [], s]);
       }
-      const rest = repos.size ? await reading() : undefined;
-      if (!rest) return;
+      watched = repos.size > 0;
+      const rest = watched ? await reading() : undefined;
+      if (!rest) return watched;
       for (const [repo, sessions] of repos) {
         await readRepo(rest, repo, sessions).catch((error: unknown) => {
           const complaint = error instanceof Error ? error.message : String(error);
@@ -351,6 +353,7 @@ export function openGitHub(o: GitHubOptions): GitHub {
       passing = false;
     }
     kick();
+    return watched;
   };
   kick();
   return { verdicts: kick, pass };

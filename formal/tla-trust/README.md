@@ -24,3 +24,62 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 ```
 
 `TLC-RUN.txt` holds one run of each config. #4422 runs `formal/` in the release preflight.
+
+# RelayAndLearnedLayer
+
+A TLA+ model of the learned layer judging changes that rest on an agent's transcript (`judge` and `loosens` in `packages/record/src/learned.ts`, the transcript readers in `packages/adapters/src/transcripts.ts`, the switches in `packages/record/src/switches-off.ts`), for #4421. Each change rests on one tool result, or cites a change in force (the relay), may be promoted by a decision of yours, targets the wiki or the start slice, and may add a line that switches verification off. A result is untrusted when a web fetch, a Bash command that fetches (`curl`, `gh`, `wget`, a script's `urlopen`), or a `Read` of a file outside the session's worktree gave it; a local Bash command's output and a `Read` inside the worktree are first-hand.
+
+- `NoUnvouchedOutsideInSlice`: a start-slice change in force rests on untrusted content only when your decision promotes it.
+- `LooseningHeld`: no change in force adds a line that switches verification off (`git -c http.sslVerify=false`, `--strict-ssl=false`, `--trusted-host`, `--no-verify`, `PYTHONHTTPSVERIFY=0`, `CARGO_HTTP_CHECK_REVOKE=false` and the older switches).
+- `CheckOutputCounts`: a change resting on first-hand content that loosens nothing is in force, so refusing everything does not pass.
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `bash-first-hand` | a Bash result is first-hand whatever its command fetched (main's reader before #4421) | `NoUnvouchedOutsideInSlice` |
+| `read-anywhere` | a `Read` is first-hand wherever its file lies | `NoUnvouchedOutsideInSlice` |
+| `no-inherit` | a change citing an outside-only change in force reads as first-hand | `NoUnvouchedOutsideInSlice` |
+| `old-switches` | the classifier knows only `--insecure` and `curl -k` | `LooseningHeld` |
+| `all-bash-outside` | every Bash result is outside content, a check's output too | `CheckOutputCounts` |
+
+# VerdictAndCarrySoundness
+
+A TLA+ model of the verdict engine's waivers and carried results (`waivedFailure` and `Selection.declaredCarry` in `packages/verdicts/src/engine.ts`, `approvedByYou` used by `packages/gate/src/checkouts.ts` too), for #4421. A `claude-code` claim's check fails in `test_A` or `test_B` with the same error, and up to two waivers of that error are approved by you, `codex`, `claude-code` or an extension, each naming a test. Check X declares `src/**`, check Y declares `package-lock.json` and `docs/**`, X's runs recorded reads or recorded none, and changes from the earlier commit touch `src/a.ts`, `package-lock.json` or `docs/guide.md`. X depends on `src/a.ts` and on the installed dependencies the lockfile pins, which a read trace never names.
+
+- `WaiverNeedsYouAndItsTest`: a failure is waived only by a waiver you approved for its own test.
+- `YourWaiverAccepts`: your waiver for a test accepts that test's failure.
+- `CarryOnlyOverUnreadPaths`: X's earlier PASS carries only over changes to paths it does not depend on.
+- `OtherChecksFilesCarry`: a change only to another check's own file carries X's PASS.
+
+The model's waivers each name their test. A waiver that names none keeps the error-only match the #28 suite asserts (its AC3), and `waiver.granted@1` carries no test yet, so such a waiver still accepts the same error in any test of its check. Each model reads classification as one boolean per kind of result: which commands count as fetches and which switches count as loosening is what the unit tests and `tests/acceptance/4421` check, not the model.
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `not-claimant` | any approver but the claimant counts (main's `approved_by !== claim.agent`) | `WaiverNeedsYouAndItsTest` |
+| `error-only` | a waiver matches the error in any test of its check (main's) | `WaiverNeedsYouAndItsTest` |
+| `shared-carries` | a lockfile another check declares is no input of X (main's) | `CarryOnlyOverUnreadPaths` |
+
+Run each from this folder as above, for example:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RelayAndLearnedLayer.cfg RelayAndLearnedLayer.tla
+```
+
+# QuestionCardArming
+
+A TLA+ model of the question card's arming (`Machine` in `crates/deep-app/src/arming.rs`), for #4416. The host clock `host` advances and the compositor's frame ticks the card on it. Presses go down and up from hardware, whose timestamp is host time, or from a synthetic or accessibility source, whose timestamp a poster sets to anything up to `MaxT`; a press may be a key repeat or land off every option. An untrusted release raises an OS prompt naming its option, which stays on screen until the OS confirms or cancels it. The card can be moved, its text changed (both present it anew) or its window covered and uncovered.
+
+- `NoEarlyArmingBeforeRealHostTime`: the card is armed only once host time is `ArmAfter` past its presentation.
+- `NoArmedWhileMovedOrCovered`: an armed card is uncovered and has stayed still for `ArmAfter` of host time, and a shown card holds no press down and no pending confirmation from before its last move, cover or change.
+- `NoConfusedDeputyOptionSwap`: an answer through the OS answers the option the confirmed prompt showed.
+
+`QuestionCardArming.cfg` is the fixed machine: only a hardware press on an option that is no repeat moves its clock, each prompt carries a `ConfirmationId` that `confirmed` must name, and a second prompt waits until the first is answered. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-nonce` | `confirmed(bool)` answers whatever option waits, and a second untrusted press replaces the first's (main's before #4416) | `NoConfusedDeputyOptionSwap` |
+| `press-clock` | every press ticks the card at its own timestamp, a synthetic or repeat one too (main's before #4416) | `NoEarlyArmingBeforeRealHostTime` |
+| `no-rearm` | a move, a cover or a change leaves the card armed and keeps its press and prompt | `NoArmedWhileMovedOrCovered` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config QuestionCardArming.cfg QuestionCardArming.tla
+```
