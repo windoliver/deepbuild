@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include "quickjs.h"
 
@@ -16,9 +17,9 @@ static JSRuntime *rt;
 static JSContext *ctx;
 static JSValue view = JS_UNDEFINED;
 static JSValue draw = JS_UNDEFINED;
-static JSValue press_fn = JS_UNDEFINED;
-static JSValue advance_fn = JS_UNDEFINED;
-static JSValue focuses_fn = JS_UNDEFINED;
+static JSValue ask_fn = JS_UNDEFINED;
+static uint8_t *package;
+static uint32_t package_len;
 static JSAtom a_k, a_s, a_c, a_handler;
 static int64_t fuel;
 
@@ -165,17 +166,60 @@ static void walk(JSValueConst node, int depth) {
     JS_FreeValue(ctx, c);
 }
 
-static JSModuleDef *resolve(JSContext *c, const char *name, void *opaque) {
-    (void)opaque;
-    if (strcmp(name, "@deepbuild/panel") != 0) {
-        JS_ThrowReferenceError(c, "a panel imports only @deepbuild/panel, not %s", name);
-        return NULL;
+static uint32_t read_u32(const uint8_t *p) {
+    uint32_t v;
+    memcpy(&v, p, 4);
+    return v;
+}
+
+static int file_of(const char *name, const uint8_t **source, uint32_t *len) {
+    uint32_t at = 4 + read_u32(package);
+    size_t want = strlen(name);
+    while (at + 4 <= package_len) {
+        uint32_t n = read_u32(package + at);
+        if (n > package_len - at - 4) return 0;
+        const uint8_t *file = package + at + 4;
+        at += 4 + n;
+        if (at + 4 > package_len) return 0;
+        uint32_t m = read_u32(package + at);
+        if (m > package_len - at - 4) return 0;
+        if (n == want && memcmp(file, name, n) == 0) {
+            *source = package + at + 4;
+            *len = m;
+            return 1;
+        }
+        at += 4 + m;
     }
-    JSValue f = JS_Eval(c, prelude_js, prelude_js_len, "@deepbuild/panel", JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    return 0;
+}
+
+static JSModuleDef *compiled(JSContext *c, const char *text, uint32_t len, const char *name) {
+    JSValue f = JS_Eval(c, text, len, name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
     if (JS_IsException(f)) return NULL;
     JSModuleDef *m = JS_VALUE_GET_PTR(f);
     JS_FreeValue(c, f);
     return m;
+}
+
+static JSModuleDef *resolve(JSContext *c, const char *name, void *opaque) {
+    (void)opaque;
+    if (strcmp(name, "@deepbuild/panel") == 0) return compiled(c, prelude_js, prelude_js_len, "@deepbuild/panel");
+    const uint8_t *source;
+    uint32_t len;
+    if (file_of(name, &source, &len)) {
+        char *text = malloc(len + 1);
+        if (!text) {
+            JS_ThrowOutOfMemory(c);
+            return NULL;
+        }
+        memcpy(text, source, len);
+        text[len] = 0;
+        JSModuleDef *m = compiled(c, text, len, name);
+        free(text);
+        return m;
+    }
+    JS_ThrowReferenceError(c, "a panel imports only @deepbuild/panel and its own files, not %s", name);
+    return NULL;
 }
 
 static int settle(void) {
@@ -189,7 +233,20 @@ static int settle(void) {
 __attribute__((export_name("load"))) int32_t load(uint32_t len, uint32_t heap) {
     out_len = 0;
     out_full = 0;
-    if (rt || len > IN_CAP) return -1;
+    if (rt || len > IN_CAP || len < 8) return -1;
+    package = malloc(len);
+    if (!package) return -1;
+    memcpy(package, in_buf, len);
+    package_len = len;
+    uint32_t name_len = read_u32(package);
+    if (name_len > len - 8) return -1;
+    char *entry = malloc(name_len + 1);
+    if (!entry) return -1;
+    memcpy(entry, package + 4, name_len);
+    entry[name_len] = 0;
+    const uint8_t *source;
+    uint32_t source_len;
+    if (!file_of(entry, &source, &source_len)) return -1;
     rt = JS_NewRuntime();
     if (!rt) return -1;
     JS_SetMemoryLimit(rt, heap);
@@ -202,13 +259,24 @@ __attribute__((export_name("load"))) int32_t load(uint32_t len, uint32_t heap) {
     a_s = JS_NewAtom(ctx, "s");
     a_c = JS_NewAtom(ctx, "c");
     a_handler = JS_NewAtom(ctx, "handler");
-    JSValue f = JS_Eval(ctx, (const char *)in_buf, len, "main.js", JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    char *text = malloc(source_len + 1);
+    if (!text) return -1;
+    memcpy(text, source, source_len);
+    text[source_len] = 0;
+    JSValue f = JS_Eval(ctx, text, source_len, entry, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+    free(text);
+    free(entry);
     if (JS_IsException(f)) return failed();
     JSModuleDef *m = JS_VALUE_GET_PTR(f);
     JSValue r = JS_EvalFunction(ctx, f);
     if (JS_IsException(r)) return failed();
-    JS_FreeValue(ctx, r);
     if (settle() < 0) return failed();
+    if (JS_PromiseState(ctx, r) == JS_PROMISE_REJECTED) {
+        JS_Throw(ctx, JS_PromiseResult(ctx, r));
+        JS_FreeValue(ctx, r);
+        return failed();
+    }
+    JS_FreeValue(ctx, r);
     JSValue ns = JS_GetModuleNamespace(ctx, m);
     JSValue def = JS_GetPropertyStr(ctx, ns, "default");
     JS_FreeValue(ctx, ns);
@@ -217,14 +285,13 @@ __attribute__((export_name("load"))) int32_t load(uint32_t len, uint32_t heap) {
     JS_FreeValue(ctx, global);
     JSValue mount = JS_GetPropertyStr(ctx, api, "mount");
     draw = JS_GetPropertyStr(ctx, api, "draw");
-    press_fn = JS_GetPropertyStr(ctx, api, "press");
-    advance_fn = JS_GetPropertyStr(ctx, api, "advance");
-    focuses_fn = JS_GetPropertyStr(ctx, api, "focuses");
+    ask_fn = JS_GetPropertyStr(ctx, api, "ask");
     JS_FreeValue(ctx, api);
     view = JS_Call(ctx, mount, JS_UNDEFINED, 1, (JSValueConst *)&def);
     JS_FreeValue(ctx, mount);
     JS_FreeValue(ctx, def);
     if (JS_IsException(view)) return failed();
+    if (settle() < 0) return failed();
     return 0;
 }
 
@@ -233,7 +300,7 @@ __attribute__((export_name("render"))) int32_t render(void) {
     out_len = 0;
     out_full = 0;
     out_nodes = 0;
-    JSValue tree = JS_Call(ctx, draw, JS_UNDEFINED, 1, (JSValueConst *)&view);
+    JSValue tree = JS_Call(ctx, draw, JS_UNDEFINED, 0, NULL);
     if (!JS_IsException(tree) && settle() < 0) {
         JS_FreeValue(ctx, tree);
         return failed();
@@ -254,42 +321,28 @@ __attribute__((export_name("render"))) int32_t render(void) {
     return (int32_t)out_len;
 }
 
-static int32_t run(JSValueConst fn, int argc, JSValueConst *argv) {
-    if (!ctx) return -1;
+__attribute__((export_name("ask"))) int32_t ask(uint32_t len) {
+    if (!ctx || len > IN_CAP) return -1;
     out_len = 0;
     out_full = 0;
-    JSValue r = JS_Call(ctx, fn, JS_UNDEFINED, argc, argv);
+    JSValue text = JS_NewStringLen(ctx, (const char *)in_buf, len);
+    if (JS_IsException(text)) return failed();
+    JSValue r = JS_Call(ctx, ask_fn, JS_UNDEFINED, 1, (JSValueConst *)&text);
+    JS_FreeValue(ctx, text);
     if (JS_IsException(r)) return failed();
-    JS_FreeValue(ctx, r);
-    if (settle() < 0) return failed();
-    return 0;
-}
-
-__attribute__((export_name("press"))) int32_t press(uint32_t handler) {
-    JSValue argv[1] = {JS_NewUint32(ctx, handler)};
-    return run(press_fn, 1, argv);
-}
-
-__attribute__((export_name("advance"))) int32_t advance(double ms) {
-    JSValue argv[1] = {JS_NewFloat64(ctx, ms)};
-    return run(advance_fn, 1, argv);
-}
-
-__attribute__((export_name("focuses"))) int32_t focuses(void) {
-    if (!ctx) return -1;
-    out_len = 0;
-    out_full = 0;
-    JSValue list = JS_Call(ctx, focuses_fn, JS_UNDEFINED, 0, NULL);
-    if (JS_IsException(list)) return failed();
-    uint32_t n = length_of(list);
-    for (uint32_t i = 0; i < n && !out_full; i++) {
-        JSValue v = JS_GetPropertyUint32(ctx, list, i);
-        uint32_t x = 0;
-        JS_ToUint32(ctx, &x, v);
-        JS_FreeValue(ctx, v);
-        put_u32(x);
+    if (settle() < 0) {
+        JS_FreeValue(ctx, r);
+        return failed();
     }
-    JS_FreeValue(ctx, list);
-    if (out_full) return -1;
+    size_t n;
+    const char *s = JS_ToCStringLen(ctx, &n, r);
+    JS_FreeValue(ctx, r);
+    if (!s) return failed();
+    if (n > OUT_CAP) {
+        JS_FreeCString(ctx, s);
+        return -1;
+    }
+    put(s, (uint32_t)n);
+    JS_FreeCString(ctx, s);
     return (int32_t)out_len;
 }

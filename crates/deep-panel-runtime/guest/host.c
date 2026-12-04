@@ -58,23 +58,9 @@ int32_t guest_render(guest *g, int32_t *out) {
     return 0;
 }
 
-int32_t guest_press(guest *g, uint32_t handler, int32_t *out) {
+int32_t guest_ask(guest *g, uint32_t len, int32_t *out) {
     wasm_rt_trap_t trap = wasm_rt_impl_try();
     if (trap) return (int32_t)trap;
-    *out = (int32_t)w2c_panel_press(&g->instance, handler);
-    return 0;
-}
-
-int32_t guest_advance(guest *g, double ms, int32_t *out) {
-    wasm_rt_trap_t trap = wasm_rt_impl_try();
-    if (trap) return (int32_t)trap;
-    *out = (int32_t)w2c_panel_advance(&g->instance, ms);
-    return 0;
-}
-
-int32_t guest_focuses(guest *g, int32_t *out) {
-    wasm_rt_trap_t trap = wasm_rt_impl_try();
-    if (trap) return (int32_t)trap;
-    *out = (int32_t)w2c_panel_focuses(&g->instance);
+    *out = (int32_t)w2c_panel_ask(&g->instance, len);
     return 0;
 }

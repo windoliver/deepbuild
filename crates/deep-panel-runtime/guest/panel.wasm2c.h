@@ -63,14 +63,8 @@ u32 w2c_panel_load(w2c_panel*, u32, u32);
 /* export: 'render' */
 u32 w2c_panel_render(w2c_panel*);
 
-/* export: 'press' */
-u32 w2c_panel_press(w2c_panel*, u32);
-
-/* export: 'advance' */
-u32 w2c_panel_advance(w2c_panel*, f64);
-
-/* export: 'focuses' */
-u32 w2c_panel_focuses(w2c_panel*);
+/* export: 'ask' */
+u32 w2c_panel_ask(w2c_panel*, u32);
 
 #ifdef __cplusplus
 }

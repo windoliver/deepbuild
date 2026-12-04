@@ -16,9 +16,7 @@ extern "C" {
     fn guest_fuel_left(g: *mut Guest) -> i64;
     fn guest_load(g: *mut Guest, len: u32, heap: u32, out: *mut i32) -> i32;
     fn guest_render(g: *mut Guest, out: *mut i32) -> i32;
-    fn guest_press(g: *mut Guest, handler: u32, out: *mut i32) -> i32;
-    fn guest_advance(g: *mut Guest, ms: f64, out: *mut i32) -> i32;
-    fn guest_focuses(g: *mut Guest, out: *mut i32) -> i32;
+    fn guest_ask(g: *mut Guest, len: u32, out: *mut i32) -> i32;
 }
 
 pub const MAGIC: u32 = u32::from_le_bytes(*b"PTT1");
@@ -39,7 +37,7 @@ pub const KINDS: [&str; 13] = [
     "DataTable",
 ];
 
-pub const OPS: [&str; 82] = [
+pub const OPS: [&str; 88] = [
     "id",
     "size_full",
     "w",
@@ -122,6 +120,12 @@ pub const OPS: [&str; 82] = [
     "rows",
     "column",
     "row_height",
+    "flex_shrink_0",
+    "input",
+    "value",
+    "items",
+    "transition",
+    "spring",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -199,6 +203,14 @@ pub enum Move {
     Refused { handle: u32 },
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Answer {
+    pub value: serde_json::Value,
+    pub effects: Vec<serde_json::Value>,
+    pub notified: bool,
+    pub moves: Vec<Move>,
+}
+
 pub struct Panel {
     guest: *mut Guest,
     limits: Limits,
@@ -225,6 +237,14 @@ fn trap(code: i32) -> Fault {
 
 impl Panel {
     pub fn load(source: &str, limits: Limits) -> Result<Panel, Fault> {
+        Panel::load_files("main.js", &[("main.js".to_owned(), source.to_owned())], limits)
+    }
+
+    pub fn load_files(
+        entry: &str,
+        files: &[(String, String)],
+        limits: Limits,
+    ) -> Result<Panel, Fault> {
         let guest = unsafe { guest_new() };
         if guest.is_null() {
             return Err(Fault::Start);
@@ -236,17 +256,27 @@ impl Panel {
             calls: 0,
             bytes: Vec::new(),
         };
+        let mut package = Vec::new();
+        let mut field = |bytes: &[u8]| {
+            package.extend((bytes.len() as u32).to_le_bytes());
+            package.extend(bytes);
+        };
+        field(entry.as_bytes());
+        for (name, source) in files {
+            field(name.as_bytes());
+            field(source.as_bytes());
+        }
         let cap = unsafe { guest_in_cap(guest) } as usize;
-        if source.len() > cap {
+        if package.len() > cap {
             return Err(Fault::Threw(format!(
-                "main.js is {} bytes, past the guest's {cap}",
-                source.len()
+                "the panel's scripts are {} bytes, past the guest's {cap}",
+                package.len()
             )));
         }
         let at = unsafe { guest_in_at(guest) } as usize;
-        panel.memory()[at..at + source.len()].copy_from_slice(source.as_bytes());
+        panel.memory()[at..at + package.len()].copy_from_slice(&package);
         let heap = limits.heap;
-        panel.call(|g, out| unsafe { guest_load(g, source.len() as u32, heap, out) })?;
+        panel.call(|g, out| unsafe { guest_load(g, package.len() as u32, heap, out) })?;
         Ok(panel)
     }
 
@@ -297,35 +327,80 @@ impl Panel {
         Ok(tree)
     }
 
-    pub fn press(&mut self, handler: u32, serial: Serial) -> Result<Vec<Move>, Fault> {
-        self.call(|g, out| unsafe { guest_press(g, handler, out) })?;
-        let fresh = self.spent.is_none_or(|spent| serial.0 > spent.0);
-        let moves = self.moves(fresh.then_some(serial))?;
-        if moves.iter().any(|m| matches!(m, Move::Granted { .. })) {
-            self.spent = Some(serial);
+    pub fn ask(&mut self, asked: &serde_json::Value) -> Result<Answer, Fault> {
+        self.answer(asked, None)
+    }
+
+    fn answer(
+        &mut self,
+        asked: &serde_json::Value,
+        serial: Option<Serial>,
+    ) -> Result<Answer, Fault> {
+        let text = asked.to_string();
+        let cap = unsafe { guest_in_cap(self.guest) } as usize;
+        if text.len() > cap {
+            return Err(Fault::Threw(format!(
+                "an ask of {} bytes is past the guest's {cap}",
+                text.len()
+            )));
         }
-        Ok(moves)
+        let at = unsafe { guest_in_at(self.guest) } as usize;
+        self.memory()[at..at + text.len()].copy_from_slice(text.as_bytes());
+        let len = self.call(|g, out| unsafe { guest_ask(g, text.len() as u32, out) })?;
+        let mut told: serde_json::Value = serde_json::from_slice(self.out(len))
+            .map_err(|error| Fault::Threw(format!("the guest's answer isn't JSON: {error}")))?;
+        let fresh = serial.filter(|serial| self.spent.is_none_or(|spent| serial.0 > spent.0));
+        let mut granted = fresh;
+        let moves: Vec<Move> = told["focuses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|handle| handle.as_u64())
+            .map(|handle| match granted.take() {
+                Some(serial) => Move::Granted {
+                    handle: handle as u32,
+                    serial,
+                },
+                None => Move::Refused {
+                    handle: handle as u32,
+                },
+            })
+            .collect();
+        if granted.is_none() && fresh.is_some() {
+            self.spent = fresh;
+        }
+        Ok(Answer {
+            value: told["value"].take(),
+            effects: told["effects"].as_array().cloned().unwrap_or_default(),
+            notified: told["notified"] == true,
+            moves,
+        })
+    }
+
+    pub fn press(&mut self, handler: u32, serial: Serial) -> Result<Vec<Move>, Fault> {
+        Ok(self
+            .press_with(handler, serde_json::Value::Null, serial)?
+            .moves)
+    }
+
+    pub fn press_with(
+        &mut self,
+        handler: u32,
+        event: serde_json::Value,
+        serial: Serial,
+    ) -> Result<Answer, Fault> {
+        self.answer(
+            &serde_json::json!({ "press": handler, "event": event }),
+            Some(serial),
+        )
     }
 
     pub fn advance(&mut self, ms: f64) -> Result<Vec<Move>, Fault> {
-        self.call(|g, out| unsafe { guest_advance(g, ms, out) })?;
-        self.moves(None)
+        Ok(self.advance_with(ms)?.moves)
     }
 
-    fn moves(&mut self, serial: Option<Serial>) -> Result<Vec<Move>, Fault> {
-        let len = self.call(|g, out| unsafe { guest_focuses(g, out) })?;
-        let mut granted = serial;
-        Ok(self
-            .out(len)
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|c| u32::from_le_bytes(*c))
-            .map(|handle| match granted.take() {
-                Some(serial) => Move::Granted { handle, serial },
-                None => Move::Refused { handle },
-            })
-            .collect())
+    pub fn advance_with(&mut self, ms: f64) -> Result<Answer, Fault> {
+        self.answer(&serde_json::json!({ "advance": ms }), None)
     }
 }
 
