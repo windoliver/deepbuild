@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { RecordedRun } from '@deepbuild/gate';
 import { GateRunner, type DefinitionState, type GateOptions, type RunKey, type StatePin } from '../src/gate-runner.js';
-import { SharedRuns, type KeptRow, type KeyFacts } from '../src/shared-runs.js';
+import { contents, keyId, SharedRuns, type KeptRow, type KeyFacts } from '../src/shared-runs.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -425,6 +425,24 @@ describe('keys let go (#1866)', () => {
     expect(runs.add('done/a', facts(1), 'run-1c').runs.map((r) => r.run)).toEqual(['run-1a', 'run-1b', 'run-1c']);
     // Another check's key of the same id is its own.
     expect(await runs.fetch('done/b', 'key-2', take)).toBeUndefined();
+  });
+  it('a key read again from the record stays while a claim weighs it, however many keys others read meanwhile', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'held-key-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src/a.ts'), 'export const a = 1;\n');
+    const id = keyId('stem-weighed', ['src/a.ts'], await contents(dir, ['src/a.ts'], 'done/a'));
+    const weighed: KeptRow = { ...row(0, 'run-weighed'), key: { ...facts(0), id, stem: 'stem-weighed' } };
+    const runs = new SharedRuns({ read: {
+      key: async (key) => (key === id ? [weighed] : []),
+      paths: async (stem) => (stem === 'stem-weighed' ? [['src/a.ts']] : []),
+    } });
+    const take = (read: KeptRow[]): void => { for (const r of read) runs.add(r.check, r.key, r.run); };
+    const runsWhileWeighed = await runs.holding('done/a', 'stem-weighed', dir, take, async (found) => {
+      for (let n = 1; n <= 200; n++) runs.add('done/a', facts(n), `run-${n}`);
+      return found.map((g) => runs.group(g.id)?.runs.map((r) => r.run));
+    });
+    expect(runsWhileWeighed).toEqual([['run-weighed']]);
   });
   it("a key whose runs the record can't give carries none of them", async () => {
     const lost: string[] = [];

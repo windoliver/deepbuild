@@ -31,7 +31,6 @@ mod suite {
         snapshot::{first_difference, from_observed, Snapshot},
         SCALE, WINDOW,
     };
-    use gpui_kit::base::dock::DockPlacement;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{
         AnyWindowHandle, AppContext as _, HeadlessAppContext, Hsla, Rgba, TestAppContext,
@@ -401,11 +400,18 @@ mod suite {
         }
     }
 
-    fn names(opened: &mut Opened, placement: DockPlacement) -> Vec<&'static str> {
+    fn list_names(opened: &mut Opened) -> Vec<&'static str> {
         let shell = opened.shell.clone();
         opened
             .cx
-            .update(|cx| panel_names(shell.read(cx).dock.read(cx), placement, cx))
+            .update(|cx| panel_names(shell.read(cx).dock.read(cx), cx).0)
+    }
+
+    fn page_names(opened: &mut Opened) -> Vec<&'static str> {
+        let shell = opened.shell.clone();
+        opened
+            .cx
+            .update(|cx| panel_names(shell.read(cx).dock.read(cx), cx).1)
     }
 
     fn tree_of(opened: &mut Opened, name: &str) -> String {
@@ -415,7 +421,7 @@ mod suite {
             .update_window(opened.handle, |_, window, cx| {
                 window.render_frame(cx);
                 let panel = script_panel(shell.read(cx).dock.read(cx), name, cx)
-                    .unwrap_or_else(|| panic!("{name} is not a script panel in the dock"));
+                    .unwrap_or_else(|| panic!("{name} is not a script panel in the shell"));
                 script_tree(panel.read(cx).view().read(cx))
             })
             .unwrap()
@@ -591,10 +597,10 @@ mod suite {
             ..Layout::shipped("needs-you")
         };
         let mut opened = open_with(&["338-sidebar"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Left), [script("sidebar")]);
+        assert_eq!(list_names(&mut opened), [script("sidebar")]);
         // #1454, #1461: the pages are the app's, home first.
         assert_eq!(
-            names(&mut opened, DockPlacement::Center)[0],
+            page_names(&mut opened)[0],
             deep_app::views::HOME
         );
         let tree = tree_of(&mut opened, &script("sidebar"));
@@ -607,7 +613,7 @@ mod suite {
             ..Layout::shipped("home")
         };
         let mut opened = open_with(&["338-home"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Center), [script("home")]);
+        assert_eq!(page_names(&mut opened), [script("home")]);
         let tree = tree_of(&mut opened, &script("home"));
         assert!(tree.contains("\"script home\""), "{tree}");
     }
@@ -620,7 +626,7 @@ mod suite {
         };
         let mut opened = open_with(&["338-tab"], &layout);
         assert_eq!(
-            names(&mut opened, DockPlacement::Center),
+            page_names(&mut opened),
             [NEEDS_YOU.to_owned(), script("tab")]
         );
         let tree = tree_of(&mut opened, &script("tab"));
@@ -634,17 +640,17 @@ mod suite {
             ..Layout::shipped("needs-you")
         };
         let mut opened = open_with(&["338-line"], &layout);
-        assert!(names(&mut opened, DockPlacement::Bottom).is_empty());
+        assert!(!page_names(&mut opened).contains(&script("line").as_str()));
+        assert!(!list_names(&mut opened).contains(&script("line").as_str()));
     }
 
     fn slot_replace_needs_you_from_registry() {
         let mut opened = open_with(&["338-needs-you"], &needs_you_layout());
         assert_eq!(
-            names(&mut opened, DockPlacement::Center),
+            page_names(&mut opened),
             [script("needs-you")]
         );
-        assert_eq!(names(&mut opened, DockPlacement::Left), [SIDEBAR]);
-        assert!(names(&mut opened, DockPlacement::Bottom).is_empty());
+        assert_eq!(list_names(&mut opened), [SIDEBAR]);
         let rows = rows_of(&tree_of(&mut opened, &script("needs-you")));
         assert_eq!(
             rows,

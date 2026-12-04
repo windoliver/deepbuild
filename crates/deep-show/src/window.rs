@@ -353,10 +353,8 @@ pub(crate) fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderIma
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    let frame = deep_pixels::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([deep_pixels::gpui::frame(
-        frame,
-    )])))
+    let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
+    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
 }
 
 pub(crate) fn refused(code: &str) -> Value {

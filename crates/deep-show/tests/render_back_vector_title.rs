@@ -101,7 +101,7 @@ fn render_back_draws_a_vector_title_as_deep_show_does() {
             .as_str()
             .unwrap_or_else(|| panic!("reply {i} draws a frame: {}", replies[i]));
         let png = std::fs::read(root.join(&sha[..2]).join(&sha[2..])).expect("the snapshot");
-        let ink = deep_pixels::load_from_memory(&png)
+        let ink = image::load_from_memory(&png)
             .expect("a PNG")
             .to_rgb8()
             .pixels()

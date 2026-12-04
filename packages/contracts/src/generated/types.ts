@@ -3501,6 +3501,7 @@ export interface AdapterFactsV16 {
     readBy: AdapterFactsV16Text;
     conformance: AdapterFactsV16Text;
     tools: AdapterFactsV16Texts;
+    hook?: AdapterFactsV16Text;
   };
   transcripts: {
     readBy: AdapterFactsV16Text;
@@ -3603,6 +3604,7 @@ export interface AdapterFactsV16 {
     readBy: AdapterFactsV16Text;
     conformance: AdapterFactsV16Text;
     args: AdapterFactsV16Texts;
+    files?: Array<string>;
     signedIn: AdapterFactsV16Text;
   };
   stop?: {
@@ -7044,6 +7046,11 @@ export interface AdapterFactsV9 {
     readBy: AdapterFactsV9Text;
     conformance: AdapterFactsV9Text;
     tools: AdapterFactsV9Texts;
+    hook?: AdapterFactsV9Text;
+  };
+  slashCommands?: {
+    readBy: AdapterFactsV9Text;
+    commands: AdapterFactsV9Texts;
   };
   transcripts: {
     readBy: AdapterFactsV9Text;
@@ -7146,6 +7153,7 @@ export interface AdapterFactsV9 {
     readBy: AdapterFactsV9Text;
     conformance: AdapterFactsV9Text;
     args: AdapterFactsV9Texts;
+    files?: Array<string>;
     signedIn: AdapterFactsV9Text;
   };
   stop?: {
@@ -12754,6 +12762,37 @@ export interface JobRecorded {
       ref: string;
       sha256?: string;
     }>;
+  };
+  evidence?: Array<string>;
+}
+
+/** landing.intent@1 */
+export interface LandingIntent {
+  v: 1;
+  id: string;
+  kind: "landing.intent";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    state: "open" | "closed";
+    repo: string;
+    pr: number;
+    issue: number;
+    head: string;
+    main: string;
+    commit: string;
+    tree: string;
+    claim: string | null;
+    outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE";
+    checkout: string;
+    window: Array<string>;
+    asked: Array<string>;
+    calls: Array<string>;
   };
   evidence?: Array<string>;
 }

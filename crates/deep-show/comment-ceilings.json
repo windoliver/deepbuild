@@ -50,7 +50,7 @@
   "crates/deep-show/src/extended.rs": 28,
   "crates/deep-show/src/familiar.rs": 18,
   "crates/deep-show/src/fields.rs": 53,
-  "crates/deep-show/src/film.rs": 43,
+  "crates/deep-show/src/film.rs": 38,
   "crates/deep-show/src/film_audit.rs": 104,
   "crates/deep-show/src/film_audit/craft.rs": 66,
   "crates/deep-show/src/film_audit/craft/example.rs": 5,
