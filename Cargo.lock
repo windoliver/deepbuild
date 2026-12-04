@@ -2349,6 +2349,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-bake"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas-effects",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-canvas"
 version = "0.0.0"
 dependencies = [

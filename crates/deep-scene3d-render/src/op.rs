@@ -218,17 +218,6 @@ pub(crate) fn reads_backdrop(op: &SolidOp) -> bool {
         .is_some_and(|o| module::backdrop_step(&o.steps).is_some())
 }
 
-/// The solid's seed for `seed@1`: a hash of the document's seed and its ID, as the GPU layer keys
-/// an item's effects (Effect: `seed: item`).
-pub(crate) fn seed(doc_seed: u64, id: &str) -> u32 {
-    let mut h =
-        interp::hash1(doc_seed as u32) ^ interp::hash1((doc_seed >> 32) as u32 ^ 0x9e37_79b9);
-    for b in id.bytes() {
-        h = interp::hash1(h ^ u32::from(b));
-    }
-    h
-}
-
 /// scene3d.wgsl's lines a material operator's light responses replace (#485): its defaults'
 /// stubs, from this line to [`STUBS_END`].
 const STUBS: &str = "// RESPONSES:";
@@ -274,7 +263,7 @@ fn answering(scene: &str, c: &check::Checked, binding: u32) -> Result<String, St
 }
 
 /// A light's `light_hash` for a light response (#485): its ID's bytes folded through the CPU's
-/// fixed hash, as [`seed`] keys a solid, with no document seed, so a light keeps its hash in
+/// fixed hash, as [`deep_canvas_effects::surface::item_seed`] keys a solid, with no document seed, so a light keeps its hash in
 /// every document.
 pub(crate) fn light_hash(id: &str) -> u32 {
     id.bytes()
