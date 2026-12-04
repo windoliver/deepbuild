@@ -168,7 +168,7 @@ pub fn issues(w: &World, planted: Planted) -> Vec<Value> {
                 continue;
             }
             let ratio = i / s;
-            if ratio <= MOST_INERTIA_SCALE && ratio >= 1.0 / MOST_INERTIA_SCALE {
+            if (1.0 / MOST_INERTIA_SCALE..=MOST_INERTIA_SCALE).contains(&ratio) {
                 continue;
             }
             let what = format!(
