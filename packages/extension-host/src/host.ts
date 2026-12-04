@@ -143,6 +143,7 @@ export interface ExtensionHostOptions {
 const PANEL_KIT = 'panel@1';
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
+const BAND_LAST_LOOK = 8;
 /** How long one run of a work source has (#66). */
 const WORK_RUN_MS = 30 * 60_000;
 const CHANNEL = 'channel@1';
@@ -1721,7 +1722,8 @@ class Host implements ExtensionHost {
         if (!running || !input) throw Error(`deep.canvas.play: ${id} plays only from a running check's input, and none gives one`);
         if (input.piece !== undefined && input.piece !== target) throw Error(`deep.canvas.play: ${id}'s check input gives the piece ${String(input.piece)}, not ${target}`);
         const seed = r.seed;
-        const runs = typeof input.runs === 'number' ? input.runs : 20;
+        const banded = Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && b['share'] !== undefined);
+        const runs = (typeof input.runs === 'number' ? input.runs : 20) * (banded ? BAND_LAST_LOOK : 1);
         const given = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
         if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
