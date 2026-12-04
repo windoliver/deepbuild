@@ -41,9 +41,15 @@ pub fn shipped_pages() -> Vec<Entry> {
         .collect()
 }
 
-/// A view's command run from ⌘K, off the main thread: it ends in one notice in the window saying it ran or why it
-/// didn't (#1462). The planted opener only logs, as the merge base did.
-pub fn run_command(name: &str, action: &str, cx: &mut App) {
+pub fn choose_command(name: &str, action: &str, window: &mut Window, cx: &mut App) {
+    if cfg!(feature = "plant-commandk-runs-command") {
+        run_command(name, action, cx);
+    } else {
+        crate::words::open_command(name, window, cx);
+    }
+}
+
+fn run_command(name: &str, action: &str, cx: &mut App) {
     let (name, action) = (name.to_owned(), action.to_owned());
     let ran = cx.background_spawn(async move {
         crate::hub::call_app("command.run", json!({ "action": action }))
@@ -53,10 +59,6 @@ pub fn run_command(name: &str, action: &str, cx: &mut App) {
             Ok(_) => copy::fill("installed.ran", &[&name]),
             Err(error) => copy::fill("installed.didnt_run", &[&name, &crate::hub::why(&error)]),
         };
-        if cfg!(feature = "plant-opener-only-logs") {
-            eprintln!("deep-app: {said}");
-            return;
-        }
         cx.update(|cx| crate::notice::show(said, cx));
     })
     .detach();
@@ -71,11 +73,11 @@ pub fn failed(name: &str, why: &str, cx: &mut App) {
     }
 }
 
-/// What opening a ⌘K entry does in the app: a command runs off the main thread, a page mounts in the page region.
+/// What opening a ⌘K entry does in the app: a command is drafted in the box, a page mounts in the page region.
 pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
     Rc::new(move |entry, window, cx| match entry {
         Entry::Command { name, action } => {
-            run_command(name, action, cx);
+            choose_command(name, action, window, cx);
             None
         }
         // ⌘K runs an action of the table and opens an address itself.
@@ -228,10 +230,8 @@ pub fn load(
             let shown: crate::hosted::Shown = Box::new(move |shown, cx| {
                 match shown {
                     Ok(view) => {
-                        let _ = handle.update(cx, |_, window, cx| {
-                            views::place(&area, &named, view.into(), window, cx);
-                            window.refresh();
-                        });
+                        views::place(&area, &named, view.into());
+                        let _ = handle.update(cx, |_, window, _| window.refresh());
                     }
                     Err(why) => {
                         failed(&named, &why, cx);
@@ -245,7 +245,7 @@ pub fn load(
             crate::hosted::mount(name, &dir, None, first_tree(&dir), shown, cx).map(|_| None)
         });
         match mounted {
-            Ok(Some(mounted)) => views::place(&area, name, mounted, window, cx),
+            Ok(Some(mounted)) => views::place(&area, name, mounted),
             Ok(None) => {}
             Err(why) => {
                 failed(name, &why, cx);

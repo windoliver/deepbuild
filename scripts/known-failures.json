@@ -48,6 +48,18 @@
       "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
     },
     {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 a command the hub refuses shows the hub's reason in the window within 1 s",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+    },
+    {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 wrong program: an opener that only logs (plant-opener-only-logs) fails, naming the command",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+    },
+    {
       "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
       "note": "",
       "reason": "retired by #3503's blind redrafts: the first draft builds the merge base's deep-hook from a fixed list of folders (crates/deep-hook, crates/deep-contracts, adapters, Cargo.lock), and since deep-hook depends on crates/deep-local-socket (#3504) that build fails, so it reads BLOCKED before anything is measured; tests/acceptance/3503-redraft-5f4bd902/ and tests/acceptance/3503-redraft2-5f4bd902/ are its tests (each passes at its head on the Mac18,1 and its twin fails it). It still runs and reads as LISTED.",

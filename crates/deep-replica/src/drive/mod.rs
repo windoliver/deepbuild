@@ -711,8 +711,6 @@ impl Replica {
                                     area,
                                     placed_as.as_deref().unwrap_or("panel"),
                                     view.clone().into(),
-                                    window,
-                                    cx,
                                 ),
                                 (None, true) => {}
                                 (None, false) => {

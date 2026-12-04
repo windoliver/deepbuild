@@ -20,7 +20,7 @@ const sha = (bytes: Buffer | string): string => createHash('sha256').update(byte
 const SPEC = join('.deepbuild', 'done.yaml');
 const WEEK = 7 * 86_400_000;
 /** What the box reads, said back when it reads nothing. */
-const READS = 'The box reads: remove DeepBuild from Codex, stop checking <check> in <repo>, forget <lesson>, learn again, mute or unmute, use <language>, hold for <n> s.';
+const READS = 'The box reads: remove DeepBuild from Codex, stop checking <check> in <repo>, forget <lesson>, learn again, mute or unmute, use <language>, hold for <n> s, run <command>.';
 const HOLD = /^(?:(?:set |make |change )?(?:the )?hold(?: before (?:a |each )?steps? that can(?:'|’)t be undone| for steps that can(?:'|’)t be undone| steps that can(?:'|’)t be undone)?(?: to| for| at)?) (\d+(?:\.\d+)?) ?(?:s|secs?|seconds?)(?: before (?:a |each )?steps? that can(?:'|’)t be undone)?$/;
 /** The languages the app draws in (#2403: crates/deep-app/copy), by the names the box reads; `system` follows macOS. */
 const LANGUAGES: Record<string, { tag: string | null; name: string }> = {
@@ -37,6 +37,7 @@ type Change =
   | { kind: 'language'; tag: string | null; name: string }
   | { kind: 'hold'; seconds: number }
   | { kind: 'forget'; lesson: string; text: string }
+  | { kind: 'command'; name: string; action: string }
   | { kind: 'learn' };
 interface Revision { thing: string; at: string }
 interface Proposal {
@@ -58,6 +59,8 @@ interface BoxOptions {
   learn(): Promise<void>;
   /** Makes a change you approved to the revision of the spec kept for a repo (#3466): `folder` its checkout, `ask` the ask you answered. */
   approved(folder: string, change: (text: string) => string | undefined, ask: string): Promise<void>;
+  commands(): Promise<{ name: string; action: string }[]>;
+  run(action: string): Promise<void>;
 }
 
 const git = (cwd: string, args: string[]): string => {
@@ -149,6 +152,12 @@ export class Box {
       if (found.length !== 1) return { unread: found.length ? `${found.length} lessons match “${forget[1]}”; say more of one: ${found.map((l) => `“${l.text}”`).join(', ')}.` : `No lesson matches “${forget[1]}”; nothing was drafted.` };
       return { change: { kind: 'forget', lesson: found[0]!.id, text: found[0]!.text } };
     }
+    const run = /^run (.+)$/.exec(said);
+    if (run) {
+      const found = (await this.o.commands()).filter((c) => c.name.toLowerCase() === run[1]);
+      if (found.length > 1) return { unread: `${found.length} installed views have a command named “${found[0]!.name}”; nothing was drafted.` };
+      if (found.length) return { change: { kind: 'command', name: found[0]!.name, action: found[0]!.action } };
+    }
     // Words that ask for none of these changes are the one input's (#1342): control takes them as a new project.
     return { unread: `The box can't read “${words.trim()}” as a change. ${READS}`, other: true };
   }
@@ -163,6 +172,7 @@ export class Box {
     if (c.kind === 'language') return [{ thing: 'config:language', shown: 'the app\'s language' }];
     if (c.kind === 'hold') return [{ thing: 'config:asks.hold', shown: 'the hold before a step that can\'t be undone' }];
     if (c.kind === 'forget') return [{ thing: `lesson:${c.lesson}`, shown: `the lesson “${c.text}”` }];
+    if (c.kind === 'command') return [{ thing: `command:${c.action}`, shown: `the command ${c.name}` }];
     return [];
   }
   /** A thing's revision now: a spec's last commit at the branch head and its bytes' digest, a file's digest, a value. */
@@ -173,6 +183,7 @@ export class Box {
     if (c.kind === 'language') return String(languageSet(this.o.root));
     if (c.kind === 'hold') return String(holdSet(this.o.root));
     if (c.kind === 'forget') { const l = (await this.o.lessons()).find((x) => x.id === c.lesson); return l ? sha(l.text) : 'gone'; }
+    if (c.kind === 'command') return (await this.o.commands()).some((x) => x.action === c.action) ? 'installed' : 'gone';
     return '';
   }
   /** Why a change needs nothing now, if it doesn't. */
@@ -194,6 +205,7 @@ export class Box {
       return { question: `Hold each step you approve that can't be undone for ${c.seconds} s before it starts? It holds ${was} s now; a hold already counting keeps its length, and the next one holds ${c.seconds} s.`, does: `Hold steps that can't be undone for ${c.seconds} s`, undo: `say hold for ${was} s in the box` };
     }
     if (c.kind === 'forget') return { question: `Forget the lesson “${c.text}”? Agents stop getting it.`, does: `Forget “${c.text}”`, undo: 'learn again' };
+    if (c.kind === 'command') return { question: `Run ${c.name}? Its view runs ${c.action}, and nothing runs before you approve.`, does: `Run ${c.name}`, undo: "can't undo" };
     if (c.kind === 'language') {
       const was = languageSet(this.o.root);
       const now = was === null ? "the system's language" : (Object.values(LANGUAGES).find((l) => l.tag === was)?.name ?? was);
@@ -272,6 +284,7 @@ export class Box {
     else if (c.kind === 'language') editConfig(this.o.root, (config) => { if (c.tag === null) delete config.language; else config.language = c.tag; });
     else if (c.kind === 'hold') editConfig(this.o.root, (config) => { config.asks = { ...(typeof config.asks === 'object' && config.asks !== null ? config.asks as Obj : {}), hold: `${c.seconds}s` }; });
     else if (c.kind === 'forget') { const why = await this.o.forget(c.lesson); if (why) throw Error(why); }
+    else if (c.kind === 'command') await this.o.run(c.action);
     else await this.o.learn();
   }
   /** The checkout's spec with the check taken out; undefined when it holds no such check. */

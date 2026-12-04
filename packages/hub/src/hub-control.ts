@@ -480,6 +480,8 @@ export class HubControl {
 
   async panelKits(id: string, unrun = false): Promise<string | undefined> { return this.authority.panelKits(id, unrun); }
 
+  async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
+
   async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
 
   async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
