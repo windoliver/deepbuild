@@ -31,7 +31,7 @@ fn with<R>(f: impl FnOnce(&mut State) -> R) -> R {
     f(g.get_or_insert_with(State::default))
 }
 
-fn assets_of(call: &Value) -> BTreeMap<String, PathBuf> {
+pub(crate) fn assets_of(call: &Value) -> BTreeMap<String, PathBuf> {
     call["assets"]
         .as_object()
         .into_iter()

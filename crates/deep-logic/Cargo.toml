@@ -23,7 +23,7 @@ gimli = { version = "=0.33.0", default-features = false, features = ["read", "st
 base64 = "0.22"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.11"
-wat = "=1.263.0"
+wat = "=1.258.3"
 web-time = "=1.1.0"
 
 # #172: the web player steps the same bytes on the browser's engine through deep-sandbox-wasmtime's
