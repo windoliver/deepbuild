@@ -12,6 +12,15 @@ const ALLPASSES: [usize; 4] = [556, 441, 341, 225];
 const SPREAD: usize = 23;
 const INPUT: f32 = 0.015;
 const ALLPASS_FEEDBACK: f32 = 0.5;
+const FLUSH_BELOW: f32 = 1e-20;
+
+fn flush(x: f32) -> f32 {
+    if x.abs() < FLUSH_BELOW {
+        0.0
+    } else {
+        x
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spec {
@@ -70,14 +79,15 @@ impl State {
                         .get("buf")?
                         .as_array()?
                         .iter()
-                        .map(|x| x.as_f64().map(|f| f as f32))
+                        .map(|x| x.as_f64().map(|f| f as f32).filter(|f| f.is_finite()))
                         .collect::<Option<Vec<f32>>>()?;
                     let at = l.get("at")?.as_u64()? as usize;
                     (at < buf.len()).then_some(())?;
                     Some(Line {
                         buf,
                         at,
-                        store: l.get("store")?.as_f64()? as f32,
+                        store: Some(l.get("store")?.as_f64()? as f32)
+                            .filter(|f| f.is_finite())?,
                     })
                 })
                 .collect()
@@ -159,15 +169,15 @@ impl Reverb {
                 let mut out = 0.0f32;
                 for (c, line) in self.state.combs[ch * 8..ch * 8 + 8].iter_mut().enumerate() {
                     let y = line.buf[line.at];
-                    line.store = y * (1.0 - damp) + line.store * damp;
-                    line.buf[line.at] = input + line.store * self.feedback[ch * 8 + c];
+                    line.store = flush(y * (1.0 - damp) + line.store * damp);
+                    line.buf[line.at] = flush(input + line.store * self.feedback[ch * 8 + c]);
                     line.at = (line.at + 1) % line.buf.len();
                     out += y;
                 }
                 for line in self.state.allpasses[ch * 4..ch * 4 + 4].iter_mut() {
                     let b = line.buf[line.at];
                     let y = b - out;
-                    line.buf[line.at] = out + b * ALLPASS_FEEDBACK;
+                    line.buf[line.at] = flush(out + b * ALLPASS_FEEDBACK);
                     line.at = (line.at + 1) % line.buf.len();
                     out = y;
                 }
