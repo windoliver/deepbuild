@@ -1,0 +1,72 @@
+#4372 acceptance suite: each criterion's wrong program, shown failing its test
+Base 6db2698b70c0 (main), Mac17,10 (M5 Max, 64 GB), macOS 26B8119, 2026-12-03, load 15 to 43 on 18 cores.
+Every run went through scripts/throttle.mjs (test grants; builds and clippy under build grants; ac2 under a timed grant).
+
+== #4372.0a8577db (AC1): a planted arena that drops or reorders an unknown kind's fields
+
+The planted arenas are the implementation's (`deep-canvas <subcommand> --planted unknown_field_dropped` and
+`--planted unknown_fields_reordered`); at the base the binary has no such flag and the two twin tests fail on its
+usage line (BASE-FAILURE.txt). To show that the roundtrip test bites on what such an arena writes, the base's own
+apply and merge answers were passed through the test's check (`roundtripDifferences` in helpers.mjs) as they are,
+then with each unknown item's first param deleted, then with each unknown item's fields and params sorted, which is
+what a planted arena writes back (a probe in the scratchpad, not committed; its output, cut at 160 characters a line):
+
+base answers against the recording: []
+drop one param of each unknown item:
+unknown-kinds: apply changed the unknown item bravo.gizmo (acme.gizmo@2), dropping params teeth: was {"kind":"acme.gizm…
+unknown-kinds: apply changed the unknown item bravo.widget (acme.widget@1), dropping params rows: was {"id":"bravo.widg…
+unknown-kinds: apply changed the unknown item alpha.rig (lab.rig@7), dropping params joints: was {"params":{"joints":4,…
+unknown-kinds: merge changed the unknown item bravo.gizmo (acme.gizmo@2), dropping params teeth: was {"kind":"acme.gizm…
+unknown-kinds: merge changed the unknown item bravo.widget (acme.widget@1), dropping params rows: was {"id":"bravo.widg…
+unknown-kinds: merge changed the unknown item alpha.rig (lab.rig@7), dropping params joints: was {"params":{"joints":4,…
+reorder each unknown item's fields, sorted:
+unknown-kinds: apply changed the unknown item bravo.gizmo (acme.gizmo@2): was {"kind":"acme.gizmo@2","id":"bravo.gizmo"…
+unknown-kinds: apply changed the unknown item bravo.widget (acme.widget@1): was {"id":"bravo.widget","kind":"acme.widge…
+unknown-kinds: apply changed the unknown item alpha.rig (lab.rig@7): was {"params":{"joints":4,"names":["hip","knee","a…
+unknown-kinds: merge changed the unknown item bravo.gizmo (acme.gizmo@2): was {"kind":"acme.gizmo@2","id":"bravo.gizmo"…
+unknown-kinds: merge changed the unknown item bravo.widget (acme.widget@1): was {"id":"bravo.widget","kind":"acme.widge…
+unknown-kinds: merge changed the unknown item alpha.rig (lab.rig@7): was {"params":{"joints":4,"names":["hip","knee","a…
+
+Each line matches the twin tests' patterns (`unknown item … dropping`, `changed the unknown item …`), so the twin tests
+pass on such an arena and the roundtrip test (which wants no line) fails on it. A dropped field also changes the
+canonical bytes, which the first test reads; a reordered one doesn't (canonical keys are sorted), which is why the
+roundtrip test reads the written document's key order.
+
+== #4372.b49eb497 (AC2): the merge base
+
+The criterion's own "drops under" names the merge base as the program it must beat. At the base (BASE-FAILURE.txt):
+merge 104 to 124 ms a merge against 25, live heap growth 109 to 121 MiB against 4, every patch reply without
+timing.apply_ms, and frame 60 of heavy.scene's evaluation making 1,211,924 heap allocations after warm-up (a probe
+on a 5-item scene with one channel read 1,718 a frame at frames 2 to 4). On a fit reference Mac the merge and heap
+readings are FAIL (all five over by more than the margin); on this machine, thermal state "fair", INCONCLUSIVE.
+
+== #4372.7fb08c63 (AC3): the merge base
+
+Not run here: the release builds of deep-play's play_bake, deep-show and deep-gpu did not fit in the testing hour
+under this load (the debug deep-show build alone took 68 minutes). The base readings the issues record stand as the
+wrong program: #4305's budget task's first reading 262 to 316 MB at 1,200 steps (benchmarks/budgets.json,
+physics-play-bake), #3903's 3.2 GB.
+
+== #4372.e9e5daa7 (AC4): a lint without the hot-path rule, and one that over-fires
+
+At the base canvas-lint has no hot-path rule: the planted workspace passes it, so the first test fails.
+
+  ✖ #4372.e9e5daa7 a serde_json::Value or json!() in eval, frame, view3d, marks2d and bake::read each fails the canvas lint naming its file and line
+    AssertionError [ERR_ASSERTION]: the lint fails:
+    PASS canvas-lint: 1 crate in scope (deep-canvas-hot), 1 third-party crate listed
+    0 !== 1
+  ✔ #4372.e9e5daa7 the same crate with typed hot-path modules and serde_json only at its ingress passes the canvas lint
+
+A lint that refuses serde_json in every module of a scope crate fails the second test (the `ingress` module keeps a
+serde_json::Value and a json!) and the first test's ingress assertion; one that misses a module fails the first test
+naming that module's file. Those two wrong lints were not written or run.
+
+== #4372.b8be4e29 (AC5): an edited suite
+
+One space appended to tests/acceptance/389/README.md in this worktree, the 389 test run, the file restored with
+git checkout:
+
+  ✖ #4372.b8be4e29 tests/acceptance/389/ is the merge base's byte for byte, no file added or gone, and every test the lanes run from it passes
+    AssertionError [ERR_ASSERTION]: FAIL: tests/acceptance/389 is not unchanged from the merge base 6db2698b70c0: tests/acceptance/389/README.md differs from the merge base's
+
+The suites' own planted programs are their twins inside each run; they were not run here (BASE-FAILURE.txt).
