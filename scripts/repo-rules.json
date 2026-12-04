@@ -1476,6 +1476,10 @@
           "spec": "^0.25",
           "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG; already in the workspace tree."
         },
+        "rusqlite": {
+          "spec": "^0.43",
+          "why": "Issue #4395: the record a terminal's readings are written to and its events read from, with bound parameters in place of the sqlite3 CLI and SQL quoted by hand; SQLite bundled."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #393: the deep-show CLI's JSON lines and the documents it stamps. Already in the workspace tree."
