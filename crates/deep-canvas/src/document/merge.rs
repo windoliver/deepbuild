@@ -278,7 +278,10 @@ fn new_errors(doc: &Value, sides: [&Value; 2], registry: &Registry) -> Vec<Issue
     if checked.ok {
         return Vec::new();
     }
-    fresh_errors(checked.issues, sides.map(|d| check_with(d, registry).issues))
+    fresh_errors(
+        checked.issues,
+        sides.map(|d| check_with(d, registry).issues),
+    )
 }
 
 pub(crate) fn fresh_errors(merged: Vec<Issue>, sides: [Vec<Issue>; 2]) -> Vec<Issue> {

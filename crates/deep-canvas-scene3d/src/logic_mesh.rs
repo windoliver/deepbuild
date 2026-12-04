@@ -232,7 +232,6 @@ impl Bake {
         })
     }
 
-    /// #4372: a bake read from the host's binary columns, as [`Bake::read`] reads its JSON form.
     pub fn of(array: &Baked) -> Bake {
         let size = array.elem.size();
         let width = array.elem.width();
@@ -897,8 +896,6 @@ pub fn skins(doc: &Value) -> BTreeSet<String> {
         .collect()
 }
 
-/// Each skin of `doc` written at `t` from its positions array, read from the host's binary
-/// columns (`logic`) where they hold it, else from the document's `arrays`.
 pub fn write_skins(doc: &mut Value, logic: Option<&Arrays>, t: i64) {
     let mut writes = Vec::new();
     for (id, item) in meshes(doc) {

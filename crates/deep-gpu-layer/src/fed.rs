@@ -2,8 +2,7 @@
 //! (tests/acceptance/537/README.md: The surface under test). Its logic items run in the call, as
 //! its physics worlds bake (#1921): each program read from the call's assets by its SHA-256 and
 //! stepped from step 0 over the frames the call draws, the arrays it wrote kept as binary columns
-//! (#4372), which scene3d's readers fold at each frame's t, so a seek reads what play does. An
-//! array a reader outside those names is also written into the frame's document as JSON. A frame
+//! (#4372) that scene3d's readers fold at each frame's t, so a seek reads what play does. A frame
 //! also reports a fed instancer's elements and its parts' nodes, the selection less the elements
 //! a slot no longer holds, and a logic line's segments and the array rows it wrote.
 
@@ -41,9 +40,8 @@ fn refusal(r: Refused) -> Value {
     refused(r.code, r.path)
 }
 
-/// A call's logic bake: each array its logic items wrote as binary columns, in the order the
-/// bake lists them; what a frame reads of them, each settled at the frame's t; and the arrays a
-/// reader outside scene3d's columns names, which a frame also writes into its document.
+/// A call's logic bake: each array its logic items wrote as binary columns, in the bake's order,
+/// settled at a frame's t, and those a reader outside scene3d names, written into its document.
 #[derive(Default)]
 pub(crate) struct Baked {
     order: Vec<String>,
@@ -82,8 +80,6 @@ fn meshed(doc: &Value, arrays: &mut Arrays) -> BTreeMap<String, Arc<Bake>> {
     out
 }
 
-/// The forms of `arrays` that `doc` names other than through a column scene3d's frame readers
-/// take as binary columns: a driver's, a flip's, a 2D mark set's or another logic item's read.
 fn named_elsewhere(doc: &Value, arrays: &Arrays) -> BTreeSet<String> {
     let mut rest = doc.clone();
     for path in deep_canvas_scene3d::arrays::column_paths(doc) {
@@ -103,7 +99,6 @@ fn named_elsewhere(doc: &Value, arrays: &Arrays) -> BTreeSet<String> {
         .collect()
 }
 
-/// `arrays` in the document's JSON form, in `order`.
 fn to_json(order: &[String], arrays: &Arrays) -> Map<String, Value> {
     (order.iter())
         .filter_map(|form| Some((form.clone(), arrays.get(form)?.to_json())))
@@ -257,7 +252,6 @@ impl Baked {
         to_json(&self.order, &self.arrays)
     }
 
-    /// The binary columns a frame reads, as [`Baked::settle`] left them.
     pub(crate) fn columns(&self) -> &Arrays {
         &self.settled
     }
@@ -265,8 +259,7 @@ impl Baked {
     /// Settles each baked array as a frame at `t` reads it: one step holding every row as the
     /// steps through t's left it, so scene3d's readers fold it at t as they would the whole bake.
     /// From the rows a frame at an earlier t of this session settled, only the steps since apply;
-    /// a seek back starts again from step 0. A linear array stays whole. Those a reader outside
-    /// scene3d's columns names are also written into `doc`'s `arrays`.
+    /// a seek back starts again from step 0. A linear array stays whole; `doc` gets any read out.
     pub(crate) fn settle(&mut self, doc: &mut Value, t: i64, memo: &RefCell<Memo>) {
         if memo.borrow().logic_bakes.len() != self.meshed.len() {
             memo.borrow_mut().logic_bakes.clone_from(&self.meshed);

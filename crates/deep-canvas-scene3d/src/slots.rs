@@ -70,7 +70,7 @@ pub(crate) fn params(mut params: Vec<P>) -> Vec<P> {
 }
 
 /// Whether an instancer's `params` read a logic array.
-pub(crate) fn fed(params: &Value) -> bool {
+fn fed(params: &Value) -> bool {
     COLUMNS.iter().any(|c| arrays::is_array(&params[*c]))
         || params["attrs"]
             .as_object()
@@ -492,7 +492,10 @@ pub(crate) fn place<'a>(
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
     protos: &BTreeMap<String, Vec<Solid>>,
     (batches_all, layer, bounds, placed): Sink<'_, 'a>,
-) -> Result<(), Refused> {
+) -> Result<bool, Refused> {
+    if !fed(params) {
+        return Ok(false);
+    }
     let (n, units) = units((map, logic), id, params, t)?;
     let path = format!("items/{id}/params/of");
     let posed = parts(params);
@@ -580,7 +583,7 @@ pub(crate) fn place<'a>(
     layer
         .fed
         .extend(batch_of.into_iter().flatten().map(|b| (b, n as u32)));
-    Ok(())
+    Ok(true)
 }
 
 /// #537: fed instancer `id`'s reading at `t`, as a proof surface evaluates it: `elements`, each

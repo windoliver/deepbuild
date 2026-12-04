@@ -179,9 +179,8 @@ pub(crate) fn of(
     Ok(Some((points, rows.map(|i| m.hidden[i]).collect())))
 }
 
-/// The rows of the array line `id`'s points read in `doc` (or the host's binary columns,
-/// `logic`) that its segments `uploaded` (by place) join, in order: what a frame wrote of the
-/// array.
+/// The rows of the array line `id`'s points read in `doc` or `logic` that its segments
+/// `uploaded` (by place) join, in order: what a frame wrote of the array.
 pub fn uploaded_rows(
     (doc, logic): (&Value, Option<&Arrays>),
     id: &str,
@@ -209,8 +208,7 @@ pub fn uploaded_rows(
 }
 
 /// The planted reader that takes the previous step's array: in `arrays`, each array a line's
-/// points in `doc` read with every step one step later, so a frame at step k draws step k − 1's
-/// points.
+/// points read with every step one step later, so a frame at step k draws step k − 1's points.
 pub fn plant_previous_step(doc: &Value, arrays: &mut Arrays) {
     let lines = (doc
         .get("items")

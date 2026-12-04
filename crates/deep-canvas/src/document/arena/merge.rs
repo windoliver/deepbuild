@@ -9,12 +9,12 @@ use serde_json::{json, Map, Value};
 
 use super::{by_id, push_key, Arena, Key, Member, Members, Planted, RawDoc};
 use crate::canon::{canonical_member, sha256_hex, CanonError};
-use crate::document::chunks::in_chunks;
 use crate::cost::Sizes;
 use crate::document::check::{check_by, CheckResult};
+use crate::document::chunks::in_chunks;
+use crate::document::kind_text;
 use crate::document::merge::fresh_errors;
 use crate::document::packs::Packs;
-use crate::document::kind_text;
 use crate::document::requires::{count_kind, printed_kinds, write_kinds};
 use crate::document::shape::{DocShape, ItemShape};
 use crate::kinds::{lookup, Lookup, Registry};
@@ -101,7 +101,9 @@ pub fn merged_line(
         })
     });
     let empty = json!({});
-    let opened = rb.as_ref().or((ra.is_some() && rbb.is_some()).then_some(&empty));
+    let opened = rb
+        .as_ref()
+        .or((ra.is_some() && rbb.is_some()).then_some(&empty));
     let requires = picked_value(opened, ra.as_ref(), rbb.as_ref())?.cloned();
     let mut doc = Value::Object(envelope);
     if requires.is_some() || !kinds.is_empty() {
@@ -304,14 +306,19 @@ fn side_value(doc: &RawDoc<'_>, pool: Option<&dyn Pool>) -> Option<Value> {
         let value = match member {
             Member::Raw(raw) => serde_json::from_str(raw.get()).ok()?,
             Member::ById(members) => {
-                let mut slots: Vec<(&str, &RawValue, Option<Value>)> =
-                    members.0.iter().map(|(id, raw)| (id.as_ref(), *raw, None)).collect();
+                let mut slots: Vec<(&str, &RawValue, Option<Value>)> = members
+                    .0
+                    .iter()
+                    .map(|(id, raw)| (id.as_ref(), *raw, None))
+                    .collect();
                 in_chunks(pool, &mut slots, |chunk| {
                     for (_, raw, value) in chunk.iter_mut() {
                         *value = serde_json::from_str(raw.get()).ok();
                     }
                 });
-                let entries = slots.into_iter().map(|(id, _, v)| Some((id.to_owned(), v?)));
+                let entries = slots
+                    .into_iter()
+                    .map(|(id, _, v)| Some((id.to_owned(), v?)));
                 Value::Object(entries.collect::<Option<Map<String, Value>>>()?)
             }
         };

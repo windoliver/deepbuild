@@ -1,14 +1,8 @@
-//! #4372, #3903: a logic array as binary columns (canvas primitives: Array and table: column
-//! view). Each step's runs keep the bytes the logic module wrote, little-endian, an element at
-//! a time; a reader folds them at a frame's t through the same view a JSON array takes, and the
-//! JSON form is written only where a reply or a document still carries one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Value};
 
-/// A logic array's element type and its bytes: bool and i32 as 4, f64 and each vector
-/// component as 8.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Elem {
     Bool,
@@ -58,8 +52,6 @@ impl Elem {
         b[..4].try_into().expect("4 bytes")
     }
 
-    /// An element's numbers as the JSON form reads them back: a bool as 0 or 1, and a NaN or
-    /// an infinity, which JSON writes as null, as NaN.
     pub fn numbers(self, b: &[u8], out: &mut [f64]) {
         match self {
             Elem::Bool => out[0] = f64::from(u8::from(u32::from_le_bytes(Elem::word(b)) != 0)),
@@ -86,7 +78,6 @@ impl Elem {
     }
 }
 
-/// A run of elements a step wrote, borrowed: its first element and their bytes.
 #[derive(Clone, Copy, Debug)]
 pub struct ColumnSlice<'a> {
     pub elem: Elem,
@@ -105,8 +96,6 @@ impl<'a> ColumnSlice<'a> {
     }
 }
 
-/// One step of a baked array: the index ranges it hands the view, the runs its cut left true
-/// (#2035), and the runs it wrote.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BakedStep {
     pub step: i64,
@@ -115,7 +104,6 @@ pub struct BakedStep {
     pub runs: Vec<(u32, Vec<u8>)>,
 }
 
-/// A logic array as the host bakes it, by step, its values the module's bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Baked {
     pub elem: Elem,
@@ -125,7 +113,6 @@ pub struct Baked {
     pub steps: Vec<BakedStep>,
 }
 
-/// The baked arrays a frame reads, by form (`<logic>.<name>`).
 pub type Arrays = BTreeMap<String, Baked>;
 
 impl Baked {
@@ -140,8 +127,6 @@ impl Baked {
             })
     }
 
-    /// The array in the document's JSON form, `{type, count, every, linear, steps}`, each step
-    /// `{step, changed, values: [[start, [values]]]}` and its `cut` where it marks any.
     pub fn to_json(&self) -> Value {
         let steps: Vec<Value> = (0..self.steps.len())
             .map(|i| {
@@ -168,15 +153,11 @@ impl Baked {
 
 type Each<'e> = dyn FnMut(usize, &dyn Fn(&mut [f64])) + 'e;
 
-/// A baked array as the column view folds it, in the JSON form or as binary columns.
 pub trait Steps {
-    /// Its element type's name, row count, step length and whether it is linear.
     fn shape(&self) -> Option<(&str, usize, i64, bool)>;
     fn steps(&self) -> usize;
     fn step(&self, i: usize) -> Option<i64>;
-    /// The rows step `i` hands over, or with `cut` those its cut marks.
     fn rows(&self, i: usize, cut: bool, into: &mut BTreeSet<usize>);
-    /// Each element step `i` wrote: its row and what writes its numbers.
     fn elements(&self, i: usize, each: &mut Each<'_>);
 }
 

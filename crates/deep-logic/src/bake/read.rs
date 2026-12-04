@@ -1,6 +1,3 @@
-//! #4372, #3903: a record's arrays read as binary columns. Each write borrows its runs from the
-//! bake's ranges, and its owned bake keeps the bytes the module wrote, so a host hands a view its
-//! columns with no value built per element.
 
 use std::collections::BTreeMap;
 
@@ -21,8 +18,6 @@ pub fn elem(ty: Ty) -> Elem {
     }
 }
 
-/// One array a piece's item writes, as the bake keeps it: its form, shape and runs, each step's
-/// in step order.
 pub struct Written<'a> {
     pub form: String,
     pub elem: Elem,
@@ -33,8 +28,6 @@ pub struct Written<'a> {
     cut: Option<Vec<&'a Range>>,
 }
 
-/// Every array of `piece` the record holds, by item and then by write, each item's preview
-/// arrays after its writes with no steps (Logic: preview).
 pub fn written<'a>(rec: &'a Record, piece: &Piece) -> Vec<Written<'a>> {
     let mut out: Vec<Written<'a>> = Vec::new();
     for item in &piece.items {
@@ -76,9 +69,6 @@ fn previews<'a>(item: &Item) -> impl Iterator<Item = Written<'a>> + '_ {
 }
 
 impl Written<'_> {
-    /// The write as the core's column view reads it: each step that changed it, ascending, with
-    /// the index ranges the logic module hands the view ([`handed`]) and the runs it wrote; a
-    /// linear write with a cut also has the runs of the elements its cut left true that step.
     pub fn baked(&self) -> Baked {
         let mut steps: BTreeMap<i64, BakedStep> = BTreeMap::new();
         let mut spans: BTreeMap<i64, Vec<[u64; 2]>> = BTreeMap::new();

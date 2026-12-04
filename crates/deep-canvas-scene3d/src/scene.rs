@@ -2480,9 +2480,9 @@ pub(crate) fn evaluate_compiled(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        if crate::slots::fed(params) {
-            let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
-            place((map, outlines.logic), id, params, t, (&at, &of, &from, assets), &protos, sink)?;
+        let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
+        let fed_at = (&at, &of[..], &from[..], assets);
+        if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,

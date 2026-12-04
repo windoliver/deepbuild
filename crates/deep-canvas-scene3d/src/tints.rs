@@ -95,7 +95,6 @@ struct Overlay<'a, A> {
     player: bool,
 }
 
-/// Where an overlay's grid is read from: its type's name and its count.
 trait Source<'a>: Copy {
     fn ty(self) -> &'a str;
     fn count(self) -> u64;
@@ -111,7 +110,6 @@ impl<'a> Source<'a> for &'a Value {
     }
 }
 
-/// #4372: a frame's grid, from the host's binary columns or the document's `arrays`.
 #[derive(Clone, Copy)]
 enum Grid<'a> {
     Doc(&'a Value),
@@ -135,7 +133,6 @@ impl<'a> Source<'a> for Grid<'a> {
 }
 
 impl Grid<'_> {
-    /// The grid as the core's column view folds it at `t`.
     fn map(self, t: i64) -> Option<Mapped> {
         match self {
             Grid::Doc(a) => columns::map(a, t, None, false),
@@ -169,7 +166,6 @@ fn plates<'a>(items: Option<&'a Value>) -> impl Iterator<Item = (&'a String, &'a
         .map(|(id, i)| (id, i.get("params").unwrap_or(&Value::Null)))
 }
 
-/// The path of each overlay's grid of each plate of `doc`.
 pub(crate) fn grid_paths(doc: &Value) -> Vec<String> {
     let mut out = Vec::new();
     for (id, params) in plates(doc.get("items")) {

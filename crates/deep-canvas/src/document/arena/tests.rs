@@ -109,12 +109,17 @@ fn a_merge_the_arena_cannot_read_falls_back_to_the_value_merge() {
     a["items"]["x"]["params"]["width"] = json!(5);
     b["items"]["x"]["name"] = json!("ex");
     assert_eq!(fast(&doc, &a, &b), None);
-    let line = json!({"base": doc, "a": doc, "b": doc, "writers": {"a": "you:you", "b": "you:you"}});
-    assert_eq!(merged_line(&line.to_string(), &registry(), None, None), None);
+    let line =
+        json!({"base": doc, "a": doc, "b": doc, "writers": {"a": "you:you", "b": "you:you"}});
+    assert_eq!(
+        merged_line(&line.to_string(), &registry(), None, None),
+        None
+    );
 }
 
 #[test]
-fn a_merge_answers_merged_over_errors_both_sides_had_and_invalid_on_an_error_only_the_merge_makes() {
+fn a_merge_answers_merged_over_errors_both_sides_had_and_invalid_on_an_error_only_the_merge_makes()
+{
     let errors = base();
     let mut a = errors.clone();
     a["items"]["gizmo"]["zeta"] = json!(2);
@@ -129,5 +134,8 @@ fn a_merge_answers_merged_over_errors_both_sides_had_and_invalid_on_an_error_onl
     let invalid = slow(&doc, &a, &b);
     assert!(invalid.starts_with("{\"outcome\":\"invalid\""), "{invalid}");
     assert_eq!(fast(&doc, &a, &b).as_deref(), Some(invalid.as_str()));
-    assert_eq!(fast(&doc, &b, &a).as_deref(), Some(slow(&doc, &b, &a).as_str()));
+    assert_eq!(
+        fast(&doc, &b, &a).as_deref(),
+        Some(slow(&doc, &b, &a).as_str())
+    );
 }

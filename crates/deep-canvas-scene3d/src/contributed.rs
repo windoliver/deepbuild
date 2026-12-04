@@ -27,8 +27,6 @@ pub struct Fills<'a> {
     /// What the host keeps between a run's frames, where it keeps it.
     pub memo: Option<&'a RefCell<Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
-    /// #4372: the logic arrays the host hands the frame as binary columns, by form, which its
-    /// readers take before the document's `arrays`.
     pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 

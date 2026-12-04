@@ -423,8 +423,9 @@ fn main() {
     let mut out = stdout.lock();
     let mut buf = Vec::new();
     let kinds = registry();
-    let threads: Arc<dyn Pool> =
-        Arc::new(Threads(std::thread::available_parallelism().map_or(1, |n| n.get())));
+    let threads: Arc<dyn Pool> = Arc::new(Threads(
+        std::thread::available_parallelism().map_or(1, |n| n.get()),
+    ));
     let merges = command.len() == 1 && command[0] == "merge";
     loop {
         buf.clear();

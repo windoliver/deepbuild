@@ -58,9 +58,8 @@ fn baked<'d>(map: &'d Map<String, Value>, r: &Reader) -> Option<&'d Value> {
     map.get("arrays")?.get(r.form())
 }
 
-/// `r`'s values as a frame at `t` maps them, from nothing, from the host's binary columns
-/// (`logic`) where they hold its array, else from the document's; refused at its column where
-/// neither holds it or the reader can't take it (both refused at check first).
+/// `r`'s values at `t` from nothing, from the host's binary columns (`logic`) where they hold its
+/// array, else the document's; refused at its column where neither does or the reader can't.
 pub(crate) fn at(
     map: &Map<String, Value>,
     logic: Option<&Arrays>,
@@ -90,8 +89,6 @@ pub(crate) fn every(map: &Map<String, Value>, r: &Reader) -> i64 {
         .max(1)
 }
 
-/// #4372: the path of every column through which a frame's scene3d readers take a logic array:
-/// each instancer's and line's array column and each terrain overlay's grid.
 pub fn column_paths(doc: &Value) -> Vec<String> {
     let mut out: Vec<String> = (items(doc).flat_map(|(id, item)| readers(id, item)))
         .map(|r| r.path)

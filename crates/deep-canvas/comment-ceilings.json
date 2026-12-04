@@ -5,7 +5,7 @@
   "crates/deep-canvas/src/blend.wgsl": 3,
   "crates/deep-canvas/src/budget.rs": 19,
   "crates/deep-canvas/src/camera.rs": 123,
-  "crates/deep-canvas/src/canon.rs": 75,
+  "crates/deep-canvas/src/canon.rs": 73,
   "crates/deep-canvas/src/color.rs": 38,
   "crates/deep-canvas/src/columns.rs": 134,
   "crates/deep-canvas/src/contributed.rs": 22,

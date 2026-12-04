@@ -711,7 +711,11 @@ impl Hub<'_> {
                         (fields, owners)
                     })
                 }),
-            issues: Rc::new(issues),
+            issues: if issues == *last {
+                Rc::clone(&last)
+            } else {
+                Rc::new(issues)
+            },
             // The check ran before the writer's layer was migrated and stored: `read` takes the
             // stored revision's notices when asked.
             notices: OnceCell::new(),
