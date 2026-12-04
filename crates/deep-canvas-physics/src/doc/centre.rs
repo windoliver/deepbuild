@@ -13,11 +13,11 @@ use super::{join, BodyKind, Reader, Rot, Shape, ShapeUse};
 type V = [f64; 3];
 type M = [V; 3];
 
-fn mul(a: &M, b: &M) -> M {
+pub(crate) fn mul(a: &M, b: &M) -> M {
     [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
 }
 
-fn apply(m: &M, v: V) -> V {
+pub(crate) fn apply(m: &M, v: V) -> V {
     [0, 1, 2].map(|i| (0..3).map(|j| m[i][j] * v[j]).sum())
 }
 
@@ -33,7 +33,7 @@ fn turn(axis: usize, deg: f64) -> M {
 
 /// `rot` as a matrix: a quaternion, or degrees about X, then Y, then Z, each about the axis the
 /// turns before it left, as a backend builds a pose.
-fn matrix(rot: &Rot) -> M {
+pub(crate) fn matrix(rot: &Rot) -> M {
     match rot {
         Rot::Deg(d) => mul(&mul(&turn(0, d[0]), &turn(1, d[1])), &turn(2, d[2])),
         Rot::Quat(q) => {
