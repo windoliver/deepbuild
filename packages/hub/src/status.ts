@@ -2,13 +2,13 @@
 // `session.state` and builds the list's rows from (rows.ts, #1463), and each session's detail deep status shows under
 // its row: a session whose turn finished, that turn's tool calls, failures and commits (#668), and a session with a
 // claim, its newest claim's line, the one its chat showed (#669). `deep numbers` reads the hub's readings.
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { FOREIGN } from '@deepbuild/adapters';
+import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
+import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { codeWords } from '@deepbuild/contracts';
 import { billingMode } from '@deepbuild/readings';
 import { MODE_CODES, NOTED, readingCode, type ReadingCode } from './reading-codes.js';
-import { adapterOf } from './adapter-facts.js';
 import { shadowedBy, topLevel } from './claude-settings.js';
 import { call, notAnswered } from './client.js';
 import { rowReadings } from './codex-loops.js';
@@ -508,11 +508,11 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
   return out;
 }
 
+const testFacts = process.env.DEEP_HUB_TEST_FACTS;
+const allFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; usage?: { costFrom?: unknown } }[];
+const costFromStatusLine = new Set(allFacts.filter((f) => typeof f.usage?.costFrom === 'string' && f.usage.costFrom.startsWith("the status line's")).map((f) => String(f.agent)));
+const usageFromStatusLine = (agent: string): boolean => !FOREIGN.has(agent) && costFromStatusLine.has(ADAPTERS[agent] ?? agent);
 /** Each session's row, from the record's tables through `query` (the hub's record, or its database read-only). */
-const usageFromStatusLine = (agent: string): boolean => {
-  const usage = FOREIGN.has(agent) ? undefined : (adapterOf(agent)?.facts as { usage?: { costFrom?: unknown } } | undefined)?.usage;
-  return typeof usage?.costFrom === 'string' && usage.costFrom.startsWith("the status line's");
-};
 export async function statusRows(query: Query, now: number, only?: ReadonlySet<string>): Promise<StatusRow[]> {
   const facts = await sessionFacts(query, only);
   const sessions = facts.map((f) => decide(f, now));
