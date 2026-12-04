@@ -246,7 +246,6 @@ mod tests {
         );
     }
 
-    /// What has no place is listed once each, by its element and its name; nothing else is.
     #[test]
     fn an_inertia_out_of_scale_with_its_link_is_warned_in_the_report() {
         let coin = r#"<robot name="c"><link name="coin"><inertial><mass value="0.005"/>
@@ -277,6 +276,7 @@ mod tests {
         assert_eq!(report["issues"], json!([]));
     }
 
+    /// What has no place is listed once each, by its element and its name; nothing else is.
     #[test]
     fn what_has_no_place_is_listed() {
         let (document, report) = converted(&format!(

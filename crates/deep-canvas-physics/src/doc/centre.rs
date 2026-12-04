@@ -13,11 +13,11 @@ use super::{join, BodyKind, Reader, Rot, Shape, ShapeUse};
 type V = [f64; 3];
 type M = [V; 3];
 
-fn mul(a: &M, b: &M) -> M {
+pub(crate) fn mul(a: &M, b: &M) -> M {
     [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
 }
 
-fn apply(m: &M, v: V) -> V {
+pub(crate) fn apply(m: &M, v: V) -> V {
     [0, 1, 2].map(|i| (0..3).map(|j| m[i][j] * v[j]).sum())
 }
 

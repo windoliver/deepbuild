@@ -4,17 +4,16 @@ use deep_canvas::ops;
 use serde_json::{json, Value};
 
 use crate::check::fix;
-use crate::doc::{matrix, Body, BodyKind, Shape, World};
+use crate::doc::{apply, matrix, mul, Body, BodyKind, Shape, World};
 
 pub const INERTIA_SCALE: &str = "physics.inertia_scale";
 
-pub const MOST_INERTIA_SCALE: f64 = 10.0;
+const MOST_INERTIA_SCALE: f64 = 10.0;
 
 const AXES: [&str; 3] = ["x", "y", "z"];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Planted {
-    #[default]
     None,
     AboveZeroOnly,
     OwnCentre,
@@ -29,14 +28,6 @@ struct Piece {
     turn: M,
     at: V,
     density: Option<f64>,
-}
-
-fn mul(a: &M, b: &M) -> M {
-    [0, 1, 2].map(|i| [0, 1, 2].map(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum()))
-}
-
-fn apply(m: &M, v: V) -> V {
-    [0, 1, 2].map(|i| (0..3).map(|j| m[i][j] * v[j]).sum())
 }
 
 fn solid(shape: &Shape) -> Option<(f64, V)> {
