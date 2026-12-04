@@ -294,7 +294,7 @@
   "kinds.plain_choice": "Pick one",
   "kinds.plain_definition": "What done means",
   "kinds.plain_exception": "Problem",
-  "kinds.plain_stalled_claim": "Stuck",
+  "kinds.plain_stalled_claim": "Stopped moving",
   "kinds.plain_taste": "How it looks",
   "kinds.plain_unblock": "Your step",
   "kinds.reference_agents": "the agent's",

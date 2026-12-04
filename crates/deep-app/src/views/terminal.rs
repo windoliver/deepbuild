@@ -1,7 +1,11 @@
-use gpui_kit::{Context, Window};
+use gpui_kit::{
+    div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
+    Styled as _, Window,
+};
 use serde_json::json;
 
-use super::{Shipped, TERMINAL_TICK};
+use super::{label, Shipped, TerminalTab, TERMINAL_TICK};
+use crate::{cells, chrome};
 
 impl Shipped {
     pub(super) fn toggle_terminal(
@@ -33,4 +37,20 @@ impl Shipped {
         }
         cx.notify();
     }
+}
+
+pub(super) fn terminal_view(tab: &TerminalTab, chrome: &chrome::Chrome) -> AnyElement {
+    let Some(screen) = tab.screen.clone() else {
+        return label("terminal-words", tab.words.clone()).into_any_element();
+    };
+    if cfg!(feature = "plant-tab-text") {
+        return div()
+            .id("terminal-text")
+            .text_color(chrome.ink_primary)
+            .children(screen.rows.into_iter().map(|row| div().child(row.text)))
+            .into_any_element();
+    }
+    cells::cells(cells::TERMINAL, screen)
+        .flex_none()
+        .into_any_element()
 }

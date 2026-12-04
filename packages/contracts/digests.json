@@ -209,6 +209,7 @@
   "lease.released@1": "d1:9914b06708d511e2af718a66aae0c2427be9c48a8f1f061a4fbe253667e9ff5a",
   "lease.released@2": "d1:22f9dab4c1148bc205ed3150c07d4d807b63c1591fd69ca036e770abf7cafcd9",
   "lease.stale@1": "d1:97a8a4332b4039c3d2b5dcf84e25be1a88c7b86de14a8a0f595cb953ca2e4c79",
+  "machine.slept@1": "d1:7f30120fc8304a48b19cb5cd71ede0788785bbe8ffbe5dd72f79b7ce6fc8813c",
   "mcp.handshake@1": "d1:add3e26e6968d1e51487ffd0bbf0c552951b9d8444faf1d9c1248e7c1202fce5",
   "mcp.meta@1": "d1:2fb5afb629ad03cd73ef1de6e0f3a1343d66562c543791c2149921a2e9b44ccd",
   "mcp.remote_called@1": "d1:cd9672c1455361b7cc41269b170687f8874b0ce03bfa8abf28b37ccca4d0362e",

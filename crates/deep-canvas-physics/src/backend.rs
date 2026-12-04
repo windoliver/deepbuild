@@ -4,7 +4,7 @@
 //! `move_character` (#1919) keep every spatial query and character move behind it, and
 //! `drive_vehicle` (#251) every vehicle's; the hash reads `canonical` (golden.rs).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
 use serde_json::Value;
@@ -19,8 +19,10 @@ use crate::occurrence::Raw;
 /// (#2371).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Targets {
-    /// body → position, m; its rotation stays its pose's.
+    /// body → position, m; its rotation is its entry in `turns`, `[x, y, z, w]`, or its pose's.
     pub poses: BTreeMap<String, [f64; 3]>,
+    pub turns: BTreeMap<String, [f64; 4]>,
+    pub quats: BTreeSet<String>,
     pub motors: BTreeMap<String, f64>,
     /// joint → coordinate, in the solve's order.
     pub coords: Vec<(String, f64)>,
@@ -51,6 +53,7 @@ pub struct BodyState {
     /// N·s: the size of the sum of the contact impulses the body took over the step that ended
     /// here, every substep's.
     pub contact_impulse: f64,
+    pub pushes: Vec<Push>,
     pub sleeping: bool,
     /// #2248: kg, as the backend steps it.
     pub mass: f64,
@@ -58,6 +61,12 @@ pub struct BodyState {
     pub energy: f64,
     /// #2248: the pairs of shape uses it is one of that touch after the step.
     pub contacts: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Push {
+    pub with: String,
+    pub impulse: [f64; 3],
 }
 
 /// The world as the last step left it, bodies in canonical (ID) order.

@@ -15,6 +15,7 @@ rust-version = "1.95"
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-effects-source = { path = "../deep-effects-source" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }

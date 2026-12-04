@@ -341,6 +341,7 @@ impl World2 {
                     linear: back(rb.linvel()),
                     angular: [0.0, 0.0, f64::from(rb.angvel() * (180.0 / PI))],
                     contact_impulse: f64::from(impulse.length()),
+                    pushes: Vec::new(),
                     sleeping: rb.is_sleeping(),
                     // #2248: its mass, its energy and the pairs of shape uses it touches.
                     mass: f64::from(rb.mass()),
