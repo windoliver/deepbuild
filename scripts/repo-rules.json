@@ -4005,6 +4005,18 @@
     },
     "crates/deep-evidence/Cargo.toml": {
       "dependencies": {
+        "aho-corasick": {
+          "spec": "^1.1.5",
+          "why": "Issue #4597: the scrubber finds every gitleaks keyword, field trigger and held-value form in one SIMD-prefiltered automaton pass, where scrub.ts read three bytes at a time; already in the lockfile."
+        },
+        "memchr": {
+          "spec": "^2.8.3",
+          "why": "Issue #4597: the scrubber's line and substring searches (memchr, memrchr, memmem) over transcript bytes; already in the lockfile."
+        },
+        "regex": {
+          "spec": "^1.13.1",
+          "why": "Issue #4597: the gitleaks rules matched over raw bytes with Unicode off, as JavaScript reads them over latin1, on regex-automata's lazy DFA; already in the lockfile."
+        },
         "sha2": {
           "spec": "^0.11.1",
           "why": "Issue #4482: the evidence store's SHA-256 through its raw compression, whose eight state words a continuation saves; 0.11 uses the ARMv8 and x86 SHA instructions, already in the lockfile."
