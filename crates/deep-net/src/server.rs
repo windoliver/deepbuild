@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use deep_canvas::kinds::{Entry, ParamType, Version};
-use deep_canvas::registry::fields::Closure;
 use deep_canvas::registry::{Raised, Registrar};
 use serde_json::{json, Value};
 
@@ -65,21 +64,8 @@ pub(crate) fn register(r: &mut Registrar) {
         }],
         migrations: vec![],
     };
-    r.kind(server, &[], "").closes(
-        "auth",
-        Closure::closed(
-            "record",
-            "a host checks a client some other way than a token it holds",
-            "auth: none, with the host behind its own gate",
-        ),
-    )
-    .closes(
-        "visibility",
-        Closure::closed(
-            "record",
-            "a piece names who may see an element some other way than its owner, team or position",
-            "all, with the element's bytes left out of the piece's logic arrays",
-        ),
+    r.kind(server, &[], "").described(
+        "the headless host of a net@1 match: it lets in players with its token, runs the step loop and serves each its snapshots",
     );
     r.rule("net.server", host_rule);
     r.rule("net.server", players_rule);

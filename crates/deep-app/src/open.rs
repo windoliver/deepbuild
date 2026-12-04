@@ -123,7 +123,10 @@ pub(crate) fn is_page_slot(slot: &Entity<Slot>, cx: &App) -> bool {
 }
 
 fn regions(cx: &mut App) -> Option<Entity<Regions>> {
-    selection(cx).regions.clone().and_then(|regions| regions.upgrade())
+    selection(cx)
+        .regions
+        .clone()
+        .and_then(|regions| regions.upgrade())
 }
 
 /// Where a page draws: a shipped page's panel, the extension slot, or an ask's page with its card (#1461).

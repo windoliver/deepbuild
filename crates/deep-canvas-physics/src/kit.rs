@@ -26,6 +26,7 @@ mod scales;
 pub mod scan;
 mod sensors;
 mod small;
+mod tilted;
 mod turns;
 mod vehicles;
 pub mod walks;

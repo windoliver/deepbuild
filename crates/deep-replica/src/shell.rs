@@ -94,8 +94,16 @@ pub fn open_with_card(
 
 /// The list's panel, then the pages, by name.
 pub fn panel_names(regions: &Regions, cx: &App) -> (Vec<&'static str>, Vec<&'static str>) {
-    let list = regions.list().map(|list| list.panel_name(cx)).into_iter().collect();
-    let pages = regions.pages().iter().map(|page| page.panel_name(cx)).collect();
+    let list = regions
+        .list()
+        .map(|list| list.panel_name(cx))
+        .into_iter()
+        .collect();
+    let pages = regions
+        .pages()
+        .iter()
+        .map(|page| page.panel_name(cx))
+        .collect();
     (list, pages)
 }
 

@@ -58,7 +58,7 @@ pub(super) fn readings(
     w: &World,
     (joints, inputs): (
         &[deep_canvas_physics::backend::JointState],
-        &[deep_canvas_physics::backend::Input],
+        Option<&Vec<deep_canvas_physics::backend::Input>>,
     ),
     t: &mut super::Trace,
 ) -> Vec<CharacterState> {
@@ -79,7 +79,7 @@ pub(super) fn readings(
         b,
         w,
         (joints, &walkers),
-        (&mut t.change, inputs),
+        (&mut t.change, inputs.map_or(&[], Vec::as_slice)),
         &mut t.values,
     );
     walkers
