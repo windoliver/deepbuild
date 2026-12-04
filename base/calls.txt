@@ -1,0 +1,5 @@
+hub calls carrying "hello there" after one Return: 3
+  session.note {"session":"1462e55a-7c1d-4f3e-9b2a-000000000001","text":"hello there","request":"box-1800000000900-1"}
+  session.note {"session":"1462e55a-7c1d-4f3e-9b2a-000000000001","text":"hello there","request":"box-1800000000900-3"}
+  session.note {"session":"1462e55a-7c1d-4f3e-9b2a-000000000001","text":"hello there","request":"box-1800000000900-2"}
+box-draft after: "\"id\":\"box-draft\",\"bounds\":[1076,1788,1282,80],\"children\":[]"
