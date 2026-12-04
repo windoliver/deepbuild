@@ -417,7 +417,7 @@ export function classify(failures, findings, baseline, idle = null) {
   const known = [], fresh = [], unsure = [];
   for (const failure of failures) {
     if (failure.state !== 'FAIL') unsure.push(failure);
-    else if (loaded && baseline.timing.includes(failure.id)) unsure.push({ ...failure, state: 'INCONCLUSIVE', message: `a timing budget, unmeasured with ${idle / 1000} cores idle over the timed files (load ${load.toFixed(0)})` });
+    else if (loaded && baseline.timing.includes(failure.id)) unsure.push({ ...failure, state: 'INCONCLUSIVE', message: `a timing budget, unmeasured with ${idle / 1000} cores idle over the timed files (load ${load.toFixed(1)})` });
     else if (baseline.failures[failure.id]) known.push({ ...failure, message: baseline.failures[failure.id] });
     else fresh.push(failure);
   }
