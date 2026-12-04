@@ -155,9 +155,9 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
   const scratch = mkdtempSync(join(tmpdir(), 'deep-main-watch-'));
   try {
     const out = join(scratch, 'result.json');
-    const mark = idleMark();
+    const mark = excuse ? idleMark() : null;
     spawnSync(process.execPath, ['--input-type=module', '-e', RUNNER, cwd, JSON.stringify(lanes), out], { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
-    const idle = idleSince(mark);
+    const idle = mark && idleSince(mark);
     const result = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : { lanes: [] };
     const known = (() => {
       try {
@@ -455,7 +455,7 @@ function run() {
   for (const line of stale) say(`FAIL main-watch: ${line} on main at ${short(head)}: take it out of scripts/known-failures.json`);
   if (stale.size) process.exitCode = 1;
   for (const lane of unproven) say(`INCONCLUSIVE main-watch: ${lane} on main at ${short(head)}, so this run isn't a clean one`);
-  // A held failure no longer failing is cleared, unless it failed unmeasured under load (#1873); a new one runs again
+  // A held failure no longer failing is cleared, unless it failed unmeasured with under one core idle (#1873); a new one runs again
   // alone, and pauses landings only if it holds. A tree the landing queue read back as other than its verdict's (#1331)
   // is no test's: it holds until its revert lands.
   for (const [id, red] of Object.entries(state.reds)) if (!failing.has(id) && !excused.has(id) && !red.readBack) delete state.reds[id];

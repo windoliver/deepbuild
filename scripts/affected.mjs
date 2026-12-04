@@ -1049,7 +1049,7 @@ async function main(args) {
     }
 
     if (stopped) return console.log(`BLOCKED affected: stopped by ${stopped}; its jobs were stopped and none of their results is read; logs in ${logs}`), 128 + constants.signals[stopped];
-    const failures = [], passed = [], findings = [], skips = [], partial = new Set(), slowRan = [];
+    const failures = [], timedIds = new Set(), passed = [], findings = [], skips = [], partial = new Set(), slowRan = [];
     // What an earlier run of this tree kept, as its runner reported it.
     if (kept) { const before = kept.results([...done.vitest, ...done.node]); failures.push(...before.failures); passed.push(...before.passed); skips.push(...before.skips); }
     for (const job of jobs) {
@@ -1089,6 +1089,7 @@ async function main(args) {
       if (tests) {
         const files = job.files ?? ({ ...blocks, timed: timedFiles })[job.label.split('-')[1] ?? 'parallel'][job.label.split('-')[0]];
         failures.push(...clipped(results.failures));
+        if (/-timed(?:-\d+)?$/.test(job.label)) for (const { id } of clipped(results.failures)) timedIds.add(id);
         passed.push(...results.passed);
         skips.push(...results.skips ?? []);
         // A file that reported no test didn't run, and nothing unrun passes. A job stopped for standing still may have
@@ -1111,7 +1112,9 @@ async function main(args) {
     }
     const baseline = { failures: {}, ...readKnown(root) };
     const { covered, open } = readSkips(skips, baseline.skips, timed);
-    const { known, fresh, unsure } = classify([...failures, ...open], findings, baseline, idle);
+    const timedRan = (failure) => timedIds.has(failure.id);
+    const [timedRun, rest] = [classify(failures.filter(timedRan), [], baseline, idle), classify([...failures.filter((failure) => !timedRan(failure)), ...open], findings, baseline)];
+    const [known, fresh, unsure] = ['known', 'fresh', 'unsure'].map((part) => [...timedRun[part], ...rest[part]]);
     for (const { id, message } of known) console.log(`KNOWN ${id}${message === 'lint' ? '' : `: ${message}`}`);
     for (const { id, state, message } of unsure) console.log(`${state} ${id}${message ? `: ${message}` : ''}`);
     for (const { id, note, reason } of covered) console.log(`LISTED ${id}${note ? `: ${note}` : ''} (${reason})`);
