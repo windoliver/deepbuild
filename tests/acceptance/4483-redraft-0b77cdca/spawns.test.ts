@@ -6,8 +6,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { alive, groupCpu, groupMembers, openUnder, processAlive } from '../../../packages/supervisor/src/index.ts';
 import { table, tokenOf } from '../../../packages/supervisor/src/procs.ts';
-import { REPO, freshFolder, memoryPressureThroughTheQueue, reapedPid, spawnsDuring, startSleeper, stopSleepers } from '../4483/reads.ts';
-import { C1 } from './helpers.ts';
+import { C1, REPO, freshFolder, memoryPressureThroughTheQueue, reapedPid, spawnsDuring, startSleeper, stopSleepers } from './reads.ts';
 
 afterAll(stopSleepers);
 
@@ -100,7 +99,7 @@ describe.skipIf(UNDER_DENY)(`${C1} no process the reads start runs ps, lsof or s
       const report = join(dir, 'report.json');
       const env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('VITEST'))), DEEP_4483_UNDER_DENY: '1' };
       const run = await new Promise<number | null>((done) => {
-        const child = spawn('/usr/bin/sandbox-exec', ['-p', DENY, process.execPath, join(REPO, 'node_modules/vitest/vitest.mjs'), 'run', 'tests/acceptance/4483-redraft-75bedc76/spawns.test.ts', '-t', 'the six reads answer', '--reporter=json', `--outputFile.json=${report}`], { cwd: REPO, env, stdio: 'ignore' });
+        const child = spawn('/usr/bin/sandbox-exec', ['-p', DENY, process.execPath, join(REPO, 'node_modules/vitest/vitest.mjs'), 'run', 'tests/acceptance/4483-redraft-0b77cdca/spawns.test.ts', '-t', 'the six reads answer', '--reporter=json', `--outputFile.json=${report}`], { cwd: REPO, env, stdio: 'ignore' });
         child.on('exit', (code) => done(code));
       });
       expect(existsSync(report), `the denied run wrote no report (exit ${run})`).toBe(true);
