@@ -1,0 +1,268 @@
+✖ with a core or more idle, within runs still PASS and over runs still FAIL, whatever load is given beside them (1.114709ms)
+✖ with every run under one core idle, five runs over the limit read INCONCLUSIVE and name the run and its idle (0.138584ms)
+✖ with every run under one core idle, five runs within the limit read INCONCLUSIVE and name the run and its idle (0.1545ms)
+✖ under one core idle only in the first run (within the limit) is INCONCLUSIVE, naming it (0.106333ms)
+✖ under one core idle only in the middle run (within the limit) is INCONCLUSIVE, naming it (0.1655ms)
+✖ under one core idle only in the last run (within the limit) is INCONCLUSIVE, naming it (0.112959ms)
+✖ under one core idle only in the first run (over the limit) is INCONCLUSIVE, naming it (0.082125ms)
+✖ under one core idle only in the middle run (over the limit) is INCONCLUSIVE, naming it (0.106667ms)
+✖ under one core idle only in the last run (over the limit) is INCONCLUSIVE, naming it (0.088375ms)
+✖ an idle that cannot be read is INCONCLUSIVE and says the cores weren't read, whichever way the runs went (0.15775ms)
+✔ planted judge reading the load in place of idle fails: with a core or more idle, within runs still PASS and over runs still FAIL, whatever load is given beside them (1.310208ms)
+✔ planted judge reading the load in place of idle fails: with every run under one core idle, five runs over the limit read INCONCLUSIVE and name the run and its idle (0.164958ms)
+✔ planted judge reading the load in place of idle fails: with every run under one core idle, five runs within the limit read INCONCLUSIVE and name the run and its idle (0.082333ms)
+✔ planted judge reading the load in place of idle fails: under one core idle only in the first run (within the limit) is INCONCLUSIVE, naming it (0.089666ms)
+✔ planted judge reading the load in place of idle fails: under one core idle only in the middle run (within the limit) is INCONCLUSIVE, naming it (0.067292ms)
+✔ planted judge reading the load in place of idle fails: under one core idle only in the last run (within the limit) is INCONCLUSIVE, naming it (0.059917ms)
+✔ planted judge reading the load in place of idle fails: under one core idle only in the first run (over the limit) is INCONCLUSIVE, naming it (0.065667ms)
+✔ planted judge reading the load in place of idle fails: under one core idle only in the middle run (over the limit) is INCONCLUSIVE, naming it (0.070666ms)
+✔ planted judge reading the load in place of idle fails: under one core idle only in the last run (over the limit) is INCONCLUSIVE, naming it (0.086166ms)
+✔ planted judge reading the load in place of idle fails: an idle that cannot be read is INCONCLUSIVE and says the cores weren't read, whichever way the runs went (0.14375ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 10
+ℹ fail 10
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 123.3975
+
+✖ failing tests:
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ with a core or more idle, within runs still PASS and over runs still FAIL, whatever load is given beside them (1.114709ms)
+  AssertionError [ERR_ASSERTION]: a load of 200 beside two cores idle decides nothing
+  + actual - expected
+  
+  + 'INCONCLUSIVE'
+  - 'PASS'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:23:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'INCONCLUSIVE',
+    expected: 'PASS',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ with every run under one core idle, five runs over the limit read INCONCLUSIVE and name the run and its idle (0.138584ms)
+  AssertionError [ERR_ASSERTION]: load 0.5 beside 640 idle
+  + actual - expected
+  
+  + 'FAIL'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:33:14)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ with every run under one core idle, five runs within the limit read INCONCLUSIVE and name the run and its idle (0.1545ms)
+  AssertionError [ERR_ASSERTION]: load 0.5 beside 640 idle
+  + actual - expected
+  
+  + 'PASS'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:33:14)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'PASS',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ under one core idle only in the first run (within the limit) is INCONCLUSIVE, naming it (0.106333ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'PASS'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:46:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'PASS',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ under one core idle only in the middle run (within the limit) is INCONCLUSIVE, naming it (0.1655ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'PASS'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:46:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'PASS',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ under one core idle only in the last run (within the limit) is INCONCLUSIVE, naming it (0.112959ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'PASS'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:46:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'PASS',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ under one core idle only in the first run (over the limit) is INCONCLUSIVE, naming it (0.082125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'FAIL'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:46:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ under one core idle only in the middle run (over the limit) is INCONCLUSIVE, naming it (0.106667ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'FAIL'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:46:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ under one core idle only in the last run (over the limit) is INCONCLUSIVE, naming it (0.088375ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'FAIL'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:46:12)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:49
+✖ an idle that cannot be read is INCONCLUSIVE and says the cores weren't read, whichever way the runs went (0.15775ms)
+  AssertionError [ERR_ASSERTION]: run 4 idle null
+  + actual - expected
+  
+  + 'PASS'
+  - 'INCONCLUSIVE'
+  
+      at check (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load-cases.mjs:60:16)
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/redraft-1555-4609/tests/acceptance/1555-redraft-4609/budget-load.test.mjs:5:67)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'PASS',
+    expected: 'INCONCLUSIVE',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

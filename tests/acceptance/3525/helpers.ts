@@ -10,7 +10,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countTokens } from 'gpt-tokenizer/encoding/o200k_base';
 import { LIB, events as libraryEvents, must, type World as LibraryWorld } from '../1731/helpers.ts';
 import { Stand, makeHome, startHub, uuidOf } from '../806/helpers.ts';
 import { Bound, CLI, NAMED, NODE, Raw, brief, t26, type Line } from '../2898/helpers.ts';
@@ -20,12 +19,10 @@ export { Bound, CLI, NODE, Raw, brief, t26, type Line };
 // ---- The criteria: `#3525.` and the first 8 hex digits of SHA-256 of each checkbox's text (scripts/proof-change.mjs).
 export const AC = {
   listed: '#3525.2c40eb3b',
-  lookups: '#3525.aacef461',
   fetch: '#3525.743a5489',
   refused: '#3525.f70e088e',
   plan: '#3525.db140e2e',
   together: '#3525.92738dfb',
-  tokens: '#3525.c47e9430',
   budgets: '#3525.cc2bc99a',
 } as const;
 
@@ -44,17 +41,6 @@ export const NEW_FETCH = { tool: 'deep_job', args: { op: 'fetch', ...FETCH_FIELD
 export const BASE_FILE = fileURLToPath(new URL('./fixtures/base.json', import.meta.url));
 export interface Base { commit: string; tools: Line[]; fetched: Record<string, string> }
 export const base = (): Base => JSON.parse(readFileSync(BASE_FILE, 'utf8')) as Base;
-/** The fields only the base's fetch takes, as its deep_kinds schema lists them. */
-export const FETCH_ONLY = ['library', 'id', 'pack', 'asset'] as const;
-export function baseFetchFields(): Line {
-  const props = (base().tools.find((t) => t.name === 'deep_kinds')!.inputSchema as Line).properties as Line;
-  return Object.fromEntries(FETCH_ONLY.map((k) => [k, props[k]]));
-}
-
-// ---- Tokens: the pinned tokenizer (gpt-tokenizer 4.0.0's o200k_base), a value counted as its JSON, as #2688 counts
-// a tool list: each listed tool whole, summed.
-export const tokens = (value: unknown): number => countTokens(typeof value === 'string' ? value : JSON.stringify(value));
-export const wholeList = (tools: readonly Line[]): number => tools.reduce((n, t) => n + tokens(t), 0);
 
 // ---- Listings.
 export const listed = (tools: readonly Line[], name: string): Line | undefined => tools.find((t) => t.name === name);

@@ -1,5 +1,5 @@
-// Landing in turn (#1331; design: Landing in turn). A repo's changes reach its default branch one at a time, through the
-// forge's merge of each change's pull request, in the order their PASSes came. A change is judged on its merge with the
+// Landing in turn (#1331; design: Landing in turn). A repo's changes reach its default branch one at a time, the branch
+// fast-forwarded to each judged merge commit (#4415), in the order their PASSes came. A change is judged on its merge with the
 // default branch's head: the merge commit, written with a fixed identity so the same two sides make the same commit, is
 // the claim the gate judges, so when the head moved only the checks whose keys changed run again and the rest carry
 // (#1018). A change that no longer merges goes back to its own attempt, naming the files, and reaches no person. Only a
@@ -12,9 +12,9 @@
 // waits for your answer. Your Send back on a landed one reverts it through the forge.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { gitEnv } from '@deepbuild/gate';
 import type { AppKey } from './forge-port.js';
@@ -42,7 +42,7 @@ interface Requirement { req: string; text: string; settled_by: string | null; ou
  * One judgement of a change: its claim's verdict on the merge of its head with main, and what that merge was. One that
  * waits only on calls (#1345) names what its landing would reach that a revert can't take back, and the calls it raised.
  */
-interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
+interface Judged { claim: string; outcome: Outcome; requirements: Requirement[]; reasons?: string[]; commit: string; tree: string; head: string; main: string; at: number; why?: string; reaches?: string | null; calls?: string[] }
 /** A call a change waits on (#1345): one requirement whose oracle is you, still pending on the change's merge with main. */
 interface Call { issue: number; pr: number; head: string; main: string; commit: string; claim: string; req: string; text: string; reaches: string | null }
 /** Raises the call for a requirement, or finds the one raised for it already: its handle. Given only where calls are on. */
@@ -53,6 +53,7 @@ interface Change { pr: number; issue: number; branch: string; judged?: Judged; p
 interface State { repo: string; changes: Record<string, Change>; judgements: number }
 /** Why landings stopped: the commit main was read back at, or went red at, and the files that differ. */
 interface Stop { commit: string; files: string[] }
+interface Intent { repo: string; pr: number; issue: number; head: string; main: string; commit: string; tree: string; claim: string | null; outcome: Outcome; checkout: string; window: string[]; asked: string[]; calls: string[] }
 /** One round's report, as `deep land --json` prints it. */
 interface Round {
   landed: { pr: number; issue: number; commit: string }[];
@@ -77,12 +78,14 @@ interface LandingOptions {
    * The change judged as one claim on `commit`, a merge commit the checkout holds, by the issue's locked definition:
    * resolves with its verdict once it's made, or undefined when none was made in time.
    */
-  judge(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: Requirement[] } | undefined>;
+  judge(r: { repo: string; checkout: string; issue: number; pr: number; commit: string; session: string }): Promise<{ claim: string; outcome: Outcome; requirements: Requirement[]; reasons: string[] } | undefined>;
   /** A claim's newest recorded verdict, made once your answers to its calls came (#1345); undefined while it still waits. */
-  verdict(claim: string): Promise<{ outcome: Outcome; requirements: Requirement[] } | undefined>;
+  verdict(claim: string): Promise<{ outcome: Outcome; requirements: Requirement[]; reasons: string[] } | undefined>;
   /** A change sent back to its own attempt: the session a run started on the issue in the checkout, if one is live, hears it. */
   sendBack(r: { checkout: string; issue: number; pr: number; files: string[]; text: string }): Promise<void>;
   appendCore(kind: string, data: Obj, extra?: { subject?: string }): Promise<void>;
+  sync(): Promise<void>;
+  raw(sql: string, params?: readonly (string | number | null)[]): Promise<unknown[]>;
   plant: Plant | undefined;
 }
 
@@ -196,8 +199,9 @@ export class Landing {
     return { ...round, held: [...round.held, ...judged.held.filter((h) => !seen(h.pr))], sent_back: [...judged.sent_back, ...round.sent_back] };
   }
   private async judgeIn(checkout: string, repo: string, issues?: number[], calls?: RaiseCall): Promise<Round> {
+    await this.recover(repo, checkout);
     const s = this.load(repo);
-    const round: Round = { landed: [], held: [], sent_back: [], stopped: mainWatch(await topOf(checkout)) };
+    const round: Round = { landed: [], held: [], sent_back: [], stopped: mainWatch(repo) };
     const pulls = (await this.pulls(repo)).filter((p) => p.issue !== undefined && (!issues || issues.includes(p.issue)));
     await this.fetch(checkout, pulls.map((p) => p.branch));
     const main = await must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
@@ -232,13 +236,13 @@ export class Landing {
       // answers made, once they made one (#1345).
       const answered = onlyCalls(c.judged) && c.judged.claim ? await this.o.verdict(c.judged.claim) : undefined;
       if (!answered) return c.judged;
-      return this.judgedAs(s, checkout, c, { ...c.judged, outcome: answered.outcome, requirements: answered.requirements, at: Date.now() }, calls);
+      return this.judgedAs(s, checkout, c, { ...c.judged, outcome: answered.outcome, requirements: answered.requirements, reasons: answered.reasons, at: Date.now() }, calls);
     }
     // Each judgement is a session of its own, so a check whose key didn't change carries from the last one (#1018).
     const session = `land${letters(s.repo)}x${c.issue}x${++s.judgements}`;
     const v = await this.o.judge({ repo: s.repo, checkout, issue: c.issue, pr: c.pr, commit: merged.commit, session });
     const judged: Judged = v
-      ? { claim: v.claim, outcome: v.outcome, requirements: v.requirements, commit: merged.commit, tree: merged.tree, head, main, at: Date.now() }
+      ? { claim: v.claim, outcome: v.outcome, requirements: v.requirements, reasons: v.reasons, commit: merged.commit, tree: merged.tree, head, main, at: Date.now() }
       // No verdict, as when its definition didn't lock: nothing passed, so it's held, never landed (invariant 2).
       : { claim: '', outcome: 'BLOCKED', requirements: [], commit: merged.commit, tree: merged.tree, head, main, at: Date.now(), why: 'no verdict was made on its merge with main: its definition did not lock or its checks did not end' };
     // A change that waits only on calls asks them, where calls are on, whether it lands or waits for your answers (#1345).
@@ -310,10 +314,10 @@ export class Landing {
     return this.inTurn(repo, () => this.landIn(checkout, repo));
   }
   private async landIn(checkout: string, repo: string, calls?: RaiseCall): Promise<Round> {
+    await this.recover(repo, checkout);
     const s = this.load(repo);
-    const top = await topOf(checkout);
     // A red main pauses every landing (#1333), a read-back's among them, until main watch clears it.
-    const round: Round = { landed: [], held: [], sent_back: [], stopped: mainWatch(top) };
+    const round: Round = { landed: [], held: [], sent_back: [], stopped: mainWatch(repo) };
     if (round.stopped) return round;
     const pulls = new Map((await this.pulls(repo)).filter((p) => p.issue !== undefined).map((p) => [p.pr, p]));
     await this.fetch(checkout, [...pulls.values()].map((p) => p.branch));
@@ -321,33 +325,41 @@ export class Landing {
     const order = Object.values(s.changes).filter((c) => c.judged).sort((a, b) => (a.passedAt ?? Infinity) - (b.passedAt ?? Infinity) || a.pr - b.pr);
     for (const c of order) {
       const p = pulls.get(c.pr)!;
-      const main = await must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
-      const head = await must(checkout, ['rev-parse', `refs/remotes/origin/${p.branch}`]);
-      // The planted wrong program lands the branch's head as it stands, though the gate judged an older one: it takes its
-      // own merge of that head for the judged one, so its read-back finds nothing to stop on.
-      const stale = c.judged!.head !== head || c.judged!.main !== main;
-      let judged: Judged | { files: string[] } = stale && this.o.plant !== 'lands-unjudged-commit' ? await this.judgeOne(s, checkout, c, head, main, calls) : c.judged!;
-      if (stale && this.o.plant === 'lands-unjudged-commit') {
-        const m = await mergeOf(checkout, main, head);
-        if (!('files' in m)) judged = { ...c.judged!, ...m, head, main };
+      for (;;) {
+        const main = await must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
+        const head = await must(checkout, ['rev-parse', `refs/remotes/origin/${p.branch}`]);
+        // The planted wrong program lands the branch's head as it stands, though the gate judged an older one: it takes its
+        // own merge of that head for the judged one, so its read-back finds nothing to stop on.
+        const stale = c.judged!.head !== head || c.judged!.main !== main;
+        let judged: Judged | { files: string[] } = stale && this.o.plant !== 'lands-unjudged-commit' ? await this.judgeOne(s, checkout, c, head, main, calls) : c.judged!;
+        if (stale && this.o.plant === 'lands-unjudged-commit') {
+          const m = await mergeOf(checkout, main, head);
+          if (!('files' in m)) {
+            await must(checkout, ['push', '-q', '--no-verify', 'origin', `+${m.commit}:refs/deep/land/${m.commit}`], authEnv(await this.o.token()));
+            judged = { ...c.judged!, ...m, head, main };
+          }
+        }
+        this.save(s);
+        if ('files' in judged) { round.sent_back.push({ pr: c.pr, issue: c.issue, files: judged.files }); break; }
+        if (!this.lands(judged, calls)) {
+          round.held.push({ pr: c.pr, issue: c.issue, reason: heldWhy(judged), ...(judged.calls?.length ? { calls: judged.calls } : {}) });
+          await this.step('held', repo, c, { head, main, commit: judged.commit, tree: judged.tree, claim: judged.claim || null, outcome: judged.outcome });
+          break;
+        }
+        const landed = await this.landOne(s, checkout, c, judged, head);
+        if (landed === 'moved') continue;
+        if (!landed) { round.held.push({ pr: c.pr, issue: c.issue, reason: 'the forge refused the merge' }); break; }
+        round.landed.push({ pr: c.pr, issue: c.issue, commit: landed.commit });
+        round.stopped = landed.stopped;
+        break;
       }
-      this.save(s);
-      if ('files' in judged) { round.sent_back.push({ pr: c.pr, issue: c.issue, files: judged.files }); continue; }
-      if (!this.lands(judged, calls)) {
-        round.held.push({ pr: c.pr, issue: c.issue, reason: heldWhy(judged), ...(judged.calls?.length ? { calls: judged.calls } : {}) });
-        await this.step('held', repo, c, { head, main, commit: judged.commit, tree: judged.tree, claim: judged.claim || null, outcome: judged.outcome });
-        continue;
-      }
-      const landed = await this.landOne(s, checkout, top, c, judged, head);
-      if (!landed) { round.held.push({ pr: c.pr, issue: c.issue, reason: 'the forge refused the merge' }); continue; }
-      round.landed.push({ pr: c.pr, issue: c.issue, commit: landed.commit });
-      if (landed.stopped) { round.stopped = landed.stopped; break; }
+      if (round.stopped) break;
     }
     this.save(s);
     return round;
   }
-  /** The forge merges the change's head, and main is read back against the tree its verdict covered. */
-  private async landOne(s: State, checkout: string, top: string, c: Change, judged: Judged, head: string): Promise<{ commit: string; stopped: Stop | null } | undefined> {
+  /** Main takes the judged merge commit while it is the main that was judged, and is read back; `moved` when main moved first. */
+  private async landOne(s: State, checkout: string, c: Change, judged: Judged, head: string): Promise<{ commit: string; stopped: Stop | null } | 'moved' | undefined> {
     // The gate's own identity lands what it passed, once your settings name it; until then your login (#1325). The planted
     // wrong program merges with your login though the gate's app is named.
     const gate = this.o.gateApp() && this.o.plant !== 'lands-as-person' ? await this.o.landingToken(s.repo) : undefined;
@@ -363,10 +375,16 @@ export class Landing {
       const kept = body.replace(new RegExp(`\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?(\\s+#${c.issue}\\b)`, 'gi'), 'Part of$1');
       if (kept !== body) await this.call('PATCH', `/repos/${s.repo}/pulls/${c.pr}`, { body: kept }, gate);
     }
-    const merged = await this.call('PUT', `/repos/${s.repo}/pulls/${c.pr}/merge`, { sha: head, merge_method: 'merge' }, gate);
-    if (merged.status !== 200) return undefined;
+    const x: Intent = { repo: s.repo, pr: c.pr, issue: c.issue, head, main: judged.main, commit: judged.commit, tree: judged.tree, claim: judged.claim || null, outcome: judged.outcome, checkout, window, asked, calls: judged.calls ?? [] };
+    await this.intent('open', x);
+    const merged = await this.call('PATCH', `/repos/${s.repo}/git/refs/heads/main`, { sha: judged.commit, force: false }, gate);
+    if (merged.status !== 200) {
+      await this.intent('closed', x);
+      await this.fetch(checkout, []);
+      return await must(checkout, ['rev-parse', 'refs/remotes/origin/main']) !== judged.main ? 'moved' : undefined;
+    }
     if (open.length) await this.call('PATCH', `/repos/${s.repo}/issues/${c.issue}`, { state: 'open' }, gate);
-    const said = isObj(merged.body) && typeof merged.body.sha === 'string' ? merged.body.sha : '';
+    const said = isObj(merged.body) && isObj(merged.body.object) && typeof merged.body.object.sha === 'string' ? merged.body.object.sha : '';
     // Landed as the forge merged it, recorded at once (#1332): the forge may close the issue at the merge, and the
     // record holds the landing as soon as it does. The read-back below stops landings if main holds another tree.
     const took = SHA.test(said) ? said : null;
@@ -374,23 +392,62 @@ export class Landing {
     const outcome = asked.length && this.o.plant === 'lands-as-pass' ? 'PASS' : judged.outcome;
     await this.step('landed', s.repo, c, { head, main: took, commit: took, tree: null, claim: judged.claim, outcome, open });
     delete s.changes[c.pr];
+    this.save(s);
+    return this.settle(checkout, x, said);
+  }
+  private async settle(checkout: string, judged: Intent, said: string): Promise<{ commit: string; stopped: Stop | null }> {
+    const gate = this.o.gateApp() && this.o.plant !== 'lands-as-person' ? await this.o.landingToken(judged.repo) : undefined;
+    const c = { pr: judged.pr, issue: judged.issue };
     await this.fetch(checkout, []);
     const main = await must(checkout, ['rev-parse', 'refs/remotes/origin/main']);
     // The planted wrong program takes the forge's merged state for the landed tree, with no read-back.
     const read = this.o.plant === 'trusts-forge-merged' ? judged.tree : await must(checkout, ['rev-parse', `${main}^{tree}`]);
     if (read !== judged.tree) {
       const files = (await must(checkout, ['diff', '--name-only', judged.tree, read])).split('\n').filter(Boolean);
-      this.save(s);
-      await this.step('stopped', s.repo, c, { head, main, commit: main, tree: read, files });
-      stopMain(top, main, c.issue, files, said);
+      await this.step('stopped', judged.repo, c, { head: judged.head, main, commit: main, tree: read, files });
+      stopMain(judged.repo, main, judged.issue, files, said);
+      await this.intent('closed', judged);
       return { commit: main, stopped: { commit: main, files } };
     }
     // The issue closes now that its change landed, unless the budget window or your calls still settle part of it.
-    if (window.length) await this.call('POST', `/repos/${s.repo}/issues/${c.issue}/comments`, { body: `DeepBuild landed #${c.pr} at ${main}; this issue stays open until the scheduled budget window settles: ${window.map((t) => `"${t}"`).join(', ')}.` }, gate);
-    if (asked.length) await this.call('POST', `/repos/${s.repo}/issues/${c.issue}/comments`, { body: `DeepBuild landed #${c.pr} at ${main}; this issue stays open until you answer its calls: ${asked.map((t, i) => `"${t}" (deepbuild://ask/${(judged.calls?.[i] ?? '').replace(/^ask:/, '')})`).join(', ')}. Each takes its recommended answer at its deadline, and Send back reverts this change.` }, gate);
-    if (!open.length) await this.call('PATCH', `/repos/${s.repo}/issues/${c.issue}`, { state: 'closed' }, gate);
-    this.save(s);
+    if (judged.window.length) await this.call('POST', `/repos/${judged.repo}/issues/${judged.issue}/comments`, { body: `DeepBuild landed #${judged.pr} at ${main}; this issue stays open until the scheduled budget window settles: ${judged.window.map((t) => `"${t}"`).join(', ')}.` }, gate);
+    if (judged.asked.length) await this.call('POST', `/repos/${judged.repo}/issues/${judged.issue}/comments`, { body: `DeepBuild landed #${judged.pr} at ${main}; this issue stays open until you answer its calls: ${judged.asked.map((t, i) => `"${t}" (deepbuild://ask/${(judged.calls[i] ?? '').replace(/^ask:/, '')})`).join(', ')}. Each takes its recommended answer at its deadline, and Send back reverts this change.` }, gate);
+    if (!judged.window.length && !judged.asked.length) await this.call('PATCH', `/repos/${judged.repo}/issues/${judged.issue}`, { state: 'closed' }, gate);
+    await this.intent('closed', judged);
     return { commit: main, stopped: null };
+  }
+
+  private async intent(state: 'open' | 'closed', x: Intent): Promise<void> {
+    await this.o.appendCore('landing.intent', { state, ...x }, x.claim ? { subject: x.claim } : {});
+    if (state === 'open') await this.o.sync();
+  }
+  private async open(repo?: string): Promise<(Intent & { landed: boolean })[]> {
+    const rows = (await this.o.raw(`SELECT i.data AS data, EXISTS (SELECT 1 FROM events l WHERE l.kind = 'landing.made' AND l.log_pos > i.log_pos AND json_extract(l.data, '$.step') = 'landed' AND json_extract(l.data, '$.repo') = json_extract(i.data, '$.repo') AND json_extract(l.data, '$.pr') = json_extract(i.data, '$.pr')) AS landed
+      FROM events i WHERE i.kind = 'landing.intent' AND json_extract(i.data, '$.state') = 'open'${repo ? ` AND json_extract(i.data, '$.repo') = ?` : ''}
+      AND NOT EXISTS (SELECT 1 FROM events d WHERE d.kind = 'landing.intent' AND d.log_pos > i.log_pos AND json_extract(d.data, '$.state') = 'closed' AND json_extract(d.data, '$.repo') = json_extract(i.data, '$.repo') AND json_extract(d.data, '$.commit') = json_extract(i.data, '$.commit'))
+      ORDER BY i.log_pos`, repo ? [repo] : [])) as { data: string; landed: number }[];
+    return rows.map((r) => {
+      const { state: _, ...x } = JSON.parse(r.data) as Intent & { state: string };
+      return { ...x, landed: r.landed === 1 };
+    });
+  }
+  private async recover(repo?: string, checkout?: string): Promise<void> {
+    for (const { landed, ...x } of await this.open(repo)) {
+      const at = checkout ?? x.checkout;
+      if (!existsSync(at)) continue;
+      await this.fetch(at, []);
+      const main = await must(at, ['rev-parse', 'refs/remotes/origin/main']);
+      const pull = await this.call('GET', `/repos/${x.repo}/pulls/${x.pr}`);
+      const took = (await git(at, ['merge-base', '--is-ancestor', x.commit, main])).code === 0 || (isObj(pull.body) && pull.body.merged === true);
+      if (!took) { await this.intent('closed', x); continue; }
+      if (!landed) await this.step('landed', x.repo, x, { head: x.head, main, commit: main, tree: null, claim: x.claim, outcome: x.outcome, open: [...x.window, ...x.asked] });
+      const s = this.load(x.repo);
+      if (s.changes[x.pr]) { delete s.changes[x.pr]; this.save(s); }
+      await this.settle(at, x, '');
+    }
+  }
+  async recoverAll(): Promise<void> {
+    for (const repo of new Set((await this.open()).map((x) => x.repo))) await this.inTurn(repo, () => this.recover(repo));
   }
 
   // ---- Your answers to the calls a change landed with (#1345).
@@ -482,10 +539,14 @@ export async function mergeOf(checkout: string, main: string, head: string): Pro
   const commit = await must(checkout, ['commit-tree', tree, '-p', main, '-p', head, '-m', `DeepBuild: ${head} merged with main ${main}`], FIXED);
   return { commit, tree };
 }
-/** Whether a verdict's only open requirements are ones the scheduled budget window alone settles. */
+const RANK = ['PASS', 'pending', 'INCONCLUSIVE', 'BLOCKED', 'INVALID', 'FAIL'];
+/** Whether a verdict waits only on requirements the scheduled budget window alone settles: its word and every reason it gives are theirs, and it's never a FAIL (#4415). */
 export function onlyWindow(j: Pick<Judged, 'outcome' | 'requirements'>): boolean {
   const open = j.requirements.filter((q) => q.outcome !== 'PASS');
-  return j.outcome !== 'PASS' && open.length > 0 && open.every((q) => q.settled_by === 'budget-window');
+  const reasons = 'reasons' in j && Array.isArray(j.reasons) ? j.reasons.map(String) : [];
+  const worst = Math.max(0, ...open.map((q) => RANK.indexOf(q.outcome)));
+  return j.outcome !== 'FAIL' && open.length > 0 && open.every((q) => q.settled_by === 'budget-window') && RANK.indexOf(j.outcome) === worst
+    && reasons.every((r) => open.some((q) => r.startsWith(`${q.req} `)));
 }
 /** A requirement whose oracle is you, still waiting on your answer: a call (#1345). */
 const waitsOnYou = (q: Requirement): boolean => q.oracle === 'person' && q.outcome === 'pending';
@@ -501,18 +562,17 @@ const heldWhy = (j: Judged): string => {
   return `${j.outcome}${j.why ? `: ${j.why}` : open.length ? `: ${open.map((q) => `${q.req} ${q.outcome}`).join(', ')}` : ''}${reaches}`;
 };
 
-// ---- The path a red main takes (#1333): main watch's own state for the checkout, which its `status` reads.
+// ---- The path a red main takes (#1333): main watch's own state for the repo, which its `status` reads in any of its checkouts.
 
-/** The checkout's top folder, as main watch keys its state by. */
-const topOf = (checkout: string): Promise<string> => must(checkout, ['rev-parse', '--show-toplevel']);
-const watchFile = (top: string): string => {
-  const key = createHash('sha256').update(top).digest('hex').slice(0, 16);
+/** The repo, `owner/name`, as main watch keys its state by (#4415). */
+const watchFile = (repo: string): string => {
+  const key = createHash('sha256').update(repo).digest('hex').slice(0, 16);
   return join(homedir(), '.deepbuild', 'main-watch', `${key}.json`);
 };
 /** Why main watch holds landings paused, from its first red: null while landings are open. */
-function mainWatch(top: string): Stop | null {
+function mainWatch(repo: string): Stop | null {
   let reds: Obj = {};
-  try { reds = (JSON.parse(readFileSync(watchFile(top), 'utf8')) as { reds?: Obj }).reds ?? {}; } catch { /* never ran here: open */ }
+  try { reds = (JSON.parse(readFileSync(watchFile(repo), 'utf8')) as { reds?: Obj }).reds ?? {}; } catch { /* never ran here: open */ }
   const red = Object.values(reds).find(isObj);
   if (!red) return null;
   const files = Array.isArray(red.files) ? red.files.map(String) : [];
@@ -522,14 +582,17 @@ function mainWatch(top: string): Stop | null {
  * A read-back that differs holds main red, as a failure main watch found would (#1333): the same state, named to
  * the landing, so `status` reads landings paused and its tick takes the red main's path from there, its revert first.
  */
-function stopMain(top: string, commit: string, issue: number, files: string[], said: string): void {
-  const file = watchFile(top);
+function stopMain(repo: string, commit: string, issue: number, files: string[], said: string): void {
+  const file = watchFile(repo);
   let state: Obj = { reds: {}, filed: {} };
   try { state = JSON.parse(readFileSync(file, 'utf8')) as Obj; } catch { /* none yet */ }
   const reds = isObj(state.reds) ? state.reds : {};
   const id = `read-back ${commit.slice(0, 10)}`;
   reds[id] = { id, since: commit, message: `the default branch read back at ${commit} holds another tree than its verdict covered (the forge said ${said || 'it'} merged): ${files.join(', ')} differ`, runs: [], named: true, landing: commit, issue, files, readBack: true };
-  mkdirSync(join(homedir(), '.deepbuild', 'main-watch'), { recursive: true, mode: 0o700 });
-  writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...state, reds }, null, 2)}\n`);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const fd = openSync(`${file}.tmp`, 'w', 0o600);
+  try { writeSync(fd, `${JSON.stringify({ ...state, reds }, null, 2)}\n`); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(`${file}.tmp`, file);
+  const dir = openSync(dirname(file), 'r');
+  try { fsyncSync(dir); } finally { closeSync(dir); }
 }

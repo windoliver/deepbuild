@@ -22,6 +22,7 @@ pub mod query;
 pub mod reading;
 pub mod ring;
 pub mod roles;
+pub mod scale;
 pub mod skin;
 pub mod small;
 pub mod through;

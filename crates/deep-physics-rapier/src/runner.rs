@@ -75,6 +75,7 @@ pub struct Run {
     machines_any: bool,
     /// #523 criterion 7's twin: the mass-ratio check reads only declared masses.
     declared_masses_only: bool,
+    inertia_scale: deep_canvas_physics::scale::Planted,
     /// #523's backend twins.
     twin: Twin,
     build: Build,
@@ -484,6 +485,7 @@ impl Run {
             bypass: false,
             machines_any: false,
             declared_masses_only: false,
+            inertia_scale: deep_canvas_physics::scale::Planted::None,
             twin: Twin::None,
             build: crate::build(),
             restore: Restore::Whole,
@@ -531,6 +533,12 @@ impl Run {
             Some("joint_force_per_step") => run.twin = Twin::ForcePerStep,
             Some("solve_cap_reports_success") => run.twin = Twin::SolveCapSuccess,
             Some("mass_ratio_declared_only") => run.declared_masses_only = true,
+            Some("inertia_scale_above_zero_only") => {
+                run.inertia_scale = deep_canvas_physics::scale::Planted::AboveZeroOnly
+            }
+            Some("inertia_scale_own_centre") => {
+                run.inertia_scale = deep_canvas_physics::scale::Planted::OwnCentre
+            }
             Some("volume_without_constraint") => run.no_volume = true,
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
@@ -885,7 +893,7 @@ impl Run {
                 {
                     Ok((w, b)) => {
                         let (soft, backend) = held::held(&w, &b.held());
-                        json!({"ok": true, "issues": contact::warned(self, &w, self.mass_ratios(&w, &b)), "built": b.built(),
+                        json!({"ok": true, "issues": contact::warned(self, &w, [self.mass_ratios(&w, &b), deep_canvas_physics::scale::issues(&w, self.inertia_scale)].concat()), "built": b.built(),
                                "soft": soft, "backend": backend})
                     }
                     Err(e) => json!({"ok": true, "issues": e["issues"]}),
