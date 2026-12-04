@@ -10,6 +10,12 @@
     }
   },
   "when": "2026-11-30T20:00:02Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "screenshots": {
     "walkers-100000.png": "c8f507038b278304c582fbe2195fb27da5c85ab5330f41da742dbf6b11d71e4b",
     "element-phase-0.5-at-2.25s.png": "2b492f6367d6ae7cdf25e7f8b619add3089f6a0e00405bac80af667f44e0a234",

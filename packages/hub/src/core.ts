@@ -106,12 +106,13 @@ import { Hosts } from './hosts.js';
 import { Jobs } from './jobs.js';
 import { Libraries } from './libraries.js';
 
-import { excerpt, historyKey, type Restored } from './waits.js';
+import { excerpt, type Restored } from './waits.js';
+import { waitsFromRecord } from './waits-state.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, SLEPT, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
@@ -521,7 +522,7 @@ export class Core {
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
-      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir),
+      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir), slept: (from, to) => sleptBetween(this, from, to), busy: () => this.runs.working,
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -757,8 +758,7 @@ export class Core {
     this.spoolWatch.set([join(this.root.spool, 'spool.jsonl')], [this.root.spool]);
     if (this.options.plant !== 'skip-default-at-deadline') this.beats.start('asks', 1000, async () => {
       const now = { wall: Date.now(), mono: performance.now(), at: this.now() };
-      const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
-      if (asleep > SLEPT) await asks.away(beat.beating ? beat.at : now.at - asleep, now.at);
+      await beatGap(this, beat, now, (from, to) => asks.away(from, to), (data) => this.appendCore('machine.slept', data));
       const shown = await due();
       if (shown) {
         await asks.tick();
@@ -767,7 +767,7 @@ export class Core {
       await this.delivery.continues();
       const waiting = (await this.record.raw(`SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1`)).length > 0;
       const held = asks.heldUntil();
-      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) };
+      beat = { ...now, beating: shown || waiting || (held !== null && held <= this.now()) || this.supervisor?.holdsAwake === true };
       return beat.beating || (held === null ? false : { dueInMs: held - this.now() });
     });
   }
@@ -1928,52 +1928,7 @@ export class Core {
    */
   async waitsState(): Promise<{ history: [string, number][]; sessions: Restored[] }> {
     await this.ready;
-    // One read of the recent events, paired by call in memory: no join the database could not index.
-    const events = (await this.record.raw(`SELECT e.session_id AS session, e.kind, e.ts, e.data, s.agent, s.worktree FROM events e JOIN sessions s ON s.id = e.session_id
-      WHERE e.kind IN ('user.ask', 'agent.stop', 'session.end', 'tool.before', 'tool.after', 'session.reading', 'call.overrun') AND e.log_pos > (SELECT COALESCE(MAX(log_pos), 0) - 20000 FROM events) ORDER BY e.log_pos`)) as { session: string; kind: string; ts: number; data: string | Obj; agent: string | null; worktree: string | null }[];
-    const history: [string, number][] = [];
-    const befores = new Map<string, { ts: number; key: string }>();
-    const state = new Map<string, Restored>();
-    for (const e of events) {
-      const d = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Obj;
-      let r = state.get(e.session);
-      if (!r) state.set(e.session, r = { session: e.session, agent: e.agent ?? 'agent', cwd: e.worktree ?? '', lastLine: e.ts, open: [] });
-      const call = typeof d.call === 'string' ? d.call : undefined;
-      switch (e.kind) {
-        case 'user.ask':
-          if (d.from === 'person' || !r.turnStart) { r.ask = excerpt(String(d.text ?? ''), 40) || 'your prompt'; r.turnStart = e.ts; }
-          r.lastLine = e.ts;
-          r.open = [];
-          break;
-        // A child's stop (agent.stop@5 naming the child) ends no turn of the session: its open calls stay open.
-        case 'agent.stop': if (typeof d.child !== 'string') { r.lastLine = e.ts; r.open = []; } break;
-        case 'session.end': state.delete(e.session); break;
-        case 'tool.before':
-          if (call) {
-            const kind = String(d.kind ?? 'unknown');
-            const tool = String(d.tool ?? '');
-            const command = typeof d.command === 'string' ? d.command : null;
-            befores.set(`${e.session}|${call}`, { ts: e.ts, key: historyKey(kind, command, tool) });
-            r.open.push({ call, kind, tool, command, started: e.ts, shown: e.ts });
-          }
-          break;
-        case 'tool.after': {
-          const before = call ? befores.get(`${e.session}|${call}`) : undefined;
-          // A call that ended well teaches the next one its time.
-          if (before && d.outcome === 'ok' && e.ts >= before.ts) history.push([before.key, e.ts - before.ts]);
-          if (call) befores.delete(`${e.session}|${call}`);
-          r.open = r.open.filter((o) => o.call !== call);
-          break;
-        }
-        case 'call.overrun': for (const o of r.open) if (o.call === call) { o.overrun = e.ts; o.shown = e.ts; } break;
-        case 'session.reading':
-          r.lastLine = e.ts;
-          for (const o of r.open) o.shown = e.ts;
-          break;
-        default:
-      }
-    }
-    return { history, sessions: [...state.values()].filter((r) => r.turnStart !== undefined) };
+    return waitsFromRecord((query) => this.record.raw(query));
   }
   /** A line the chat showed of a wait: kept as the session's reading, so the next ten minutes count from it after a restart too. */
   async line(session: string, agent: string, text: string): Promise<void> {

@@ -127,7 +127,6 @@
   "tests/acceptance/408/helpers.ts": 1,
   "tests/acceptance/417-redraft-1830/budgets.test.ts": 1,
   "tests/acceptance/4305/helpers.ts": 1,
-  "tests/acceptance/4483/latency.test.ts": 1,
   "tests/acceptance/457/helpers.ts": 1,
   "tests/acceptance/463/helpers.ts": 1,
   "tests/acceptance/465-redraft-1830/budgets.test.ts": 1,

@@ -60,6 +60,7 @@ deep-codecs = { path = "../deep-codecs" }
 # Issue #503: the frame a video item shows at t, read by the one lookup deep_show's frames use.
 deep-canvas-media = { path = "../deep-canvas-media" }
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-effects-source = { path = "../deep-effects-source" }
 # Issue #1921: a scene's physics worlds, baked so their outputs write its instancers' columns.
 deep-canvas-physics = { path = "../deep-canvas-physics" }
 deep-physics-rapier = { path = "../deep-physics-rapier" }
