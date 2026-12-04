@@ -5,6 +5,8 @@
 
 use deep_canvas::ops;
 
+const NEAR_CRITICAL: f64 = 1e-7;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spring {
     /// ω0, rad/s.
@@ -58,6 +60,10 @@ impl Spring {
         self.zeta * self.w0
     }
 
+    fn critical(&self) -> bool {
+        self.w0 == 0.0 || (self.zeta - 1.0).abs() <= NEAR_CRITICAL
+    }
+
     fn damped(&self) -> f64 {
         self.w0 * ops::sqrt(1.0 - self.zeta * self.zeta)
     }
@@ -65,7 +71,7 @@ impl Spring {
     /// The two rates of an overdamped spring, slow first.
     fn roots(&self) -> (f64, f64) {
         let root = ops::sqrt(self.zeta * self.zeta - 1.0);
-        (-self.w0 * (self.zeta - root), -self.w0 * (self.zeta + root))
+        (-self.w0 / (self.zeta + root), -self.w0 * (self.zeta + root))
     }
 
     /// The overdamped weights of `e0` and `v0` on each root.
@@ -77,21 +83,21 @@ impl Spring {
 
     /// The displacement and its rate `t` seconds after a start at displacement `e0` and rate `v0`.
     pub fn at(&self, e0: f64, v0: f64, t: f64) -> Motion {
-        if self.zeta < 1.0 {
-            let (l, wd) = (self.decay(), self.damped());
-            let b = (v0 + l * e0) / wd;
-            let (c, s, k) = (ops::cos(wd * t), ops::sin(wd * t), ops::exp(-l * t));
-            Motion {
-                e: k * (e0 * c + b * s),
-                rate: k * ((-l * e0 + wd * b) * c + (-l * b - wd * e0) * s),
-            }
-        } else if self.zeta == 1.0 {
+        if self.critical() {
             let w = self.w0;
             let c = v0 + w * e0;
             let k = ops::exp(-w * t);
             Motion {
                 e: k * (e0 + c * t),
                 rate: k * (c - w * (e0 + c * t)),
+            }
+        } else if self.zeta < 1.0 {
+            let (l, wd) = (self.decay(), self.damped());
+            let b = (v0 + l * e0) / wd;
+            let (c, s, k) = (ops::cos(wd * t), ops::sin(wd * t), ops::exp(-l * t));
+            Motion {
+                e: k * (e0 * c + b * s),
+                rate: k * ((-l * e0 + wd * b) * c + (-l * b - wd * e0) * s),
             }
         } else {
             let (r1, r2, c1, c2) = self.weights(e0, v0);
@@ -105,7 +111,15 @@ impl Spring {
 
     /// The displacement's integral over [0, t].
     pub fn integral(&self, e0: f64, v0: f64, t: f64) -> f64 {
-        if self.zeta < 1.0 {
+        if self.critical() {
+            let w = self.w0;
+            if w == 0.0 {
+                return e0 * t + v0 * t * t / 2.0;
+            }
+            let c = v0 + w * e0;
+            let k = ops::exp(-w * t);
+            e0 * (1.0 - k) / w + c * (1.0 - k * (1.0 + w * t)) / (w * w)
+        } else if self.zeta < 1.0 {
             let (l, wd) = (self.decay(), self.damped());
             let b = (v0 + l * e0) / wd;
             let (c, s, k) = (ops::cos(wd * t), ops::sin(wd * t), ops::exp(-l * t));
@@ -113,14 +127,9 @@ impl Spring {
             let ic = (k * (wd * s - l * c) + l) / n;
             let is = (k * (-l * s - wd * c) + wd) / n;
             e0 * ic + b * is
-        } else if self.zeta == 1.0 {
-            let w = self.w0;
-            let c = v0 + w * e0;
-            let k = ops::exp(-w * t);
-            e0 * (1.0 - k) / w + c * (1.0 - k * (1.0 + w * t)) / (w * w)
         } else {
             let (r1, r2, c1, c2) = self.weights(e0, v0);
-            c1 * (ops::exp(r1 * t) - 1.0) / r1 + c2 * (ops::exp(r2 * t) - 1.0) / r2
+            c1 * ops::expm1(r1 * t) / r1 + c2 * ops::expm1(r2 * t) / r2
         }
     }
 
@@ -129,7 +138,11 @@ impl Spring {
     /// critically damped spring may have, in closed form.
     pub fn extremes(&self, e0: f64, v0: f64, span: f64) -> [Option<f64>; 2] {
         let inside = |t: f64| (t > 0.0 && t < span && t.is_finite()).then_some(t);
-        if self.zeta < 1.0 {
+        if self.critical() {
+            let w = self.w0;
+            let c = v0 + w * e0;
+            [(c != 0.0).then(|| v0 / (w * c)).and_then(inside), None]
+        } else if self.zeta < 1.0 {
             let (l, wd) = (self.decay(), self.damped());
             let b = (v0 + l * e0) / wd;
             // rate ∝ v0·cos(ωd t) + q·sin(ωd t), zero where the angle is atan2(−v0, q) mod π.
@@ -140,10 +153,6 @@ impl Spring {
             let r = ops::atan2(-v0, q).rem_euclid(ops::PI);
             let first = if r == 0.0 { ops::PI } else { r };
             [inside(first / wd), inside((first + ops::PI) / wd)]
-        } else if self.zeta == 1.0 {
-            let w = self.w0;
-            let c = v0 + w * e0;
-            [(c != 0.0).then(|| v0 / (w * c)).and_then(inside), None]
         } else {
             let (r1, r2, c1, c2) = self.weights(e0, v0);
             let ratio = -(c2 * r2) / (c1 * r1);
@@ -183,6 +192,63 @@ mod tests {
             assert!((m.rate - slope).abs() < 1e-6, "ζ {zeta}");
             let area = (s.integral(e0, v0, t + h) - s.integral(e0, v0, t - h)) / (2.0 * h);
             assert!((m.e - area).abs() < 1e-6, "ζ {zeta}");
+        }
+    }
+
+    #[test]
+    fn a_heavily_overdamped_spring_decays_slowly_and_integrates_finitely() {
+        let s = Spring { w0: 10.0, zeta: 1e8 };
+        let m = s.at(1.0, 0.0, 0.5);
+        assert!((m.e - 1.0).abs() < 1e-6, "{m:?}");
+        assert!((m.rate + 5e-8).abs() < 1e-10, "{m:?}");
+        let area = s.integral(1.0, 0.0, 0.5);
+        assert!((area - 0.5).abs() < 1e-6, "{area}");
+        for t in s.extremes(1.0, 0.0, 1.0).into_iter().flatten() {
+            assert!(t.is_finite());
+        }
+    }
+
+    #[test]
+    fn a_spring_near_critical_damping_matches_the_critical_one() {
+        let critical = Spring { w0: 1.7, zeta: 1.0 };
+        let near = [1.0 - 1e-15, 1.0 - 1e-9, 1.0, 1.0 + 1e-9, 1.0 + 1e-15];
+        let from_mass = Spring::from_mass(1.0, 3.0, 2.0 * ops::sqrt(3.0));
+        let (e0, v0, t, h) = (0.7, -2.0, 0.9, 1e-5);
+        let mut springs: Vec<Spring> = near.iter().map(|&zeta| Spring { w0: 1.7, zeta }).collect();
+        springs.push(from_mass);
+        for s in springs {
+            let reference = if s.w0 == from_mass.w0 {
+                Spring { w0: s.w0, zeta: 1.0 }
+            } else {
+                critical
+            };
+            let (m, r) = (s.at(e0, v0, t), reference.at(e0, v0, t));
+            assert!((m.e - r.e).abs() < 1e-6 && (m.rate - r.rate).abs() < 1e-6, "{s:?}");
+            let (a, b) = (s.integral(e0, v0, t), reference.integral(e0, v0, t));
+            assert!((a - b).abs() < 1e-6, "{s:?}");
+            let slope = (s.at(e0, v0, t + h).e - s.at(e0, v0, t - h).e) / (2.0 * h);
+            assert!((m.rate - slope).abs() < 1e-5, "{s:?}");
+            let area = (s.integral(e0, v0, t + h) - s.integral(e0, v0, t - h)) / (2.0 * h);
+            assert!((m.e - area).abs() < 1e-5, "{s:?}");
+            let (x, y) = (s.extremes(e0, v0, 10.0), reference.extremes(e0, v0, 10.0));
+            match (x[0], y[0]) {
+                (Some(p), Some(q)) => assert!((p - q).abs() < 1e-6, "{s:?}"),
+                (None, None) => {}
+                other => panic!("{s:?} {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_spring_with_no_stiffness_never_returns_nan() {
+        for s in [Spring::from_decay(0.0, 0.0), Spring { w0: 0.0, zeta: 2.0 }] {
+            let m = s.at(1.0, 2.0, 0.5);
+            assert!((m.e - 2.0).abs() < 1e-12 && (m.rate - 2.0).abs() < 1e-12, "{s:?} {m:?}");
+            let area = s.integral(1.0, 2.0, 0.5);
+            assert!((area - 0.75).abs() < 1e-12, "{s:?} {area}");
+            for t in s.extremes(1.0, 2.0, 1.0).into_iter().flatten() {
+                assert!(t.is_finite());
+            }
         }
     }
 }

@@ -51,6 +51,7 @@ pub struct BodyState {
     /// N·s: the size of the sum of the contact impulses the body took over the step that ended
     /// here, every substep's.
     pub contact_impulse: f64,
+    pub pushes: Vec<Push>,
     pub sleeping: bool,
     /// #2248: kg, as the backend steps it.
     pub mass: f64,
@@ -58,6 +59,12 @@ pub struct BodyState {
     pub energy: f64,
     /// #2248: the pairs of shape uses it is one of that touch after the step.
     pub contacts: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Push {
+    pub with: String,
+    pub impulse: [f64; 3],
 }
 
 /// The world as the last step left it, bodies in canonical (ID) order.
