@@ -397,6 +397,12 @@
           "spec": "^0.28",
           "why": "Issue #177: the hdr-fixture build times each frame's passes, the HDR pass among them, for the budgets' added GPU per frame."
         }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4155: the Direct3D 11 renderer's shared-surface reports, which release a GPU-layer slot once the window is done sampling it, on Windows; the vendored tree carries the patch."
+        }
       }
     },
     "crates/deep-panel-host/Cargo.toml": {
@@ -1577,6 +1583,10 @@
           "spec": "* path=../deep-relay",
           "why": "Issue #309: the network seam's macOS backend, which the seam_suite and relay_client calls run, and relay@1's wire."
         },
+        "deep-local-socket": {
+          "spec": "* path=../deep-local-socket",
+          "why": "Issue #4155: the GPU lease asks the hub over its local socket, a Unix socket or, on Windows, the named pipe that stands for it, under the installed hub's root."
+        },
         "deep-net": {
           "spec": "* path=../deep-net",
           "why": "Issue #549: the net module: net@1 and its check, a match's copies, the Join prompt's words, the start card and the net check kinds."
@@ -1696,6 +1706,10 @@
         "rustls-native-certs": {
           "spec": "^0.8",
           "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
+        },
+        "deep-cpu-time": {
+          "spec": "* path=../deep-cpu-time",
+          "why": "Issue #4155: a frame's thread CPU time and a settled patch's process CPU time, on each platform."
         },
         "serde": {
           "spec": "^1",
@@ -1857,6 +1871,16 @@
           "spec": "^1.5.5",
           "why": "Issue #501: the CPU hash the GPU frame hash is tested against."
         }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4155: wgpu's Direct3D 12 backend on Windows, where a slot is a shared D3D12 texture wrapped as a wgpu texture."
+        },
+        "windows": {
+          "spec": "^0.62",
+          "why": "Issue #4155: the shared slot's committed D3D12 resource and its NT handle; the version wgpu-hal and gpui-pre-windows use, already in the lockfile."
+        }
       }
     },
     "crates/deep-gpu-layer/Cargo.toml": {
@@ -2014,6 +2038,20 @@
         "gpui-shell": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "deep-app": {
+          "spec": "* path=../deep-app",
+          "why": "Issue #4155: the GPU-layer view painted into the headless window on Windows, as on macOS."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #4155: the headless window, the page and the view the handoff is captured from, on Windows as on macOS."
+        },
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4155: the Direct3D 11 renderer as the headless window's renderer, so a capture is what the app's windows draw."
         }
       }
     },
@@ -2752,6 +2790,10 @@
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #524: a soft volume's particles are its source item's welded vertices and a balloon's its geodesic ball's, built by the scene3d builders the skin draws, so the two lattices are one. Native only: scene3d links meshopt, whose C++ doesn't build for wasm32 (#2466)."
+        },
+        "deep-cpu-time": {
+          "spec": "* path=../deep-cpu-time",
+          "why": "Issue #4155: a live view's threads' CPU time on each platform, the Windows clock included, with no libc."
         }
       },
       "dev-dependencies": {
@@ -2951,11 +2993,15 @@
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "libc": {
           "spec": "^0.2",
-          "why": "Issue #532: reads thread CPU time for logic.budget's fixed cost; already in the tree."
+          "why": "Issue #532: the copy-on-write step blocks' mapped file (mmap) on macOS and Linux; already in the tree. Thread CPU time comes from deep-cpu-time (#4155)."
         },
         "wasmtime": {
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
+        },
+        "deep-cpu-time": {
+          "spec": "* path=../deep-cpu-time",
+          "why": "Issue #4155: a logic step's CPU time, the thread's CPU clock on each platform, read through one crate with deep-physics-rapier and deep-show."
         }
       },
       "dev-dependencies": {

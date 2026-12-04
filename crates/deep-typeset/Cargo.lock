@@ -3349,6 +3349,10 @@ name = "gpui-pre-macos"
 version = "0.3.14"
 
 [[patch.unused]]
+name = "gpui-pre-windows"
+version = "0.3.14"
+
+[[patch.unused]]
 name = "nalgebra"
 version = "0.35.0"
 
