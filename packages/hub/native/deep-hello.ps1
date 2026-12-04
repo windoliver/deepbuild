@@ -24,16 +24,16 @@ public static class DeepHello {
   }
 
   const string Provider = "Microsoft Passport Key Storage Provider";
-  const int OverwriteExistingKey = 0x80, AllowSigning = 2, AuthMandatory = 1, PadPkcs1 = 2;
+  const int OverwriteExistingKey = 0x80, AllowDecrypt = 1, AllowSigning = 2, AuthMandatory = 1, PadPkcs1 = 2;
 
   static void Check(string step, int status) { if (status != 0) throw new Failed(step, status); }
 
   static void Set(IntPtr handle, string property, byte[] value) { Check(property, NCryptSetProperty(handle, property, value, value.Length, 0)); }
 
-  static void Ask(IntPtr key, string words) {
+  static void Ask(IntPtr handle, string words) {
     IntPtr window = GetForegroundWindow();
-    Set(key, "HWND Handle", IntPtr.Size == 8 ? BitConverter.GetBytes(window.ToInt64()) : BitConverter.GetBytes(window.ToInt32()));
-    Set(key, "Use Context", Encoding.Unicode.GetBytes(words + "\0"));
+    Set(handle, "HWND Handle", IntPtr.Size == 8 ? BitConverter.GetBytes(window.ToInt64()) : BitConverter.GetBytes(window.ToInt32()));
+    Set(handle, "Use Context", Encoding.Unicode.GetBytes(words + "\0"));
   }
 
   static IntPtr Open() {
@@ -81,7 +81,7 @@ public static class DeepHello {
     try {
       Check("making the key", NCryptCreatePersistedKey(provider, out key, "RSA", name, 0, OverwriteExistingKey));
       Set(key, "Length", BitConverter.GetBytes(2048));
-      Set(key, "Key Usage", BitConverter.GetBytes(AllowSigning));
+      Set(key, "Key Usage", BitConverter.GetBytes(AllowDecrypt | AllowSigning));
       Set(key, "NgcCacheType", BitConverter.GetBytes(AuthMandatory));
       Ask(key, words);
       Check("making the key", NCryptFinalizeKey(key, 0));
@@ -95,6 +95,7 @@ public static class DeepHello {
   public static byte[] Sign(string name, string words, byte[] challenge) {
     IntPtr provider = Open(), key = IntPtr.Zero;
     try {
+      Ask(provider, words);
       Check("opening the key", NCryptOpenKey(provider, out key, name, 0, 0));
       Ask(key, words);
       Set(key, "PinCacheIsGestureRequired", BitConverter.GetBytes(1));
