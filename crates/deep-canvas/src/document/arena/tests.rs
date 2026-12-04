@@ -111,9 +111,23 @@ fn a_merge_the_arena_cannot_read_falls_back_to_the_value_merge() {
     assert_eq!(fast(&doc, &a, &b), None);
     let line = json!({"base": doc, "a": doc, "b": doc, "writers": {"a": "you:you", "b": "you:you"}});
     assert_eq!(merged_line(&line.to_string(), &registry(), None, None), None);
+}
+
+#[test]
+fn a_merge_answers_merged_over_errors_both_sides_had_and_invalid_on_an_error_only_the_merge_makes() {
     let errors = base();
     let mut a = errors.clone();
     a["items"]["gizmo"]["zeta"] = json!(2);
-    assert_eq!(fast(&errors, &a, &errors), None);
-    assert!(slow(&errors, &a, &errors).starts_with("{\"outcome\":\"merged\""));
+    let merged = slow(&errors, &a, &errors);
+    assert!(merged.starts_with("{\"outcome\":\"merged\""));
+    assert_eq!(fast(&errors, &a, &errors).as_deref(), Some(merged.as_str()));
+    let doc = clean();
+    let (mut a, mut b) = (doc.clone(), doc.clone());
+    a["items"].as_object_mut().unwrap().shift_remove("y");
+    b["channels"]["lift"] = json!({"target": "items/y/params/width", "type": "f32",
+                                    "keys": {"k0": {"t": "0s", "value": 2, "interp": "linear"}}});
+    let invalid = slow(&doc, &a, &b);
+    assert!(invalid.starts_with("{\"outcome\":\"invalid\""), "{invalid}");
+    assert_eq!(fast(&doc, &a, &b).as_deref(), Some(invalid.as_str()));
+    assert_eq!(fast(&doc, &b, &a).as_deref(), Some(slow(&doc, &b, &a).as_str()));
 }

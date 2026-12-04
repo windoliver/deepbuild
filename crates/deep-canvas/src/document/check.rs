@@ -135,7 +135,7 @@ pub fn check_with(doc: &Value, kinds: &Registry) -> CheckResult {
 
 /// Checks `doc` in the build `sealed` describes, reading kinds by `kinds`, estimating its cost
 /// from `coefficients` (the sealed set's when `None`).
-fn check_by(
+pub(crate) fn check_by(
     doc: &Value,
     sealed: &Sealed,
     kinds: &Registry,

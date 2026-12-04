@@ -5,6 +5,7 @@
 
 use std::io::{self, BufRead, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
@@ -422,7 +423,8 @@ fn main() {
     let mut out = stdout.lock();
     let mut buf = Vec::new();
     let kinds = registry();
-    let threads = Threads(std::thread::available_parallelism().map_or(1, |n| n.get()));
+    let threads: Arc<dyn Pool> =
+        Arc::new(Threads(std::thread::available_parallelism().map_or(1, |n| n.get())));
     let merges = command.len() == 1 && command[0] == "merge";
     loop {
         buf.clear();
@@ -434,7 +436,7 @@ fn main() {
         // `bad_input`, so answers stay in step with inputs.
         let text = match std::str::from_utf8(&buf).map(|t| t.trim_end_matches(['\n', '\r'])) {
             Ok(line) => merges
-                .then(|| merged_line(line, &kinds, Some(&threads as &dyn Pool), planted))
+                .then(|| merged_line(line, &kinds, Some(Arc::clone(&threads)), planted))
                 .flatten()
                 .unwrap_or_else(|| text_of(&answer(&command, planted, line))),
             Err(_) => text_of(&bad_input()),

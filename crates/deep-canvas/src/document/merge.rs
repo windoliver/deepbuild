@@ -278,19 +278,17 @@ fn new_errors(doc: &Value, sides: [&Value; 2], registry: &Registry) -> Vec<Issue
     if checked.ok {
         return Vec::new();
     }
+    fresh_errors(checked.issues, sides.map(|d| check_with(d, registry).issues))
+}
+
+pub(crate) fn fresh_errors(merged: Vec<Issue>, sides: [Vec<Issue>; 2]) -> Vec<Issue> {
     let key = |i: &Issue| (i.code, i.ids.clone(), i.path.clone());
     let errors = |issues: Vec<Issue>| issues.into_iter().filter(|i| i.severity == "error");
     let had: BTreeSet<_> = sides
-        .iter()
-        .flat_map(|d| {
-            errors(check_with(d, registry).issues)
-                .map(|i| key(&i))
-                .collect::<Vec<_>>()
-        })
+        .into_iter()
+        .flat_map(|issues| errors(issues).map(|i| key(&i)).collect::<Vec<_>>())
         .collect();
-    errors(checked.issues)
-        .filter(|i| !had.contains(&key(i)))
-        .collect()
+    errors(merged).filter(|i| !had.contains(&key(i))).collect()
 }
 #[cfg(test)]
 mod tests {

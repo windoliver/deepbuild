@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::{Arc, Mutex};
 
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::value::RawValue;
@@ -9,18 +10,26 @@ use serde_json::{json, Map, Value};
 use super::{by_id, push_key, Arena, Key, Member, Members, Planted, RawDoc};
 use crate::canon::{canonical_member, sha256_hex, CanonError};
 use crate::document::chunks::in_chunks;
-use crate::document::{check_with, kind_text};
+use crate::cost::Sizes;
+use crate::document::check::{check_by, CheckResult};
+use crate::document::merge::fresh_errors;
+use crate::document::packs::Packs;
+use crate::document::kind_text;
 use crate::document::requires::{count_kind, printed_kinds, write_kinds};
 use crate::document::shape::{DocShape, ItemShape};
 use crate::kinds::{lookup, Lookup, Registry};
+use crate::registry::core;
 use crate::schedule::Pool;
 
 pub fn merged_line(
     line: &str,
     registry: &Registry,
-    pool: Option<&dyn Pool>,
+    pool: Option<Arc<dyn Pool>>,
     planted: Option<Planted>,
 ) -> Option<String> {
+    let mut packs = Packs::default();
+    packs.pool = pool;
+    let pool = packs.pool.as_deref();
     let Three {
         base: Some(base),
         a: Some(a),
@@ -140,8 +149,24 @@ pub fn merged_line(
                 .collect(),
         );
     }
-    if !check_with(&doc, registry).ok {
-        return None;
+    let checked = |doc: &Value| check_by(doc, &core(), registry, None, &Sizes::new(), &packs);
+    let merged: CheckResult = checked(&doc);
+    if !merged.ok {
+        let sides = [&a, &b].map(|_| Mutex::new(None));
+        let side_errors = |k: usize, _: usize| {
+            let issues = side_value([&a, &b][k], pool).map(|side| checked(&side).issues);
+            *sides[k].lock().unwrap_or_else(|e| e.into_inner()) = Some(issues);
+        };
+        match pool {
+            Some(pool) => pool.run(2, 2, &side_errors),
+            None => (0..2).for_each(|k| side_errors(k, 0)),
+        }
+        let [a, b] = sides.map(|side| side.into_inner().ok().flatten().flatten());
+        let fresh = fresh_errors(merged.issues, [a?, b?]);
+        if !fresh.is_empty() {
+            let issues: Vec<Value> = fresh.iter().map(|i| i.to_json()).collect();
+            return serde_json::to_string(&json!({"outcome": "invalid", "issues": issues})).ok();
+        }
     }
     let shape = DocShape::with_kinds(&doc, registry, json!(derived));
     let fields = doc.as_object()?;
@@ -271,6 +296,28 @@ fn read_items(
         entry.value = Some(value);
     }
     part
+}
+
+fn side_value(doc: &RawDoc<'_>, pool: Option<&dyn Pool>) -> Option<Value> {
+    let mut out = Map::new();
+    for (key, member) in &doc.0 {
+        let value = match member {
+            Member::Raw(raw) => serde_json::from_str(raw.get()).ok()?,
+            Member::ById(members) => {
+                let mut slots: Vec<(&str, &RawValue, Option<Value>)> =
+                    members.0.iter().map(|(id, raw)| (id.as_ref(), *raw, None)).collect();
+                in_chunks(pool, &mut slots, |chunk| {
+                    for (_, raw, value) in chunk.iter_mut() {
+                        *value = serde_json::from_str(raw.get()).ok();
+                    }
+                });
+                let entries = slots.into_iter().map(|(id, _, v)| Some((id.to_owned(), v?)));
+                Value::Object(entries.collect::<Option<Map<String, Value>>>()?)
+            }
+        };
+        out.insert(key.to_string(), value);
+    }
+    Some(Value::Object(out))
 }
 
 fn refusal(error: CanonError) -> Option<String> {
