@@ -886,6 +886,7 @@ impl Hub<'_> {
                 .collect(),
             status: painted.status.clone().filter(|_| status),
             size: painted.size,
+            camera: painted.camera,
         };
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {

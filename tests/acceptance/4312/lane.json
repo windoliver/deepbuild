@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-show with cargo once and exports png_seq stills through the renderer" }
