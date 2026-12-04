@@ -2318,6 +2318,13 @@ impl Contract for AdapterFactsV16Schema {
     }
 }
 
+deep_contracts::record!(AdapterFactsV16QuestionTools {
+    pub readBy: String => req, RULE_3;
+    pub conformance: String => req, RULE_3;
+    pub tools: Vec<String> => req, RULE_40;
+    pub hook: String => opt, RULE_3;
+} [req conformance, opt hook, req readBy, req tools]);
+
 deep_contracts::record!(AdapterFactsV16RuleLoad {
     pub readBy: String => req, RULE_3;
     pub conformance: String => req, RULE_3;
@@ -2336,7 +2343,7 @@ deep_contracts::record!(AdapterFactsV16 {
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
     pub usage: AdapterFactsUsage => req;
-    pub questionTools: AdapterFactsQuestionTools => req;
+    pub questionTools: AdapterFactsV16QuestionTools => req;
     pub transcripts: AdapterFactsTranscripts => req;
     pub appLinks: AdapterFactsAppLinks => req;
     pub errorTexts: AdapterFactsErrorTexts => req;
@@ -3098,6 +3105,11 @@ impl Contract for AdapterFactsV9Schema {
     }
 }
 
+deep_contracts::record!(AdapterFactsV9SlashCommands {
+    pub readBy: String => req, RULE_3;
+    pub commands: Vec<String> => req, RULE_40;
+} [req commands, req readBy]);
+
 deep_contracts::record!(AdapterFactsV9 {
     pub schema: AdapterFactsV9Schema => req;
     pub versions: Vec<String> => req, RULE_36;
@@ -3110,7 +3122,8 @@ deep_contracts::record!(AdapterFactsV9 {
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
     pub usage: AdapterFactsUsage => req;
-    pub questionTools: AdapterFactsQuestionTools => req;
+    pub questionTools: AdapterFactsV16QuestionTools => req;
+    pub slashCommands: AdapterFactsV9SlashCommands => opt;
     pub transcripts: AdapterFactsTranscripts => req;
     pub appLinks: AdapterFactsAppLinks => req;
     pub errorTexts: AdapterFactsErrorTexts => req;
@@ -3137,7 +3150,7 @@ deep_contracts::record!(AdapterFactsV9 {
     pub toolResult: AdapterFactsV12ToolResult => req;
     pub toolLoading: AdapterFactsV12ToolLoading => opt;
     pub mcpHandshake: AdapterFactsV12McpHandshake => req;
-} [req agent, req appLinks, req billing, opt classifyStop, opt contextOutput, req continuation, opt daemon, opt entries, req errorTexts, req events, req hookTimeouts, req launch, req mapping, req mcpHandshake, req modelFamily, opt mods, opt patch, opt process, req questionTools, opt readUsage, opt retries, opt routes, req ruleLoad, opt sandbox, req schema, opt signIn, opt skills, opt stop, opt taskList, opt tokenizer, opt toolDetail, req toolKinds, opt toolLoading, req toolResult, req transcripts, opt turnWithoutPrompt, req usage, req versions]);
+} [req agent, req appLinks, req billing, opt classifyStop, opt contextOutput, req continuation, opt daemon, opt entries, req errorTexts, req events, req hookTimeouts, req launch, req mapping, req mcpHandshake, req modelFamily, opt mods, opt patch, opt process, req questionTools, opt readUsage, opt retries, opt routes, req ruleLoad, opt sandbox, req schema, opt signIn, opt skills, opt slashCommands, opt stop, opt taskList, opt tokenizer, opt toolDetail, req toolKinds, opt toolLoading, req toolResult, req transcripts, opt turnWithoutPrompt, req usage, req versions]);
 } {}}
 
 deep_contracts::hub! {{

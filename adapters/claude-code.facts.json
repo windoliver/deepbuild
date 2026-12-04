@@ -105,7 +105,8 @@
   "questionTools": {
     "readBy": "which tool calls are questions to the person, so each one is caught as a permission request of kind question",
     "conformance": "claude/questionTools/question-is-a-request",
-    "tools": ["AskUserQuestion"]
+    "tools": ["AskUserQuestion"],
+    "hook": "PermissionRequest"
   },
   "mods": {
     "readBy": "a mod that handles the overriding event can approve a call past a PreToolUse deny: deep doctor names each one a home loads, a PostToolUse for a call deep-hook denied is recorded as guard.overridden and keeps its session's claims from passing, and a session in a home with one reads its guard as watch-only unless a case below holds the deny",

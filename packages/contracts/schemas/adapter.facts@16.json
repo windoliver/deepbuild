@@ -434,6 +434,10 @@
         "tools": {
           "$ref": "#/$defs/texts",
           "description": "The tool calls that are questions to the person."
+        },
+        "hook": {
+          "$ref": "#/$defs/text",
+          "description": "The agent's own hook a question tool fires, where the hub catches it as a question."
         }
       },
       "required": [
