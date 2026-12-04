@@ -149,6 +149,36 @@ impl MatOp {
     }
 }
 
+pub const SCENE_FRAGMENT_SAMPLED_TEXTURES: u32 = 16;
+pub const SCENE_FRAGMENT_STORAGE_BUFFERS: u32 = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FragmentBindings {
+    pub sampled_textures: u32,
+    pub storage_buffers: u32,
+}
+
+impl FragmentBindings {
+    fn with(textures: usize, answers_light: bool) -> FragmentBindings {
+        FragmentBindings {
+            sampled_textures: SCENE_FRAGMENT_SAMPLED_TEXTURES + textures as u32,
+            storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS + u32::from(answers_light),
+        }
+    }
+
+    fn past(&self, limits: &wgpu::Limits) -> bool {
+        self.sampled_textures > limits.max_sampled_textures_per_shader_stage
+            || self.storage_buffers > limits.max_storage_buffers_per_shader_stage
+    }
+}
+
+pub fn fragment_bindings(op: &SolidOp) -> Option<FragmentBindings> {
+    let item = module::operator_of(&op.id, &op.item)?;
+    let checked = graph::read(&item).and_then(|o| check::check(&o)).ok()?;
+    (checked.op.kind == graph::Kind::Material)
+        .then(|| FragmentBindings::with(checked.textures.len(), !checked.responses.is_empty()))
+}
+
 /// What a solid's operator is keyed by: its item as the operator check reads it, so equal
 /// operators share one pipeline. Never 0, which the solids without one take.
 pub(crate) fn key(op: &SolidOp) -> u64 {
@@ -330,6 +360,17 @@ pub(crate) fn compile(
         .iter()
         .filter_map(|n| texture_of(&checked.op.inputs[n].from))
         .collect();
+    let needs = FragmentBindings::with(textures.len(), !checked.responses.is_empty());
+    let limits = d.limits();
+    if needs.past(&limits) {
+        return Err(format!(
+            "its fragment stage binds {} sampled textures and {} storage buffers with the scene's, past the device's {} and {}",
+            needs.sampled_textures,
+            needs.storage_buffers,
+            limits.max_sampled_textures_per_shader_stage,
+            limits.max_storage_buffers_per_shader_stage
+        ));
+    }
     let snippet = emit::material(&checked, options, [FRAME_GROUP, INPUTS_GROUP]);
     let frame = format!("@group({FRAME_GROUP}) @binding(0) var<uniform> op_frame: OpFrame;");
     if !snippet.contains(&frame) {
