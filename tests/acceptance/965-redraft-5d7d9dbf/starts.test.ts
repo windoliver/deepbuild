@@ -17,6 +17,7 @@ const STARTER: Record<Starter, string> = {
   words: 'the message you typed while the turn ran',
 };
 const STARTED_BY: Record<Starter, string> = { claim: 'claim', pr: 'claim', words: 'words' };
+const LANDS: Record<Starter, number> = { claim: 20_000, pr: 720_000, words: 20_000 };
 
 afterEach(cleanup, 60_000); // deadline: cleanup stops the hub, the agent and their process groups by PID
 
@@ -65,8 +66,9 @@ async function loop(starter: Starter, plant?: string): Promise<void> {
       const { stop } = await judgedAt(hub, s, k, seen); // deadline: judgedAt waits up to 180 s for the stop's claim and fast-lane run
       snaps[`S${k}`] = stop.snapshot;
       if (k === 2) {
-        const events = await runStarted(hub, stop.snapshot); // deadline: a journey the stop starts is in the record within 20 s
-        expect(journeysOn(events, stop.snapshot).map((e) => String(e.data.lane)), `stop 2: ${STARTER[starter]} in the loop's second turn starts the journey at that turn's green stop, on S2`).toEqual(['slow']);
+        expect(seen.block, `stop 2: its reply ends the turn, sending nothing back`).toBeUndefined();
+        const events = await runStarted(hub, stop.snapshot, LANDS[starter]); // deadline: the journey starts once the stop's fast lane ends, the pull request's review within its 600 s budget
+        expect(journeysOn(events, stop.snapshot).map((e) => String(e.data.lane)), `stop 2: ${STARTER[starter]} in the loop's second turn starts the journey at that turn's green stop, on S2, once its fast lane ends (waited ${LANDS[starter] / 1000} s)`).toEqual(['slow']);
         expect(heldOf(events, J, snaps.S1)?.started_by, `stop 2: the held place of S1 is started by ${STARTER[starter]}: ${shownHeld(events)}`).toBe(STARTED_BY[starter]);
       } else {
         await landing(); // deadline: 6 s for a run a wrong program starts at this stop to reach the record
@@ -91,7 +93,7 @@ it(`${AC2}: a /loop turn that calls deep_claim starts the journey on its snapsho
 
 it(`${AC2} (twin): with your typed ask naming a pull request, a /loop turn that runs gh pr create starts the journey on its snapshot at its green stop, and the third turn's stop holds again`, async () => {
   await loop('pr');
-}, 600_000); // deadline: three judged stops at up to 180 s each on a loaded machine
+}, 1_500_000); // deadline: three judged stops at up to 180 s each, and the pull request's review up to its 600 s budget
 
 it(`${AC2} (twin): a message you type while the second /loop turn runs, with no claim, makes that turn's green stop start the journey`, async () => {
   await loop('words');

@@ -37,7 +37,12 @@ A setup step the hub, deep-hook or `deep mcp` refuses, or a hub that won't start
   reads "1 check waits for the loop · wake-up". Stop 2 starts the journey in the slow lane on S2, and the record shows
   S1's held place started by `claim`. Stop 3 starts no journey on S3, its line reads the same wait, its held place is
   unstarted, and no journey ever ran on S1.
-- `(twin)` the `gh pr create` turn: the same assertions, the claim being the opened pull request.
+- `(twin)` the `gh pr create` turn: the same assertions, the claim being the opened pull request. A claim that opens a
+  pull request also gets the review of its diff (design: the review on every claim that opens or updates a PR), which
+  has no runs yet, so it is admitted to the fast lane. A slow run joins the queue only once the stop's fast-lane checks
+  have all ended (design: Slow runs start when the turn ends). So here the test waits up to 720 s for the journey on
+  S2: the review's 600 s budget plus a margin, where the other tests wait 20 s.
+- Every test also asserts that stop 2's reply sends nothing back, so the turn ends there.
 - `(twin)` your words mid-turn: the same, with S1's held place started by `words`.
 - `(wrong program)` `DEEP_HUB_PLANT=holds-claim-stop-for-loop` on the `deep_claim` session: it must fail at stop 2, and
   the failure names the claim (`deep_claim`).
