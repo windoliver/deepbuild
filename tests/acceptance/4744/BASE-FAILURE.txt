@@ -1,40 +1,54 @@
-#4744 acceptance suite at the base, 4746e2084, December 4, 2026, on this Apple silicon Mac (macOS 27.2).
+#4744 acceptance suite at the base 4746e2084, with the suite as of commit 5edc5e0cc laid on it.
+Run December 4 2026 on this Apple silicon Mac (macOS 27.2, Google Chrome 158, headless with WebGPU), under a throttle
+test grant, its cargo build in its own target. Home folders are written as ~ and temporary folders as <tmp>.
 
-Result: INCONCLUSIVE. The suite has not run at the base. This is not a base failure record yet.
+Result: 2 failed, 2 passed. Both criteria fail at the base for the reasons they name; both twins pass.
+  AC1 the operator box: the web canvas reads (0, 0, 0) against view3d's (137, 217, 255), with Chrome's
+      RenderPipelineMTL XPC_ERROR_CONNECTION_INTERRUPTED in the console.
+  AC1 control, the plain box: passes.
+  AC2 the planted pipeline failure: the plant reached the browser, the page shows no notice and probe().raised is [].
+  AC2 twin, nothing broken: passes.
 
-What ran:
+Command:
 
-  node scripts/throttle.mjs build -- cargo build --locked --bin deep-gpu --bin deep-show
-    Finished `dev` profile [unoptimized] target(s) in 11m 40s   (exit 0; the build the suite's files reuse)
+  NODE_OPTIONS=--conditions=development CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test -- node node_modules/vitest/vitest.mjs run tests/acceptance/4744 --configLoader runner --no-file-parallelism
 
-  node node_modules/typescript/bin/tsc -p tests/acceptance/4744/tsconfig.json
-    exit 0
+Output:
 
-What didn't run, twice, under the machine's test grant:
 
-  NODE_OPTIONS=--conditions=development CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
-    node scripts/throttle.mjs test -- node node_modules/vitest/vitest.mjs run tests/acceptance/4744 --configLoader runner --no-file-parallelism
-    INCONCLUSIVE no grant: no test grant came within 30 min
-      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-    exit 3
+ RUN  v5.0.5 <tmp>
 
-  the same with --wait 25
-    INCONCLUSIVE no grant: no test grant came within 25 min
-      Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-    exit 3
+ × tests/acceptance/4744/failed-pipeline.test.ts > AC2 #4744.c5b0c875 a pipeline the browser fails to build shows on the page and in probe() > AC2 #4744.c5b0c875 when Chrome fails to build the player's render pipelines, the page shows a notice and probe().raised names it, instead of a silent black canvas 26032ms
+   → the page shows a notice of the pipeline the browser failed to build; notices [], probe() {"step":0,"step_hash":{},"checkpoint_hashes":{},"values":{},"readings":[],"entries":[],"track_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","set_digest":"e93c8744a082d31fa67b2222a912663b667218994313abfd167c07f250f70ffe","stopped":null,"pointer_lock":null,"raised":[],"backend":"webgpu (wgpu 30.0.1)","adapter":"webgpu adapter","frames":1,"first_frame_ms":510.69999998807907,"load":{"inflate_ms":95.5},"decoded":{},"saves":[],"records":[],"profile":null,"match":null}: expected 0 to be greater than or equal to 1
+ ✓ tests/acceptance/4744/failed-pipeline.test.ts > AC2 #4744.c5b0c875 a pipeline the browser fails to build shows on the page and in probe() > AC2 #4744.c5b0c875 the planted twin: the same bundle with every pipeline built shows no notice and raises nothing 24454ms
+ × tests/acceptance/4744/operator-draws.test.ts > AC1 #4744.7b157d80 a 3D material operator draws in the web player as view3d draws it > AC1 #4744.7b157d80 a box whose material names a gpu.material@1 operator with one const@1 step [0.2, 0.6, 0.9] draws on the canvas in Chrome as view3d draws it, not black 10955ms
+   → the web canvas's box centre (0.0, 0.0, 0.0) is view3d's (137.0, 217.0, 255.0) within 12 codes a channel; probe().raised [], notices [], console ["{\"source\":\"network\",\"level\":\"error\",\"text\":\"Failed to load resource: the server responded with a status of 404 (Not Found)\",\"timestamp\":1796427577537.755,\"url\":\"http://127.0.0.1:62372/favicon.ico\",\"networkRequestId\":\"1485.4\"}","{\"source\":\"rendering\",\"level\":\"warning\",\"text\":\"RenderPipelineMTL: error creating pipeline state: Compilation failed due to an interrupted connection: XPC_ERROR_CONNECTION_INTERRUPTED. This error occurred after multiple retries. from vertex MSL:\\n\\n#ifdef __clang__\\n#pragma clang diagnostic ignored \\\"-Wall\\\"\\n#endif\\n\\n#pragma METAL fp math_mode(relaxed)\\n#include <metal_stdlib>\\nusing namespace m"]: expected 255 to be less than or equal to 12
+ ✓ tests/acceptance/4744/operator-draws.test.ts > AC1 #4744.7b157d80 a 3D material operator draws in the web player as view3d draws it > AC1 #4744.7b157d80 the same box with a plain material and no operator draws in the same browser as view3d draws it 6219ms
 
-The job's hour for testing was spent waiting for those grants, so the suite was not run bare beside the machine's
-other runs. Each test's result at the base is therefore unknown:
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
 
-  operator-draws.test.ts
-    AC1 #4744.7b157d80 a box whose material names a gpu.material@1 operator ...   not run (expected: fails, the web
-                                                                                  canvas's box near black against
-                                                                                  view3d's blue)
-    AC1 #4744.7b157d80 the same box with a plain material and no operator ...    not run (expected: passes)
-  failed-pipeline.test.ts
-    AC2 #4744.c5b0c875 when Chrome fails to build the player's render pipelines  not run (expected: fails, no notice
-                                                                                  and probe().raised [])
-    AC2 #4744.c5b0c875 the planted twin ...                                      not run (expected: passes)
+ FAIL  tests/acceptance/4744/failed-pipeline.test.ts > AC2 #4744.c5b0c875 a pipeline the browser fails to build shows on the page and in probe() > AC2 #4744.c5b0c875 when Chrome fails to build the player's render pipelines, the page shows a notice and probe().raised names it, instead of a silent black canvas
+AssertionError: the page shows a notice of the pipeline the browser failed to build; notices [], probe() {"step":0,"step_hash":{},"checkpoint_hashes":{},"values":{},"readings":[],"entries":[],"track_hash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","set_digest":"e93c8744a082d31fa67b2222a912663b667218994313abfd167c07f250f70ffe","stopped":null,"pointer_lock":null,"raised":[],"backend":"webgpu (wgpu 30.0.1)","adapter":"webgpu adapter","frames":1,"first_frame_ms":510.69999998807907,"load":{"inflate_ms":95.5},"decoded":{},"saves":[],"records":[],"profile":null,"match":null}: expected 0 to be greater than or equal to 1
+ ❯ tests/acceptance/4744/failed-pipeline.test.ts:26:169
+     24|     const seen = await shownAfterAFrame(true, 3);
+     25|     expect(seen.broken.length, 'the planted failure reached the browse…
+     26|     expect(seen.notices.length, `the page shows a notice of the pipeli…
+       |                                                                                                                                                                         ^
+     27|     expect(Array.isArray(seen.raised) ? seen.raised.length : 0, `probe…
+     28|   }, TIMEOUT);
 
-To finish this record: run the command above once at 4746e2084 when the test grant is free, and replace this file
-with its output, every home folder written as ~ and every temporary folder as <tmp>.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/acceptance/4744/operator-draws.test.ts > AC1 #4744.7b157d80 a 3D material operator draws in the web player as view3d draws it > AC1 #4744.7b157d80 a box whose material names a gpu.material@1 operator with one const@1 step [0.2, 0.6, 0.9] draws on the canvas in Chrome as view3d draws it, not black
+AssertionError: the web canvas's box centre (0.0, 0.0, 0.0) is view3d's (137.0, 217.0, 255.0) within 12 codes a channel; probe().raised [], notices [], console ["{\"source\":\"network\",\"level\":\"error\",\"text\":\"Failed to load resource: the server responded with a status of 404 (Not Found)\",\"timestamp\":1796427577537.755,\"url\":\"http://127.0.0.1:62372/favicon.ico\",\"networkRequestId\":\"1485.4\"}","{\"source\":\"rendering\",\"level\":\"warning\",\"text\":\"RenderPipelineMTL: error creating pipeline state: Compilation failed due to an interrupted connection: XPC_ERROR_CONNECTION_INTERRUPTED. This error occurred after multiple retries. from vertex MSL:\\n\\n#ifdef __clang__\\n#pragma clang diagnostic ignored \\\"-Wall\\\"\\n#endif\\n\\n#pragma METAL fp math_mode(relaxed)\\n#include <metal_stdlib>\\nusing namespace m"]: expected 255 to be less than or equal to 12
+ ❯ tests/acceptance/4744/operator-draws.test.ts:31:183
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed | 2 passed (4)
+   Start at  15:38:33
+   Duration  72.85s (tests 100%)
+
