@@ -1,1 +1,1 @@
-{ "alone": true, "why": "cargo: builds the four deep-canvas-media test binaries acceptance_4399_subnormal, acceptance_4399_parity, acceptance_4399_from_json and acceptance_4399_seek" }
+{ "alone": true, "why": "binary: builds deep-play's four test binaries over deep-canvas-media, acceptance_4399_subnormal, acceptance_4399_parity, acceptance_4399_from_json and acceptance_4399_seek" }
