@@ -272,8 +272,8 @@ static PATTERN_266: deep_contracts::Program = deep_contracts::Program::new("^(si
 static RULE_267: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_266) };
 static RULE_268: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_186);
 static RULE_269: deep_contracts::NumberRule = deep_contracts::NumberRule { min: Some(1.0), max: Some(2147483647.0) };
-static RULE_270: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_108);
-static RULE_271: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_158);
+static RULE_270: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_158);
+static RULE_271: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_108);
 static PATTERN_272: deep_contracts::Program = deep_contracts::Program::new("^(you|rule:[0-9A-Za-z]+)$");
 static RULE_273: deep_contracts::StringRule = deep_contracts::StringRule { min: None, max: Some(8192), format: None, pattern: Some(&PATTERN_272) };
 static RULE_274: deep_contracts::Nullable = deep_contracts::Nullable(&RULE_115);
@@ -2333,6 +2333,13 @@ deep_contracts::record!(AdapterFactsV16Launch {
     pub started: AdapterFactsV12LaunchStarted => opt;
 } [req conformance, req readBy, opt readOnlyJob, opt resume, opt session, opt started]);
 
+deep_contracts::record!(AdapterFactsV16QuestionTools {
+    pub readBy: String => req, RULE_3;
+    pub conformance: String => req, RULE_3;
+    pub tools: Vec<String> => req, RULE_40;
+    pub hook: String => opt, RULE_3;
+} [req conformance, opt hook, req readBy, req tools]);
+
 deep_contracts::record!(AdapterFactsV16RuleLoad {
     pub readBy: String => req, RULE_3;
     pub conformance: String => req, RULE_3;
@@ -2351,7 +2358,7 @@ deep_contracts::record!(AdapterFactsV16 {
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
     pub usage: AdapterFactsUsage => req;
-    pub questionTools: AdapterFactsQuestionTools => req;
+    pub questionTools: AdapterFactsV16QuestionTools => req;
     pub transcripts: AdapterFactsTranscripts => req;
     pub appLinks: AdapterFactsAppLinks => req;
     pub errorTexts: AdapterFactsErrorTexts => req;
@@ -3113,6 +3120,11 @@ impl Contract for AdapterFactsV9Schema {
     }
 }
 
+deep_contracts::record!(AdapterFactsV9SlashCommands {
+    pub readBy: String => req, RULE_3;
+    pub commands: Vec<String> => req, RULE_40;
+} [req commands, req readBy]);
+
 deep_contracts::record!(AdapterFactsV9 {
     pub schema: AdapterFactsV9Schema => req;
     pub versions: Vec<String> => req, RULE_36;
@@ -3125,7 +3137,8 @@ deep_contracts::record!(AdapterFactsV9 {
     pub modelFamily: AdapterFactsModelFamily => req;
     pub billing: AdapterFactsBilling => req;
     pub usage: AdapterFactsUsage => req;
-    pub questionTools: AdapterFactsQuestionTools => req;
+    pub questionTools: AdapterFactsV16QuestionTools => req;
+    pub slashCommands: AdapterFactsV9SlashCommands => opt;
     pub transcripts: AdapterFactsTranscripts => req;
     pub appLinks: AdapterFactsAppLinks => req;
     pub errorTexts: AdapterFactsErrorTexts => req;
@@ -3152,7 +3165,7 @@ deep_contracts::record!(AdapterFactsV9 {
     pub toolResult: AdapterFactsV12ToolResult => req;
     pub toolLoading: AdapterFactsV12ToolLoading => opt;
     pub mcpHandshake: AdapterFactsV12McpHandshake => req;
-} [req agent, req appLinks, req billing, opt classifyStop, opt contextOutput, req continuation, opt daemon, opt entries, req errorTexts, req events, req hookTimeouts, req launch, req mapping, req mcpHandshake, req modelFamily, opt mods, opt patch, opt process, req questionTools, opt readUsage, opt retries, opt routes, req ruleLoad, opt sandbox, req schema, opt signIn, opt skills, opt stop, opt taskList, opt tokenizer, opt toolDetail, req toolKinds, opt toolLoading, req toolResult, req transcripts, opt turnWithoutPrompt, req usage, req versions]);
+} [req agent, req appLinks, req billing, opt classifyStop, opt contextOutput, req continuation, opt daemon, opt entries, req errorTexts, req events, req hookTimeouts, req launch, req mapping, req mcpHandshake, req modelFamily, opt mods, opt patch, opt process, req questionTools, opt readUsage, opt retries, opt routes, req ruleLoad, opt sandbox, req schema, opt signIn, opt skills, opt slashCommands, opt stop, opt taskList, opt tokenizer, opt toolDetail, req toolKinds, opt toolLoading, req toolResult, req transcripts, opt turnWithoutPrompt, req usage, req versions]);
 } {}}
 
 deep_contracts::hub! {{
@@ -10760,6 +10773,56 @@ deep_contracts::record!(JobRecorded {
 
 deep_contracts::hub! {{
 #[derive(Debug, Clone, PartialEq)]
+pub struct LandingIntentKind;
+
+impl Contract for LandingIntentKind {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"landing.intent\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"landing.intent\"");
+    }
+}
+
+deep_contracts::enumeration!(LandingIntentDataState ["open" => Ok(Self::Open), "closed" => Ok(Self::Closed)]);
+
+deep_contracts::enumeration!(LandingIntentDataOutcome ["PASS" => Ok(Self::Pass), "FAIL" => Ok(Self::Fail), "INVALID" => Ok(Self::Invalid), "BLOCKED" => Ok(Self::Blocked), "INCONCLUSIVE" => Ok(Self::Inconclusive)]);
+
+deep_contracts::record!(LandingIntentData {
+    pub state: LandingIntentDataState => req;
+    pub repo: String => req, RULE_6;
+    pub pr: i64 => req, RULE_5;
+    pub issue: i64 => req, RULE_5;
+    pub head: String => req, RULE_108;
+    pub main: String => req, RULE_108;
+    pub commit: String => req, RULE_108;
+    pub tree: String => req, RULE_108;
+    pub claim: Option<String> => req, RULE_270;
+    pub outcome: LandingIntentDataOutcome => req;
+    pub checkout: String => req, RULE_6;
+    pub window: Vec<String> => req, RULE_13;
+    pub asked: Vec<String> => req, RULE_13;
+    pub calls: Vec<String> => req, RULE_13;
+} [req asked, req calls, req checkout, req claim, req commit, req head, req issue, req main, req outcome, req pr, req repo, req state, req tree, req window]);
+
+deep_contracts::record!(LandingIntent {
+    pub v: AcceptanceStateV => req;
+    pub id: String => req, RULE_0;
+    pub kind: LandingIntentKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: LandingIntentData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
+#[derive(Debug, Clone, PartialEq)]
 pub struct LandingMadeKind;
 
 impl Contract for LandingMadeKind {
@@ -10780,11 +10843,11 @@ deep_contracts::record!(LandingMadeData {
     pub repo: String => req, RULE_6;
     pub pr: i64 => req, RULE_5;
     pub issue: i64 => req, RULE_5;
-    pub head: Option<String> => req, RULE_270;
-    pub main: Option<String> => req, RULE_270;
-    pub commit: Option<String> => req, RULE_270;
-    pub tree: Option<String> => req, RULE_270;
-    pub claim: Option<String> => req, RULE_271;
+    pub head: Option<String> => req, RULE_271;
+    pub main: Option<String> => req, RULE_271;
+    pub commit: Option<String> => req, RULE_271;
+    pub tree: Option<String> => req, RULE_271;
+    pub claim: Option<String> => req, RULE_270;
     pub outcome: LandingMadeDataOutcome => req;
     pub files: Vec<String> => req, RULE_13;
     pub open: Vec<String> => req, RULE_13;
@@ -16396,7 +16459,7 @@ impl Contract for StopHeldKind {
 deep_contracts::record!(StopHeldData {
     pub session: String => req, RULE_125;
     pub stop: String => req, RULE_0;
-    pub claim: Option<String> => req, RULE_271;
+    pub claim: Option<String> => req, RULE_270;
     pub total: i64 => req, RULE_4;
     pub question: i64 => req, RULE_4;
     pub slow: i64 => req, RULE_4;
@@ -18701,7 +18764,7 @@ deep_contracts::record!(VerdictMadeV2 {
 } {}}
 
 deep_contracts::hub! {{
-deep_contracts::enumeration!(VerdictOutcome ["PASS" => Ok(Self::Pass), "FAIL" => Ok(Self::Fail), "INVALID" => Ok(Self::Invalid), "BLOCKED" => Ok(Self::Blocked), "INCONCLUSIVE" => Ok(Self::Inconclusive)]);
+pub type VerdictOutcome = LandingIntentDataOutcome;
 } {}}
 
 deep_contracts::hub! {{
@@ -19478,8 +19541,8 @@ deep_contracts::record!(WorkspaceTaskData {
     pub updated: String => req, RULE_6;
     pub blocked_by: Vec<i64> => req, RULE_139;
     pub issue: Option<i64> => req, RULE_37;
-    pub commit: Option<String> => req, RULE_270;
-    pub kept: Option<String> => req, RULE_270;
+    pub commit: Option<String> => req, RULE_271;
+    pub kept: Option<String> => req, RULE_271;
 } [req authors, req blocked_by, req body, req commit, req criteria, req issue, req kept, req link, req source_id, req step, req task, req title, req updated, req workspace]);
 
 deep_contracts::record!(WorkspaceTask {
@@ -19748,6 +19811,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "job.ended@3" => deep_contracts::hub!({deep_contracts::encode::<JobEndedV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "job.event@1" => deep_contracts::hub!({deep_contracts::encode::<JobEvent>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "job.recorded@1" => deep_contracts::hub!({deep_contracts::encode::<JobRecorded>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "landing.intent@1" => deep_contracts::hub!({deep_contracts::encode::<LandingIntent>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "landing.made@1" => deep_contracts::hub!({deep_contracts::encode::<LandingMade>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "layer.refused@1" => deep_contracts::canvas!({deep_contracts::encode::<LayerRefused>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "layer.rows@1" => deep_contracts::canvas!({deep_contracts::encode::<LayerRows>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
