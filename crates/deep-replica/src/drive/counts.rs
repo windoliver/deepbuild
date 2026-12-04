@@ -7,9 +7,9 @@
 use std::collections::BTreeSet;
 use std::time::Instant;
 
+use deep_pixels::RgbaImage;
 use gpui_kit::frame_counts::FrameCounts;
 use gpui_kit::EntityId;
-use image::RgbaImage;
 use serde_json::{json, Value};
 
 use super::{arms, clocks, fail, Fail, Plant, Replica};
@@ -182,7 +182,11 @@ impl Replica {
         let started = Instant::now();
         let read = match self.plant {
             Some(Plant::ReadBackFails) => None,
-            _ => self.cx.capture_screenshot(self.window).ok(),
+            _ => self
+                .cx
+                .capture_screenshot(self.window)
+                .ok()
+                .map(deep_pixels::gpui::from_gpui),
         };
         let took = cfg!(feature = "frame-clocks").then(|| started.elapsed().as_secs_f64() * 1000.);
         let counts = self.counts_mut();

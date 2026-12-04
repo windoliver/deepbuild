@@ -279,8 +279,8 @@ fn frame(
         })?;
         let bytes = std::fs::read(format!("{out}/{name}.png"))
             .map_err(|e| refused("no_pixels", e.to_string()))?;
-        let image =
-            image::load_from_memory(&bytes).map_err(|e| refused("no_pixels", e.to_string()))?;
+        let image = deep_pixels::load_from_memory(&bytes)
+            .map_err(|e| refused("no_pixels", e.to_string()))?;
         Ok(image.to_rgba8().into_raw())
     };
     let rgba = read("final")?;

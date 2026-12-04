@@ -73,7 +73,7 @@ pub fn stale(planted: Option<Planted>, items: &mut Map<String, Value>) {
 /// `--planted light_every_child`: the status picture's marks of items in a lit group lit as its
 /// lit children are, at 1 px a u; straight alpha.
 pub fn lit_status(
-    picture: &mut image::RgbaImage,
+    picture: &mut deep_pixels::RgbaImage,
     marks: &[scene::StatusMark],
     items: &Map<String, Value>,
     palette: &Palette,

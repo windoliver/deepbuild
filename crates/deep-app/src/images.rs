@@ -80,8 +80,8 @@ impl Thumbnails {
             px.swap(0, 2);
         }
         let bytes = bgra.len() as u64;
-        let frame = image::RgbaImage::from_raw(level.size[0], level.size[1], bgra)?;
-        let image = Arc::new(RenderImage::new([image::Frame::new(frame)]));
+        let frame = deep_pixels::RgbaImage::from_raw(level.size[0], level.size[1], bgra)?;
+        let image = Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame)]));
         let replaced = self.made.remove(path);
         self.made
             .insert(path.clone(), (level.sha256, image.clone()), bytes);
@@ -135,11 +135,13 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("deep-app-thumbnails-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let picture = image::RgbaImage::from_fn(1024, 640, |x, y| {
-            image::Rgba([(x % 256) as u8, (y % 256) as u8, 90, 255])
+        let picture = deep_pixels::RgbaImage::from_fn(1024, 640, |x, y| {
+            deep_pixels::Rgba([(x % 256) as u8, (y % 256) as u8, 90, 255])
         });
         let mut png = std::io::Cursor::new(Vec::new());
-        picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        picture
+            .write_to(&mut png, deep_pixels::ImageFormat::Png)
+            .unwrap();
         let bytes = png.into_inner();
         let hex: String = Sha256::digest(&bytes)
             .iter()

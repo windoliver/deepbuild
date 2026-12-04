@@ -62,7 +62,7 @@ impl Drop for Store {
 pub struct Pictures {
     kept: BTreeMap<String, Arc<Texels>>,
     /// Each overlay frame's picture by what it draws, kept between frames.
-    frames: std::cell::RefCell<BTreeMap<String, Arc<image::RgbaImage>>>,
+    frames: std::cell::RefCell<BTreeMap<String, Arc<deep_pixels::RgbaImage>>>,
     store: Option<Store>,
     palette: Palette,
     /// #506 criterion 8's planted wrong program: the premultiplied render sampled as straight.
@@ -89,7 +89,7 @@ impl Pictures {
         &self,
         doc: &Map<String, Value>,
         size: [u32; 2],
-    ) -> Result<image::RgbaImage, Value> {
+    ) -> Result<deep_pixels::RgbaImage, Value> {
         self.draw_at(doc, size, [0.0; 2])
     }
 
@@ -99,7 +99,7 @@ impl Pictures {
         doc: &Map<String, Value>,
         size: [u32; 2],
         shift: [f64; 2],
-    ) -> Result<image::RgbaImage, Value> {
+    ) -> Result<deep_pixels::RgbaImage, Value> {
         let empty = Map::new();
         let items = doc
             .get("items")
@@ -123,7 +123,7 @@ impl Pictures {
         &self,
         doc: &Value,
         overlays: &[deep_canvas_scene3d::scene::Overlay],
-    ) -> Result<Vec<(String, [i64; 2], Arc<image::RgbaImage>)>, Value> {
+    ) -> Result<Vec<(String, [i64; 2], Arc<deep_pixels::RgbaImage>)>, Value> {
         let mut out = Vec::new();
         let mut kept = self.frames.borrow_mut();
         let mut drawn = BTreeMap::new();

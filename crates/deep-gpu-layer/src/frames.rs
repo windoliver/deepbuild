@@ -14,7 +14,7 @@ use deep_gpu::encode::Finish;
 use deep_gpu::ring::Mark;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{DrawTimes, Ui};
-use image::ImageEncoder as _;
+use deep_pixels::ImageEncoder as _;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -161,7 +161,7 @@ pub struct Frame {
     pub window: Option<String>,
     pub window_hash: Option<String>,
     /// The capture's RGBA pixels, kept when the caller asked for them.
-    pub image: Option<image::RgbaImage>,
+    pub image: Option<deep_pixels::RgbaImage>,
     /// Whether the capture is blank or black, as the blank guard reads it.
     pub blank: Option<bool>,
     pub handoff_ms: Option<f64>,
@@ -603,16 +603,16 @@ pub fn drive(
             frame.blank = Some(crate::compare::blank_rgba(image.as_raw()));
             if args.capture.wants(n) {
                 let mut png = Vec::new();
-                image::codecs::png::PngEncoder::new_with_quality(
+                deep_pixels::codecs::png::PngEncoder::new_with_quality(
                     &mut png,
-                    image::codecs::png::CompressionType::Fast,
-                    image::codecs::png::FilterType::Sub,
+                    deep_pixels::codecs::png::CompressionType::Fast,
+                    deep_pixels::codecs::png::FilterType::Sub,
                 )
                 .write_image(
                     image.as_raw(),
                     image.width(),
                     image.height(),
-                    image::ExtendedColorType::Rgba8,
+                    deep_pixels::ExtendedColorType::Rgba8,
                 )
                 .map_err(|e| refused("no_capture", e.to_string()))?;
                 let name = hex(&png);
