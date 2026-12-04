@@ -1454,4 +1454,45 @@ mod story_tests {
             assert_eq!(at_dot, Some(dot), "an item on #head at {t}");
         }
     }
+
+    #[test]
+    fn a_vector_writing_on_draws_its_outline_and_its_parts_in_the_frame() {
+        let mut registry = Registry::new(BuildSet::R2);
+        for m in crate::modules(BuildSet::R2) {
+            registry = registry.with(m);
+        }
+        let sealed = registry.seal().expect("seals");
+        let look = tokens(&crate::hub::shipped_look().light);
+        let mut s = Scheduler::new(&sealed, Options::default());
+        let d = "M10 10H130V90H10Z";
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><path id="a" fill="currentColor" d="{d}"/></svg>"#
+        );
+        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "name": id, "order": id, "params": params});
+        let doc = json!({
+            "format": 1, "profile": "figure", "title": "V", "description": "d", "size": [320, 140],
+            "items": {
+                "eq": item("eq", "vector@1", json!({
+                    "src": "0".repeat(64), "size": [300, 100], "colors": {"currentColor": "ink"},
+                    "alt": "x", "write_on": {"progress": 0.5, "order": "term"},
+                    "outline": {"d": d, "role": "ink", "svg": svg}})),
+                "r": item("r", "rect@1", json!({
+                    "box": [0, 0, 8, 6], "paint": {"fill": {"role": "muted"}}}))
+            }
+        });
+        let mut live = Session::new(0, look);
+        live.load(&mut s, &doc);
+        live.frame(&mut s, 0, &default_view(&doc));
+        let drawing = super::drawing_of(&s, &live)
+            .and_then(|p| p.drawing)
+            .expect("a drawing");
+        let shapes = |id: &str| {
+            let marks = drawing.frame.layers.iter().flat_map(|l| &l.marks);
+            marks
+                .filter(|m| matches!(&m.mark, Mark::Shape { item, .. } if item == id))
+                .count()
+        };
+        assert!(shapes("eq") >= 2, "{} shapes of the vector", shapes("eq"));
+        assert_eq!(shapes("r"), 0);
+    }
 }
