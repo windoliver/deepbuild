@@ -1,29 +1,26 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { stripRust } from './rust-source.mjs';
+import { lintRoot } from './lint-root.mjs';
 
 const UNBOUNDED_POLL = /\bwait_indefinitely\s*\(|\bPollType::Wait\s*\{[^}]*\btimeout\s*:\s*None\b/g;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED bounded wait: --root takes a folder\n  Fix: node scripts/bounded-wait-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('bounded wait', 'bounded-wait-lint');
 
 const rustFiles = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? rustFiles(path) : name.endsWith('.rs') ? [path] : [];
 });
 
+needs('crates');
 const crates = join(root, 'crates');
-const sources = (existsSync(crates) ? readdirSync(crates) : [])
+const sources = readdirSync(crates)
   .map((crate) => join(crates, crate, 'src'))
   .filter((src) => existsSync(src) && statSync(src).isDirectory());
+const read = sources.flatMap(rustFiles);
 
 const findings = [];
-for (const file of sources.flatMap(rustFiles).sort()) {
+for (const file of read.sort()) {
   const path = relative(root, file).replaceAll('\\', '/');
   const code = stripRust(readFileSync(file, 'utf8'));
   for (const match of code.matchAll(UNBOUNDED_POLL)) {
@@ -33,5 +30,5 @@ for (const file of sources.flatMap(rustFiles).sort()) {
   }
 }
 for (const line of findings) console.log(line);
-if (!findings.length) console.log('PASS bounded wait: every device poll under crates/*/src goes through deep_gpu::wait::poll');
+if (!findings.length) console.log(`PASS bounded wait: every device poll under crates/*/src goes through deep_gpu::wait::poll, in ${read.length} files read`);
 process.exitCode = findings.length ? 1 : 0;

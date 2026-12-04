@@ -2,8 +2,10 @@
 // `session.state` and builds the list's rows from (rows.ts, #1463), and each session's detail deep status shows under
 // its row: a session whose turn finished, that turn's tool calls, failures and commits (#668), and a session with a
 // claim, its newest claim's line, the one its chat showed (#669). `deep numbers` reads the hub's readings.
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
+import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
 import { codeWords } from '@deepbuild/contracts';
 import { billingMode } from '@deepbuild/readings';
 import { MODE_CODES, NOTED, readingCode, type ReadingCode } from './reading-codes.js';
@@ -506,6 +508,10 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
   return out;
 }
 
+const testFacts = process.env.DEEP_HUB_TEST_FACTS;
+const allFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; usage?: { costFrom?: unknown } }[];
+const costFromStatusLine = new Set(allFacts.filter((f) => typeof f.usage?.costFrom === 'string' && f.usage.costFrom.startsWith("the status line's")).map((f) => String(f.agent)));
+const usageFromStatusLine = (agent: string): boolean => !FOREIGN.has(agent) && costFromStatusLine.has(ADAPTERS[agent] ?? agent);
 /** Each session's row, from the record's tables through `query` (the hub's record, or its database read-only). */
 export async function statusRows(query: Query, now: number, only?: ReadonlySet<string>): Promise<StatusRow[]> {
   const facts = await sessionFacts(query, only);
@@ -550,13 +556,12 @@ export async function statusRows(query: Query, now: number, only?: ReadonlySet<s
   const worktrees = new Map(sessions.map((s) => [s.id, s.worktree]));
   for (const row of rows) {
     const worktree = worktrees.get(row.id);
-    if ((row.agent !== 'claude-code' && row.agent !== 'claude') || !worktree) continue;
+    if (!usageFromStatusLine(row.agent) || !worktree) continue;
     const own = shadow(worktree);
     if (own) row.readings = [`${UNREAD_WINDOW} ${own.file} sets ${own.key}, which runs instead of DeepBuild's status line forwarder, so this session's plan windows aren't read`];
   }
-  const codex = rows.filter((r) => r.agent === 'codex');
-  const readings = await rowReadings(query, codex.map((r) => r.id), now, elapsed);
-  for (const row of codex) if (readings.has(row.id)) row.readings = readings.get(row.id)!;
+  const readings = await rowReadings(query, rows.map((r) => r.id), now, elapsed);
+  for (const row of rows) if (readings.has(row.id)) row.readings = readings.get(row.id)!;
   // The newest older-or-current set reading of each session: an older one stays on its row (#148). So does the newest
   // reading of the mode its turn started in (#3429), until a turn of its starts in a mode that asks.
   const standing = (await query(`WITH coded AS MATERIALIZED (SELECT r.session_id, json_extract(r.data, '$.reading') AS text, ${readingCode('r')} AS code, r.log_pos FROM ${events('r')} WHERE r.kind = 'session.reading'${of('r.session_id')}) SELECT * FROM coded WHERE code IN ('older_set', 'newer_set', ${MODE_CODES.map((c) => `'${c}'`).join(', ')}) ORDER BY log_pos`, values)) as { session_id: string; text: string; code: ReadingCode }[];

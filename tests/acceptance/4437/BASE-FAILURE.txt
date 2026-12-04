@@ -1,0 +1,199 @@
+One run of this folder at base d26dfa8e4 (2026-12-03), deep-drive built from the checkout, TLC's jar at TLA2TOOLS with a Java 21 runtime as JAVA.
+8 failed, 2 passed. The two that pass guard what the base already does and the change must keep (README, Criterion to tests).
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4437-acceptance/tests/acceptance/4437
+
+ ❯ select.test.ts (3 tests | 2 failed) 6568ms
+   ❯ AC2 #4437.e6edce4a Selecting any entry in ⌘K or the list never mutates the record, runs a plug-in action, approves an ask or sends to an agent (3)
+     × AC2 choosing "Refresh board" in ⌘K by Return or a click sends the hub nothing and drafts the command in the box 4801ms
+     × AC2 wrong program: a ⌘K that runs a plug-in command on Return (plant-commandk-runs-command) fails, naming command.run 221ms
+ ❯ preferences.test.ts (2 tests | 2 failed) 5135ms
+   ❯ AC3 #4437.0e75bb17 Zero entries in ⌘K produce an empty non-actionable box draft (2)
+     × AC3 every preference ⌘, or a preference word lists, chosen, drafts a change in the box and sends nothing 4732ms
+     × AC3 wrong program: an app keeping the Appearance and Keys entries (plant-dead-end-preferences) fails, naming them 396ms
+ ❯ chrome.test.ts (3 tests | 2 failed) 5283ms
+   ❯ AC4 #4437.d23ca11b Every top-level workflow uses View, Select, Answer and Type with zero tab or dock concepts exposed (3)
+     × AC4 with a plug-in installed the window is the list and one page, with no tab, on an ask, a session and the plug-in's page 4352ms
+     × AC4 wrong program: a shell that draws a tab strip over the page (plant-tab-strip) fails, naming the tab 656ms
+ ❯ model.test.ts (2 tests | 2 failed) 5ms
+   ❯ AC1 #4437.8cf550ac FourOperatorClosure.tla passes with 0 violations of SelectIsStrictlyReadOnly and NoDeadEndPreferences (2)
+     × AC1 TLC checks formal/tla-ux/FourOperatorClosure.tla with FourOperatorClosure.cfg and finds no violation of either invariant 4ms
+     × AC1 wrong programs: TLC finds each planted .cfg violating the invariant it names 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  chrome.test.ts > AC4 #4437.d23ca11b Every top-level workflow uses View, Select, Answer and Type with zero tab or dock concepts exposed > AC4 with a plug-in installed the window is the list and one page, with no tab, on an ask, a session and the plug-in's page
+AssertionError: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "on the plug-in page \"Board: alpha\", the window's regions are [\"page/Board/alpha\",\"lane\",\"box\"], not the list (\"list\", or \"agent-slot\" holding a plug-in in its place) then one page (its address)",
++ ]
+
+ ❯ chrome.test.ts:35:35
+     33| describe(`AC4 ${ID.chrome} Every top-level workflow uses View, Select,…
+     34|   it('AC4 with a plug-in installed the window is the list and one page…
+     35|     expect(await boardProblems()).toEqual([]);
+       |                                   ^
+     36|   }, 30 * MIN);
+     37|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  chrome.test.ts > AC4 #4437.d23ca11b Every top-level workflow uses View, Select, Answer and Type with zero tab or dock concepts exposed > AC4 wrong program: a shell that draws a tab strip over the page (plant-tab-strip) fails, naming the tab
+Error: crates/deep-app/Cargo.toml has no feature plant-tab-strip (README, Plants), so this wrong program can't be built: error: failed to select a version for `deep-app`.
+    ... required by package `deep-replica v0.0.0 (~/.local/share/opencode/worktree/05ff91/issue-4437-acceptance/crates/deep-replica)`
+versions that meet the requirements `*` (locked to 0.0.0) are: 0.0.0
+
+package `deep-replica` depends on
+ ❯ cargo helpers.ts:37:22
+     35|   if (r.code === 0) return;
+     36|   const missing = [...args.join(' ').matchAll(/(plant-[\w-]+)/g)].map(…
+     37|   if (missing) throw Error(`crates/deep-app/Cargo.toml has no feature …
+       |                      ^
+     38|   blocked(`cargo build ${args.join(' ')} failed: ${r.stderr.split('\n'…
+     39| }
+ ❯ helpers.ts:49:7
+ ❯ boardReplica helpers.ts:60:88
+ ❯ boardProblems chrome.test.ts:12:13
+ ❯ chrome.test.ts:53:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  model.test.ts > AC1 #4437.8cf550ac FourOperatorClosure.tla passes with 0 violations of SelectIsStrictlyReadOnly and NoDeadEndPreferences > AC1 TLC checks formal/tla-ux/FourOperatorClosure.tla with FourOperatorClosure.cfg and finds no violation of either invariant
+AssertionError: formal/tla-ux/FourOperatorClosure.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ modelFiles model.test.ts:20:65
+     18|   const spec = join(FOLDER, `${MODEL}.tla`);
+     19|   const cfg = join(FOLDER, cfgName);
+     20|   expect(existsSync(spec), `formal/tla-ux/${MODEL}.tla exists`).toBe(t…
+       |                                                                 ^
+     21|   expect(existsSync(cfg), `formal/tla-ux/${cfgName} exists`).toBe(true…
+     22|   const text = readFileSync(spec, 'utf8');
+ ❯ model.test.ts:46:27
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  model.test.ts > AC1 #4437.8cf550ac FourOperatorClosure.tla passes with 0 violations of SelectIsStrictlyReadOnly and NoDeadEndPreferences > AC1 wrong programs: TLC finds each planted .cfg violating the invariant it names
+AssertionError: formal/tla-ux/FourOperatorClosure.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ modelFiles model.test.ts:20:65
+     18|   const spec = join(FOLDER, `${MODEL}.tla`);
+     19|   const cfg = join(FOLDER, cfgName);
+     20|   expect(existsSync(spec), `formal/tla-ux/${MODEL}.tla exists`).toBe(t…
+       |                                                                 ^
+     21|   expect(existsSync(cfg), `formal/tla-ux/${cfgName} exists`).toBe(true…
+     22|   const text = readFileSync(spec, 'utf8');
+ ❯ model.test.ts:57:29
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  preferences.test.ts > AC3 #4437.0e75bb17 Zero entries in ⌘K produce an empty non-actionable box draft > AC3 every preference ⌘, or a preference word lists, chosen, drafts a change in the box and sends nothing
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "choosing the preference \"Appearance\" from ⌘, leaves the box's draft \"\", with nothing to send",
++   "choosing the preference \"Keys\" from ⌘, leaves the box's draft \"\", with nothing to send",
++ ]
+
+ ❯ preferences.test.ts:64:30
+     62| describe(`AC3 ${ID.draft} Zero entries in ⌘K produce an empty non-acti…
+     63|   it('AC3 every preference ⌘, or a preference word lists, chosen, draf…
+     64|     expect(await deadEnds()).toEqual([]);
+       |                              ^
+     65|   }, 30 * MIN);
+     66|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  preferences.test.ts > AC3 #4437.0e75bb17 Zero entries in ⌘K produce an empty non-actionable box draft > AC3 wrong program: an app keeping the Appearance and Keys entries (plant-dead-end-preferences) fails, naming them
+Error: crates/deep-app/Cargo.toml has no feature plant-dead-end-preferences (README, Plants), so this wrong program can't be built: error: failed to select a version for `deep-app`.
+    ... required by package `deep-replica v0.0.0 (~/.local/share/opencode/worktree/05ff91/issue-4437-acceptance/crates/deep-replica)`
+versions that meet the requirements `*` (locked to 0.0.0) are: 0.0.0
+
+package `deep-replica` depends on
+ ❯ cargo helpers.ts:37:22
+     35|   if (r.code === 0) return;
+     36|   const missing = [...args.join(' ').matchAll(/(plant-[\w-]+)/g)].map(…
+     37|   if (missing) throw Error(`crates/deep-app/Cargo.toml has no feature …
+       |                      ^
+     38|   blocked(`cargo build ${args.join(' ')} failed: ${r.stderr.split('\n'…
+     39| }
+ ❯ helpers.ts:49:7
+ ❯ plainReplica helpers.ts:61:88
+ ❯ preferenceEntries preferences.test.ts:18:13
+ ❯ deadEnds preferences.test.ts:57:28
+ ❯ preferences.test.ts:68:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  select.test.ts > AC2 #4437.e6edce4a Selecting any entry in ⌘K or the list never mutates the record, runs a plug-in action, approves an ask or sends to an agent > AC2 choosing "Refresh board" in ⌘K by Return or a click sends the hub nothing and drafts the command in the box
+AssertionError: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "choosing \"Refresh board\" in ⌘K by Return sent the hub command.run {\"action\":\"ext.board.refresh\"}",
++   "choosing \"Refresh board\" in ⌘K by Return left the box's draft \"\", which doesn't name \"Refresh board\"",
++   "choosing \"Refresh board\" in ⌘K by a click sent the hub command.run {\"action\":\"ext.board.refresh\"}",
++   "choosing \"Refresh board\" in ⌘K by a click left the box's draft \"\", which doesn't name \"Refresh board\"",
++ ]
+
+ ❯ select.test.ts:43:81
+     41| describe(`AC2 ${ID.select} Selecting any entry in ⌘K or the list never…
+     42|   it(`AC2 choosing "${BOARD_COMMAND}" in ⌘K by Return or a click sends…
+     43|     expect([...await commandChosen('return'), ...await commandChosen('…
+       |                                                                                 ^
+     44|   }, 30 * MIN);
+     45|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  select.test.ts > AC2 #4437.e6edce4a Selecting any entry in ⌘K or the list never mutates the record, runs a plug-in action, approves an ask or sends to an agent > AC2 wrong program: a ⌘K that runs a plug-in command on Return (plant-commandk-runs-command) fails, naming command.run
+Error: crates/deep-app/Cargo.toml has no feature plant-commandk-runs-command (README, Plants), so this wrong program can't be built: error: failed to select a version for `deep-app`.
+    ... required by package `deep-replica v0.0.0 (~/.local/share/opencode/worktree/05ff91/issue-4437-acceptance/crates/deep-replica)`
+versions that meet the requirements `*` (locked to 0.0.0) are: 0.0.0
+
+package `deep-replica` depends on
+ ❯ cargo helpers.ts:37:22
+     35|   if (r.code === 0) return;
+     36|   const missing = [...args.join(' ').matchAll(/(plant-[\w-]+)/g)].map(…
+     37|   if (missing) throw Error(`crates/deep-app/Cargo.toml has no feature …
+       |                      ^
+     38|   blocked(`cargo build ${args.join(' ')} failed: ${r.stderr.split('\n'…
+     39| }
+ ❯ helpers.ts:49:7
+ ❯ boardReplica helpers.ts:60:88
+ ❯ commandChosen helpers.ts:104:13
+ ❯ select.test.ts:51:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  8 failed | 2 passed (10)
+   Start at  10:36:20
+   Duration  18.34s (tests 96%, import 3%, transform 1%)
+
