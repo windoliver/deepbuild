@@ -215,13 +215,9 @@ fn largest_rect(raster: &[u32], [w, h]: [usize; 2], id: u32, step: usize) -> Opt
 
 /// A PNG's pixels as a JPEG, for `still: jpeg`.
 fn jpeg_of_png(png: &[u8]) -> Result<Vec<u8>, String> {
-    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+    let img = deep_pixels::load_from_memory_with_format(png, deep_pixels::ImageFormat::Png)
         .map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90)
-        .encode_image(&img.to_rgb8())
-        .map_err(|e| e.to_string())?;
-    Ok(out)
+    deep_pixels::gpui::jpeg(&img.to_rgb8(), 90).map_err(|e| e.to_string())
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {

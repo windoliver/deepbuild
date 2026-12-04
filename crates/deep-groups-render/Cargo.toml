@@ -24,7 +24,7 @@ deep-scene3d-render = { path = "../deep-scene3d-render" }
 bytemuck = { version = "1", features = ["derive"] }
 # Issue #1250: the indexed operator's determinism class, read from its module (#464).
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+deep-pixels = { path = "../deep-pixels" }
 serde_json = { version = "1", features = ["preserve_order"] }
 wgpu = { version = "30", default-features = false }
 

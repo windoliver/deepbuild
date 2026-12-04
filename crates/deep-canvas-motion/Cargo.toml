@@ -19,5 +19,9 @@ deep-canvas-marks = { path = "../deep-canvas-marks" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
 [[test]]
+name = "acceptance_4385_jump_keys"
+path = "../../tests/acceptance/4385/jump_keys.rs"
+
+[[test]]
 name = "acceptance_4400_spring"
 path = "../../tests/acceptance/4400/spring.rs"
