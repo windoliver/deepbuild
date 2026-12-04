@@ -887,7 +887,6 @@ class Hub {
     for (const d of drafts) if (d.kind === 'session.loaded') this.rulesLoaded.set(meta.session, loaded.add((d.data.files as { path: string }[])[0]!.path));
     if (meta.event === 'SessionStart' || meta.event === 'SessionEnd') { this.rulesHeard.delete(meta.session); if (meta.event === 'SessionEnd') this.rulesLoaded.delete(meta.session); return undefined; }
     if (!scoped) return undefined;
-    // A call blocked before it runs hears nothing.
     const blocked = ruled !== EMPTY_REPLY && (JSON.parse(ruled) as { exit: number }).exit !== 0;
     const heard = this.rulesHeard.get(meta.session) ?? new Set<string>();
     this.rulesHeard.set(meta.session, heard);
