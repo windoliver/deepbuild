@@ -13,7 +13,7 @@ publish = false
 # The pinned sRGB transfer the levels average through, in linear light.
 deep-canvas = { path = "../deep-canvas" }
 # #4370: PNG and JPEG pictures decoded inside the decode caps, through the workspace's one picture facade.
-deep-pixels = { path = "../deep-pixels" }
+image = { package = "deep-pixels", path = "../deep-pixels" }
 # #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own
 # decoders, used directly so a frame source can move between the service's workers.
 gif = "0.14"

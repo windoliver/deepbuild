@@ -451,7 +451,7 @@ fn map_size(bytes: &[u8]) -> Option<(u32, u32, bool)> {
         let (w, h, levels) = (at(20)?, at(24)?.max(1), at(40)?);
         return Some((w, h, w % 4 == 0 && h % 4 == 0 && levels == full_chain(w, h)));
     }
-    let reader = deep_pixels::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
     let (w, h) = reader.ok()?.into_dimensions().ok()?;
     Some((w, h, false))
 }

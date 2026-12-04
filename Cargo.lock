@@ -2173,7 +2173,6 @@ dependencies = [
  "gpui-kit",
  "gpui-pre-apple",
  "gpui-shell",
- "image",
  "libc",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
@@ -2752,7 +2751,7 @@ name = "deep-pixels"
 version = "0.0.0"
 dependencies = [
  "bytemuck",
- "image",
+ "gpui-kit",
  "png",
  "zune-core",
  "zune-jpeg",

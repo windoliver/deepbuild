@@ -41,7 +41,7 @@ deep-canvas-graph = { path = "../deep-canvas-graph" }
 deep-marks-vello = { path = "../deep-marks-vello" }
 deep-text = { path = "../deep-text" }
 deep-text-gpui = { path = "../deep-text-gpui", default-features = false }
-deep-pixels = { path = "../deep-pixels", features = ["image"] }
+image = { package = "deep-pixels", path = "../deep-pixels" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #373: goldens and snapshots render with Vello CPU, its f32 pipeline at the scalar SIMD
 # level (the scalar level on every platform comes from deep-text's fearless_simd feature). Issue
@@ -60,6 +60,7 @@ skrifa = { version = "0.44", default-features = false, features = ["autohint_sha
 
 # The GPU ledger the GPUI patch adds to the Metal renderer: frame command buffers and their time.
 [target.'cfg(target_os = "macos")'.dependencies]
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 deep-replica = { path = "../deep-replica" }
 deep-text-gpui = { path = "../deep-text-gpui" }
 deep-marks-gpui = { path = "../deep-marks-gpui" }

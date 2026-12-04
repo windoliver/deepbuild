@@ -19,6 +19,7 @@ use gpui_kit::*;
 pub use deep_app::gpu_view::{unwatch, watch};
 pub use deep_replica::headless_context;
 pub use gpui_kit::{HeadlessAppContext, RenderImage};
+pub use image::gpui::frame;
 
 /// The shell's question card in its slot.
 #[derive(Clone, Debug)]
@@ -95,10 +96,8 @@ fn page_picture(cell: u32, colors: &[[u8; 3]], size: [u32; 2]) -> Option<Arc<Ren
             bgra.extend_from_slice(&[b, g, r, 255]);
         }
     }
-    let frame = deep_pixels::RgbaImage::from_raw(size[0], size[1], bgra)?;
-    Some(Arc::new(RenderImage::new([deep_pixels::gpui::frame(
-        frame,
-    )])))
+    let frame = image::RgbaImage::from_raw(size[0], size[1], bgra)?;
+    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
 }
 
 fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
@@ -341,9 +340,9 @@ impl Win {
     }
 
     /// The renderer's image of the whole window, RGBA.
-    pub fn capture(&self, cx: &mut HeadlessAppContext) -> Result<deep_pixels::RgbaImage, String> {
+    pub fn capture(&self, cx: &mut HeadlessAppContext) -> Result<image::RgbaImage, String> {
         cx.capture_screenshot(self.handle)
-            .map(deep_pixels::gpui::from_gpui)
+            .map(image::gpui::from_gpui)
             .map_err(|e| format!("no capture: {e}"))
     }
 

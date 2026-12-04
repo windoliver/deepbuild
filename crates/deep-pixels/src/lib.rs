@@ -14,7 +14,7 @@ mod animation;
 mod buffer;
 pub mod codecs;
 mod dynamic;
-#[cfg(feature = "image")]
+#[cfg(feature = "gpui")]
 pub mod gpui;
 pub mod imageops;
 pub mod metadata;
