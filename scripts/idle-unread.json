@@ -137,22 +137,5 @@
   "tests/acceptance/522/helpers.ts": 1,
   "tests/acceptance/534/ac04-budgets.test.ts": 1,
   "tests/acceptance/537/helpers.ts": 1,
-  "tests/acceptance/538/helpers.ts": 1,
-  "tests/acceptance/543/helpers.ts": 1,
-  "tests/acceptance/546-redraft-3442-pipelined/frames.test.ts": 1,
-  "tests/acceptance/547/ac4-keyframes.test.ts": 1,
-  "tests/acceptance/548/ac3-budgets.test.ts": 2,
-  "tests/acceptance/553/helpers.ts": 1,
-  "tests/acceptance/556-redraft-ac5/ac5-budgets.test.ts": 1,
-  "tests/acceptance/556/ac05-budgets.test.ts": 1,
-  "tests/acceptance/732/ac10-budgets.test.ts": 1,
-  "tests/acceptance/761-redraft-1830/budgets.test.ts": 2,
-  "tests/acceptance/829/helpers.ts": 1,
-  "tests/acceptance/900/ac07-budget.test.ts": 1,
-  "tests/acceptance/953-redraft-3442/budget.test.ts": 1,
-  "tests/acceptance/968-redraft-1830/budgets.test.ts": 1,
-  "tests/acceptance/971/helpers.ts": 1,
-  "tests/acceptance/980-redraft-ac9/ac9-budget.test.ts": 1,
-  "tests/acceptance/980/ac09-budget.test.ts": 1,
-  "tests/acceptance/981/ac8-budget.test.ts": 1
+  "tests/acceptance/538/helpers.ts": 1
 }
