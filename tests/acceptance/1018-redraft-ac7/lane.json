@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub's run slots (half the cores): five hubs in turn, each world's first claim runs 200 node:test checks within a 150 s bound and its readers' audit runs within 90 s, which other suites' runs on the same cores would starve" }

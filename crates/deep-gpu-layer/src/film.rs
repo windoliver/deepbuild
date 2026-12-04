@@ -234,7 +234,7 @@ fn marks_at(
     Ok((layers, frame.ground, view, lamps, items, volumes))
 }
 
-fn hex(c: &deep_pixels::Rgba<u8>) -> String {
+fn hex(c: &image::Rgba<u8>) -> String {
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }
 

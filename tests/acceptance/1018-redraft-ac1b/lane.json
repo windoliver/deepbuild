@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: hub ports and the machine's check slots; the one file starts a hub, five sessions' deep-hook processes and a 60 s Vitest base run, and judges the five verdicts against a 70 s bound from the last claim", "timed": ["shared-base.test.ts"], "slow": ["shared-base.test.ts"] }

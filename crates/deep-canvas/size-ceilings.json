@@ -1,8 +1,8 @@
 {
-  "crates/deep-canvas/src/document/check.rs": 2351,
+  "crates/deep-canvas/src/document/check.rs": 2328,
   "crates/deep-canvas/src/document/packs.rs": 2779,
   "crates/deep-canvas/src/expr.rs": 2306,
   "crates/deep-canvas/src/registry/mod.rs": 3493,
-  "crates/deep-canvas/src/schedule/mod.rs": 3494,
+  "crates/deep-canvas/src/schedule/mod.rs": 3487,
   "crates/deep-canvas/src/session.rs": 1580
 }
