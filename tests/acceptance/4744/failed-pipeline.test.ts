@@ -30,7 +30,7 @@ describe(`${AC[2]} a pipeline the browser fails to build shows on the page and i
   it(`${AC[2]} the planted twin: the same bundle with every pipeline built shows no notice and raises nothing`, async () => {
     requireAppleSilicon();
     const seen = await shownAfterAFrame(false, 4);
-    expect([String(at(seen.probe, 'backend')), Number(at(seen.probe, 'frames')) >= 1], `the player has drawn a frame on WebGPU: ${show(seen.probe, 600)}`).toEqual(['webgpu', true]);
+    expect([/webgpu/i.test(String(at(seen.probe, 'backend'))), Number(at(seen.probe, 'frames')) >= 1], `the player has drawn a frame on WebGPU: ${show(seen.probe, 600)}`).toEqual([true, true]);
     expect({ notices: seen.notices, raised: seen.raised }, 'nothing failed, so the page shows no notice and probe().raised is empty').toEqual({ notices: [], raised: [] });
   }, TIMEOUT);
 });

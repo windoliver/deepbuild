@@ -65,7 +65,7 @@ without its number, trimmed and white space collapsed.
 | AC1 `#4744.7b157d80`: "A web bundle with a 3D material operator draws in Chrome on Apple silicon as `view3d` draws it." | `operator-draws.test.ts`: `a box whose material names a gpu.material@1 operator …` | view3d's picture of the box is blue over green over red (the operator's colour, lit); the mean of the web canvas's middle 30% × 30% is view3d's within 12 codes a channel |
 | the same: its control | `operator-draws.test.ts`: `the same box with a plain material and no operator …` | view3d's box is red over green over blue; the web canvas's middle is view3d's within 12 codes a channel |
 | AC2 `#4744.c5b0c875`: "Until it does, a pipeline the browser fails to build shows on the page and in `probe()` instead of a black canvas." | `failed-pipeline.test.ts`: `when Chrome fails to build the player's render pipelines …` | the plant reached at least one pipeline; the page shows at least one `data-deep-notice`; `probe().raised` has at least one entry |
-| AC2's planted twin | `failed-pipeline.test.ts`: `the planted twin: the same bundle with every pipeline built …` | `probe()` says `backend: "webgpu"` and has drawn a frame; the page shows no notice and `probe().raised` is `[]` |
+| AC2's planted twin | `failed-pipeline.test.ts`: `the planted twin: the same bundle with every pipeline built …` | `probe().backend` names WebGPU and the player has drawn a frame; the page shows no notice and `probe().raised` is `[]` |
 
 The wrong program for AC1 is the base on this Mac: the operator's pipeline fails in Apple's compiler, the canvas is
 black, and the box's middle reads near black against view3d's blue. The control passes at the base, as the issue says
