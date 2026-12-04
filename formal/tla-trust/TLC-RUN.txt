@@ -20,3 +20,50 @@ Error: Invariant ZeroLargeSecretBoundaryLeak is violated.
 ## ArchiveScrubAndRotation.fixed-margin.cfg
 Error: Invariant ZeroLargeSecretBoundaryLeak is violated.
 532 states generated, 382 distinct states found, 118 states left on queue.
+
+# TLC on RelayAndLearnedLayer.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RelayAndLearnedLayer.tla
+
+## RelayAndLearnedLayer.cfg
+Model checking completed. No error has been found.
+30896 states generated, 13580 distinct states found, 0 states left on queue.
+
+## RelayAndLearnedLayer.bash-first-hand.cfg
+Error: Invariant NoUnvouchedOutsideInSlice is violated.
+215 states generated, 150 distinct states found, 144 states left on queue.
+
+## RelayAndLearnedLayer.read-anywhere.cfg
+Error: Invariant NoUnvouchedOutsideInSlice is violated.
+227 states generated, 154 distinct states found, 148 states left on queue.
+
+## RelayAndLearnedLayer.no-inherit.cfg
+Error: Invariant NoUnvouchedOutsideInSlice is violated.
+13325 states generated, 6662 distinct states found, 6584 states left on queue.
+
+## RelayAndLearnedLayer.old-switches.cfg
+Error: Invariant LooseningHeld is violated.
+79 states generated, 43 distinct states found, 38 states left on queue.
+
+## RelayAndLearnedLayer.all-bash-outside.cfg
+Error: Invariant CheckOutputCounts is violated.
+219 states generated, 150 distinct states found, 144 states left on queue.
+
+## RelayAndLearnedLayer.skips-seat-check.cfg
+Error: Invariant NoSeatSpoofing is violated.
+23946 states generated, 11949 distinct states found, 11254 states left on queue.
+
+## RelayAndLearnedLayer.joins-after-start.cfg
+Error: Invariant StartAtMostOnce is violated.
+24083 states generated, 12031 distinct states found, 153 states left on queue.
+
+## RelayAndLearnedLayer.unbounded-outbox.cfg
+Error: Invariant BoundedRelayOutbox is violated.
+23951 states generated, 11952 distinct states found, 11509 states left on queue.
+
+## RelayAndLearnedLayer.drops-every-frame.cfg
+Error: Invariant HonestFramesForwarded is violated.
+10164 states generated, 5088 distinct states found, 5036 states left on queue.
+
+## RelayAndLearnedLayer.refuses-open-seats.cfg
+Error: Invariant OpenSeatsTaken is violated.
+219 states generated, 111 distinct states found, 108 states left on queue.

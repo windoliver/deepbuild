@@ -41,6 +41,27 @@ A TLA+ model of the learned layer judging changes that rest on an agent's transc
 | `old-switches` | the classifier knows only `--insecure` and `curl -k` | `LooseningHeld` |
 | `all-bash-outside` | every Bash result is outside content, a check's output too | `CheckOutputCounts` |
 
+## The relay
+
+The same module also models the shipped relay's relay@1 matches (`control`, `forward` and `Conn::send` in `crates/deep-relay/src/relay.rs`), for #4420. Each behavior plays one part: `Init` picks the learned layer or the relay, so `RelayAndLearnedLayer.cfg` checks both, and the two state spaces add rather than multiply. Three connections reach one two-seat match: each may join once, send frames stamped with either seat, read one message from its outbox, or leave. The relay seats a join while a seat is free and the match has neither started nor forwarded a frame, sends `start` when the last seat is taken, forwards a frame to the match's other seats, and closes a seat whose outbox would pass `Cap` (2 messages here; the relay's 1 MiB write buffer). A match whose seats are all empty is gone, and joins after that are not modelled.
+
+- `NoSeatSpoofing`: every frame the relay forwards names its sender's own seat.
+- `StartAtMostOnce`: a match's `start` goes once.
+- `BoundedRelayOutbox`: no outbox holds more than `Cap`.
+- `HonestFramesForwarded` and `OpenSeatsTaken`: a frame naming its sender's seat is forwarded, and a join to a free seat before the start is seated, so refusing everything does not pass.
+
+`RelayAndLearnedLayer.cfg` also checks the relay. Each wrong program below replaces one of its definitions with `Off`:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `skips-seat-check` | a frame is forwarded whatever seat it names (the base's `forward`) | `NoSeatSpoofing` |
+| `joins-after-start` | a seat freed after the start, before any frame, takes a new join (the base's `control`) | `StartAtMostOnce` |
+| `unbounded-outbox` | an outbox grows however far its reader falls behind | `BoundedRelayOutbox` |
+| `drops-every-frame` | no frame is forwarded | `HonestFramesForwarded` |
+| `refuses-open-seats` | every join is refused | `OpenSeatsTaken` |
+
+relay@2's copies forward a leaving seat's frames (#277), so the seat check covers relay@1 connections alone, and relay@2 is not modelled.
+
 # VerdictAndCarrySoundness
 
 A TLA+ model of the verdict engine's waivers and carried results (`waivedFailure` and `Selection.declaredCarry` in `packages/verdicts/src/engine.ts`, `approvedByYou` used by `packages/gate/src/checkouts.ts` too), for #4421. A `claude-code` claim's check fails in `test_A` or `test_B` with the same error, and up to two waivers of that error are approved by you, `codex`, `claude-code` or an extension, each naming a test. Check X declares `src/**`, check Y declares `package-lock.json` and `docs/**`, X's runs recorded reads or recorded none, and changes from the earlier commit touch `src/a.ts`, `package-lock.json` or `docs/guide.md`. X depends on `src/a.ts` and on the installed dependencies the lockfile pins, which a read trace never names.
