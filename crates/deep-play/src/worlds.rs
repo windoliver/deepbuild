@@ -271,8 +271,10 @@ pub fn inline(
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
-        let rows = reply["occurrences"].as_array().cloned().unwrap_or_default();
-        lists.insert(format!("{id}.occurrences"), json!(timed(&rows, w)));
+        let rows = reply["occurrences"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
         output_channels(id, w, &reply, &poses, &frames, whole, &mut channels)
             .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
