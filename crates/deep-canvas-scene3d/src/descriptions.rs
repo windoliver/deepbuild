@@ -32,6 +32,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "mesh.asset@1" => "a mesh from a glTF asset by hash and node, shared by every item naming it",
         "mesh.sequence@1" => "a baked sequence of meshes played over time, such as cloth or a splash",
         "mesh.logic@1" => "a mesh a logic item writes during play, chunk by chunk, into fixed-size arrays",
+        "mesh.ribbon@1" => "a ribbon between two anchors along an arc or a curve, value × scale m wide, flat or round, its dashes marching from `from` to `to`",
         "cutaway@1" => "cuts the scene away past up to four planes to show what is inside",
         "instance@1" => "many copies of an item, placed by columns, a scatter or a logic item's rows",
         "effect@1" => "a GPU effect anchored in the scene: flare, depth of field, plumes, arcs or airflow",
