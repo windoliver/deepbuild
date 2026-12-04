@@ -18,7 +18,6 @@ import { basename, dirname, join } from 'node:path';
 import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
-import { afterSleep, sleptReason } from './gate-sleep.js';
 import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps, type Plant } from './plant.js';
@@ -31,7 +30,7 @@ import { stopOnHost } from './host-gate.js';
 import type { Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
-import type { GateOptions, RunKey, Surface } from './gate-options.js';
+import { afterSleep, sleptReason, type GateOptions, type RunKey, type Surface } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
 
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
