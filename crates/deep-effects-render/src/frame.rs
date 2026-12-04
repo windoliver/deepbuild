@@ -190,6 +190,7 @@ pub struct Effects {
     pub op_doc: Option<(Value, Options, deep_canvas_effects::check::CheckOptions)>,
     /// The structural steps' planted programs (#483) the document's operators run under.
     pub op_hooks: crate::docops::Hooks,
+    pub op_images: BTreeMap<String, Image>,
     /// The document's composed pass and compute operators (#429), run in the effects chain.
     pub docops: Option<crate::docops::DocOps>,
     /// Each operator's resolution this frame, by item; 1 when not given.
@@ -295,6 +296,7 @@ impl Effects {
             dirt: None,
             op_doc: None,
             op_hooks: crate::docops::Hooks::default(),
+            op_images: BTreeMap::new(),
             docops: None,
             op_resolution: BTreeMap::new(),
             op_canonical: false,
@@ -1027,6 +1029,7 @@ impl Effects {
             self.profiler = lost.profiler;
             self.op_doc = lost.op_doc;
             self.op_hooks = lost.op_hooks;
+            self.op_images = lost.op_images;
             self.op_resolution = lost.op_resolution;
             self.op_canonical = lost.op_canonical;
             self.built_on = Some(device.epoch);
@@ -1035,7 +1038,7 @@ impl Effects {
             return;
         }
         if let Some((doc, options, planted)) = &self.op_doc {
-            self.docops = Some(crate::docops::DocOps::with(
+            let mut ops = crate::docops::DocOps::with(
                 device,
                 doc,
                 *options,
@@ -1043,7 +1046,9 @@ impl Effects {
                 &[],
                 self.op_hooks,
                 BTreeMap::new(),
-            ));
+            );
+            ops.hold_images(device, &self.op_images);
+            self.docops = Some(ops);
         }
         if let Some(ops) = self.docops.as_mut().filter(|_| replaced) {
             ops.rebuild_after_loss();

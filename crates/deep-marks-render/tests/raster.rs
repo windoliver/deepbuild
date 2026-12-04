@@ -97,7 +97,7 @@ fn a_stroke_under_one_device_px_draws_at_one_px_with_its_alpha_scaled_by_its_wid
     );
     let answer = run("raster", &json!({"out": out, "doc": doc, "look": look()}));
     assert_eq!(answer["ok"], json!(true), "{answer}");
-    let image = image::open(&out).unwrap().to_rgb8();
+    let image = deep_pixels::open(&out).unwrap().to_rgb8();
     for x in 2..38 {
         // Ink at alpha 0.25 over white, composited in encoded sRGB: 191.25.
         let row = image.get_pixel(x, 10)[0];
@@ -112,7 +112,7 @@ fn a_stroke_under_one_device_px_draws_at_one_px_with_its_alpha_scaled_by_its_wid
 }
 
 /// Whether any pixel of `image` in `x0..x1` × `y0..y1` holds ink (anything but white).
-fn inked(image: &image::RgbImage, (x0, x1): (u32, u32), (y0, y1): (u32, u32)) -> bool {
+fn inked(image: &deep_pixels::RgbImage, (x0, x1): (u32, u32), (y0, y1): (u32, u32)) -> bool {
     (y0..y1).any(|y| (x0..x1).any(|x| image.get_pixel(x, y).0 != [255, 255, 255]))
 }
 
@@ -136,7 +136,7 @@ fn a_text_draws_within_its_line_limit_and_box_as_the_fit_shows() {
                 "box": {"w": 120, "h": 20}, "overflow": overflow, "max_lines": 1}}}});
         let answer = run("raster", &json!({"out": out, "doc": doc, "look": look()}));
         assert_eq!(answer["ok"], json!(true), "{answer}");
-        let image = image::open(&out).unwrap().to_rgb8();
+        let image = deep_pixels::open(&out).unwrap().to_rgb8();
         assert!(
             inked(&image, (16, 136), (16, 36)),
             "{overflow}: the text draws in its box"
@@ -251,7 +251,7 @@ fn a_layout_frame_draws_its_children_where_its_layout_puts_them() {
         let out = dir.join(format!("{name}.png"));
         let answer = run("raster", &json!({"out": out, "doc": doc, "look": look}));
         assert_eq!(answer["ok"], json!(true), "{name}: the row draws: {answer}");
-        let image = image::open(&out).unwrap().to_rgb8();
+        let image = deep_pixels::open(&out).unwrap().to_rgb8();
         let at = |x: u32, y: u32| image.get_pixel(x, y).0;
         assert_eq!(
             at(25, 25),
@@ -305,7 +305,7 @@ fn a_lit_group_below_full_opacity_composites_its_children_as_one_unit() {
     let out = dir.join("lit-opacity.png");
     let answer = run("raster", &json!({"out": out, "doc": doc, "look": look}));
     assert_eq!(answer["ok"], json!(true), "the lit group draws: {answer}");
-    let image = image::open(&out).unwrap().to_rgb8();
+    let image = deep_pixels::open(&out).unwrap().to_rgb8();
     // Black over blue at half opacity; lit white (ambient 0.25: code 137) at half where it shows.
     assert_eq!(
         image.get_pixel(15, 10).0,
@@ -348,7 +348,7 @@ fn drawn_at(name: &str, doc: &Value, look: &Value, t: i64, at: [u32; 2]) -> [u8;
         &json!({"out": out, "doc": doc, "look": look, "t": t}),
     );
     assert_eq!(answer["ok"], json!(true), "{name} draws: {answer}");
-    let image = image::open(&out).unwrap().to_rgb8();
+    let image = deep_pixels::open(&out).unwrap().to_rgb8();
     std::fs::remove_dir_all(&dir).ok();
     image.get_pixel(at[0], at[1]).0
 }
@@ -473,7 +473,7 @@ fn an_occluding_path_shadows_what_is_behind_it_and_stays_lit() {
         let out = dir.join(format!("{name}.png"));
         let answer = run("raster", &json!({"out": out, "doc": doc, "look": look}));
         assert_eq!(answer["ok"], json!(true), "{name} draws: {answer}");
-        let image = image::open(&out).unwrap().to_rgb8();
+        let image = deep_pixels::open(&out).unwrap().to_rgb8();
         std::fs::remove_dir_all(&dir).ok();
         image
     };
@@ -481,7 +481,7 @@ fn an_occluding_path_shadows_what_is_behind_it_and_stays_lit() {
         let on = draw(&format!("shadow-{name}"), &doc(light.clone(), true));
         let off = draw(&format!("shadow-{name}-off"), &doc(light, false));
         let (behind, face, before) = ((200, 80), (128, 80), (60, 80));
-        let at = |image: &image::RgbImage, (x, y): (u32, u32)| image.get_pixel(x, y).0;
+        let at = |image: &deep_pixels::RgbImage, (x, y): (u32, u32)| image.get_pixel(x, y).0;
         assert!(
             near(at(&on, behind), [137; 3]),
             "{name}: behind the wall: {:?}",

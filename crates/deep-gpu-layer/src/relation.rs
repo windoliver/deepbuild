@@ -230,7 +230,7 @@ fn draw(
             ));
         };
         if ext == "png" {
-            bytes = image::load_from_memory(&bytes)
+            bytes = deep_pixels::load_from_memory(&bytes)
                 .map_err(|e| refused("render_failed", e.to_string()))?
                 .to_rgba8()
                 .into_raw();

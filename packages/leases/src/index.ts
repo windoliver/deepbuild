@@ -172,7 +172,7 @@ export const MEM_KEPT_MB = 4096;
 /** The kinds a table with a fixed list of resources leases: the planted wrong program of AC4. */
 const FIXED = ['port', 'cpu.slot'];
 /** The kinds the table's state is folded from. */
-const FOLDED = ['lease.acquired', 'lease.stale', 'lease.released', 'session.start', 'session.end', 'session.gone', 'process.tracked', 'process.ended'];
+const FOLDED = ['lease.acquired', 'lease.stale', 'lease.released', 'move.refused', 'session.start', 'session.end', 'session.gone', 'process.starting', 'process.tracked', 'process.ended', 'run.cleaned'];
 
 interface Kind extends DeclaredKind { n?: number; free?: (key: string) => Promise<boolean> }
 interface Held { lease: Lease; run?: string; agent?: { pid: number; start: string }; stale: boolean }
@@ -205,6 +205,7 @@ class Table implements LeaseTable {
   private readonly ending = new Set<string>();
   /** Each run's recorded processes: by ID, the process.ended that proves it gone, once there is one. */
   private readonly procs = new Map<string, Map<number, string | undefined>>();
+  private readonly startingUntracked = new Set<string>();
   private cursor = 0;
   private reading: Promise<void> = Promise.resolve();
 
@@ -277,9 +278,19 @@ class Table implements LeaseTable {
         }
         break;
       }
+      case 'move.refused':
+        if (e.writer === 'core' && d.event === 'lease.acquired') this.held.delete(`lease:${String(d.event_id)}`);
+        break;
+      case 'process.starting':
+        this.startingUntracked.add(d.run as string);
+        break;
+      case 'run.cleaned':
+        this.startingUntracked.delete(d.run as string);
+        break;
       case 'process.tracked':
       case 'process.ended': {
         const run = d.run as string;
+        this.startingUntracked.delete(run);
         const procs = this.procs.get(run) ?? this.procs.set(run, new Map()).get(run)!;
         procs.set(d.pid as number, e.kind === 'process.ended' ? e.id : undefined);
         this.forgetRuns();
@@ -346,7 +357,7 @@ class Table implements LeaseTable {
     let refused = this.decideAll(caller, asks, kinds);
     if (refused) return refused;
     // A key nobody here holds is asked of its kind's free check: one something outside DeepBuild holds is refused.
-    // Other requests go on while it is open, so the decision is taken again once every check answers.
+    // Other requests go on while it is open, so the decision is taken again, on the record read again, once every check answers.
     const checks = asks.flatMap((ask, i) => (kinds[i]!.free && !this.overlapping(kinds[i]!, ask.resource).length ? [i] : []));
     if (checks.length) {
       const answers = await Promise.all(checks.map((i) => kinds[i]!.free!(asks[i]!.resource.key).catch(() => false)));
@@ -355,6 +366,7 @@ class Table implements LeaseTable {
         const { resource } = asks[taken]!;
         return { status: 'refused', reason: 'taken', holders: [], message: `${resource.kind} ${resource.key} on ${resource.host} is taken outside DeepBuild: its free check said so`, resource };
       }
+      await this.sync();
       refused = this.decideAll(caller, asks, kinds);
       if (refused) return refused;
     }
@@ -366,6 +378,12 @@ class Table implements LeaseTable {
     } catch (error) {
       for (const lease of leases) this.held.delete(lease.id);
       throw error;
+    }
+    await this.sync();
+    const lost = leases.filter((l) => !this.held.has(l.id));
+    if (lost.length) {
+      for (const lease of leases) { const h = this.held.get(lease.id); if (h) await this.end(h, []); }
+      return this.decideAll(caller, asks, kinds) ?? { status: 'refused', reason: 'held', holders: [], message: `the record refused ${names(lost)}: another holder's lease came first`, resource: lost[0]!.resource };
     }
     return { status: 'granted', leases: leases.map((l) => structuredClone(l)) };
   }
@@ -488,7 +506,7 @@ class Table implements LeaseTable {
       }
       const end = await this.ended(h, starts);
       const { running, proof } = this.processes(h.run);
-      if (end && !running.length) await this.end(h, [end, ...proof]);
+      if (end && !running.length && !(h.run && this.startingUntracked.has(h.run))) await this.end(h, [end, ...proof]);
       // A package's lease on a run ends once the supervisor proved each process of the run gone; the supervisor ends
       // its own run's leases itself, after its kind's cleanup check.
       else if (h.lease.holder.startsWith('ext:') && proof.length && !running.length) await this.end(h, proof);
@@ -534,6 +552,7 @@ class Table implements LeaseTable {
     if (!h) return undefined;
     if (h.lease.holder.startsWith('session:')) {
       if (!h.run) throw Error(`${lease} is ${h.lease.holder}'s: a session's lease ends only once the table reads it ended`);
+      if (this.startingUntracked.has(h.run)) throw Error(`${lease} is held open by ${h.run}, whose process is starting and is not yet tracked`);
       const { running } = this.processes(h.run);
       if (running.length) throw Error(`${lease} is held open by ${h.run}'s processes still running: ${running.join(', ')}`);
     }
