@@ -1,4 +1,4 @@
-# 0071: a lint that reads nothing says BLOCKED, and the lint lane holds every --root script to it
+# 0074: a lint that reads nothing says BLOCKED, and the lint lane holds every --root script to it
 
 Decisions in `scripts/lint-root.mjs` and `scripts/empty-root-lint.mjs`, from #4610. `tests/acceptance/4610/` proves them.
 
