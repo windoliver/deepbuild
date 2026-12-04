@@ -176,7 +176,7 @@ impl Run {
                 .as_ref()
                 .map_or_else(Targets::default, |s| s.targets(k));
             let inputs = track.by_step.get(&(k - 1)).map_or(&[][..], Vec::as_slice);
-            if let Err(r) = b.step(inputs, &targets) {
+            if let Err(r) = motor::step(&mut b, &w, self.falls, inputs, &targets) {
                 return Some(json!({"ok": false, "issues": [issue(&r)]}));
             }
             if !coming.is_empty() {
