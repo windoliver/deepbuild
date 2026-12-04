@@ -14,6 +14,8 @@ use deep_canvas::ops;
 
 use crate::scene::{num, Camera, Depth, Refused};
 
+mod alpha;
+pub use alpha::AlphaMode;
 mod chains;
 use chains::{cover_uses, map_use};
 pub use chains::{Chain, MapUse, MapUses};
@@ -120,35 +122,6 @@ impl Lobes {
             || self.retroreflection > 0.0
             || self.flake_weight > 0.0
             || self.subsurface > 0.0
-    }
-}
-
-/// How a material's alpha draws (Material: `alpha_mode`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum AlphaMode {
-    Opaque,
-    /// Drawn where alpha reaches the cutoff, as an opaque part.
-    Mask,
-    /// See-through, back to front by view depth plus its object's `sort_bias`, then ID.
-    Blend,
-    /// Its shaded color times alpha added to what's behind it, depth-tested with no depth write.
-    Add,
-}
-
-impl AlphaMode {
-    /// Whether it draws after the opaque parts, in see-through order.
-    pub fn see_through(self) -> bool {
-        matches!(self, AlphaMode::Blend | AlphaMode::Add)
-    }
-
-    fn read(word: &str) -> Option<AlphaMode> {
-        Some(match word {
-            "opaque" => AlphaMode::Opaque,
-            "mask" => AlphaMode::Mask,
-            "blend" => AlphaMode::Blend,
-            "add" => AlphaMode::Add,
-            _ => return None,
-        })
     }
 }
 

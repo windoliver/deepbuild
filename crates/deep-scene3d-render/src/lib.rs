@@ -22,6 +22,7 @@ pub mod exposure;
 pub mod fill;
 pub mod flare;
 mod glass;
+mod half_float;
 pub mod hdr;
 pub mod held;
 pub mod hidden;
@@ -78,6 +79,7 @@ use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
+use crate::half_float::f16_to_f32;
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
@@ -8635,30 +8637,6 @@ impl Renderer {
     pub fn depth_grows_nearer(&self) -> bool {
         !self.planted.forward_z
     }
-}
-
-/// An IEEE 754 half as the f32 it is exactly.
-fn f16_to_f32(h: u16) -> f32 {
-    let sign = u32::from(h >> 15) << 31;
-    let exp = u32::from((h >> 10) & 0x1f);
-    let frac = u32::from(h & 0x3ff);
-    let bits = match (exp, frac) {
-        (0, 0) => sign,
-        (0, f) => {
-            // Subnormal: normalize.
-            let mut e = 127 - 15 + 1;
-            let mut f = f;
-            while f & 0x400 == 0 {
-                f <<= 1;
-                e -= 1;
-            }
-            sign | (e << 23) | ((f & 0x3ff) << 13)
-        }
-        (31, 0) => sign | 0x7f80_0000,
-        (31, f) => sign | 0x7f80_0000 | (f << 13),
-        (e, f) => sign | ((e + 127 - 15) << 23) | (f << 13),
-    };
-    f32::from_bits(bits)
 }
 
 /// A texture's bytes, `texel` bytes a pixel, rows top-down with no padding.

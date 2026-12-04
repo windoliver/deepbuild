@@ -5,7 +5,7 @@
 import { RECORD_FLOOR, recordRoom } from './disk.js';
 import { execFileSync } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import type tls from 'node:tls';
@@ -22,6 +22,7 @@ import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { writeToken } from './token-file.js';
+import { listenAt, listening, setGatesOff, testHeld } from './hub-files.js';
 import { FileWatch } from './file-watch.js';
 import { reaches } from './memory.js';
 import { ASKING, asksOf } from './rule-asks.js';
@@ -1400,36 +1401,6 @@ class Hub {
     try { this.lock.release(); } catch { /* the OS drops it at exit anyway */ }
     process.exit(code);
   }
-}
-
-/** Whether a process listens at the socket's path: a dead hub's socket refuses, and one that doesn't answer in time counts as live. */
-function listening(path: string): Promise<boolean> {
-  return new Promise((done) => {
-    const sock = net.connect(path);
-    const timer = setTimeout(() => { sock.destroy(); done(true); }, 1000);
-    sock.once('connect', () => { clearTimeout(timer); sock.destroy(); done(true); });
-    sock.once('error', () => { clearTimeout(timer); done(false); });
-  });
-}
-
-/** Values the hub holds by handle from its start, as tests name them in DEEP_HUB_TEST_HELD: scrubbed from all it writes. */
-function testHeld(): string[] {
-  const file = process.env.DEEP_HUB_TEST_HELD;
-  if (!file) return [];
-  try { return readFileSync(file, 'utf8').split('\n').map((v) => v.trim()).filter(Boolean); } catch { return []; }
-}
-/** Where the network listener listens (#1338): `hub.listen` in the hub's config.json, else every interface's port 7433. */
-function listenAt(dir: string): { host: string; port: number } {
-  let at: unknown;
-  try { at = (JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) as { hub?: { listen?: unknown } }).hub?.listen; } catch { /* the default */ }
-  const m = typeof at === 'string' ? /^(.*):(\d{1,5})$/.exec(at) : null;
-  return m ? { host: m[1]!.replace(/^\[|\]$/g, '') || '0.0.0.0', port: Number(m[2]) } : { host: '0.0.0.0', port: 7433 };
-}
-/** `deep off` set or cleared in <root>/gates.json, which only the hub writes, once the OS confirmed you (watch.ts reads it). */
-function setGatesOff(root: Root, off: boolean): void {
-  const file = join(root.dir, 'gates.json');
-  writeFileSync(`${file}.tmp`, `${JSON.stringify({ off, since: Date.now() })}\n`, { mode: 0o600 });
-  renameSync(`${file}.tmp`, file);
 }
 
 /**

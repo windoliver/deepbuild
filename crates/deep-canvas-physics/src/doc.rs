@@ -159,47 +159,6 @@ pub struct Breaks {
     pub over_steps: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum ForceKind {
-    Uniform {
-        accel: [f64; 3],
-    },
-    Drag {
-        linear: f64,
-        quadratic: f64,
-        medium: [f64; 3],
-    },
-    SpringToPoint {
-        point: [f64; 3],
-        hz: f64,
-        damping_ratio: f64,
-        max_force: Option<f64>,
-    },
-    /// #2098: a wind (`doc::wind`).
-    Wind(Wind),
-    /// #1931: a closed law (`doc/laws.rs`).
-    Law(Law),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Region {
-    Box { center: [f64; 3], half: [f64; 3] },
-    Sphere { center: [f64; 3], radius: f64 },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Force {
-    pub kind: ForceKind,
-    pub region: Option<Region>,
-    /// Body IDs, with each named collision group's members expanded.
-    pub applies_to: Vec<String>,
-    pub strength: f64,
-    /// #2371: the channel path a drag's `medium` or a spring's `point` reads in its place.
-    pub channel: Option<String>,
-    /// #2371: the `set` input its `strength` names, whose `value` it starts at.
-    pub set_by: Option<String>,
-}
-
 /// A world as the backend builds it, in canonical (ID) order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct World {
@@ -242,6 +201,7 @@ mod centre;
 mod character;
 pub mod data;
 mod dims;
+mod force;
 mod heightfield;
 mod inputs;
 mod laws;
@@ -255,6 +215,7 @@ pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
 pub use character::{Character, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
+pub use force::{Force, ForceKind, Region};
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use laws::{held, Law, LAWS};

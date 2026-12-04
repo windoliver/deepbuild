@@ -4,7 +4,7 @@
   "crates/deep-canvas-physics/src/caps.rs": 35,
   "crates/deep-canvas-physics/src/check.rs": 46,
   "crates/deep-canvas-physics/src/cut.rs": 13,
-  "crates/deep-canvas-physics/src/doc.rs": 49,
+  "crates/deep-canvas-physics/src/doc.rs": 44,
   "crates/deep-canvas-physics/src/doc/centre.rs": 16,
   "crates/deep-canvas-physics/src/doc/character.rs": 19,
   "crates/deep-canvas-physics/src/doc/data.rs": 17,

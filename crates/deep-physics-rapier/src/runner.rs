@@ -15,8 +15,7 @@ use crate::scene::Scene;
 use crate::{fp, Rapier, Twin};
 use base64::Engine;
 use deep_canvas_physics::backend::{
-    Backend, BodyState, Canonical, Checkpoint, Hit, Input, JointState, Query, ShapeRef, Targets,
-    FIELDS,
+    Backend, BodyState, Canonical, Checkpoint, Hit, JointState, Query, ShapeRef, Targets, FIELDS,
 };
 use deep_canvas_physics::bake::{self, Build, Parts};
 use deep_canvas_physics::caps::{Caps, RAPIER3D};
@@ -38,6 +37,7 @@ pub mod contact;
 mod dims;
 pub mod fast;
 mod held;
+mod input_track;
 mod join;
 pub mod kit;
 pub mod laws;
@@ -55,6 +55,7 @@ pub mod vehicle;
 pub mod walk;
 
 pub use crate::planted::PLANTED;
+use input_track::{Track, NO_TRACK};
 use probe::spatial;
 use store::{keep, stored};
 
@@ -298,42 +299,6 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
     bake::frame_rate(call.get("frame_rate").unwrap_or(&json!("60/1"))).map_err(
         |what| json!({"ok": false, "code": "bad_rate", "path": "frame_rate", "what": what}),
     )
-}
-
-/// A world's input track, resolved against the inputs it declares: its entries in the order they
-/// apply, and each step's as the backend's inputs (an entry stamped k applies at the start of the
-/// step from the state after k steps).
-#[derive(Clone, Debug, Default)]
-struct Track {
-    entries: Vec<Entry>,
-    by_step: BTreeMap<u64, Vec<Input>>,
-}
-
-static NO_TRACK: Track = Track {
-    entries: Vec::new(),
-    by_step: BTreeMap::new(),
-};
-
-impl Track {
-    fn of(entries: Vec<Entry>) -> Track {
-        let mut by_step: BTreeMap<u64, Vec<Input>> = BTreeMap::new();
-        for (step, list) in track::by_step(&entries) {
-            let inputs = list.into_iter().map(|e| Input {
-                kind: e.kind,
-                target: e.target,
-                data: Value::Object(e.data),
-            });
-            by_step.insert(step, inputs.collect());
-        }
-        let mut entries = entries;
-        track::order(&mut entries);
-        Track { entries, by_step }
-    }
-
-    /// The track as the bake key and a reply hold it: `[]` for none.
-    fn json(&self) -> Value {
-        Value::Array(self.entries.iter().map(Entry::json).collect())
-    }
 }
 
 /// What one run steps and takes besides its hashes.

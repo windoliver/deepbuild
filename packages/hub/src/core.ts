@@ -24,7 +24,7 @@ import { Landing } from './landing.js';
 import { openRunner, type Agent, type JobRecord, type JobSpec, type Runner } from '@deepbuild/runner';
 import { openSupervisor, openUnder, type Host, type Supervisor } from '@deepbuild/supervisor';
 
-import { readJson, STOP_HOLD_MS, words } from './claude-settings.js';
+import { STOP_HOLD_MS, words } from './claude-settings.js';
 import { EntriesWatch } from './entries-watch.js';
 import { statKey } from './agent-files.js';
 import { Beats } from './beat.js';
@@ -108,6 +108,7 @@ import { Libraries } from './libraries.js';
 
 import { excerpt, type Restored } from './waits.js';
 import { waitsFromRecord } from './waits-state.js';
+import { deniedBefore } from './denied-before.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
@@ -1732,7 +1733,7 @@ export class Core {
         void settled.then(() => this.overridden(meta, call, denial)).catch(failed);
       } else {
         // A deny from before this hub started (a restart, a spooled PostToolUse) is read back from what its call matched.
-        void settled.then(() => this.deniedBefore(session, call)).then((before) => {
+        void settled.then(() => deniedBefore(this.record, this.bootAt, this.root.dir, session, call)).then((before) => {
           if (!before) return;
           (this.overrides.get(session) ?? this.overrides.set(session, []).get(session)!).push({ call, label: before.label, ts: this.now() });
           return this.overridden(meta, call, before);
@@ -1819,20 +1820,6 @@ export class Core {
     }
     if (reading) await this.appendReading(meta.session, meta.agent, reading.slice(0, 8000), undefined, code);
   }
-  /**
-   * What denied a call before this hub started, read from its tool.before: the block-mode guard entries it matched, as
-   * the reply denies them; undefined when none did.
-   */
-  private async deniedBefore(session: string, call: string): Promise<{ guard: string; label: string } | undefined> {
-    const [row] = (await this.record.raw(`SELECT ts, data FROM events WHERE session_id = ? AND kind = 'tool.before' AND json_extract(data, '$.call') = ? ORDER BY log_pos DESC LIMIT 1`, [session, call])) as { ts: number; data: string | Obj }[];
-    if (!row || row.ts >= this.bootAt) return undefined;
-    const d = (typeof row.data === 'string' ? JSON.parse(row.data) : row.data) as Obj;
-    const rules = readJson(join(this.root.dir, 'rules.json'));
-    const entries = isObj(rules) && isObj(rules.entries) ? rules.entries : {};
-    const blocks = (Array.isArray(d.matched) ? d.matched.map(String) : []).filter((n) => { const e = entries[n]; return isObj(e) && e.mode === 'block' && !/^effect:(dependency|cloud-resource|unknown-reach-delete|unrestorable-delete|discard-edits|drop-stash|force-push)$/.test(String(e.match)); });
-    return blocks.length ? { guard: blocks.join(', ').slice(0, 2000), label: callOf(d, effectEntries(this.root.dir)).label.slice(0, 2000) } : undefined;
-  }
-  /** Fills what the core reads beside a hook, off the parser: what a session loads, a prompt's origin, a stop's records and loop. */
   private async enrich(drafts: Draft[], meta: HookMeta, session: Session | undefined): Promise<void> {
     if (!meta.session) return;
     const live = this.state.liveOf(meta);
