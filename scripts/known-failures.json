@@ -168,6 +168,13 @@
       "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
       "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
       "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/555/ac01-crawler.test.ts › #555.c6cb5bbb the crawler passes its playtest of 20 runs each by the descender, the explorer, the seeded legal bot and the waiting policy › #555.c6cb5bbb the bands and the expectation hold, a run reaching no goal plays 4,000 steps, every run replays to the same hashes",
+      "note": "",
+      "reason": "retired by #4278's blind redraft: the first draft holds testsRun to 4 x 20 = 80, and under #4278 a band is read from its Wilson interval, so the descender's 20 of 20 (0.839 to 1) crosses its band [0.9, 1] and it plays a look more, each added run counted in testsRun (#4278 criterion 6); tests/acceptance/555-redraft-4278/ is its test. It still runs and reads as LISTED.",
+      "approval": "#4278, the owner's choice in its session on 2026-12-04 (\"Blind redraft of #555\") to redraft, blind, #555 criterion 1's test for #4278's added looks",
+      "redraft": "tests/acceptance/555-redraft-4278/"
     }
   ]
 }
