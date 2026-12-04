@@ -60,8 +60,9 @@ export interface GateOptions {
   stoodIn(r: { task: string; req: string; surface: Surface; hash: string }): Promise<void>;
   /** Whether the store still keeps every piece of evidence named: a run whose evidence is pruned never carries (#1018). */
   kept?(evidence: string[]): Promise<boolean>;
-  /** The machine's 1-minute load and the cores it is read against, for a timing check's failed run (#352); a runner without it reruns nothing. */
+  /** The machine's 1-minute load, a reading only, and the idle cores from now until the reader is called, thousandths of a core (#352, #4609); a runner without them reruns nothing. */
   load?(): { load: number; cores: number };
+  idle?(): () => number | null;
   plant?: Plant | undefined;
   audit?: AuditConfig;
 }

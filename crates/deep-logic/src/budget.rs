@@ -112,13 +112,7 @@ pub fn metered() -> (f64, [i64; 2]) {
 /// load doesn't stretch.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn cpu_ns() -> u64 {
-    let mut t = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: clock_gettime writes the timespec it's given and reads nothing else.
-    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut t) };
-    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
+    deep_cpu_time::thread_ns()
 }
 
 /// In the web player (#172) the page has no thread CPU clock: its own clock in ns stands in.
