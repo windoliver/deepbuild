@@ -392,6 +392,7 @@ struct Trace {
     particles: Map<String, Value>,
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
+    limits: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
@@ -815,6 +816,10 @@ impl Run {
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
+            limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
+                &w,
+                &b.joints(),
+            )),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
@@ -942,8 +947,9 @@ impl Run {
                     }
                 }
                 done(self.bake(call, &world, &plan).map(|(key, t, record)| {
+                    let issues = [t.fast.issues(), t.limits].concat();
                     let mut reply = json!({"ok": true, "key": key, "bodies": t.bodies, "particles": t.particles,
-                                           "issues": t.fast.issues(),
+                                           "issues": issues,
                                            "step_hashes": t.step_hashes, "outputs": record["outputs"],
                                            "occurrences": record["occurrences"],
                                            "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});

@@ -12,6 +12,7 @@ pub mod doc;
 pub mod fast;
 pub mod golden;
 pub mod kit;
+pub mod limits;
 pub mod module;
 pub mod nav;
 pub mod occurrence;
