@@ -165,7 +165,7 @@ fn transcode(
     let swizzled = blocks == Blocks::Astc && role == Role::Normal && xy_in_red_alpha(data);
     if blocks == Blocks::None || !(whole && chain) || swizzled {
         // Its top level alone; the mips are made here, as for a PNG.
-        let mut px = texels(&t, data, T::Rgba32, 1)?;
+        let mut px = texels(&t, data, T::Rgba32, 1, false)?;
         if swizzled {
             for p in px.as_chunks_mut::<4>().0 {
                 *p = [p[0], p[3], 0, 255];
@@ -189,7 +189,10 @@ fn transcode(
         } else {
             "astc-4x4-unorm"
         };
-        return Ok(ready(format, texels(&t, data, T::Astc4x4Rgba, levels)?));
+        return Ok(ready(
+            format,
+            texels(&t, data, T::Astc4x4Rgba, levels, false)?,
+        ));
     }
     let (target, format) = match role {
         Role::BaseColor | Role::Color => (T::Bc7Rgba, "bc7-rgba-unorm-srgb"),
@@ -199,9 +202,11 @@ fn transcode(
     };
     // Basis Universal's BC5 takes x from red and y from alpha, its own normal-map layout (UASTC's
     // RRRG, or ETC1S with an alpha slice). A normal map that keeps y in green, as its data format
-    // descriptor says, is decoded and its red and green encoded as BC5 here.
-    if role == Role::Normal && !xy_in_red_alpha(data) {
-        let mut px = texels(&t, data, T::Rgba32, levels)?;
+    // descriptor says, takes BC5 from red and green: per block from UASTC, decoded first from ETC1S.
+    let green = role == Role::Normal && !xy_in_red_alpha(data);
+    let uastc = t.source_format() == basisu::SourceFormat::UastcLdr;
+    if green && !uastc {
+        let mut px = texels(&t, data, T::Rgba32, levels, false)?;
         if swaps {
             px.as_chunks_mut::<4>()
                 .0
@@ -240,7 +245,7 @@ fn transcode(
         });
         return Ok(ready(format, in_parallel(jobs.collect()).concat()));
     }
-    let mut out = texels(&t, data, target, levels)?;
+    let mut out = texels(&t, data, target, levels, green)?;
     if swaps {
         for b in out.as_chunks_mut::<16>().0 {
             let (x, y) = b.split_at_mut(8);
@@ -263,6 +268,7 @@ fn texels(
     data: &[u8],
     target: basisu::TargetFormat,
     levels: u32,
+    green: bool,
 ) -> Result<Vec<u8>, String> {
     if t.source_format() != basisu::SourceFormat::UastcLdr {
         let each = (0..levels)
@@ -313,8 +319,17 @@ fn texels(
                 .get((row * bx * 16) as usize..((row + n) * bx * 16) as usize)
                 .ok_or("a KTX2 level shorter than its blocks")?;
             let alpha = header.has_alpha;
-            bands.push(move || {
-                basisu::dispatch::transcode_uastc(
+            bands.push(move || match green {
+                true => blocks
+                    .as_chunks::<16>()
+                    .0
+                    .iter()
+                    .zip(band.as_chunks_mut::<16>().0)
+                    .try_for_each(|(b, o)| {
+                        *o = basisu::uastc::bc3_bc5::transcode_uastc_to_bc5(b, false, 0, 1)?;
+                        Some(())
+                    }),
+                false => basisu::dispatch::transcode_uastc(
                     blocks,
                     alpha,
                     bx,
@@ -324,7 +339,7 @@ fn texels(
                     target as i32,
                     0,
                     band,
-                )
+                ),
             });
             row += n;
         }

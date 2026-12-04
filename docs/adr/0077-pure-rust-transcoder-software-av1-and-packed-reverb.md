@@ -1,15 +1,16 @@
-# 0072: A pure-Rust map transcoder, software AV1 off macOS, and a packed reverb
+# 0077: A pure-Rust map transcoder, software AV1 off macOS, and a packed reverb
 
 Status: accepted (#4380).
 
 ## Decision
 
 - The decode worker transcodes KTX2 maps with `basisu` 0.1.0, a pure-Rust port of the reference transcoder that
-  gives the same bytes for every source and target. It is pinned exactly because `maps.rs` uses two of its public
-  modules (`ktx2::Ktx2Header` and `dispatch::transcode_uastc`). With them it splits a UASTC level's block rows into one
-  band per core, and inflates Zstandard levels with `ruzstd` at the version that crate uses. ETC1S levels go through
-  the crate's own per-level entry, one level per thread. A map that isn't one 2D image (layers, cube faces or video
-  frames) is refused.
+  gives the same bytes for every source and target. It is pinned exactly because `maps.rs` uses three of its public
+  modules (`ktx2`, `dispatch` and `uastc::bc3_bc5`), outside its stable surface. With them it splits a UASTC level's
+  block rows into one band per core, and inflates Zstandard levels with `ruzstd` at the version that crate uses.
+  ETC1S levels go through the crate's own per-level entry, one level per thread. A UASTC normal map that keeps y in
+  green goes to BC5 per block from red and green. A map that isn't one 2D image (layers, cube faces or video frames)
+  is refused.
 - The web player's meshopt C++ took its `operator new` and `delete` from the libc++ the C++ transcoder vendored. On
   wasm32 the 3D renderer now defines those two over Rust's allocator, with the size kept in a 16-byte head.
 - Off macOS, the decode worker decodes AV1 with `rav1d` (no assembly features, so it builds without nasm on every
@@ -24,10 +25,10 @@ Status: accepted (#4380).
 
 ## Readings and what falls short
 
-- At 1,024 px, p50 of 7 runs under a load of 12: UASTC to BC7, BC5, BC4 and ASTC 4×4 at 1.45 to 2.10 times the
-  reference's speed, ETC1S at 0.61 to 1.31 times (its codebook and Huffman decode run in series inside a level), and
-  1.55 times over every case together.
-- The reverb's comb stage is near the floor of the four-wide form: 3.1 times the base's scalar reverb, measured under a
-  load of 89.
+- At 1,024 px, p50 of 7 runs under a load of 70: UASTC to BC7, BC5, BC4 and ASTC 4×4 at 1.62 to 2.12 times the
+  reference's speed, ETC1S at 0.48 to 1.34 times (its codebook and Huffman decode run in series inside a level), and
+  1.46 times over every case together.
+- The reverb's comb stage is near the floor of the four-wide form: 3.2 times the base's scalar reverb, measured under a
+  load of 76.
 - The packed state is 5.8 times smaller than the JSON it replaces. Lossless packing of the samples (deflate, LZMA,
   byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller.
