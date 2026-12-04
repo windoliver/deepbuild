@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times 5 runs of a release deep-gpu drawing a 1080p stage plain, with the fused finish, with a flare and with a mirror, 300 frames a side, judged by judgeLimit on each run's cores idle", "timed": ["budgets.test.ts"] }

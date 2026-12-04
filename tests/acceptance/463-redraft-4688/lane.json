@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times the art@1 looks' frames, region edges and look switches in a release deep-gpu at 1080p, five runs judged by judgeLimit on each run's idle cores", "timed": ["budgets.test.ts"] }
