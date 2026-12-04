@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { idleMark, idleSince } from '../scripts/benchmark.mjs';
 
 const PAGE = 65_536;
 const PREVIEW_AT = 8192;
@@ -124,8 +125,8 @@ export async function logicBudgets({ root, release }) {
     const runs = [];
     // Each run carries the one-minute load at its start and end, which canvas.mjs judge gives judgeLimit (#2870).
     for (let n = 0; n < 5; n++) {
-      const loadStart = loadavg()[0];
-      runs.push({ ...(await measure(bin, programs)), loadStart, loadEnd: loadavg()[0] });
+      const loadStart = loadavg()[0], mark = idleMark();
+      runs.push({ ...(await measure(bin, programs)), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) });
     }
     console.log(JSON.stringify({ task: 'canvas-logic-budgets', fingerprint, runs }));
   } finally {

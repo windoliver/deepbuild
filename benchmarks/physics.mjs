@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fingerprint, judgeLimit } from '../scripts/benchmark.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
 import { dropScene } from './drop.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -63,17 +63,18 @@ function stress() {
 const p95 = (ms) => [...ms].sort((a, b) => a - b)[Math.ceil(0.95 * ms.length) - 1];
 /** A world's steps timed in one fresh process, the 95th percentile of its STEPS steps. */
 const stepP95 = (bin, subject) => p95(physics(bin, [{ call: 'time', ...subject, steps: STEPS }]).replies[0].ms);
-/** One warm-up run, then RUNS runs, each with the load at its start and end. */
+/** One warm-up run, then RUNS runs, each with the load at its start and end and its idle cores over it. */
 function timed(once) {
   once();
-  const loads = [];
+  const loads = [], idle = [];
   const runs = Array.from({ length: RUNS }, () => {
-    const start = loadavg()[0];
+    const start = loadavg()[0], mark = idleMark();
     const v = once();
     loads.push({ start, end: loadavg()[0] });
+    idle.push(idleSince(mark));
     return v;
   });
-  return { runs, loads };
+  return { runs, loads, idle };
 }
 
 function played(bin, span, args) {
@@ -149,7 +150,7 @@ if (mode === 'judge') {
   const limits = LIMITS[current?.task];
   if (!limits) throw Error(`Unknown task ${current?.task}`);
   const targets = Object.fromEntries(Object.entries(limits).map(([key, limit]) => [key,
-    judgeLimit({ limit, runs: current.targets?.[key]?.runs, loads: current.targets?.[key]?.loads, fingerprint: current.fingerprint })]));
+    judgeLimit({ limit, runs: current.targets?.[key]?.runs, loads: current.targets?.[key]?.loads, idle: current.targets?.[key]?.idle, fingerprint: current.fingerprint })]));
   const statuses = Object.values(targets).map((t) => t.status);
   const status = statuses.includes('FAIL') ? 'FAIL' : statuses.includes('BLOCKED') ? 'BLOCKED' : statuses.every((s) => s === 'PASS') ? 'PASS' : 'INCONCLUSIVE';
   console.log(JSON.stringify({ task: current.task, status, targets }));
