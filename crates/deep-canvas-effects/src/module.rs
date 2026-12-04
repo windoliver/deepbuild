@@ -1327,8 +1327,8 @@ fn planted_tints() -> Vec<(&'static str, Value, f64)> {
             "op.octaves_cap",
             base(json!({
                 "p": {"op": "split@1", "args": {"x": "c", "pick": "xyz"}},
-                "n": {"op": "fbm_3d@1", "args": {"p": "p", "seed": 1, "octaves": 12}},
-                "out": {"op": "add@1", "args": {"a": "c", "b": "n"}}
+                "f": {"op": "fbm_3d@1", "args": {"p": "p", "seed": 1, "octaves": 12}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "f"}}
             })),
             50.0,
         ),

@@ -1426,7 +1426,10 @@ pub fn base_steps() -> Vec<EntryDef> {
             name: name.into(),
             value,
             since: SINCE.into(),
-            description: None,
+            description: steps::procedural::DESCRIBED
+                .iter()
+                .find(|d| d.0 == name)
+                .map(|d| d.1.into()),
         })
         .collect()
 }
