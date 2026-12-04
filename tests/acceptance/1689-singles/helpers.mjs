@@ -291,8 +291,6 @@ export async function askedEndedAnswered(t, hub, s) {
 
 export const onTask = (e, ask) => e.kind === 'delivery.outcome' && String(e.data?.delivery ?? '').replace(/^ask:/, '') === ask && e.data?.via === 'on_task' && e.data?.outcome === 'waiting';
 
-export const asksOf = (record, s, text) => record.filter((e) => e.kind === 'user.ask' && e.data?.text === text && JSON.stringify(e).includes(s.id));
-
 export function answersIn(said) {
   if (typeof said?.reply?.stdout !== 'string' || said.reply.stdout === '') return undefined;
   return parsed(said.reply.stdout)?.hookSpecificOutput?.updatedInput?.answers;

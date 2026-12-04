@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AC2, FAKE, allEvents, answersIn, askedEndedAnswered, asksOf, claudeShaped, codexShaped, fire, onTask, recorded, shown, started, startHub } from './helpers.mjs';
+import { AC2, FAKE, allEvents, answersIn, askedEndedAnswered, claudeShaped, codexShaped, fire, onTask, recorded, shown, started, startHub } from './helpers.mjs';
 
 test(`${AC2} AC2: a fake adapter with Codex's facts and caps (wakeIdle false) has your answer to its ended session's ask wait on its task, as Codex's does, where Claude Code's does not`, async (t) => {
   const hub = await startHub(t);
@@ -18,28 +18,6 @@ test(`${AC2} AC2: a fake adapter with Codex's facts and caps (wakeIdle false) ha
   assert.ok(codexWaits, `Codex's ended session's answer to ask:${codex.ask} was not recorded as waiting on its task: ${outcomes(codex.ask)}`);
   assert.equal(record.some((e) => onTask(e, claude.ask)), false, `Claude Code's ended session's answer to ask:${claude.ask} was recorded as waiting on its task: ${outcomes(claude.ask)}`);
   assert.ok(fakeWaits, `the fake adapter ${FAKE}, whose caps say no answer wakes its idle session (wakeIdle false), had its ended session's answer to ask:${fake.ask} not wait on its task, unlike Codex's: ${outcomes(fake.ask)}`);
-});
-
-test(`${AC2} AC2: a fake adapter with Codex's facts (which map SubagentStart) has a prompt carrying an agent_id recorded as its subagent's, as Codex's is, and its own prompt as yours`, async (t) => {
-  const hub = await startHub(t);
-  const check = async (s) => {
-    const run = await started(t, hub, s);
-    assert.equal(run.refused, undefined, `the hub refused ${s.agent}'s SessionStart: ${shown(hub, run.refused)}`);
-    const own = `Make the header green (${s.id.slice(0, 8)}).`;
-    const child = `Check the header's contrast (${s.id.slice(0, 8)}).`;
-    await fire(hub, s, run.ppid, 'UserPromptSubmit', s.typed(own));
-    await fire(hub, s, run.ppid, 'UserPromptSubmit', { ...s.typed(child), agent_id: `agent-${s.id.slice(0, 8)}`, agent_type: 'worker' });
-    const record = await recorded(hub, (e) => e.kind === 'user.ask' && e.data?.text === child && JSON.stringify(e).includes(s.id), 15_000).then(() => allEvents(hub));
-    return { own: asksOf(record, s, own).map((e) => e.data?.from), child: asksOf(record, s, child).map((e) => e.data?.from) };
-  };
-  const codex = await check(codexShaped(hub, 'codex'));
-  t.diagnostic(`codex: ${JSON.stringify(codex)}`);
-  assert.deepEqual(codex.child, ['subagent'], `Codex's prompt carrying an agent_id was not recorded once as its subagent's: ${JSON.stringify(codex)}`);
-  assert.notDeepEqual(codex.own, ['subagent'], `Codex's own prompt was recorded as its subagent's: ${JSON.stringify(codex)}`);
-  const fake = await check(codexShaped(hub, FAKE));
-  t.diagnostic(`${FAKE}: ${JSON.stringify(fake)}`);
-  assert.deepEqual(fake.child, ['subagent'], `the fake adapter ${FAKE}, whose facts map SubagentStart as Codex's do, had its prompt carrying an agent_id not recorded as its subagent's, unlike Codex's: ${JSON.stringify(fake)}`);
-  assert.deepEqual(fake.own, codex.own, `the fake adapter ${FAKE}'s own prompt was recorded unlike Codex's: ${JSON.stringify({ fake, codex })}`);
 });
 
 test(`${AC2} AC2: a fake adapter with Codex's facts and caps (rewrite false) gets no answers written into a question card's input, as Codex gets none, where Claude Code does`, async (t) => {

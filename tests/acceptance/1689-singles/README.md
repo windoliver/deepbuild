@@ -14,7 +14,7 @@ This suite covers one family of the issue's several, the eight single-file branc
 | AC | ID | Tests | On the base |
 |---|---|---|---|
 | AC1 | `#1689.00dadc56` | none here (`tests/acceptance/1689/` holds the lint's) | - |
-| AC2 | `#1689.a9974a50` | `ac2-singles.test.mjs` (3) | each fails at its fake's assertion (the hub reads the agent's name) |
+| AC2 | `#1689.a9974a50` | `ac2-singles.test.mjs` (2) | each fails at its fake's assertion (the hub reads the agent's name) |
 | AC3 | `#1689.4556b56f` | none; the must-keep branches and their reasons are below | open |
 
 Each test's name starts with its criterion ID and AC number.
@@ -57,12 +57,12 @@ The shipped caps that decide here: Codex alone has `wakeIdle: false` and `rewrit
    `agent_id` on UserPromptSubmit, so the payload alone can't decide. **Shape: the existing fact `mapping`: a prompt is
    a child's when the adapter's facts map a `SubagentStart` hook (`isObj(facts.mapping.SubagentStart)`: the agent's
    subagents run their own hooks under the root's session) and the payload carries the field `mapping.common.subagent`
-   names (`agent_id`).** No new fact. Codex's facts map it; Claude Code's, pi's and paseo's don't. Test 2.
+   names (`agent_id`).** No new fact. Codex's facts map it; Claude Code's, pi's and paseo's don't. Not driven (see Gaps).
 3. **`questions.ts` `meta.agent !== 'codex'`** (`card`): a question card whose questions are all answered goes back as
    answers in the PreToolUse reply's `updatedInput` (`permissionDecision: 'allow'`), for every agent but Codex.
    **Shape: the existing cap `rewrite` (a PreToolUse reply may rewrite the call's input): answers only when
    `adapterOf(meta.agent)?.caps.rewrite === true`.** No new cap. Claude Code keeps it; pi and paseo, which reach no card
-   at the base (their facts list no question tool the base's `cardOf` reads), are not moved. Test 3.
+   at the base (their facts list no question tool the base's `cardOf` reads), are not moved. Test 2.
 4. **`siblings.ts` `m.agent === 'claude-code' || m.agent === 'claude'`** (an idle session hears a merged PR's notice
    now, through its waiter). **Shape: existing caps and sets: `!FOREIGN.has(m.agent) && !noWake(m.agent) &&
    !placesItself(m.agent)`** (woken through deep-hook's waiter, not by its own package): Claude Code only among the
@@ -114,33 +114,32 @@ that opens deep-tool connections the hub binds to the session by its peer check.
    stand-in (a choice, recommended blue), send SessionEnd (recorded as `session.end`), and you answer green with
    `deep inbox answer`. Codex's answer is recorded as `delivery.outcome {via: 'on_task', outcome: 'waiting'}`; Claude
    Code's is not; `quellbrisk`'s must be.
-2. **A subagent's prompt**: Codex and `quellbrisk` each start and send a plain prompt, then one with `agent_id` and
-   `agent_type`. Codex's second is one `user.ask` with `from: 'subagent'` and its first not; `quellbrisk`'s second must
-   be the same, and its first recorded as Codex's first is.
-3. **A question card**: Claude Code sends PreToolUse `AskUserQuestion` with `questions: []` (a card every question of
+2. **A question card**: Claude Code sends PreToolUse `AskUserQuestion` with `questions: []` (a card every question of
    which is answered) and its reply carries `updatedInput.answers` `{}`; Codex sends `request_user_input` with
    `questions: []` and its reply carries no answers; `quellbrisk` sends both tools and neither reply may carry answers.
 
-## Expected base result (not run here: this job runs no build and no test; only `node --check` was run on each file)
+## Expected base result (a coordinator's base run at `c21d881f1`, Node 24.22, built hub and deep-hook, confirmed both)
 
 - Test 1 fails at `assert.ok(fakeWaits, …)`: the fake's session.end has agent `quellbrisk`, not `codex`, so no
   `on_task` outcome is recorded. The Codex and Claude Code assertions before it pass.
-- Test 2 fails at `assert.deepEqual(fake.child, ['subagent'], …)`: `childPrompt` is false for `quellbrisk`, so its
-  child prompt is recorded with Codex's facts' `from` (`person` by the mapping's `otherwise`). Codex's assertions pass.
-- Test 3 fails at the fake's `AskUserQuestion` assertion: at the base `cardOf` reads Claude Code's facts for any name but
+- Test 2 fails at the fake's `AskUserQuestion` assertion: at the base `cardOf` reads Claude Code's facts for any name but
   `codex` (so `AskUserQuestion` is a card for `quellbrisk`) and `card` answers it as Claude Code's (`{}` in
   `updatedInput`). The fake's `request_user_input` passes at the base (no card), and both controls pass.
 
 Wrong programs each catches once the hub reads the cap or fact: the name test left in place (each at its fake); an
-`on_task` wait for every ended session (test 1 at Claude Code); a child prompt for every payload with `agent_id` (none
-of these catches it: Claude Code's child prompt is not driven, see Gaps); answers for every agent (test 3 at Codex).
+`on_task` wait for every ended session (test 1 at Claude Code); answers for every agent (test 2 at Codex).
 
 ## Gaps
 
 - **`siblings.ts`** (shape 4) is not driven: it needs a merged pull request the hub sees through the forge in two
   sessions' shared repo, with one session idle on a waiter; no bounded socket-only run reaches it. Proven by the
   sibling-notice suites in `packages/hub/test/` staying green.
-- A Claude Code prompt carrying `agent_id` (that it stays the root's own) is not driven; the hub suites over Claude
-  Code prompts stay green by hand.
+- **`childPrompt`** (shape 2) is not driven. A first draft's test read the `user.ask`'s `from`, and its base run showed
+  that reading doesn't depend on this branch: a fake with Codex's facts already records a prompt carrying `agent_id`
+  as `from: 'subagent'`, so `from` is decided by the mapping before `childPrompt` is reached. That test was dropped. The
+  branch's other effects (the root's turn not opened by the child prompt, `count`, `turnFrom`, the empty hook reply
+  at `core.ts` ~2389, `peer-sender.ts`) can't be read through the record or the reply without a second fake to tell
+  apart from the mapping. Proven by the Codex subagent-prompt suites staying green: `packages/hub/test/codex-hub.test.ts`,
+  `continues.test.ts`, `numbers.test.ts` and `tests/acceptance/2764/`, `2764-redraft/`, `1584/`, `1836/`.
 - pi and paseo are not driven in any test; their caps keep their base behavior under each shape above.
 - The three must-keep branches have no test; their reasons are above, for AC3's list.
