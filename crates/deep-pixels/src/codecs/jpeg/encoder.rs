@@ -595,3 +595,40 @@ fn copy_blocks_ycbcr(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::JpegEncoder;
+    use crate::RgbImage;
+
+    fn picture() -> RgbImage {
+        let (w, h) = (37u32, 21u32);
+        let mut s: u32 = 0x9e37_79b9;
+        let mut px = Vec::new();
+        for y in 0..h {
+            for x in 0..w {
+                s ^= s << 13;
+                s ^= s >> 17;
+                s ^= s << 5;
+                if (x / 8 + y / 8) % 2 == 0 {
+                    px.extend_from_slice(&[(x * 7) as u8, (y * 12) as u8, ((x + y) * 5) as u8]);
+                } else {
+                    px.extend_from_slice(&s.to_le_bytes()[..3]);
+                }
+            }
+        }
+        RgbImage::from_raw(w, h, px).unwrap()
+    }
+
+    #[test]
+    fn a_quality_90_rgb_picture_encodes_to_image_0_25_10s_bytes() {
+        let mut out = Vec::new();
+        JpegEncoder::new_with_quality(&mut out, 90)
+            .encode_image(&picture())
+            .unwrap();
+        assert_eq!(
+            out,
+            include_bytes!("../../../tests/fixtures/image-0.25.10-q90.jpg")
+        );
+    }
+}
