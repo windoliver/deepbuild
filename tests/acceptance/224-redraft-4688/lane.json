@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: family.test.mjs times five fresh release deep-show processes rebuilding the 128 x 128 family against 2 ms and reads the cores left idle over each from os.cpus() ticks, so another suite on the machine would move both", "timed": ["family.test.mjs"] }

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts times the CPU time of deep-show release runs mixing 48 voices with and without air against 2% of one core on a reference Mac, so another file running beside it would take the cores it measures", "timed": ["budgets.test.ts"] }
