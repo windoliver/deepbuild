@@ -12,7 +12,7 @@ use std::f32::consts::PI;
 use deep_canvas_physics::backend::{hinge_angle, turn, BodyState, JointState, Push};
 use deep_canvas_physics::doc::{JointKind, Read};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
-use deep_canvas_physics::reading::contact_force;
+use deep_canvas_physics::reading::pushed;
 use rapier3d::prelude::*;
 
 use crate::{Rapier, Twin};
@@ -209,13 +209,14 @@ impl Rapier {
         }
         let states = self.joint_states();
         let rate = deep_canvas::grammar::FLICKS_PER_SECOND as f64 / self.step_flicks as f64;
+        let substeps = self.world.integration_parameters.num_solver_iterations as f64;
         self.watched
             .iter()
             .map(|(_, o)| {
-                if o.read == Read::ContactForce {
+                if matches!(o.read, Read::ContactForce | Read::ContactFriction) {
                     let (_, h) = self.bodies.iter().find(|(id, _)| *id == o.from)?;
                     let (_, pushes) = self.pushes(&self.world.bodies[*h]);
-                    return Some(contact_force(&pushes, &o.with, rate));
+                    return Some(pushed(o.read, &pushes, &o.with, rate, substeps));
                 }
                 let s = states.iter().find(|s| s.id == o.from)?;
                 match o.read {
@@ -267,7 +268,7 @@ impl Rapier {
 
     pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>) {
         let mut net = Vector::ZERO;
-        let mut by_body: BTreeMap<String, Vector> = BTreeMap::new();
+        let mut by_body: BTreeMap<String, (Vector, Vector)> = BTreeMap::new();
         for c in rb.colliders() {
             for pair in self.world.contact_pairs_with(*c) {
                 let (sign, other) = if pair.collider1 == *c {
@@ -276,15 +277,27 @@ impl Rapier {
                     (1.0, pair.collider1)
                 };
                 let impulse = pair.total_impulse() * sign;
+                let friction = pair
+                    .solver_manifolds()
+                    .iter()
+                    .filter_map(|m| {
+                        let at = m.data.solver_contacts.first()?.contact_indices()[0];
+                        Some(m.points.get(at as usize)?.data.warmstart_tangent_world)
+                    })
+                    .sum::<Vector>()
+                    * -sign;
                 net += impulse;
                 if let Some(u) = self.uses.get(&other) {
-                    *by_body.entry(u.body.clone()).or_insert(Vector::ZERO) += impulse;
+                    let entry = by_body.entry(u.body.clone()).or_default();
+                    entry.0 += impulse;
+                    entry.1 += friction;
                 }
             }
         }
-        let pushes = by_body.into_iter().map(|(with, v)| Push {
+        let pushes = by_body.into_iter().map(|(with, (v, f))| Push {
             with,
             impulse: [v.x, v.y, v.z].map(f64::from),
+            friction: [f.x, f.y, f.z].map(f64::from),
         });
         (net, pushes.collect())
     }
