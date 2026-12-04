@@ -228,6 +228,11 @@ pub enum Twin {
     LawWithoutTwo,
     LawWithoutCutoff,
     SubstepsAdmitted,
+    InertiaTwice,
+    FrictionZero,
+    AngularDamped,
+    GyroscopicOff,
+    SensorDropsSleeping,
 }
 
 /// A Rapier world behind the backend interface.
@@ -315,6 +320,15 @@ pub const GRAVITY_TIMES: Option<f64> = if cfg!(feature = "test-gravity-heavy") {
 } else {
     None
 };
+
+fn doubled(m: MassProperties) -> MassProperties {
+    MassProperties::with_principal_inertia_frame(
+        m.local_com,
+        m.mass(),
+        m.principal_inertia() * 2.0,
+        m.principal_inertia_local_frame,
+    )
+}
 
 fn v3(a: [f64; 3]) -> Vector {
     Vector::new(a[0] as f32, a[1] as f32, a[2] as f32)
@@ -564,7 +578,11 @@ impl Rapier {
             .map_or(&w.defaults, |m| &w.contact_materials[m]);
         c = c
             .position(pose(&u.offset))
-            .friction(m.friction as f32)
+            .friction(if self.twin == Twin::FrictionZero {
+                0.0
+            } else {
+                m.friction as f32
+            })
             .restitution(m.restitution as f32)
             .friction_combine_rule(combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
@@ -1043,7 +1061,11 @@ impl Backend for Rapier {
                 .linvel(v3(b.linear))
                 .angvel(deg(b.angular))
                 .linear_damping(b.linear_damping as f32)
-                .angular_damping(b.angular_damping as f32)
+                .angular_damping(if self.twin == Twin::AngularDamped {
+                    0.05
+                } else {
+                    b.angular_damping as f32
+                })
                 .gravity_scale(b.gravity_scale as f32)
                 .ccd_enabled(ccd)
                 // #191: a body with ccd is also met by the contacts its next step reaches, so its
@@ -1058,6 +1080,9 @@ impl Backend for Rapier {
                 .locked_axes(locks)
                 .user_data(belt::fitted(w, id, self.twin))
                 .build();
+            if self.twin == Twin::GyroscopicOff {
+                rb.enable_gyroscopic_forces(false);
+            }
             let a = rb.activation_mut();
             a.normalized_linear_threshold = (w.solver.sleep.speed / sleep) as f32;
             a.time_until_sleep = w.solver.sleep.time as f32;
@@ -1092,7 +1117,8 @@ impl Backend for Rapier {
                 }
                 _ => MassProperties::default(),
             };
-            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0;
+            let twice = self.twin == Twin::InertiaTwice && self.world.bodies[h].is_dynamic();
+            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0 || twice;
             for ((index, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
@@ -1121,6 +1147,7 @@ impl Backend for Rapier {
                 let whole = written.map_or(whole, |i| {
                     MassProperties::new(whole.local_com, whole.mass(), v3(i))
                 });
+                let whole = if twice { doubled(whole) } else { whole };
                 let rb = &mut self.world.bodies[h];
                 rb.set_additional_mass_properties(whole, false);
                 rb.recompute_mass_properties_from_colliders(&self.world.colliders);
