@@ -11,7 +11,6 @@ use deep_app::arming::{Client, Source, ARM_AFTER};
 use deep_app::question::{Controller, Did, Input, Phase, Target};
 use deep_app::shown::{force_seen, Seen};
 use deep_app::{card, open, record, views};
-use gpui_kit::base::dock::DockArea;
 use gpui_kit::{
     px, size, AnyWindowHandle, AppContext as _, Bounds, Empty, HeadlessAppContext, NoopTextSystem,
     Point, WindowBounds, WindowOptions, WindowVisibility,
@@ -122,8 +121,8 @@ impl Page {
             .into();
         cx.draw_on_request();
         cx.update_window(window, |_, window, cx| {
-            let dock = cx.new(|cx| DockArea::new("deepbuild", None, window, cx));
-            open::set_shell(&dock, window.window_handle(), cx);
+            let regions = cx.new(|cx| views::Regions::new(&views::Layout::app(false), window, cx));
+            open::set_shell(&regions, window.window_handle(), cx);
         })
         .unwrap();
         Page {

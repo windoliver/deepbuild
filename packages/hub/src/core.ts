@@ -582,6 +582,8 @@ export class Core {
         return undefined;
       },
       learn: async () => { await this.wikiBuild.build(); await syncRejected(this.raw, this.root.dir); },
+      commands: async () => { await this.ready; return (this.extensions?.installedViews() ?? []).flatMap((v) => v.commands); },
+      run: async (action) => { await this.control.runCommand(action); },
     });
     this.hosts = new Hosts({
       root: this.root.dir, now: this.now, plant: options.plant, raise: async (source, ask, plan) => { await this.ready; return this.asks.raise(this.connection('core'), source, ask, plan); },
