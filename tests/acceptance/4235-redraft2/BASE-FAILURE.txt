@@ -1,18 +1,10 @@
-Not run by this job: a blind job may run no cargo or other build on its machine. The base run is done by the
-implementer's session, under a granted unit, at base commit 0590d3c01b19b5c1234f5aa3fb9c933498ec9903, with the
-wiring file crates/deep-physics-rapier/tests/acceptance_4235_redraft2.rs in place:
+Base run at 0590d3c01b19b5c1234f5aa3fb9c933498ec9903 with this suite (tree c08d36845), 2026-12-04, unit i4235f:
+cargo test --locked -p deep-physics-rapier --test acceptance_4235_redraft2 -- --nocapture --test-threads 1
 
-  cargo test --locked -p deep-physics-rapier --test acceptance_4235_redraft2
+test acceptance_4235_redraft2::ac3_the_arm_body_reads_an_acceleration_of_v_squared_over_r_pointing_at_the_hinge_at_every_step_of_its_third_second ... FAILED
+test acceptance_4235_redraft2::ac3_the_arm_body_reads_an_acceleration_size_of_v_squared_over_r_at_every_step_of_its_third_second ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-Expected there: both tests fail at the bake, for the criterion's reason. The base's world reader knows no read
-named acceleration or acceleration_size (crates/deep-canvas-physics/src/doc/reads.rs, READS), so the bake of the
-arm world is refused and each test fails with
-
-  AC3 #4235.4d9496d5: the bake of the 1 kg body on a 1 m arm turned at 90°/s is refused: {reply}
-
-its reply's issues refusing outputs/acceleration/read and outputs/acceleration_size/read with
-physics.missing_field (doc/reads.rs: "... needs a read: one of pose, position, ..."). Neither test may pass at the
-base.
-
-The session that runs it replaces this text with the run's real output (command, machine, load, each test's result
-and message), as tests/acceptance/4401/BASE-FAILURE.txt does.
+Each failure's reason:
+assertion `left == right` failed: AC3 #4235.4d9496d5: the bake of the 1 kg body on a 1 m arm turned at 90°/s is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_fie
+assertion `left == right` failed: AC3 #4235.4d9496d5: the bake of the 1 kg body on a 1 m arm turned at 90°/s is refused: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_fie
