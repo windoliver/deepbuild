@@ -787,10 +787,9 @@ impl Rapier {
         ))
     }
 
-    /// Sets what a step reads of its scene (#1918): each kinematic body's next position, and its
-    /// rotation when its follow names a pose (#2318); each channel motor's target, touching the joint only when it changes; and in
-    /// kinematic mode the solve's placements, each driven joint at its channel's coordinate (#523:
-    /// kinematic.rs).
+    /// Sets what a step reads of its scene (#1918): each kinematic body's next pose (#2318); each
+    /// channel motor's target, touching the joint only when it changes; and in kinematic mode the
+    /// solve's placements, each driven joint at its channel's coordinate (#523: kinematic.rs).
     fn aim(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
         self.follow(t, turns);
         for (id, h, kind, m) in &self.motors {
