@@ -47,6 +47,7 @@ mod nav;
 pub mod net;
 mod probe;
 mod replay;
+mod store;
 pub mod through;
 mod timeline;
 pub mod vehicle;
@@ -54,6 +55,7 @@ pub mod walk;
 
 pub use crate::planted::PLANTED;
 use probe::spatial;
+use store::{keep, stored};
 
 /// The reply to a line that isn't a call.
 pub const BAD_INPUT: &str = r#"{"ok":false,"code":"bad_input"}"#;
@@ -294,25 +296,6 @@ fn rate(call: &Value) -> Result<(String, i64), Value> {
     bake::frame_rate(call.get("frame_rate").unwrap_or(&json!("60/1"))).map_err(
         |what| json!({"ok": false, "code": "bad_rate", "path": "frame_rate", "what": what}),
     )
-}
-
-/// A bake kept in `dir` under `key` (Bake: `store: evidence`), or none.
-fn stored(dir: &str, key: &str) -> Option<Value> {
-    let text = std::fs::read_to_string(Path::new(dir).join(format!("{key}.json"))).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-/// Keeps `record` in `dir` under `key`, written whole before it is named.
-fn keep(dir: &str, key: &str, record: &Value) -> Result<(), Value> {
-    let dir = Path::new(dir);
-    // The temporary name is taken once the folder exists: a build with no files (wasm32) has no process ID either.
-    std::fs::create_dir_all(dir)
-        .and_then(|()| {
-            let tmp = dir.join(format!("{key}.json.{}.tmp", std::process::id()));
-            std::fs::write(&tmp, record.to_string())?;
-            std::fs::rename(&tmp, dir.join(format!("{key}.json")))
-        })
-        .map_err(|e| json!({"ok": false, "code": "store", "what": format!("the bake couldn't be kept in the store: {e}")}))
 }
 
 /// A world's input track, resolved against the inputs it declares: its entries in the order they
