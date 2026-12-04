@@ -1468,24 +1468,26 @@ mod story_tests {
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><path id="a" fill="currentColor" d="{d}"/></svg>"#
         );
-        let item = |id: &str, kind: &str, params: Value| json!({"id": id, "kind": kind, "name": id, "order": id, "params": params});
+        let item = |id: &str, kind: &str, order: &str, params: Value| json!({"id": id, "kind": kind, "name": id, "order": order, "params": params});
         let doc = json!({
             "format": 1, "profile": "figure", "title": "V", "description": "d", "size": [320, 140],
+            "requires": {"modules": {"marks2d": "^1", "vector": "^1"}},
             "items": {
-                "eq": item("eq", "vector@1", json!({
+                "eq": item("eq", "vector@1", "a0", json!({
                     "src": "0".repeat(64), "size": [300, 100], "colors": {"currentColor": "ink"},
                     "alt": "x", "write_on": {"progress": 0.5, "order": "term"},
                     "outline": {"d": d, "role": "ink", "svg": svg}})),
-                "r": item("r", "rect@1", json!({
+                "r": item("r", "rect@1", "a1", json!({
                     "box": [0, 0, 8, 6], "paint": {"fill": {"role": "muted"}}}))
             }
         });
         let mut live = Session::new(0, look);
         live.load(&mut s, &doc);
         live.frame(&mut s, 0, &default_view(&doc));
+        let refused: Vec<_> = live.report.issues.iter().map(|i| i.code).collect();
         let drawing = super::drawing_of(&s, &live)
             .and_then(|p| p.drawing)
-            .expect("a drawing");
+            .unwrap_or_else(|| panic!("a drawing: {refused:?}"));
         let shapes = |id: &str| {
             let marks = drawing.frame.layers.iter().flat_map(|l| &l.marks);
             marks
