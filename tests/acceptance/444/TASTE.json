@@ -1,0 +1,12 @@
+{
+  "issue": 444,
+  "criterion": "#444.3b4dca3f",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md: Delivery)",
+  "when": "2026-12-04T00:14:00Z",
+  "screenshots": {
+    "arrow-slits.png": "7f26127e40426b28867122c53e143f670994183f84a11c83ca7385f8b5fd2e0f",
+    "fractured-wall.png": "e4ec514bbb6826b3712301845a7993006d119f05267627bd2354062436fb623b"
+  },
+  "note": "The cut wall shows its three merlons and both slits through it, their inner faces shaded; the exploded fracture shows separate Voronoi pieces with their cut faces, the merlon tops among them. The suite's sun and sky wash the front faces near white; the shapes are right."
+}
