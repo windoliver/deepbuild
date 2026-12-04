@@ -14,6 +14,8 @@ pub mod clouds;
 mod cover;
 pub mod created;
 pub mod cull;
+#[cfg(target_arch = "wasm32")]
+mod cxx_new;
 mod cycle;
 mod diag;
 pub mod dof;

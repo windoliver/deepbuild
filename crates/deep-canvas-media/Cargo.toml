@@ -15,6 +15,8 @@ deep-canvas = { path = "../deep-canvas" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 unicode-normalization = "0.1"
+# #4380: the reverb's comb lanes, four at a time (NEON, SSE, or plain arrays on the web player).
+wide = "1.7.1"
 
 [[test]]
 name = "acceptance_4398_redraft_alias"
