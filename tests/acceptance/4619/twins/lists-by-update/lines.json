@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/forge.ts": [
+    {
+      "find": [
+        "const latestMerged = (merged: Obj[]): Obj[] => [...merged].sort((a, b) => Date.parse(String(b.merged_at)) - Date.parse(String(a.merged_at))).slice(0, MERGED_READ);"
+      ],
+      "wrong": [
+        "const latestMerged = (merged: Obj[]): Obj[] => merged.slice(0, MERGED_READ);"
+      ]
+    }
+  ]
+}

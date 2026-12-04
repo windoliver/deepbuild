@@ -85,6 +85,7 @@ mod present;
 mod preview;
 mod print;
 mod probe;
+mod processes;
 mod query;
 mod registries;
 mod required_dependencies;
@@ -95,6 +96,7 @@ mod runs;
 mod sandbox;
 mod scene3d;
 mod seams;
+#[cfg_attr(windows, path = "serve_unsupported.rs")]
 mod serve;
 mod shaper;
 mod shared;
@@ -141,7 +143,7 @@ use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 use std::time::Instant;
 
-use deep_canvas::cost::{self, Coefficients};
+use deep_canvas::cost::Coefficients;
 use deep_canvas::registry::{BuildSet, Fault, Module, Registry, SealError};
 use deep_canvas::schedule::HashVersion;
 use serde_json::{json, Map, Value};
@@ -526,6 +528,9 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         "physics_bake" => return physics::parse(c).map(|b| Call::PhysicsBake(Box::new(b))),
         "steps" => return steps::parse(c).map(|s| Call::Steps(Box::new(s))),
         "world" => return points::parse_world(c).map(|(doc, world)| Call::World { doc, world }),
+        "play_bake" => {
+            return points::parse_world(c).map(|(doc, world)| Call::PlayBake { doc, world })
+        }
         "match" | "play_match" | "lobby" | "sockets" | "replay" | "serve" | "server_replay" => {
             return net::parse(name, c)
         }
@@ -2393,7 +2398,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     }
     let sealed = registry.seal();
     hub::INTERFACE_RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let sealed = sealed?;
+    let sealed = sealed?.lend(deep_effects_source::front_end());
     kit::ledger::admit(&sealed)?;
     // #412: a build whose sheet passes 32 KB is refused, naming the entries whose lines put it
     // past and the bytes over.
@@ -2616,19 +2621,6 @@ fn hash_named(name: &str) -> Option<HashVersion> {
         .find(|v| v.name() == name)
 }
 
-/// The coefficients this process estimates with: the file `--costs` names, else the build's
-/// own; one whose build isn't optimized is refused, naming its profile (#855).
-fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
-    let text = match path {
-        None => cost::REFERENCE.to_string(),
-        Some(p) => std::fs::read_to_string(p).map_err(|e| cost::Refused {
-            profile: None,
-            what: format!("costs: {p} can't be read: {e}"),
-        })?,
-    };
-    Coefficients::read(&text)
-}
-
 fn main() {
     // #225: the check times each vector field's integration by this host's clock.
     deep_canvas_marks::vector_field::time_with(Some(clock_ms));
@@ -2683,7 +2675,7 @@ fn main() {
     };
     // The cost model reads its coefficients before any scenario: a file a debug build measured
     // answers none.
-    let coefficients = match coefficients(costs.as_deref()) {
+    let coefficients = match costs::coefficients(costs.as_deref()) {
         Ok(c) => c,
         Err(refused) => {
             let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});

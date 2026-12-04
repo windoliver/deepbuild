@@ -656,7 +656,7 @@ fn picture(evidence: &Path, sha: &str) -> Option<Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::Frame::new(rgba)])))
+    Some(Arc::new(RenderImage::new([image::gpui::frame(rgba)])))
 }
 
 /// A panel's rect inside `area`: at its place from `area`'s corner, shrunk to fit when `area` is smaller, never grown.

@@ -5,7 +5,7 @@ use std::{
     process::{Child, ChildStdin, Command, Stdio},
     rc::{Rc, Weak},
     sync::{atomic::AtomicU64, mpsc, Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gpui_kit::*;
@@ -452,8 +452,9 @@ pub struct Hosted {
     first: Option<FirstCheck>,
     serial: u64,
     pressed: u64,
-    open: std::collections::VecDeque<u64>,
+    open: std::collections::VecDeque<(u64, Instant)>,
     answered: u64,
+    quarantined: Option<String>,
 }
 
 thread_local! {
@@ -494,11 +495,13 @@ impl Hosted {
             pressed: 0,
             open: std::collections::VecDeque::new(),
             answered: 0,
+            quarantined: None,
         }
     }
 
     fn connect(&mut self, to_host: ToHost) {
         LIVE.with(|live| live.borrow_mut().push(Rc::downgrade(&to_host)));
+        self.open.clear();
         self.to_host = Some(to_host);
     }
 
@@ -509,16 +512,20 @@ impl Hosted {
         self.serial += 1;
         if command["cmd"] == "press" {
             self.pressed = self.serial;
-            self.open.push_back(self.serial);
+            self.open.push_back((self.serial, Instant::now()));
         }
         command["serial"] = json!(self.serial);
         to_host(command);
     }
 
     fn press_done(&mut self) {
-        if let Some(serial) = self.open.pop_front() {
+        if let Some((serial, _)) = self.open.pop_front() {
             self.answered = self.answered.max(serial);
         }
+    }
+
+    fn waiting(&self) -> Option<Instant> {
+        self.open.front().map(|(_, since)| *since)
     }
 
     fn grants(&mut self, serial: &Value) -> bool {
@@ -589,6 +596,14 @@ impl Render for Hosted {
                 let key = event.keystroke.unparse(cx.platform_info().os);
                 view.input(json!({ "cmd": "key", "key": key }));
             }));
+        if let Some(why) = &self.quarantined {
+            return panel.child(
+                div()
+                    .size_full()
+                    .p(crate::chrome::sizes().space(2))
+                    .child(why.clone()),
+            );
+        }
         if let Some(tree) = &self.tree {
             let mut slots = self.bounds.borrow_mut();
             slots.clear();
@@ -693,17 +708,77 @@ fn page_copy(dir: &Path) -> Result<PageCopy, String> {
 
 pub type Shown = Box<dyn FnOnce(Result<Entity<Hosted>, String>, &mut App)>;
 
+pub type Fallback = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+pub(crate) const STRIKES: usize = 3;
+pub(crate) const STRIKE_WINDOW: Duration = Duration::from_secs(600);
+
+#[derive(Default)]
+struct Strikes {
+    at: std::collections::VecDeque<Instant>,
+    quarantined: Option<String>,
+}
+
+thread_local! {
+    static STRUCK: RefCell<std::collections::HashMap<PathBuf, Strikes>> = RefCell::default();
+}
+
+pub(crate) fn struck(dir: &Path, now: Instant) -> bool {
+    STRUCK.with(|struck| {
+        let mut struck = struck.borrow_mut();
+        let at = &mut struck.entry(dir.to_owned()).or_default().at;
+        while at
+            .front()
+            .is_some_and(|first| now.duration_since(*first) > STRIKE_WINDOW)
+        {
+            at.pop_front();
+        }
+        at.push_back(now);
+        at.len() >= STRIKES
+    })
+}
+
+fn quarantine(dir: &Path, why: Option<String>) {
+    STRUCK.with(|struck| {
+        let mut struck = struck.borrow_mut();
+        let strikes = struck.entry(dir.to_owned()).or_default();
+        strikes.at.clear();
+        strikes.quarantined = why;
+    });
+}
+
+fn quarantined(dir: &Path) -> Option<String> {
+    STRUCK.with(|struck| struck.borrow().get(dir)?.quarantined.clone())
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn mount(
     name: &str,
     dir: &Path,
     page: Option<&Value>,
     first: FirstCheck,
     shown: Shown,
+    fallback: Fallback,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    Ok(mount_with(host_path()?, name, dir, page, first, shown, cx))
+    Ok(mount_with(
+        host_path()?,
+        name,
+        dir,
+        page,
+        first,
+        shown,
+        fallback,
+        cx,
+    ))
 }
 
+enum Ended {
+    Closed,
+    Crashed(String),
+}
+
+#[allow(clippy::too_many_arguments)]
 fn mount_with(
     path: PathBuf,
     name: &str,
@@ -711,112 +786,171 @@ fn mount_with(
     page: Option<&Value>,
     first: FirstCheck,
     shown: Shown,
+    fallback: Fallback,
     cx: &mut App,
 ) -> Entity<Hosted> {
     let view = cx.new(|cx| Hosted::new(first, cx));
+    if let Some(why) = quarantined(dir) {
+        view.update(cx, |view, _| view.quarantined = Some(why));
+        shown(Ok(view.clone()), cx);
+        return view;
+    }
     let (name, dir, page) = (name.to_owned(), dir.to_owned(), page.cloned());
-    let record = crate::record_for_host();
     let weak = view.downgrade();
     let mut kept = Some(view.clone());
     let mut shown = Some(shown);
-    cx.spawn(async move |cx| {
-        let started = cx
-            .background_spawn(async move {
-                let copy = page.as_ref().map(|_| page_copy(&dir)).transpose()?;
-                let at = copy.as_ref().map_or(dir.as_path(), |copy| copy.0.as_path());
-                let mut host = Host::start(&path, at, true, page.as_ref())?;
-                host.send(json!({ "cmd": "invalidate", "record": record }))?;
-                Ok::<_, String>((host, copy))
-            })
-            .await;
-        let (host, copy) = match started {
-            Ok(started) => started,
-            Err(why) => {
-                if let Some(shown) = shown.take() {
-                    cx.update(|cx| shown(Err(why), cx));
-                }
-                return;
-            }
-        };
-        let _copy = copy;
-        let mut host = host;
-        let stdin = host.stdin.clone();
-        let to_host: ToHost = Rc::new(move |command| {
-            let _ = write(&stdin, &command);
-        });
-        if weak
-            .update(cx, |view, _| view.connect(to_host.clone()))
-            .is_err()
-        {
-            return;
-        }
-        loop {
-            let (back, next) = cx
+    cx.spawn(async move |cx| loop {
+        let ended = 'host: {
+            let record = crate::record_for_host();
+            let (at, page, path) = (dir.clone(), page.clone(), path.clone());
+            let started = cx
                 .background_spawn(async move {
-                    let next = host.next_reply();
-                    (host, next)
+                    let copy = page.as_ref().map(|_| page_copy(&at)).transpose()?;
+                    let at = copy.as_ref().map_or(at.as_path(), |copy| copy.0.as_path());
+                    let mut host = Host::start(&path, at, true, page.as_ref())?;
+                    host.send(json!({ "cmd": "invalidate", "record": record }))?;
+                    Ok::<_, String>((host, copy))
                 })
                 .await;
-            host = back;
-            let ended = next.is_err();
-            let reply = match next {
-                Ok(Some(reply)) => reply,
-                Ok(None) if weak.upgrade().is_some() => continue,
-                Ok(None) => break,
-                Err(error) => json!({ "error": error }),
-            };
-            if reply.get("pressed").is_some() {
-                let _ = weak.update(cx, |view, _| view.press_done());
-                continue;
-            }
-            if !reply["move"].is_null() {
-                let granted = weak
-                    .update(cx, |view, _| view.grants(&reply["move"]["serial"]))
-                    .unwrap_or(false);
-                let _ = host.send(json!({ "granted": granted }));
-                continue;
-            }
-            let op = reply.get("op").cloned();
-            let update = update_of(&reply);
-            if op.is_none() && update.is_none() {
-                continue;
-            }
-            let Ok(taken) = weak.update(cx, |view, cx| {
-                let taken = match (op, update) {
-                    (Some(op), _) => view.apply(&op),
-                    (None, Some(update)) => view.take(update),
-                    (None, None) => Taken::Kept,
-                };
-                cx.notify();
-                taken
-            }) else {
-                break;
-            };
-            match taken {
-                Taken::Shown { first: true } => {
-                    if let (Some(shown), Some(view)) = (shown.take(), kept.take()) {
-                        cx.update(|cx| shown(Ok(view), cx));
-                    }
-                }
-                Taken::Refused(why) => match shown.take() {
+            let (host, copy) = match started {
+                Ok(started) => started,
+                Err(why) => match shown.take() {
                     Some(shown) => {
                         cx.update(|cx| shown(Err(why), cx));
-                        break;
+                        break 'host Ended::Closed;
                     }
-                    None => {
-                        eprintln!("deep-app: {name}: {why}");
-                        cx.update(|cx| {
-                            crate::notice::show(
-                                crate::copy::fill("installed.update_failed", &[&name, &why]),
-                                cx,
-                            );
-                        });
-                    }
+                    None => break 'host Ended::Crashed(why),
                 },
-                Taken::Shown { first: false } | Taken::Kept => {}
+            };
+            let _copy = copy;
+            let mut host = host;
+            let stdin = host.stdin.clone();
+            let to_host: ToHost = Rc::new(move |command| {
+                let _ = write(&stdin, &command);
+            });
+            if weak
+                .update(cx, |view, _| view.connect(to_host.clone()))
+                .is_err()
+            {
+                break 'host Ended::Closed;
             }
-            if ended {
-                break;
+            loop {
+                let (back, next) = cx
+                    .background_spawn(async move {
+                        let next = host.next_reply();
+                        (host, next)
+                    })
+                    .await;
+                host = back;
+                let stuck = weak
+                    .update(cx, |view, _| {
+                        view.waiting().is_some_and(|since| since.elapsed() > STUCK)
+                    })
+                    .unwrap_or(false);
+                let next = match next {
+                    Ok(None) if stuck => {
+                        let _ = host.child.kill();
+                        Err("host_stuck".to_owned())
+                    }
+                    next => next,
+                };
+                let crashed = next.as_ref().err().cloned();
+                let reply = match next {
+                    Ok(Some(reply)) => reply,
+                    Ok(None) if weak.upgrade().is_some() => continue,
+                    Ok(None) => break 'host Ended::Closed,
+                    Err(error) => json!({ "error": error }),
+                };
+                if reply.get("pressed").is_some() {
+                    let _ = weak.update(cx, |view, _| view.press_done());
+                    continue;
+                }
+                if !reply["move"].is_null() {
+                    let granted = weak
+                        .update(cx, |view, _| view.grants(&reply["move"]["serial"]))
+                        .unwrap_or(false);
+                    let _ = host.send(json!({ "granted": granted }));
+                    continue;
+                }
+                let op = reply.get("op").cloned();
+                let update = update_of(&reply);
+                if op.is_none() && update.is_none() {
+                    continue;
+                }
+                let Ok(taken) = weak.update(cx, |view, cx| {
+                    let taken = match (op, update) {
+                        (Some(op), _) => view.apply(&op),
+                        (None, Some(update)) => view.take(update),
+                        (None, None) => Taken::Kept,
+                    };
+                    cx.notify();
+                    taken
+                }) else {
+                    break 'host Ended::Closed;
+                };
+                match taken {
+                    Taken::Shown { first: true } => {
+                        if let (Some(shown), Some(view)) = (shown.take(), kept.take()) {
+                            cx.update(|cx| shown(Ok(view), cx));
+                        }
+                    }
+                    Taken::Refused(why) => match shown.take() {
+                        Some(shown) => {
+                            cx.update(|cx| shown(Err(why), cx));
+                            break 'host Ended::Closed;
+                        }
+                        None => {
+                            eprintln!("deep-app: {name}: {why}");
+                            cx.update(|cx| {
+                                crate::notice::show(
+                                    crate::copy::fill("installed.update_failed", &[&name, &why]),
+                                    cx,
+                                );
+                            });
+                        }
+                    },
+                    Taken::Shown { first: false } | Taken::Kept => {}
+                }
+                if let Some(why) = crashed {
+                    break 'host match shown {
+                        Some(_) => Ended::Closed,
+                        None => Ended::Crashed(why),
+                    };
+                }
+            }
+        };
+        let Ended::Crashed(why) = ended else {
+            return;
+        };
+        if weak.upgrade().is_none() {
+            return;
+        }
+        if !struck(&dir, Instant::now()) {
+            continue;
+        }
+        let (back, said) = (fallback.clone(), why.clone());
+        match cx.background_spawn(async move { back(&said) }).await {
+            Ok(()) => {
+                quarantine(&dir, None);
+                cx.update(|cx| {
+                    crate::notice::show(
+                        crate::copy::fill("installed.rolled_back", &[&name, &why]),
+                        cx,
+                    )
+                });
+            }
+            Err(reason) => {
+                let said = crate::copy::fill(
+                    "installed.quarantined",
+                    &[&name, &format!("{why}; {reason}")],
+                );
+                quarantine(&dir, Some(said.clone()));
+                let _ = weak.update(cx, |view, cx| {
+                    view.quarantined = Some(said.clone());
+                    cx.notify();
+                });
+                cx.update(|cx| crate::notice::show(said, cx));
+                return;
             }
         }
     })
@@ -1101,6 +1235,7 @@ mod tests {
                 None,
                 passes,
                 Box::new(move |shown, _| sink.borrow_mut().push(shown.is_ok())),
+                std::sync::Arc::new(|_| Ok(())),
                 cx,
             ));
         });
@@ -1121,11 +1256,121 @@ mod tests {
                 None,
                 held,
                 Box::new(move |shown, _| sink.borrow_mut().push(shown.err())),
+                std::sync::Arc::new(|_| Ok(())),
                 cx,
             ));
         });
         cx.run_until_parked();
         assert_eq!(*placed.borrow(), vec![Some("held".to_owned())]);
+    }
+
+    fn crashing_host(name: &str) -> (std::path::PathBuf, std::path::PathBuf, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (host, panel, log) = fake_host(name);
+        std::fs::write(panel.join("crashes"), "").unwrap();
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$3\" >> '{}'\nprintf '%s\\n' '{{\"ready\":true}}'\nread line\nprintf '%s\\n' '{{\"tree\":\"div .size_full\\n\"}}'\n[ -f \"$3/crashes\" ] && exit 3\nwhile read line; do :; done\n",
+            log.display()
+        );
+        std::fs::write(&host, script).unwrap();
+        std::fs::set_permissions(&host, std::fs::Permissions::from_mode(0o755)).unwrap();
+        (host, panel, log)
+    }
+
+    fn mounted_with(
+        cx: &mut TestAppContext,
+        host: std::path::PathBuf,
+        panel: &std::path::Path,
+        fallback: super::Fallback,
+    ) -> gpui_kit::Entity<Hosted> {
+        cx.update(|cx| {
+            mount_with(
+                host,
+                "board",
+                panel,
+                None,
+                passes,
+                Box::new(|_, _| {}),
+                fallback,
+                cx,
+            )
+        })
+    }
+
+    fn until(cx: &mut TestAppContext, done: impl Fn(&mut TestAppContext) -> bool) -> bool {
+        for _ in 0..1000 {
+            if done(cx) {
+                return true;
+            }
+            if !cx.executor().tick() {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        done(cx)
+    }
+
+    fn starts(panel: &std::path::Path) -> usize {
+        std::fs::read_to_string(panel.with_file_name("started"))
+            .map(|log| log.lines().count())
+            .unwrap_or(0)
+    }
+
+    #[gpui_kit::test]
+    fn a_panel_whose_host_crashes_three_times_is_quarantined_with_why(cx: &mut TestAppContext) {
+        let (host, panel, _) = crashing_host("quarantined");
+        let view = mounted_with(
+            cx,
+            host.clone(),
+            &panel,
+            std::sync::Arc::new(|_| Err("no earlier version".to_owned())),
+        );
+        until(cx, |cx| {
+            view.read_with(cx, |view, _| view.quarantined.is_some())
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            starts(&panel),
+            3,
+            "the host started again after its third crash"
+        );
+        let why = view.read_with(cx, |view, _| view.quarantined.clone());
+        assert!(
+            why.as_deref()
+                .is_some_and(|why| why.contains("host_gone") && why.contains("no earlier version")),
+            "{why:?}"
+        );
+        let again = mounted_with(cx, host, &panel, std::sync::Arc::new(|_| Ok(())));
+        cx.run_until_parked();
+        assert_eq!(
+            starts(&panel),
+            3,
+            "a quarantined panel's page started a host"
+        );
+        assert!(again.read_with(cx, |view, _| view.quarantined.is_some()));
+    }
+
+    #[gpui_kit::test]
+    fn a_panel_whose_host_crashes_three_times_runs_its_earlier_version_when_there_is_one(
+        cx: &mut TestAppContext,
+    ) {
+        let (host, panel, _) = crashing_host("rolled-back");
+        let earlier = panel.clone();
+        let view = mounted_with(
+            cx,
+            host,
+            &panel,
+            std::sync::Arc::new(move |_| {
+                std::fs::remove_file(earlier.join("crashes")).map_err(|e| e.to_string())
+            }),
+        );
+        let ran = until(cx, |cx| {
+            starts(&panel) == 4 && view.read_with(cx, |view, _| view.tree.is_some() && !view.stale)
+        });
+        assert!(ran, "starts: {}", starts(&panel));
+        view.read_with(cx, |view, _| assert_eq!(view.quarantined, None));
+        drop(view);
+        cx.run_until_parked();
+        assert_eq!(starts(&panel), 4);
     }
 
     #[gpui_kit::test]
@@ -1141,6 +1386,7 @@ mod tests {
                     Some(&page),
                     passes,
                     Box::new(|_, _| {}),
+                    std::sync::Arc::new(|_| Ok(())),
                     cx,
                 ));
             }

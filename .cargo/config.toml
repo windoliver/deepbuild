@@ -28,6 +28,10 @@ accesskit_macos = { path = "vendor/accesskit_macos" }
 # is the hook that hears each request-frame callback, a screen change that leaves a still window
 # alone, and the planted twins.
 gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+# Issue #4155: a GPU-layer frame reaches the window through a DXGI shared handle, and a
+# headless window draws through the Direct3D 11 renderer. vendor/gpui-pre-windows is
+# gpui-pre-windows 0.3.14 from crates.io, each change marked "DeepBuild patch".
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 # Issue #503: our own Vorbis decoder decodes within -90 dBFS of FFmpeg's decode on macOS.
 # vendor/symphonia-codec-vorbis is symphonia-codec-vorbis 0.6.1 from crates.io whose inverse coupling
 # takes a magnitude of +0.0 down the positive branch, as FFmpeg's arm64 decode does, marked
@@ -52,6 +56,13 @@ parry2d = { path = "vendor/parry2d" }
 rapier3d = { path = "vendor/rapier3d" }
 rapier2d = { path = "vendor/rapier2d" }
 icu_segmenter = { path = "vendor/icu_segmenter" }
+# Issue #4370: one glam in the lock. vendor/nalgebra is 0.35.0 from crates.io without its optional glam
+# 0.30, 0.31 and 0.32 conversions, which nothing turns on, marked "DeepBuild patch".
+nalgebra = { path = "vendor/nalgebra" }
+# Issue #4370: one png, gif and zune-jpeg in the lock. vendor/tiny-skia is 0.11.4 and vendor/resvg 0.45.1
+# from crates.io on png 0.18, gif 0.14 and zune-jpeg 0.5, as their next releases are, marked "DeepBuild patch".
+tiny-skia = { path = "vendor/tiny-skia" }
+resvg = { path = "vendor/resvg" }
 
 # Issue #2359: migrate MiTeX's reader and compiled-in command archive together to rkyv 0.8.
 # Only these Apache-2.0 crates change; the parser/converter and Typst stay at their pins.

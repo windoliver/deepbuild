@@ -26,7 +26,8 @@ function judge(current) {
     // The standalone runner checks the initial environment before launching. Recheck it
     // on stdin too (including the semantic-only stubborn case); never trust a stored verdict.
     const before = judgeLimit({ limit: 1, runs: [1, 1, 1, 1, 1], fingerprint: reading.machine,
-      loads: Array.from({ length: 5 }, (_, i) => ({ start: rows[i % rows.length].loads[0], end: rows[i % rows.length].loads[1] })) });
+      loads: Array.from({ length: 5 }, (_, i) => ({ start: rows[i % rows.length].loads[0], end: rows[i % rows.length].loads[1] })),
+      idle: Array.from({ length: 5 }, (_, i) => rows[i % rows.length].idle) });
     const environmentLoads = reading.environmentLoads;
     const qualified = before.status === 'PASS' && rows.every(row => quiet(row.loads))
       && Array.isArray(environmentLoads) && environmentLoads.length === 5

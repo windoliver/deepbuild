@@ -4,8 +4,34 @@
     "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
     "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
-  "lint": {},
-  "lintIssues": {},
+  "lint": {
+    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": 1,
+    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": 1,
+    "clippy: tests/acceptance/4398/seek.rs this operation has no effect": 1,
+    "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": 1,
+    "twins: tests/acceptance/4478/twins/panel-no-breaker: holds a whole file, crates/deep-app/src/panel_check.rs": 1,
+    "loads: tests/acceptance/1015-redraft-4644a/helpers.ts: judgeLimit gives no loads": 2,
+    "twins: tests/acceptance/4586/twins/as-coded: holds a whole file, packages/hub/src/promote.ts": 1,
+    "twins: tests/acceptance/4586/twins/restore-keeps-nothing: holds a whole file, packages/hub/src/promote.ts": 1,
+    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": 1,
+    "loads: tests/acceptance/1018-audit-budgets/budgets.test.ts: judgeLimit gives loads but no idle": 1,
+    "loads: tests/acceptance/1018-audit-budgets/helpers.ts: judgeLimit gives loads but no idle": 1,
+    "loads: tests/acceptance/4483-redraft-0b77cdca/latency.test.ts: judgeLimit gives loads but no idle": 1
+  },
+  "lintIssues": {
+    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
+    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
+    "clippy: tests/acceptance/4398/seek.rs this operation has no effect": "#4398's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
+    "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": "#4416's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
+    "twins: tests/acceptance/4478/twins/panel-no-breaker: holds a whole file, crates/deep-app/src/panel_check.rs": "#4478's blind twin, which no agent edits; its lines.json conversion awaits a blind redraft (#4724, added 2026-12-03)",
+    "loads: tests/acceptance/1015-redraft-4644a/helpers.ts: judgeLimit gives no loads": "#1015's blind redraft 4644a, which no agent edits; its loads await a blind redraft (#4762, added 2026-12-04)",
+    "twins: tests/acceptance/4586/twins/as-coded: holds a whole file, packages/hub/src/promote.ts": "#4586's blind twin, which no agent edits; its lines.json conversion awaits a blind redraft (#4762, added 2026-12-04)",
+    "twins: tests/acceptance/4586/twins/restore-keeps-nothing: holds a whole file, packages/hub/src/promote.ts": "#4586's blind twin, which no agent edits; its lines.json conversion awaits a blind redraft (#4762, added 2026-12-04)",
+    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_1425's own harness runs its cases under --list, so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
+    "loads: tests/acceptance/1018-audit-budgets/budgets.test.ts: judgeLimit gives loads but no idle": "#1018's blind audit-budgets suite, which no agent edits; its idle cores await a blind redraft (#4762, added 2026-12-04)",
+    "loads: tests/acceptance/1018-audit-budgets/helpers.ts: judgeLimit gives loads but no idle": "#1018's blind audit-budgets suite, which no agent edits; its idle cores await a blind redraft (#4762, added 2026-12-04)",
+    "loads: tests/acceptance/4483-redraft-0b77cdca/latency.test.ts: judgeLimit gives loads but no idle": "#4483's blind redraft, which no agent edits; its idle cores await a blind redraft (#4762, added 2026-12-04)"
+  },
   "timing": [],
   "skips": [
     {
@@ -46,6 +72,30 @@
       "reason": "retired by #1257's blind redraft: the first draft's fixture is about 98% one flat grey, so its export stops at film.blank before any hash is compared, the same on a deep-show built at base 513165b9d; tests/acceptance/1257-redraft-ac3-ac5/ac5-session-hashes.test.ts is its test and passes on the work (DISPUTE.md). It still runs and reads as LISTED.",
       "approval": "#1257, the owner's approval on PR #4491 (2026-12-02) to retire the first draft's AC3 reduced-motion test and AC5 for the blind redraft",
       "redraft": "tests/acceptance/1257-redraft-ac3-ac5/"
+    },
+    {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 a command the hub refuses shows the hub's reason in the window within 1 s",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+    },
+    {
+      "id": "tests/acceptance/1462/commands.test.ts › AC12 #1462.a91570d4 With no pointer, ⌘K, \"need\", Return opens the first ask; a refused command shows its reason › AC12 wrong program: an opener that only logs (plant-opener-only-logs) fails, naming the command",
+      "note": "",
+      "reason": "retired by #4437: choosing a plug-in command in ⌘K no longer runs it, since Select is read-only; it drafts `run <command>` in the box, and the hub runs the command only once its approval card is approved, so no ⌘K choice reaches a refusal for this test to see. The twin's plant-opener-only-logs feature is gone with the code it planted in. tests/acceptance/4437/ holds the test for the new behavior.",
+      "approval": "#4437, the owner's approval in its session (2026-12-03) to retire #1462's AC12 refusal test and its plant-opener-only-logs twin"
+    },
+    {
+      "id": "tests/acceptance/4437-redraft-workflows/workflows.test.ts › AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed › AC4 answering the opening ask, answering the push, writing to a session's agent, running a plug-in command and changing each ⌘, preference each complete in two interactions or fewer",
+      "note": "",
+      "reason": "overruled by #4437's later blind redrafts: its one failing check expects words typed on a session's page to reach the hub's box (box.say), written at d26dfa8e4 before #4436 made them steer that session (session.note); every other workflow in it passes on the work. tests/acceptance/4437-redraft-workflows-2/ (6/6) and tests/acceptance/4437-redraft-workflows-3/ (whose own failure is ruled separately) pass on that workflow.",
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved"
+    },
+    {
+      "id": "tests/acceptance/4437-redraft-workflows-3/workflows.test.ts › AC4 #4437.d23ca11b Every top-level workflow completes in at most 2 interactions of View, Select, Answer and Type, with no tab or dock shown › AC4 with the board plug-in installed, Refresh board chosen in ⌘K only drafts it in the box and runs on Return, and its page opens from ⌘K into the page region of a list | page window",
+      "note": "",
+      "reason": "overruled by the owner: it requires Return in the box on a drafted `run Refresh board` to call command.run at once; the owner kept the approval card the issue's scope allows, so Return sends the draft to the hub's box (box.say) and the command runs once its card is approved. tests/acceptance/4437-redraft-workflows-2/ (6/6) and packages/hub/test/box-command.test.ts prove that path; the rest of this test (the ⌘K choice writes nothing and drafts the command; Board: alpha opens list | page) passes on the work.",
+      "approval": "#4437, the owner's ruling in its session (2026-12-03) on the AC4 dispute between its three blind redrafts: keep the approval card, so Return on a drafted `run <command>` sends it to the hub's box, and the command runs once its card is approved"
     },
     {
       "id": "tests/acceptance/3503/ac6-budgets.test.ts › #3503.5f4bd902 on the reference Mac, deep-hook mcp actions' idle footprint and its peak for a request under the cap are no higher than the merge base's",
@@ -116,6 +166,41 @@
       "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
       "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
       "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_4371_cow_checkpoints › ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu",
+      "note": "",
+      "reason": "retired by #4371's amended criterion 4: this first draft holds all 1,200 checkpoints to 20% of the CPU of full copies, and #547 criterion 1 needs each whole checkpoint (the first and every eighth) to check every unwritten page against live memory, which alone costs about 24% of them; the owner amended criterion 4 on 2026-12-03 so the CPU budget counts only the checkpoints of pages. tests/acceptance/4371-redraft-ac4/ is its blind redraft (it fails on the base 813bf1947 at 13.87% of the memory of full copies and on the unknown plant, and passes at its head at 2.01% memory and 11.17% CPU)",
+      "approval": "#4371, the owner's choice typed in the #4371 session on 2026-12-03 (\"Approve amendment, then close\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/4371-redraft-ac4/"
+    },
+    {
+      "id": "tests/acceptance/1880/tagged-redraft/agent-names.test.ts › #1880.fe1487a3 no new comparison against an agent's name › #1880.fe1487a3 tests/agent-name-branches.json is unchanged from the base commit",
+      "note": "",
+      "reason": "retired by #1880's amended criterion 3 (was #1880.f9683a09, now #1880.fe1487a3): this test holds tests/agent-name-branches.json equal to the merge base's, and #1689 must shrink that list, so every #1689 change failed it by construction; the amended criterion allows removing entries. tests/acceptance/1880-redraft-amended/ is the amended criterion's blind test (it passes at its head; each of its three line-form twins, a listed new comparison, a raised count and an unlisted comparison, fails it). The other two tests of this file keep running under the new tag",
+      "approval": "#1880, the owner's answer on the parent session's question card on 2026-12-03 ('Amend #1880.f9683a09 to \"the change adds no name comparison and no list entry (removals allowed)\"?': \"Amend it (Recommended)\", then \"Yes, edit #1880 (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/1880-redraft-amended/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (twin) the second turn runs gh pr create: its green stop starts the journey on its snapshot, and the third turn's stop holds again",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/965/starts.test.ts › AC2 #965.932ea160 a claim in a loop's turn, or your words, starts its journey at that turn's stop › AC2 #965.932ea160 (wrong program) a runner that holds a claim's stop for the loop (DEEP_HUB_PLANT=holds-claim-stop-for-loop) fails, naming the claim",
+      "note": "",
+      "reason": "retired by #965's amended AC2 (#965.5d7d9dbf, was #965.932ea160): this first draft has a /loop turn run gh pr create though nothing typed in the thread asks for a pull request, and #84's pr-needs-ask default (since 2026-11-05) holds that call, so the test reads BLOCKED on main; this wrong-program test plays the same gh pr create session. The owner amended AC2 on 2026-12-04 so the twin's typed ask also says to open a PR. tests/acceptance/965-redraft-5d7d9dbf/ is the amended criterion's blind test (at main b6f389210 its deep_claim case, typed-words twin and both plants pass)",
+      "approval": "#965, the owner's choice on a question card in the parent session on 2026-12-04 (\"Amend: ask names the PR (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/965-redraft-5d7d9dbf/"
+    },
+    {
+      "id": "tests/acceptance/555/ac01-crawler.test.ts › #555.c6cb5bbb the crawler passes its playtest of 20 runs each by the descender, the explorer, the seeded legal bot and the waiting policy › #555.c6cb5bbb the bands and the expectation hold, a run reaching no goal plays 4,000 steps, every run replays to the same hashes",
+      "note": "",
+      "reason": "retired by #4278's blind redraft: the first draft holds testsRun to 4 x 20 = 80, and under #4278 a band is read from its Wilson interval, so the descender's 20 of 20 (0.839 to 1) crosses its band [0.9, 1] and it plays a look more, each added run counted in testsRun (#4278 criterion 6); tests/acceptance/555-redraft-4278/ is its test. It still runs and reads as LISTED.",
+      "approval": "#4278, the owner's choice in its session on 2026-12-04 (\"Blind redraft of #555\") to redraft, blind, #555 criterion 1's test for #4278's added looks",
+      "redraft": "tests/acceptance/555-redraft-4278/"
     }
   ]
 }

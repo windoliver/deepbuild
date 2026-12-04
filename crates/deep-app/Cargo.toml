@@ -91,7 +91,7 @@ plant-panel-grays-on-reading = []
 plant-panel-waits-for-redraw = []
 # Issue #1462's wrong programs, in no shipped build (tests/acceptance/1462): an action left out of every menu, an Approve
 # item, a row control drawn only on hover, a card whose Tab skips a control, a card that starts on the option that
-# allows, a ⌘K list that opens only on a click, a command that only logs, no Quit item, a context-only action, a list
+# allows, a ⌘K list that opens only on a click, no Quit item, a context-only action, a list
 # that hides a row as you type, a failed view written to the error stream only, a step's switch that takes hardware
 # only, no way to set Later, and ⌘K writing the table's key whatever the keymap says.
 plant-action-missing-from-menu = []
@@ -100,7 +100,6 @@ plant-hover-only-control = []
 plant-tab-skips-control = []
 plant-card-starts-on-allow = []
 plant-commands-click-only = []
-plant-opener-only-logs = []
 plant-no-quit-item = []
 plant-context-only-action = []
 plant-list-hides-row = []
@@ -108,6 +107,11 @@ plant-failed-view-silent = []
 plant-step-ignores-press = []
 plant-no-later = []
 plant-written-key-hint = []
+# Issue #4437's wrong programs (tests/acceptance/4437): ⌘K running a view's command when you choose it, the Appearance
+# and Keys preferences that draft nothing, and a tab strip over the page.
+plant-commandk-runs-command = []
+plant-dead-end-preferences = []
+plant-tab-strip = []
 
 # Issue #337: the gpui-kit spike. Pinned to one gpui-kit commit, since gpui-shell is at
 # milestone M0 and unpublished. No `webview` feature: the app has no web view.
@@ -156,8 +160,12 @@ unicode-segmentation = "1"
 # left with #1457. block2, raw-window-handle and image serve the capture, the shown views and the color check.
 # Issue #262 adds NSScreen, NSGraphics, CGDisplayConfiguration, CGSession, NSDictionary and NSValue: whether a
 # window's display sleeps and whether the session is locked, for the views it reports shown.
-# The frame's pixels as a gpui image (`show.rs`), on every platform the app builds on.
-image = { version = "0.25", default-features = false, features = ["png"] }
+# Issue #4370: the frame's pixels as a gpui image (`show.rs`), on every platform the app builds on,
+# through deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps its paths (#4454).
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
+
+[target.'cfg(windows)'.dependencies]
+gpui-pre-windows = "=0.3.14"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -301,3 +309,7 @@ harness = false
 [[test]]
 name = "acceptance_2135"
 path = "../../tests/acceptance/2135/app/later.rs"
+
+[[test]]
+name = "acceptance_4416_arming"
+path = "../../tests/acceptance/4416/arming.rs"

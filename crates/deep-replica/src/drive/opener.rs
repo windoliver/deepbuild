@@ -12,7 +12,7 @@ pub(super) fn opener(plant: Option<Plant>) -> deep_app::commands::Open {
             return None;
         }
         if let deep_app::commands::Entry::Command { name, action } = entry {
-            deep_app::installed::run_command(name, action, cx);
+            deep_app::installed::choose_command(name, action, window, cx);
             return None;
         }
         let (Some(mut page), deep_app::commands::Entry::Page { panel, .. }) =

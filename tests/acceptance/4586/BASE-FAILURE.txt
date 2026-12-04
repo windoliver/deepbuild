@@ -1,0 +1,67 @@
+#4586 blind acceptance tests: runs on the base
+
+Machine: a Mac, macOS 27.2, arm64, 18 cores, shared with other sessions. Node v24.22.0 (the official build). Base
+bb228c4b5a4bdf150c389a551fe1bfac0356082d, built in this worktree with npm ci, npm run build --workspaces --if-present
+and cargo build --locked -p deep-hook under one throttle build grant. Every run below went through
+`node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 <files>`, each file once per version of
+the code it reaches. 2026-12-04 UTC. Sandboxes <tmp> (/tmp/d1334-*), HOME <tmp>/h shown as ~.
+
+1. Both files, 04:57:36 to 05:37:39 (the grant's wait included; the files took 252 s). 1-minute load 21.1 at the
+   start, 26.8 at the end.
+
+   killed.test.mjs, #4586.acb604c8: FAIL, as expected.
+     "#4586.acb604c8 deep hub promote was killed after current named 967179437a6556555110739e5cbc6b5ae07166ad, and
+     once the hub started again current still names 967179437a6556555110739e5cbc6b5ae07166ad, a build no health
+     check judged (it judges the fixture claim wrongly, so it can't have read PASS); the last good build is
+     5f11d75f9727649f4a57f5a57e8f2f3e6cab86b9"
+     deep hub promote of 9671794…: exit null (SIGKILL), no output
+     planted bin/deep runs: good hub run; misjudge hub run (after the hub was killed and started again)
+     launchd stand-in: load; start; exit null SIGKILL (the test's kill of the good hub); start (the planted build)
+     versions/current: 967179437a6556555110739e5cbc6b5ae07166ad
+   The kill landed once `current` named the new build, before the old hub restarted. At the next hub start the login
+   service ran the planted build no health check judged, and nothing recorded a notice.
+
+   schema.test.mjs, first run: both tests failed, the first at "the hub reads the record the planted build wrote, at
+   schema 2" rather than "no working hub". On the base the last good build answers its hello for a moment before
+   its record refuses and it exits, and the scene took that hello as a hub up (promote itself said "is back, but its
+   notice wasn't recorded: the hub closed the connection"). Corrected in helpers.mjs: a working hub is one whose
+   record reads through events.read. Superseded by run 2.
+
+2. schema.test.mjs after that correction, 05:38:19 to 05:41:24, load 30.7 -> 22.1. Both FAIL at the expected
+   assertions; then superseded by run 3 for the plant guard below, which changes no step of the base's scene.
+
+3. schema.test.mjs after the plant-guard correction (below), 05:43:53 to 05:45:31 (96 s), load 22.6 -> 17.9.
+   #4586.71891587 (hub up, record as before): FAIL, as expected.
+     "#4586.71891587 no working hub after the rollback, none whose record reads through events.read within 60 s:
+     ~/.deepbuild/ledger.db is at schema 2, newer than the last good build's (da38888) schema 1, and nothing copied
+     the record before the planted build's first write; the hub's log: deep hub: the core stopped: RecordError: the
+     record is at schema 2, newer than this version's 1; migrations only move forward"
+     deep hub promote: exit 3, "… was rolled back (its hub judged the health check's fixture claim claim:HEALTH FAIL,
+     where a good build reads PASS) and … is back, but its notice wasn't recorded: the hub closed the connection"
+     launchd stand-in: the good build started every 10 s and exited 1 each time.
+   #4586.71891587 (kept beside): FAIL, as expected.
+     "#4586.71891587 nothing put the record back: ~/.deepbuild/ledger.db is still the planted build's record at
+     schema 2, so none is kept beside a restored one (ledger.db: schema 2, 16 events)"
+
+Twins (twins.json)
+
+- as-coded: byte for byte the base's promote.ts but its marker, so runs 1 and 3 are its runs: killed.test.mjs fails
+  at "current still names <c2>", schema.test.mjs at "no working hub … schema 2" and "nothing put the record back".
+- restore-keeps-nothing: a copy of the built checkout (no .git), the twin's promote.ts laid over it, then
+  npm run build --workspace @deepbuild/hub under the build grant above; schema.test.mjs from that copy.
+  First run, 05:41:29 to 05:43:05: both tests read BLOCKED, "no record under ~/.deepbuild reads schema 2, so the
+  planted build never moved the schema": the guard that the plant took looked for a schema-2 record anywhere, and a
+  program that discards the planted record leaves none. Corrected: the plant's module hook notes each load of the
+  record it moves in <tmp>/schema-two-loads.jsonl, and the guard reads that. This is the correction run 3 reached.
+  Second run, 05:45:35 to 05:49:49 (37 s of tests), load 17.2 -> 22.0:
+    first test: PASS (the copy is put back: the last good build's hub is up on the record as it stood, one notice
+    names the commit)
+    second test: FAIL at its fault, "#4586.71891587 the record the planted build wrote, at schema 2, isn't kept under
+    ~/.deepbuild beside the restored record (ledger.db: schema 1, 18 events)"
+
+Not run: #4586.f29e198e's proof, tests/acceptance/1334-redraft-2570 (crash and misjudge), which this suite names and
+doesn't repeat. killed.test.mjs ran once, before both corrections; neither touches its scene (killedPromotionScene)
+or its test.
+
+sha256 (first 12) of the files as committed: helpers.mjs b03d38cb1f92, killed.test.mjs 00b05b80b510,
+schema.test.mjs bd639cec72fb, fixtures/schema-two-hooks.mjs 694be09b2f7f, fixtures/schema-two.mjs 279e279703b5.

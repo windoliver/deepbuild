@@ -1,0 +1,83 @@
+# #4653 acceptance suite on the base commit 5aee25592, 2026-12-03, macOS 27.2 (Mac17,10), Node v26.14.0, 1-minute load about 250.
+# Command, from the checkout's root, after npm ci and with cargo on PATH:
+#   NODE_OPTIONS=--conditions=development NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+#     node node_modules/vitest/vitest.mjs run tests/acceptance/4653 --configLoader runner --no-file-parallelism --reporter=verbose
+# Result: 3 of 3 fail, each at its own assertion and for the issue's reason: view3d refuses the document with
+# operator_compile, wgpu's "Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16",
+# count 17 with one image input and 18 with two. None fails on the build, an import or a timeout.
+# A control run of the same box, camera, look and readback with a plain unlit magenta material and no operator
+# (a scratch file, deleted after) passed: the face pixels 3 px inside read (1, 0, 1) within 2/255, so the fixture itself draws.
+# Vitest's output follows, home folders written as ~, stack frames cut.
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/4653-acceptance
+
+ × tests/acceptance/4653/image-input.test.ts > AC1 #4653.69594a14 a 3D material operator with an image input draws on a 16-texture device > AC1 #4653.69594a14 a plain sample@1 of one magenta image at uv0@1 draws in view3d and each face pixel is linear (1, 0, 1) within 2 codes 3768ms
+   → view3d of a face whose operator samples 1 image(s) draws, not refused: {"code":"operator_compile","reason":"imageop: the device rejects its pipeline: Validation Error\n\nCaused by:\n  In Device::create_pipeline_layout, label = 'scene3d material operator'\n    Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16, count was 17. Check the limit `max_sampled_textures_per_shader_stage` passed to `Adapter::request_device`\n"}: expected 'operator_compile' to be undefined
+ × tests/acceptance/4653/image-input.test.ts > AC1 #4653.69594a14 a 3D material operator with an image input draws on a 16-texture device > AC1 #4653.69594a14 an operator sampling two images, red and blue, draws and each face pixel is their sum (1, 0, 1) within 2 codes 454ms
+   → view3d of a face whose operator samples 2 image(s) draws, not refused: {"code":"operator_compile","reason":"imageop: the device rejects its pipeline: Validation Error\n\nCaused by:\n  In Device::create_pipeline_layout, label = 'scene3d material operator'\n    Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16, count was 18. Check the limit `max_sampled_textures_per_shader_stage` passed to `Adapter::request_device`\n"}: expected 'operator_compile' to be undefined
+ × tests/acceptance/4653/image-input.test.ts > AC1 #4653.69594a14 a 3D material operator with an image input draws on a 16-texture device > AC1 #4653.69594a14 sample_grad@1 of one cyan image at uv0@1 with zero gradients draws and each face pixel is linear (0, 1, 1) within 2 codes 431ms
+   → view3d of a face whose operator sample_grads 1 image(s) draws, not refused: {"code":"operator_compile","reason":"imageop: the device rejects its pipeline: Validation Error\n\nCaused by:\n  In Device::create_pipeline_layout, label = 'scene3d material operator'\n    Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16, count was 17. Check the limit `max_sampled_textures_per_shader_stage` passed to `Adapter::request_device`\n"}: expected 'operator_compile' to be undefined
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4653/image-input.test.ts > AC1 #4653.69594a14 a 3D material operator with an image input draws on a 16-texture device > AC1 #4653.69594a14 a plain sample@1 of one magenta image at uv0@1 draws in view3d and each face pixel is linear (1, 0, 1) within 2 codes
+AssertionError: view3d of a face whose operator samples 1 image(s) draws, not refused: {"code":"operator_compile","reason":"imageop: the device rejects its pipeline: Validation Error\n\nCaused by:\n  In Device::create_pipeline_layout, label = 'scene3d material operator'\n    Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16, count was 17. Check the limit `max_sampled_textures_per_shader_stage` passed to `Adapter::request_device`\n"}: expected 'operator_compile' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"operator_compile"
+
+     88| export function drawnNotRefused(reply: JsonObject, what: string): Json…
+     89|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     90|   expect(reply['code'], `${what} draws, not refused: ${shown(reply)}`)…
+       |                                                                        ^
+     91|   return reply;
+     92| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  tests/acceptance/4653/image-input.test.ts > AC1 #4653.69594a14 a 3D material operator with an image input draws on a 16-texture device > AC1 #4653.69594a14 an operator sampling two images, red and blue, draws and each face pixel is their sum (1, 0, 1) within 2 codes
+AssertionError: view3d of a face whose operator samples 2 image(s) draws, not refused: {"code":"operator_compile","reason":"imageop: the device rejects its pipeline: Validation Error\n\nCaused by:\n  In Device::create_pipeline_layout, label = 'scene3d material operator'\n    Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16, count was 18. Check the limit `max_sampled_textures_per_shader_stage` passed to `Adapter::request_device`\n"}: expected 'operator_compile' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"operator_compile"
+
+     88| export function drawnNotRefused(reply: JsonObject, what: string): Json…
+     89|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     90|   expect(reply['code'], `${what} draws, not refused: ${shown(reply)}`)…
+       |                                                                        ^
+     91|   return reply;
+     92| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  tests/acceptance/4653/image-input.test.ts > AC1 #4653.69594a14 a 3D material operator with an image input draws on a 16-texture device > AC1 #4653.69594a14 sample_grad@1 of one cyan image at uv0@1 with zero gradients draws and each face pixel is linear (0, 1, 1) within 2 codes
+AssertionError: view3d of a face whose operator sample_grads 1 image(s) draws, not refused: {"code":"operator_compile","reason":"imageop: the device rejects its pipeline: Validation Error\n\nCaused by:\n  In Device::create_pipeline_layout, label = 'scene3d material operator'\n    Too many bindings of type SampledTextures in Stage ShaderStages(FRAGMENT), limit is 16, count was 17. Check the limit `max_sampled_textures_per_shader_stage` passed to `Adapter::request_device`\n"}: expected 'operator_compile' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"operator_compile"
+
+     88| export function drawnNotRefused(reply: JsonObject, what: string): Json…
+     89|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+     90|   expect(reply['code'], `${what} draws, not refused: ${shown(reply)}`)…
+       |                                                                        ^
+     91|   return reply;
+     92| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed (3)
+   Start at  14:58:20
+   Duration  7.52s (tests 99%)
+

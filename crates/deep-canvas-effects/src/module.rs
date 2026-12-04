@@ -3,13 +3,16 @@
 //! operators add to the frame, glow into the bloom place and the rest into the effects chain.
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
-use deep_canvas::registry::{Dependency, Manifest, Module, Raised, Range, Registrar, Semver};
+use deep_canvas::registry::{
+    Dependency, Manifest, Module, Raised, Range, Registrar, Semver, Services,
+};
 use serde_json::{json, Map, Value};
 
 use crate::audit;
 use crate::check;
 use crate::fx::Named;
 use crate::graph::{self, Class, Kind, Origin};
+use crate::source::FrontEnd;
 
 pub const GRID: &str = "effects.grid";
 pub const SHADOW: &str = "effects.shadow";
@@ -100,6 +103,8 @@ pub const OPERATOR_KINDS: [(&str, &str); 3] = [
 /// An operator item's fields (GPU operator: Fields), every one structured, which the operator
 /// check reads, each with the forms `graph::read` takes for it (#1973), the same for all three
 /// kinds.
+const NO_FRONT_END: &str = "this build lends the effects module no source front end";
+
 const OPERATOR_FIELDS: &[(&str, &str)] = &[
     ("about", "string ≤ 400 (chars)"),
     (
@@ -198,46 +203,58 @@ fn effect_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 /// passes), its budget class's operator kinds (Operator budgets by class: a core view runs
 /// shipped operators only, a data view passes and compute), and every check input whose probe
 /// reads it: a check whose result holds on any machine reads only an exact operator.
-fn operator_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
-    rule_with(doc, id, item, check::CheckOptions::default())
+fn operator_rule(doc: &Value, id: &str, item: &Value, services: &Services) -> Vec<Raised> {
+    rule_with(doc, id, item, check::CheckOptions::default(), services)
 }
 
 /// [`operator_rule`] with #2085's planted check, which trusts a compute write's index.
-fn trusting_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
+fn trusting_rule(doc: &Value, id: &str, item: &Value, services: &Services) -> Vec<Raised> {
     let options = check::CheckOptions {
         trusts_index: true,
         ..Default::default()
     };
-    rule_with(doc, id, item, options)
+    rule_with(doc, id, item, options, services)
 }
 
-fn rule_with(doc: &Value, id: &str, item: &Value, options: check::CheckOptions) -> Vec<Raised> {
+fn rule_with(
+    doc: &Value,
+    id: &str,
+    item: &Value,
+    mut options: check::CheckOptions,
+    services: &Services,
+) -> Vec<Raised> {
     let Some(op) = operator_of(id, item) else {
         return Vec::new();
     };
-    let op = match crate::source::asset(&op).map(|(_, sha)| crate::source::read_asset(sha)) {
+    let front = services.get::<FrontEnd>();
+    options.table = front.and_then(|f| (f.op_table)());
+    let source = |why: &str| {
+        vec![raised(
+            "operator_source",
+            format!("items/{id}/params/source"),
+            why.into(),
+        )]
+    };
+    let op = match crate::source::asset(&op).map(|(_, sha)| (front, sha)) {
         None => op,
-        Some(None) => {
-            return vec![raised(
-                "operator_source",
-                format!("items/{id}/params/source"),
-                "the source asset isn't in the store".into(),
-            )]
-        }
-        Some(Some(text)) => match crate::source::lower(&op, &text, &options.source) {
-            Ok(l) => l.op,
-            Err(issues) => {
-                return issues
-                    .into_iter()
-                    .map(|i| {
-                        raised(
-                            i.code,
-                            format!("items/{id}/params/source"),
-                            i.to_json().to_string(),
-                        )
-                    })
-                    .collect()
-            }
+        Some((None, _)) => return source(NO_FRONT_END),
+        Some((Some(f), sha)) => match (f.read)(sha) {
+            None => return source("the source asset isn't in the store"),
+            Some(text) => match (f.lower)(&op, &text, &options.source) {
+                Ok(l) => l.op,
+                Err(issues) => {
+                    return issues
+                        .into_iter()
+                        .map(|i| {
+                            raised(
+                                i.code,
+                                format!("items/{id}/params/source"),
+                                i.to_json().to_string(),
+                            )
+                        })
+                        .collect()
+                }
+            },
         },
     };
     let at = |p: &str| format!("items/{id}/params/{p}");
@@ -780,14 +797,19 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
 /// The pack check of a pack's `operators` (#1720; Pack: fx@1 named operators): each, as a graph with
 /// its `grow` (fx@1) or as an entry around its graph (chrome-fx@1), passes the whole operator check
 /// with the pack's step functions inlined.
-fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
+fn pack_operators(manifest: &Value, services: &Services) -> Vec<(String, String)> {
     let Some(operators) = manifest["operators"].as_object() else {
         return vec![(
             String::new(),
             "operators names each operator's graph".into(),
         )];
     };
-    let functions = match lowered_functions(manifest) {
+    let front = services.get::<FrontEnd>();
+    let options = check::CheckOptions {
+        table: front.and_then(|f| (f.op_table)()),
+        ..Default::default()
+    };
+    let functions = match lowered_functions(manifest, front) {
         Ok(f) => f,
         Err(refused) => return refused,
     };
@@ -832,17 +854,18 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
                 if let Some(o) = op.as_object_mut() {
                     o.remove("grow");
                 }
-                let lowered = match crate::source::asset(&op) {
-                    None => Ok((op, std::collections::BTreeMap::new())),
-                    Some((_, id)) => match crate::source::pack_asset(manifest, id) {
+                let lowered = match (crate::source::asset(&op), front) {
+                    (None, _) => Ok((op, std::collections::BTreeMap::new())),
+                    (Some(_), None) => Err(vec![graph::Issue::at_path("operator_source", "source", NO_FRONT_END.to_string())]),
+                    (Some((_, id)), Some(f)) => match crate::source::pack_asset(manifest, id) {
                         None => Err(vec![graph::Issue::at_path("operator_source", "source", format!("{id} is none of the pack's assets"))]),
-                        Some(src) => crate::source::lower(&op, &src, &Default::default()).map(|l| (l.op, l.lines)),
+                        Some(src) => (f.lower)(&op, &src, &Default::default()).map(|l| (l.op, l.lines)),
                     },
                 };
                 lowered
                     .and_then(|(op, lines)| {
                         graph::inline_functions(&op, &functions, true)
-                            .and_then(|op| check::read_and_check(&op).map(|_| ()))
+                            .and_then(|op| check::read_and_check_with(&op, options).map(|_| ()))
                             .map_err(|e| crate::source::lined(e, &lines))
                     })
                     .err()
@@ -855,7 +878,7 @@ fn pack_operators(manifest: &Value) -> Vec<(String, String)> {
 
 /// A pack's `functions` (#1720): step functions, each with its ports and steps; the operator check
 /// reads a body as each operator that uses it inlines it.
-fn pack_functions(manifest: &Value) -> Vec<(String, String)> {
+fn pack_functions(manifest: &Value, services: &Services) -> Vec<(String, String)> {
     let Some(functions) = manifest["functions"].as_object() else {
         return vec![(String::new(), "functions names each step function".into())];
     };
@@ -879,27 +902,35 @@ fn pack_functions(manifest: &Value) -> Vec<(String, String)> {
         })
         .collect();
     if out.is_empty() {
-        if let Err(refused) = lowered_functions(manifest) {
+        if let Err(refused) = lowered_functions(manifest, services.get::<FrontEnd>()) {
             out.extend(refused);
         }
     }
     out
 }
 
-fn lowered_functions(manifest: &Value) -> Result<graph::Functions, Vec<(String, String)>> {
+fn lowered_functions(
+    manifest: &Value,
+    front: Option<&FrontEnd>,
+) -> Result<graph::Functions, Vec<(String, String)>> {
     let mut functions = crate::chrome_fx::functions(manifest);
     let mut refused = Vec::new();
     for (name, f) in functions.iter_mut() {
         let Some((_, id)) = crate::source::asset(f) else {
             continue;
         };
-        let lowered = match crate::source::pack_asset(manifest, id) {
-            None => Err(vec![graph::Issue::at_path(
+        let lowered = match (crate::source::pack_asset(manifest, id), front) {
+            (_, None) => Err(vec![graph::Issue::at_path(
+                "operator_source",
+                "source",
+                NO_FRONT_END.to_string(),
+            )]),
+            (None, _) => Err(vec![graph::Issue::at_path(
                 "operator_source",
                 "source",
                 format!("{id} is none of the pack's assets"),
             )]),
-            Some(src) => crate::source::lower_function(name, f, &src, &Default::default()),
+            (Some(src), Some(fe)) => (fe.lower_function)(name, f, &src, &Default::default()),
         };
         match lowered {
             Ok(l) => *f = l.op,
@@ -933,12 +964,12 @@ fn register(r: &mut Registrar) {
 }
 
 /// The module's registration, with `rule` as its operator check.
-fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
+fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     for (name, place) in PASSES {
         r.pass(name, place);
     }
-    r.pack_field("operators", |m, _| pack_operators(m))
-        .pack_field("functions", |m, _| pack_functions(m));
+    r.pack_field("operators", |m, _, s| pack_operators(m, s))
+        .pack_field("functions", |m, _, s| pack_functions(m, s));
     // #483: the structural steps, entries of the core's gpu.step@1, each with its exactness
     // fixture and planted twin.
     for (name, value) in crate::table::structural_entries() {
@@ -947,7 +978,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
     for (name, kind) in OPERATOR_KINDS {
         r.kind(operator_entry(name), &[], "")
             .described(operator_description(name));
-        r.rule(&kind[..kind.len() - 2], rule);
+        r.host_rule(&kind[..kind.len() - 2], rule);
     }
     // #2776: a GPU operator draws into the 3D frame, and says what each path does with it.
     r.in_3d(include_str!("paths.json"));
@@ -969,6 +1000,8 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::Rule) {
         ("operator_type", "A step's or field's type doesn't fit."),
         ("operator_unbounded", "A loop whose count isn't fixed at check."),
         ("operator_unknown_op", "A step names an op the op table lacks."),
+        ("op.octaves_cap", "A 3D fractal noise step asks for more than 8 octaves."),
+        ("op.ramp_stops_cap", "A color_ramp step holds more than 16 stops."),
         ("operator.value", "A step can make a NaN or an infinity from the ranges its inputs declare: a divide by zero, a negative root, a log or acos out of its domain, a zero normalized, or an overflow."),
     ] {
         r.code(code, meaning, "Change the operator or the check as the message says.", false);
@@ -1287,6 +1320,26 @@ fn planted_tints() -> Vec<(&'static str, Value, f64)> {
             "operator_unknown_op",
             base(json!({
                 "out": {"op": "magic@1", "args": {"a": "c"}}
+            })),
+            50.0,
+        ),
+        (
+            "op.octaves_cap",
+            base(json!({
+                "p": {"op": "split@1", "args": {"x": "c", "pick": "xyz"}},
+                "f": {"op": "fbm_3d@1", "args": {"p": "p", "seed": 1, "octaves": 12}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "f"}}
+            })),
+            50.0,
+        ),
+        (
+            "op.ramp_stops_cap",
+            base(json!({
+                "x": {"op": "split@1", "args": {"x": "c", "pick": "x"}},
+                "v": {"op": "color_ramp@1", "args": {"x": "x", "stops": (0..20)
+                    .map(|i| json!({"at": f64::from(i) / 19.0, "color": [0.5, 0.5, 0.5, 1.0]}))
+                    .collect::<Vec<_>>()}},
+                "out": {"op": "add@1", "args": {"a": "c", "b": "v"}}
             })),
             50.0,
         ),

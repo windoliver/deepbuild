@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: merge.test.ts builds deep-canvas with cargo into this checkout's target/ (or CARGO_TARGET_DIR) and runs it; model.test.ts runs TLC four times on one Java worker", "slow": ["model.test.ts"] }

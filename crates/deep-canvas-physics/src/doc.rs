@@ -126,6 +126,7 @@ pub struct Motor {
     pub max: Option<f64>,
     pub hz: f64,
     pub damping_ratio: f64,
+    pub line: Option<Line>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -238,17 +239,20 @@ mod dims;
 mod heightfield;
 mod inputs;
 mod laws;
+mod line;
 mod reads;
 mod soft;
 mod solver;
 mod vehicle;
 mod wind;
 pub use centre::bounds;
+pub(crate) use centre::{apply, matrix, mul};
 pub use character::{Character, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use laws::{held, Law, LAWS};
+pub use line::Line;
 pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
 pub use reads::{Formula, Reduce, Sampled};
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
@@ -1299,24 +1303,39 @@ impl Reader {
                     "max_torque",
                     "hz",
                     "damping_ratio",
+                    "stall",
+                    "free_speed",
                 ],
             );
+            let line = self.line(m, &mp);
+            let cap = self.opt_num(m, "max_force", &mp, 0.0).or(self.opt_num(
+                m,
+                "max_torque",
+                &mp,
+                0.0,
+            ));
+            if let (Some(_), Some(c)) = (line, cap) {
+                let key = if m.contains_key("max_force") { "max_force" } else { "max_torque" };
+                let what = format!("{mp} writes both a cap ({c}) and stall and free_speed; a motor takes one or the other");
+                self.refuse("out_of_range", join(&mp, key), &Value::from(c), what);
+            }
+            let velocity =
+                self.word(m, "mode", &mp, "velocity", &["velocity", "position"]) == "velocity";
+            if line.is_some() && !velocity {
+                let what = format!("{mp}'s stall and free_speed run on a velocity motor only; a position motor's line isn't run yet");
+                self.refuse("physics.unsupported", join(&mp, "stall"), &Value::from("position"), what);
+            }
             Motor {
-                velocity: self.word(m, "mode", &mp, "velocity", &["velocity", "position"])
-                    == "velocity",
+                velocity,
                 target: m.get("target").and_then(Value::as_f64).unwrap_or(0.0),
                 channel: m
                     .get("target")
                     .filter(|t| !t.is_number())
                     .and_then(|_| self.text(m, "target", &mp)),
-                max: self.opt_num(m, "max_force", &mp, 0.0).or(self.opt_num(
-                    m,
-                    "max_torque",
-                    &mp,
-                    0.0,
-                )),
+                max: cap.or(line.map(|l| l.stall)),
                 hz: self.num(m, "hz", &mp, 1.0, f64::MIN_POSITIVE, f64::MAX),
                 damping_ratio: self.num(m, "damping_ratio", &mp, 1.0, 0.0, f64::MAX),
+                line,
             }
         });
         Some(Joint {

@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs';
+
+interface Probe { name: string; kind: string }
+const probe: Probe = JSON.parse(readFileSync(new URL('./probe.json', import.meta.url), 'utf8'));
+
+export default async function (deep: any): Promise<void> {
+  const p = probe.name;
+  await deep.registerRoute('GET /ping', async () => ({ status: 200, body: `pong ${p}` }));
+  const declares = { readings: [], notices: [], stores: [], sends: [], noop: true };
+  await deep.schedule(`ext.${p}.tick`, { every: 60_000, deadline: 30_000, declares }, async () => ({ noop: true }));
+  await deep.registerView(`${p}.board`, 'panel', 'home', { binds: [] });
+  await deep.lease({ kind: probe.kind, key: `rig-${p}` }, 'shared').catch(() => undefined);
+}

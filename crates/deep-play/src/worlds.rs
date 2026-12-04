@@ -83,17 +83,7 @@ pub fn steps_of(form: &Value, world: &Value, transport: i64, step: i64) -> i64 {
     (span_of(form, world, transport) + step - 1) / step
 }
 
-/// The readings `form`'s mark-set columns read of world `id` (`<id>.<ID>.<read>`), each baked
-/// from the body's state after every step in the shape the core's column view folds: one vec3
-/// element, held between steps, each step that changes it with the range it hands the view. A
-/// reading of no body of the world is left to the view, which names it; a read this host can't
-/// bake from a body's states is refused, naming #2248.
-pub fn readings(
-    form: &Value,
-    id: &str,
-    w: &World,
-    bodies: &Value,
-) -> Result<Map<String, Value>, Value> {
+fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
     let mut named = std::collections::BTreeSet::new();
     for p in form["items"]
         .as_object()
@@ -115,8 +105,40 @@ pub fn readings(
             }
         }
     }
+    named
+}
+
+pub fn kept_series(form: &Value, id: &str, w: &World) -> (Value, Value) {
+    let (soft, mut posed) = written::kept(w, form);
+    let mut read: std::collections::BTreeSet<String> = named(form, id)
+        .iter()
+        .filter_map(|n| Some(n[id.len() + 1..].rsplit_once('.')?.0.to_string()))
+        .filter(|b| w.bodies.contains_key(b))
+        .collect();
+    read.extend(soft);
+    let every = || w.bodies.keys().cloned().collect();
+    if deep_canvas_physics::planted("play_bake_keeps_every_body") {
+        read = every();
+    }
+    if deep_canvas_physics::planted("play_bake_poses_only") {
+        (read, posed) = (Default::default(), every().into_iter().collect());
+    }
+    (json!(read), json!(posed))
+}
+
+/// The readings `form`'s mark-set columns read of world `id` (`<id>.<ID>.<read>`), each baked
+/// from the body's state after every step in the shape the core's column view folds: one vec3
+/// element, held between steps, each step that changes it with the range it hands the view. A
+/// reading of no body of the world is left to the view, which names it; a read this host can't
+/// bake from a body's states is refused, naming #2248.
+pub fn readings(
+    form: &Value,
+    id: &str,
+    w: &World,
+    bodies: &Value,
+) -> Result<Map<String, Value>, Value> {
     let mut out = Map::new();
-    for name in named {
+    for name in named(form, id) {
         let Some((body, read)) = name[id.len() + 1..].rsplit_once('.') else {
             continue;
         };
@@ -237,6 +259,7 @@ pub fn inline(
         let steps = steps_of(form, doc, span, step);
         let mut call = json!({"call": "bake", "scene": &*scene, "world": id, "steps": steps, "frame_rate": rate,
                           "track": crate::derive::track_of(&kept)});
+        (call["read"], call["poses"]) = kept_series(form, id, &w);
         if deep_canvas_physics::plot::plots(form) {
             call["values"] = json!(true);
         }
