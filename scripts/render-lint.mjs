@@ -7,18 +7,13 @@
 // checkout.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READS = /\bcurrent_state\s*\(|\bdecorations\b/;
 const DISK = /\.exists\s*\(\s*\)|\bfs::|\bread_to_string\b|\bread_dir\b|\.metadata\s*\(|\.is_file\s*\(\s*\)|\.is_dir\s*\(\s*\)|\bFile::open\b/;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED render: --root takes a folder\n  Fix: node scripts/render-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('render', 'render-lint');
 
 const files = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
@@ -50,6 +45,7 @@ function renderLines(lines) {
 }
 
 let failed = false;
+needs(SOURCE);
 for (const path of files(join(root, SOURCE))) {
   const lines = readFileSync(path, 'utf8').split('\n');
   for (const line of renderLines(lines)) {
