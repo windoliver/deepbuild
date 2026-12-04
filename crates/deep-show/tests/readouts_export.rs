@@ -55,7 +55,7 @@ fn exported(root: &Path, document: Value) -> (u32, u32, Vec<u8>) {
         .into_iter()
         .find(|p| p.extension().is_some_and(|e| e == "png"))
         .unwrap_or_else(|| panic!("the export wrote a PNG: {}", replies[1]));
-    let image = image::open(&png).expect("a PNG").to_rgba8();
+    let image = deep_pixels::open(&png).expect("a PNG").to_rgba8();
     (image.width(), image.height(), image.into_raw())
 }
 

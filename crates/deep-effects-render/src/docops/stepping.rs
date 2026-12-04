@@ -30,8 +30,8 @@ impl DocOps {
 
     /// The texture a stepped operator's texture input binds (#1993): a carried output as the
     /// previous step left it, or one a stepped operator wrote earlier in the step.
-    fn texture_in(&self, from: &From) -> Option<wgpu::TextureView> {
-        let tex = match from {
+    fn texture_in(&self, input: &graph::Input) -> Option<wgpu::TextureView> {
+        let tex = match &input.from {
             From::Previous { op, output } => self
                 .stepping
                 .as_ref()?
@@ -43,6 +43,12 @@ impl DocOps {
                     Held::Buffer(_) => None,
                 })?,
             From::Target { op, output } => &self.textures.get(&(op.clone(), output.clone()))?.tex,
+            From::Asset(sha) => {
+                let graph::Ty::Tex(kind) = &input.ty else {
+                    return None;
+                };
+                return self.images.get(&(sha.clone(), *kind)).cloned();
+            }
             _ => return None,
         };
         Some(tex.create_view(&Default::default()))
@@ -282,7 +288,7 @@ impl DocOps {
                 let Some(read) = c
                     .textures
                     .iter()
-                    .map(|n| self.texture_in(&c.op.inputs[n].from))
+                    .map(|n| self.texture_in(&c.op.inputs[n]))
                     .collect::<Option<Vec<wgpu::TextureView>>>()
                 else {
                     continue;

@@ -12,7 +12,9 @@ use deep_canvas::color::{
     linear_to_oklab, linear_to_srgb, oklab_to_linear, oklab_to_oklch, oklch_to_oklab,
     srgb_to_linear, LinearRgb, Oklab, Oklch, Srgb,
 };
-use deep_canvas::document::{apply, canonical, check, check_with, merge, DocShape, Merged};
+use deep_canvas::document::{
+    apply, canonical, check, check_with, merge, merge_as, DocShape, Merged,
+};
 use deep_canvas::grammar::{Handle, Id, Path, Time, TimeContext, UnitContext, UnitLiteral};
 use deep_canvas::kinds::registry;
 use deep_canvas::{render, session};
@@ -292,7 +294,19 @@ fn answer(command: &[String], line: &str) -> Value {
             else {
                 return bad_input();
             };
-            match merge(base, a, b, &registry()) {
+            let merged = match input.get("writers") {
+                None => merge(base, a, b, &registry()),
+                Some(writers) => {
+                    let (Some(wa), Some(wb)) = (
+                        writers.get("a").and_then(Value::as_str),
+                        writers.get("b").and_then(Value::as_str),
+                    ) else {
+                        return bad_input();
+                    };
+                    merge_as(base, (a, wa), (b, wb), &registry())
+                }
+            };
+            match merged {
                 Merged::Clean(doc) => {
                     match revision_hash(&doc, &DocShape::new(&doc, &registry())) {
                         Ok(hash) => json!({"outcome": "merged", "doc": doc, "hash": hash}),
@@ -307,6 +321,10 @@ fn answer(command: &[String], line: &str) -> Value {
                         .iter()
                         .map(|(map, id)| json!({"id": id, "map": map}))
                         .collect::<Vec<_>>(),
+                }),
+                Merged::Invalid(issues) => json!({
+                    "outcome": "invalid",
+                    "issues": issues.iter().map(|i| i.to_json()).collect::<Vec<_>>(),
                 }),
             }
         }

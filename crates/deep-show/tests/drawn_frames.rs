@@ -79,12 +79,12 @@ fn a_paper_tooth_read_from_an_image_draws_in_a_frame() {
     let evidence = std::env::temp_dir().join(format!("deep-1561-frames-{}", std::process::id()));
     std::fs::create_dir_all(&evidence).expect("the evidence store");
     // A gray checkerboard of 8 px squares, as the look's tooth.
-    let board = image::GrayImage::from_fn(64, 64, |x, y| {
-        image::Luma([if (x / 8 + y / 8) % 2 == 0 { 40 } else { 230 }])
+    let board = deep_pixels::GrayImage::from_fn(64, 64, |x, y| {
+        deep_pixels::Luma([if (x / 8 + y / 8) % 2 == 0 { 40 } else { 230 }])
     });
     let mut png = std::io::Cursor::new(Vec::new());
     board
-        .write_to(&mut png, image::ImageFormat::Png)
+        .write_to(&mut png, deep_pixels::ImageFormat::Png)
         .expect("the tooth's image is encoded");
     let sha = put(&evidence, png.get_ref());
     let from_image =

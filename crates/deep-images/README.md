@@ -14,7 +14,7 @@ The one image service every image path draws through (#1486; canvas primitives: 
 
 ## What it may import
 
-`deep-canvas` for the pinned sRGB transfer the levels average through, `image` for PNG and JPEG decoding, `gif`, `image-webp` and `png` (the `image` crate's own decoders) for an animation's frames, and `sha2` for the hashes that name sources and levels. No other DeepBuild crate: the crates that draw pictures import this one.
+`deep-canvas` for the pinned sRGB transfer the levels average through, `deep-pixels` for PNG and JPEG decoding, `gif`, `image-webp` and `png` (the `image` crate's own decoders) for an animation's frames, `wide` for a level's four-lane sums, and `sha2` for the hashes that name sources and levels. No other DeepBuild crate: the crates that draw pictures import this one.
 
 ## Deviations
 

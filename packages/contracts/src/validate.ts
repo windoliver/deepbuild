@@ -2,6 +2,12 @@ import { canonicalText } from './canonical.js';
 import { ContractError, issue, type ContractIssue } from './errors.js';
 import { isNullBranch, isObject, isPlainObject, readJson, resolveRef, segment, tagged, unionTag, type JsonValue, type Schema, type SchemaEntry } from './json.js';
 
+const jsonType = (value: unknown): string => (Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value === 'number' && Number.isInteger(value) ? 'integer' : typeof value);
+const byJsonType = (branches: Schema[]): boolean => {
+  const types = tagged(branches).map((b) => b.type);
+  return types.every((t) => typeof t === 'string' && t !== 'object') && new Set(types).size === types.length;
+};
+
 export type Validation = { ok: true } | { ok: false; issues: ContractIssue[] };
 
 export interface Registry {
@@ -68,7 +74,20 @@ function compile(root: Schema): Check {
     return typed(String(schema.type), schema);
   };
 
+  const byType = (branches: Schema[]): Check => {
+    const checks = tagged(branches).map((b) => [String(b.type), node(b)] as const);
+    const nullable = branches.some(isNullBranch);
+    return (value, path, out) => {
+      if (value === null && nullable) return;
+      const type = jsonType(value);
+      const branch = checks.find(([t]) => t === type) ?? checks.find(([t]) => t === 'number' && type === 'integer');
+      if (branch) branch[1](value, path, out);
+      else out.push(issue('type', path, value));
+    };
+  };
+
   const union = (branches: Schema[]): Check => {
+    if (byJsonType(branches)) return byType(branches);
     const tag = unionTag(branches);
     const byTag = new Map(tagged(branches).map((b) => [tagOf(b, tag), node(b)]));
     const nullable = branches.some(isNullBranch);
@@ -190,6 +209,11 @@ function seqTransform(root: Schema): Transform | undefined {
     if (schema.format === 'seq') {
       return (value, toWire) => (toWire ? (typeof value === 'bigint' ? value.toString() : value)
         : typeof value === 'string' && isSeq(value) ? BigInt(value) : value);
+    }
+    if (Array.isArray(schema.oneOf) && byJsonType(schema.oneOf as Schema[])) {
+      const branches = tagged(schema.oneOf as Schema[]).map((b) => [String(b.type), node(b)] as const);
+      if (branches.every(([, b]) => !b)) return undefined;
+      return (value, toWire) => (branches.find(([t]) => t === jsonType(value))?.[1] ?? ((v: unknown) => v))(value, toWire);
     }
     if (Array.isArray(schema.oneOf)) {
       const branches = schema.oneOf as Schema[];
