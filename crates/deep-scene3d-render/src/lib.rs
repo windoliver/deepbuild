@@ -1376,14 +1376,6 @@ fn read_list(device: &Device, view: &cull::View) -> Vec<u32> {
         .collect()
 }
 
-fn view_name(k: usize) -> String {
-    match k {
-        cull::CAMERA => "view".to_string(),
-        cull::KEY_MAP => "key".to_string(),
-        k => format!("cascade{}", k - cull::CASCADES),
-    }
-}
-
 /// A batch's name: its (prototype mesh key, material).
 fn batch_name(key: &SetKey) -> String {
     format!("{:x}.{}", shape_code(key.0), key.3)
@@ -5123,9 +5115,11 @@ impl Renderer {
                     }
                     // A cascade the frame doesn't redraw keeps its list and draws nothing.
                     if k < cull::CASCADES || stale.contains(&(k - cull::CASCADES)) {
-                        self.counts
-                            .indirect
-                            .push((item.clone(), view_name(k), batch_name(key)));
+                        self.counts.indirect.push((
+                            item.clone(),
+                            cull::view_name(k),
+                            batch_name(key),
+                        ));
                     }
                     if self.cpu_cull {
                         let planes = cull::planes(clip);
@@ -6816,7 +6810,7 @@ impl Renderer {
                     let Some(view) = view else { continue };
                     rows.push(KeptRow {
                         item: item.unwrap_or_default().to_string(),
-                        view: view_name(k),
+                        view: cull::view_name(k),
                         batch: batch_name(key),
                         ids: read_list(device, view)
                             .iter()
@@ -6853,8 +6847,10 @@ impl Renderer {
             views.push(cull::KEY_MAP);
         }
         views.extend((0..self.cascaded.list.len()).map(|i| cull::CASCADES + i));
-        let mut out: Vec<(String, Vec<String>)> =
-            views.iter().map(|k| (view_name(*k), Vec::new())).collect();
+        let mut out: Vec<(String, Vec<String>)> = views
+            .iter()
+            .map(|k| (cull::view_name(*k), Vec::new()))
+            .collect();
         let mut seen = Vec::new();
         for id in &self.order {
             let Some(batch) = self.batches.get(id) else {

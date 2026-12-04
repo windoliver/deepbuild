@@ -16,6 +16,7 @@ function box(): { box: Box; root: string; asks: string[] } {
     root, plant: undefined, now: () => Date.UTC(2026, 11, 3),
     raise: async () => { const id = `ask:${asks.length + 1}`; asks.push(id); return id; },
     folders: async () => [], lessons: async () => [], forget: async () => undefined, learn: async () => undefined, approved: async () => undefined,
+    commands: async () => [], run: async () => undefined,
   });
   return { box: b, root, asks };
 }
