@@ -101,3 +101,13 @@ asked. Its log holds only the install kit's calls on its temporary checkouts. AC
 assertion, because no stack is up through the replacement for a disable or revoke to stop. `tsc` on this folder passes.
 `scripts/wait-ratchet.mjs`, `alone-lint.mjs`, `size-ratchet.mjs` and `repo-rules.mjs` print no finding naming a file
 here. Their findings on main are other files'.
+
+## Redrafts
+
+- **`hub-trust.test.ts`** is replaced by two blind redrafts, `tests/acceptance/2315-redraft-trust-a/` and
+  `tests/acceptance/2315-redraft-trust-b/`, written from the issue, the design and the base commit, with no
+  implementation read. The file stays unchanged and no longer counts: it is on `byHand` and in `redrafted` in
+  `scripts/lanes-lists.mjs`. On every head it stops in its own setup, before reaching the hub: its helper installs the
+  project's `environment@1` package through an `ExtensionHost` opened outside the hub, and that host is never ready,
+  so the #348 gate refuses the install. Both redrafts fail on the base at their assertions (`project.trust` answered
+  `unknown_method`) and pass on the change, which decides against the first draft.

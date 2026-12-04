@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac2-timing.test.ts runs #311's redrafted AC12 for real on a fit reference Mac and reads the cores the machine left idle over each run, so another suite beside it would take the cores it times", "timed": ["ac2-timing.test.ts"] }
