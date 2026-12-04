@@ -3028,8 +3028,8 @@
           "why": "Issue #4370: PNG and JPEG pictures decoded inside the decode caps, through the workspace's one picture facade."
         },
         "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree."
+          "spec": "^0.11",
+          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree. Issue #4454: 0.11, which hashes on the CPU's SHA-256 instructions where 0.10 needs its `asm` feature."
         },
         "web-time": {
           "spec": "=1.1.0",
