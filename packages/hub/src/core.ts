@@ -31,7 +31,7 @@ import { Beats } from './beat.js';
 import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
-import { forgeAppIn, stackSlotsIn } from './root-config.js';
+import { auditIn, forgeAppIn, stackSlotsIn } from './root-config.js';
 import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
@@ -520,7 +520,7 @@ export class Core {
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },
-      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle,
+      capped: (session, checks) => void this.judging.backgroundCapped(session, checks).catch(() => undefined), plant: options.plant, load: machineLoad, idle: machineIdle, audit: auditIn(this.root.dir),
       // The design's 10 s fast-lane budget and 60 s hold, proposals until the dogfood week measures them (#43).
       budget_ms: 10_000, hold_ms: STOP_HOLD_MS,
     });
@@ -582,6 +582,8 @@ export class Core {
         return undefined;
       },
       learn: async () => { await this.wikiBuild.build(); await syncRejected(this.raw, this.root.dir); },
+      commands: async () => { await this.ready; return (this.extensions?.installedViews() ?? []).flatMap((v) => v.commands); },
+      run: async (action) => { await this.control.runCommand(action); },
     });
     this.hosts = new Hosts({
       root: this.root.dir, now: this.now, plant: options.plant, raise: async (source, ask, plan) => { await this.ready; return this.asks.raise(this.connection('core'), source, ask, plan); },

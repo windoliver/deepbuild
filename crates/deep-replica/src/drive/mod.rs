@@ -47,8 +47,8 @@ use deep_app::{
     notify::{NotificationSetting, Notifier, NOTIFY_AFTER},
     views::{AppState, Kind, Layout, AGENTS, HOME, NEEDS_YOU, SESSION, WELCOME},
 };
-use deep_pixels::RgbaImage;
 use gpui_kit::{test::TestWindowExt as _, *};
+use image::RgbaImage;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -716,8 +716,6 @@ impl Replica {
                                     area,
                                     placed_as.as_deref().unwrap_or("panel"),
                                     view.clone().into(),
-                                    window,
-                                    cx,
                                 ),
                                 (None, true) => {}
                                 (None, false) => {
@@ -1723,7 +1721,7 @@ impl Replica {
         let mut image = self
             .cx
             .capture_screenshot(self.window)
-            .map(deep_pixels::gpui::from_gpui)
+            .map(image::gpui::from_gpui)
             .map_err(|e| {
                 fail(
                     "blocked",
@@ -2095,7 +2093,7 @@ fn fill(image: &mut RgbaImage, b: [i64; 4], color: [u8; 4]) {
     let (x0, y0, x1, y1) = clip(image, b);
     for y in y0..y1 {
         for x in x0..x1 {
-            image.put_pixel(x, y, deep_pixels::Rgba(color));
+            image.put_pixel(x, y, image::Rgba(color));
         }
     }
 }
@@ -2135,7 +2133,7 @@ fn with_strips(
     let (x0, y0, x1, y1) = clip(image, crop);
     let (w, h) = (x1 - x0, y1 - y0);
     let strip = if highlights.is_empty() { 0 } else { strip };
-    let mut out = RgbaImage::from_pixel(w + strip, h + strip, deep_pixels::Rgba([0, 0, 0, 0]));
+    let mut out = RgbaImage::from_pixel(w + strip, h + strip, image::Rgba([0, 0, 0, 0]));
     for y in 0..h {
         for x in 0..w {
             out.put_pixel(x, y, *image.get_pixel(x0 + x, y0 + y));
@@ -2150,14 +2148,14 @@ fn with_strips(
 }
 
 fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
-    use deep_pixels::ImageEncoder as _;
+    use image::ImageEncoder as _;
     let mut bytes = Vec::new();
-    deep_pixels::codecs::png::PngEncoder::new(&mut bytes)
+    image::codecs::png::PngEncoder::new(&mut bytes)
         .write_image(
             image.as_raw(),
             image.width(),
             image.height(),
-            deep_pixels::ExtendedColorType::Rgba8,
+            image::ExtendedColorType::Rgba8,
         )
         .map_err(|e| fail("blocked", format!("PNG: {e}")))?;
     if let Some(dir) = path.parent() {

@@ -289,6 +289,9 @@ impl WordsBox {
                 }
                 InputEvent::Change => {
                     this.hint = false;
+                    if input.read(cx).value().trim().is_empty() {
+                        this.beside = None;
+                    }
                     if let Some(card) = answering(cx) {
                         let words = input.read(cx).value().to_string();
                         card.update(cx, |card, cx| card.type_words(&words, cx));
@@ -316,13 +319,17 @@ impl WordsBox {
         }
     }
 
+    fn steering(&self, cx: &App) -> Option<String> {
+        steering(cx).filter(|_| self.beside.is_none())
+    }
+
     fn reread(&mut self, cx: &mut Context<Self>) {
         let words = self.input.read(cx).value().trim().to_owned();
         if words == self.read.0 {
             return;
         }
         self.read = (words.clone(), Read::Unknown);
-        if words.is_empty() || answering(cx).is_some() || steering(cx).is_some() {
+        if words.is_empty() || answering(cx).is_some() || self.steering(cx).is_some() {
             return;
         }
         if is_question(&words) {
@@ -390,7 +397,7 @@ impl WordsBox {
         if words.is_empty() {
             return;
         }
-        if let Some(session) = steering(cx) {
+        if let Some(session) = self.steering(cx) {
             return self.steer(session, words, window, cx);
         }
         if let Some(link) = link_in(&words) {
@@ -566,17 +573,12 @@ pub const PREFERENCES: &[(&str, &[&str])] = &[
             "settings",
         ],
     ),
-    // Neither has a value you can change yet, so neither drafts a change: each says what it is.
-    ("Appearance", &["theme", "font"]), // copy-exception: a preference's identity
-    ("Keys", &["keys", "shortcuts"]),   // copy-exception: a preference's identity
 ];
 
 /// A preference's name as ⌘K draws it in the language shown (#2403); the English name stays its identity.
 fn preference_label(name: &str) -> &str {
     match name {
         "Sounds" => copy::text("words.sounds"),
-        "Appearance" => copy::text("words.appearance"),
-        "Keys" => copy::text("words.keys"),
         _ => name,
     }
 }
@@ -590,10 +592,33 @@ fn preference_named(shown: &str) -> &str {
         .unwrap_or(shown)
 }
 
+const DEAD_ENDS: &[(&str, &[&str], &str)] = &[
+    (
+        "Appearance", // copy-exception: planted wrong program
+        &["theme", "font"],
+        "The theme follows macOS's light or dark appearance, in the system font at its default size.", // copy-exception: planted wrong program
+    ),
+    (
+        "Keys", // copy-exception: planted wrong program
+        &["keys", "shortcuts"],
+        "⌘K opens commands and pages; Return sends the box's words.", // copy-exception: planted wrong program
+    ),
+];
+
+fn dead_ends() -> &'static [(&'static str, &'static [&'static str], &'static str)] {
+    if cfg!(feature = "plant-dead-end-preferences") {
+        DEAD_ENDS
+    } else {
+        &[]
+    }
+}
+
 /// ⌘K's entries for the preferences.
 pub fn preference_entries() -> Vec<crate::commands::Entry> {
     PREFERENCES
         .iter()
+        .copied()
+        .chain(dead_ends().iter().map(|(name, words, _)| (*name, *words)))
         .map(|(name, words)| crate::commands::Entry::Preference {
             name: preference_label(name).to_owned(),
             words,
@@ -604,17 +629,18 @@ pub fn preference_entries() -> Vec<crate::commands::Entry> {
 /// A preference's change drafted beside its current value: turning sounds off beside sounds being on, and so on.
 /// The drafted words stay English: they are your words to the hub's box, which reads English sentences.
 pub fn preference(name: &str) -> (&'static str, String) {
+    if let Some((_, _, now)) = dead_ends().iter().find(|(dead, _, _)| *dead == name) {
+        return ("", (*now).to_owned());
+    }
     match preference_named(name) {
         "Sounds" if crate::hub::sounds_on() => (
             "turn sounds off", // copy-exception: words the hub's box reads, sent as your words
             copy::text("words.sounds_on").to_owned(),
         ),
-        "Sounds" => (
+        _ => (
             "turn sounds on", // copy-exception: words the hub's box reads, sent as your words
             copy::text("words.sounds_off").to_owned(),
         ),
-        "Appearance" => ("", copy::text("words.appearance_now").to_owned()),
-        _ => ("", copy::text("words.keys_now").to_owned()),
     }
 }
 
@@ -622,6 +648,11 @@ pub fn preference(name: &str) -> (&'static str, String) {
 pub fn open_preference(name: &str, window: &mut Window, cx: &mut App) {
     let (words, now) = preference(name);
     draft(words, &now, window, cx);
+}
+
+pub fn open_command(name: &str, window: &mut Window, cx: &mut App) {
+    let words = format!("run {name}"); // copy-exception: words the hub's box reads, sent as your words
+    draft(&words, &copy::fill("words.command_waits", &[&name]), window, cx);
 }
 
 /// Opens the box with `words` drafted beside `now`, what it is at present, its input focused.
@@ -802,7 +833,7 @@ impl WordsBox {
         if crate::plain::planted("box-reads-send") {
             return copy::text("words.send");
         }
-        if steering(cx).is_some() {
+        if self.steering(cx).is_some() {
             return copy::text("words.steer");
         }
         match self.read {

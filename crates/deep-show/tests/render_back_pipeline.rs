@@ -44,12 +44,9 @@ fn sprite() -> Vec<u8> {
         }
     }
     let mut png = Vec::new();
-    deep_pixels::RgbaImage::from_raw(5, 3, rgba)
+    image::RgbaImage::from_raw(5, 3, rgba)
         .expect("5 × 3")
-        .write_to(
-            &mut std::io::Cursor::new(&mut png),
-            deep_pixels::ImageFormat::Png,
-        )
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
         .expect("encoded");
     png
 }
@@ -86,11 +83,10 @@ fn render_back_draws_the_sprite_as_the_base_commit_did() {
         .map(str::to_string);
     let shot = sha.and_then(|s| std::fs::read(root.join(&s[..2]).join(&s[2..])).ok());
     let _ = std::fs::remove_dir_all(&root);
-    let shot =
-        deep_pixels::load_from_memory(&shot.unwrap_or_else(|| panic!("a snapshot: {answer}")))
-            .expect("a PNG")
-            .to_rgba8();
-    let base = deep_pixels::open(repo().join("tests/acceptance/674/fixtures/base/sprite-back.png"))
+    let shot = image::load_from_memory(&shot.unwrap_or_else(|| panic!("a snapshot: {answer}")))
+        .expect("a PNG")
+        .to_rgba8();
+    let base = image::open(repo().join("tests/acceptance/674/fixtures/base/sprite-back.png"))
         .expect("the base commit's draw")
         .to_rgba8();
     assert_eq!(shot.dimensions(), base.dimensions());
