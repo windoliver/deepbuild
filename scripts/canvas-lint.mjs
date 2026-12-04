@@ -226,8 +226,8 @@ function readScope(list) {
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const colored = metadata.workspace_members.map((id) => packages.get(id)).filter((pkg) => colorCrates.includes(pkg.name) || closure.has(pkg.id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
-  const members = metadata.workspace_members.map((id) => packages.get(id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
-  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored, members };
+  const workspace = metadata.workspace_members.map((id) => packages.get(id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored, workspace };
 }
 
 const platformPower = /(?:\.|\bf(?:32|64)\s*::\s*)powf\s*\(/g;
@@ -276,9 +276,9 @@ function testSpans(code) {
   return spans;
 }
 
-function scanHotPaths(members) {
+function scanHotPaths(workspace) {
   let files = 0;
-  for (const { name, root: crateRoot } of members) {
+  for (const { name, root: crateRoot } of workspace) {
     const src = join(crateRoot, 'src');
     if (!drawsCanvas(name)) continue;
     if (!existsSync(src)) continue;
@@ -687,7 +687,7 @@ try {
   const { list, error } = readList();
   const listing = readAccepted();
   accepted = listing.accepted ?? {};
-  const { crates, scope, thirdParty, colored, members } = readScope(list ?? {});
+  const { crates, scope, thirdParty, colored, workspace } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
   if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
@@ -695,7 +695,7 @@ try {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
     scanColor(colored);
-    const hot = scanHotPaths(members);
+    const hot = scanHotPaths(workspace);
     let lines = 0;
     for (const [file, entries] of Object.entries(accepted))
       for (const { finding, count } of entries) {
