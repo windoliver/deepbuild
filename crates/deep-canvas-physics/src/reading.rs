@@ -215,13 +215,20 @@ pub fn value(
     Some((0..3).map(folded).collect())
 }
 
-pub fn changes(w: &World) -> bool {
-    w.outputs.values().any(|o| {
+pub fn steps_a_change_read_spans(w: &World) -> u64 {
+    let of_change = |o: &&Output| {
         o.read.of_change()
             || o.expr
                 .iter()
                 .any(|f| f.reads.iter().any(|r| r.1.of_change()))
-    })
+    };
+    let span = |o: &Output| o.sampled.as_ref().map_or(1, |s| s.average.max(1));
+    w.outputs
+        .values()
+        .filter(of_change)
+        .map(span)
+        .max()
+        .unwrap_or(0)
 }
 
 /// After a step of `b`: each valued output's value onto its list in `values`.
@@ -236,7 +243,7 @@ pub fn take(
         return;
     }
     let s = b.read();
-    let accelerations = match changes(w) {
+    let accelerations = match steps_a_change_read_spans(w) > 0 {
         true => change.after(w, &s, inputs),
         false => Accelerations::new(),
     };
