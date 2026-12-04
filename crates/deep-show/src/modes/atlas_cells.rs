@@ -293,8 +293,11 @@ mod tests {
 
     fn clear_atlas(evidence: &Path, [width, height]: [u32; 2]) -> String {
         let mut png = Vec::new();
-        image::RgbaImage::new(width, height)
-            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        deep_pixels::RgbaImage::new(width, height)
+            .write_to(
+                &mut std::io::Cursor::new(&mut png),
+                deep_pixels::ImageFormat::Png,
+            )
             .expect("a png");
         crate::evidence::put(evidence, &png).expect("the atlas is stored")
     }
@@ -372,7 +375,9 @@ mod tests {
             .as_str()
             .expect("a snapshot");
         let png = crate::evidence::read(&evidence, sha).expect("the snapshot is kept");
-        let picture = image::load_from_memory(&png).expect("a png").to_rgba8();
+        let picture = deep_pixels::load_from_memory(&png)
+            .expect("a png")
+            .to_rgba8();
         let _ = std::fs::remove_dir_all(&evidence);
         let look = crate::hub::shipped_look();
         let (ground, ink) = (look.light["ground"], look.light["ink"]);

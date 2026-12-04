@@ -123,6 +123,20 @@
       "reason": "retired by #4578's blind redraft: the first draft requires the leased build to join the pool's pipe <hub folder>/jobserver itself, where it now joins a pipe of its own lent tokens from it (design, Lease); tests/acceptance/2648-redraft-4578/ is its test and passes on the work. It still runs and reads as LISTED.",
       "approval": "#4578, the owner's choice in its session (2026-12-03, \"Per-build pipes, redraft tests\") to give each build a jobserver pipe of its own and redraft, blind, the first drafts that require every build to join the pool's one pipe",
       "redraft": "tests/acceptance/2648-redraft-4578/"
+    },
+    {
+      "id": "cargo -p deep-logic --test acceptance_4371_cow_checkpoints › ac4_cow_checkpoints_of_a_16_mib_piece_over_1200_checkpoints_use_a_tenth_of_full_copies_memory_and_a_fifth_of_their_cpu",
+      "note": "",
+      "reason": "retired by #4371's amended criterion 4: this first draft holds all 1,200 checkpoints to 20% of the CPU of full copies, and #547 criterion 1 needs each whole checkpoint (the first and every eighth) to check every unwritten page against live memory, which alone costs about 24% of them; the owner amended criterion 4 on 2026-12-03 so the CPU budget counts only the checkpoints of pages. tests/acceptance/4371-redraft-ac4/ is its blind redraft (it fails on the base 813bf1947 at 13.87% of the memory of full copies and on the unknown plant, and passes at its head at 2.01% memory and 11.17% CPU)",
+      "approval": "#4371, the owner's choice typed in the #4371 session on 2026-12-03 (\"Approve amendment, then close\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/4371-redraft-ac4/"
+    },
+    {
+      "id": "tests/acceptance/1880/tagged-redraft/agent-names.test.ts › #1880.fe1487a3 no new comparison against an agent's name › #1880.fe1487a3 tests/agent-name-branches.json is unchanged from the base commit",
+      "note": "",
+      "reason": "retired by #1880's amended criterion 3 (was #1880.f9683a09, now #1880.fe1487a3): this test holds tests/agent-name-branches.json equal to the merge base's, and #1689 must shrink that list, so every #1689 change failed it by construction; the amended criterion allows removing entries. tests/acceptance/1880-redraft-amended/ is the amended criterion's blind test (it passes at its head; each of its three line-form twins, a listed new comparison, a raised count and an unlisted comparison, fails it). The other two tests of this file keep running under the new tag",
+      "approval": "#1880, the owner's answer on the parent session's question card on 2026-12-03 ('Amend #1880.f9683a09 to \"the change adds no name comparison and no list entry (removals allowed)\"?': \"Amend it (Recommended)\", then \"Yes, edit #1880 (Recommended)\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/1880-redraft-amended/"
     }
   ]
 }

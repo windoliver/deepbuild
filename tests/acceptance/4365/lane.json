@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the checks playtest module graph; every file loads packages/checks/playtest/iface.ts and run.ts in-process beside the planted iface.ts copies, so no other suite's edit to those modules runs between them; no binary, no file timed or slow" }

@@ -9,7 +9,7 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure } from '@deepbuild/conformance';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Supervisor } from '@deepbuild/supervisor';
-import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
+import { approvedByYou, globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
 import { gitEnv } from './env.js';
 import { addedSilencers, bared, silences, type Added } from './silencers.js';
 
@@ -43,7 +43,7 @@ export interface StandIn { check: string; kind: string; hash: string; port?: num
 export interface BaseCheckout extends TempCheckout { standIns: StandIn[] }
 interface ClaimCheckInput { check: string; spec: CheckSpec; deadline: number; on_base: 'fails' | 'passes'; own: string[]; asserts?: string[] }
 export interface ClaimInput { claim: string; worktree: string; onto: string; checks: ClaimCheckInput[]; dependencies?: string[]; baseDependencies?: string[]; earlier?: ClaimRun[]; waivers?: Waiver[] }
-export interface Silenced { file: string; line: number; directive: string; hid: string[] }
+interface Silenced { file: string; line: number; directive: string; hid: string[] }
 interface BaseRun extends CheckResult { checkout: string; on_assertion: boolean }
 interface ClaimCheckRun { check: string; digest: string; carried: boolean; head: CheckResult; base: BaseRun | null; directives?: Silenced[] }
 export interface ClaimRun { claim: string; snapshot: string; verdict: Result; reasons: string[]; smallest: string | null; checks: ClaimCheckRun[]; directives?: Silenced[] }
@@ -516,9 +516,9 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
       for (const [file, text] of texts) await writeFile(join(dir, file), text);
     }
   };
-  const approvedByYou = (claim: ClaimInput, check: string, error: string): boolean => {
+  const waivedByYou = (claim: ClaimInput, check: string, error: string): boolean => {
     const same = (text: string): string => text.replace(/\s+/g, ' ').trim();
-    return (claim.waivers ?? []).some((w) => w.check === check && w.approved_by !== GATE && ('date' in w.ends ? w.ends.date > o.now() : !w.ends.met) && same(w.error) === same(error));
+    return (claim.waivers ?? []).some((w) => w.check === check && approvedByYou(w) && ('date' in w.ends ? w.ends.date > o.now() : !w.ends.met) && same(w.error) === same(error));
   };
 
   const runClaim: Checkouts['runClaim'] = async (claim) => {
@@ -571,7 +571,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
             const names = (t: string, file: string): boolean => new RegExp(`(?<![\\w./-])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(t);
             const hidBy = (d: Added): string[] => texts.filter((t) => names(t, d.file) || !mine.some((x) => names(t, x.file)));
             directives = mine.map((d) => ({ file: d.file, line: d.line, directive: d.directive, hid: hidBy(d) }));
-            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && texts.length && texts.every((t) => approvedByYou(claim, c.check, t)))) {
+            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && texts.length && texts.every((t) => waivedByYou(claim, c.check, t)))) {
               const named = mine.map((d) => `${d.file}:${d.line} ${d.directive}`).join(', ');
               const over = (t: string): Added => mine.find((d) => hidBy(d).includes(t)) ?? mine[0]!;
               r = { ...bare, failures: bare.failures.map((f, i) => ({ ...f, test: named, file: over(texts[i]!).file, line: over(texts[i]!).line, message: texts[i]! })) };

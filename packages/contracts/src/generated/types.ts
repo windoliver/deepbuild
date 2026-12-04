@@ -3431,6 +3431,10 @@ export interface AdapterFactsV16 {
       readBy?: AdapterFactsV16Text;
       args: AdapterFactsV16Texts;
     };
+    resume?: {
+      readBy: AdapterFactsV16Text;
+      args: AdapterFactsV16Texts;
+    };
     readOnlyJob?: {
       readBy?: AdapterFactsV16Text;
       args: AdapterFactsV16Texts;
@@ -6969,6 +6973,10 @@ export interface AdapterFactsV9 {
     conformance: AdapterFactsV9Text;
     session?: {
       readBy?: AdapterFactsV9Text;
+      args: AdapterFactsV9Texts;
+    };
+    resume?: {
+      readBy: AdapterFactsV9Text;
       args: AdapterFactsV9Texts;
     };
     readOnlyJob?: {
@@ -12139,6 +12147,26 @@ export interface ExtensionManifest {
   actions?: Array<string>;
 }
 
+/** extension.rolled_back@1 */
+export interface ExtensionRolledBack {
+  v: 1;
+  id: string;
+  kind: "extension.rolled_back";
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    id: string;
+    version: string;
+    restored: string;
+    why: string;
+  };
+  evidence?: Array<string>;
+}
+
 /** fix.recorded@1 */
 export interface FixRecorded {
   v: 1;
@@ -12727,6 +12755,37 @@ export interface JobRecorded {
       ref: string;
       sha256?: string;
     }>;
+  };
+  evidence?: Array<string>;
+}
+
+/** landing.intent@1 */
+export interface LandingIntent {
+  v: 1;
+  id: string;
+  kind: "landing.intent";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    state: "open" | "closed";
+    repo: string;
+    pr: number;
+    issue: number;
+    head: string;
+    main: string;
+    commit: string;
+    tree: string;
+    claim: string | null;
+    outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE";
+    checkout: string;
+    window: Array<string>;
+    asked: Array<string>;
+    calls: Array<string>;
   };
   evidence?: Array<string>;
 }
@@ -15336,6 +15395,30 @@ export interface RunUnderLoad {
     check: string;
     claim: string;
     under_load: true;
+    load: number;
+    cores: number;
+  };
+  evidence?: Array<string>;
+}
+
+/** run.under_load@2 */
+export interface RunUnderLoadV2 {
+  v: 2;
+  id: string;
+  kind: "run.under_load";
+  subject: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    run: string;
+    check: string;
+    claim: string;
+    under_load: true;
+    idle: number;
     load: number;
     cores: number;
   };
