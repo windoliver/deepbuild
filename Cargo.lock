@@ -2579,6 +2579,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-journey-cdp"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "miniz_oxide 0.9.1",
+ "serde_json",
+]
+
+[[package]]
 name = "deep-js-list"
 version = "0.0.0"
 dependencies = [

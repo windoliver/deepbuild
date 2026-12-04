@@ -1,0 +1,15 @@
+[package]
+name = "deep-journey-cdp"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "deep-journey-cdp"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+miniz_oxide = "0.9"
+serde_json = { version = "1", features = ["preserve_order"] }

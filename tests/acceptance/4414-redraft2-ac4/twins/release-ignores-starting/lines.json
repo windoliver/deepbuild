@@ -1,0 +1,15 @@
+{
+  "packages/leases/src/index.ts": [
+    {
+      "find": [
+        "    const h = this.held.get(lease);",
+        "    if (!h) return undefined;"
+      ],
+      "wrong": [
+        "    const h = this.held.get(lease);",
+        "    if (!h) return undefined;",
+        "    if (h.lease.holder.startsWith('session:') && h.run && !this.processes(h.run).running.length) return this.end(h, proof);"
+      ]
+    }
+  ]
+}
