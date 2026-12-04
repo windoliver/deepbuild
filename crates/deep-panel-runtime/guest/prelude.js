@@ -1,4 +1,4 @@
-const KINDS = ["text", "div", "h_flex", "v_flex", "svg", "Button", "Input", "Label", "Badge", "Canvas", "Menu"];
+const KINDS = ["text", "div", "h_flex", "v_flex", "svg", "Button", "Input", "Label", "Badge", "Canvas", "Menu", "List", "DataTable"];
 const OPS = [
   "id", "size_full", "w", "h", "w_full", "h_full", "min_w", "min_h", "max_w", "max_h", "size", "p", "px", "py", "pt", "pb",
   "pl", "pr", "m", "mx", "my", "gap", "flex", "flex_1", "flex_col", "flex_row", "flex_wrap", "items_center", "items_start",
@@ -7,7 +7,7 @@ const OPS = [
   "text_lg", "text_size", "text_right", "text_center", "font_semibold", "font_bold", "overflow_hidden", "overflow_y_scroll",
   "accessibility_label", "role", "tab_stop", "tab_index", "track_focus", "on_click", "on_mouse_down", "on_mouse_up",
   "on_mouse_move", "on_key_down", "hover", "path", "secondary", "masked", "disabled", "count", "max", "dot", "color",
-  "placeholder", "label", "selected",
+  "placeholder", "label", "selected", "rows", "column", "row_height",
 ];
 const HANDLERS = new Set(["on_click", "on_mouse_down", "on_mouse_up", "on_mouse_move", "on_key_down"]);
 
@@ -68,6 +68,15 @@ export const Button = { new: (id) => new Element(KINDS.indexOf("Button")).id(id)
 export const Label = { new: (text) => new Element(KINDS.indexOf("Label")).child(text) };
 export const Badge = { new: () => new Element(KINDS.indexOf("Badge")) };
 export const Input = { new: (state) => new Element(KINDS.indexOf("Input")).placeholder(state?.placeholder ?? "") };
+export const List = { new: (id) => new Element(KINDS.indexOf("List")).id(id) };
+export const DataTable = { new: (id) => new Element(KINDS.indexOf("DataTable")).id(id) };
+Element.prototype.columns = function (names) {
+  for (const name of names) this.column(String(name));
+  return this;
+};
+Element.prototype.render_row = function () {
+  throw new TypeError("render_row is refused: a List or DataTable builds its rows natively from its data columns, with no script call a row");
+};
 export const InputState = { new: (options = {}) => ({ placeholder: options.placeholder ?? "", value: "" }) };
 
 export class View {

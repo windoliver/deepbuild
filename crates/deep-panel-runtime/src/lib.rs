@@ -23,11 +23,23 @@ extern "C" {
 
 pub const MAGIC: u32 = u32::from_le_bytes(*b"PTT1");
 
-pub const KINDS: [&str; 11] = [
-    "text", "div", "h_flex", "v_flex", "svg", "Button", "Input", "Label", "Badge", "Canvas", "Menu",
+pub const KINDS: [&str; 13] = [
+    "text",
+    "div",
+    "h_flex",
+    "v_flex",
+    "svg",
+    "Button",
+    "Input",
+    "Label",
+    "Badge",
+    "Canvas",
+    "Menu",
+    "List",
+    "DataTable",
 ];
 
-pub const OPS: [&str; 79] = [
+pub const OPS: [&str; 82] = [
     "id",
     "size_full",
     "w",
@@ -107,6 +119,9 @@ pub const OPS: [&str; 79] = [
     "placeholder",
     "label",
     "selected",
+    "rows",
+    "column",
+    "row_height",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -188,6 +203,7 @@ pub struct Panel {
     guest: *mut Guest,
     limits: Limits,
     spent: Option<Serial>,
+    calls: u64,
     pub bytes: Vec<u8>,
 }
 
@@ -217,6 +233,7 @@ impl Panel {
             guest,
             limits,
             spent: None,
+            calls: 0,
             bytes: Vec::new(),
         };
         let cap = unsafe { guest_in_cap(guest) } as usize;
@@ -239,7 +256,12 @@ impl Panel {
         unsafe { std::slice::from_raw_parts_mut(data, size as usize) }
     }
 
+    pub fn calls(&self) -> u64 {
+        self.calls
+    }
+
     fn call(&mut self, f: impl FnOnce(*mut Guest, *mut i32) -> i32) -> Result<usize, Fault> {
+        self.calls += 1;
         unsafe { guest_set_fuel(self.guest, self.limits.fuel) };
         let mut out = 0i32;
         let code = f(self.guest, &mut out);
@@ -311,6 +333,83 @@ impl Drop for Panel {
     fn drop(&mut self) {
         unsafe { guest_free(self.guest) };
     }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Rows {
+    pub columns: Vec<String>,
+    pub row_height: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Window {
+    pub first: usize,
+    pub end: usize,
+    pub top: f64,
+}
+
+impl Rows {
+    pub fn of(node: &Node) -> Result<Option<Rows>, String> {
+        let columns: Vec<String> = match node.kind {
+            "List" => node
+                .op("rows")
+                .into_iter()
+                .filter_map(|v| match v {
+                    Value::Text(name) => Some(name.clone()),
+                    _ => None,
+                })
+                .collect(),
+            "DataTable" => node
+                .ops
+                .iter()
+                .filter(|(name, _)| *name == "column")
+                .filter_map(|(_, v)| match v {
+                    Value::Text(name) => Some(name.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => return Ok(None),
+        };
+        let number = |name| match node.op(name) {
+            Some(Value::Number(n)) if n.is_finite() && *n > 0.0 => Some(*n),
+            _ => None,
+        };
+        let id = match node.op("id") {
+            Some(Value::Text(id)) => id.as_str(),
+            _ => "",
+        };
+        if columns.is_empty() {
+            return Err(format!("the {} {id} binds no data column", node.kind));
+        }
+        let row_height = number("row_height")
+            .ok_or_else(|| format!("the {} {id} has no row_height", node.kind))?;
+        let height = number("h").ok_or_else(|| format!("the {} {id} has no h", node.kind))?;
+        Ok(Some(Rows {
+            columns,
+            row_height,
+            height,
+        }))
+    }
+
+    pub fn window(&self, count: usize, offset: f64) -> Window {
+        let most = (count as f64 * self.row_height - self.height).max(0.0);
+        let offset = offset.clamp(0.0, most);
+        let first = ((offset / self.row_height).floor() as usize).min(count);
+        let end = (((offset + self.height) / self.row_height).ceil() as usize).min(count);
+        Window {
+            first,
+            end,
+            top: first as f64 * self.row_height - offset,
+        }
+    }
+}
+
+pub fn find_rows(node: &Node) -> Option<&Node> {
+    if matches!(node.kind, "List" | "DataTable") {
+        return Some(node);
+    }
+    node.children.iter().find_map(find_rows)
 }
 
 struct Reader<'a> {
