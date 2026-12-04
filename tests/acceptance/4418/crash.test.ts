@@ -1,9 +1,9 @@
 import { cpSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  aimApiCallsAt, cleanup, countingListener, makeHome, needsBuilds, newSession, pointsOf, recorded, sleep, spoolOf, spooledRequest, startHub, stopHub,
-  tempDir, waitForExit, type Listener, type Point, type Row, type Spooled,
+  aimApiCallsAt, cleanup, countingListener, makeHome, needsBuilds, newSession, pointsOf, recorded, rootOf, spoolOf, spooledRequest, startHub, stopHub,
+  tempDir, until, waitForExit, type Listener, type Point, type Row, type Spooled,
 } from './hub.ts';
 
 const AC = '#4418.9858deca';
@@ -29,19 +29,18 @@ async function copyWithListener(p: Pristine): Promise<{ home: string; listener: 
   return { home, listener };
 }
 
-async function untilSpoolDrained(home: string, ms: number): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    const left = existsSync(spoolOf(home)) ? readdirSync(spoolOf(home)).filter((f) => !f.startsWith('.')) : [];
-    if (!left.length) break;
-    await sleep(100);
-  }
-  await sleep(3000);
+async function untilSpoolDrainedAndRecorded(home: string, ids: string[], ms: number): Promise<boolean> {
+  const drained = () => !existsSync(spoolOf(home)) || !readdirSync(spoolOf(home)).some((f) => !f.startsWith('.'));
+  const held = () => {
+    const rows = recorded(home);
+    return ids.every((id) => rows.some((r) => r.id === id));
+  };
+  return until(() => drained() && held(), [spoolOf(home), rootOf(home)], ms);
 }
 
-async function restartAndRead(home: string): Promise<Row[]> {
+async function restartAndRead(home: string, ids: string[]): Promise<Row[]> {
   const hub = await startHub(home);
-  await untilSpoolDrained(home, 30_000);
+  await untilSpoolDrainedAndRecorded(home, ids, 30_000);
   await stopHub(hub);
   return recorded(home);
 }
@@ -57,11 +56,9 @@ async function referencePass(p: Pristine): Promise<Reference> {
   const { home, listener } = await copyWithListener(p);
   const file = join(tempDir(), 'points.jsonl');
   const hub = await startHub(home, { vfs: { points: file } });
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline && !pointsOf(file).some((pt) => pt.kind === 'spool_removal')) await sleep(100);
-  await sleep(2000);
+  await until(() => pointsOf(file).some((pt) => pt.kind === 'spool_removal'), [dirname(file)], 60_000);
   await stopHub(hub);
-  const rows = await restartAndRead(home);
+  const rows = await restartAndRead(home, p.spooled.map((h) => h.id));
   const probes = listener.connections();
   await listener.close();
   return { points: pointsOf(file), kinds: sessionKinds(rows, p.session), probes };
@@ -87,7 +84,7 @@ async function cutAndRestart(p: Pristine, cutAt: { kind: string; nth: number }, 
       continue;
     }
     const probesAtCut = listener.connections();
-    const rows = await restartAndRead(home);
+    const rows = await restartAndRead(home, p.spooled.map((h) => h.id));
     const probes = listener.connections();
     await listener.close();
     return { cut: points.at(-1), points, probesAtCut, probes, rows, tries };

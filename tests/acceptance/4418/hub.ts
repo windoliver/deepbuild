@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,10 +9,48 @@ import { fileURLToPath } from 'node:url';
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 export const CLI = join(REPO, 'packages/cli/dist/main.js');
 export const DEEP_HOOK = join(REPO, 'target/debug/deep-hook');
-export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+export function deadline(ms: number): { passed: Promise<false>; clear(): void } {
+  let timer: NodeJS.Timeout | undefined;
+  // deadline: bounds a wait on an event, so a hang becomes a failure naming what never came
+  const passed = new Promise<false>((done) => { timer = setTimeout(() => done(false), ms); });
+  return { passed, clear: () => clearTimeout(timer) };
+}
+
+export async function within<T>(event: Promise<T>, ms: number): Promise<T | false> {
+  const limit = deadline(ms);
+  try {
+    return await Promise.race([event, limit.passed]);
+  } finally {
+    limit.clear();
+  }
+}
+
+export function until(probe: () => boolean, watched: string[], ms: number): Promise<boolean> {
+  return new Promise((done) => {
+    const watchers: FSWatcher[] = [];
+    const limit = deadline(ms);
+    let settled = false;
+    const finish = (held: boolean) => {
+      if (settled) return;
+      settled = true;
+      limit.clear();
+      for (const w of watchers) w.close();
+      done(held);
+    };
+    const check = () => {
+      let held = false;
+      try { held = probe(); } catch { }
+      if (held) finish(true);
+    };
+    for (const path of watched) watchers.push(watch(path, check));
+    void limit.passed.then(() => finish(probe()));
+    check();
+  });
+}
 
 const made: string[] = [];
-const owned = new Set<number>();
+const owned = new Map<number, Promise<void>>();
 
 export function tempDir(): string {
   const dir = realpathSync(mkdtempSync('/tmp/dh4418-'));
@@ -29,8 +67,13 @@ export function makeHome(): string {
 export const rootOf = (home: string) => join(home, '.deepbuild');
 export const spoolOf = (home: string) => join(rootOf(home), 'spool');
 
-export function own(pid: number | undefined): void {
-  if (pid) owned.add(pid);
+export function own(child: ChildProcess): Promise<void> {
+  const exit = new Promise<void>((done) => {
+    if (child.exitCode !== null || child.signalCode !== null) done();
+    else child.once('exit', () => done());
+  });
+  if (child.pid) owned.set(child.pid, exit);
+  return exit;
 }
 
 export function alive(pid: number): boolean {
@@ -43,13 +86,13 @@ export function alive(pid: number): boolean {
 }
 
 export async function cleanup(): Promise<void> {
-  for (const pid of owned) {
+  for (const pid of owned.keys()) {
     try { process.kill(pid, 'SIGCONT'); } catch { }
     try { process.kill(pid, 'SIGTERM'); } catch { }
   }
-  const deadline = Date.now() + 3000;
-  while ([...owned].some(alive) && Date.now() < deadline) await sleep(50);
-  for (const pid of owned) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { }
+  await within(Promise.all(owned.values()), 3000);
+  for (const pid of owned.keys()) if (alive(pid)) try { process.kill(pid, 'SIGKILL'); } catch { }
+  await within(Promise.all(owned.values()), 3000);
   owned.clear();
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 }
@@ -137,11 +180,10 @@ export interface HubProc { child: ChildProcess; pid: number; stderr(): string; r
 export function spawnHub(home: string, o: { vfs?: Record<string, unknown>; plant?: string } = {}): HubProc {
   const env = childEnv(home, { DEEP_HUB_TEST_VFS: o.vfs && JSON.stringify(o.vfs), DEEP_HUB_PLANT: o.plant });
   const child = spawn(process.execPath, [CLI, 'hub', 'run'], { cwd: REPO, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-  own(child.pid);
+  const exit = own(child);
   let err = '';
   let out = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err += d));
-  const exit = new Promise<void>((done) => child.on('exit', () => done()));
   const ready = new Promise<boolean>((done) => {
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       out += d;
@@ -154,21 +196,19 @@ export function spawnHub(home: string, o: { vfs?: Record<string, unknown>; plant
 
 export async function startHub(home: string, o: { vfs?: Record<string, unknown>; plant?: string } = {}): Promise<HubProc> {
   const hub = spawnHub(home, o);
-  const ready = await Promise.race([hub.ready, sleep(60_000).then(() => false)]);
+  const ready = await within(hub.ready, 60_000);
   if (!ready) throw Error(`BLOCKED: the hub didn't start: ${hub.stderr().slice(0, 2000)}`);
   return hub;
 }
 
 export async function stopHub(hub: HubProc): Promise<void> {
   try { process.kill(hub.pid, 'SIGTERM'); } catch { return; }
-  const deadline = Date.now() + 20_000;
-  while (alive(hub.pid) && Date.now() < deadline) await sleep(20);
-  if (alive(hub.pid)) try { process.kill(hub.pid, 'SIGKILL'); } catch { }
+  if ((await within(hub.exit.then(() => true), 20_000)) === false) try { process.kill(hub.pid, 'SIGKILL'); } catch { }
   await hub.exit;
 }
 
 export async function waitForExit(hub: HubProc, ms: number): Promise<boolean> {
-  return Promise.race([hub.exit.then(() => true), sleep(ms).then(() => false)]);
+  return within(hub.exit.then(() => true), ms);
 }
 
 export interface Row { id: string; kind: string; seq: string | null; text: string }

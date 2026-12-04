@@ -1,42 +1,58 @@
 import { spawn } from 'node:child_process';
 import { closeSync, existsSync, openSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  DEEP_HOOK, childEnv, cleanup, hookPayload, makeHome, needsBuilds, newSession, own, pointHooksAt, pointsOf, recorded, rootOf, sleep, spawnHub, spoolOf,
-  spooledRequest, startHub, stopHub, tempDir, type Row, type Session,
+  DEEP_HOOK, childEnv, cleanup, hookPayload, makeHome, needsBuilds, newSession, own, pointHooksAt, pointsOf, recorded, rootOf, spawnHub, spoolOf,
+  spooledRequest, startHub, stopHub, tempDir, until, within, type Row, type Session,
 } from './hub.ts';
 
 const AC = '#4418.893d3ed7';
 const WRITERS = 100;
 const BASE_NS = 1_760_013_451_000_000_000n;
 const stampOf = (i: number) => (BASE_NS + BigInt(i) * 1000n).toString();
-const between = (low: number, high: number) => low + Math.floor(Math.random() * (high - low));
+const PAUSES = 2;
+const RESUMED_PER_LIVE_HOOK = 4;
 
 afterEach(cleanup, 60_000);
 
 interface Written { code: number | null; signal: NodeJS.Signals | null; stderr: string }
-function slowDeepHook(home: string, s: Session, i: number): Promise<Written> {
-  return new Promise((done) => {
-    const child = spawn(DEEP_HOOK, ['claude-code', 'PreToolUse'], { cwd: s.cwd, env: childEnv(home, { DEEP_HOOK_TEST_CLOCK_NS: stampOf(i) }), stdio: ['pipe', 'ignore', 'pipe'] });
-    own(child.pid);
-    let stderr = '';
-    child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
-    const pause = setTimeout(() => {
-      try { process.kill(child.pid!, 'SIGSTOP'); } catch { }
-      setTimeout(() => { try { process.kill(child.pid!, 'SIGCONT'); } catch { } }, between(50, 400));
-    }, between(0, 15));
-    child.on('close', (code, signal) => { clearTimeout(pause); done({ code, signal, stderr }); });
-    child.stdin.on('error', () => undefined);
-    child.stdin.end(JSON.stringify(hookPayload(s, 'PreToolUse', { tool_input: { command: `echo ${i}` } })));
-  });
+interface Writer { pid: number; pauses: number; stopped: boolean; closed: boolean; written: Promise<Written> }
+function slowDeepHook(home: string, s: Session, i: number): Writer {
+  const child = spawn(DEEP_HOOK, ['claude-code', 'PreToolUse'], { cwd: s.cwd, env: childEnv(home, { DEEP_HOOK_TEST_CLOCK_NS: stampOf(i) }), stdio: ['pipe', 'ignore', 'pipe'] });
+  own(child);
+  const writer: Writer = { pid: child.pid!, pauses: PAUSES, stopped: false, closed: false, written: Promise.resolve({ code: null, signal: null, stderr: '' }) };
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', (d: string) => (stderr += d));
+  child.once('spawn', () => pause(writer));
+  writer.written = new Promise((done) => child.on('close', (code, signal) => { writer.closed = true; done({ code, signal, stderr }); }));
+  child.stdin.on('error', () => undefined);
+  child.stdin.end(JSON.stringify(hookPayload(s, 'PreToolUse', { tool_input: { command: `echo ${i}` } })));
+  return writer;
+}
+
+function pause(writer: Writer): void {
+  if (writer.closed || writer.pauses === 0) return;
+  try { process.kill(writer.pid, 'SIGSTOP'); } catch { return; }
+  writer.pauses--;
+  writer.stopped = true;
+}
+
+function resume(writer: Writer): void {
+  try { process.kill(writer.pid, 'SIGCONT'); } catch { }
+  writer.stopped = false;
+}
+
+function paceWriters(writers: Writer[]): void {
+  const stopped = writers.filter((w) => w.stopped && !w.closed).sort(() => Math.random() - 0.5);
+  for (const w of writers) if (!w.stopped && !w.closed && Math.random() < 0.5) pause(w);
+  for (const w of stopped.slice(0, RESUMED_PER_LIVE_HOOK)) resume(w);
 }
 
 function liveHook(home: string, s: Session): Promise<void> {
   return new Promise((done) => {
     const child = spawn(DEEP_HOOK, ['claude-code', 'SessionStart'], { cwd: s.cwd, env: childEnv(home), stdio: ['pipe', 'ignore', 'ignore'] });
-    own(child.pid);
-    child.on('close', () => done());
+    void own(child).then(done);
     child.stdin.on('error', () => undefined);
     child.stdin.end(JSON.stringify(hookPayload(s, 'SessionStart', { source: 'resume' })));
   });
@@ -58,26 +74,21 @@ describe(`${AC} spooling writers and a hub replaying at the same time lose no ev
     const driverHome = makeHome();
     const driver = newSession(driverHome);
     pointHooksAt(driverHome, join(rootOf(home), 'hub.sock'));
-    let writing = true;
-    const drive = (async () => {
-      while (writing) {
-        await liveHook(driverHome, driver);
-        await sleep(50);
-      }
-    })();
-    const written = await Promise.all(Array.from({ length: WRITERS }, (_, k) => slowDeepHook(home, s, k + 1)));
-    writing = false;
-    await drive;
+    const writers = Array.from({ length: WRITERS }, (_, k) => slowDeepHook(home, s, k + 1));
+    while (writers.some((w) => !w.closed)) {
+      await liveHook(driverHome, driver);
+      paceWriters(writers);
+    }
+    const written = await Promise.all(writers.map((w) => w.written));
     const failed = written.map((w, k) => ({ ...w, k: k + 1 })).filter((w) => w.code !== 0);
     expect(failed.map((w) => `writer ${w.k}: exit ${w.code} ${w.signal ?? ''} ${w.stderr.slice(0, 200)}`), 'every writer exited 0').toEqual([]);
     const wanted = Array.from({ length: WRITERS }, (_, k) => stampOf(k + 1));
-    let rows: Row[] = [];
-    for (const deadline = Date.now() + 90_000; Date.now() < deadline; await sleep(500)) {
-      rows = recorded(home);
-      if (wanted.every((seq) => timesRecorded(rows, seq) >= 1)) break;
-    }
+    await until(() => {
+      const seen = recorded(home);
+      return wanted.every((seq) => timesRecorded(seen, seq) >= 1);
+    }, [rootOf(home)], 90_000);
     await stopHub(hub);
-    rows = recorded(home);
+    const rows: Row[] = recorded(home);
     const lost = wanted.filter((seq) => timesRecorded(rows, seq) === 0);
     const twice = wanted.filter((seq) => timesRecorded(rows, seq) > 1);
     const left = existsSync(spoolOf(home)) ? readdirSync(spoolOf(home)) : [];
@@ -96,18 +107,20 @@ describe(`${AC} spooling writers and a hub replaying at the same time lose no ev
     const fd = openSync(live, 'a');
     const points = join(tempDir(), 'points.jsonl');
     const hub = spawnHub(home, { vfs: { points } });
-    let read = false;
-    for (const deadline = Date.now() + 60_000; Date.now() < deadline && !read; await sleep(2)) read = pointsOf(points).some((pt) => pt.kind === 'spool_read');
+    const read = await until(() => pointsOf(points).some((pt) => pt.kind === 'spool_read'), [dirname(points)], 60_000);
     writeSync(fd, late.line);
     closeSync(fd);
     expect(read, `precondition: the hub read the spool (a spool_read point) within 60 s; stderr ${hub.stderr().slice(0, 1000)}`).toBe(true);
-    expect(await Promise.race([hub.ready, sleep(120_000).then(() => false)]), `the hub started: ${hub.stderr().slice(0, 1000)}`).toBe(true);
-    for (const deadline = Date.now() + 30_000; Date.now() < deadline && readdirSync(spoolOf(home)).some((f) => !f.startsWith('.')); await sleep(100));
-    await sleep(3000);
+    expect(await within(hub.ready, 120_000), `the hub started: ${hub.stderr().slice(0, 1000)}`).toBe(true);
+    const drainedAndRecorded = (ids: string[]) => until(() => {
+      if (readdirSync(spoolOf(home)).some((f) => !f.startsWith('.'))) return false;
+      const seen = recorded(home);
+      return ids.every((id) => seen.some((r) => r.id === id));
+    }, [spoolOf(home), rootOf(home)], 30_000);
+    await drainedAndRecorded(early.map((e) => e.id));
     await stopHub(hub);
     const again = await startHub(home);
-    for (const deadline = Date.now() + 30_000; Date.now() < deadline && readdirSync(spoolOf(home)).some((f) => !f.startsWith('.')); await sleep(100));
-    await sleep(3000);
+    await drainedAndRecorded([...early, late].map((e) => e.id));
     await stopHub(again);
     const rows = recorded(home);
     const lostEarly = early.filter((e) => rows.filter((r) => r.id === e.id).length !== 1).map((e) => e.id);

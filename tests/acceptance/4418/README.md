@@ -63,16 +63,20 @@ The writer is the real deep-hook (`target/debug/deep-hook claude-code PreToolUse
 spool: the issue's Scope moves the spool to per-hook files, so the test never names a spool file the writers make. Its
 `~/.deepbuild/config.json` points its hub address at a socket nobody listens on, so all 100 spool, while a hub runs
 on the same root (`deep hub run`, listening on `<root>/hub.sock`). Each writer is stamped with
-`DEEP_HOOK_TEST_CLOCK_NS` and is made slow: SIGSTOP 0 to 15 ms after its start, SIGCONT 50 to 400 ms later, so some
-are stopped between opening and writing. Meanwhile a second home's deep-hook, pointed at the hub's socket, sends a
-live SessionStart every 50 ms, each of which starts a replay. Asserted: every writer exits 0, and once the hub has
-replayed (up to 90 s), each of the 100 stamps is in the record (`ledger.db`'s `events`, by `seq`) exactly once.
+`DEEP_HOOK_TEST_CLOCK_NS` and is made slow without a timer: it is stopped (SIGSTOP) as it spawns, and a second home's
+deep-hook, pointed at the hub's socket, sends live SessionStarts back to back, each of which starts a replay. As each
+live hook ends, every running writer is stopped again at random (two stops per writer at most) and four stopped writers,
+at random, are continued (SIGCONT), so some are stopped between opening and writing, and live hooks run until every
+writer has ended. Asserted: every writer exits 0, and once the record holds every stamp (watched on the state folder,
+90 s at most), each of the 100 is in the record (`ledger.db`'s `events`, by `seq`) exactly once.
 
 The old-fd test is the criterion's planted hub, which is the base's: the spool is the design's legacy
 `spool/spool.jsonl` (the Scope keeps its drain for upgrades), 300 lines in it, and the test holds an fd open on it
 for appending, as a writer that opened it before the hub moved it. The hub starts under the test VFS with a `points`
-file; once the hub's `spool_read` point is written (the moved file was read), the test writes one more line through
-the held fd. After that hub settles and a second start with no VFS, asserted: each of the 300 is recorded once, and
+file; once the hub's `spool_read` point is written (the moved file was read; the points file's folder is watched), the
+test writes one more line through the held fd. Each start then runs until the spool folder is empty and the record
+holds the lines it should (30 s at most, so a lost line ends in a failure rather than a hang): that hub, then a second
+start with no VFS. Asserted: each of the 300 is recorded once, and
 the late line is recorded once.
 
 ### No fixed sleep (timed)
@@ -94,9 +98,16 @@ its probes and its count of each event kind naming the session are kept. The fir
 the last FULL `commit` point before the first `spool_removal` point: the issue's "between `sync()` and `rmSync()`" on
 the base, where the removal point comes after `rmSync`. The second cuts right after `spool_removal` itself, the
 point's name in the criterion, for a change that moves it. A pass whose last point isn't the asked one runs again,
-three tries at most. After the cut, a restart with no VFS. Asserted: each spooled hook's ID is recorded once; the
+three tries at most. After the cut, a restart with no VFS, which runs until the spool folder is empty and the record holds the three hooks
+(watched on the spool and state folders, 30 s at most). Asserted: each spooled hook's ID is recorded once; the
 listener saw at most 1 connection across the cut run and the restart; and no event kind naming the session is
 recorded more often than in the uncut reference (asks, holds, readings and counters are such events).
+
+## Waits
+
+No test waits for time to pass. Each waits on an event: a process's exit, the hub's ready line, a file change in a
+watched folder (`fs.watch`), or a live hook's end. One timer, `deadline` in `hub.ts`, bounds those waits so a missing
+event fails the test instead of hanging it, marked `// deadline:` for `scripts/wait-ratchet.mjs`.
 
 ## Twins
 
