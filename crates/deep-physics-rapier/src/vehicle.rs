@@ -859,7 +859,13 @@ impl Vehicles {
         }
         let free: Vec<f32> = self.cars.iter().map(|c| c.free).collect();
         let lines = bincode::serialize(&free).expect("vehicle lines serialize");
-        [out, LINE_TAG.to_vec(), (lines.len() as u64).to_le_bytes().to_vec(), lines].concat()
+        [
+            out,
+            LINE_TAG.to_vec(),
+            (lines.len() as u64).to_le_bytes().to_vec(),
+            lines,
+        ]
+        .concat()
     }
 
     /// Loads the vehicles a checkpoint's bytes after the world carry; the rest of them.

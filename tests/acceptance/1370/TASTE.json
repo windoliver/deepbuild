@@ -4,6 +4,12 @@
   "verdict": "looks_right",
   "who": "implementing agent, by the owner's delegation (AGENTS.md: a taste criterion is delegated)",
   "when": "2026-12-02T10:20:00Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "screenshots": {
     "classed-map.png": "5de37e8d7825136546a7c9410f8385ea597d1b91a2296c76c111d12c64476517",
     "matrix-map.png": "04079162d8bc52648145ed6e9e88dcca937a7ffafbed01b189086ee6a45f975b"
