@@ -11,6 +11,7 @@ pub mod air;
 mod albedo;
 pub mod ao;
 mod backdrop;
+mod band_masks;
 pub mod captures;
 mod clear;
 pub mod clouds;
@@ -66,6 +67,7 @@ mod ties;
 mod tint;
 mod tone;
 pub mod water;
+use band_masks::mask_dump_source;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -156,13 +158,6 @@ fn shader(planted: &Planted) -> String {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
     captures::planted_source(source, planted.captures)
-}
-
-/// #425's band masks out of the scene's shader, with the mask dump's stages.
-fn mask_dump_source(scene: &str) -> Option<String> {
-    let start = scene.find("// Issue #425: a band's mask")?;
-    let end = scene.find("// End of #425's band masks.")?;
-    Some(format!("{}\n{MASK_DUMP}", &scene[start..end]))
 }
 
 deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
