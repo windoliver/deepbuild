@@ -15,8 +15,7 @@ use crate::scene::Scene;
 use crate::{fp, Rapier, Twin};
 use base64::Engine;
 use deep_canvas_physics::backend::{
-    Backend, BodyState, Canonical, Checkpoint, Hit, Input, JointState, Query, ShapeRef, Targets,
-    FIELDS,
+    Backend, BodyState, Canonical, Checkpoint, Input, JointState, Query, ShapeRef, Targets, FIELDS,
 };
 use deep_canvas_physics::bake::{self, Build, Parts};
 use deep_canvas_physics::caps::{Caps, RAPIER3D};
@@ -48,6 +47,7 @@ mod nav;
 pub mod net;
 mod replay;
 mod rows;
+mod stepping;
 pub mod through;
 mod timeline;
 mod validate_warnings;
@@ -56,6 +56,7 @@ pub mod walk;
 
 pub use crate::planted::PLANTED;
 use rows::{pose_row, posed, series};
+pub use stepping::Live;
 
 /// The reply to a line that isn't a call.
 pub const BAD_INPUT: &str = r#"{"ok":false,"code":"bad_input"}"#;
@@ -1416,108 +1417,6 @@ impl Run {
 
 #[cfg(target_arch = "wasm32")]
 mod wasm;
-
-/// #525: a world its scene steps one step at a time while sound plays, each step the bake's own
-/// (its scene's targets, the inputs its track derives, its rows sorted), so a live world's list
-/// is the bake's whenever the track is the same.
-pub struct Live {
-    w: World,
-    b: Rapier,
-    scene: Option<Scene>,
-    rank: BTreeMap<String, u32>,
-    /// The entries its scene's input track derives (#522's track).
-    track: Track,
-    document: track::Document,
-    /// Steps run.
-    pub steps: u64,
-}
-
-impl Run {
-    /// The world a `{scene, world}` call names, built to step live.
-    pub fn live(&self, call: &Value) -> Result<Live, Value> {
-        let (world, scene) = self
-            .subject(call)
-            .unwrap_or_else(|| Err(json!({"ok": false, "code": "bad_input"})))?;
-        let (w, b) = self.build(&world)?;
-        let rank = occurrence::ranks(&w);
-        Ok(Live {
-            w,
-            b,
-            scene,
-            rank,
-            track: Track::default(),
-            document: track::Document {
-                planted: self.module,
-                ..track::Document::of(&call["scene"])
-            },
-            steps: 0,
-        })
-    }
-}
-
-impl Live {
-    /// Its step length, in flicks.
-    pub fn step_flicks(&self) -> i64 {
-        occurrence::step_flicks(&self.w)
-    }
-
-    /// The inputs the core input track `track` derives, which the steps not yet run take.
-    pub fn track(&mut self, track: &[Value]) {
-        let derived = track::from_controls(&self.w, self.step_flicks(), track, &self.document);
-        self.track = Track::of(derived.into_iter().map(|(_, e)| e).collect());
-    }
-
-    /// The next step, and its rows as a bake's scene reads them, each stamped with its `t`.
-    pub fn step(&mut self) -> Result<Vec<Value>, Value> {
-        self.step_following(&BTreeMap::new())
-    }
-
-    pub fn step_following(
-        &mut self,
-        follows: &BTreeMap<String, [f64; 3]>,
-    ) -> Result<Vec<Value>, Value> {
-        let k = self.steps + 1;
-        let mut targets = self
-            .scene
-            .as_ref()
-            .map_or_else(Targets::default, |s| s.targets(k));
-        targets
-            .poses
-            .extend(follows.iter().map(|(b, p)| (b.clone(), *p)));
-        let inputs = self
-            .track
-            .by_step
-            .get(&(k - 1))
-            .map_or(&[][..], Vec::as_slice);
-        motor::step(&mut self.b, &self.w, Falls::WithSpeed, inputs, &targets)
-            .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
-        self.steps = k;
-        let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);
-        Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
-    }
-
-    /// #213: what `q` meets among `groups` in the state the last step left, through the backend
-    /// interface's `query()`, each hit with its body's rank (the u32 ID occurrence rows name it by)
-    /// and its shape use, sorted by distance, then ID, then shape use.
-    pub fn cast(&self, q: &Query, groups: u32) -> Vec<(u32, u32, Hit)> {
-        let mut out: Vec<(u32, u32, Hit)> = self
-            .b
-            .query(q, groups)
-            .into_iter()
-            .map(|h| {
-                let id = self.rank.get(&h.shape.body).copied().unwrap_or(u32::MAX);
-                (id, h.shape.index as u32, h)
-            })
-            .collect();
-        out.sort_by(|a, b| {
-            a.2.distance
-                .total_cmp(&b.2.distance)
-                .then(a.0.cmp(&b.0))
-                .then(a.1.cmp(&b.1))
-        });
-        out
-    }
-}
 
 fn speed_planted(name: &str, run: &mut Run) -> bool {
     let known = deep_canvas_physics::SPEED_PLANTED.contains(&name);
