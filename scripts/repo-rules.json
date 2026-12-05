@@ -1325,17 +1325,25 @@
           "spec": "^0.44",
           "why": "Issue #140: each glyph's outline as edges for the perceptual oracle's interior mask; already in parley's tree."
         },
-        "vello_gpu": {
+        "vello_common": {
           "spec": "^0.3",
-          "why": "Issue #385: Vello GPU, the GPU renderer the 2D renderer decision names, draws a 2D writer layer on the GPU layer's device through the same painter as Vello CPU; never Vello's compute renderer."
+          "why": "Issue #4368: the sparse strips Vello CPU cuts, cut the same way for the 2D writer layer this crate's WGSL draws on the GPU layer's device; already in vello_cpu's tree."
+        },
+        "glifo": {
+          "spec": "^0.4",
+          "why": "Issue #4368: glyph runs as outlines for the strip renderer, as Vello CPU draws them; already in vello_cpu's tree."
+        },
+        "bytemuck": {
+          "spec": "^1",
+          "why": "Issue #4368: the strip renderer's instances, paints and ramps as the bytes its buffers take; already in wgpu's tree."
         },
         "wgpu": {
           "spec": "^30",
-          "why": "Issue #385: the device, queue and target views Vello GPU draws a 2D writer layer with, the GPU layer's own wgpu; already in the workspace tree."
+          "why": "Issue #385: the device, queue and target views the 2D strip renderer draws a 2D writer layer with, the GPU layer's own wgpu; already in the workspace tree."
         },
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
-          "why": "Issue #385: the GPUI live view opens the GPU layer's device the first time a writer layer needs Vello GPU."
+          "why": "Issue #385: the GPUI live view opens the GPU layer's device the first time a writer layer needs the 2D strip renderer."
         },
         "deep-canvas-vector": {
           "spec": "* path=../deep-canvas-vector",
