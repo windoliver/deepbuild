@@ -18,6 +18,7 @@ use deep_canvas_physics::backend::{
     Backend, BodyState, Canonical, Checkpoint, Hit, Input, JointState, Query, ShapeRef, Targets,
     FIELDS,
 };
+use deep_canvas_physics::bake::read::{self as bake_read, Poses};
 use deep_canvas_physics::bake::{self, Build, Parts};
 use deep_canvas_physics::caps::{Caps, RAPIER3D};
 use deep_canvas_physics::check::fix;
@@ -46,16 +47,18 @@ pub mod links;
 mod live;
 mod nav;
 pub mod net;
+mod posed;
 mod replay;
 mod rows;
 pub mod through;
+mod time;
 mod timeline;
 mod validate_warnings;
 pub mod vehicle;
 pub mod walk;
 
 pub use crate::planted::PLANTED;
-use rows::{pose_row, posed, series};
+use rows::{posed, series};
 
 /// The reply to a line that isn't a call.
 pub const BAD_INPUT: &str = r#"{"ok":false,"code":"bad_input"}"#;
@@ -109,6 +112,8 @@ pub struct Run {
     centre: centre::Plant,
     /// #2371's twin: a track keeps both of two `set`s of one target and path on one step.
     set_applies_both: bool,
+    rebuild_uses: bool,
+    reads_twice: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
     module: deep_canvas_physics::Planted,
@@ -325,7 +330,7 @@ struct Plan<'a> {
 #[derive(Default)]
 struct Trace {
     bodies: Map<String, Value>,
-    poses: BTreeMap<String, Vec<u8>>,
+    poses: Poses,
     step_hashes: Vec<String>,
     /// The checkpoint ring (#522), and the most bytes it held at any moment.
     ring: Ring,
@@ -459,6 +464,8 @@ impl Run {
             vehicle: crate::VehiclePlant::None,
             centre: centre::Plant::None,
             set_applies_both: false,
+            rebuild_uses: false,
+            reads_twice: false,
             through: deep_canvas_physics::through::Planted::None,
             module: deep_canvas_physics::Planted::default(),
             acceleration: deep_canvas_physics::reading::Planted::None,
@@ -501,6 +508,8 @@ impl Run {
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
+            Some("occurrences_rebuild_uses") => run.rebuild_uses = true,
+            Some("take_reads_twice") => run.reads_twice = true,
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
             Some(name)
@@ -586,6 +595,7 @@ impl Run {
         let w = laws::check(v, self).map_err(refused)?;
         let mut b = Rapier {
             restore_any_version: self.restore_any_version,
+            rebuild_uses: self.rebuild_uses,
             reverse_pairs: cfg!(feature = "test-reverse-pairs"),
             twin: self.twin,
             module: self.module,
@@ -653,9 +663,16 @@ impl Run {
             };
             t.positions.entry(id.clone()).or_default().push(p);
         }
+        let due = (k - start).is_multiple_of(plan.every);
+        let valued = w.outputs.values().any(|o| o.valued());
+        let read = (due || valued).then(|| b.read());
         let inputs = plan.track.by_step.get(&k.wrapping_sub(1));
         let inputs = inputs.filter(|_| k > start);
-        let walkers = walk::readings(b, w, (&joints, inputs), t);
+        let walkers = walk::readings(b, w, (&joints, inputs), read.as_ref(), t);
+        let read = match self.reads_twice && valued {
+            true => due.then(|| b.read()),
+            false => read,
+        };
         for (id, o) in w.outputs.iter().filter(|(_, o)| o.read.of_joint()) {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
@@ -669,18 +686,17 @@ impl Run {
         }
         vehicle::take(b, w, t, (k, start, plan.every));
         centre::take(self, b, w, &c, t);
-        if (k - start).is_multiple_of(plan.every) {
-            let read = b.read();
+        if let Some(read) = read.filter(|_| due) {
             let dropped = self
                 .module
                 .is("play_bake_drops_read_body")
-                .then(|| t.poses.keys().next().cloned())
+                .then(|| t.poses.first().map(String::from))
                 .flatten();
             for s in read.bodies {
-                if let Some(row) = t.poses.get_mut(&s.id) {
-                    match dropped.as_ref() == Some(&s.id) && !row.is_empty() {
-                        true => row.extend_from_within(..28),
-                        false => pose_row(&s, row),
+                if let Some(series) = t.poses.series_mut(&s.id) {
+                    match (dropped.as_ref() == Some(&s.id), series.first().copied()) {
+                        (true, Some(first)) => series.push(first),
+                        _ => series.push(bake_read::row(&s.pos, &s.rot)),
                     }
                 }
                 if let Some(Value::Array(v)) = t.bodies.get_mut(&s.id) {
@@ -774,7 +790,7 @@ impl Run {
         let (bodies, particles) = series(call, &b, &w).ok_or_else(bad)?;
         let mut t = Trace {
             bodies,
-            poses: posed(call, &b, plan.steps / plan.every + 1).ok_or_else(bad)?,
+            poses: posed(call, &b).ok_or_else(bad)?,
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
@@ -873,90 +889,7 @@ impl Run {
                     "pins": b.pins.iter().map(|p| p.json()).collect::<Vec<_>>()}),
                 )
             }
-            "bake" => {
-                let (world, scene) = match self.subject(call)? {
-                    Ok(x) => x,
-                    Err(e) => return Some(e),
-                };
-                let track = match self.build(&world).and_then(|(w, _)| self.track(&w, call)) {
-                    Ok(t) => t,
-                    Err(e) => return Some(e),
-                };
-                let plan = Plan {
-                    steps: steps()?,
-                    scene: scene.as_ref(),
-                    every: call.get("every").map_or(Some(1), Value::as_u64)?.max(1),
-                    guard: false,
-                    ftz_at: None,
-                    shift: None,
-                    track: &track,
-                };
-                let with_checkpoints = call
-                    .get("checkpoints")
-                    .map_or(Some(false), Value::as_bool)?;
-                let dir = call.get("store").map(Value::as_str);
-                if let Some(None) = dir {
-                    return None;
-                }
-                if let Some(Some(dir)) = dir {
-                    let (rate, _) = match rate(call) {
-                        Ok(r) => r,
-                        Err(e) => return Some(e),
-                    };
-                    let key = self.key(
-                        &world,
-                        &reads(&plan, plan.steps),
-                        &track.json(),
-                        &rate,
-                        plan.steps,
-                        Some(&self.build.target),
-                    );
-                    if let Some(r) = stored(dir, &key) {
-                        return Some(
-                            json!({"ok": true, "key": key, "step_hashes": r["step_hashes"],
-                                   "outputs": r["outputs"], "occurrences": r["occurrences"],
-                                   "occurrences_hash": r["occurrences_hash"], "ring": r["ring"], "reused": true}),
-                        );
-                    }
-                }
-                done(self.bake(call, &world, &plan).map(|(key, t, record)| {
-                    let issues = [t.fast.issues(), t.limits].concat();
-                    let mut reply = json!({"ok": true, "key": key, "bodies": t.bodies, "particles": t.particles,
-                                           "issues": issues,
-                                           "step_hashes": t.step_hashes, "outputs": record["outputs"],
-                                           "occurrences": record["occurrences"],
-                                           "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});
-                    if with_checkpoints {
-                        reply["checkpoints"] = record["checkpoints"].clone();
-                    }
-                    if call.get("poses").is_some() {
-                        let rows = t.poses.iter();
-                        let packed = rows.map(|(id, r)| (id.clone(), json!(deep_canvas::base64::encode(r))));
-                        reply["poses"] = Value::Object(packed.collect());
-                    }
-                    if call.get("occurrences") == Some(&json!(true)) {
-                        reply["occurrences"] = Value::Array(t.shaped);
-                    }
-                    if call.get("values") == Some(&json!(true)) {
-                        reply["values"] = record["values"].clone();
-                    }
-                    if let Some(moved) = record.get("moved") {
-                        reply["moved"] = moved.clone();
-                    }
-                    if dir.is_some() {
-                        reply["reused"] = json!(false);
-                    }
-                    vehicle::wheel_states(&mut reply, &t.posed, &t.wheels);
-                    if !t.vehicles.is_empty() {
-                        reply["vehicles"] = Value::Object(t.vehicles);
-                    }
-                    // #2288: the frame of each moved or turned instancer an output writes.
-                    if let Some(s) = scene.as_ref().filter(|s| !s.frames.is_empty()) {
-                        reply["frames"] = Value::Object(s.frames.clone());
-                    }
-                    reply
-                }))
-            }
+            "bake" => self.bake_answer(call, true).map(|(reply, _)| reply),
             "restore" => {
                 let (world, scene) = match self.subject(call)? {
                     Ok(x) => x,
@@ -1117,32 +1050,7 @@ impl Run {
             "pairs" => {
                 Some(self.pairs(call.get("world")?, call.get("brief").unwrap_or(&json!({})))?)
             }
-            "time" => {
-                let built = self
-                    .subject(call)?
-                    .and_then(|(world, _)| self.build(&world));
-                let (w, mut b) = match built {
-                    Ok(x) => x,
-                    Err(e) => return Some(e),
-                };
-                let track = match self.track(&w, call) {
-                    Ok(t) => t,
-                    Err(e) => return Some(e),
-                };
-                let mut ms = Vec::new();
-                let mut top = Vec::new();
-                for k in 0..steps()? {
-                    let inputs = track.by_step.get(&k).map_or(&[][..], Vec::as_slice);
-                    let at = std::time::Instant::now();
-                    let stepped = motor::step(&mut b, &w, self.falls, inputs, &Targets::default());
-                    ms.push(at.elapsed().as_secs_f64() * 1e3);
-                    if let Err(r) = stepped {
-                        return Some(json!({"ok": false, "issues": [issue(&r)]}));
-                    }
-                    top.push(most_tested(&w, &b));
-                }
-                Some(json!({"ok": true, "target": self.build.target, "ms": ms, "top": top}))
-            }
+            "time" => self.time(call),
             "time_build" => {
                 let built = self
                     .subject(call)?

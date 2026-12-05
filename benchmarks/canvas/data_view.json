@@ -2,7 +2,7 @@
   "format": 1,
   "profile": "scene",
   "title": "Quarterly totals, data view",
-  "description": "The data_view budget class's perf-lane fixture: four quarterly bars, Q3 at 44, with Q1 easing forward so every frame draws.",
+  "description": "The data_view budget class's perf-lane fixture: four quarterly bars, Q3 at 44, with Q1 easing forward so every frame draws, under a fogged sky so its frame holds the colors and the written share a GPU time is read on (#4816).",
   "size": [
     640,
     360
@@ -38,6 +38,38 @@
           "distance": 14
         },
         "fov": 40
+      }
+    },
+    "sky": {
+      "id": "sky",
+      "kind": "sky@1",
+      "name": "Sky",
+      "order": "a1",
+      "params": {
+        "top": [
+          0.85,
+          0.9,
+          1,
+          1
+        ],
+        "low": [
+          0.03,
+          0.04,
+          0.08,
+          1
+        ],
+        "ambient_top": [
+          0.25,
+          0.25,
+          0.25
+        ],
+        "ambient_low": [
+          0.1,
+          0.1,
+          0.1
+        ],
+        "fog": "background",
+        "fog_density": 0.03
       }
     },
     "q1": {

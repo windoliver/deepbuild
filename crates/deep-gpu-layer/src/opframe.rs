@@ -16,7 +16,7 @@ use serde_json::{json, Map, Value};
 use deep_groups_render::read::{f32_bytes, read_texture};
 
 use crate::effects::{operator_hooks, operator_plants};
-use crate::view3d::{png, write_named};
+use crate::view3d_reply::{png, write_named};
 use crate::{refused, App};
 
 /// Whether a check_operator call asks for a frame (any of this suite's fields).

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: frames.test.ts builds the release deep-panel-runtime and deep-app (panel-check) and runs two deep-app panel-check --serve processes side by side on the real clock for 60 s, then one for 5.5 s", "slow": ["frames.test.ts"] }
