@@ -1,1 +1,1 @@
-{ "alone": true, "why": "builds deep-drive with env-plants and #533's assembler with cargo, starts a hub and two debug replicas and plays the crawler's 100 or more 4,000-step runs, their replays and the ported rule's plays", "slow": ["ac01-crawler.test.ts"] }
+{ "alone": true, "why": "binary: builds deep-drive with env-plants and #533's assembler with cargo, starts a hub and two debug replicas and plays the crawler's 100 or more 4,000-step runs, their replays and the ported rule's plays", "slow": ["ac01-crawler.test.ts"] }

@@ -1,0 +1,23 @@
+Base: 6db2698b7. Run once, Dec 4, 2026, on the shared Mac under load:
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node node_modules/vitest/vitest.mjs run --root tests/acceptance/4380-redraft-11d282b6 --no-file-parallelism speed.test.ts checkpoint.test.ts
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node node_modules/vitest/vitest.mjs run --root tests/acceptance/4380-redraft-11d282b6 restore.test.ts
+
+speed.test.ts: FAIL, for the missing speedup. The base's reverb is the scalar reverb its copy holds; its output equals the
+copy's, and the reading:
+  base scalar p50 0.795 s [0.794519584,0.769238208,0.806005042,0.812494833,0.759766834], now p50 0.803 s
+  [0.765431833,0.855860834,0.807248667,0.803236708,0.773658917], base again p50 0.769 s
+  [0.774342292,0.768572583,0.783084666,0.768482916,0.743731333]; speedup 0.989x, base against itself 1.034x;
+  one-minute load 126.3 at start, 149.3 at end
+  -> "the reverb is at least 1.5x faster p50 than the base's scalar reverb": expected false to be true
+
+checkpoint.test.ts: both tests BLOCKED, the packed checkpoint API missing:
+  BLOCKED: the tool's checkpoint binary (target/acceptance/4380-redraft-11d282b6, cargo build --release --bin checkpoint
+  through scripts/throttle.mjs build) did not build, exit 101:
+  error[E0599]: no method named `to_bytes` found for struct `deep_canvas_media::reverb::State` in the current scope
+  error[E0599]: no associated function or constant named `from_bytes` found for struct `deep_canvas_media::reverb::State` in the current scope
+
+restore.test.ts: PASS (763 s, deep-show built from scratch). #499's AC2 ran alone and passed: the base's seek equals
+playing and its planted reverb_restores_without_tail fails it. The criterion asks that this still holds.
+
+Expected at the base: 1 failed, 2 BLOCKED, 1 passed.

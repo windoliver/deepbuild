@@ -39,7 +39,7 @@ pub(crate) struct MatOp {
     /// A fade's depth pass and its color where that depth is equal, through it (#432).
     pub fade: [wgpu::RenderPipeline; 2],
     /// Its depth pipeline for a shadow map, when it writes its coverage (#446).
-    pub shadow: Option<wgpu::RenderPipeline>,
+    pub shadow: Option<[wgpu::RenderPipeline; 2]>,
     /// Its pipelines as a transmissive part draws it and as a subsurface part's share takes it
     /// (#486), each made the first time a prepared scene holds such a part.
     pub glass: Option<wgpu::RenderPipeline>,
@@ -426,7 +426,7 @@ pub(crate) fn compile(
         label: Some("scene3d material operator"),
         entries: &entries,
     });
-    let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
+    let scope = pushed(d);
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d material operator"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -468,16 +468,18 @@ pub(crate) fn compile(
             bind_group_layouts: &[Some(groups[0]), None, None, Some(&inputs_layout)],
             immediate_size: 0,
         });
-        crate::shadow_pipeline(
-            d,
-            "scene3d material operator shadow",
-            &layout,
-            &module,
-            ("mesh_vs", &crate::mesh_buffers()),
-            "op_shadow_fs",
-        )
+        ["op_shadow_fs", "op_local_shadow_fs"].map(|fs| {
+            crate::shadow_pipeline(
+                d,
+                "scene3d material operator shadow",
+                &layout,
+                &module,
+                ("mesh_vs", &crate::mesh_buffers()),
+                fs,
+            )
+        })
     });
-    if let Some(e) = block_on(scope.pop()) {
+    if let Some(e) = scope.and_then(|s| block_on(s.pop())) {
         return Err(format!("the device rejects its pipeline: {e}"));
     }
     let values = interp::inputs(&checked, &BTreeMap::new(), &BTreeMap::new());
@@ -525,6 +527,19 @@ pub(crate) fn compile(
 /// An error scope's result, which resolves at once on a device whose work is polled. In the web
 /// player (#172) a scope resolves only once the page's one thread yields, so it isn't waited for:
 /// the device's uncaptured-error handler reports what it would have caught.
+#[cfg(target_arch = "wasm32")]
+fn pushed(_: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn pushed(d: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
+    Some(deep_gpu::device::push_scope(
+        d,
+        wgpu::ErrorFilter::Validation,
+    ))
+}
+
 #[cfg(target_arch = "wasm32")]
 fn block_on<T, F: std::future::Future<Output = Option<T>>>(_: F) -> Option<T> {
     None

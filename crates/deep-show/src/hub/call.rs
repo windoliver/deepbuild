@@ -11,6 +11,20 @@ pub struct PatchCall {
     pub via: Via,
     pub doc: String,
     pub body: Body,
+    pub timed: bool,
+}
+
+impl PatchCall {
+    pub(crate) fn new(via: Via, doc: String, body: Body, c: &Map<String, Value>) -> PatchCall {
+        let include = c.get("include").and_then(Value::as_array);
+        let timed = include.is_some_and(|i| i.iter().any(|v| v == "timing"));
+        PatchCall {
+            via,
+            doc,
+            body,
+            timed,
+        }
+    }
 }
 
 pub enum Call {

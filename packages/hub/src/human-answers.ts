@@ -129,7 +129,7 @@ export class HumanAnswers {
       // Permissions you said yes to in the terminal, offered back as decisions to save: never asks (#23).
       offers: person === undefined ? await this.options.delivery().openOffers() : [],
       // The open asks' rows, as every reader of the list holds them (#1463).
-      rows: (await listRows((q) => raw(q))).filter((p) => p.row.id.startsWith('ask:') && !all.some((r) => r.ask === p.row.id && r.outcome === 'handed') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
+      rows: (await listRows((q, values) => raw(q, values), true)).filter((p) => !all.some((r) => r.ask === p.row.id && r.outcome === 'handed') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
     };
   }
 

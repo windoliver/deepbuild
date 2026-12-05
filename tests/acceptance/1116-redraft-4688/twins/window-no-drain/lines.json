@@ -1,0 +1,12 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": [
+        "  return table.grants.filter((grant) => !mine.includes(grant.pid) && !waiting(grant));"
+      ],
+      "wrong": [
+        "  return table.grants.filter((grant) => !request.window && !mine.includes(grant.pid) && !waiting(grant));"
+      ]
+    }
+  ]
+}

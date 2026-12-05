@@ -21,9 +21,7 @@ use crate::grammar::{
 use crate::kinds::{
     lookup, parse_kind, parse_required, Entry, Lookup, ParamType, Registry, Version,
 };
-use crate::registry::{
-    self, core_name, Cost, PlantedRule, Range, Rule, Sealed, SealedModule, Semver,
-};
+use crate::registry::{self, core_name, ItemRules, Range, Sealed, Semver};
 use crate::schedule::Pool;
 
 /// The closed list of item roles.
@@ -137,7 +135,7 @@ pub fn check_with(doc: &Value, kinds: &Registry) -> CheckResult {
 
 /// Checks `doc` in the build `sealed` describes, reading kinds by `kinds`, estimating its cost
 /// from `coefficients` (the sealed set's when `None`).
-fn check_by(
+pub(crate) fn check_by(
     doc: &Value,
     sealed: &Sealed,
     kinds: &Registry,
@@ -525,35 +523,18 @@ fn module_checks(
     let mut cost = 0.0;
     let mut costly = Vec::new();
     // A document holds few kinds and many items: each kind text's rules and costs are looked up once.
-    type Registered<'s> = Option<(
-        Vec<(&'s SealedModule, Rule)>,
-        Vec<(&'s SealedModule, PlantedRule)>,
-        Vec<Cost>,
-    )>;
-    let mut by_kind: BTreeMap<&str, Registered<'_>> = BTreeMap::new();
+    let mut by_kind: BTreeMap<&str, Option<ItemRules<'_>>> = BTreeMap::new();
     for (id, item) in items {
         let Some(text) = kind_text(item) else {
             continue;
         };
         let registered = by_kind.entry(text).or_insert_with(|| {
-            crate::kinds::parse_kind(text).map(|(full, _)| {
-                (
-                    sealed.rules_for(&full),
-                    sealed.planted_rules_for(&full),
-                    sealed.costs_for(&full),
-                )
-            })
+            crate::kinds::parse_kind(text).map(|(full, _)| sealed.item_rules(&full))
         });
-        let Some((rules, planted_rules, costs)) = registered else {
+        let Some(registered) = registered else {
             continue;
         };
-        let raised = (rules.iter())
-            .map(|&(module, rule)| (module, rule(lowered, id, item)))
-            .chain(
-                (planted_rules.iter())
-                    .map(|&(module, rule)| (module, rule(lowered, id, item, planted))),
-            );
-        for (module, raised) in raised {
+        for (module, raised) in registered.raised(lowered, id, item, planted, &sealed.services) {
             for r in raised {
                 // The value refused at the issue's path, as the document holds it.
                 let actual = lowered
@@ -600,7 +581,7 @@ fn module_checks(
                 issues.push(issue);
             }
         }
-        for c in costs.iter() {
+        for c in registered.costs.iter() {
             let ms = c(item);
             if ms > 0.0 {
                 any_costs = true;
@@ -632,17 +613,7 @@ fn module_checks(
             }
         }
     }
-    if cost > FRAME_CPU_MS {
-        let mut issue = Issue::envelope(
-            "over_budget",
-            "items".into(),
-            json!(cost),
-            &format!("the items cost {cost} ms of CPU a frame, past the {FRAME_CPU_MS} ms budget"),
-        );
-        issue.severity = "warning";
-        issue.ids = costly;
-        issues.push(issue);
-    }
+    issues.extend(costs::frame_issue(cost, costly));
     any_costs
 }
 
@@ -851,19 +822,14 @@ fn recheck_by(
     let packed = member(doc, "packs")
         .and_then(Value::as_array)
         .is_some_and(|p| !p.is_empty());
-    let costless = matches!(reach, Reach::Index(refs) if refs.costless);
-    let costly = !costless
-        && (sealed.has_costs()
-            || member(doc, "items")
-                .and_then(Value::as_object)
-                .is_some_and(|items| {
-                    sealed.ops.iter().filter(|o| o.op.cost.is_some()).any(|o| {
-                        items
-                            .iter()
-                            .any(|(id, item)| o.op.applies.is_none_or(|a| a(doc, id, item)))
-                    })
-                }));
-    if !maps_empty || costly || packed || member(doc, "budget").is_some() {
+    let index = match reach {
+        Reach::Index(refs) => Some(refs),
+        _ => None,
+    };
+    let costless = index.is_some_and(|refs| refs.costless);
+    let whole =
+        index.is_none() && (!maps_empty || sealed.has_costs() || costs::costly(doc, sealed));
+    if whole || packed || member(doc, "budget").is_some() {
         return None;
     }
     let items = member(doc, "items")?.as_object()?;
@@ -911,6 +877,12 @@ fn recheck_by(
             affected.extend(more.into_iter().cloned());
         }
     }
+    if index.is_some() && !maps_empty && costs::maps_name(doc, &affected) {
+        return None;
+    }
+    let frame = index
+        .filter(|refs| !refs.costless)
+        .and_then(|refs| costs::frame_cost(&refs.costs, doc, items, &affected, sealed));
     // What they read: their ancestors, the items their params name, and the camera.
     let mut context: BTreeSet<String> = affected.clone();
     if let Some(camera) = member(doc, "camera").and_then(Value::as_str) {
@@ -991,6 +963,8 @@ fn recheck_by(
         .filter(|i| !touches(i))
         .cloned()
         .chain(fresh.into_iter().filter(|i| touches(i)))
+        .filter(|i| index.is_none() || !costs::frame_warning(i))
+        .chain(frame)
         .collect();
     sort_issues(&mut out);
     Some(out)
@@ -2034,6 +2008,7 @@ mod budget;
 use budget::{check_budget, lights_check};
 mod transport;
 use transport::check_transport;
+pub(super) mod costs;
 pub use transport::frame_rate_of;
 
 /// A bound value's fields (Bound value).

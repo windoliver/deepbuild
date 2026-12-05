@@ -177,6 +177,15 @@ pub fn coefficients(path: Option<&str>) -> Result<Coefficients, cost::Refused> {
     Coefficients::read(&text)
 }
 
+pub fn coefficients_or_exit(path: Option<&str>, out: &mut impl std::io::Write) -> Coefficients {
+    coefficients(path).unwrap_or_else(|refused| {
+        let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+        std::process::exit(2);
+    })
+}
+
 /// The build answering: its Cargo profile and its toolchain, as `rustc -V` prints it, which a
 /// coefficient file records (issue #855).
 pub fn build() -> Value {

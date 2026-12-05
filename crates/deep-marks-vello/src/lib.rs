@@ -18,6 +18,7 @@
 //! color at the arc length of the nearest point on the path, so the stroke has no seams where its
 //! segments meet.
 
+use deep_fonts as _;
 mod fetched;
 pub mod tables;
 
@@ -944,6 +945,8 @@ pub struct Scopes {
     pub offscreen: u32,
     /// #373 AC6's wrong program: a luminance mask that reads encoded luma.
     encoded_luma: bool,
+    skips_feather: bool,
+    luminance_as_alpha: bool,
 }
 
 impl Scopes {
@@ -953,6 +956,11 @@ impl Scopes {
             encoded_luma,
             ..Scopes::default()
         }
+    }
+
+    pub fn plant_masks(&mut self, skips_feather: bool, luminance_as_alpha: bool) {
+        self.skips_feather = skips_feather;
+        self.luminance_as_alpha = luminance_as_alpha;
     }
 
     /// Closes the scopes the next mark isn't in and opens those it is, at the context's current
@@ -1043,6 +1051,8 @@ impl Scopes {
         fill: &Fill,
         feather: f64,
     ) -> Mask {
+        let feather = if self.skips_feather { 0.0 } else { feather };
+        let luminance = luminance && !self.luminance_as_alpha;
         let (w, h) = (on.width(), on.height());
         let mut ctx = RenderContext::new_with(w, h, settings());
         ctx.set_transform(on.transform());

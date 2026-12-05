@@ -1,0 +1,64 @@
+{
+ "room": {
+  "px": 1,
+  "size": 1.5,
+  "deg": 0.5
+ },
+ "readings": {
+  "worked ω after the couple, deg/s": [
+   78.7817,
+   64.4578,
+   0
+  ],
+  "tensor: ω after one step, deg/s": [
+   78.7809,
+   64.4571,
+   0.1343
+  ],
+  "turned: ω after one step, deg/s": [
+   78.7808,
+   64.4569,
+   0.1343
+  ],
+  "planted: ω after one step, deg/s": [
+   26.0435,
+   0,
+   0
+  ],
+  "the board, tensor against turned: most apart over 4 s, deg": 0.079639,
+  "the board, tensor against planted: most apart over 4 s, deg": 179.82
+ },
+ "checks": {
+  "tensor frames against its own bake, most (px, deg)": {
+   "place": 0.305,
+   "turn": 0.1897,
+   "size": 0.9856
+  },
+  "turned frames against its own bake, most (px, deg)": {
+   "place": 0.305,
+   "turn": 0.1896,
+   "size": 0.9598
+  },
+  "planted frames against its own bake, most (px, deg)": {
+   "place": 0.4016,
+   "turn": 0.1697,
+   "size": 1.3523
+  },
+  "tensor frames against the turned bake, most (px, deg)": {
+   "place": 0.305,
+   "turn": 0.1896,
+   "size": 0.9609
+  },
+  "tensor frames against the planted bake, most (px, deg)": {
+   "place": 0.305,
+   "turn": 35.0384,
+   "size": 81.5621
+  },
+  "planted frames against the tensor bake, most (px, deg)": {
+   "place": 0.4016,
+   "turn": 35.0823,
+   "size": 81.7889
+  }
+ },
+ "failures": []
+}
