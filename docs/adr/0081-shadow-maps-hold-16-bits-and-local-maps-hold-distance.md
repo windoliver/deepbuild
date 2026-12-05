@@ -1,4 +1,4 @@
-# 0080: Shadow maps hold 16 bits a texel, and a local map holds its distance from the light
+# 0081: Shadow maps hold 16 bits a texel, and a local map holds its distance from the light
 
 Status: accepted (#2888).
 
@@ -16,4 +16,4 @@ Status: accepted (#2888).
 
 ## The biases in depth steps
 
-- **A bias is a count of the format's steps.** `SHADOW_STEP` is one step of 16-bit depth, 1 ÷ 65,535. The sun's comparisons subtract `SUN_BIAS_STEPS` (7) steps, the 1e-4 they subtracted before, rounded up to whole steps. A local map's bias, `local_bias`, is half its texel along the ray in steps, rounded up, and never under `LOCAL_BIAS_STEPS` (2): a stored depth is rounded to the nearest step, so a bias of one step alone can tie with it. The tiles' fixed `1e-5`, under one step, takes the same rule.
+- **A bias is a count of the format's steps.** `SHADOW_STEP` is one step of 16-bit depth, 1 ÷ 65,535. The sun's comparisons subtract `SUN_BIAS_STEPS` (7) steps, the 1e-4 they subtracted before, rounded up to whole steps. A local map's bias, `local_bias`, is half its texel along the ray in steps, rounded up, and never under `LOCAL_BIAS_STEPS` (2): a stored depth is rounded to the nearest step, so a bias of one step alone can tie with it. The tiles' fixed `1e-5`, under one step, takes the same rule. The light shafts' lookups (`shaft_seen`) sample points in the air, with no surface texel to bias by, so they subtract the floors: `SUN_BIAS_STEPS` for the sun and `LOCAL_BIAS_STEPS` for a local map.
