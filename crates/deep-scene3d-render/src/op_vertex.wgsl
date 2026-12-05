@@ -28,13 +28,11 @@ fn mesh_vs(
         o = o * (OP_OFFSET_MAX / reach);
     }
     let scale = vec3<f32>(length(vec3<f32>(r0.x, r1.x, r2.x)), length(vec3<f32>(r0.y, r1.y, r2.y)), length(vec3<f32>(r0.z, r1.z, r2.z)));
-    var out = mesh_out(p + o / max(scale, vec3<f32>(1e-9)), n, e, uv, tangent);
-    out.mask.w = u32(reach > OP_OFFSET_MAX * 1.0001);
-    return out;
+    return mesh_out(p + o / max(scale, vec3<f32>(1e-9)), n, e, uv, tangent);
 }
 
 fn op_note_clamped(in: MeshOut) {
-    if in.mask.w != 0u {
+    if !OP_AT_REST && !(length(op_vertex_offset(op_geom(in, in.tangent))) <= OP_OFFSET_MAX * 1.0001) {
         atomicStore(&op_clamped, 1u);
     }
 }

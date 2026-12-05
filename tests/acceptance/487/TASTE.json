@@ -1,0 +1,13 @@
+{
+  "issue": 487,
+  "criterion": "#487.810039ce",
+  "verdict": "looks_right",
+  "who": "the implementing agent, on the owner's delegation of taste criteria (AGENTS.md, Delivery)",
+  "when": "2026-12-05T15:20:00-08:00",
+  "screenshots": {
+    "star-spot-wall.png": "48877a4c763cdd49580c74f25c3fbf312f5af127c4e7803681937189a347e698",
+    "swaying-grass.png": "408b3f735cddd91a064432cd55c58070f9b7a75b386ff260ddda83fc4b59104e"
+  },
+  "note": "The star spot throws the image's ten rays at about 43% of the cone with a soft cone edge and the wall dark outside it; the stepped ray edges are the test image's own 256-pixel binary star. The grass sways as a wave across the field, tips moving, bases planted, and casts its moved shadow. The owner overrules by reopening.",
+  "maker": { "agent": { "model": null, "session": null } }
+}
