@@ -19,8 +19,6 @@ fn text(source: Value, order: &str) -> Value {
                       "size": 13, "box": {"w": 80, "h": 20}, "widest": "888888"}})
 }
 
-/// A race and a revealed line whose readers aren't touched as `at` and `to` move: labels
-/// through `rows_of`, counters on both anchors and on a driver, and a dot on the head.
 fn story() -> Value {
     let key = |at: &str, v: i32, after: i32| {
         json!({"target": at, "type": "f32", "keys": {
@@ -67,8 +65,6 @@ fn story() -> Value {
     })
 }
 
-/// In a live session, what each reader of the rows shows at `t`, frame after frame: the
-/// operators of these items see no change of their own, so a stale value would stay.
 #[test]
 fn a_session_shows_what_the_rows_hold_at_t_in_every_reader() {
     let mut registry = Registry::new(BuildSet::R2);

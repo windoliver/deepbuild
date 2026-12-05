@@ -61,7 +61,7 @@
   "crates/deep-show/src/film_viewer.rs": 23,
   "crates/deep-show/src/films.rs": 25,
   "crates/deep-show/src/forms.rs": 20,
-  "crates/deep-show/src/frames.rs": 132,
+  "crates/deep-show/src/frames.rs": 128,
   "crates/deep-show/src/frames/drawn2d.rs": 14,
   "crates/deep-show/src/function.rs": 13,
   "crates/deep-show/src/gate.rs": 63,
