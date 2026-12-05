@@ -64,7 +64,7 @@
     },
     {
       "kind": "light",
-      "tool": "deep-light@1.0.0"
+      "tool": "deep-light@1.1.0"
     }
   ],
   "requires": {

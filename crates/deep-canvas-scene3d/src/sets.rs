@@ -245,6 +245,7 @@ pub fn compile(
     doc: &Map<String, Value>,
     lights: &mut [Light],
     layers: &mut [Layer3],
+    probes: &mut [crate::probe::Wanted],
 ) -> Result<(), Refused> {
     let list = |f: fn(&Light) -> &Vec<String>, lights: &[Light]| {
         lights
@@ -253,10 +254,17 @@ pub fn compile(
             .map(|(i, l)| (i, f(l).clone()))
             .collect::<Vec<_>>()
     };
+    let after = lights.len();
+    let probe_lists = probes.iter().enumerate().map(|(j, w)| {
+        let r = w.reflection.as_ref().map(|r| r.receivers.clone());
+        (after + j, r.unwrap_or_default())
+    });
     let (receive, receive_sets) = bits(
         doc,
         "receiver_sets",
-        list(|l| &l.receivers, lights).into_iter(),
+        list(|l| &l.receivers, lights)
+            .into_iter()
+            .chain(probe_lists),
     )?;
     let (cast, cast_sets) = bits(doc, "caster_sets", list(|l| &l.casters, lights).into_iter())?;
     if receive_sets.is_empty() && cast_sets.is_empty() {
@@ -265,6 +273,11 @@ pub fn compile(
     for (i, l) in lights.iter_mut().enumerate() {
         l.receiver_bit = receive.get(&i).copied().unwrap_or(0);
         l.caster_bit = cast.get(&i).copied().unwrap_or(0);
+    }
+    for (j, w) in probes.iter_mut().enumerate() {
+        if let Some(r) = w.reflection.as_mut() {
+            r.receiver_bit = receive.get(&(after + j)).copied().unwrap_or(0);
+        }
     }
     let items = doc.get("items").and_then(Value::as_object);
     let resolve = |sets: &[Vec<String>], key: &str| {
@@ -468,7 +481,7 @@ mod tests {
             lamp(json!(["a"])),
             lamp(json!(["b", "a"])),
         ];
-        compile(&doc, &mut lights, &mut []).expect("three lights, two sets");
+        compile(&doc, &mut lights, &mut [], &mut []).expect("three lights, two sets");
         assert_eq!(lights[0].receiver_bit, lights[1].receiver_bit);
         assert_ne!(lights[0].receiver_bit, lights[2].receiver_bit);
 
@@ -476,11 +489,11 @@ mod tests {
             "a": {"members": ["x"]}, "b": {"members": ["y"]},
         }}));
         let mut lights = vec![lamp(json!("a")), lamp(json!("b"))];
-        let over = compile(&doc, &mut lights, &mut []).unwrap_err();
+        let over = compile(&doc, &mut lights, &mut [], &mut []).unwrap_err();
         assert_eq!(over.path, "budget/receiver_sets");
 
         let doc = map(json!({"budget": {"caster_sets": 33}}));
-        let over = compile(&doc, &mut [], &mut []).unwrap_err();
+        let over = compile(&doc, &mut [], &mut [], &mut []).unwrap_err();
         assert_eq!(over.path, "budget/caster_sets");
     }
 
@@ -488,7 +501,7 @@ mod tests {
     fn an_unknown_collection_and_a_path_for_a_table_are_refused() {
         let doc = map(json!({"collections": {}}));
         let mut lights = vec![lamp(json!("nothing"))];
-        let refused = compile(&doc, &mut lights, &mut []).unwrap_err();
+        let refused = compile(&doc, &mut lights, &mut [], &mut []).unwrap_err();
         assert_eq!(refused.code, "ref_unresolved");
 
         let mut l = lamp(json!("all"));
