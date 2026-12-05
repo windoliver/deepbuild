@@ -4,20 +4,23 @@ use std::{
     time::{Duration, Instant},
 };
 
-use deep_panel_runtime::{Fault, Limits, Move, Panel, Serial};
+use deep_panel_runtime::{Answer, Fault, Limits, Move, Panel, Serial};
 
 const TICK: Duration = Duration::from_millis(20);
 
 pub(crate) enum Ask {
     Render,
     Press(u32, Serial),
+    Ask(serde_json::Value),
     Tick,
 }
 
 pub(crate) enum Told {
     Tree(Result<deep_panel_runtime::Node, Fault>),
     Pressed(Result<Vec<Move>, Fault>),
+    Answered(Result<Answer, Fault>),
     Timed(Result<Vec<Move>, Fault>),
+    Redrawn(Result<deep_panel_runtime::Node, Fault>),
 }
 
 pub(crate) struct Guest {
@@ -26,13 +29,16 @@ pub(crate) struct Guest {
 
 impl Guest {
     pub(crate) fn start(
-        source: String,
+        files: Vec<(String, String)>,
+        asked: serde_json::Value,
         tell: impl Fn(Told) -> bool + Send + 'static,
     ) -> Result<Guest, String> {
         let (asks, inbox) = mpsc::channel();
         let (loaded, started) = mpsc::channel();
         thread::spawn(move || {
-            let mut panel = match Panel::load(&source, Limits::default()) {
+            let loaded_panel = Panel::load_files("main.js", &files, Limits::default())
+                .and_then(|mut panel| panel.ask(&asked).map(|_| panel));
+            let mut panel = match loaded_panel {
                 Ok(panel) => panel,
                 Err(fault) => {
                     let _ = loaded.send(Err(fault.to_string()));
@@ -51,6 +57,7 @@ impl Guest {
                     Ok(Ask::Press(handler, serial)) => {
                         tell(Told::Pressed(panel.press(handler, serial)))
                     }
+                    Ok(Ask::Ask(asked)) => tell(Told::Answered(panel.ask(&asked))),
                     Ok(Ask::Tick) => {
                         ticking.get_or_insert_with(Instant::now);
                         true
@@ -64,9 +71,15 @@ impl Guest {
                 if let Some(since) = ticking.as_mut() {
                     let ms = since.elapsed().as_secs_f64() * 1e3;
                     *since = Instant::now();
-                    let moves = panel.advance(ms);
+                    let (moves, notified) = match panel.advance_with(ms) {
+                        Ok(answer) => (Ok(answer.moves), answer.notified),
+                        Err(fault) => (Err(fault), false),
+                    };
                     if !matches!(&moves, Ok(moves) if moves.is_empty()) && !tell(Told::Timed(moves))
                     {
+                        return;
+                    }
+                    if notified && !tell(Told::Redrawn(panel.render())) {
                         return;
                     }
                 }

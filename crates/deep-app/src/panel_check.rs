@@ -317,6 +317,16 @@ impl Check {
             .update(|cx| root.update(cx, |root, cx| root.apply(op, planted, cx)))
     }
 
+    fn apply_drawn(&mut self, op: &Value, planted: Option<&str>) -> Result<Option<String>, String> {
+        if let Some(refused) = self.apply(op, planted) {
+            return Ok(Some(refused));
+        }
+        self.cx
+            .update_window(self.window, |_, window, cx| window.render_frame(cx))
+            .map_err(|error| error.to_string())?;
+        Ok(None)
+    }
+
     fn applied_frame(&mut self, op: &Value, planted: Option<&str>) -> Result<Value, String> {
         let root = self.root.clone();
         self.cx
@@ -444,6 +454,12 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         write("fail", &[], &found)?;
         return Ok(1);
     }
+    if let Err(why) = crate::admit(&panel) {
+        let found = [json!({ "kind": "refused_at_load", "update": 0, "why": format!("{why:#}") })];
+        eprintln!("deep-app panel-check: {why:#}");
+        write("fail", &[], &found)?;
+        return Ok(1);
+    }
 
     let mut held = Held {
         trees: Vec::new(),
@@ -465,22 +481,28 @@ fn run_check(args: &[String]) -> Result<i32, String> {
     };
     let (events, inbox) = mpsc::channel();
     let checked = (|| {
-        let source = std::fs::read_to_string(panel.join("main.js"))
-            .map_err(|error| format!("{}/main.js: {error}", panel.display()))?;
+        let files = crate::hosted::scripts_of(&panel)?;
+        let mut asked = check.cx.update(|cx| json!({ "data": crate::hosted::data(cx) }));
+        asked["data"]["marks"] = json!(serving);
         let to_check = events.clone();
-        let guest = Guest::start(source, move |told| {
+        let guest = Guest::start(files, asked, move |told| {
             to_check.send(Event::Guest(told)).is_ok()
         })?;
         let mut last = None;
         for update in 0..updates {
             guest.ask(Ask::Render)?;
             let tree = match inbox.recv() {
-                Ok(Event::Guest(Told::Tree(tree))) => {
-                    tree.map_err(|fault| fault.to_string())?
+                Ok(Event::Guest(Told::Tree(Ok(tree)))) => tree,
+                Ok(Event::Guest(Told::Tree(Err(fault)))) if serving => {
+                    eprintln!("deep-app panel-check: {fault}");
+                    break;
                 }
+                Ok(Event::Guest(Told::Tree(Err(fault)))) => return Err(fault.to_string()),
                 _ => return Err("the panel's guest sent no tree".to_owned()),
             };
-            let (shown, found) = checked_tree(&mut check, update, &tree)?;
+            let mut plain = tree.clone();
+            unmark(&mut plain);
+            let (shown, found) = checked_tree(&mut check, update, &plain)?;
             held.found.extend(found);
             held.trees.push(shown);
             last = Some(tree);
@@ -571,7 +593,7 @@ impl Author {
     fn of(args: &[String], dir: &std::path::Path) -> Result<Self, String> {
         let planted = flag(args, "--planted");
         if let Some(name) = planted.as_deref() {
-            if !["blanks_on_error", "drops_stale_mark", "drops_op"].contains(&name) {
+            if !SERVED_PLANTS.contains(&name) {
                 return Err(format!("no planted host {name}"));
             }
         }
@@ -614,13 +636,112 @@ impl Author {
     }
 }
 
+/// The wrong programs a served check can play, each named by `--planted`.
+const SERVED_PLANTS: [&str; 7] = [
+    "blanks_on_error",
+    "drops_stale_mark",
+    "drops_op",
+    "renders_on_write",
+    "sends_every_write",
+    "unbound_read_silent",
+    "redraw_every_render",
+];
+
+fn hash_of(tree: &Value) -> String {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    tree.to_string().hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
+}
+
+/// What the served check knows of the panel's last render: its tree with each bound text known by key, the hash the
+/// next render is compared with, and how many renders and frames it has counted.
+struct Served {
+    tree: Option<Node>,
+    marked: Vec<(String, Mark)>,
+    told: std::collections::HashSet<usize>,
+    hash: Option<String>,
+    renders: u64,
+    frames: u64,
+    since_invalidate: u64,
+}
+
+impl Served {
+    fn rendered(&mut self, mut tree: Node, author: &Author) -> Result<Node, String> {
+        self.renders += 1;
+        self.marked = unmark(&mut tree);
+        if author.planted.as_deref() != Some("unbound_read_silent") {
+            for (key, mark) in &self.marked {
+                let Mark::Read(signal) = mark else { continue };
+                if self.told.insert(*signal) {
+                    author.tell_unbound(&json!({
+                        "node": key,
+                        "error": format!(
+                            "signal {signal} is read by .value inside render, so node {key} isn't bound to it and each write renders the panel again: pass the signal itself, .child(signal)" // copy-exception: the author's page line, read by the panel's author, not drawn
+                        ),
+                    }))?;
+                }
+            }
+        }
+        self.tree = Some(tree.clone());
+        Ok(tree)
+    }
+
+    /// A render nobody asked for, by the panel's own timer: a frame line only when its tree's hash moved.
+    fn looked(&mut self, tree: &Node, author: &Author) -> Option<Value> {
+        let shown = to_json(tree, &[]);
+        let hash = hash_of(&shown);
+        let changed = self.hash.as_ref() != Some(&hash);
+        self.hash = Some(hash.clone());
+        if !changed && author.planted.as_deref() != Some("redraw_every_render") {
+            return None;
+        }
+        self.frames += 1;
+        self.since_invalidate += 1;
+        Some(json!({ "frame": { "panel": author.panel, "hash": hash, "tree": shown } }))
+    }
+
+    /// The ops a write makes: one per node bound to the signal whose text changed.
+    fn ops(&mut self, signal: usize, text: &str, every: bool) -> Vec<Value> {
+        let Some(tree) = self.tree.as_mut() else {
+            return Vec::new();
+        };
+        let mut ops = Vec::new();
+        for (key, mark) in &self.marked {
+            if *mark != Mark::Bound(signal) {
+                continue;
+            }
+            let Some(node) = at_mut(tree, key) else {
+                continue;
+            };
+            if !every && node.text.as_deref() == Some(text) {
+                continue;
+            }
+            node.text = Some(text.to_owned());
+            ops.push(json!({ "key": key, "prop": "text", "value": text }));
+        }
+        if !ops.is_empty() {
+            self.hash = Some(hash_of(&to_json(tree, &[])));
+        }
+        ops
+    }
+}
+
+/// What the served check waits on the panel's guest for.
+enum Waiting {
+    Invalidate,
+    Press,
+    Write(usize),
+    Rerender,
+}
+
 /// The check held open, on JSON lines. The app owns the gesture serials: it mints one per press, and grants a focus
 /// move only on the newest serial, once, and only until that press has been answered. A tree served later is checked
 /// like the first ones: a failure, or a tree that couldn't be checked, goes in the report and the exit code, which
 /// comes once stdin has closed and everything sent before that is answered.
 fn serve_in_process(
     mut check: Check,
-    (guest, mut last): (Guest, Option<deep_panel_runtime::Node>),
+    (guest, last): (Guest, Option<deep_panel_runtime::Node>),
     (events, inbox): (mpsc::Sender<Event>, mpsc::Receiver<Event>),
     app_pid: u32,
     author: &Author,
@@ -628,8 +749,23 @@ fn serve_in_process(
     report: impl Fn(&str, &Held) -> Result<(), String>,
 ) -> Result<i32, String> {
     read_commands(events);
+    let planted = author.planted.as_deref();
+    let mut served = Served {
+        tree: None,
+        marked: Vec::new(),
+        told: Default::default(),
+        hash: None,
+        renders: 0,
+        frames: 0,
+        since_invalidate: 0,
+    };
+    if let Some(tree) = last {
+        let tree = served.rendered(tree, author)?;
+        check.lay_out(tree)?;
+        served.hash = served.tree.as_ref().map(|tree| hash_of(&to_json(tree, &[])));
+    }
     let mut ready = json!({ "ready": true, "appPid": app_pid, "hostPid": null });
-    if let Some(planted) = &author.planted {
+    if let Some(planted) = planted {
         ready["planted"] = json!(planted);
     }
     say(ready);
@@ -639,7 +775,7 @@ fn serve_in_process(
     let mut newest: u64 = 0;
     let mut owner = false;
     let mut moves: Vec<Value> = Vec::new();
-    let mut waiting: Option<String> = None;
+    let mut waiting: Option<Waiting> = None;
     let mut queue: std::collections::VecDeque<Value> = Default::default();
     let settle = |held: &Held| {
         report(
@@ -669,17 +805,51 @@ fn serve_in_process(
                     }
                     Err(error) => json!({ "error": error }),
                 }),
+                "stats" => say(json!({
+                    "panel": author.panel, "renders": served.renders, "frames": served.frames, "hash": served.hash,
+                })),
+                "verdict" => {
+                    let max = command["max_frames"].as_u64().unwrap_or(0);
+                    let frames = served.since_invalidate;
+                    say(json!({
+                        "status": if frames > max { "FAIL" } else { "PASS" },
+                        "panel": author.panel,
+                        "frames": frames,
+                        "reason": format!(
+                            "panel {} drew {frames} frames since its last invalidation against {max} allowed", // copy-exception: a check's verdict, read by the test, not drawn
+                            author.panel
+                        ),
+                    }));
+                }
+                "op" => say(match check.apply(&command["op"], planted) {
+                    None => json!({ "applied": true }),
+                    Some(refused) => {
+                        check.failed(planted)?;
+                        author.tell(&json!(refused))?;
+                        json!({ "applied": false, "error": refused })
+                    }
+                }),
+                "write" => match command["signal"].as_u64() {
+                    Some(signal) => {
+                        let asked = json!({ "write": { "signal": signal, "value": command["value"] } });
+                        guest.ask(Ask::Ask(asked))?;
+                        waiting = Some(Waiting::Write(signal as usize));
+                    }
+                    None => say(
+                        json!({ "written": false, "error": "a write names its signal by number" }), // copy-exception: a protocol error, read by the test, not drawn
+                    ),
+                },
                 "invalidate" => {
                     guest.ask(Ask::Render)?;
-                    waiting = Some("invalidate".to_owned());
+                    waiting = Some(Waiting::Invalidate);
                 }
                 "press" => {
                     newest += 1;
                     let id = command["id"].as_str().unwrap_or_default();
-                    match last.as_ref().and_then(|tree| click_handler(tree, id)) {
+                    match served.tree.as_ref().and_then(|tree| click_handler(tree, id)) {
                         Some(handler) => {
                             guest.ask(Ask::Press(handler, deep_panel_runtime::Serial(newest)))?;
-                            waiting = Some("press".to_owned());
+                            waiting = Some(Waiting::Press);
                         }
                         None => say(
                             json!({ "error": format!("no button {id} with a click on the last tree") }),
@@ -707,7 +877,15 @@ fn serve_in_process(
             Ok(Event::Command(command)) => queue.push_back(command),
             Ok(Event::Closed) => closed = true,
             Ok(Event::Guest(Told::Tree(Ok(tree)))) => {
+                let rerender = matches!(waiting, Some(Waiting::Rerender));
                 waiting = None;
+                let tree = served.rendered(tree, author)?;
+                if rerender {
+                    check.lay_out(tree)?;
+                    served.frames += 1;
+                    say(json!({ "written": true }));
+                    continue;
+                }
                 let update = held.trees.len();
                 let (shown, found) = checked_tree(&mut check, update, &tree)?;
                 held.trees.push(shown.clone());
@@ -715,17 +893,89 @@ fn serve_in_process(
                     held.found.extend(found.iter().cloned());
                     settle(held)?;
                 }
-                last = Some(tree);
-                say(json!({ "tree": shown, "violations": found }));
+                let hash = hash_of(&to_json(&tree, &[]));
+                served.hash = Some(hash.clone());
+                served.since_invalidate = 0;
+                say(json!({ "tree": shown, "violations": found, "hash": hash }));
             }
             Ok(Event::Guest(Told::Tree(Err(fault)))) => {
+                let rerender = matches!(waiting, Some(Waiting::Rerender));
                 waiting = None;
                 untold = true;
                 settle(held)?;
-                check.failed(author.planted.as_deref())?;
+                check.failed(planted)?;
                 author.tell(&json!(fault.to_string()))?;
-                say(json!({ "error": fault_text(&fault), "stale": true }));
+                if rerender {
+                    say(json!({ "written": false, "error": fault_text(&fault) }));
+                } else {
+                    say(json!({ "error": fault_text(&fault), "stale": true }));
+                }
             }
+            Ok(Event::Guest(Told::Answered(answered))) => {
+                let Some(Waiting::Write(signal)) = waiting.take() else {
+                    continue;
+                };
+                let answer = match answered {
+                    Ok(answer) => answer,
+                    Err(fault) => {
+                        say(json!({ "written": false, "error": fault_text(&fault) }));
+                        continue;
+                    }
+                };
+                let read = answer.value["read"] == true
+                    || served.marked.iter().any(|(_, mark)| *mark == Mark::Read(signal));
+                if read {
+                    if answer.value["changed"] != true || planted == Some("unbound_read_silent") {
+                        say(json!({ "written": true, "ops": [] }));
+                        continue;
+                    }
+                    guest.ask(Ask::Render)?;
+                    waiting = Some(Waiting::Rerender);
+                    continue;
+                }
+                let text = answer.value["text"].as_str().unwrap_or_default().to_owned();
+                let ops = served.ops(signal, &text, planted == Some("sends_every_write"));
+                if !ops.is_empty() {
+                    served.frames += 1;
+                }
+                let mut refusal = None;
+                for op in &ops {
+                    if let Some(refused) = check.apply_drawn(op, planted)? {
+                        refusal = Some(refused);
+                    }
+                }
+                if let Some(refused) = refusal {
+                    check.failed(planted)?;
+                    author.tell(&json!(refused))?;
+                }
+                if planted == Some("renders_on_write") {
+                    guest.ask(Ask::Render)?;
+                    match inbox.recv() {
+                        Ok(Event::Guest(Told::Tree(Ok(_)))) => served.renders += 1,
+                        Ok(Event::Guest(Told::Tree(Err(fault)))) => {
+                            say(json!({ "written": false, "error": fault_text(&fault) }));
+                            continue;
+                        }
+                        _ => return Err("the panel's guest sent no tree".to_owned()),
+                    }
+                }
+                say(json!({ "written": true, "ops": ops }));
+            }
+            Ok(Event::Guest(Told::Redrawn(redrawn))) => match redrawn {
+                Ok(tree) => {
+                    let tree = served.rendered(tree, author)?;
+                    if let Some(frame) = served.looked(&tree, author) {
+                        check.lay_out(tree)?;
+                        say(frame);
+                    }
+                }
+                Err(fault) => {
+                    untold = true;
+                    settle(held)?;
+                    check.failed(planted)?;
+                    author.tell(&json!(fault.to_string()))?;
+                }
+            },
             Ok(Event::Guest(Told::Pressed(pressed))) => {
                 waiting = None;
                 match pressed {
@@ -874,20 +1124,12 @@ impl Bound {
             node.text = Some(text.clone());
             ops.push(json!({ "key": key, "prop": "text", "value": text }));
         }
-        let read = answer.value["read"] == true
-            || self.marked.iter().any(|(_, mark)| *mark == Mark::Read(signal));
-        Ok(Written {
-            ops,
-            read,
-            changed: answer.value["changed"] == true,
-        })
+        Ok(Written { ops })
     }
 }
 
 pub(crate) struct Written {
     pub(crate) ops: Vec<Value>,
-    pub(crate) read: bool,
-    pub(crate) changed: bool,
 }
 
 fn bench_writes(

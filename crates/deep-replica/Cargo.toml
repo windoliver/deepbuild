@@ -247,6 +247,28 @@ path = "../../tests/acceptance/3233/app/probe.rs"
 harness = false
 test = false
 
+# Issue #4375's blind redrafts of the suites that loaded panels through gpui-shell or deep-panel-host: the panel now runs
+# in the app's process, in deep-panel-runtime. No harness, as above.
+[[test]]
+name = "acceptance_1425_redraft_4375"
+path = "../../tests/acceptance/1425-redraft-4375/panels.rs"
+harness = false
+
+[[test]]
+name = "acceptance_1620_redraft_4375"
+path = "../../tests/acceptance/1620-redraft-4375/planted_loader.rs"
+harness = false
+
+[[test]]
+name = "acceptance_1847_redraft_4375"
+path = "../../tests/acceptance/1847-redraft-4375/imports.rs"
+harness = false
+
+[[test]]
+name = "acceptance_326_redraft_4375_subscription"
+path = "../../tests/acceptance/326-redraft-4375/subscription.rs"
+harness = false
+
 [[test]]
 name = "acceptance_1584_app"
 path = "../../tests/acceptance/1584/app.rs"

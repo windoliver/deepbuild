@@ -1198,3 +1198,14 @@ redrafted['tests/acceptance/4373/budgets.test.ts'] = 'tests/acceptance/4373-redr
 byHand.push('tests/acceptance/37/redraft-ac16/budgets.test.ts', 'tests/acceptance/37/redraft-ac16-4373/budgets.test.ts', 'tests/acceptance/4373/budgets.test.ts');
 redrafted['tests/acceptance/4375/removed.test.mjs'] = 'tests/acceptance/4375-redraft-lock/';
 byHand.push('tests/acceptance/4375/removed.test.mjs');
+for (const [old, folder] of [
+  ['1426/added/trees.test.mjs', '1426-redraft-4375'],
+  ['2359-redraft-4370/dependencies.test.mjs', '2359-redraft-4375'],
+  ['3502/pin.test.mjs', '3502-redraft-4375'],
+  ['337/spike.test.mjs', '337-redraft-4375'],
+  ['338/spike.test.mjs', '338-redraft-4375'],
+  ['338-redraft-4375/fork.test.mjs', '338-redraft-4375-lock'],
+]) {
+  redrafted[`tests/acceptance/${old}`] = `tests/acceptance/${folder}/`;
+  byHand.push(`tests/acceptance/${old}`);
+}

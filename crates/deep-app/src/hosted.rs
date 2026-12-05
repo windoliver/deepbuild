@@ -466,7 +466,7 @@ fn declares_clipboard_write(dir: &Path) -> bool {
     })
 }
 
-fn data(cx: &App) -> serde_json::Value {
+pub(crate) fn data(cx: &App) -> serde_json::Value {
     let mut data = crate::record_for_host();
     data["theme"] = crate::chrome::panel_colors(cx);
     data
