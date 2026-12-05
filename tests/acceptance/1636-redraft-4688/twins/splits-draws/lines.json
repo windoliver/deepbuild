@@ -1,0 +1,13 @@
+{
+  "crates/deep-scene3d-render/src/lib.rs": [
+    {
+      "find": [
+        "            calls.push((Call::Set(*key), set.len()));"
+      ],
+      "wrong": [
+        "            calls.push((Call::Set(*key), set.len() / 2));",
+        "            calls.push((Call::Set(*key), set.len() - set.len() / 2));"
+      ]
+    }
+  ]
+}
