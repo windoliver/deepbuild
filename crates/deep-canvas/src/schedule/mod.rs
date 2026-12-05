@@ -51,8 +51,8 @@ use crate::canon::{self, NoShape};
 use crate::registry::{Per, Sealed, TableValue};
 
 pub use bytes::Canonical;
-use cache::{Cache, CacheOp, SHARDS, SPARE};
-use canonical_in::canonical_in;
+use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
+use canonical_in::CanonicalBytes;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
 pub use report::NodeReport;
@@ -600,7 +600,7 @@ impl<'s> Scheduler<'s> {
         self.cache
             .0
             .iter()
-            .flatten()
+            .flat_map(Shard::iter)
             .map(|(k, (out, err, _))| {
                 (k.hex(), result_digest(self.options.hash, out, err.as_ref()))
             })
@@ -646,7 +646,7 @@ impl<'s> Scheduler<'s> {
         }
         let old = std::mem::take(&mut self.cache);
         let mut rekeyed = 0;
-        let mut entries: Vec<_> = old.0.into_iter().flatten().collect();
+        let mut entries: Vec<_> = old.0.into_iter().flat_map(Shard::into_entries).collect();
         entries.sort_by_key(|e| e.0);
         for (key, entry) in entries {
             match moves.get(&key) {
@@ -1079,6 +1079,7 @@ pub struct Session {
     t_at: u32,
     view: [Value; 6],
     view_at: [u32; 6],
+    canonical: CanonicalBytes,
     look: Tokens,
     look_key: Key,
     look_at: u32,
@@ -1180,15 +1181,9 @@ impl Session {
             generation: 0,
             t: 0,
             t_at: epoch_start,
-            view: [
-                Value::Null,
-                Value::Null,
-                Value::Null,
-                Value::Null,
-                Value::Null,
-                Value::Null,
-            ],
+            view: [const { Value::Null }; 6],
             view_at: [epoch_start; 6],
+            canonical: CanonicalBytes::default(),
             look,
             look_key,
             look_at: epoch_start,
@@ -2524,7 +2519,7 @@ impl Session {
                     let skip = (*k == LOCALE && s.options.planted.key_without_locale)
                         || (*k == REDUCED_MOTION && s.options.planted.key_without_reduced_motion);
                     if !skip {
-                        canonical_in(&mut h, &self.view[*k]);
+                        self.canonical.hash(&mut h, &self.view[*k]);
                     }
                 }
                 Bound::T => {
@@ -2534,7 +2529,7 @@ impl Session {
                     h.key(&self.look_key);
                 }
                 Bound::Seed => {
-                    canonical_in(&mut h, &l.seed);
+                    self.canonical.hash(&mut h, &l.seed);
                 }
                 Bound::Reading => {
                     h.key(&self.outside_key);

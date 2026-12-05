@@ -2055,7 +2055,7 @@ fn evaluate_one(
                     let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
                     match &shared {
                         Some(name) => h.text(name),
-                        None => mesh.key_into(&mut h),
+                        None => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
                     };
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {

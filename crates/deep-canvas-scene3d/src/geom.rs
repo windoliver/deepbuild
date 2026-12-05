@@ -205,21 +205,6 @@ pub fn unit(a: V3) -> V3 {
 }
 
 impl Mesh {
-    pub(crate) fn key_into<'h>(
-        &self,
-        h: &'h mut deep_canvas::schedule::Hasher,
-    ) -> &'h mut deep_canvas::schedule::Hasher {
-        thread_local! {
-            static ENCODED: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
-        }
-        ENCODED.with_borrow_mut(|out| {
-            out.clear();
-            self.encode(out);
-            h.bytes(out);
-        });
-        h
-    }
-
     pub fn triangles(&self) -> usize {
         self.indices.len() / 3
     }

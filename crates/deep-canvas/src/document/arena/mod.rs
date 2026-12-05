@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
@@ -34,7 +34,7 @@ struct Symbol(u32);
 
 #[derive(Default)]
 struct Symbols {
-    names: HashMap<String, Symbol>,
+    names: BTreeMap<String, Symbol>,
     known: Vec<bool>,
 }
 

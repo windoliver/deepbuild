@@ -338,7 +338,7 @@ fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
                 return bad_input();
             };
             let (merged, checking) = match input.get("writers") {
-                None => merge_timed(base, a, b, &registry()),
+                None => merge_timed(base, a, b, &registry(), &|| started.elapsed()),
                 Some(writers) => {
                     let (Some(wa), Some(wb)) = (
                         writers.get("a").and_then(Value::as_str),
@@ -346,7 +346,7 @@ fn answer(command: &[String], planted: Option<Planted>, line: &str) -> Value {
                     ) else {
                         return bad_input();
                     };
-                    merge_as_timed(base, (a, wa), (b, wb), &registry())
+                    merge_as_timed(base, (a, wa), (b, wb), &registry(), &|| started.elapsed())
                 }
             };
             let mut answer = match merged {
@@ -434,6 +434,8 @@ fn main() {
         std::thread::available_parallelism().map_or(1, |n| n.get()),
     ));
     let merges = command.len() == 1 && command[0] == "merge";
+    let origin = Instant::now();
+    let clock = || origin.elapsed();
     loop {
         buf.clear();
         match reader.read_until(b'\n', &mut buf) {
@@ -444,7 +446,7 @@ fn main() {
         // `bad_input`, so answers stay in step with inputs.
         let text = match std::str::from_utf8(&buf).map(|t| t.trim_end_matches(['\n', '\r'])) {
             Ok(line) => merges
-                .then(|| merged_line(line, &kinds, Some(Arc::clone(&threads)), planted))
+                .then(|| merged_line(line, &kinds, Some(Arc::clone(&threads)), planted, &clock))
                 .flatten()
                 .unwrap_or_else(|| text_of(&answer(&command, planted, line))),
             Err(_) => text_of(&bad_input()),

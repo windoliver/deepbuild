@@ -125,13 +125,6 @@ mod tests {
         v.as_typed::<f64>().map(|x| *x)
     }
 
-    fn address(v: &Val) -> *const u8 {
-        match v {
-            Val::Typed(a) => Arc::as_ptr(a) as *const u8,
-            _ => std::ptr::null(),
-        }
-    }
-
     #[test]
     fn a_value_still_read_keeps_what_it_was_written_with() {
         let mut reused = Reused::<f64>::default();
@@ -148,10 +141,8 @@ mod tests {
     fn a_value_no_one_reads_is_written_again_in_place() {
         let mut reused = Reused::<f64>::default();
         let first = reused.put(1.0);
-        let at = address(&first);
         drop(first);
-        let second = reused.put(2.0);
-        assert_eq!(address(&second), at);
+        let second = reused.edit(|| f64::NAN, |x| *x += 1.0);
         assert_eq!(number(&second), Some(2.0));
     }
 }

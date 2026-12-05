@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::value::RawValue;
@@ -28,8 +28,9 @@ pub fn merged_line(
     registry: &Registry,
     pool: Option<Arc<dyn Pool>>,
     planted: Option<Planted>,
+    clock: &dyn Fn() -> Duration,
 ) -> Option<String> {
-    let started = Instant::now();
+    let started = clock();
     let mut packs = Packs::default();
     packs.pool = pool;
     let pool = packs.pool.as_deref();
@@ -61,7 +62,7 @@ pub fn merged_line(
         let issues: Vec<Value> = outside.iter().map(|i| i.to_json()).collect();
         let mut answer = json!({"outcome": "invalid", "issues": issues});
         if timed {
-            answer["timing"] = timing(started.elapsed(), Duration::ZERO);
+            answer["timing"] = timing(clock().saturating_sub(started), Duration::ZERO);
         }
         return serde_json::to_string(&answer).ok();
     }
@@ -168,7 +169,7 @@ pub fn merged_line(
         );
     }
     let checked = |doc: &Value| check_by(doc, &core(), registry, None, &Sizes::new(), &packs);
-    let checking = Instant::now();
+    let checking = clock();
     let merged: CheckResult = checked(&doc);
     if !merged.ok {
         let sides = [&a, &b].map(|_| Mutex::new(None));
@@ -186,12 +187,14 @@ pub fn merged_line(
             let issues: Vec<Value> = fresh.iter().map(|i| i.to_json()).collect();
             let mut answer = json!({"outcome": "invalid", "issues": issues});
             if timed {
-                answer["timing"] = timing(started.elapsed(), checking.elapsed());
+                let now = clock();
+                answer["timing"] =
+                    timing(now.saturating_sub(started), now.saturating_sub(checking));
             }
             return serde_json::to_string(&answer).ok();
         }
     }
-    let checking = checking.elapsed();
+    let checking = clock().saturating_sub(checking);
     let shape = DocShape::with_kinds(&doc, registry, json!(derived));
     let fields = doc.as_object()?;
     let mut sorted: Vec<(&String, &Value)> = fields.iter().collect();
@@ -255,7 +258,7 @@ pub fn merged_line(
     out.push('"');
     if timed {
         out.push_str(",\"timing\":");
-        out.push_str(&timing(started.elapsed(), checking).to_string());
+        out.push_str(&timing(clock().saturating_sub(started), checking).to_string());
     }
     out.push('}');
     Some(out)

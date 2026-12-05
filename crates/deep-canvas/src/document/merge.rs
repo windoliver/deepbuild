@@ -4,7 +4,7 @@
 //! dropped.
 
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
@@ -176,7 +176,10 @@ pub fn merge_as(
     (b, writer_b): (&Value, &str),
     registry: &Registry,
 ) -> Merged {
-    merge_as_timed(base, (a, writer_a), (b, writer_b), registry).0
+    merge_as_timed(base, (a, writer_a), (b, writer_b), registry, &|| {
+        Duration::ZERO
+    })
+    .0
 }
 
 pub fn merge_as_timed(
@@ -184,11 +187,12 @@ pub fn merge_as_timed(
     (a, writer_a): (&Value, &str),
     (b, writer_b): (&Value, &str),
     registry: &Registry,
+    clock: &dyn Fn() -> Duration,
 ) -> (Merged, Duration) {
     let mut outside: Vec<Issue> = outside_layer(base, a, writer_a);
     outside.extend(outside_layer(base, b, writer_b));
     if outside.is_empty() {
-        return merge_timed(base, a, b, registry);
+        return merge_timed(base, a, b, registry, clock);
     }
     outside.sort_by_key(|i| (i.path.clone(), i.actual.to_string()));
     (Merged::Invalid(outside), Duration::ZERO)
@@ -197,10 +201,16 @@ pub fn merge_as_timed(
 /// Merges `a` and `b`, each a revision of `base`. `merge(base, a, b)` and `merge(base, b, a)`
 /// give the same document, its keys sorted, with `requires.kinds` as the merged fields need.
 pub fn merge(base: &Value, a: &Value, b: &Value, registry: &Registry) -> Merged {
-    merge_timed(base, a, b, registry).0
+    merge_timed(base, a, b, registry, &|| Duration::ZERO).0
 }
 
-pub fn merge_timed(base: &Value, a: &Value, b: &Value, registry: &Registry) -> (Merged, Duration) {
+pub fn merge_timed(
+    base: &Value,
+    a: &Value,
+    b: &Value,
+    registry: &Registry,
+    clock: &dyn Fn() -> Duration,
+) -> (Merged, Duration) {
     let empty = Map::new();
     let (fb, fa, fbb) = (
         base.as_object().unwrap_or(&empty),
@@ -279,9 +289,9 @@ pub fn merge_timed(base: &Value, a: &Value, b: &Value, registry: &Registry) -> (
         doc["requires"] = r;
     }
     write_required_kinds(&mut doc, registry);
-    let started = Instant::now();
+    let started = clock();
     let fresh = new_errors(&doc, [a, b], registry);
-    let checking = started.elapsed();
+    let checking = clock().saturating_sub(started);
     match fresh.is_empty() {
         true => (Merged::Clean(doc), checking),
         false => (Merged::Invalid(fresh), checking),

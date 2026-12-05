@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde_json::{json, Value};
 
 use super::merged_line;
@@ -62,7 +64,7 @@ fn answered(merged: Merged) -> String {
 
 fn fast(base: &Value, a: &Value, b: &Value) -> Option<String> {
     let line = json!({"base": base, "a": a, "b": b}).to_string();
-    merged_line(&line, &registry(), None, None)
+    merged_line(&line, &registry(), None, None, &|| Duration::ZERO)
 }
 
 #[test]
@@ -153,7 +155,9 @@ fn a_merge_with_writers_answers_as_merge_as_does_inside_and_outside_their_layers
     for (name, [wa, wb], a, b) in &cases {
         let line = json!({"base": doc, "a": a, "b": b, "writers": {"a": wa, "b": wb}});
         let slow = answered(merge_as(&doc, (a, wa), (b, wb), &registry()));
-        let fast = merged_line(&line.to_string(), &registry(), None, None);
+        let fast = merged_line(&line.to_string(), &registry(), None, None, &|| {
+            Duration::ZERO
+        });
         assert_eq!(fast.as_deref(), Some(slow.as_str()), "{name}");
     }
 }
