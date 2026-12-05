@@ -371,7 +371,7 @@ pub(crate) fn play(
             if !args.hidden.is_empty() {
                 composed = view3d_args::without_layers(&composed, &args.hidden);
             }
-            deep_canvas_physics::written::write(&mut composed, t);
+            deep_canvas_physics::written::write(&mut composed, t, None);
             logic.settle(&mut composed, t, &memo);
             let mut row = Row::default();
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {

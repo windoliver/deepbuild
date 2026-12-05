@@ -230,17 +230,9 @@ fn evaluated_noting(
             unwritten.push(format!("items/{id}/{}", field.path.join("/")));
         }
     }
-    let keeps_rows = program.options.planted == crate::program::Planted::ChartKeepsRowsOnSeek;
     for rows in &program.rows {
         if let Some(item) = items.get_mut(&rows.item) {
-            rows.write(
-                item,
-                if keeps_rows {
-                    rows.latest_shown(state.t)
-                } else {
-                    state.t
-                },
-            );
+            rows.write(item, state.t);
         }
     }
     let data = || {

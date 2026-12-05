@@ -1,27 +1,20 @@
-export class Refused extends Error {}
+import { flatten, itemsOf, primitivesOf, readGlb, Refused } from './glb.mjs';
 
-const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-const ATTRIBUTES = { normals: 3, uv0: 2, joints: 4, weights: 4 };
-const finite = (v) => typeof v === 'number' && Number.isFinite(v);
-const tuple = (v, n) => Array.isArray(v) && v.length === n && v.every(finite);
+export { Refused };
 
 export function readMesh(bytes) {
-  let mesh;
-  try { mesh = JSON.parse(Buffer.from(bytes).toString('utf8')); } catch (e) { throw new Refused(`the mesh isn't JSON: ${e.message}`); }
-  if (!mesh || typeof mesh !== 'object' || Array.isArray(mesh)) throw new Refused('the mesh is a JSON object of positions and faces');
-  const { positions, faces } = mesh;
-  if (!Array.isArray(positions) || !positions.length || !positions.every((p) => tuple(p, 3))) throw new Refused('the mesh\'s positions are [x, y, z] in metres, at least one');
-  const n = positions.length;
-  if (!Array.isArray(faces) || !faces.length || !faces.every((f) => Array.isArray(f) && f.length === 3 && f.every((i) => Number.isSafeInteger(i) && i >= 0 && i < n))) throw new Refused(`the mesh's faces are [a, b, c], each a vertex index below ${n}, at least one`);
-  for (const [name, size] of Object.entries(ATTRIBUTES)) {
-    if (mesh[name] !== undefined && !(Array.isArray(mesh[name]) && mesh[name].length === n && mesh[name].every((v) => tuple(v, size)))) throw new Refused(`the mesh's ${name} are one [${size} numbers] per vertex`);
-  }
-  if (mesh.materials !== undefined && !(Array.isArray(mesh.materials) && mesh.materials.length === faces.length && mesh.materials.every((m) => Number.isSafeInteger(m) && m >= 0 && m < 2 ** 32))) throw new Refused('the mesh\'s materials are one integer from 0 to 2^32 - 1 per face');
-  const items = mesh.items ?? [{ id: 'mesh', matrix: IDENTITY }];
-  if (!Array.isArray(items) || !items.length || !items.every((i) => i && typeof i.id === 'string' && i.id && tuple(i.matrix, 16))) throw new Refused('the mesh\'s items are [{id, matrix}], each matrix 16 numbers, column-major');
-  if (new Set(items.map((i) => i.id)).size !== items.length) throw new Refused('each item of the mesh has its own id');
+  const glb = readGlb(bytes);
+  const items = itemsOf(glb.json);
+  if (!items.length) throw new Refused('no node of the .glb file places a mesh');
+  const meshes = [...new Set(items.map((i) => i.mesh))];
+  if (meshes.length > 1) throw new Refused(`unwrap reads one mesh, and the .glb file's nodes place the meshes ${meshes.join(' and ')}`);
+  if (new Set(items.map((i) => i.id)).size !== items.length) throw new Refused('each node placing the mesh has its own name');
   for (const i of items) if (determinant(i.matrix) === 0) throw new Refused(`the item ${i.id}'s matrix flattens the mesh`);
-  return { ...mesh, items };
+  const primitives = primitivesOf(glb, meshes[0]);
+  const mesh = flatten(primitives);
+  if (!mesh.faces.length) throw new Refused('the mesh holds no triangles');
+  if (!mesh.positions.every((p) => p.every(Number.isFinite))) throw new Refused('the mesh holds a position that isn\'t finite');
+  return { ...mesh, glb, items, primitives, primitiveOfFace: mesh.faces.map(([a]) => mesh.primitive[a]) };
 }
 
 function determinant(m) {

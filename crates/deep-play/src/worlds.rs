@@ -31,6 +31,7 @@ pub struct Host<'a> {
     pub fired: &'a dyn Fn(&Value) -> Vec<Fired>,
     pub modules_first: bool,
     pub whole_transform: bool,
+    pub planted: deep_canvas_physics::Planted,
     pub assets: Option<deep_physics_rapier::source::Assets<'a>>,
     pub pool: Option<(&'a dyn Pool, usize)>,
 }
@@ -41,15 +42,22 @@ impl Default for Host<'_> {
             fired: &|_| Vec::new(),
             modules_first: false,
             whole_transform: false,
+            planted: deep_canvas_physics::Planted::default(),
             assets: None,
             pool: None,
         }
     }
 }
 
-pub fn bakes(pool: Option<(&dyn Pool, usize)>, calls: &[Value]) -> Vec<(Value, Poses)> {
+pub fn bakes(
+    pool: Option<(&dyn Pool, usize)>,
+    calls: &[Value],
+    planted: deep_canvas_physics::Planted,
+) -> Vec<(Value, Poses)> {
     let answer = |call: &Value| {
-        let run = Run::new(None).expect("the unplanted runner");
+        let run = Run::new(None)
+            .expect("the unplanted runner")
+            .planting(planted);
         run.answer_posed(call).unwrap_or_default()
     };
     let Some((pool, threads)) = pool else {
@@ -109,7 +117,12 @@ fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
     named
 }
 
-pub fn kept_series(form: &Value, id: &str, w: &World) -> (Value, Value) {
+pub fn kept_series(
+    form: &Value,
+    id: &str,
+    w: &World,
+    planted: deep_canvas_physics::Planted,
+) -> (Value, Value) {
     let (soft, mut posed) = written::kept(w, form);
     let mut read: std::collections::BTreeSet<String> = named(form, id)
         .iter()
@@ -118,10 +131,10 @@ pub fn kept_series(form: &Value, id: &str, w: &World) -> (Value, Value) {
         .collect();
     read.extend(soft);
     let every = || w.bodies.keys().cloned().collect();
-    if deep_canvas_physics::planted("play_bake_keeps_every_body") {
+    if planted.is("play_bake_keeps_every_body") {
         read = every();
     }
-    if deep_canvas_physics::planted("play_bake_poses_only") {
+    if planted.is("play_bake_poses_only") {
         (read, posed) = (Default::default(), every().into_iter().collect());
     }
     (json!(read), json!(posed))
@@ -245,29 +258,31 @@ pub fn inline(
             break;
         }
         let fired = (host.fired)(form);
-        let kept = match crate::derive::kept(form, id, &w, core, &fired, host.modules_first) {
-            Ok(k) => k,
-            Err(r) => {
-                stopped = Some(refused(
-                    id,
-                    json!([{"code": r.code, "path": r.path, "what": r.what}]),
-                ));
-                break;
-            }
-        };
+        let kept =
+            match crate::derive::kept(form, id, &w, core, &fired, host.modules_first, host.planted)
+            {
+                Ok(k) => k,
+                Err(r) => {
+                    stopped = Some(refused(
+                        id,
+                        json!([{"code": r.code, "path": r.path, "what": r.what}]),
+                    ));
+                    break;
+                }
+            };
         let step = step_flicks(&w);
         // #525: over its own span; its inputs the ones the core input track derives (#522).
         let steps = steps_of(form, doc, span, step);
         let mut call = json!({"call": "bake", "scene": &*scene, "world": id, "steps": steps, "frame_rate": rate,
                           "track": crate::derive::track_of(&kept)});
-        (call["read"], call["poses"]) = kept_series(form, id, &w);
+        (call["read"], call["poses"]) = kept_series(form, id, &w, host.planted);
         if deep_canvas_physics::plot::plots(form) {
             call["values"] = json!(true);
         }
         baking.push((id, w, call));
     }
     let calls: Vec<Value> = baking.iter().map(|(_, _, c)| c.clone()).collect();
-    for ((id, w, _), (reply, poses)) in baking.iter().zip(bakes(host.pool, &calls)) {
+    for ((id, w, _), (reply, poses)) in baking.iter().zip(bakes(host.pool, &calls, host.planted)) {
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
@@ -275,7 +290,7 @@ pub fn inline(
             .as_array()
             .map_or(&[][..], Vec::as_slice);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
-        output_channels(id, w, &reply, &poses, &frames, whole, &mut channels)
+        output_channels(id, w, &reply, &poses, &frames, whole, host.planted, &mut channels)
             .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
         arrays.extend(written::arrays(id, w, form, &reply, &poses));
@@ -307,7 +322,7 @@ pub fn inline(
             doc.insert("sampled".into(), Value::Object(sampled));
         }
     }
-    deep_canvas_physics::plot::write(form, 0);
+    deep_canvas_physics::plot::write(form, 0, None);
     Ok(())
 }
 

@@ -28,6 +28,7 @@ pub mod scan;
 mod sensors;
 mod small;
 mod speeds;
+mod still;
 mod tilted;
 mod turns;
 mod vehicles;
@@ -698,7 +699,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let value = w.outputs.get(*output).and_then(|o| {
                 let (s, joints) = (t.states.get(*step)?, t.joints.get(*step)?);
                 let change = crate::reading::Accelerations::new();
-                crate::reading::value(o, w, s, joints, &[], &change)
+                crate::reading::value(o, w, s, joints, &[], &change, crate::Planted::default())
             });
             let size = value.map(|v| match v.as_slice() {
                 [x] => *x,
@@ -924,6 +925,7 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                     &t.joints[k],
                     &t.characters[k],
                     &crate::reading::Accelerations::new(),
+                    crate::Planted::default(),
                 )?;
                 Some((k, v[0]))
             });
