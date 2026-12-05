@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts builds deep-sandbox and three deep-show feature sets with cargo, runs a 1 MiB provider through deep-show run, and times deep-sandbox's rewrite of it in five fresh processes against 200 ms on a reference Mac", "timed": ["budgets.test.ts"], "slow": ["budgets.test.ts"] }

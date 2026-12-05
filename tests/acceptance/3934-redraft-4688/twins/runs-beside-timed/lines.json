@@ -1,0 +1,8 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": ["  if (outside.some((grant) => grant.class === 'timed')) return false;"],
+      "wrong": ["  if (request.class === 'timed' && outside.some((grant) => grant.class === 'timed')) return false;"]
+    }
+  ]
+}

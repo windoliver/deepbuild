@@ -1,5 +1,5 @@
 {
-  "crates/deep-logic/src/bake.rs": 50,
+  "crates/deep-logic/src/bake.rs": 47,
   "crates/deep-logic/src/bindings.rs": 15,
   "crates/deep-logic/src/budget.rs": 48,
   "crates/deep-logic/src/carry.rs": 33,

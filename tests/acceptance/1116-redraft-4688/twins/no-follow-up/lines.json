@@ -1,0 +1,10 @@
+{
+  "scripts/budget-window.mjs": [
+    {
+      "find": [
+        "    if (record.state === 'FAIL') miss(record, issues.get(commit));"
+      ],
+      "wrong": []
+    }
+  ]
+}

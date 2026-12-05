@@ -252,7 +252,7 @@ pub(crate) struct Painter<'a, C> {
     pub(crate) store: Option<&'a std::path::Path>,
     /// The decoded images kept across frames; `None` decodes each image the painter draws.
     pub(crate) kept: Option<&'a RefCell<asset::Kept>>,
-    scopes: Scopes,
+    pub(crate) scopes: Scopes,
     pub(crate) zoom: f64,
     spans_apart: bool,
     /// Each text@1 item drawn, and each row of a text mark set (`<set>#<row key>`, #397): what
@@ -304,7 +304,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
 /// and `y` are its origin as the run places it: (#1215) in a vertical run its column's axis at the
 /// top of its place, with how it stands there, `upright` or `turned`.
 pub(crate) fn glyph_row(g: &deep_text::Glyph, role: Option<&str>, lang: Option<&str>) -> Value {
-    let font = deep_text::face_of(&g.font).map(|f| format!("crates/deep-text/fonts/{}", f.file));
+    let font = deep_text::face_of(&g.font).map(|f| crate::face_path(f.file));
     let mut row = json!({
         "font": font, "size": g.size, "id": g.id, "x": g.origin[0], "y": g.origin[1],
         "grapheme": g.grapheme, "role": role, "lang": lang,
@@ -1287,49 +1287,6 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     deep_marks_vello::image(out, size, 1.0, &Default::default())
 }
 
-/// #140: `marks` alone over transparent black at `size` px and zoom 1, as `draw` paints them with
-/// no ground and no status marks; straight alpha.
-pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
-        .ok_or_else(|| refused("not_written", "picture"))
-}
-
-/// #506: `marks` over transparent black at `size` px and zoom 1, moved by `shift` px, their
-/// images read from `store` (flat: `<64 hex>`), as the raster draws them: premultiplied alpha.
-pub(crate) fn premultiplied(
-    marks: &[&scene::Drawn],
-    size: [u32; 2],
-    shift: [f64; 2],
-    store: Option<&std::path::Path>,
-) -> Result<image::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    p.store = store;
-    p.ctx.set_transform(Affine::translate((shift[0], shift[1])));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(
-        size[0],
-        size[1],
-        pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied),
-    )
-    .ok_or_else(|| refused("not_written", "picture"))
-}
-
 /// Every look role a document names, in black: geometry needs the outline, never its colors.
 fn any_roles(value: &Value, palette: &mut scene::Palette) {
     match value {
@@ -1633,9 +1590,11 @@ pub(crate) fn clock_ms() -> f64 {
 mod composite;
 mod glyphs;
 mod path_answer;
+mod pictures;
 mod timing;
 use composite::composite;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
+pub(crate) use pictures::{picture, premultiplied};
 use timing::mix_ms;
 pub use timing::rank_ms;

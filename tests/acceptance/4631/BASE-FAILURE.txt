@@ -1,0 +1,71 @@
+The #4631 acceptance suite at the base, 9ed09eace ("Merge pull request #4801 …"), trimmed: every test fails, none
+passes. Run on 2026-12-04 on a Mac17,10 (a reference Mac) under a load average of 76 to 158 from other sessions, after
+`npm ci --ignore-scripts` and, with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, `cargo build --locked --bin
+deep-show --no-default-features --features full`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH npx vitest run --root tests/acceptance/4631 --no-file-parallelism --testTimeout=600000
+
+ Test Files  5 failed (5)
+      Tests  10 failed (10)
+
+ac1-flat.test.ts
+  × AC1 the bench writes an ns_per_pass of 30,000 and a time a pixel at the floor for a pass that reads 30 µs at both sizes, and its file seals
+      node benchmarks/canvas.mjs costs-fit exits 0; it printed:
+      Error: Unknown task costs-fit; one of: patch-apply, nested-check, … costs, class, operator, …
+      expected 1 to be +0
+  × AC1 a planted bench that keeps the slope alone writes no fixed part, and the seal refuses its file naming the pass
+      the planted bench writes its file too: … Error: Unknown task costs-fit; …
+      expected null not to be null
+
+ac2-sloped.test.ts
+  × AC2 the bench writes the slope and the 36 µs left at 256 × 256, and the estimate at each size is within 1% of its reading
+      node benchmarks/canvas.mjs costs-fit exits 0; … Error: Unknown task costs-fit; …
+  × AC2 a planted bench that keeps the slope alone estimates the small size far under its reading and fails
+      node benchmarks/canvas.mjs costs-fit exits 0; … Error: Unknown task costs-fit; …
+
+ac3-estimate.test.ts
+  × AC3 four passes with an ns_per_pass of 25,000 estimate 0.1 ms more GPU at 256 × 256 and at 1920 × 1080, and cost lists each pass with its 0.025 ms
+      AC3 at 256 × 256: GPU 0.013107200000000001 ms with the fixed parts, 0.013107200000000001 ms without
+      AC3 at 1920 × 1080: GPU 0.41472 ms with the fixed parts, 0.41472 ms without
+      the estimates with and without the fixed parts:
+        at 256 × 256: the GPU estimate with four fixed parts of 25,000 ns is 0.013107200000000001 ms and without them 0.013107200000000001 ms, not 0.1 ms more
+        at 256 × 256: cost's row for scene3d.geometry is 0.0032768000000000003 ms with its fixed part and 0.0032768000000000003 ms without, not 0.025 ms more
+        (the same for scene3d.object_id, scene3d.output and scene3d.shadow)
+        at 1920 × 1080: the GPU estimate with four fixed parts of 25,000 ns is 0.41472 ms and without them 0.41472 ms, not 0.1 ms more
+        at 1920 × 1080: cost's row for scene3d.geometry is 0.10368 ms with its fixed part and 0.10368 ms without, not 0.025 ms more
+        (the same for scene3d.object_id, scene3d.output and scene3d.shadow)
+  × AC3 a planted estimate that prices pixels alone gives equal estimates and fails, naming each pass
+      deep-show run answers the scenario: {"ok":false,"code":"bad_input"}   (no planted prices_pixels_alone)
+
+ac4-refusal.test.ts
+  × AC4 the core view scene whose four passes cost 0.4 ms each before their first pixel is refused, and its top three names a pass
+      AC4 outcome presented; over_budget undefined
+      the refusal of the core view scene:
+        the core view document whose four fixed parts come to 1.6 ms is presented, not refused
+        no over_budget issue: []
+  × AC4 a planted estimate that prices pixels alone presents the scene and fails
+      deep-show run answers the scenario: {"ok":false,"code":"bad_input"}   (no planted prices_pixels_alone)
+
+ac5-shipped.test.ts
+  × AC5 crates/deep-canvas/costs.json from a reference Mac has an ns_per_pass for each of the 7 measured passes and seals
+      the shipped coefficients:
+        scene3d.geometry: no fixed part (ns_per_pass is undefined)
+        scene3d.output: no fixed part (ns_per_pass is undefined)
+        effects.grid: no fixed part (ns_per_pass is undefined)
+        effects.shadow: no fixed part (ns_per_pass is undefined)
+        effects.particles: no fixed part (ns_per_pass is undefined)
+        effects.outline: no fixed part (ns_per_pass is undefined)
+        effects.glow: no fixed part (ns_per_pass is undefined)
+        scene3d.object_id: priced at nothing, a time a pixel at the floor and no other GPU term
+        scene3d.output: priced at nothing, a time a pixel at the floor and no other GPU term
+        effects.particles: priced at nothing, a time a pixel at the floor and no other GPU term
+        effects.glow: priced at nothing, a time a pixel at the floor and no other GPU term
+  × AC5 the shipped file with effects.glow's fixed part removed fails, and the seal refuses it naming effects.glow
+      the seal refuses the file without glow's fixed part:
+        deep-show started with the file and answered: {"ok":true,"replies":[{"rev":1,…,"outcome":"presented",…
+        deep-show exited 0 with the file
+        the refusal doesn't name effects.glow: {"ok":true,…}
+
+The planted twins of AC1 and AC2 (`--planted keeps_slope_alone`) and of AC3 and AC4 (`planted: prices_pixels_alone`)
+can't run at the base, where neither exists; AC3's and AC4's main tests show the base itself behaving as the planted
+estimate does: equal estimates, and the core view scene presented.
