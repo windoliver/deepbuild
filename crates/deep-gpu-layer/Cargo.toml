@@ -33,6 +33,8 @@ test-seam = []
 test-spike = []
 
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 deep-gpu = { path = "../deep-gpu" }
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }

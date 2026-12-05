@@ -13,6 +13,8 @@
 //! #1056 adds `index_record` and `cross_index`: a pixel look's per-frame index records, compared
 //! across GPU families (records.rs).
 
+use deep_fonts as _;
+
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
@@ -56,6 +58,7 @@ mod marks2d;
 mod material_at;
 mod op_transition;
 mod opframe;
+mod others;
 mod parity;
 mod particles;
 mod passes;
@@ -577,6 +580,9 @@ pub enum Planted {
     RepeatsLastReading,
     DropsUnresolvedFrames,
     LadderActsInBudgetRun,
+    ReaderCountsEveryProcess,
+    JudgeIgnoresGpuOthers,
+    ReaderZeroWhenUnread,
     /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
     TimesEachPassAlone,
     TakesFirstMeasurementAsLimit,
@@ -1054,6 +1060,9 @@ impl Planted {
             "repeats_last_reading" => Planted::RepeatsLastReading,
             "drops_unresolved_frames" => Planted::DropsUnresolvedFrames,
             "ladder_acts_in_budget_run" => Planted::LadderActsInBudgetRun,
+            "reader_counts_every_process" => Planted::ReaderCountsEveryProcess,
+            "judge_ignores_gpu_others" => Planted::JudgeIgnoresGpuOthers,
+            "reader_zero_when_unread" => Planted::ReaderZeroWhenUnread,
             "times_each_pass_alone" => Planted::TimesEachPassAlone,
             "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
             "holds_input" => Planted::HoldsInput,

@@ -304,7 +304,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
 /// and `y` are its origin as the run places it: (#1215) in a vertical run its column's axis at the
 /// top of its place, with how it stands there, `upright` or `turned`.
 pub(crate) fn glyph_row(g: &deep_text::Glyph, role: Option<&str>, lang: Option<&str>) -> Value {
-    let font = deep_text::face_of(&g.font).map(|f| format!("crates/deep-text/fonts/{}", f.file));
+    let font = deep_text::face_of(&g.font).map(|f| crate::face_path(f.file));
     let mut row = json!({
         "font": font, "size": g.size, "id": g.id, "x": g.origin[0], "y": g.origin[1],
         "grapheme": g.grapheme, "role": role, "lang": lang,

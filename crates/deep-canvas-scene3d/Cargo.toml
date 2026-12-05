@@ -28,6 +28,8 @@ sha2 = "0.10"
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline"] }
 
 [dev-dependencies]
+# Issue #4394: the font folder's reader for the tests that shape text.
+deep-fonts = { path = "../deep-fonts" }
 deep-canvas-media = { path = "../deep-canvas-media" }
 
 # Issue #3527: the acceptance tests, written blind in tests/acceptance/3527 (README there).
