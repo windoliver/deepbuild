@@ -1,0 +1,23 @@
+# #478 acceptance suite at the base, a7d2b6384 (Merge pull request #4839), before any implementation.
+#
+# NOT RUN TO A RESULT. One run was started:
+#
+#   DEEP_LEASE_WAIT=90 PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree's own target> \
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+#   node node_modules/vitest/vitest.mjs run --root tests/acceptance/478 --no-file-parallelism --testTimeout=600000
+#
+# on a Mac17,10 (M5 Max), the screen locked, at a load average of 22 / 45 / 97 on 18 cores. It was still in the first
+# file's `scripts/lease cargo build --locked --bin deep-gpu` (a fresh target folder) when the coordinating job asked for
+# delivery without test runs, and it was stopped by its own task ID; no test reached an assertion. The base's failures
+# are therefore INCONCLUSIVE here: the next run of this suite at the base records them.
+#
+# What was checked without the GPU:
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/478/tsconfig.json: exit 0.
+#   The CPU fixtures, run on their own: AC1's reference gives exp(-0.8) = 0.449329 through the centre and in-scatter
+#   2.63 to 3.09 along the ten rays, the missing ray no fog; AC2's hall holds 12,828 pixels inside the lit cone, 11,965
+#   clear of it (4,374 through the wall's shadow) and 10,330 candidates for the ten rays; AC7's move holds 32,513 pixels
+#   crossing the beam at both ends; AC8's column holds 301 rows from 2.0 m to 47.5 m.
+#
+# Expected at the base, from reading its code (not observed): every new planted name refused by Planted::parse
+# (bad_input); no `fog_points` or `volumes` report and no `rung` switch on view3d; `volume@1` either ignored or refused
+# as an unknown kind. AC6's first half (the refusal of froxels with fog: background, from #426) should pass at the base.

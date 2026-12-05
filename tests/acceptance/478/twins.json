@@ -1,0 +1,11 @@
+{
+  "#478.658f6aa3": [],
+  "#478.cdfe8b91": [],
+  "#478.5548c031": [],
+  "#478.3f83028a": ["froxel_jitter_by_frame_count"],
+  "#478.5578e1b3": [],
+  "#478.0e0163f1": ["froxels_take_background_fog"],
+  "#478.e62ef25c": ["froxel_nearest_cell"],
+  "#478.25034a2e": ["froxel_nearest_slice"],
+  "#478.cd1c9008": []
+}
