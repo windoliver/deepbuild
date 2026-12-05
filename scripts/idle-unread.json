@@ -110,7 +110,6 @@
   "tests/acceptance/3370/idle.test.ts": 3,
   "tests/acceptance/3443/ac6-goldens-and-budget.test.ts": 1,
   "tests/acceptance/3476/heavy/run.ts": 1,
-  "tests/acceptance/3502/common.mjs": 1,
   "tests/acceptance/3507/ac3-timing.test.mjs": 1,
   "tests/acceptance/3507/judge.mjs": 1,
   "tests/acceptance/3530/judges.ts": 2,
