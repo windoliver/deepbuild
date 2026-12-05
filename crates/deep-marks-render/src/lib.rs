@@ -45,6 +45,11 @@ use deep_canvas_marks::scene::{Palette, Planted, Record};
 use deep_canvas_vector::svg::Twin;
 use serde_json::{json, Map, Value};
 
+pub(crate) fn face_path(file: &str) -> String {
+    deep_fonts::system_path(file)
+        .map_or_else(|| format!("crates/deep-text/fonts/{file}"), str::to_owned)
+}
+
 fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }

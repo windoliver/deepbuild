@@ -34,7 +34,10 @@ fn map(path: &Path) -> Option<&'static [u8]> {
 pub fn read(file: &str) -> Option<&'static [u8]> {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
     let found = map(&FOLDER.get_or_init(folder).join(file));
-    if found.is_some() || !SYSTEM_FALLBACK.load(Ordering::Relaxed) || !file.starts_with("NotoSansSC") {
+    if found.is_some()
+        || !SYSTEM_FALLBACK.load(Ordering::Relaxed)
+        || !file.starts_with("NotoSansSC")
+    {
         return found;
     }
     let bytes = map(Path::new(SYSTEM_CJK))?;

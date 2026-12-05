@@ -3,7 +3,6 @@
 //! step with the world's substeps as Rapier's solver iterations, and checkpointed as that world's
 //! own bytes, stamped with the backend and the version that wrote them.
 
-use deep_fonts as _;
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
 

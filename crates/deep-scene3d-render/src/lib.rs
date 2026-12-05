@@ -7,7 +7,6 @@
 //! object-ID and depth targets and replays every batch's bundle; the output pass reads the linear
 //! target and writes the slot.
 
-use deep_fonts as _;
 mod albedo;
 pub mod ao;
 mod backdrop;

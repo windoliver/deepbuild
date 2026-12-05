@@ -196,7 +196,7 @@ for (const [platform, release] of builds) {
       chmodSync(join(dir, name), 0o755);
     }
   }
-  if (sources['deep-show']) for (const dir of [join(hookPkg, 'bin'), built]) copy(join(REPO, 'crates', 'deep-text', 'fonts'), join(dir, 'fonts'));
+  if (sources[program('deep-show')]) for (const dir of [join(hookPkg, 'bin'), built]) copy(join(REPO, 'crates', 'deep-text', 'fonts'), join(dir, 'fonts'));
   writeFileSync(join(hookPkg, 'package.json'), `${JSON.stringify({ name: hookName(platform), version, description: `DeepBuild's deep-hook for ${platform}`, license: root.license, os: [os], cpu: [cpu], files: ['bin'] }, null, 2)}\n`);
   staged.push({ dir: `deep-hook-${platform}`, built: `built-${platform}` });
 }

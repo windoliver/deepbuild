@@ -363,10 +363,13 @@ pub fn face_of(font: &parley::FontData) -> Option<&'static Face> {
     let data = font.data.data();
     let held = loader();
     let read = || {
-        FACES.iter().zip(&held.slots).filter_map(|(face, slot)| match slot {
-            Slot::Verified(bytes) => Some((face, *bytes)),
-            _ => None,
-        })
+        FACES
+            .iter()
+            .zip(&held.slots)
+            .filter_map(|(face, slot)| match slot {
+                Slot::Verified(bytes) => Some((face, *bytes)),
+                _ => None,
+            })
     };
     read()
         .find(|(_, bytes)| std::ptr::eq(*bytes, data))

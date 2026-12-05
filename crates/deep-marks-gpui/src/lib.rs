@@ -6,8 +6,8 @@
 //! a [`Strip`], which holds each corner's distance inside the stroke's edge; the part of it inside
 //! the edge is what is painted.
 
-use deep_fonts as _;
 use deep_canvas_marks::path::{self, Mesh, Polyline};
+use deep_fonts as _;
 use gpui_kit::*;
 
 /// The stroke of `width` px along `points`, as the stroke paint tessellates an open path.

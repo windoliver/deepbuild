@@ -1064,9 +1064,9 @@ impl Hub<'_> {
         let mut fonts = Vec::new();
         for face in deep_text::FACES {
             let ext = face.file.rsplit('.').next();
-            let whole = face.bytes().ok_or_else(|| {
-                json!({"outcome": "failed", "code": "font_refused", "file": face.file})
-            })?;
+            let whole = face.bytes().ok_or_else(
+                || json!({"outcome": "failed", "code": "font_refused", "file": face.file}),
+            )?;
             let bytes = shown.face(whole).map_err(|why| {
                 json!({"outcome": "failed", "code": "web.font_subset", "file": face.file, "why": why})
             })?;

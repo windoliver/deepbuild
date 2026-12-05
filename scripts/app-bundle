@@ -4,7 +4,8 @@
 # changes with each build, so macOS asks again whether the app may notify. Prints the bundle's path.
 # Issue #1349: `scripts/app-bundle <runtime folder>` also ships that folder (node scripts/app-runtime.mjs) as
 # Contents/Resources/runtime, each program in it signed before the app, so the app carries everything a workspace needs.
-# Issue #4394: the font folder ships once, as Contents/Resources/fonts, where deep-fonts looks beside Contents/MacOS.
+# Issue #4394: the font folder ships once, as Contents/Resources/fonts, where deep-fonts looks beside Contents/MacOS;
+# the runtime's canvas core reads it through a link.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 runtime=${1:-}
@@ -40,6 +41,9 @@ if [ -n "$runtime" ]; then
   [ -x "$runtime/bin/deep" ] || { echo "app-bundle: $runtime is no runtime folder: it has no bin/deep; run node scripts/app-runtime.mjs" >&2; exit 1; }
   mkdir -p "$app/Contents/Resources"
   cp -R "$runtime" "$app/Contents/Resources/runtime"
+  for fonts in "$app"/Contents/Resources/runtime/node_modules/@deepbuild/deep-hook-*/bin/fonts; do
+    [ -d "$fonts" ] && rm -rf "$fonts" && ln -s ../../../../../fonts "$fonts"
+  done
   # Inside out: each program in the runtime, then the app; a link is signed through what it names.
   find "$app/Contents/Resources/runtime" -type f -perm +111 -print | while read -r file; do
     if [ "$(head -c 4 "$file" | od -An -tx1 | tr -d ' \n')" = "cffaedfe" ]; then
