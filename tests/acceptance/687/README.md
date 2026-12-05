@@ -86,7 +86,7 @@ built inside their tests from the delivered piece. Plant the other three as `twi
 
 | AC | File | Test (after `AC<n> #687.<id>`) | Fails on the wrong program |
 |---|---|---|---|
-| 1 `#687.0d96d98f` | `ac01-session.live.test.ts` | the session ends with the piece presented and every document check on it recorded with no error, read from the hub's record | a session that never presents (BLOCKED), a check run that records any outcome but `passed` or any finding |
+| 1 `#687.0d96d98f` | `../687-redraft-findings/ac01-session.live.test.ts` (swapped in with the owner's approval: a passing document check records its revision line among its findings) | the session ends with the piece presented and every document check on it recorded with no error, read from the hub's record | a session that never presents (BLOCKED), a check run that records any outcome but `passed` or any finding |
 | | | a session whose piece was never presented reads BLOCKED, never PASS | a harness that passes a session with no `doc.patched` |
 | 2 `#687.cc48ec52` | `ac02-cover.test.ts` | at 30 samples a second the cover goes 0° to 180° over 1.2 s, and each pop-up item's height follows the cover's angle wherever the press lands | an angle off 180·i/36 by more than 1e-6°; a height that differs when `next` lands 1 s later |
 | | | the geometry audit on true shapes at every 1/30 s of the cover's opening finds no item through the page or another | an item that passes through the page or another item |
@@ -109,7 +109,7 @@ built inside their tests from the delivered piece. Plant the other three as `twi
 | | | switching to Night and back keeps the evaluated data hash and every label and counter | a look switch that changes data |
 | | | a planted hatch seeded from playback fails, played against sought | `hatch-seed-follows-playback` |
 | 13 `#687.5ceee60e` | `ac13-film-audit.test.ts` | the film audit's readable-text and reading-hold checks pass the lesson in Paper and in Night | a caption or card unreadable or held too briefly in either look |
-| 14 `#687.eff7bc99` | `ac14-replay.test.ts` | at every entry the replay's evaluated data hash equals the live session's, played and sought, and its step hashes equal the live bake's | state that isn't on the track |
+| 14 `#687.eff7bc99` | `../687-redraft-replay/ac14-replay.test.ts` (swapped in with the owner's approval: a view-class `look` input appends no entry) | at every entry the replay's evaluated data hash equals the live session's, played and sought, and its step hashes equal the live bake's | state that isn't on the track |
 | 15 `#687.63769bc3` | `ac15-web-player.test.ts` | driven by the recorded track on WebGPU, the player's evaluated data and step hashes equal the app's at 20 sampled times, with no network request, no record write and no ask | a player that drifts from the app, fetches outside the bundle, or bundles records or asks |
 | | | with WebGPU switched off, the index page opens the fallback page and never starts the player, and the receipt names the fallback | a page that starts the player without WebGPU |
 | 16 `#687.b78765b2` | `ac16-taste.test.ts` | the call recorded on exactly the contact sheet says it looks right; without it the run is INCONCLUSIVE, never PASS | no call, a call on another sheet, `looks_wrong` |
@@ -132,7 +132,7 @@ cache in `tests/acceptance/687/node_modules/.vite`; remove it.
 
 The gates. None of them reads PASS:
 
-- `ac01-session.live.test.ts` starts a real Claude Code session on the owner's plan. It needs `DEEP_HARNESS_LIVE=1`,
+- `ac01-session.live.test.ts`, now `../687-redraft-findings/ac01-session.live.test.ts`, starts a real Claude Code session on the owner's plan. It needs `DEEP_HARNESS_LIVE=1`,
   `CLAUDE_CODE_OAUTH_TOKEN`, `claude` on `PATH` and a built `packages/cli/dist/main.js`. Without any of them it fails
   `BLOCKED:`, and it never skips. A harness verdict other than PASS is `INCONCLUSIVE:`. It judges the hub's record, never
   the agent's reply.
