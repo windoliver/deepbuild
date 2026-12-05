@@ -28,6 +28,7 @@ pub mod scan;
 mod sensors;
 mod small;
 mod speeds;
+mod still;
 mod tilted;
 mod turns;
 mod vehicles;
