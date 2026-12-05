@@ -75,11 +75,11 @@ test('#1122.b0863068 a planted bug in deep-hook\'s macOS args_of makes the merge
     box.env.RUST_TEST_THREADS = '1';
     // The workspace, cut to deep-hook and the one crate it depends on, with the lock cargo keeps for those two.
     const session = worktree(box, {
-      copy: ['crates/deep-hook', 'crates/deep-contracts', 'adapters/claude-code.facts.json', 'adapters/mcp-servers.facts.json', 'Cargo.lock', 'rust-toolchain.toml'],
+      copy: ['crates/deep-hook', 'crates/deep-contracts', 'crates/deep-local-socket', 'adapters/claude-code.facts.json', 'adapters/mcp-servers.facts.json', 'Cargo.lock', 'rust-toolchain.toml'],
       prepare(cwd) {
         const manifest = readFileSync(join(CHECKOUT, 'Cargo.toml'), 'utf8');
         assert.match(manifest, /^members = \[.*\]$/m, 'the workspace lists its members on one line');
-        writeFileSync(join(cwd, 'Cargo.toml'), manifest.replace(/^members = \[.*\]$/m, 'members = ["crates/deep-contracts", "crates/deep-hook"]'));
+        writeFileSync(join(cwd, 'Cargo.toml'), manifest.replace(/^members = \[.*\]$/m, 'members = ["crates/deep-contracts", "crates/deep-hook", "crates/deep-local-socket"]'));
         const pruned = spawnSync('cargo', ['metadata', '--offline', '--format-version', '1'], { cwd, env: box.env, encoding: 'utf8', maxBuffer: 1 << 28 });
         assert.equal(pruned.status, 0, `cargo metadata --offline, which cuts the lock to the two crates: ${pruned.stderr}`);
       },

@@ -63,6 +63,7 @@ impl Run {
             set_applies_both: self.set_applies_both,
             through: self.through,
             module: self.module,
+            acceleration: self.acceleration,
             views: std::cell::RefCell::default(),
         }
     }
@@ -525,7 +526,7 @@ fn prefix(record: &Value, w: &World, from: u64, drops_oldest: bool) -> Trace {
     // #2248: and each valued output's values after those states' steps.
     let mut values = BTreeMap::new();
     for (id, series) in record["values"].as_object().into_iter().flatten() {
-        let kept = series.as_array().into_iter().flatten().take(n);
+        let kept = series.as_array().into_iter().flatten().take(n + 1);
         let v = kept.map(|v| {
             v.as_array()
                 .into_iter()
