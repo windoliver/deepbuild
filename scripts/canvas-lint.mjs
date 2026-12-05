@@ -64,6 +64,10 @@ const cratesList = 'lint/canvas/crates.json';
 const acceptedList = 'lint/canvas/accepted.json';
 const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
+const colorCrates = ['deep-codecs', 'deep-gpu-layer', 'deep-scene3d-render', 'deep-effects-render'];
+const outOfScope = {
+  'deep-fonts': "The font folder's reader (#4394): it maps a face's file and hands deep-text the bytes, which deep-text checks against the face's SHA-256 before a text is shaped in it, so nothing it reads reaches a check unverified. Only a binary root or test code may name it.",
+};
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
 // The one file in a scope crate that may name libm: everything else reaches it through this module.
@@ -84,6 +88,7 @@ const fixes = {
   build: 'Remove the build script from the crate in scope: generate nothing at build time, or move the generation to a crate a check never reads.',
   allow: "Remove the attribute: the canvas lint's lints are forbidden, so no allow, expect or warn in the code lifts one.",
   include: 'Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate.',
+  srgb: 'Decode and encode sRGB through deep_canvas::color::srgb_decode and srgb_encode, the core\'s curve on its pinned power.',
 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 // Two paths naming one file, through symlinks or not; a path that doesn't exist matches nothing.
@@ -166,6 +171,7 @@ function readScope(list) {
   const walk = (id) => {
     if (closure.has(id) || thirdParty.has(id)) return;
     const pkg = packages.get(id);
+    if (!pkg.source && Object.hasOwn(outOfScope, pkg.name)) return;
     // A path crate is in scope whether or not it's a workspace member: its code compiles into
     // the crate just the same (a listed release at vendor/<name> aside). A sourced package is listed instead, and
     // keyed by package, not name: Cargo can resolve one crate at two versions for two crates in
@@ -222,7 +228,30 @@ function readScope(list) {
       targetDeps: pkg.dependencies.filter((dep) => dep.target && dep.kind === null),
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  return { crates: scope.map((crate) => crate.name), scope, thirdParty };
+  const colored = metadata.workspace_members.map((id) => packages.get(id)).filter((pkg) => colorCrates.includes(pkg.name) || closure.has(pkg.id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored };
+}
+
+const platformPower = /(?:\.|\bf(?:32|64)\s*::\s*)powf\s*\(/g;
+const srgbConstant = /(?<![\w.])(?:2\.[24]|1\.055|0\.055|12\.92|0\.040_?45|0\.003_?130_?8)(?![\w.])/;
+
+function scanColor(colored) {
+  for (const { root: crateRoot } of colored) {
+    for (const file of readdirSync(crateRoot, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath ?? file.path, file.name);
+      if (!file.isFile() || !file.name.endsWith('.rs') || toPosix(relative(crateRoot, path)).startsWith('target/')) continue;
+      const source = readFileSync(path, 'utf8');
+      const code = stripRust(source);
+      for (const match of code.matchAll(platformPower)) {
+        const from = Math.max(code.lastIndexOf(';', match.index), code.lastIndexOf('{', match.index), code.lastIndexOf('}', match.index)) + 1;
+        const ends = [';', '}'].map((end) => code.indexOf(end, match.index)).filter((at) => at >= 0);
+        const statement = code.slice(from, ends.length ? Math.min(...ends) : code.length);
+        if (!srgbConstant.test(statement)) continue;
+        const before = source.slice(0, match.index);
+        report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} an sRGB curve through the platform's powf, which differs in its last bits per machine`, fixes.srgb);
+      }
+    }
+  }
 }
 
 // libm is pinned so every check reads one implementation of each function; that holds only while
@@ -377,6 +406,7 @@ function scanLibm(scope) {
     const rootAlias = /\b(std|core)\s+as\b/g;
     const rootGroup = /\b(std|core)\s*::\s*\{/g;
     const selfAlias = /\bself\s+as\b/;
+    const outOfScopeName = new RegExp(`\\b(?:${Object.keys(outOfScope).map((name) => name.replace(/-/g, '_')).join('|')})\\b`, 'g');
     // Every Rust file under the crate, whatever Cargo target paths point at, but not its build output.
     // A symlink is refused: rustc follows it, the walk doesn't, and it can leave the crate.
     const crateReal = realpathSync(crateRoot);
@@ -462,6 +492,7 @@ function scanLibm(scope) {
       for (const match of code.matchAll(archModule)) report('FAIL', `${where(match.index)} the arch module, whose intrinsics and asm! read hardware clocks and entropy and compute per platform`, fixes.finding);
       const integrationTest = testRoots.some((file) => samePath(file, path));
       const binary = binRoots.some((file) => samePath(file, path));
+      for (const match of code.matchAll(outOfScopeName)) if (!binary && !integrationTest && !inTest(match.index)) report('FAIL', `${where(match.index)} ${match[0].replace(/_/g, '-')} outside a binary root or test code: ${outOfScope[match[0].replace(/_/g, '-')]}`, fixes.finding);
       if (!binary && !integrationTest) {
         for (const match of code.matchAll(streamName)) report('FAIL', `${where(match.index)} the ${match[1]} stream, the process's own input and output, which a binary root alone reads and writes`, fixes.finding);
       }
@@ -612,13 +643,14 @@ try {
   const { list, error } = readList();
   const listing = readAccepted();
   accepted = listing.accepted ?? {};
-  const { crates, scope, thirdParty } = readScope(list ?? {});
+  const { crates, scope, thirdParty, colored } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
   if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
   else {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
+    scanColor(colored);
     let lines = 0;
     for (const [file, entries] of Object.entries(accepted))
       for (const { finding, count } of entries) {
@@ -626,7 +658,9 @@ try {
         else report('FAIL', `${acceptedList} accepts ${count} of "${finding}" in ${file}, which is not what the scan finds there`, fixes.accepted);
       }
     runClippy(scope);
-    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')}), ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
+    const curvesOnly = colored.map((crate) => crate.name).filter((name) => !crates.includes(name));
+    const curves = curvesOnly.length ? ` and ${plural(curvesOnly.length, 'crate')} read for sRGB curves (${curvesOnly.join(', ')})` : '';
+    if (!results.length && listed) report('PASS', `${plural(crates.length, 'crate')} in scope (${crates.join(', ')})${curves}, ${plural(thirdParty.size, 'third-party crate')} listed${lines ? `; ${plural(lines, 'finding')} accepted by ${acceptedList}` : ''}`);
   }
 } catch (error) {
   report('BLOCKED', error.message, fixes.cargo);

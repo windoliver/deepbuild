@@ -7,6 +7,8 @@
 //!
 //! The math is f64 through deep-canvas's ops module on pinned libm, as the canvas lint requires.
 
+#[cfg(test)]
+use deep_fonts as _;
 mod anchored;
 pub mod arrange;
 pub mod array;
@@ -34,6 +36,7 @@ pub mod modifier;
 pub mod module;
 pub mod morph;
 pub mod motif;
+pub mod motion_readings;
 pub mod occurrence;
 mod pace;
 mod param_at;

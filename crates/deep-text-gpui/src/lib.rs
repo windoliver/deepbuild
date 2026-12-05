@@ -9,6 +9,7 @@
 
 #![cfg_attr(not(feature = "gpui"), allow(dead_code, unused_imports))]
 
+use deep_fonts as _;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -322,8 +323,11 @@ struct Text {
     new_glyphs: Option<Vec<(u32, u32)>>,
     /// The planted pre-#1480 path: see [`plant_whole_page_upload`].
     whole_page: bool,
+    ring32: bool,
     /// #1484 AC1's planted shaper: see [`plant_ignores_opsz`].
     ignores_opsz: bool,
+    painted: bool,
+    zooming: bool,
 }
 
 impl Text {
@@ -340,7 +344,10 @@ impl Text {
             uploaded: HashMap::new(),
             new_glyphs: None,
             whole_page: false,
+            ring32: false,
             ignores_opsz: false,
+            painted: false,
+            zooming: false,
         }
     }
 
@@ -412,6 +419,7 @@ impl Text {
     /// a label too large for an empty atlas, is left out.
     fn place(&mut self, label: &Label, origin: [f32; 2], scale: f32) -> Vec<Shown> {
         self.atlas.make_room();
+        let zooming = self.zooming;
         let shaped = self.shape(label);
         let mut restarted = false;
         'whole: loop {
@@ -421,7 +429,7 @@ impl Text {
                 let at = [origin[0] + glyph.x * scale, origin[1] + glyph.y * scale];
                 let grapheme = glyph.grapheme;
                 let before = self.atlas.rasterized();
-                let placed = if device > OUTLINE_ABOVE {
+                let placed = if device > OUTLINE_ABOVE || zooming {
                     if let Some(rings) = self.outline(glyph, scale) {
                         if !rings.is_empty() {
                             shown.push(Shown::Path {
@@ -520,6 +528,14 @@ pub fn plant_whole_page_upload(on: bool) {
     TEXT.with(|text| text.borrow_mut().whole_page = on);
 }
 
+pub fn zooming(on: bool) {
+    TEXT.with(|text| text.borrow_mut().zooming = on);
+}
+
+pub fn plant_ring32_upload(on: bool) {
+    TEXT.with(|text| text.borrow_mut().ring32 = on);
+}
+
 /// #1484 AC1's planted shaper: on, every label is shaped with its optical size left at the face's
 /// default, past every cache. Only the proof binary's `shaper_ignores_opsz` turns it on.
 pub fn plant_ignores_opsz(on: bool) {
@@ -586,7 +602,11 @@ pub fn prepare(label: &Label, scale: f32) {
 pub fn prepare_at(origin: Point<Pixels>, label: &Label, scale: f32) {
     TEXT.with(|text| {
         let at = [f32::from(origin.x) * scale, f32::from(origin.y) * scale];
-        text.borrow_mut().place(label, at, scale);
+        let mut text = text.borrow_mut();
+        if std::mem::take(&mut text.painted) {
+            text.atlas.tick();
+        }
+        text.place(label, at, scale);
     });
 }
 
@@ -613,6 +633,7 @@ pub fn paint_runs(
 ) -> Painted {
     TEXT.with(|text| {
         let mut text = text.borrow_mut();
+        text.painted = true;
         let scale = window.scale_factor();
         let before = text.atlas.rasterized();
         // Every glyph placed first, so the label's pages are final before any is uploaded.
@@ -624,6 +645,7 @@ pub fn paint_runs(
             uploaded,
             from_largest,
             whole_page,
+            ring32,
             ..
         } = &mut *text;
         let mut painted = Painted {
@@ -684,7 +706,9 @@ pub fn paint_runs(
                 Some(h) if h.read == written => continue,
                 Some(h) if !*whole_page => {
                     params.generation = h.key;
-                    let rects: Option<Vec<_>> = page.changed_since(h.read).map(Iterator::collect);
+                    let behind = written.saturating_sub(h.read);
+                    let rects = (!*ring32 || behind <= deep_text::RING as u64)
+                        .then(|| page.changed_since(h.read));
                     let all = deep_text::Rect {
                         x: 0,
                         y: 0,

@@ -10,8 +10,8 @@ export const VERSION = 1;
 export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
-  'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'views.installed', 'command.run', 'agents.read',
-  'session.pause', 'session.rename', 'signin.open', 'box.say', 'doctor.fix', 'card.used',
+  'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'ask.hand_on', 'ask.card', 'views.installed', 'command.run', 'agents.read',
+  'session.pause', 'session.rename', 'signin.open', 'box.say', 'box.read', 'session.note', 'doctor.fix', 'card.used', 'memory.list', 'numbers.read', 'view.crashed',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];
@@ -30,17 +30,20 @@ export function contractOf(plant: string | undefined): string {
 /** What a stream subscribe asks for (#1575): one session's events, or the list's rows; with none, every event, as the app subscribes. */
 export type Scope = { kind: 'session'; session: string } | { kind: 'list' };
 
+type Next = { tool: string; example_args: Record<string, unknown> } | { code_page: string };
 /**
  * error@5: one refusal. `missing_field` carries the tool's input schema; `not_ready` what loaded of the total and when to
  * call again (#1415).
  */
 export interface Refusal {
   code: string; retryable: boolean; remediation: string; path: string; actual: string; evidence: string[];
-  schema?: Record<string, unknown>; loaded?: number; total?: number; retry_after_ms?: number;
+  schema?: Record<string, unknown>; loaded?: number; total?: number; retry_after_ms?: number; next?: Next;
 }
 const actualText = (actual: unknown): string => (typeof actual === 'string' ? actual : actual === undefined ? '' : JSON.stringify(actual) ?? String(actual));
-export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false): Refusal {
-  return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [] };
+export const nextBlock = (next: Next) => ({ type: 'resource', resource: { uri: 'deep://next', mimeType: 'application/json', text: JSON.stringify({ next }) } });
+export const refusedLine = (id: unknown, { next, ...error }: Refusal) => ({ id, error, ...(next ? { next } : {}) });
+export function refusal(code: string, path: string, remediation: string, actual: unknown = '', retryable = false, next?: Next): Refusal {
+  return { code, retryable, remediation, path, actual: actualText(actual).slice(0, 8192), evidence: [], ...(next ? { next } : {}) };
 }
 /**
  * A refusal thrown through the core or the server, carried to the reply line as is. `whole` is the refused value
@@ -52,8 +55,8 @@ export class Refused extends Error {
   }
 }
 /** A refusal that keeps the whole refused value beside the cut one. */
-export const refuse = (code: string, path: string, remediation: string, actual: unknown = '', retryable = false): Refused =>
-  new Refused(refusal(code, path, remediation, actual, retryable), actualText(actual));
+export const refuse = (code: string, path: string, remediation: string, actual: unknown = '', retryable = false, next?: Next): Refused =>
+  new Refused(refusal(code, path, remediation, actual, retryable, next), actualText(actual));
 
 /** The settled asks or sessions one page of a list read holds, newest first, after every open one (#1576). */
 export const SETTLED_PAGE = 25;
@@ -242,6 +245,8 @@ export interface Gated {
   /** A call in a session whose cut-off turn started a send with no recorded end (#85): checked against it first. */
   resend?: boolean;
   writes?: { writes: string[]; known: boolean };
+  forced?: string[];
+  asks?: { rule: string; words: string; source: 'effect.dispatch' | 'production.write' | 'workflow.cost'; target: string; question: string; local?: { command: string; words: string } }[];
 }
 /**
  * How long the hub holds a call it stages (#347): under Claude Code's 60 s PreToolUse timeout with room for the reply,
@@ -252,7 +257,7 @@ export const STAGE_HOLD_MS = 45_000;
  * What a PreToolUse's paths meet of your rules (#344), read on the parser's thread: the scoped rules that cover them,
  * and an edited rule file's rules before the call runs.
  */
-export interface Scoped { rules: { id: string; scope: string; file: string; text: string }[]; before: { file: string; scope: string; rules: string[] }[] }
+export interface Scoped { rules: { id: string; scope: string; file: string; text: string; path: string }[]; before: { file: string; scope: string; rules: string[] }[] }
 /** A parser's answer for one line. */
 export type Parsed =
   | { kind: 'control'; value: Record<string, unknown> }
@@ -302,6 +307,7 @@ export interface CoreOptions {
   host?: string;
   /** The term of every lease the hub grants, from DEEP_HUB_TEST_LEASE_MS; only tests set it. */
   leaseMs?: number;
+  triple?: string;
   /** Where the hub kills itself in a stack process's start, from DEEP_HUB_TEST_CRASH; only tests set it. */
   crash?: 'start-recorded' | 'spawned';
   /** The file that stands for the OS confirming you, from DEEP_HUB_TEST_CONFIRM; only tests set it. */

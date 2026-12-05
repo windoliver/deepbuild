@@ -586,3 +586,20 @@ pub fn vertical_plant(name: &str) -> Option<deep_text::vertical::Planted> {
         _ => return None,
     })
 }
+
+pub fn unstored_atlases(checked: &mut Value, doc: &Map<String, Value>, evidence: Option<&Value>) {
+    let Some(evidence) = evidence.and_then(Value::as_str).map(Path::new) else {
+        return;
+    };
+    let doc = Value::Object(doc.clone());
+    let found = deep_canvas::refs::unstored_atlases(&doc, |sha| {
+        deep_canvas::stored::is_name(sha) && evidence.join(&sha[..2]).join(&sha[2..]).is_file()
+    });
+    if found.is_empty() {
+        return;
+    }
+    if let Some(issues) = checked["issues"].as_array_mut() {
+        issues.extend(found.iter().map(|i| i.to_json()));
+    }
+    checked["ok"] = json!(false);
+}

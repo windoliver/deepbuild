@@ -15,6 +15,7 @@
 
 mod bare;
 mod check_kinds;
+mod closed_lists;
 pub mod core_lists;
 pub mod fields;
 mod implementation;
@@ -37,9 +38,10 @@ use serde_json::{json, Value};
 
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
+pub use closed_lists::closed_lists;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
-pub use rules::PlantedRule;
+pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -671,6 +673,7 @@ pub struct Registrar {
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
+    pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
@@ -1015,12 +1018,8 @@ impl Registrar {
     /// Fills an entry into a registry at the seal: one this module declares, or one the core
     /// declares (#200).
     pub fn entry(&mut self, registry: &str, name: &str, value: Value, since: &str) -> &mut Self {
-        self.entries.push(lists::EntryDef {
-            registry: registry.into(),
-            name: name.into(),
-            value,
-            since: since.into(),
-        });
+        self.entries
+            .push(lists::EntryDef::new(registry, name, value, since));
         self
     }
 
@@ -1346,6 +1345,7 @@ pub struct Sealed {
     pub fills: Vec<crate::contributed::Sealed>,
     /// Every list of words a sealed kind's field offers, by name, with its closure (#2777).
     pub lists: Vec<fields::FieldList>,
+    pub services: Services,
 }
 
 /// One outline source the seal admitted: its entry, module, form and Rust (#443).
@@ -1694,31 +1694,6 @@ impl Sealed {
             .find(|(name, _)| *name == family && !self.has(name))
             .map(|(name, _)| name.to_string())
     }
-}
-
-/// The core's closed lists, each as packages/contracts/canvas-schemas/canvas.lists@1.json lists
-/// it with its closure (#200): the phases, the places in the frame, the read-set terms, the array
-/// domains, when a table builds, the carried-state kinds, the check machine classes and the
-/// determinism classes.
-pub fn closed_lists() -> Vec<(&'static str, Vec<&'static str>)> {
-    vec![
-        (
-            "phase",
-            CHECK_PHASES
-                .iter()
-                .chain(FRAME_PHASES)
-                .chain(AUDIO_PHASES)
-                .copied()
-                .collect(),
-        ),
-        ("place", PLACES.to_vec()),
-        ("read_term", READ_TERMS.to_vec()),
-        ("domain", DOMAINS.to_vec()),
-        ("table_build", TABLE_BUILDS.to_vec()),
-        ("carried_kind", CARRIED_KINDS.to_vec()),
-        ("machines", MACHINES.to_vec()),
-        ("determinism", CLASSES.to_vec()),
-    ]
 }
 
 /// The registry while it registers.
@@ -2936,7 +2911,7 @@ impl Registry {
                     );
                 }
             }
-            fixtures.extend(r.fixtures.iter().map(|f| (name.clone(), f.clone())));
+            fixtures.extend(known::fixtures_kept(name, &r.fixtures, &missing_optional));
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact
@@ -3125,6 +3100,7 @@ impl Registry {
             outlines,
             fills,
             lists,
+            services: Services::default(),
             costs: self
                 .costs
                 .take()

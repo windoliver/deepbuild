@@ -245,6 +245,7 @@ mod input_bytes;
 pub use input_bytes::*;
 mod options;
 pub use options::Options;
+mod procedural;
 
 /// A uniform slot's value as its declared type.
 fn unslot(expr: &str, t: &Ty) -> String {
@@ -479,49 +480,7 @@ impl W<'_> {
             }
             return;
         }
-        if name == "cells" {
-            // Its ports, each a value of its own: f1, f2, id and center.
-            if !self.globals.contains("fn deep_cells") {
-                self.globals.push_str(CELLS);
-            }
-            let f = crate::check::seeded_fields(s).expect("checked");
-            let (jitter, metric) = crate::check::cell_fields(s).expect("checked");
-            let (p, n) = match self.arg_ty(s, "p") {
-                Ty::V(_, 3) => (self.arg_as(s, "p", &Ty::V(Sc::F32, 3)), 3),
-                _ => (
-                    format!(
-                        "vec3<f32>({}, 0.0)",
-                        self.arg_as(s, "p", &Ty::V(Sc::F32, 2))
-                    ),
-                    2,
-                ),
-            };
-            let seed = self.arg_as(s, "seed", &Ty::U32);
-            let all = ident(id);
-            self.line(&format!(
-                "let {all}: DeepCells = deep_cells({p}, {n}u, {seed}, {}, {}u, vec3<u32>({}u, {}u, {}u));",
-                lit(&serde_json::json!(jitter), &Ty::F32),
-                metric.code(),
-                f.period[0],
-                f.period[1],
-                f.period[2]
-            ));
-            let center = if n == 3 { "center" } else { "center.xy" };
-            for (port, ty, field) in [
-                ("f1", "f32", "f1"),
-                ("f2", "f32", "f2"),
-                ("id", "u32", "id"),
-                (
-                    "center",
-                    if n == 3 { "vec3<f32>" } else { "vec2<f32>" },
-                    center,
-                ),
-            ] {
-                self.line(&format!(
-                    "let {}: {ty} = {all}.{field};",
-                    ident(&key(id, Some(port)))
-                ));
-            }
+        if self.procedural(id, s, name) {
             return;
         }
         if name == "spline" {
@@ -1009,6 +968,8 @@ impl W<'_> {
             "position" => "g.position_world".into(),
             "tangent" => "g.tangent".into(),
             "uv0" => "g.uv0".into(),
+            "surface.curvature" => "g.curvature".into(),
+            "surface.pointiness" => "g.pointiness".into(),
             "count_ones" => un(self, "countOneBits"),
             "first_leading_bit" => un(self, "firstLeadingBit"),
             "first_trailing_bit" => un(self, "firstTrailingBit"),
@@ -1372,6 +1333,8 @@ pub const MAT_GEOM: &str = "struct MatGeom {
     uv0: vec2<f32>,
     position_world: vec3<f32>,
     tangent: vec4<f32>,
+    curvature: f32,
+    pointiness: f32,
 };
 ";
 
@@ -1527,7 +1490,14 @@ pub fn responses(c: &Checked, options: Options, beside: &str) -> String {
         prologue(&mut w);
         let (e, t) = w.arg(&r.op.outputs[name]);
         w.line(&format!("return {};", cast(&e, &t, &Ty::V(Sc::F32, 3))));
-        for helper in [CELLS, HOMOGRAPHY, COLOR, deep_canvas::blend::WGSL] {
+        for helper in [
+            CELLS,
+            HOMOGRAPHY,
+            COLOR,
+            deep_canvas::blend::WGSL,
+            procedural::FEATURE3,
+            procedural::PROCEDURAL,
+        ] {
             if w.globals.contains(helper) && !beside.contains(helper) && !m.contains(helper) {
                 m.push_str(helper);
             }
@@ -1566,7 +1536,10 @@ fn vs(@builtin(vertex_index) vi: u32) -> HOut {
 fn fs(in: HOut) -> @location(0) vec4<f32> {
     let uv = in.pos.xy * op_frame.size.zw;
     let n = normalize(vec3<f32>(uv * 2.0 - 1.0, 1.0));
-    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0)));
+    let r2 = dot(uv * 2.0 - 1.0, uv * 2.0 - 1.0);
+    let sq = sqrt(r2 + 1.0);
+    let h = (r2 + 2.0) / (2.0 * sq * sq * sq);
+    let o = op_material(MatGeom(in.pos, n, n, n, uv, vec3<f32>(uv * 2.0 - 1.0, 0.0), vec4<f32>(1.0, 0.0, 0.0, 1.0), h, clamp(0.5 + 0.25 * h, 0.0, 1.0)));
     return vec4<f32>(o.base.xyz + o.emission.xyz, 1.0);
 }
 ",

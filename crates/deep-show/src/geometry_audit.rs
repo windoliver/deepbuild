@@ -13,7 +13,8 @@ use deep_canvas_scene3d::scene::{self, Affine3};
 use serde_json::{json, Value};
 
 mod exceptions;
-use exceptions::{exceptions_of, own_exceptions, structure};
+mod wrong_support;
+use exceptions::{exceptions_of, own_exceptions, parents, structure};
 
 /// The check kind.
 pub const GEOMETRY_AUDIT: &str = "geometry.audit";
@@ -26,6 +27,9 @@ pub enum Planted {
     OverlapsOnly,
     /// #1941's: a floating item's fix deletes it instead of lowering it.
     FloatingFixDeletes,
+    SupportAnyContact,
+    SupportBoundsOverlap,
+    SupportMinusY,
     /// #1700's, in the shape readings (`geometry.shape`).
     Shape(crate::geometry::shape::Planted),
     /// #409's, in the film audit's craft@1 checks.
@@ -39,6 +43,9 @@ pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
         "sweep_audits_samples_only" => Planted::SamplesOnly,
         "audit_checks_overlaps_only" => Planted::OverlapsOnly,
         "floating_fix_deletes_item" => Planted::FloatingFixDeletes,
+        "support_counts_any_contact" => Planted::SupportAnyContact,
+        "support_bounds_overlap_only" => Planted::SupportBoundsOverlap,
+        "support_reads_minus_y" => Planted::SupportMinusY,
         _ => match crate::geometry::shape::planted(name) {
             Some(p) => Planted::Shape(p),
             None => Planted::Craft(crate::film_audit::craft::planted(name)?),
@@ -825,7 +832,7 @@ fn fix_of(f: &Fault, doc: &Value, moved: &BTreeSet<String>) -> Value {
 /// A fault as an issue (What holds a document to its rules): the state it was found in, its time
 /// and, in a sweep, the control and its value there.
 fn issue(f: &Fault, state: &str, t: i64, sweep: Option<(&str, f64)>, fix: Value) -> Value {
-    use deep_canvas::geometry_audit::{COINCIDENT, FLOATING, OFF_GRID, OVERLAP, SEAM};
+    use deep_canvas::geometry_audit::{COINCIDENT, FLOATING, OFF_GRID, OVERLAP, SEAM, UNBALANCED};
     let what = match f.code {
         OVERLAP => format!("{} passes {:.4} m into {}", f.ids[0], f.by, f.ids[1]),
         FLOATING => format!("nothing holds {}", f.ids[0]),
@@ -841,6 +848,12 @@ fn issue(f: &Fault, state: &str, t: i64, sweep: Option<(&str, f64)>, fix: Value)
             "the seam between {} and {} leaves a {:.4} m gap",
             f.ids[0], f.ids[1], f.by
         ),
+        UNBALANCED => format!(
+            "the centre of {} stands {:.4} m outside what holds it on {}",
+            f.ids[0],
+            f.by,
+            f.ids[1..].join(", ")
+        ),
         _ => format!("an end of {} lands on nothing", f.ids[0]),
     };
     // #1938: a fix that is patch ops is also under `fix_ops`, where every check kind's is.
@@ -855,6 +868,9 @@ fn issue(f: &Fault, state: &str, t: i64, sweep: Option<(&str, f64)>, fix: Value)
     }
     if f.code == SEAM {
         v["gap"] = json!(f.by);
+    }
+    if f.code == UNBALANCED {
+        v["by"] = json!(f.by);
     }
     if let Some((control, value)) = sweep {
         v["sweep"] = json!({"control": control, "value": value});
@@ -905,6 +921,7 @@ pub(crate) struct Audit<'a> {
     pub overlaps_only: bool,
     /// #504's planted sweep: the control stepped, every assembly posed at its rest value.
     pub assemblies_at_rest: bool,
+    pub support: Option<Planted>,
 }
 
 impl Audit<'_> {
@@ -943,6 +960,16 @@ impl Audit<'_> {
             return cfg;
         }
         cfg.scene = self.input.get("scope").and_then(Value::as_str) == Some("scene");
+        let gravity = self.input.pointer("/support/gravity").and_then(v3);
+        if let Some(g) = gravity.filter(|_| self.support != Some(Planted::SupportMinusY)) {
+            cfg.gravity = g;
+        }
+        cfg.rest = self
+            .input
+            .pointer("/support/tolerance")
+            .and_then(Value::as_f64)
+            .unwrap_or(d.rest);
+        cfg.parents = parents(&self.doc);
         if let Some(g) = self.input.get("grid") {
             let sub = g.get("sub").and_then(Value::as_f64).filter(|s| *s > 0.0);
             cfg.grid = sub.zip(members(&self.doc, &g["items"]));
@@ -1040,6 +1067,11 @@ impl Audit<'_> {
             if self.overlaps_only && f.code != deep_canvas::geometry_audit::OVERLAP {
                 return;
             }
+            if self.support == Some(Planted::SupportBoundsOverlap)
+                && f.code == deep_canvas::geometry_audit::UNBALANCED
+            {
+                return;
+            }
             if seen.insert((f.code.to_string(), f.ids.clone())) {
                 issues.push(issue(f, state, t, sweep, fix_of(f, doc, &moved)));
             }
@@ -1050,7 +1082,7 @@ impl Audit<'_> {
                 "rest" | "apart" | "take_apart" if state == "rest" || !assemblies => {
                     match solids_at(doc, t0, &moved) {
                         Ok(s) => {
-                            for f in deep_canvas::geometry_audit::audit(&s, &cfg) {
+                            for f in wrong_support::at_rest(self.support, &s, &cfg) {
                                 push(&f, state, t0, None, &mut issues);
                             }
                         }
@@ -1378,6 +1410,13 @@ impl crate::hub::Hub<'_> {
         let samples_only = self.planted(crate::hub::Planted::Audit(Planted::SamplesOnly));
         let overlaps_only = self.planted(crate::hub::Planted::Audit(Planted::OverlapsOnly));
         let deletes = self.planted(crate::hub::Planted::Audit(Planted::FloatingFixDeletes));
+        let support = [
+            Planted::SupportAnyContact,
+            Planted::SupportBoundsOverlap,
+            Planted::SupportMinusY,
+        ]
+        .into_iter()
+        .find(|p| self.planted(crate::hub::Planted::Audit(*p)));
         for r in c
             .requirements
             .iter()
@@ -1420,6 +1459,7 @@ impl crate::hub::Hub<'_> {
                     samples_only,
                     overlaps_only,
                     assemblies_at_rest,
+                    support,
                 });
                 j.ms += run.ms;
                 for mut i in run.issues {

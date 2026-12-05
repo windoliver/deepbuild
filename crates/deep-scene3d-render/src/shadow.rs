@@ -27,7 +27,11 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 fn normalize(a: [f64; 3]) -> [f64; 3] {
     let n = dot(a, a).sqrt();
-    [a[0] / n, a[1] / n, a[2] / n]
+    if n > 0.0 {
+        [a[0] / n, a[1] / n, a[2] / n]
+    } else {
+        [0.0; 3]
+    }
 }
 
 /// The light's world-to-clip matrix, column-major, for a light shining from `toward` (the unit
@@ -580,6 +584,12 @@ fn read_layer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalize_of_the_zero_vector_is_the_zero_vector() {
+        assert_eq!(normalize([0.0; 3]), [0.0; 3]);
+        assert_eq!(normalize([0.0, 3.0, 4.0]), [0.0, 0.6, 0.8]);
+    }
 
     #[test]
     fn splits_are_the_closed_form() {

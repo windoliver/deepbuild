@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the throttle table and the disk; clean.test.mjs runs #2627's and #3567's suites as the lanes run them, each a scratch affected.mjs run against one throttle table, with two scratch affected.mjs runs of its own before them", "slow": ["clean.test.mjs"] }

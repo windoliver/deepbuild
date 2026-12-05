@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import test from 'node:test';
 import { CHECKOUT, LONG, gitHere, coveredBy, listedIn, mergeBase, movesOfCheckout, movesOfPlant, movesSinceMergeBase, scratchFolder, scratchRepo, sendsToByHand, shownLines, testFilesAt, unlistedSuite } from './helpers.mjs';
+import { knownText, knownTextAt } from '../../../scripts/known-lists.mjs';
 
 const REDRAFT = 'tests/acceptance/3066-redraft-3699/';
 
@@ -24,8 +25,8 @@ test("#3066.4268aebb scripts/known-failures.json names the same failures as on t
     const { failures = {}, lint = {}, timing = [], skips = [] } = JSON.parse(text);
     return { failures: Object.keys(failures).sort(), lint: Object.entries(lint).map(([key, count]) => `${key} (${count})`).sort(), timing: [...timing].sort(), skips: skips.map(({ id }) => id).sort() };
   };
-  const before = ids(gitHere('show', `${mergeBase()}:scripts/known-failures.json`));
-  const after = ids(readFileSync(join(CHECKOUT, 'scripts/known-failures.json'), 'utf8'));
+  const before = ids(knownTextAt(CHECKOUT, mergeBase()));
+  const after = ids(knownText(join(CHECKOUT, 'scripts/known-failures.json')));
   assert.ok(before.failures.length + before.lint.length > 0, "the merge base's scripts/known-failures.json names no failure, so the comparison is empty");
   assert.deepEqual(after, before, "scripts/known-failures.json does not name the failures the merge base's names");
 });

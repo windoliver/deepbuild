@@ -11,6 +11,8 @@
 //! gradients on fills and strokes ([`paint`]), soft masks and each item's adjust, with the module's
 //! own check ([`check`]).
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod animated;
 pub mod animator;
 pub mod annotate;
@@ -64,6 +66,7 @@ pub mod sources;
 pub mod story;
 pub mod terrain;
 pub mod ticks;
+pub mod trim_twin;
 pub mod turn;
 pub mod vector_field;
 pub mod warp;

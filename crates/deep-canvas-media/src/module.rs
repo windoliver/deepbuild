@@ -27,7 +27,7 @@ const HZ: i64 = RATE / BLOCK;
 fn manifest(implementation: &str) -> Manifest {
     let dep = |r: &str| Dependency {
         range: Range::parse(r).expect("a range"),
-        optional: false,
+        optional: true,
     };
     Manifest {
         name: "media".into(),
@@ -37,7 +37,12 @@ fn manifest(implementation: &str) -> Manifest {
             patch: 0,
         },
         core: Range::parse("*").expect("a range"),
-        depends_on: [("scene3d".to_string(), dep("^1"))].into_iter().collect(),
+        depends_on: [
+            ("motion".to_string(), dep("^1")),
+            ("scene3d".to_string(), dep("^1")),
+        ]
+        .into_iter()
+        .collect(),
         feature: "media".into(),
         license: "Apache-2.0".into(),
         implements: "media@1".into(),
@@ -97,9 +102,10 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     .word_list("foley.action", "foley", "action", &crate::foley::ACTIONS);
     // #204: the synth presets packs fill, read from a pack's `presets`.
     r.registry(crate::synth::registry());
-    r.pack_field("presets", |m, pool| {
+    r.pack_field("presets", |m, pool, _| {
         crate::synth::presets_field_with(m, Default::default(), pool)
     });
+    crate::profiles::register(r);
     // The targets the encode job writes (Export: Targets): each held to the document by
     // export.fidelity on what a fresh decode worker reads back, hidden items left out.
     for (target, reader) in [("video", READER), ("png", png_reader)] {
@@ -120,7 +126,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
         "R6",
     );
     // A bell on a box, so the kit checks a document with strips and an emitter (#427).
-    r.fixture("bell", deep_canvas_scene3d::emitters::bell(), None)
+    r.fixture("bell", crate::fixtures::bell(), None)
         .sidecar(json!({"codes": []}));
     r.fixture("reverb", crate::fixtures::reverb_board(), None)
         .sidecar(json!({"codes": [], "at_times": ["0s", "3s"]}));
@@ -397,6 +403,8 @@ mod tests {
     use super::*;
     use deep_canvas::registry::lists::schema_fault;
 
+    use crate::profiles::{CAPTION, LOUDNESS};
+
     /// #501: media fills `video` and `png` into `export.target@1`, each passing the core's kit;
     /// only the planted layout declares the registry here.
     #[test]
@@ -406,7 +414,7 @@ mod tests {
         (module().register)(&mut r);
         // #204: media declares synth.preset@1, and never export.target@1.
         let declared: Vec<&str> = r.registries.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(declared, [crate::synth::REGISTRY]);
+        assert_eq!(declared, [crate::synth::REGISTRY, LOUDNESS, CAPTION]);
         let targets: Vec<_> = r
             .entries
             .iter()
@@ -422,6 +430,9 @@ mod tests {
         let mut planted = Registrar::default();
         (declaring_export_targets().register)(&mut planted);
         let declared: Vec<&str> = planted.registries.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(declared, ["export.target@1", crate::synth::REGISTRY]);
+        assert_eq!(
+            declared,
+            ["export.target@1", crate::synth::REGISTRY, LOUDNESS, CAPTION]
+        );
     }
 }

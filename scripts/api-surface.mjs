@@ -8,9 +8,9 @@
 // report. `PASS api: ...`, `FAIL api: <crate or method>: <what>`, or `BLOCKED api: <tool> ...` and exit 3 when a tool is
 // missing or a run can't complete: never a PASS for what didn't run.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const REPO = fileURLToPath(new URL('../', import.meta.url));
@@ -21,8 +21,6 @@ const write = args.includes('--write-report');
 const out = (line) => process.stdout.write(`${line}\n`);
 const blocked = (what) => { out(`BLOCKED api: ${what}`); process.exit(3); };
 const REPORT = join(root, 'contracts/api-report/extension-api.api.md');
-/** The crates whose public items are an interface: the canvas module crates and deep-hook's library. */
-const CRATES = ['deep-canvas', 'deep-canvas-effects', 'deep-canvas-graph', 'deep-canvas-marks', 'deep-canvas-motion', 'deep-canvas-record', 'deep-canvas-scene3d', 'deep-canvas-sheet', 'deep-canvas-test-modules', 'deep-hook'];
 
 // ---- The TypeScript extension API: its declaration from the published entries, and API Extractor's report of it.
 const ident = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k));
@@ -121,6 +119,13 @@ if (write) {
 // ---- The Rust crates: cargo-semver-checks against the commit at HEAD, one run per crate.
 const cargo = spawnSync('cargo', ['semver-checks', '--version'], { cwd: root, encoding: 'utf8' });
 if (cargo.error || cargo.status !== 0) blocked(`cargo-semver-checks is not installed (cargo semver-checks --version: ${(cargo.error?.message ?? cargo.stderr ?? '').trim().split('\n')[0]}); install it with cargo install cargo-semver-checks --locked, so the crates' public items were not compared`);
+const meta = spawnSync('cargo', ['metadata', '--no-deps', '--format-version', '1', '--locked'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+if (meta.error || meta.status !== 0) blocked(`cargo metadata could not list the workspace's crates: ${(meta.error?.message ?? meta.stderr ?? '').trim().split('\n')[0]}`);
+const CRATES = JSON.parse(meta.stdout).packages
+  .filter((p) => (p.name === 'deep-canvas' || p.name.startsWith('deep-canvas-') || p.name === 'deep-hook') && p.targets.some((t) => t.kind.includes('lib')))
+  .map((p) => ({ name: p.name, lib: relative(realpathSync(root), p.targets.find((t) => t.kind.includes('lib')).src_path) }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+if (!CRATES.length) blocked(`cargo metadata names no deep-canvas library or deep-hook in ${root}`);
 const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
 if (head.status !== 0) blocked(`no commit at HEAD of ${root} to compare the crates with`);
 // The baseline is a checkout of HEAD of its own: cargo-semver-checks' own git baseline refuses a tree holding an
@@ -139,10 +144,9 @@ const removeBaseline = () => {
 process.on('exit', removeBaseline);
 // One run per crate, so each failure names its crate; the builds share one target folder.
 const fresh = [];
-for (const crate of CRATES) {
+for (const { name: crate, lib } of CRATES) {
   // A crate HEAD has no library of yet has no earlier interface to break: it is new in this change, and named so.
-  const dir = crate === 'deep-hook' ? 'crates/deep-hook' : `crates/${crate}`;
-  if (!existsSync(join(baseline, dir, 'src/lib.rs'))) { fresh.push(crate); continue; }
+  if (!existsSync(join(baseline, lib))) { fresh.push(crate); continue; }
   const run = spawnSync('cargo', ['semver-checks', '-p', crate, '--baseline-root', baseline, '--release-type', 'patch', '--color', 'never'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CARGO_TARGET_DIR: target } });
   if (run.error) blocked(`cargo-semver-checks didn't run on ${crate}: ${run.error.message}`);
   const text = `${run.stdout}\n${run.stderr}`;
@@ -154,4 +158,4 @@ for (const crate of CRATES) {
   for (const [, kind, item] of text.matchAll(/^\s+(\w+) ([\w:]+)[^\n]*?, previously in file/gm)) out(`FAIL api: ${crate}: ${kind} ${item} is gone from its public API, or changed`);
 }
 if (failed) process.exit(1);
-out(`PASS api: the extension API equals its committed report; cargo-semver-checks finds no public change in ${CRATES.filter((c) => !fresh.includes(c)).join(', ')}${fresh.length ? `; new since HEAD, with no earlier interface: ${fresh.join(', ')}` : ''}`);
+out(`PASS api: the extension API equals its committed report; cargo-semver-checks finds no public change in ${CRATES.map((c) => c.name).filter((c) => !fresh.includes(c)).join(', ')}${fresh.length ? `; new since HEAD, with no earlier interface: ${fresh.join(', ')}` : ''}`);

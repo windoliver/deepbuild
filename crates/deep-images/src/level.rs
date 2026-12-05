@@ -4,6 +4,7 @@
 use std::sync::OnceLock;
 
 use sha2::{Digest, Sha256};
+use wide::f64x4;
 
 /// The deepest level: past it any picture is 1 × 1.
 pub const DEEPEST: u8 = 31;
@@ -126,41 +127,88 @@ pub fn reduce(rgba: &[u8], size: [u32; 2], k: u8) -> Level {
     let [w, h] = size.map(|s| s as usize);
     let [ow, oh] = out.map(|s| s as usize);
     let shift = u32::from(k.min(DEEPEST));
-    let lut = decoding();
+    let lut = decoding().map(f64::from);
+    let alpha: [f64; 256] = std::array::from_fn(|a| a as f64 / 255.0);
+    let block = 1usize << shift;
     let mut pixels = vec![0u8; ow * oh * 4];
     // Sums in f64: a block at a deep level holds millions of pixels.
-    let mut sums = vec![[0f64; 4]; ow];
-    let mut counts = vec![0u32; ow];
+    let mut sums = vec![f64x4::ZERO; ow];
     for oy in 0..oh {
-        sums.fill([0.0; 4]);
-        counts.fill(0);
+        sums.fill(f64x4::ZERO);
         let rows = (oy << shift)..((oy + 1) << shift).min(h);
+        let tall = rows.len();
         for y in rows {
             let row = &rgba[y * w * 4..(y + 1) * w * 4];
-            for (x, p) in row.as_chunks::<4>().0.iter().enumerate() {
-                let s = &mut sums[x >> shift];
-                let a = f64::from(p[3]) / 255.0;
-                s[0] += f64::from(lut[usize::from(p[0])]) * a;
-                s[1] += f64::from(lut[usize::from(p[1])]) * a;
-                s[2] += f64::from(lut[usize::from(p[2])]) * a;
-                s[3] += a;
-                counts[x >> shift] += 1;
+            for (run, sum) in row.as_chunks::<4>().0.chunks(block).zip(&mut sums) {
+                let mut s = *sum;
+                for p in run {
+                    let linear = f64x4::new([
+                        lut[usize::from(p[0])],
+                        lut[usize::from(p[1])],
+                        lut[usize::from(p[2])],
+                        1.0,
+                    ]);
+                    s += linear * f64x4::splat(alpha[usize::from(p[3])]);
+                }
+                *sum = s;
             }
         }
         let line = &mut pixels[oy * ow * 4..(oy + 1) * ow * 4];
-        for ((o, s), n) in line
+        for (ox, (o, s)) in line
             .as_chunks_mut::<4>()
             .0
             .iter_mut()
             .zip(&sums)
-            .zip(&counts)
+            .enumerate()
         {
+            let wide = ((ox + 1) << shift).min(w) - (ox << shift);
+            let n = (wide * tall) as u32;
+            let s = s.to_array();
             if s[3] > 0.0 {
                 o[0] = encode((s[0] / s[3]) as f32);
                 o[1] = encode((s[1] / s[3]) as f32);
                 o[2] = encode((s[2] / s[3]) as f32);
             }
-            o[3] = (s[3] / f64::from(*n) * 255.0).round() as u8;
+            o[3] = (s[3] / f64::from(n) * 255.0).round() as u8;
+        }
+    }
+    Level::new(out, pixels)
+}
+
+pub(crate) fn reduce_codes(rgba: &[u8], size: [u32; 2], k: u8) -> Level {
+    let out = level_size(size, k);
+    if out == size {
+        return Level::new(size, rgba.to_vec());
+    }
+    let [w, h] = size.map(|s| s as usize);
+    let [ow, oh] = out.map(|s| s as usize);
+    let shift = u32::from(k.min(DEEPEST));
+    let mut pixels = vec![0u8; ow * oh * 4];
+    for oy in 0..oh {
+        let mut sums = vec![[0u64; 4]; ow];
+        let mut counts = vec![0u64; ow];
+        for y in (oy << shift)..((oy + 1) << shift).min(h) {
+            for (x, p) in rgba[y * w * 4..(y + 1) * w * 4]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+            {
+                for (s, c) in sums[x >> shift].iter_mut().zip(p) {
+                    *s += u64::from(*c);
+                }
+                counts[x >> shift] += 1;
+            }
+        }
+        for (ox, o) in pixels[oy * ow * 4..(oy + 1) * ow * 4]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            for (c, s) in o.iter_mut().zip(sums[ox]) {
+                *c = ((s + counts[ox] / 2) / counts[ox]) as u8;
+            }
         }
     }
     Level::new(out, pixels)
@@ -211,6 +259,65 @@ mod tests {
         let want = (deep_canvas::color::srgb_encode(0.5) * 255.0).round() as u8;
         assert_eq!(&l.rgba[..3], &[want; 3]);
         assert!((187..=188).contains(&want));
+    }
+
+    fn reduced_one_channel_at_a_time(rgba: &[u8], size: [u32; 2], k: u8) -> Vec<u8> {
+        let [ow, oh] = level_size(size, k).map(|s| s as usize);
+        let [w, h] = size.map(|s| s as usize);
+        let shift = u32::from(k.min(DEEPEST));
+        let lut = decoding();
+        let mut pixels = vec![0u8; ow * oh * 4];
+        for oy in 0..oh {
+            let mut sums = vec![[0f64; 4]; ow];
+            let mut counts = vec![0u32; ow];
+            for y in (oy << shift)..((oy + 1) << shift).min(h) {
+                for x in 0..w {
+                    let p = &rgba[(y * w + x) * 4..(y * w + x) * 4 + 4];
+                    let s = &mut sums[x >> shift];
+                    let a = f64::from(p[3]) / 255.0;
+                    for c in 0..3 {
+                        s[c] += f64::from(lut[usize::from(p[c])]) * a;
+                    }
+                    s[3] += a;
+                    counts[x >> shift] += 1;
+                }
+            }
+            for ox in 0..ow {
+                let (s, o) = (
+                    sums[ox],
+                    &mut pixels[(oy * ow + ox) * 4..(oy * ow + ox) * 4 + 4],
+                );
+                if s[3] > 0.0 {
+                    for c in 0..3 {
+                        o[c] = encode((s[c] / s[3]) as f32);
+                    }
+                }
+                o[3] = (s[3] / f64::from(counts[ox]) * 255.0).round() as u8;
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn four_lanes_at_a_time_reduce_to_the_same_bytes_as_one_channel_at_a_time() {
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        for size in [[1024, 640], [333, 77], [7, 5], [1, 9]] {
+            let rgba: Vec<u8> = (0..size[0] * size[1] * 4)
+                .map(|_| {
+                    seed ^= seed << 13;
+                    seed ^= seed >> 7;
+                    seed ^= seed << 17;
+                    (seed >> 32) as u8
+                })
+                .collect();
+            for k in 1..12 {
+                assert_eq!(
+                    reduce(&rgba, size, k).rgba,
+                    reduced_one_channel_at_a_time(&rgba, size, k),
+                    "{size:?} level {k}"
+                );
+            }
+        }
     }
 
     #[test]

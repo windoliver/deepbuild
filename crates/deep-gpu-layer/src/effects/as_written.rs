@@ -8,7 +8,7 @@ pub(super) fn run(
     out: &str,
 ) -> Result<Value, String> {
     let t = 1.375;
-    let module = deep_canvas_effects::source::as_written(op, src, size, t)?;
+    let module = deep_effects_source::as_written(op, src, size, t)?;
     let d = &device.device;
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
     let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -75,7 +75,7 @@ pub(super) fn run(
         pass.draw(0..3, 0..1);
     }
     device.queue.submit([enc.finish()]);
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "effects::as_written");
     if let Some(e) = pollster_block(scope.pop()) {
         return Err(e.to_string());
     }

@@ -101,6 +101,10 @@ pub(super) struct Args {
     pub(super) light_cut: bool,
     /// #1634: each captured frame reports every cluster's fill lights as its pixels walk them.
     pub(super) clusters: bool,
+    pub(super) atmosphere: bool,
+    pub(super) environment: bool,
+    pub(super) probes: bool,
+    pub(super) probe_points: Option<Vec<[f64; 2]>>,
     /// #506: each frame reports where its anchored overlays draw; #468: and where each one's
     /// leader ends.
     pub(super) overlays: bool,
@@ -174,14 +178,14 @@ pub(super) fn layers_report(doc: &Value, hidden: &BTreeSet<String>) -> Value {
         .collect::<Vec<_>>())
 }
 
-/// The modules a view3d document and its packs' recipes may name: the shipped ones and the
-/// building module (#422).
-pub(super) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
+/// The modules a view3d document and its packs' recipes, or frame_budget's packs, may name: the
+/// shipped ones, the building module (#422) and vector (#443).
+pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Value> {
     static SEALED: std::sync::OnceLock<Option<deep_canvas::registry::Sealed>> =
         std::sync::OnceLock::new();
     SEALED
         .get_or_init(|| {
-            crate::plugin::shipped_modules()
+            let registry = crate::plugin::shipped_modules()
                 .into_iter()
                 .chain([
                     deep_canvas_scene3d::building::module(),
@@ -191,9 +195,8 @@ pub(super) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
                 .fold(
                     deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
                     deep_canvas::registry::Registry::with,
-                )
-                .seal()
-                .ok()
+                );
+            crate::plugin::lent(registry)
         })
         .as_ref()
         .ok_or_else(|| refused("render_failed", "the pack build's modules don't seal"))
@@ -299,10 +302,11 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "window_linear"
                 | "velocity"
                 | "shadow"
+                | "shafts"
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     // A render-back draws as an export does, through the view your hand turned (#173).
@@ -518,6 +522,10 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         lod: call["lod"].as_bool().unwrap_or(false),
         light_cut: call["light_cut"].as_bool().unwrap_or(false),
         clusters: call["clusters"].as_bool().unwrap_or(false),
+        atmosphere: call["atmosphere"].as_bool().unwrap_or(false),
+        environment: call["environment"].as_bool().unwrap_or(false),
+        probes: call["probes"].as_bool().unwrap_or(false),
+        probe_points: pixels_of(call, "probe_points")?,
         overlays: call["overlays"].as_bool().unwrap_or(false),
         masks: call["masks"].as_bool().unwrap_or(false),
         export,
@@ -717,21 +725,13 @@ pub(super) fn depth_hits(
 }
 
 pub(super) fn srgb_decode(c: u8) -> f64 {
-    let c = f64::from(c) / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
+    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
 }
 
 pub(super) fn srgb_encode(c: f64) -> u8 {
-    let c = if c <= 0.003_130_8 {
-        c * 12.92
-    } else {
-        1.055 * c.powf(1.0 / 2.4) - 0.055
-    };
-    (c * 255.0).round().clamp(0.0, 255.0) as u8
+    (deep_canvas::color::srgb_encode(c) * 255.0)
+        .round()
+        .clamp(0.0, 255.0) as u8
 }
 
 /// A sub-sample's pixels: its final bytes and its linear target.
@@ -1024,5 +1024,39 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
             "bad_input",
             format!("{name} is {{item, at: [[x, z]]}}"),
         )),
+    }
+}
+
+fn pixels_of(call: &Value, name: &str) -> Result<Option<Vec<[f64; 2]>>, Value> {
+    let asked = &call[name];
+    if asked.is_null() {
+        return Ok(None);
+    }
+    let at: Option<Vec<[f64; 2]>> = asked.as_array().and_then(|a| {
+        a.iter()
+            .map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
+            .collect()
+    });
+    at.map(Some)
+        .ok_or_else(|| refused("bad_input", format!("{name} is [[x, y]] in view px")))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_view_decode_and_encode_are_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
+            assert_eq!(
+                super::srgb_decode(c).to_bits(),
+                core.to_bits(),
+                "view3d srgb_decode at code {c}"
+            );
+            assert_eq!(
+                super::srgb_encode(core),
+                c,
+                "view3d srgb_encode at code {c}"
+            );
+        }
     }
 }

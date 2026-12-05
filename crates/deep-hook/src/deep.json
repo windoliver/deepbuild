@@ -277,26 +277,40 @@
     "type": "object",
     "properties": {
      "task_ref": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "pattern": "^(task:[0-9A-Za-z]+|session:[0-9A-Za-z]+#[A-Za-z0-9][A-Za-z0-9._-]*)$",
-      "description": "The task: task:<id>, or the message that asked for it."
+      "description": "The task: task:<id>, or the message that asked for it; null for your session's newest open task, else the last message you were sent."
      },
      "attempt": {
-      "type": "integer",
-      "description": "Which attempt at the task this is."
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "Which attempt at the task this is; null for the one after the task's last claim."
      },
      "commit": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "pattern": "^[0-9a-f]{40}$",
-      "description": "The commit the work is at, by its full SHA."
+      "description": "The commit the work is at, by its full SHA; null for your worktree's HEAD, so commit your work first."
      },
      "scope": {
-      "type": "string",
+      "type": [
+       "string",
+       "null"
+      ],
       "enum": [
        "session",
        "child",
-       "task"
-      ]
+       "task",
+       null
+      ],
+      "description": "null for session."
      },
      "predictions": {
       "type": [
@@ -391,7 +405,7 @@
     "properties": {
      "check": {
       "type": "string",
-      "description": "A check the repo's spec names."
+      "description": "A check the repo's spec names; fast for those whose last clean runs fit the 10 s fast lane, all for every one it names, or several names joined by commas. A check the spec names fast or all runs alone."
      },
      "claim": {
       "type": [
@@ -565,6 +579,7 @@
        "sound_sources",
        "motion_paths",
        "pick_hierarchy",
+       "atlas_cells",
        null
       ],
       "description": "A diagnostic mode: the same frame at t drawn as a view in place of the look, with what it drew as numbers in drawn; with no document or patch, of the current revision. Display only, never evidence. null for none."
@@ -581,7 +596,7 @@
        "string",
        "null"
       ],
-      "description": "mode deviation: the item measured, by its ID."
+      "description": "mode deviation: the item measured, by its ID; mode atlas_cells: the atlas tile set whose cells it draws, by its ID."
      },
      "reference": {
       "type": [
@@ -617,6 +632,13 @@
        "null"
       ],
       "description": "mode pick_hierarchy: the deepest level drawn, the root's 0."
+     },
+     "from": {
+      "type": [
+       "integer",
+       "null"
+      ],
+      "description": "mode atlas_cells: the first cell drawn, by its index, as an earlier reply's next gave it; null for 0."
      }
     },
     "required": [
@@ -637,7 +659,8 @@
      "reference",
      "select",
      "span",
-     "depth"
+     "depth",
+     "from"
     ],
     "additionalProperties": false
    },
@@ -1683,6 +1706,7 @@
        "search",
        "read",
        "gallery",
+       "coverage",
        "sheet",
        "step_ceilings",
        "field",
@@ -1690,7 +1714,7 @@
        "bindings",
        "assets"
       ],
-      "description": "list the registries and their entries; word for another tool's word; search the entries, guides and gallery; read an example by hash or a guide; gallery for the examples and whether each is verified here; sheet for every available name, on one page when it fits what your client keeps of a reply and else in pages by next; step_ceilings for the fuel one logic step may use in a live frame, by step rate, budget class and host; field for one line per field of a kind or of a patch, by path; closure for one list of words a document sets, by name: its words and its closure, a registry, open, or closed with its reason, what would reopen it and what to write instead; bindings for a logic item's typed bindings in Rust, each read, write and emit entry a field at its region map offset, with its layout digest as regions_digest; assets to search the enabled model libraries for models, HDRIs and textures, fetching nothing but thumbnails."
+      "description": "list the registries and their entries; word for another tool's word; search the entries, guides and gallery; read an example by hash or a guide; gallery for the examples and whether each is verified here, the ladder of short numbered examples among them, each with its grade, line count and hash; coverage for each kind and library export with the ladder examples that use it and the smallest of them; sheet for every available name, on one page when it fits what your client keeps of a reply and else in pages by next; step_ceilings for the fuel one logic step may use in a live frame, by step rate, budget class and host; field for one line per field of a kind or of a patch, by path; closure for one list of words a document sets, by name: its words and its closure, a registry, open, or closed with its reason, what would reopen it and what to write instead; bindings for a logic item's typed bindings in Rust, each read, write and emit entry a field at its region map offset, with its layout digest as regions_digest; assets to search the enabled model libraries for models, HDRIs and textures, fetching nothing but thumbnails."
      },
      "registry": {
       "type": [
@@ -2083,7 +2107,7 @@
   },
   {
    "name": "deep_propose",
-   "description": "Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox, and nothing changes until they apply it. A proposal does not prove the change is right, and it is never applied by you or any agent. Check, never: Edited once protected, or the only cover for a claim when that claim's agent wrote it. Decision and rule, never: Applied or widened by an agent. Spec, never: In force before you approve it. Task definition of done, never: Drafted from the working session's work, or changed by it. Screen and panel, never: Drawn over the question card, run past its grant, painted in the status colors except through a status binding, pushed to you, or taken as proof.",
+   "description": "Propose a change you may not make yourself, such as to a wiki page, a rule, a check or a spec, with what it rests on; it waits in the person's inbox, and nothing changes until they apply it. A proposal does not prove the change is right, and it is never applied by you or any agent. Check, never: Edited once protected, or the only cover for a claim when that claim's agent wrote it. Decision and standing rule, never: Applied or widened by an agent. Spec, never: In force before you approve it. Task definition of done, never: Drafted from the working session's work, or changed by it. Screen and panel, never: Drawn over the question card, run past its grant, painted in the status colors except through a status binding, pushed to you, or taken as proof.",
    "inputSchema": {
     "type": "object",
     "properties": {

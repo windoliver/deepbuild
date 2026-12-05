@@ -10,13 +10,17 @@ rust-version = "1.95"
 # the live capture that reads the real app's accessibility tree. Both are tools beside the app,
 # so the app binary carries no test support.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 deep-app = { path = "../deep-app", features = ["fixtures"] }
 gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
 gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["quickjs", "components"] }
 serde_json = "1"
 sha2 = "0.10"
 crc32fast = "1"
-image = { version = "0.25", default-features = false, features = ["png"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's
+# paths; with GPUI's frames and captures.
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 # Issue #184: the play mode steps a piece's logic and a logic bot's, as the logic module does.
 deep-logic = { path = "../deep-logic" }
 # #1048: logic.edges puts each control kind's edge values, as its control@1 entry declares them.
@@ -245,5 +249,11 @@ path = "../../tests/acceptance/2660/terminal.rs"
 [[test]]
 name = "acceptance_3233"
 path = "../../tests/acceptance/3233/app/probe.rs"
+harness = false
+test = false
+
+[[test]]
+name = "acceptance_1584_app"
+path = "../../tests/acceptance/1584/app.rs"
 harness = false
 test = false

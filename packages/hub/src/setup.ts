@@ -27,9 +27,10 @@ import { installShipped } from './installer.js';
 import { deepHook, endpoint, hubControl, installedPrograms, installedRoot, rootOf } from './paths.js';
 import { activePlant as plant } from './plant.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
-import { removeService, startHub } from './service.js';
+import { linger, removeService, startHub } from './service.js';
 import { changes, doing, installers, key, lands, onPath, planned as plannedRows, saying, setUpLine, type Row } from './setup-steps.js';
 import { restoreShipped, restoreShippedEntries, shippedRules } from './guards.js';
+import { writeRulesBin } from './rules-bin.js';
 import { Devices } from './trusted.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -181,7 +182,6 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell(`deep setup: ${why}\n`);
     return said(stopped(root, 1, why, 'Set up again once that is fixed.', done));
   }
-  if (!quiet) console.log(`Its hooks and status line forwarder are in ${settingsFile}, beside yours; its MCP server in ${userFile}; its skill at ${skillDir()}; its guard entries at ${join(root, 'rules.json')}.`);
   // Only a relation that doesn't hold needs you; deep doctor lists them all.
   if (!quiet) for (const r of relations(root)) if (!r.holds) console.log(`BROKEN ${r.text}`);
   const started = await startHub({ cli, quiet: true });
@@ -189,6 +189,8 @@ async function install(cli: string, quiet = false): Promise<Said> {
     tell('deep setup: the hub didn\'t start through its login service; deep doctor names what is missing.\n');
     return said(stopped(root, 3, 'the hub didn\'t start through its login service', 'Run deep doctor, which names what is missing, then Set up again.', done));
   }
+  const unlingered = linger();
+  if (unlingered) tell(`deep setup: ${unlingered}\n`);
   // One wiki build reads every agent's history: its rows are done together.
   const history = rows.filter((r) => r.step === 'history');
   const code = history.length ? await saying(doing(history[0]!), () => readHistory(quiet, tell)) : 0;
@@ -359,7 +361,7 @@ async function enrollConfirm(root: string, tell: (text: string) => void): Promis
   if (why) tell(`deep setup: ${process.platform === 'win32' ? "Windows Hello's" : "deep-confirm's"} key wasn't set up (${why}), so no answer from the CLI counts until it is; run deep setup again.\n`);
 }
 /** Your login shell's PATH, so the hub, started with a login service's short PATH, runs the same claude and codex. */
-function recordLoginPath(root: string, also: readonly string[] = []): void {
+export function recordLoginPath(root: string, also: readonly string[] = []): void {
   let path = process.env.PATH ?? '';
   try {
     const shown = execFileSync(process.env.SHELL || '/bin/sh', ['-l', '-c', 'printf %s "$PATH"'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -384,6 +386,7 @@ function installRules(root: string): number {
     // The entries' planted calls and twins go in a file of their own, which only the hub reads (#2695), written first.
     restoreShipped(root, {}, writeJson);
     writeJson(file, shipped);
+    writeRulesBin(root, `${JSON.stringify(shipped, null, 2)}\n`);
     return blocking;
   }
   let current: unknown;

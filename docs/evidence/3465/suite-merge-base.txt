@@ -1,0 +1,19 @@
+== probe.test.ts on the merge base 513165b9d
+     × the probes of the 10-bit HEVC fixtures tagged HLG, BT.709 and PQ give depth 10 and each its own transfer 4663ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: hlg10: the probe's video stream holds no `depth` field; it must be 10, the bits of a sample (stream {"index":0,"codec":"hevc","time_base":[1,15360],"duration":[15360,15360],"type":"video","frame_rate":[30,1],"size":[320,240],"color":{"primaries":"bt709","transfer":"hlg","matrix":"bt709","range":"limited","assumed":[]},"pts":[[0,15360],[512,15360],[1024,15360],[1536,15360],[2048,15360],[2560,15360],[3072,15360],[3584,15360],[4096,15360],[4608,15360],[5120,15360],[5632,15360],[6144,15360],[6656,15360],[7168,15360],[7680,15360],[8192,15360],[8704,15360],[9216,15360],[9728,15360],[10240,15360],[10752,15360],[11264,15360],[11776,15360],[12288,15360],[12800,15360],[13312,15360],[13
+      Tests  1 failed (1)
+== film.test.ts on the merge base 513165b9d
+     × films placing the HLG and the PQ recording as image@1 video frames and as a strip are each refused naming the item, the asset hash and the transfer, revision 0 stays current, and the BT.709 recording still applies 4609ms
+     × the planted checks_matrix_and_range_only lets the HLG and PQ placements through and the same judgment fails naming hlg and pq 544ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the HLG recording as `image@1` video frames (item hlg.picture, asset 4a0d948b485098f97fec735de8e06aec69ccd38938916e79c3acec8b85ee7bd4, transfer `hlg`): `outcome` is "applied"; the check must refuse it for its transfer `hlg` (reply {"cost_delta":{"cpu_ms":0.01236764,"gpu_ms":0,"vertices":4,"lights":0,"gpu_mb":0},"outcome":"applied","rev":1,"ids":{},"achieved":{"created":{"image@1":1},"updated":0,"deleted":{},"unchanged":false},"issues":[],"undo":[{"op":"delete","id":"hlg.picture","cascade":false}],"expansions":[],"core":"core@0.0.0","set_digest":"ef47df9a498bdf4bcf356b5a34e7336ef13d832b845908198bb8bec6a2a50896"}) | the HLG recording as `image@1` video frames (item hlg.picture,
+AssertionError: the film placing HLG and PQ recordings (planted checks_matrix_and_range_only): the planted program `checks_matrix_and_range_only` isn't in this binary: deep-show run answered {"ok":false,"code":"bad_input"} (README: Planted programs)
+      Tests  2 failed (2)
+== decode.test.ts on the merge base 513165b9d
+     × frame 0 of the 10-bit BT.709 fixture is within ±1 of FFmpeg's decode reduced to 8 bits on the worker path and on the live path, or both paths refuse it naming depth 6109ms
+     × the planted reads_16bit_planes_as_8bit decodes the 10-bit BT.709 fixture's frame 0 and the same judgment fails naming a plane 1100ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the live path (`deep-canvas-render session`): frame 0's `planes` 330b500bc96dad835c8cec8c22eafd592419415d76fa33165173eae5d70c04c3 are neither FFmpeg's decode reduced to 8 bits (a10cb88fbe729a20fe26d30561b12e0d2d74781e1b9b03e19ad028952970fb81) nor the worker path's frame 0, which is held to ±1 of it (4e92dfa9aa79de198b398fd74beb208c698be1aafac2b1f66eb36bd34112618f): expected [ Array(1) ] to deeply equal []
+AssertionError: the worker path's decode of frame 0 (planted reads_16bit_planes_as_8bit): the planted program `reads_16bit_planes_as_8bit` isn't in this binary: deep-show run answered {"ok":false,"code":"bad_input"} (README: Planted programs)
+      Tests  2 failed (2)

@@ -1,0 +1,20 @@
+{
+  "id": "canvas-flares-mirrors",
+  "command": [
+    "node",
+    "benchmarks/canvas.mjs",
+    "flares-mirrors"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "finish_gpu_ms": 0.3,
+    "flare_gpu_ms": 0.3,
+    "mirror_share": 0.25,
+    "indexed_target_bytes": 1000000
+  },
+  "initialReason": "Issue #465 first measurement: the merge base has no flare, no mirror and no such task. A release deep-gpu draws one 1080p stage (a floor plate, twelve boxes, a sun, a point light, an orbiting camera) for 300 frames a side, five runs after a warm-up one, each a fresh process: the fused finish (print wear, tone curve, screen, grain, vignette) against none, a full flare against none and the floor as a mirror against not, each the difference of the sides' median GPU time, the mirror's as a share of the plain stage's; and film2d's indexed look at 320 x 180, scale 6, for its target bytes. canvas.mjs judge holds the bytes on any machine and the times on a reference Mac. p50 and peak memory of the whole command get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#465.5d373d2b"
+  ]
+}

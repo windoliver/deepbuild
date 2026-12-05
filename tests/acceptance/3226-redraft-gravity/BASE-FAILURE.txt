@@ -1,0 +1,14 @@
+At base 78ec768d5, on 2026-12-02, the redraft was read, not run. This machine's Rust builds go through a queue, so deep-show was not built. What the test meets first at the base was read from crates/deep-canvas/src/geometry_audit.rs (`audit`, `gap_below`, `touch` 0.005) and crates/deep-show/src/geometry_audit.rs (`planted`).
+
+The commands, at the base and after (from the worktree):
+
+  npm ci
+  NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/3226-redraft-gravity --no-file-parallelism
+  npx tsc -p tests/acceptance/3226-redraft-gravity/tsconfig.json
+
+At the base the audit holds an item joined by a chain of contacts (any pair within 0.005 m, in any direction) or stated relations to one declared floating or placed by motion. Neither audit file reads `support.gravity`, and there is no `geometry.unbalanced`.
+
+- gravity.test.ts, "#3226.b3c9f6ea a scene modeled with gravity along -Z and its twin along -Y give the same issues item for item, and the planted audit that reads -Y fails naming the first item": along -Y the cup is 1 mm from the wall, a contact, and the wall touches the floor, declared floating; the vase touches the table, which touches the floor; the rug touches the floor. Every item is held, so the room raises []. Fails at its first assertion, "the room along -Y raises the floating cup and the unbalanced vase": expected [geometry.floating [cup], geometry.unbalanced [table, vase]], got [].
+- Not reached at the base: the -Z twin's run, which would raise [] too, since contacts hold in any direction; and the planted run, where `support_reads_minus_y` is no planted name (`planted` falls through to the shape and craft lists and returns None), so deep-show refuses the scenario and `run` fails on "deep-show run refused the scenario (planted support_reads_minus_y)".
+
+Run: npx tsc -p tests/acceptance/3226-redraft-gravity/tsconfig.json passes (after npm ci --ignore-scripts). A scratch script, not kept, built roomYUp() and roomZUp() twice each: the second pair equals the first, no document shares an item, `params`, `at`, size or position with another, writing into one pair leaves the next unchanged, and every -Z centre (x, y, z) turned back to (x, z, -y) and size to (x, z, y) equals its -Y twin exactly.

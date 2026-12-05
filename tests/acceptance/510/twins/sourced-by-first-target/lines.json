@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-media/src/profiles.rs": [
+    {
+      "find": [
+        "    for name in named {"
+      ],
+      "wrong": [
+        "    for name in named.into_iter().take(1) {"
+      ]
+    }
+  ]
+}

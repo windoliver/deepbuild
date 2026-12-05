@@ -28,3 +28,4 @@ pub mod structural;
 pub mod surface;
 pub mod upload;
 pub mod view;
+pub mod wait;

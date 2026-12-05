@@ -14,6 +14,6 @@ function judged(report: Record<string, unknown>): Record<string, unknown> {
 }
 
 test('a replica cold start within 300 ms passes', () => {
-  const verdict = judged({ task: 'replica-cold-start', fingerprint: FINGERPRINT, fixture: 'benchmarks/canvas/figure.json', runs: Array.from({ length: 5 }, () => ({ ms: 150, pipelines: [{ name: 'marks2d.fill', on_first_frame: false }], loadStart: 1, loadEnd: 1 })) });
+  const verdict = judged({ task: 'replica-cold-start', fingerprint: FINGERPRINT, fixture: 'benchmarks/canvas/figure.json', runs: Array.from({ length: 5 }, () => ({ ms: 150, pipelines: [{ name: 'marks2d.fill', on_first_frame: false }], loadStart: 1, loadEnd: 1, idle: 4000 })) });
   expect(verdict['status']).toBe('PASS');
 });

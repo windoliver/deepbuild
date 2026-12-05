@@ -2,6 +2,8 @@
 //! picture's clock). Audio runs through our own code with pinned math, so output is identical for
 //! the same build and CPU architecture.
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod air;
 pub mod analysis;
 pub mod captions;
@@ -9,6 +11,7 @@ pub mod clock;
 pub mod cut;
 pub mod delay;
 pub mod delivery;
+pub mod direction;
 pub mod doc;
 pub mod duck;
 pub mod dynamics;
@@ -21,9 +24,11 @@ pub mod frames;
 pub mod grid;
 pub mod heard;
 pub mod held;
+pub mod marks;
 pub mod mix;
 pub mod module;
 pub mod plan;
+pub mod profiles;
 pub mod reverb;
 pub mod ring;
 pub mod script;

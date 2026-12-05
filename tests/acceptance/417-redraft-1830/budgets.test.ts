@@ -24,6 +24,7 @@ import { describe, expect, it, type TestContext } from 'vitest';
 import {
   REPO, arr, distance, fixture, fixtureRel, hexColor, num, obj, shippedIds, shippedLook, shown, str, useBinaries, type JsonObject, type JsonValue,
 } from '../417/helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 useBinaries('deep-canvas-render');
 
@@ -144,10 +145,10 @@ function frameReadings(report: JsonObject): { gpu: number[]; cpu: number[]; prob
 
 describe('#417 AC5 budgets on the reference Mac, compared with the merge base: a look switch under 100 ms, every look within the frame budget on its fixture film', () => {
   it('AC5 budgets.json has canvas-look-switch and canvas-look-frames, each with the issue\'s targets, the lane\'s 50% margin against the merge base, and passes the lane\'s validator against the merge base\'s budgets', async () => {
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks/budgets.json'), 'utf8')) as { tasks: JsonObject[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks/budgets.json'))) as { tasks: JsonObject[] };
     const { validateBudgets } = (await import(join(REPO, 'scripts/benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     for (const task of [SWITCH, FRAMES]) {
       const entry = current.tasks.find((t) => t['id'] === task.id);
       expect(entry, `budgets.json has the task ${task.id}`).toBeDefined();

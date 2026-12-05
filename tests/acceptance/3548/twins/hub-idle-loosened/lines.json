@@ -1,13 +1,13 @@
 {
-  "benchmarks/budgets.json": [
+  "benchmarks/tasks/0022-hub-idle.json": [
     {
       "find": [
-        "        \"report.wakeupsPerSecond\": 50,",
-        "        \"report.instructionsPerSecond\": 4500000"
+        "    \"report.wakeupsPerSecond\": 50,",
+        "    \"report.instructionsPerSecond\": 4500000"
       ],
       "wrong": [
-        "        \"report.wakeupsPerSecond\": 500,",
-        "        \"report.instructionsPerSecond\": 4500000"
+        "    \"report.wakeupsPerSecond\": 500,",
+        "    \"report.instructionsPerSecond\": 4500000"
       ]
     }
   ]

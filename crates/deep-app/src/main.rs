@@ -52,6 +52,7 @@
 //! "frames","indicator":{"system"}},"picker","picked","recorded","frames","indicator":{"system"}}`.
 //!
 
+use deep_fonts as _;
 use std::{path::PathBuf, time::Instant};
 
 use deep_app::{commands::Palette, init, menu_bar_line, mount_panel, show::CanvasPanel, views};
@@ -892,7 +893,11 @@ mod menu_bar {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "tray_windows.rs"]
+mod menu_bar;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod menu_bar {
     pub fn set_dock_icon() {}
     pub fn show_title(_: &str) {}

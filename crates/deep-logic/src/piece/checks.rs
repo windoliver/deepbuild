@@ -79,6 +79,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "process",
             "separation",
             "circuit",
+            "source",
         ]
         .contains(&k.as_str())
         {
@@ -466,6 +467,14 @@ pub(super) fn region_map(
                 "read",
                 "match.me is this copy's player, a view value no logic step reads: every copy's state must stay the same".into(),
                 json!({"read": r}),
+            ));
+            continue;
+        }
+        if controls.get(r).is_some_and(|(_, ty)| *ty == "viewer") {
+            refused.push(refusal(
+                "read",
+                format!("{r} is a viewer-class device control: session state drivers read and a logic step never does"),
+                json!({"read": r, "control": r}),
             ));
             continue;
         }
@@ -1431,4 +1440,11 @@ fn rewind_of(r: &Value, items: &[Item]) -> Result<Rewind, Refused> {
         depth: depth as u16,
         seen,
     })
+}
+
+pub(super) fn device_form(control: &Value) -> (u32, &'static str) {
+    match control.get("class").and_then(Value::as_str) {
+        Some("viewer") => (0, "viewer"),
+        _ => (super::slot(256), "device"),
+    }
 }

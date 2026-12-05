@@ -113,6 +113,7 @@ export interface ExtensionHost {
   enterProject(folder: string): Promise<{ trusted: boolean; views: ProjectView[] }>;
   /** You left it: once nobody is in it, its packs stop and their views go. */
   leaveProject(folder: string): Promise<void>;
+  distrusted(folder: string): Promise<void>;
   /** What the app shows now: the views and commands of the projects you're in. */
   projectViews(): ProjectView[];
   /** The views of the packages you installed that are loaded, as the app mounts them (#1454). */
@@ -154,11 +155,12 @@ export interface ExtensionHost {
   load(pkg: Installed): Promise<Load>;
   /** Stops a loaded package and loads it again, as a new load (#2402). */
   restart(id: string): Promise<Load>;
+  rollback(id: string): Promise<Load>;
   loaded(): Promise<Loaded[]>;
   tally(): Promise<Tally[]>;
   /** The installed packages started, their code run and what it fills registered, of those to start; undefined once none is loading (#1415). */
   loadProgress(): { loaded: number; total: number } | undefined;
-  checks(): Promise<{ kind: string; extension: string }[]>;
+  checks(): Promise<{ kind: string; extension: string; codes?: string[] }[]>;
   /** Select a live environment by its registered name; absence and revoked trust refuse, never fall back. */
   environment(name: string): Promise<RuntimeEnvironment>;
   /** `ctx.environment`: the first-party interface the run used, such as environment@1, whose provider it makes the check's piece a user of (#103). */

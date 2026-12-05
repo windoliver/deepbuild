@@ -12,7 +12,7 @@ import type { Entry, Ext, Manifest } from './host-types.js';
 import { CORE, HostFiles, message, within } from './host-shared.js';
 import { NODE_HOME, NODE_LIBS } from './node-runtime.js';
 import type { ServedJob } from './models.js';
-import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Weight } from './job-kinds.js';
+import { buildOf, counterOf, encodedInputs, fixtureInputs, kindOf, paramsOf, takes, toolOf, urlOf, type HeldJobs, type JobBytes, type JobCall, type JobCounter, type JobKind, type JobTool, type Qualified, type Weight } from './job-kinds.js';
 const PAGE = 1000;
 interface JobsOptions {
   record: RecordStore; now(): number; runner: Runner | undefined;
@@ -143,15 +143,30 @@ function outputsOf(tool: string, answer: unknown): Record<string, Uint8Array> {
   if (typeof outputs !== 'object' || outputs === null || !Object.values(outputs).every((v) => typeof v === 'string')) throw Error(`${tool} wrote no {outputs}, each output's bytes in base64`);
   return Object.fromEntries(Object.entries(outputs as Record<string, string>).map(([n, b]) => [n, new Uint8Array(Buffer.from(b, 'base64'))]));
 }
+function csvDifference(wrote: string, expected: string): string | undefined {
+  const lines = (t: string): string[][] | undefined => (t.includes('"') || !t.endsWith('\n') ? undefined : t.slice(0, -1).split('\n').map((l) => l.split(',')));
+  const [a, b] = [lines(wrote), lines(expected)];
+  if (!a || !b || a[0]!.length < 2 || a[0]!.join(',') !== b[0]!.join(',')) return undefined;
+  const header = a[0]!;
+  for (let r = 1; r < Math.max(a.length, b.length); r += 1) {
+    const [x, y] = [a[r], b[r]];
+    if (!x || !y) return `row ${r}: it wrote ${x ? x.join(',') : 'no row'}, where the fixture expects ${y ? y.join(',') : 'no row'}`;
+    const k = header.findIndex((_, i) => x[i] !== y[i]);
+    if (k < 0) continue;
+    const at = k > 0 ? ` (${y.slice(0, k).join(', ')}) of ${header.slice(0, k).join(', ')}` : '';
+    return `row ${r}${at}: its ${header[k]} is ${JSON.stringify(x[k] ?? '')}, where the fixture expects ${JSON.stringify(y[k] ?? '')}`;
+  }
+  return undefined;
+}
 /**
- * Where a tool's output and a fixture's expected one first differ, when both are a JSON object or list (#3035): the
- * path, and what each holds there, so a refusal names the thing the tool got wrong. Undefined for any other bytes.
+ * Where a tool's output and a fixture's expected one first differ (#3035): in JSON the path and what each holds there,
+ * in CSV of one header (#515) the first differing row by its leading values. Undefined for any other bytes.
  */
 function firstDifference(wrote: string, expected: string): string | undefined {
   const nested = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
   let a: unknown;
   let b: unknown;
-  try { [a, b] = [JSON.parse(wrote), JSON.parse(expected)]; } catch { return undefined; }
+  try { [a, b] = [JSON.parse(wrote), JSON.parse(expected)]; } catch { return csvDifference(wrote, expected); }
   if (!nested(a) || !nested(b)) return undefined;
   const show = (v: unknown): string => (JSON.stringify(v) ?? 'nothing').slice(0, 200);
   const walk = (x: unknown, y: unknown, path: string): string | undefined => {
@@ -176,13 +191,12 @@ class JobBlocked extends Error {
     this.name = 'JobBlocked';
   }
 }
-/** The target triple a tool's build is held for (#1922): this machine's CPU architecture and OS. */
-const TRIPLE = `${process.arch}-${process.platform}`;
 /** A job kind as an install holds it (#1922), with the tools that joined it. */
-export interface JobListing { kind: string; plugin: string; descriptor: JobKind; tools: { tool: string; plugin: string; build: string | null; host?: string; descriptor: JobTool; provider?: string }[] }
+export interface JobListing { kind: string; plugin: string; descriptor: JobKind; tools: { tool: string; plugin: string; build: string | null; host?: string; descriptor: JobTool; provider?: string; qualified?: Qualified }[] }
 
 interface JobToolsOptions {
   entries: Readonly<Record<string, Entry>>; supervisor: Supervisor; home: string; now(): number; files: HostFiles; plant: string | undefined;
+  triple: string;
   /** The hub's canvas core (#518): a kind whose qualification names a core call is qualified there. */
   canvas?: (call: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
@@ -191,14 +205,14 @@ export class JobTools {
   private builds: Record<string, string>;
   constructor(private readonly options: JobToolsOptions) { this.builds = options.files.read('job-builds.json'); }
   keep(held: HeldJobs): void {
-    this.builds = { ...this.builds, ...Object.fromEntries(held.tools.flatMap((t) => (t.build === null ? [] : [[`${t.tool} ${TRIPLE}`, t.build]]))) };
+    this.builds = { ...this.builds, ...Object.fromEntries(held.tools.flatMap((t) => (t.build === null ? [] : [[`${t.tool} ${this.options.triple}`, t.build]]))) };
     this.options.files.save('job-builds.json', this.builds);
   }
   jobs(): JobListing[] {
     const entries = Object.values(this.options.entries);
     return entries.flatMap((e) => Object.entries(e.jobs?.kinds ?? {}).map(([kind, descriptor]) => ({
       kind, plugin: e.id, descriptor,
-      tools: entries.flatMap((t) => (t.jobs?.tools ?? []).filter((x) => x.kind === kind).map((x) => ({ tool: x.tool, plugin: t.id, build: x.build, ...(x.host && { host: x.host }), descriptor: x.descriptor, ...(x.provider ? { provider: x.provider } : {}) }))),
+      tools: entries.flatMap((t) => (t.jobs?.tools ?? []).filter((x) => x.kind === kind).map((x) => ({ tool: x.tool, plugin: t.id, build: x.build, ...(x.host && { host: x.host }), descriptor: x.descriptor, ...(x.provider ? { provider: x.provider } : {}), ...(x.qualified ? { qualified: x.qualified } : {}) }))),
     })));
   }
 
@@ -293,7 +307,7 @@ export class JobTools {
     if (call) mkdirSync(dirname(call.journal), { recursive: true });
     const started = await supervisor.start({
       run, argv: [process.execPath, join(dir, tool.run.entry)], cwd: dir, inherit: false, input,
-      env: { PATH: '/usr/bin:/bin', HOME: dir, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
+      env: { PATH: '/usr/bin:/bin', HOME: dir, DEEP_TARGET_TRIPLE: this.options.triple, ...(NODE_LIBS.length ? { OPENSSL_CONF: '/dev/null' } : {}) },
       grant: { read: [NODE_HOME, ...NODE_LIBS, dir], ...(call ? { write: [dirname(call.journal)], hosts: [call.provider] } : {}) },
       output: { stdout: (chunk: Buffer) => { size += chunk.length; if (size <= JOB_OUT) out.push(chunk); }, stderr: watch ? counters : () => undefined },
     });
@@ -352,10 +366,11 @@ export class JobTools {
       try { descriptor = toolOf(kind, raw.tool, entry.folder, host); } catch (e) { return refuse(message(e)); }
       const held = kinds[kind] ?? this.jobs().find((k) => k.kind === kind)?.descriptor;
       if (!held) return refuse(`${entry.id}'s tool ${tool} joins the job kind ${kind}, which no installed package registers`);
+      if (held.runner && !('url' in descriptor.run)) refuse(`${entry.id}'s tool ${tool} of ${kind} runs on this machine, and ${kind} runs its tools only through the private runner, at run {url} on the runner's host`);
       // A tool off the machine has no files here, so no build: its weights, by hash, are its job key's (#1924).
       const build = 'dir' in descriptor.run ? buildOf(join(entry.folder, descriptor.run.dir), descriptor.run.entry, this.options.plant) : null;
-      const before = this.builds[`${tool} ${TRIPLE}`];
-      if (build !== null && before !== undefined && before !== build) refuse(`${entry.id}'s tool ${tool} qualified on ${TRIPLE} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
+      const before = this.builds[`${tool} ${this.options.triple}`];
+      if (build !== null && before !== undefined && before !== build) refuse(`${entry.id}'s tool ${tool} qualified on ${this.options.triple} as build ${before}, and these files are build ${build}: one name@version is one build, so the changed tool takes a new version`);
       // #518: a kind whose input arrives while it runs is qualified by the canvas core, on the kind's fixture film.
       if (held.qualification.core) {
         const why = await this.coreQualifies(held.qualification.core, kind, tool, descriptor, entry.folder);
@@ -367,6 +382,8 @@ export class JobTools {
       // tool on its format's fixtures; a tool that takes none of them has nothing to qualify on.
       const fixtures = held.qualification.fixtures.filter((f) => takes(descriptor.params, paramsOf(held.schema.params, f.params)));
       if (held.qualification.fixtures.length && !fixtures.length) refuse(`${entry.id}'s tool ${tool} takes the params of none of ${kind}'s qualification fixtures, so nothing qualifies it, and it doesn't join ${kind}`);
+      const differs: string[] = [];
+      const ran: Qualified['fixtures'] = {};
       for (const f of fixtures) {
         let wrote: Record<string, Uint8Array>;
         // A tool that calls a provider calls it here too (#1923), with a journal of its own that outlives nothing.
@@ -379,15 +396,17 @@ export class JobTools {
         } finally {
           if (scratch) rmSync(scratch, { recursive: true, force: true });
         }
-        for (const [name, text] of Object.entries(f.expect)) {
-          const got = wrote[name];
-          if (got && Buffer.from(got).equals(Buffer.from(text, 'utf8'))) continue;
-          const where = got && firstDifference(Buffer.from(got).toString('utf8'), text);
-          if (where) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: its ${name} differs from the fixture's at ${where}, and it doesn't join ${kind}`);
-          refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(text)}, and it doesn't join ${kind}`);
-        }
+        ran[f.name] = Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, sha256Hex(b)]));
+        const differing = Object.entries(f.expect).find(([name, text]) => !(wrote[name] && Buffer.from(wrote[name]).equals(Buffer.from(text, 'utf8'))));
+        if (!differing) continue;
+        const [name, text] = differing;
+        const got = wrote[name];
+        const where = got && firstDifference(Buffer.from(got).toString('utf8'), text);
+        differs.push(where ? `at the fixture ${f.name}: its ${name} differs from the fixture's at ${where}` : `at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(text)}`);
       }
-      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}) });
+      if (differs.length) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification ${differs.join('; and ')}, and it doesn't join ${kind}`);
+      const qualified = fixtures.length && 'dir' in descriptor.run ? { qualified: { triple: this.options.triple, fixtures: ran } } : {};
+      tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...qualified });
     }
     return { kinds, tools };
   }

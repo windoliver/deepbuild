@@ -20,6 +20,7 @@ import {
   AC, REPO, TIMEOUT, barBeat, cacheOf, deepJob, done, events, film, inconclusive, jobArgs, keysLibrary, lastPos, packDirs, planOf, planReply, pluck, proof,
   ref, sampled, scoreItem, scoreWorld, synth, tempo, useShow, type Ev, type JsonObject, type Library, type Plan, type World,
 } from './helpers.ts';
+import { budgetsText, budgetsTextAt } from '../../../scripts/budget-tasks.mjs';
 
 const showBin = useShow();
 const LIB = keysLibrary();
@@ -60,9 +61,9 @@ const planFor = (w: World, item: string): Plan => planOf(planReply(showBin(), w.
 describe(`${AC[9]} budgets: a 60 s six-stem score under 60 s, a cached stem free, never on the UI thread`, () => {
   it(`${AC[9]} the perf lane has a task naming #154, valid against the merge base's budgets`, async () => {
     const { validateBudgets } = (await import(join(REPO, 'scripts', 'benchmark.mjs'))) as { validateBudgets(current: unknown, base: unknown): void };
-    const current = JSON.parse(readFileSync(join(REPO, 'benchmarks', 'budgets.json'), 'utf8')) as { tasks: Task[] };
+    const current = JSON.parse(budgetsText(join(REPO, 'benchmarks', 'budgets.json'))) as { tasks: Task[] };
     const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: REPO, encoding: 'utf8' }).trim();
-    validateBudgets(current, JSON.parse(execFileSync('git', ['show', `${base}:benchmarks/budgets.json`], { cwd: REPO, encoding: 'utf8' })));
+    validateBudgets(current, JSON.parse(budgetsTextAt(REPO, base)));
     expect(current.tasks.some((t) => /#154\b/.test(`${t.initialReason ?? ''} ${t.changeReason ?? ''}`)), 'benchmarks/budgets.json has a task whose reason names #154').toBe(true);
   }, TIMEOUT);
 

@@ -2,8 +2,10 @@
 //! view drawing scene3d through the shipped effects and, where status can show, the status stage
 //! after the finish; and one frame drawn into a free slot, its bytes and targets read back.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas_effects::interp::Image;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
@@ -18,6 +20,15 @@ use serde_json::{json, Value};
 
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
+
+pub(crate) const PLANTED: [&str; 6] = [
+    "shafts_ignore_shadow",
+    "shafts_offset_from_frames_drawn",
+    "probe_key_influence_only",
+    "probe_key_omits_lights",
+    "probe_capture_ignores_far",
+    "probe_parallax_none",
+];
 
 pub use deep_scene3d_render::status::lock;
 
@@ -72,6 +83,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
             ignores_occlusion: p == Some(Planted::FlareIgnoresOcclusion),
         },
+        shafts: deep_scene3d_render::shafts::Planted {
+            ignores_shadow: p == Some(Planted::Named(PLANTED[0])),
+            offset_from_frames_drawn: p == Some(Planted::Named(PLANTED[1])),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
@@ -97,6 +112,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         drops_clouds: p == Some(Planted::DropsClouds),
         cascade_cache_keeps_stale: p == Some(Planted::CascadeCacheKeepsStale),
         prefilter_over_frames: p == Some(Planted::PrefilterOverFrames),
+        prefilter_fast_always: p == Some(Planted::Named("prefilter_fast_always")),
+        atmosphere_tables_every_frame: p == Some(Planted::Named("atmosphere_tables_every_frame")),
         video_background_prefiltered: p == Some(Planted::VideoBackgroundPrefiltered),
         add_writes_depth: p == Some(Planted::AddWritesDepth),
         add_without_depth_test: p == Some(Planted::AddWithoutDepthTest),
@@ -114,6 +131,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             after_status: p == Some(Planted::HiddenViewAfterStatus),
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
+        probe_grid_no_visibility: p
+            == Some(Planted::Named(deep_canvas_scene3d::bake::NO_VISIBILITY)),
         local: deep_scene3d_render::local::Planted {
             stale: p == Some(Planted::LocalMapStale),
             ignores_t: p == Some(Planted::LocalMapIgnoresT),
@@ -129,6 +148,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             tile_hysteresis: p == Some(Planted::TileHysteresis),
             tile_filter_in_texels: p == Some(Planted::TileFilterInTexels),
             tile_key_without_size: p == Some(Planted::TileKeyWithoutSize),
+        },
+        captures: deep_scene3d_render::captures::Planted {
+            influence_only: p == Some(Planted::Named(PLANTED[2])),
+            omits_lights: p == Some(Planted::Named(PLANTED[3])),
+            ignores_far: p == Some(Planted::Named(PLANTED[4])),
+            parallax_none: p == Some(Planted::Named(PLANTED[5])),
         },
         fill: deep_scene3d_render::fill::Planted {
             top_32: p == Some(Planted::FillTop32),
@@ -259,6 +284,7 @@ pub fn open_doc(
     timings: bool,
     with_stage: bool,
     doc: &Value,
+    images: BTreeMap<String, Image>,
     samples: Option<u32>,
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
@@ -268,6 +294,7 @@ pub fn open_doc(
     open_with(&on, size, timings, with_stage, samples, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
+        fx.op_images = images;
     })
 }
 
@@ -311,7 +338,7 @@ fn open_with(
     let drawn3 = Arc::new(Mutex::new(crate::drawn::Frame3::default()));
     let opened3 = drawn3.clone();
     on.worker
-        .call(move |state| -> Result<Opened, String> {
+        .run(move |state| -> Result<Opened, String> {
             let (module, shared) = Module3::new(planted);
             if let Some(n) = samples {
                 lock(&shared).samples = n;
@@ -375,7 +402,7 @@ fn open_with(
 /// before its first frame below scale 1 (#386).
 pub fn surface(app: &mut App, surface: Surface) -> Result<(), Value> {
     app.worker
-        .call(move |state| -> Result<(), String> {
+        .run(move |state| -> Result<(), String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             lock(&s.shared).setup(&device, move |renderer, device| {
@@ -399,7 +426,7 @@ pub fn history(
     size: [u32; 2],
 ) -> Result<(), Value> {
     app.worker
-        .call(move |state| -> Result<(), String> {
+        .run(move |state| -> Result<(), String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             let mut shared = lock(&s.shared);
@@ -424,7 +451,7 @@ pub fn history(
 /// The core targets the session's frames build (#431): only those its operators read.
 pub fn core_targets(app: &mut App, want: deep_scene3d_render::targets::Want) -> Result<(), Value> {
     app.worker
-        .call(move |state| -> Result<(), String> {
+        .run(move |state| -> Result<(), String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             lock(&s.shared).setup(&device, move |renderer, _| renderer.core.want = want);
@@ -437,7 +464,7 @@ pub fn core_targets(app: &mut App, want: deep_scene3d_render::targets::Want) -> 
 /// draws evaluate them (#425): `(pass, size, one byte a pixel)`.
 pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2], Vec<u8>)> {
     use deep_scene3d_render::MaskPass;
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
         };
@@ -464,7 +491,7 @@ pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2]
 /// Culls the camera's lists by occlusion too, or by the frustum alone (a view's `occlusion:
 /// off`, #1637).
 pub fn set_occlusion(app: &mut App, on: bool) {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         if let Some(s) = state.scene3d.as_ref() {
             let mut shared = lock(&s.shared);
             if shared.renderer.is_some() || shared.planted.builds_on_first_frame {
@@ -476,7 +503,7 @@ pub fn set_occlusion(app: &mut App, on: bool) {
 
 /// Which whole solids each pass of the frame just drawn drew (#1637).
 pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
         };
@@ -491,7 +518,7 @@ pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
 
 /// Each tiled light's texels as the frame just drawn read them, by light ID (#2034).
 pub fn tile_texels(app: &mut App) -> Vec<(String, Vec<u8>)> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
         };
@@ -503,7 +530,7 @@ pub fn tile_texels(app: &mut App) -> Vec<(String, Vec<u8>)> {
 
 /// Draws the session from the CPU's f64 cull (#484).
 pub fn cull_on_cpu(app: &mut App) {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         if let Some(s) = state.scene3d.as_ref() {
             let mut shared = lock(&s.shared);
             if shared.renderer.is_some() || shared.planted.builds_on_first_frame {
@@ -516,7 +543,7 @@ pub fn cull_on_cpu(app: &mut App) {
 /// #506's planted cores: the next draws keep the backdrop copy and the mirror's picture the draw
 /// before them left.
 pub fn keep_first(app: &mut App, backdrop: bool, mirror: bool) {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         if let Some(s) = state.scene3d.as_ref() {
             if let Some(r) = lock(&s.shared).renderer.as_mut() {
                 r.keep_first(backdrop, mirror);
@@ -527,7 +554,7 @@ pub fn keep_first(app: &mut App, backdrop: bool, mirror: bool) {
 
 /// What each culled list of the frame just drawn kept (#484).
 pub fn kept(app: &mut App) -> Vec<deep_scene3d_render::KeptRow> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
         };
@@ -547,7 +574,7 @@ pub fn sway(
     scene: Arc<Scene>,
     ids: Vec<String>,
 ) -> Vec<(String, Option<f32>, Vec<[f64; 3]>)> {
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
         };
@@ -573,7 +600,7 @@ pub fn sway(
 
 /// The pipelines the session's renderer compiled so far, by name (#854).
 pub fn pipelines(app: &mut App) -> Vec<&'static str> {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         state.scene3d.as_ref().map_or_else(Vec::new, |s| {
             lock(&s.shared)
                 .renderer
@@ -588,7 +615,7 @@ pub fn pipelines(app: &mut App) -> Vec<&'static str> {
 pub fn render_targets(app: &mut App) -> (Value, Value, Value) {
     let claims = app.planted == Some(Planted::ClaimsMsaaOverSingleSample);
     app.worker
-        .call(move |state| {
+        .run(move |state| {
             let s = state.scene3d.as_ref()?;
             let shared = lock(&s.shared);
             let renderer = shared.renderer.as_ref()?;
@@ -620,13 +647,13 @@ pub fn close(app: &mut App) {
 
 /// [`close`] on the render thread `worker`.
 pub fn close_on(worker: &Worker) {
-    worker.call(|state| state.scene3d = None);
+    worker.run(|state| state.scene3d = None);
 }
 
 /// Forces the session's device lost (#1993: view3d's `lose_device_at`); its next frame draws on
 /// the device that replaces it.
 pub fn lose_device(app: &App) {
-    app.worker.call(|state| {
+    app.worker.run(|state| {
         if let Some(s) = state.scene3d.as_ref() {
             s.view.lose_device();
         }
@@ -710,7 +737,7 @@ pub fn view_depth(app: &App) -> Result<Option<Vec<u8>>, Value> {
         return Ok(None);
     }
     app.worker
-        .call(move |state| -> Result<Option<Vec<u8>>, String> {
+        .run(move |state| -> Result<Option<Vec<u8>>, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             let shared = lock(&s.shared);
@@ -724,7 +751,7 @@ pub fn view_depth(app: &App) -> Result<Option<Vec<u8>>, Value> {
 /// target.
 pub fn shadows(app: &App) -> Result<Vec<u8>, Value> {
     app.worker
-        .call(move |state| -> Result<Vec<u8>, String> {
+        .run(move |state| -> Result<Vec<u8>, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let device = s.view.device().clone();
             let shared = lock(&s.shared);
@@ -735,13 +762,38 @@ pub fn shadows(app: &App) -> Result<Vec<u8>, Value> {
         .map_err(|e| refused("render_failed", e))
 }
 
+pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<[f64; 3]>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<[f64; 3]>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let mut shared = lock(&s.shared);
+            let r = shared.renderer.as_mut().ok_or("no renderer")?;
+            r.probe_irradiance(&device, &at)
+                .ok_or("no probe points read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<u8>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let shared = lock(&s.shared);
+            let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            r.read_shafts(&device).ok_or("no shafts read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
 /// #1634: each cluster's fill lights as the frame the session drew last walked them, read back
 /// from the cluster pass's lists: nothing on the noop lane, which runs no pass.
 pub fn clusters(app: &App) -> Vec<deep_scene3d_render::fill::Cluster> {
     if app.backend == Backend::Noop {
         return Vec::new();
     }
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let Some(s) = state.scene3d.as_mut() else {
             return Vec::new();
         };
@@ -770,7 +822,7 @@ pub fn draw_on(
         opened.stage.clone(),
     );
     on.worker
-        .call(move |state| -> Result<Drawn, String> {
+        .run(move |state| -> Result<Drawn, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
             let again = (scene.clone(), look.clone());
             {
@@ -787,11 +839,12 @@ pub fn draw_on(
             if delay > 0 {
                 s.view.hold_next();
             }
+            let mut waits = 0;
             let mut drawn = loop {
                 if let Some(d) = s.view.render(n)? {
                     break d;
                 }
-                s.view.wait_free();
+                s.view.wait_free(&mut waits)?;
             };
             s.view.wait_done(drawn.slot);
             let device = s.view.device().clone();
@@ -804,11 +857,12 @@ pub fn draw_on(
                     .is_some_and(|r| r.check_fragments(&device))
             {
                 lock(&s.shared).next = Some(again.clone());
+                waits = 0;
                 drawn = loop {
                     if let Some(d) = s.view.render(n)? {
                         break d;
                     }
-                    s.view.wait_free();
+                    s.view.wait_free(&mut waits)?;
                 };
                 s.view.wait_done(drawn.slot);
             }
@@ -827,7 +881,7 @@ pub fn draw_on(
                 p.resolve_queries(&mut enc);
                 device.queue.submit([enc.finish()]);
                 let _ = p.end_frame();
-                let _ = device.device.poll(wgpu::PollType::wait_indefinitely());
+                let _ = deep_gpu::wait::poll(&device.device, "session3::draw_on");
                 p.process_finished_frame(device.queue.get_timestamp_period())
                     .map(|r| fx::timings(&r))
                     .unwrap_or_default()

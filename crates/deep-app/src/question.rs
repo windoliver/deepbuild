@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::arming::HOLD_STILL;
 use crate::{
     answer::Answer,
-    arming::{Machine, Outcome, Press, Slot, Source, State},
+    arming::{ConfirmationId, Confirming, Machine, Press, Slot, Source, State},
     confirm, copy,
     kinds::{self, Hold, Model},
     states,
@@ -31,10 +31,14 @@ mod reads;
 pub use closed::by_default;
 mod faults;
 pub use faults::Faults;
+pub use hand_on::Offer;
 mod fix;
+mod hand_on;
 mod look;
 mod row;
+mod typed;
 pub use row::Row;
+mod took;
 
 /// The card's least size, in window points, tall enough for a batch of four with its switches (it draws about 525
 /// tall): a slot smaller than this, or than the card as drawn, never arms.
@@ -71,6 +75,7 @@ pub enum Target {
     /// A sign-in task's one button (#1349).
     SignIn,
     Fix,
+    HandOn(usize),
     /// A sign-in task's plan line, which opens the maker's price page (#1349).
     Page,
     /// The count the options past the ninth fold behind, which shows them (#1808).
@@ -113,6 +118,7 @@ pub enum Did {
     /// which answers nothing.
     SignIn(String),
     Fix(String, String),
+    HandOn(Value),
     /// The plan line was pressed (#1349): the shell opens the maker's price page, from the app's own facts.
     Page(String),
 }
@@ -181,6 +187,7 @@ enum SwitchWaiting {
     Step(usize),
     Undo,
     Fix,
+    HandOn(usize),
 }
 
 pub struct Controller {
@@ -196,6 +203,7 @@ pub struct Controller {
     send_down: Option<Source>,
     send_waiting: Option<SendWaiting>,
     switch_waiting: Option<SwitchWaiting>,
+    open: Option<ConfirmationId>,
     /// What the card says after a refused press, until it arms.
     holding: Option<&'static str>,
     /// Whether the card, as laid out, showed its end: unmeasured, not yet, or once (#1808).
@@ -214,6 +222,8 @@ pub struct Controller {
     /// What the window drew of the pictures the card's taste calls judge (#3234).
     pictures: crate::pictures::Pictures,
     diff: Vec<DiffFile>,
+    hand: hand_on::Hand,
+    ended: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -270,6 +280,7 @@ impl Controller {
             send_down: None,
             send_waiting: None,
             switch_waiting: None,
+            open: None,
             holding: None,
             end: None,
             fold_open: false,
@@ -281,6 +292,8 @@ impl Controller {
             now,
             pictures: Default::default(),
             diff: Vec::new(),
+            hand: Default::default(),
+            ended: None,
         };
         controller.pictures = crate::pictures::Pictures::new(&controller.listed());
         controller.machine.hold(controller.held(), now);
@@ -311,6 +324,7 @@ impl Controller {
             State::Presented { .. } => "presented",
             State::Armed { .. } => "armed",
             State::Answered { .. } => "answered",
+            State::Closed { .. } => "closed",
         }
     }
 
@@ -512,6 +526,19 @@ impl Controller {
         self.hold_changed(events, now);
         // Answered on another device, decided for you or defaulted: the core refuses any answer now.
         if !states::is_open(events, &self.model.ask) {
+            if let Some(at) = states::ended(events, &self.model.ask) {
+                if crate::plain::planted("gone-card-stays-live") {
+                    return;
+                }
+                self.ended = Some(copy::fill(
+                    "question.agent_stopped",
+                    &[&states::moment(at, now)],
+                ));
+                self.machine.closed();
+                self.send_down = None;
+                self.send_waiting = None;
+                return;
+            }
             self.machine.withdrawn();
             self.send_down = None;
             self.send_waiting = None;
@@ -647,6 +674,10 @@ impl Controller {
             }),
             Row::Text(self.model.question.clone()),
         ];
+        if let Some(ended) = &self.ended {
+            rows.push(Row::Text(ended.clone()));
+            return rows;
+        }
         // #1348's planted card line, in a test build only.
         if crate::plain::planted("card-line-pr") {
             rows.push(Row::Text(crate::plain::PLANTED_PR_LINE.to_owned()));
@@ -824,6 +855,7 @@ impl Controller {
         if !self.faults.no_default {
             rows.push(Row::Text(self.default_line()));
         }
+        rows.extend(self.hand_rows());
         if !self.words.is_empty() {
             rows.push(Row::Text(copy::fill("question.your_words", &[&self.words])));
         }
@@ -896,7 +928,12 @@ impl Controller {
         .map(|text| visible(&text))
         .collect();
         self.page_rows().into_iter().partition(|row| match row {
-            Row::Option { .. } | Row::Fold { .. } | Row::Undo | Row::SignIn | Row::Fix => false,
+            Row::Option { .. }
+            | Row::Fold { .. }
+            | Row::Undo
+            | Row::SignIn
+            | Row::Fix
+            | Row::HandOn { .. } => false,
             Row::Text(text) => !last.contains(text),
             _ => true,
         })
@@ -960,8 +997,7 @@ impl Controller {
         self.model.approve()
     }
 
-    /// A press, down or up, at its own timestamp; `now` is when it was delivered, which the usage rows carry.
-    pub fn press(&mut self, input: Input, events: &[Value], now: u64) -> Did {
+    fn pressed(&mut self, input: Input, events: &[Value], now: u64) -> Did {
         let Input {
             t,
             source,
@@ -971,9 +1007,7 @@ impl Controller {
         // While the OS asks about one press, no other input the card can't trust counts: the prompt is modal, and
         // one confirmation answers one press.
         if !source.trusted()
-            && (self.machine.confirming().is_some()
-                || self.send_waiting.is_some()
-                || self.switch_waiting.is_some())
+            && (self.open.is_some() || self.send_waiting.is_some() || self.switch_waiting.is_some())
         {
             return Did::Nothing;
         }
@@ -988,6 +1022,7 @@ impl Controller {
                 _ => Did::Nothing,
             },
             Target::Fix => self.fix_press(phase, shown, source),
+            Target::HandOn(index) => self.hand_press(index, phase, shown, source),
             Target::Page => match (&self.model.price_page, phase) {
                 (Some(page), Phase::Up) if shown => Did::Page(page.clone()),
                 _ => Did::Nothing,
@@ -1044,7 +1079,9 @@ impl Controller {
                     if !shown {
                         return Did::Nothing;
                     }
-                    self.machine.tick(t);
+                    if source.trusted() {
+                        self.machine.tick(t);
+                    }
                     if self.machine.accepts(t) {
                         self.send_down = Some(source);
                         Did::Nothing
@@ -1054,7 +1091,9 @@ impl Controller {
                     }
                 }
                 Phase::Up => {
-                    self.machine.tick(t);
+                    if source.trusted() {
+                        self.machine.tick(t);
+                    }
                     let Some(down) = self.send_down.take() else {
                         return Did::Nothing;
                     };
@@ -1156,10 +1195,6 @@ impl Controller {
         }
     }
 
-    pub fn type_words(&mut self, words: &str) {
-        self.words = words.to_owned();
-    }
-
     /// Attaches an image: it is kept by its SHA-256, which the answer carries.
     pub fn attach_image(&mut self, bytes: &[u8]) -> String {
         let digest = format!("{:x}", Sha256::digest(bytes));
@@ -1167,17 +1202,12 @@ impl Controller {
         digest
     }
 
-    /// Turns a step's switch; a step that can't be undone runs only once its own switch is on.
-    pub fn toggle_step(&mut self, index: usize) {
-        if let Some(step) = self.model.steps.get(index) {
-            let on = !step.on;
-            self.model.switch(index, on);
-        }
-    }
-
-    /// The OS answered its prompt for the waiting press: confirmed, that press answers, once; cancelled, the ask
-    /// stays open and the card armed.
+    /// The OS answered the card's open prompt: confirmed, the press it named answers, once; cancelled, the ask stays
+    /// open and the card armed. A press the card moved on from since answers nothing.
     pub fn confirmed(&mut self, confirmed: bool, events: &[Value], now: u64) -> Did {
+        let Some(prompt) = self.open.take() else {
+            return Did::Nothing;
+        };
         if confirmed {
             PASSED_ONCE.store(true, Ordering::SeqCst);
         }
@@ -1192,12 +1222,13 @@ impl Controller {
                 (true, SwitchWaiting::Undo) if self.undoable() => self.undo_answer(now, now),
                 (true, SwitchWaiting::Undo) => Did::Nothing,
                 (true, SwitchWaiting::Fix) => self.fix_did().unwrap_or(Did::Nothing),
+                (true, SwitchWaiting::HandOn(to)) => self.hand_did(to).unwrap_or(Did::Nothing),
             };
         }
         // The ask's own steps were switched off while the OS asked: the approval waits for its switch again.
-        if let Some((_, option)) = self.machine.confirming() {
+        if let Some(Confirming { option, .. }) = self.machine.confirming() {
             if self.is_allow(option) && !self.model.own_on() {
-                self.machine.confirmed(false);
+                self.machine.confirmed(prompt, false);
                 self.send_waiting = None;
                 self.switch_first = true;
                 return Did::Nothing;
@@ -1206,7 +1237,7 @@ impl Controller {
         if self.machine.confirming().is_some() {
             // An option's prompt came after the Send's: the Send's answers nothing now.
             self.send_waiting = None;
-            let outcome = self.machine.confirmed(confirmed);
+            let outcome = self.machine.confirmed(prompt, confirmed);
             return self.took(outcome, now, events, now);
         }
         if let Some(waiting) = self.send_waiting.take() {
@@ -1262,32 +1293,6 @@ impl Controller {
     pub fn notification_action(&mut self, events: &[Value], now: u64) {
         if self.faults.notification_action_answers {
             self.answer_default(events, now);
-        }
-    }
-
-    fn took(&mut self, outcome: Outcome, t: u64, events: &[Value], now: u64) -> Did {
-        match outcome {
-            Outcome::Ignored => Did::Nothing,
-            Outcome::Refused { says, .. } => self.refuse(says, now),
-            Outcome::Answered { option, .. } => {
-                self.send_waiting = None;
-                self.answer_option(option, t, events, now);
-                Did::Answered
-            }
-            Outcome::NeedsConfirmation { option, .. } => {
-                self.send_waiting = None;
-                if self.faults.reuses_confirmation && PASSED_ONCE.load(Ordering::SeqCst) {
-                    let outcome = self.machine.confirmed(true);
-                    return self.took(outcome, t, events, now);
-                }
-                let label = self
-                    .model
-                    .options
-                    .get(option)
-                    .map(|option| option.label.as_str())
-                    .unwrap_or_default();
-                Did::NeedsConfirmation(confirm::reason(&self.model.question, label))
-            }
         }
     }
 

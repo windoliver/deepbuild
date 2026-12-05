@@ -354,7 +354,7 @@ pub(crate) fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderIma
         p.swap(0, 2);
     }
     let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(frame)])))
+    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
 }
 
 pub(crate) fn refused(code: &str) -> Value {
@@ -446,6 +446,11 @@ pub fn draw(hub: &mut Hub<'_>, replies: Vec<Value>, out: &str, t: i64, scale: f6
             }
             // #1729: its assets and maps from the evidence store, as render-back reads them.
             let mut live = Value::Object(stamped.clone());
+            hub.settle_camera(&panel_id, t);
+            let viewed = hub.scopes.get(&panel_id).filter(|s| s.scope.moved());
+            if let Some(pose) = viewed.map(|s| s.scope.pose()) {
+                deep_canvas_scene3d::follow::posed(&mut live, &pose);
+            }
             hub.lens_into(&panel_id, &mut live, t);
             let Ok(frame) = hub.evaluate3d(&live, t, drawn_size) else {
                 continue;

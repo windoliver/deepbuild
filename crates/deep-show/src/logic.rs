@@ -212,7 +212,10 @@ impl Hub<'_> {
             &self.startup.sealed,
             form,
             track,
-            &|sha| crate::evidence::read(root, sha),
+            &|sha| {
+                crate::evidence::read(root, sha)
+                    .or_else(|| deep_logic::first_party::asset(sha).map(<[u8]>::to_vec))
+            },
             late,
             planted,
         )
@@ -399,7 +402,9 @@ impl Hub<'_> {
             // #1164: `hash`, the SHA-256 of the bytes the engine runs (sandbox@1's rewrite); #194:
             // `bake_key`, which covers its data assets' hashes too.
             let key = deep_logic::bake_key(&piece, i, &entries);
-            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key}));
+            let source = form["items"][id]["params"]["source"].clone();
+            let receipts = deep_logic::provenance::receipts_of(&piece.items[i].program);
+            out.insert(id.clone(), json!({"region_map": region_map, "steps": read, "trap": trap, "hash": piece.items[i].hash, "bake_key": key, "source": source, "receipts": receipts}));
         }
         json!({"logic": out})
     }
@@ -511,6 +516,15 @@ pub(crate) fn started(mut args: Vec<String>) -> Vec<String> {
                 std::process::exit(2);
             };
             deep_logic::world::step_blocks::answer_as(verdict);
+        } else if flag == "--metering" {
+            let read = std::fs::read_to_string(value).map_err(|e| e.to_string());
+            if read
+                .and_then(|t| deep_logic::budget::record_from(&t))
+                .is_err()
+            {
+                println!("{}", crate::bad_input());
+                std::process::exit(2);
+            }
         } else if flag == "--planted" && value == NAME {
             SUMS_IN_FINISH_ORDER.store(true, std::sync::atomic::Ordering::Relaxed);
         } else {

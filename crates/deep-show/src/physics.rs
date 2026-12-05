@@ -27,6 +27,32 @@ mod lap;
 pub(crate) mod saves;
 pub(crate) use derive::{parse, Bake};
 
+#[derive(Clone, Copy)]
+pub(crate) enum Series {
+    None,
+    All,
+    Play,
+}
+
+fn kept_fields(reply: &Value) -> Value {
+    let mut kept = serde_json::Map::new();
+    for (id, states) in reply["bodies"].as_object().into_iter().flatten() {
+        let first = states.get(0).and_then(Value::as_object);
+        let fields: Vec<&String> = first.into_iter().flat_map(|s| s.keys()).collect();
+        kept.insert(id.clone(), json!(fields));
+    }
+    for id in reply["poses"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(id, _)| id)
+    {
+        kept.entry(id.clone())
+            .or_insert_with(|| json!(["pos", "rot"]));
+    }
+    Value::Object(kept)
+}
+
 /// The physics module the full set seals, on the Rapier backend this build links, its pins as
 /// cargo resolved them (#1920); `test-physics-hands-no-changes` seals #1918's planted one, whose
 /// readings entry hands the column view no changed ranges; `test-physics-rapier-patch` the same
@@ -305,6 +331,10 @@ pub(crate) fn derives_inputs(form: &Value) -> bool {
 }
 
 impl Hub<'_> {
+    pub(crate) fn physics_planted(&self) -> deep_canvas_physics::Planted {
+        deep_canvas_physics::Planted::module(self.scenario.module_planted.as_deref())
+    }
+
     /// Each world `form` lists under `worlds`, baked over the transport's span in its scene, as
     /// [`deep_play::worlds::inline`] bakes it, with this build's fired entries and plants.
     pub(crate) fn inline_worlds(
@@ -317,7 +347,12 @@ impl Hub<'_> {
             fired: &derive::fired,
             modules_first: derive::MODULES_FIRST,
             whole_transform: self.planted(crate::hub::Planted::Physics(Planted::WholeTransform)),
+            planted: self.physics_planted(),
             assets: Some(&|sha| crate::evidence::read(root, sha)),
+            pool: self.sched.options.pool.as_deref().map(|p| {
+                let threads = self.sched.options.threads;
+                (p, threads.unwrap_or_else(|| p.performance_cores()))
+            }),
         };
         deep_play::worlds::inline(&self.startup.sealed, form, track, &host)
     }
@@ -411,7 +446,9 @@ impl Hub<'_> {
         let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
             .unwrap_or(0)
             .max(0);
-        let run = Run::new(None).expect("the unplanted runner");
+        let run = Run::new(None)
+            .expect("the unplanted runner")
+            .planting(self.physics_planted());
         let mut by_world: std::collections::BTreeMap<&str, Vec<(&str, &str, &str)>> =
             Default::default();
         for n in names {
@@ -435,7 +472,7 @@ impl Hub<'_> {
                             .collect::<Vec<_>>()),
                     )
                 })?;
-            let kept = derive::kept(form, id, &w, core).map_err(|r| {
+            let kept = derive::kept(form, id, &w, core, self.physics_planted()).map_err(|r| {
                 refused(
                     id,
                     json!([{"code": r.code, "path": r.path, "what": r.what}]),
@@ -464,7 +501,7 @@ impl Hub<'_> {
     /// its transport's span in its scene, on the core's input track `b.track` with every entry a
     /// canvas module fires: its key, steps, step hashes, bodies, occurrences and kept entries.
     pub(crate) fn physics_bake(&self, b: &Bake) -> Value {
-        self.physics_bake_read(b, false)
+        self.physics_bake_read(b, Series::None)
     }
 
     pub(crate) fn balances_judged(&mut self, doc_id: &str, most: f64) -> Option<Vec<Value>> {
@@ -486,9 +523,9 @@ impl Hub<'_> {
         judged
     }
 
-    /// The bake `physics_bake` answers, every body's state after each step and the occurrences
-    /// with it; with `bodies`, also each output's values (#540's `world`).
-    pub(crate) fn physics_bake_read(&self, b: &Bake, bodies: bool) -> Value {
+    /// The bake `physics_bake` answers; with `bodies`, also every body's state after each step
+    /// and the occurrences (#540's `world`).
+    pub(crate) fn physics_bake_read(&self, b: &Bake, series: Series) -> Value {
         let Some(doc) = self.sessions.get(&b.doc).and_then(|s| s.document()) else {
             return json!({"ok": false, "code": "no_revision"});
         };
@@ -525,20 +562,32 @@ impl Hub<'_> {
         } else {
             &b.track[..]
         };
+        let planted = self.physics_planted();
         let derive_started = std::time::Instant::now();
-        let kept = match derive::kept(&doc, &b.world, &w, core) {
+        let kept = match derive::kept(&doc, &b.world, &w, core, planted) {
             Ok(k) => k,
             Err(r) => return json!({"ok": false, "code": r.code, "path": r.path, "what": r.what}),
         };
         let derive_ms = derive_started.elapsed().as_secs_f64() * 1000.0;
         let steps = crate::stepped::steps_of(&doc, world, span, step_flicks(&w));
         let mut call = json!({"call": "bake", "scene": doc, "world": b.world, "steps": steps, "frame_rate": rate,
-                          "track": derive::track_of(&kept)});
-        if bodies {
-            call["values"] = json!(true);
+                          "track": derive::track_of(&kept), "read": []});
+        match series {
+            Series::None => {
+                call.as_object_mut().map(|c| c.remove("read"));
+            }
+            Series::All => {
+                call.as_object_mut().map(|c| c.remove("read"));
+                call["values"] = json!(true);
+            }
+            Series::Play => {
+                (call["read"], call["poses"]) =
+                    deep_play::worlds::kept_series(&doc, &b.world, &w, planted);
+            }
         }
         let reply = Run::new(None)
             .expect("the unplanted runner")
+            .planting(planted)
             .answer(&call)
             .unwrap_or(Value::Null);
         if reply["ok"] != json!(true) {
@@ -554,7 +603,7 @@ impl Hub<'_> {
             }
         }
         let mut out = json!({"ok": true, "key": reply["key"], "steps": steps, "step_hashes": reply["step_hashes"], "inputs": kept});
-        if deep_canvas_physics::planted("replay_press_skips_world") {
+        if planted.is("replay_press_skips_world") {
             let step = step_flicks(&w);
             let replayed =
                 first_replayed_step(&doc, &reply["occurrences"]).map(|k| k as i64 * step);
@@ -569,21 +618,31 @@ impl Hub<'_> {
                     world: b.world.clone(),
                     track: heard,
                 };
-                return self.physics_bake_read(&deaf, bodies);
+                return self.physics_bake_read(&deaf, series);
             }
         }
         out["derive_ms"] = json!(derive_ms);
-        if deep_canvas_physics::planted("replay_stalls_world") {
+        if planted.is("replay_stalls_world") {
             if let Some(held_from) = first_replayed_step(&doc, &reply["occurrences"]) {
                 if let Some(hashes) = out["step_hashes"].as_array_mut() {
                     hashes.truncate(held_from + 1);
                 }
             }
         }
-        out["bodies"] = reply["bodies"].clone();
-        out["occurrences"] = reply["occurrences"].clone();
-        if bodies {
-            out["values"] = reply["values"].clone();
+        match series {
+            Series::None => {
+                out["bodies"] = reply["bodies"].clone();
+                out["occurrences"] = reply["occurrences"].clone();
+            }
+            Series::All => {
+                out["bodies"] = reply["bodies"].clone();
+                out["occurrences"] = reply["occurrences"].clone();
+                out["values"] = reply["values"].clone();
+            }
+            Series::Play => {
+                out["occurrences"] = reply["occurrences"].clone();
+                out["kept"] = kept_fields(&reply);
+            }
         }
         out
     }
@@ -658,16 +717,20 @@ impl Hub<'_> {
         for (id, world) in form["worlds"].as_object().into_iter().flatten() {
             let w = deep_physics_rapier::bound::expand(Some(form), world)
                 .and_then(|d| check(&d, &RAPIER3D, &deep_canvas_physics::roles::TABLE));
-            let Some(kept) = w
-                .ok()
-                .and_then(|w| Some((derive::kept(form, id, &w, &track).ok()?, w)))
-            else {
+            let Some(kept) = w.ok().and_then(|w| {
+                Some((
+                    derive::kept(form, id, &w, &track, self.physics_planted()).ok()?,
+                    w,
+                ))
+            }) else {
                 continue;
             };
             let k = t / step_flicks(&kept.1).max(1);
             let call = json!({"call": "bake", "scene": form, "world": id, "steps": k + 1,
                               "frame_rate": rate, "track": derive::track_of(&kept.0), "read": []});
-            let run = Run::new(None).expect("the unplanted runner");
+            let run = Run::new(None)
+                .expect("the unplanted runner")
+                .planting(self.physics_planted());
             let reply = run.answer(&call).unwrap_or(Value::Null);
             if let Some(hash) = reply["step_hashes"].get(k as usize).and_then(Value::as_str) {
                 out.push(CarriedState {

@@ -1,0 +1,27 @@
+Base commit: 762da65bf (Merge pull request #4126 from windoliver/feat/945-example-ladder), main
+Built first: npm ci; npm run build --workspaces; CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo build --locked -q -p deep-hook
+Command: NO_COLOR=1 npx vitest run tests/acceptance/4027 --testTimeout=600000 --no-file-parallelism
+Date: 2026-12-01
+Node: ~/.local/share/fnm/node-versions/v24.22.0 (v24.22.0)  vitest 5.0.5
+Exit code: 1
+Result: Test Files 4 failed (4); Tests 8 failed (8). Duration 117.5 s.
+
+No test passed at the base. All of them read BLOCKED, as expected for a base without a gateway:
+
+AC1 scope.test.ts (2 tests), AC2 revoke.test.ts (2 tests), AC3 authority.test.ts (3 tests: read_only, propose, work_run)
+each failed at the same step:
+  "BLOCKED: the hub serves no MCP gateway at mcp.gateway.listen 127.0.0.1:<port> (nothing accepts a connection there
+   15 s after its ready line)"
+  The hub started on the seeded record, with an open authority ask (effect.push, with a plan) and a task with
+  definition.locked, and with mcp.gateway set in its config.json. Nothing listened on the gateway's port.
+
+AC4 plant.test.ts failed because the hub wouldn't start:
+  "BLOCKED: the hub didn't start (deep hub run): exit {"code":1,"signal":null}; stderr: <checkout>/packages/hub/dist/plant.js:161
+   ... Error: DEEP_HUB_PLANT=gateway-skips-scope names no planted program"
+
+Checked of the harness at the base:
+  - Seeding the asks core requires an authority ask to have a plan, and plan.proposed@1 requires a sha256 diff. Both
+    were fixed in the helper before this run, and the hubs started on the seeded record.
+  - Without a deep-hook in target/debug the hub stops at start with "no deep-hook is built"; the README's run builds it.
+Not checked at the base: the HTTP client (Client), the refusal readings, and eventsNaming against a live gateway,
+because the base has none.

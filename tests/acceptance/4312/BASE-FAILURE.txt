@@ -1,0 +1,36 @@
+#4312: why each test fails at the base 51a747be4 ("Merge pull request #4693"). A note, not a run.
+
+Neither test was run, at the base or anywhere else. The build of deep-show (features full) was started under
+scripts/lease in this tree's own target folder (target/acceptance-4312). It waited about 10 minutes for a grant on a
+loaded machine, then compiled for 21 minutes and reached about 700 dependency crates without reaching deep-show. Past
+the 30-minute limit it was stopped by its PID (cargo exit 143). What each test meets first was read from the base's
+code, not observed.
+
+What was run:
+- `node node_modules/typescript/bin/tsc -p tests/acceptance/4312/tsconfig.json`: exit 0.
+- `node node_modules/vitest/vitest.mjs list --root tests/acceptance/4312`: 2 tests in camera.test.ts.
+
+What the base has, from its code:
+- crates/deep-show/src/export.rs `export_drawn`: for a 2D document, `film::sides` is `None` when the document has no
+  shots. The frame then goes to `printed_frame` (opaque) or `canonical_rgba`, and `printed_frame` falls back to
+  `canonical_rgba` when the look doesn't print.
+- crates/deep-show/src/frames.rs `canonical_rgba` rasters the prepared drawing at the document's size over the look's
+  ground. Nothing on this path calls deep-canvas-marks' `drawn::view_of` or `drawn::through`. In deep-show only
+  export/share.rs reads `drawn::camera_of`, for #904's empty-view refusal. The GPU film path
+  (crates/deep-gpu-layer/src/film.rs) is the one that applies the camera, as the issue says.
+- So at the base a no-shot 2D frame is drawn as if the camera were the identity: each item sits at its world place in
+  pixels, whatever the camera's target and view width are.
+
+What each test meets first at the base:
+- "the lamp at 3 s, its camera target panned to x 20000, exports a frame holding only the ground": both stills export.
+  The 0 s fixture check passes, since the lamp's camera is the identity at 0 s. The 3 s frame still holds the block
+  (held at x 700 from 1.5 s, [700, 100, 400, 300]) and the ink band ([0, 420, 1200, 210]), so the assertion "at 3 s
+  the camera sees no item, so no pixel differs from the ground" fails. It reports a box of about [0, 100, 1200, 630]
+  and about 372,000 pixels instead of {box: null, count: 0}.
+- "a 10 × 10 block seen through a camera of view width 100 on a 200-wide frame lands at (p − target) × 2 + center, and
+  moves 30 px left when the target pans 15 right": the 0 s assertion fails first. The block is drawn at its world box,
+  {box: [90, 40, 100, 50], count: 100}, where {box: [80, 30, 100, 50], count: 400} is expected. At 1 s the base would
+  draw it at the same unpanned place, where [50, 30, 70, 50] is expected.
+
+Neither test needs a planted twin. A frame drawn without the camera is the wrong program each one names, and the base
+is that program.

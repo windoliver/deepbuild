@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { factsFiles, readFacts } from '@deepbuild/adapters/unchecked';
+import { ADAPTERS, FOREIGN } from '@deepbuild/adapters';
 import { isRecord as isObj } from '@deepbuild/contracts';
 import { tomlValue } from './codex-settings.js';
 
@@ -28,9 +29,10 @@ interface LoadEntry {
   memoryIndex: { file: string; maxLines: number; maxBytes: number } | null;
   stops: { cause: 'untrusted'; file: string; key: string; value: string }[];
   loadEvent: { hook: string; file: string; reason?: string; silent?: string[] } | null;
+  globCase?: { match: 'insensitive' | 'sensitive'; from: string };
 }
 /** An agent with a rule-load entry: its name as its facts file has it, the name you read, its newest version and that version's entry. */
-interface Loader { agent: string; name: string; version: string; entry: LoadEntry }
+interface Loader { agent: string; adapter: string; name: string; version: string; entry: LoadEntry }
 /** A file an agent loses lines of: its first line lost, why, and the words that say so. */
 export interface Lost { agent: string; name: string; version: string; path: string; line: number; text: string; cause: Cause; why: string; fix: string; by?: string }
 /** The planted wrong programs a doctor runs (#1514): each file against the whole budget, and the memory index by its lines alone. */
@@ -56,10 +58,28 @@ export function loaders(): Loader[] {
     const version = Array.isArray(facts.versions) ? String(facts.versions.at(-1)) : '';
     const entry = entries.find((e) => e.versions.includes(version)) ?? entries.at(-1);
     const agent = file.slice(0, -'.facts.json'.length);
-    return entry ? [{ agent, name: NAMES[agent] ?? agent, version, entry }] : [];
+    return entry ? [{ agent, adapter: String(facts.agent), name: NAMES[agent] ?? agent, version, entry }] : [];
   });
 }
 
+function folds(l: Loader): boolean {
+  const g = l.entry.globCase;
+  if (g?.match !== 'insensitive') return false;
+  const parts = (v: string): number[] => v.split(/[.+-]/).map((n) => Number.parseInt(n, 10) || 0);
+  const [a, b] = [parts(l.version), parts(g.from)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return true;
+}
+export function foldsCase(rel: string): boolean {
+  return folding().some((l) => l.entry.sets.some((s) => s.files.some((name) => {
+    if (!name.includes('*') || dirname(name) !== dirname(rel)) return false;
+    const [head, tail] = basename(name).split('*') as [string, string];
+    return basename(rel).startsWith(head) && basename(rel).endsWith(tail);
+  })));
+}
+export const previewFolds = (): boolean => folding().length > 0;
+let folders: Loader[] | undefined;
+const folding = (): Loader[] => (folders ??= loaders().filter(folds));
 /** A path the entry writes under the agent's home (`~/.codex/…`), under the folder its variable names when that is set. */
 function expand(path: string, entry: LoadEntry): string {
   const moved = entry.home.env ? process.env[entry.home.env] : undefined;
@@ -273,7 +293,14 @@ export function marksOf(path: string, line: number, lost: readonly Lost[], recor
   }
   return marks;
 }
+const shipped = loaders();
+const stemOf = new Map(shipped.map((l) => [l.adapter, l.agent]));
+const adapterOfName = (name: string): string => ADAPTERS[name] ?? name;
 /** The agent a recorded session ran, as its facts file names it. */
-export const agentOf = (recorded: string | null | undefined): string => (recorded === 'claude' ? 'claude-code' : String(recorded ?? ''));
+export const agentOf = (recorded: string | null | undefined): string => {
+  const name = String(recorded ?? '');
+  return FOREIGN.has(name) ? name : (stemOf.get(adapterOfName(name)) ?? name);
+};
+export const hearsScopedRules = (agent: string): boolean => !FOREIGN.has(agent) && stemOf.has(adapterOfName(agent));
 /** The paths a session.loaded event's data names. */
 export const pathsOf = (data: unknown): string[] => (isObj(data) && Array.isArray(data.files) ? data.files.flatMap((f) => (isObj(f) && typeof f.path === 'string' ? [f.path] : [])) : []);

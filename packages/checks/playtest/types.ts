@@ -22,7 +22,7 @@ export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | Mo
  */
 export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'> };
 
-export interface Goal { name: string; when: string; each?: boolean }
+export interface Goal { name: string; when: string; hold?: Span; each?: boolean }
 export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */
@@ -72,6 +72,7 @@ export interface PlayAnswer {
   memory?: { step: number; bytes: number }[];
   /** #556: each array the run asked `changes` for, at step 0 and at each step it differs from the step before. */
   changes?: Record<string, { step: number; value: unknown }[]>;
+  access?: unknown;
 }
 /** `deep.canvas.play`'s run. */
 export interface PlayRun {
@@ -86,6 +87,7 @@ export interface PlayRun {
   soak?: { every: number };
   /** #1048: a model bot's replies so far, `[step, action, a, b]`, each played when the piece lists it at that step. */
   rows?: number[][];
+  access?: Record<string, unknown>;
 }
 export type Play = (piece: string, run: PlayRun) => Promise<PlayAnswer>;
 

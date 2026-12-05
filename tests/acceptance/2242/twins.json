@@ -1,0 +1,7 @@
+{
+  "#2242.7d5d17e5": ["double_inertia", "no_friction"],
+  "#2242.f3f28650": ["inertia_ignored"],
+  "#2242.75759b2a": ["angular_damping_005"],
+  "#2242.87160903": ["no_gyroscopic"],
+  "#2242.6c73063d": ["sensor_drops_sleepers"]
+}

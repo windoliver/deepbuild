@@ -52,12 +52,14 @@ pub mod find;
 pub mod footprint;
 pub mod frame;
 pub mod gpu_view;
+mod handed;
 #[cfg(all(feature = "hdr-fixture", target_os = "macos"))]
 pub mod hdr_fixture;
 #[cfg(target_os = "macos")]
 pub mod hdr_layer;
 pub mod hosted;
 pub mod hub;
+#[cfg(unix)]
 pub mod hub_down;
 pub mod icons;
 /// #1486: chrome thumbnails through the one image service.
@@ -80,6 +82,8 @@ pub mod panel_check;
 #[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
+#[cfg(feature = "panel-check")]
+mod panel_panes;
 pub mod panel_rules;
 pub mod panel_tree;
 pub mod panel_values;
@@ -95,6 +99,7 @@ pub mod said;
 /// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
 #[cfg(target_os = "macos")]
 pub mod scene_view;
+pub mod signals;
 // Issue #1498: select and copy the text the window draws.
 pub mod select;
 pub mod setup;
@@ -211,7 +216,11 @@ pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 pub fn deepbuild_module() -> HostModule {
     let module = HostModule::new("deepbuild")
         .function("needs_you", |_| needs_you())
-        .function("sessions", |_| sidebar_sessions());
+        .function("sessions", |_| sidebar_sessions())
+        .function("signal_new", signals::made)
+        .function("signal_get", signals::read)
+        .function("signal_set", signals::set)
+        .function("signal_marks", signals::marked);
     #[cfg(feature = "spike")]
     let module = module.function("quotes", |_| {
         let interval: serde_json::Value = serde_json::from_str(QUOTES).expect("valid JSON");
@@ -394,7 +403,7 @@ fn pushed(name: &str) -> Option<Result<HostValue, HostError>> {
     })
 }
 
-fn host_to_json(value: &HostValue) -> serde_json::Value {
+pub(crate) fn host_to_json(value: &HostValue) -> serde_json::Value {
     use serde_json::Value;
     match value {
         HostValue::Bool(value) => Value::Bool(*value),
@@ -413,7 +422,7 @@ fn host_to_json(value: &HostValue) -> serde_json::Value {
     }
 }
 
-fn json_to_host(value: &serde_json::Value) -> HostValue {
+pub(crate) fn json_to_host(value: &serde_json::Value) -> HostValue {
     use serde_json::Value;
     match value {
         Value::Null => HostValue::Null,
@@ -442,8 +451,8 @@ pub fn new_runtime() -> anyhow::Result<Rc<ShellRuntime>> {
     ShellRuntime::new_isolated_with_components(components()?)
 }
 
-/// Registers gpui-shell's component catalog, the shipped views and DeepBuild's empty-policy
-/// default.
+/// Registers the shipped views and DeepBuild's empty-policy default after `gpui_kit::init`, the toolkit's one init:
+/// each init binds its keys again, and one Return in the box then sent its words once per binding (#4710).
 pub fn init(cx: &mut App) {
     // The chrome's code face is bundled, not the system's (#1458), so GPUI's text system is given it; a test build's
     // planted row asks for the canvas's face, which it's given too.
@@ -453,10 +462,9 @@ pub fn init(cx: &mut App) {
     let faces = deep_text::FACES
         .iter()
         .filter(|face| face.family == code.as_ref() || Some(face.family) == canvas)
-        .map(|face| std::borrow::Cow::Borrowed(face.bytes()))
+        .filter_map(|face| Some(std::borrow::Cow::Borrowed(face.bytes()?)))
         .collect();
     let _ = cx.text_system().add_fonts(faces);
-    gpui_shell::components::init(cx);
     views::register_views(cx);
     card::init(cx);
     commands::init(cx);

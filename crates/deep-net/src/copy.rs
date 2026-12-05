@@ -138,6 +138,16 @@ pub trait Stepper {
     fn drawn(&self) -> Option<Value> {
         None
     }
+    fn arrays(&mut self) -> Vec<Array> {
+        Vec::new()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Array {
+    pub path: String,
+    pub width: usize,
+    pub values: Vec<f64>,
 }
 
 /// How a planted defect changes its field's value: `n` added to it, or bit `b` of its bits

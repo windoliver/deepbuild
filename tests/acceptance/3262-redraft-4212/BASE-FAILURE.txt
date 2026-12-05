@@ -1,0 +1,66 @@
+Base commit: 16ebe63b5 (origin/main, "Merge pull request #4657"). No implementation of #4212.
+Date: 2026-12-04  darwin-arm64 (Mac17,10), Node 24.22.0 (nvm); npm ci --ignore-scripts, then npm run build --workspaces
+deep-show: the base's debug build, given as DEEP_BIN_DIR (built at 16ebe63b5 outside this worktree: here cargo build
+--locked fails on the parent checkout's .cargo/config.toml patch, and target/ was deleted for disk).
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/3262-redraft-4212/tsconfig.json exits 0.
+Each file run once after measured times were left out of the comparison. Lines are the tests' own, trimmed.
+
+Planted side: twins/refuses-ended-sessions-calls/crates/deep-show/src/canvas_side.rs is the base's file byte for byte,
+so the base's run is the plant's run. Both files fail at their assertion, naming the first call whose reply differs,
+and that is the first call after a session's end: call 153 of the script (session 0's last call is 152), call 3 of
+#806's two figures. The 17 other scenarios of ac3-suites agree with the reference on every call.
+
+An earlier run of ac3-script, before measured times were left out, failed at call 17 (before any session ended) on
+`reply.snapshots[0].finite.gpu_ms` 0.02425 from the side and 0.025875 from a fresh hub: a GPU reading (README:
+Measured times are left out of the comparison). It is replaced by the run below.
+
+== ac3-script.test.mjs
+Command: DEEP_BIN_DIR=<base build> node --test tests/acceptance/3262-redraft-4212/ac3-script.test.mjs
+18:21  up 10 days, 12:10, 2 users, load averages: 206.14 199.90 171.03
+Fri Dec  4 18:21:16 PST 2026
+✖ AC3 #3262.693f8038 on #3222's 16-session script, where each session ends after its last call, every reply of the canvas side equals the reply of a fresh hub that agrees with the record (849432.552459ms)
+ℹ 240 calls played ({"revision":96,"patch":32,"render_back_2d":32,"render_back_3d":32,"check":32}, and a read after each session's end), 160 kept; 16 session ends; 93 fresh hubs; outcomes {"presented":192,"applied":32,"none":16}
+ℹ tests 1
+ℹ pass 0
+ℹ fail 1
+ℹ duration_ms 849733.118541
+✖ failing tests:
+test at tests/acceptance/3262-redraft-4212/ac3-script.test.mjs:9:1
+✖ AC3 #3262.693f8038 on #3222's 16-session script, where each session ends after its last call, every reply of the canvas side equals the reply of a fresh hub that agrees with the record (849432.552459ms)
+  AssertionError [ERR_ASSERTION]: AC3 #3262.693f8038: on #3222's 16-session script, call 153 (revisions on doc 01JC3200000000000000000003) is the first call whose reply differs from that of a fresh hub whose world still holds the sessions that ended (the last after call 152) and that played the 112 kept calls before it: `reply.revisions[0].state` is "current" from the side and "superseded" from a fresh hub
+real	14m9.850s
+user	3m59.779s
+sys	0m24.706s
+exit 1
+18:35  up 10 days, 12:24, 2 users, load averages: 188.91 186.88 180.97
+
+== ac3-suites.test.ts
+Command: DEEP_BIN_DIR=<base build> NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/3262-redraft-4212/ac3-suites.test.ts --testTimeout=1200000 --silent=false --reporter=verbose
+18:50  up 10 days, 12:39, 2 users, load averages: 178.72 184.50 186.86
+Fri Dec  4 18:50:00 PST 2026
+AC3 #3262.693f8038 #393 AC4, AC6 as #806 plays it (writer: writer layers: stamped from the connection, the peer check, no session, a payload that names its layer or writer): 18 calls, 11 kept, 0 session ends, 8 fresh hubs, outcomes {"presented":6,"none":8,"refused":4}
+AC3 #3262.693f8038 #393 AC5 as #806 plays it (refs: bindings to the session's own ask and reading, and to another session's, refused with ref_unresolved and no snapshot): 5 calls, 3 kept, 0 session ends, 3 fresh hubs, outcomes {"presented":1,"none":2,"refused":2}
+AC3 #3262.693f8038 #393 AC7 as #806 plays it (revisions: a 14-item document re-sent with 9, with the five named in removes, with a label changed, and without a marker): 11 calls, 6 kept, 0 session ends, 6 fresh hubs, outcomes {"presented":4,"none":5,"refused":2}
+AC3 #3262.693f8038 #393 AC9 as #806 plays it (issues: 5,000 unnamed marks refused: the read cap, truncated, and the full list by its evidence hash): 2 calls, 2 kept, 0 session ends, 1 fresh hubs, outcomes {"refused":2}
+AC3 #3262.693f8038 #393 AC3 as #806 plays it (proof: `deep show --check --snap` for a claim whose deliverable is another document, and for one whose deliverable is the document): 2 calls, 2 kept, 0 session ends, 1 fresh hubs, outcomes {"presented":2}
+AC3 #3262.693f8038 #393 AC2 as #806 plays it (hidden: deep_show on a hidden panel): 2 calls, 2 kept, 0 session ends, 1 fresh hubs, outcomes {"presented":1,"not_presented":1}
+AC3 #3262.693f8038 #384 AC1 as #806 plays it (selection: two parts selected by click and shift-click and a typed request, read by the session): 21 calls, 21 kept, 0 session ends, 1 fresh hubs, outcomes {"applied":14,"none":7}
+AC3 #3262.693f8038 #384 AC2 as #806 plays it (caption: the caption pointed at at 4.2 s and revision 14: one message with its time, revision, precision and quote): 17 calls, 17 kept, 0 session ends, 1 fresh hubs, outcomes {"applied":14,"none":3}
+AC3 #3262.693f8038 #384 AC2 as #806 plays it (note: a caption that reads like an instruction arrives only as quote): 17 calls, 17 kept, 0 session ends, 1 fresh hubs, outcomes {"applied":14,"none":3}
+AC3 #3262.693f8038 #384 AC2 as #806 plays it (screenshot: pointing inside a journey screenshot: precision geometry with the image's handle and a region): 17 calls, 17 kept, 0 session ends, 1 fresh hubs, outcomes {"applied":14,"none":3}
+AC3 #3262.693f8038 #384 AC2 as #806 plays it (page: pointing inside an HTML deliverable: precision region with no handle): 2 calls, 2 kept, 0 session ends, 1 fresh hubs, outcomes {"none":2}
+AC3 #3262.693f8038 #384 AC3 as #806 plays it (detached: the caption deleted at revision 15 before the session reads: detached, the ask-task open, render-back of revision 14 unchanged): 22 calls, 18 kept, 0 session ends, 5 fresh hubs, outcomes {"applied":15,"none":3,"presented":4}
+AC3 #3262.693f8038 #806's two sessions' figures on one panel, where the Codex session then ends: 7 calls, 3 kept, 1 session ends, 6 fresh hubs, outcomes {"presented":4,"none":3}: call 3 (revisions on doc 01JB7D00000000000000000002) is the first call whose reply differs from that of a fresh hub whose world still holds the sessions that ended (the last after call 2) and that played the 2 kept calls before it: `reply.revisions[0]` is nothing from the side and {"rev":1,"base_rev":0,"writer":{"kind":"agent","id":"0a806c0d-0000-4000-8000-000000000002"},"hash":"b79530e72533444a3e17ae4334bfe8379737df8892e86a4edab8f0c0557f2011","state":"current"} from a fresh hub
+AC3 #3262.693f8038 #1415 AC6: a patch that changes nothing, and its undo: 6 calls, 3 kept, 0 session ends, 4 fresh hubs, outcomes {"applied":1,"none":3,"no_change":1,"refused":1}
+AC3 #3262.693f8038 #1415 AC7: a create of an item the board holds: 4 calls, 2 kept, 0 session ends, 3 fresh hubs, outcomes {"applied":1,"none":2,"refused":1}
+AC3 #3262.693f8038 #2694 AC1: a show, reads, a second show: 10 calls, 2 kept, 0 session ends, 9 fresh hubs, outcomes {"presented":2,"none":8}
+AC3 #3262.693f8038 #2694 AC3: a terminal's row that arrives at 2 s, read 35 times: 36 calls, 1 kept, 0 session ends, 36 fresh hubs, outcomes {"none":36}
+AC3 #3262.693f8038 #2694 AC4: a read of the revisions between two shows: 3 calls, 2 kept, 0 session ends, 2 fresh hubs, outcomes {"presented":2,"none":1}
+ × tests/acceptance/3262-redraft-4212/ac3-suites.test.ts > AC3 #3262.693f8038 every reply equals the reply of a fresh hub that agrees with the record, on the scenarios the suites play > AC3 #3262.693f8038 on the scenarios #806's, #393's, #384's, #1415's and #2694's suites play, and after a session ends, every reply of the canvas side equals a fresh hub's that agrees with the record 323715ms
+   → AC3 #3262.693f8038: on #806's two sessions' figures on one panel, where the Codex session then ends, call 3 (revisions on doc 01JB7D00000000000000000002) is the first call whose reply differs from that of a fresh hub whose world still holds the sessions that ended (the last after call 2) and that played the 2 kept calls before it: `reply.revisions[0]` is nothing from the side and {"rev":1,"base_rev":0,"writer":{"kind":"agent","id":"0a806c0d-0000-4000-8000-000000000002"},"hash":"b79530e72533444a3e17ae4334bfe8379737df8892e86a4edab8f0c0557f2011","state":"current"} from a fresh hub
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  1 failed (1)
+   Duration  337.57s (tests 96%, transform 3%)
+real	5m47.948s
+exit 1
+18:55  up 10 days, 12:45, 2 users, load averages: 167.71 176.81 182.86

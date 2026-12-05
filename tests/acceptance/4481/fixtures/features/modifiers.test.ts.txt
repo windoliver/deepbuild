@@ -1,0 +1,26 @@
+// @module-tag slow
+import { describe, it, test } from 'vitest';
+
+test('runs', () => {});
+test.skip('skipped', () => {});
+test.todo('later');
+test.skipIf(true)('maybe skipped', () => {});
+test.runIf(false)('maybe run', () => {});
+test.each([1, 2])('each %s', () => {});
+test.for([1, 2])('for %s', () => {});
+test('options skip', { skip: true }, () => {});
+test('options todo', { todo: true }, () => {});
+test('tagged', { tags: ['db'] }, () => {});
+test(`template name`, () => {});
+test(name, () => {});
+test('no body');
+describe('outer', { tags: ['net'] }, () => {
+  it('inherits tags', () => {});
+  describe.skip('skipped suite', () => {
+    it('never', () => {});
+  });
+  suite('a suite', () => {
+    it('in a suite', function () {});
+  });
+  it('skips itself', (ctx) => { ctx.skip(); });
+});

@@ -386,6 +386,21 @@ describe('the resolver gate reads every decision the record holds, however it wa
     expect(await outcome(gone), "the record's answer stands").toBe('answered');
   });
 
+  it('closes a gone session\'s ask as unanswerable once the last live session of its thread ends, even by a SessionEnd (#1584)', async () => {
+    await start('SGONE', 'TBOTH');
+    await start('SLIVE', 'TBOTH');
+    const gone = await asks.raise(agent('SGONE'), 'deep_ask.taste', taste('gone'));
+    const own = await asks.raise(agent('SLIVE'), 'deep_ask.taste', taste('own'));
+    await append({ ...core, session: 'SGONE' }, 'session.gone', { pid: 4242, start: 'Mon Nov  2 23:00:00 2026' }, `session:${letters('SGONE')}`);
+    await asks.tick();
+    expect(await outcome(gone), 'a live session of its thread can still take it').toBe('unanswered');
+    await append(hook('SLIVE'), 'session.end', { reason: 'other' });
+    await asks.tick();
+    expect(await outcome(gone)).toBe('unanswerable');
+    expect(await outcome(own), 'a SessionEnd alone leaves its own ask as it was').toBe('unanswered');
+    await expect(asks.answer(card, gone, { option: 'green' })).rejects.toThrow(/session SGONE ended/);
+  });
+
   it('opened on a record, reads no step of a session that ended with nothing open past the 64 newest, and holds the same asks (#3545)', async () => {
     await start('SOPEN', 'TOPEN');
     const open = await asks.raise(agent('SOPEN'), 'deep_ask.taste', taste('open'));

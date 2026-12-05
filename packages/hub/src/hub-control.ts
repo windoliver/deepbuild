@@ -8,6 +8,7 @@ import type { HumanControlPort } from './human-control-port.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, TranscriptsPort, SessionStatePort } from './hub-ports.js';
 
 import { realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
@@ -15,7 +16,8 @@ import { homedir } from 'node:os';
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
 
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
-import { type ExtensionHost, type ViewShown } from '@deepbuild/extension-host';
+import { openExtensionHost, type ExtensionHost, type ProjectTrust, type ViewShown } from '@deepbuild/extension-host';
+import type { Supervisor } from '@deepbuild/supervisor';
 import { lookup } from '@deepbuild/reading/lookup';
 import { type RecordStore, ulid } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
@@ -40,7 +42,7 @@ import { Staging } from './staging.js';
 import { creditOf, reachOf as ruleReach, reachSince } from './rules.js';
 
 import { type Root } from './paths.js';
-import { People, personOf } from './people.js';
+import { OWNER, People, personOf } from './people.js';
 
 import type { WikiBuild, KnowledgeProvider } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
@@ -82,6 +84,7 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import { ExtensionStages } from './extension-stage.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -94,6 +97,8 @@ interface HubControlOptions {
     readonly agents: Agents;
     readonly box: Box;
     readonly extensions: ExtensionHost | undefined;
+    readonly supervisor: Supervisor;
+    readonly trust: ProjectTrust;
     readonly runs: Runs;
     readonly hosts: Hosts;
     readonly sessionStarts: Starts;
@@ -129,7 +134,7 @@ interface HubControlOptions {
   };
   delivery: () => Pick<AnswerDeliveryPort, "note" | "openOffers" | "placed" | "saveOffered" | "sendBack" | "stopWaiting" | "switches" | "waitAnswer">;
   judging: () => Pick<StopJudgingPort, "keeps" | "lastMessage" | "prOf" | "reachOfSession" | "runEnded" | "stateOf" | "testVerdict" | "turnTaskOf">;
-  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "startOf" | "states" | "statesSettled" | "statusSeen">;
+  state: () => Pick<SessionStatePort, "agentAbove" | "entered" | "liveOf" | "notAnAgent" | "renameSession" | "whySeen" | "rowsSeen" | "seeRow" | "seenBy" | "sessionRows" | "sessionWindow" | "sessions" | "sessionHosts" | "startOf" | "states" | "statesSettled" | "statusSeen">;
   memory: () => Pick<SessionMemoryPort, "lessons" | "memoryAct" | "sessionRules" | "syncRules" | "draftRules" | "syncStanding">;
   transcripts: () => Pick<TranscriptsPort, "backfill">;
   telemetry: () => Promise<ReceiverState>;
@@ -160,6 +165,13 @@ export class HubControl {
   private readonly drain = new Drain(() => this.options.services.now(), argsOf);
 
   /** Every app or CLI write with an effect runs once per request ID, and its reply names its log position (#1577). */
+  private readonly stages = new ExtensionStages({
+    dir: () => join(this.options.services.root.dir, 'extensions', 'staged'), now: () => this.options.services.now(), extensions: () => this.options.services.extensions,
+    scratch: (home) => openExtensionHost({ record: this.options.services.record, supervisor: this.options.services.supervisor, trust: this.options.services.trust, home, release: [], now: this.options.services.now }),
+    raise: (source, ask, plan) => this.options.services.asks.raise(this.options.events.connection('core'), source, ask, plan),
+    raw: (sql, params) => this.options.services.record.raw(sql, params), appendCore: (kind, data) => this.options.events.appendCore(kind, data), panelKits: (id) => this.authority.panelKits(id),
+  });
+
   private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
 
   dispatch(method: string, params: Obj, context: CallContext): Promise<unknown> {
@@ -189,8 +201,15 @@ export class HubControl {
       case 'library.on': case 'library.off': case 'library.rule': return this.authority.library(method, params, context);
       case 'pack.rule': return this.authority.packRule(params, context);
       case 'job.rule': return this.authority.jobRule(params, context);
+      case 'job.export': case 'job.import': return this.authority.jobMove(method, params, context);
       case 'person.invite': return this.authority.invitePerson(params, context);
       case 'person.revoke': return this.authority.revokePerson(params, context);
+      case 'mcp.pair': case 'mcp.revoke': return this.authority.gatewayGrant(method, params, context);
+      case 'mcp.audit': {
+        if (context.role !== 'gateway') throw new Refused(refusal('role', '/method', 'Only the hub\'s MCP gateway records its calls.', method));
+        await this.options.events.appendCore('mcp.remote_called', params);
+        return {};
+      }
       // An invite spent over the network (#1338): only the server's network hello calls it, with the key the joining machine proved.
       case 'person.join': {
         if (context.role !== 'network' || typeof params.key !== 'string') throw new Refused(refusal('role', '/method', 'An invite is spent only over the network, by the machine that proves its key.', method));
@@ -224,7 +243,14 @@ export class HubControl {
         return { handle: `ev:${ev.sha256}` };
       }
       case 'ask.answer': return this.answer(params, context);
-      case 'ask.card': return this.human.askCard(params);
+      case 'definition.add': {
+        const task = String(params.task_ref ?? ''), source = String(params.source_id ?? '');
+        if (!task || !source) throw refuse('required', '/params', 'Name the task and the source whose text goes in: task_ref and source_id.');
+        await this.authority.trusted(method, params, context, `put what ${source} added into the definition of ${task} as yours`, `definition:${task}#${source}`, source);
+        return this.options.services.tasks.add(task, source).catch((e: Error) => { throw refuse('not_found', '/params/source_id', e.message); });
+      }
+      case 'ask.card': return this.human.askCard(params, personOf(context.role));
+      case 'ask.hand_on': return this.human.hand(params, context);
       case 'decision.overrule': return this.human.overrule(params, context);
       case 'ask.undo': return this.human.undo(params, context);
       case 'ask.take_over': return this.human.takeOver(params, context);
@@ -232,6 +258,7 @@ export class HubControl {
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
+      case 'box.read': await this.options.kernel.ready; return this.options.services.box.reads(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
       case 'box.say': {
         await this.options.kernel.ready;
         const said = await this.options.services.box.say(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
@@ -250,12 +277,20 @@ export class HubControl {
       case 'terminal.input': return this.authority.terminal().rawInput(this.options.events.connection('app'), String(params.terminal), String(params.text)).then(() => ({ sent: true }));
       case 'secret.enter': return this.authority.enterSecret(params, context);
       case 'secret.list': return { held: await this.options.services.extensions?.heldSecrets() ?? [] };
+      case 'device.code': return this.authority.pairCode(params, context);
       case 'device.pair': return this.authority.pair(params, context);
       case 'device.unpair': return this.authority.unpair(params, context);
       case 'channel.link': return this.authority.link(params, context);
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
       case 'extension.restart': return this.authority.restartExtension(params, context);
+      case 'extension.disable': return this.authority.disableExtension(params, context);
+      case 'project.trust': return this.authority.answerTrust(params, context);
+      case 'extension.stage': return this.stages.stage(params, await this.options.state().agentAbove(context.peer));
+      case 'extension.verify': return this.stages.verify(params);
+      case 'extension.activate': return this.stages.activate(params);
+      case 'extension.rollback': return this.stages.rollback(params, await this.options.state().agentAbove(context.peer));
+      case 'view.crashed': return this.stages.crashed(params);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };
@@ -328,7 +363,7 @@ export class HubControl {
       case 'hub.check': return this.readings.healthClaim();
       case 'build.rolled_back': return this.readings.rolledBack(params);
       case 'test.load': return this.readings.testLoad(params);
-      case 'record.backup': await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
+      case 'record.backup': if (!resolve(String(params.folder ?? '')).startsWith(`${this.options.services.root.dir}/versions/`)) await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
       case 'hub.maintain': await this.options.state().notAnAgent(context, method); await this.evidence.retain(); return { storage: await this.options.services.record.compact() };
       case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
@@ -345,7 +380,11 @@ export class HubControl {
         await syncRejected(this.options.services.raw, this.options.services.root.dir);
         return built;
       }
-      case 'memory.list': return { lessons: await this.options.memory().lessons(), rejected: await rejectedDirections(this.options.services.raw) };
+      case 'memory.list': {
+        const person = personOf(context.role) ?? OWNER;
+        const reads = (scope: string): boolean => (person === OWNER ? !scope.startsWith('person:') : scope === `person:${person}` || (scope.startsWith('repo:') && this.options.services.people.projects(person).has(scope.slice(5))));
+        return { lessons: (await this.options.memory().lessons()).filter((l) => reads(l.scope)), rejected: (await rejectedDirections(this.options.services.raw)).filter((r) => reads(r.scope)) };
+      }
       case 'memory.act': return this.options.memory().memoryAct(params, context);
       // The rules page (#344): written, a scope's reach over the last 30 days, the sessions a rule was given to, a session's set.
       // Behind every hook already received or spooled, so a session that just started is a repo the page reads.
@@ -377,7 +416,7 @@ export class HubControl {
       }
       case 'job.status': return this.options.services.runner.status(String(params.job));
       case 'job.list': return { jobs: await this.options.services.runner.list() };
-      case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list() };
+      case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list(), registered: await this.options.services.extensions?.checks() ?? [] };
       case 'job.output': return { stdout: await this.options.services.runner.output(String(params.job)) };
       case 'canvas.show': return this.options.services.canvasSide.showCli(params, context);
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
@@ -461,6 +500,8 @@ export class HubControl {
 
   async panelKits(id: string, unrun = false): Promise<string | undefined> { return this.authority.panelKits(id, unrun); }
 
+  async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
+
   async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
 
   async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
@@ -515,7 +556,7 @@ export class HubControl {
     });
   }
   briefAnswered(delivery: Delivery): boolean { return this.briefs().answered(delivery); }
-  briefsDue(): Promise<void> { return this.briefs().due(); }
+  briefsDue(): Promise<boolean> { return this.briefs().due(); }
 
   async enteredProject(session: string, cwd: string): Promise<void> { return this.work.enteredProject(session, cwd); }
 

@@ -7,6 +7,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { judgeCount, validateBudgets } from '../../../scripts/benchmark.mjs';
+import { budgetsText } from '../../../scripts/budget-tasks.mjs';
 
 const fromThisFile = (path) => fileURLToPath(new URL(path, import.meta.url));
 const ROOT = fromThisFile('../../../');
@@ -49,7 +50,7 @@ export function readCheckout() {
   const problems = [];
   const read = (file, name) => {
     try {
-      return JSON.parse(readFileSync(file, 'utf8'));
+      return JSON.parse(file === MANIFEST_FILE ? budgetsText(file) : readFileSync(file, 'utf8'));
     } catch (error) {
       problems.push(`${name} can't be read: ${withoutMachineFolders(error.message)}`);
       return null;

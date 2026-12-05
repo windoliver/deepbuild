@@ -26,11 +26,13 @@ const LIVE_QUOTA: shared::Quota = shared::Quota {
 /// its cursor is a row index on the revision it names, and a walk paged to fit its client would
 /// otherwise evaluate every earlier page again on each new one. A render-back is one (#3262): it
 /// mints no revision and writes nothing but its snapshot, by hash.
-const READS: [&str; 7] = [
+const READS: [&str; 9] = [
     "deep_kinds",
     "cells",
     "cell",
     "updates",
+    "select",
+    "find",
     "revisions",
     "deep_query",
     "render_back",
@@ -45,11 +47,12 @@ struct CanvasSide {
     /// The world's documents the hub's record holds (#1721), read from the evidence store when they
     /// change and then shared by every call's scenario.
     recorded: std::sync::Arc<BTreeMap<String, Vec<shared::Recorded>>>,
-    /// #2694: the calls kept to play again, each at the time it was first played; #3262: as its
-    /// JSON text, which is read again only by a hub that plays them again.
-    calls: Vec<String>,
+    /// #2694: the calls kept to play again, each at the time it was first played; #1416: the
+    /// newest whole and each older one as a reverse delta, rebuilt only by a hub that plays them.
+    calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     played: i64,
+    sessions_held: Map<String, Value>,
 }
 
 /// Answers `deep-show canvas`'s lines in order: `next` gives each line (`None` for one that isn't
@@ -65,8 +68,9 @@ pub(super) fn serve(
         world: Map::from_iter([("evidence".to_string(), json!(""))]),
         record: Default::default(),
         recorded: Default::default(),
-        calls: Vec::new(),
+        calls: Default::default(),
         played: 0,
+        sessions_held: Map::new(),
     };
     // #3262: a world of nothing, which outlives every world the hub sends: the kept hub reads it
     // between two calls' scenarios, while the side takes a line that isn't a call.
@@ -99,17 +103,20 @@ pub(super) fn serve(
             }
             Some(Ok(call)) => call,
         };
-        // The world as it stands: after the kept calls for a fresh hub, which plays them first.
-        let Some(scenario) = side.scenario(true, kept.is_none()) else {
+        let Some(scenario) = side.scenario(true, false) else {
             answer(bad_input());
             continue;
         };
         let mut hub = match kept.take() {
             Some(hub) => hub.onto(&scenario, startup),
             None => {
-                let mut hub = hub::Hub::new(&scenario, startup);
+                let Some(played) = side.scenario(true, true) else {
+                    answer(bad_input());
+                    continue;
+                };
+                let mut hub = hub::Hub::new(&played, startup);
                 hub.run_calls();
-                hub
+                hub.onto(&scenario, startup)
             }
         };
         loop {
@@ -145,11 +152,16 @@ impl CanvasSide {
             json!({"refresh_hz": refresh_hz, "lead": lead, "check": check}),
         );
         let calls: Vec<Value> = match calls {
-            true => (self.calls.iter())
-                .map(|call| serde_json::from_str(call).ok())
-                .collect::<Option<_>>()?,
+            true => {
+                let mut calls: Vec<Value> = self.calls.newest_first().collect();
+                calls.reverse();
+                calls
+            }
             false => Vec::new(),
         };
+        if !calls.is_empty() {
+            input.insert("sessions".into(), self.sessions_played(&input));
+        }
         input.insert("calls".into(), Value::Array(calls));
         let mut scenario = scenario(&input)?;
         scenario.record = self.record.clone();
@@ -158,6 +170,14 @@ impl CanvasSide {
             scenario.quotas.entry(session.clone()).or_insert(LIVE_QUOTA);
         }
         Some(scenario)
+    }
+
+    fn sessions_played(&self, world: &Map<String, Value>) -> Value {
+        let none = Map::new();
+        let now = part(world, "sessions", &none);
+        let mut sessions = self.sessions_held.clone();
+        sessions.extend(now.clone());
+        Value::Object(sessions)
     }
 
     /// Stamps a call with the time it is played at, one spacing after the call before it.
@@ -204,6 +224,11 @@ impl CanvasSide {
             return Err(bad_input());
         }
         *kept = (kept.take()).filter(|_| self.played_the_same(&before, &record));
+        if self.calls.count() > 0 {
+            let none = Map::new();
+            let played_in = part(&before, "sessions", &none).clone();
+            self.sessions_held.extend(played_in);
+        }
         self.record = std::sync::Arc::new(record);
         self.recorded = recorded;
         Err(json!({"ok": true}))
@@ -273,7 +298,7 @@ impl CanvasSide {
         // As a call's text holds it: the JSON string, without its quotes.
         let text = Value::from(id).to_string();
         let text = &text[1..text.len() - 1];
-        text.is_empty() || self.calls.iter().any(|call| call.contains(text))
+        text.is_empty() || (self.calls.newest_first()).any(|call| call.to_string().contains(text))
     }
 
     /// Plays one call on `hub`, which has played every kept call before it, at its time, as
@@ -297,7 +322,7 @@ impl CanvasSide {
         let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
-            self.calls.push(Value::Object(call).to_string());
+            self.calls.push(Value::Object(call));
         }
         // The window as the calls leave it, drawn and written to `out` by a hub of its own, which
         // plays them all: drawing the window changes the hub that draws it.
@@ -338,7 +363,7 @@ impl CanvasSide {
         for k in ["width", "height", "items"] {
             reply[k] = drawn[k].take();
         }
-        json!({"ok": true, "reply": reply, "held": self.calls.len()})
+        json!({"ok": true, "reply": reply, "held": self.calls.count()})
     }
 
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
@@ -357,7 +382,7 @@ impl CanvasSide {
             }
             _ => None,
         };
-        json!({"ok": true, "reply": reply, "presented": presented, "held": self.calls.len()})
+        json!({"ok": true, "reply": reply, "presented": presented, "held": self.calls.count()})
     }
 }
 
@@ -384,6 +409,7 @@ impl hub::Hub<'_> {
             renderer: self.renderer,
             inset_pictures: self.inset_pictures,
             tour_anchors: self.tour_anchors,
+            shown_before: self.shown_before,
             background: self.background,
             session_state: self.session_state,
             tracks: self.tracks,

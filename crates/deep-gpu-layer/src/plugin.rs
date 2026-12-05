@@ -62,17 +62,23 @@ pub(crate) fn shipped_modules() -> Vec<Module> {
         deep_canvas_media::module::module(),
         deep_canvas_scene3d::module::module(),
         deep_canvas_effects::module::module(),
+        deep_canvas_physics::module::module(&deep_physics_rapier::build()),
     ]
 }
 
 /// The shipped build's canvas modules, sealed, as `deep_show` checks a writer's document in it;
 /// a host checks a revision in the same set (#382).
 pub(crate) fn shipped() -> Option<Sealed> {
-    shipped_modules()
-        .into_iter()
-        .fold(Registry::new(BuildSet::Full), Registry::with)
-        .seal()
-        .ok()
+    lent(
+        shipped_modules()
+            .into_iter()
+            .fold(Registry::new(BuildSet::Full), Registry::with),
+    )
+}
+
+pub(crate) fn lent(registry: Registry) -> Option<Sealed> {
+    let sealed = registry.seal().ok()?;
+    Some(sealed.lend(deep_effects_source::front_end()))
 }
 
 /// Every text the panel's script described, in tree order.
@@ -418,6 +424,14 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     Ok(reply)
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn call(_: &mut crate::App, _: &str, _: &serde_json::Value) -> serde_json::Value {
+    crate::refused(
+        "unsupported_platform",
+        "a plug-in's panel runs in the app's panel runtime, on macOS",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::shipped;
@@ -454,12 +468,4 @@ mod tests {
             }
         }
     }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn call(_: &mut crate::App, _: &str, _: &serde_json::Value) -> serde_json::Value {
-    crate::refused(
-        "unsupported_platform",
-        "a plug-in's panel runs in the app's panel runtime, on macOS",
-    )
 }

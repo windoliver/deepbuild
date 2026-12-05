@@ -1,15 +1,14 @@
 //! Issue #1460: the one `open`. A row's click, ⌘K, a notification, a `deepbuild://` link, `deep open`, a pop-out and the
-//! replica's `open` all come here with an [`Address`], and this is the only place that selects a page in the dock,
+//! replica's `open` all come here with an [`Address`], and this is the only place that selects the page shown,
 //! presents an ask's card or moves the history. It opens and nothing else: it never answers, arms, confirms or
 //! changes the record. What is open lives in one [`Selection`], a global, never a thread local.
 
 use std::rc::Rc;
 
-use gpui_kit::base::dock::{DockArea, DockPlacement};
 use gpui_kit::*;
 
 use crate::address::{Address, Place};
-use crate::views::{self, Kind, Shipped, Slot};
+use crate::views::{self, Kind, Regions, Shipped, Slot};
 use crate::{copy, record, states};
 
 /// How many opened addresses back and forward walk.
@@ -21,12 +20,11 @@ pub type Mount = Rc<dyn Fn(&str, Option<&str>, &mut Window, &mut App) -> Option<
 /// What is open: the address shown, the ones opened before and after it, the page popped out and where pages go.
 #[derive(Default)]
 pub struct Selection {
-    dock: Option<WeakEntity<DockArea>>,
+    regions: Option<WeakEntity<Regions>>,
     window: Option<AnyWindowHandle>,
     opened: Vec<Address>,
     at: usize,
     popped: Option<(Address, Kind, AnyWindowHandle)>,
-    slot: Option<WeakEntity<Slot>>,
     pending: Option<AnyView>,
     mount: Option<Mount>,
     shown: Shown,
@@ -95,10 +93,10 @@ pub fn popped(cx: &App) -> Option<Kind> {
         .map(|(_, kind, _)| *kind)
 }
 
-/// The shell's dock and window, which pages open in.
-pub fn set_shell(dock: &Entity<DockArea>, window: AnyWindowHandle, cx: &mut App) {
+/// The shell's regions and window, which pages open in.
+pub fn set_shell(regions: &Entity<Regions>, window: AnyWindowHandle, cx: &mut App) {
     let selection = selection(cx);
-    selection.dock = Some(dock.downgrade());
+    selection.regions = Some(regions.downgrade());
     selection.window = Some(window);
 }
 
@@ -120,37 +118,15 @@ pub(crate) fn take_pending(cx: &mut App) -> Option<AnyView> {
 /// Whether `slot` is the one pages fill.
 pub(crate) fn is_page_slot(slot: &Entity<Slot>, cx: &App) -> bool {
     cx.try_global::<Selection>()
-        .and_then(|selection| selection.slot.as_ref())
-        .is_some_and(|page| page.entity_id() == slot.entity_id())
+        .and_then(|selection| selection.regions.as_ref()?.upgrade())
+        .is_some_and(|regions| regions.read(cx).is_page(slot))
 }
 
-pub(crate) fn set_slot(slot: &Entity<Slot>, cx: &mut App) {
-    selection(cx).slot = Some(slot.downgrade());
-}
-
-/// Puts `view` in the extension slot the shell drew last, in place of what it held. False when no slot is drawn.
-pub fn fill_slot(view: AnyView, cx: &mut App) -> bool {
-    let Some(slot) = selection(cx).slot.clone().and_then(|slot| slot.upgrade()) else {
-        return false;
-    };
-    slot.update(cx, |slot, cx| slot.set(view, cx));
-    true
-}
-
-/// Puts an installed view in the center as a tab of its own, which the slot's later pages replace.
-pub fn add_tab(view: AnyView, window: &mut Window, cx: &mut App) {
-    let Some(dock) = dock(cx) else {
-        return;
-    };
-    let slot = Slot::new(Some(view), true, cx);
-    set_slot(&slot, cx);
-    dock.update(cx, |dock, cx| {
-        dock.add_panel(slot, DockPlacement::Center, None, window, cx)
-    });
-}
-
-fn dock(cx: &mut App) -> Option<Entity<DockArea>> {
-    selection(cx).dock.clone().and_then(|dock| dock.upgrade())
+fn regions(cx: &mut App) -> Option<Entity<Regions>> {
+    selection(cx)
+        .regions
+        .clone()
+        .and_then(|regions| regions.upgrade())
 }
 
 /// Where a page draws: a shipped page's panel, the extension slot, or an ask's page with its card (#1461).
@@ -311,6 +287,9 @@ fn closed(events: &[serde_json::Value], handle: &str) -> Option<String> {
         ["question"]
         .as_str()
         .unwrap_or_default();
+    if let Some(handed) = crate::handed::page(events, handle, question) {
+        return Some(handed);
+    }
     let [how, answer, at, through, receipt] = how_closed(events, handle)?;
     Some(copy::fill(
         "open.closed",
@@ -453,64 +432,30 @@ fn resolve(address: &Address, window: &mut Window, cx: &mut App) -> (Target, Add
     (target, full)
 }
 
-/// Selects the shipped page `kind` in the center, adding it when the center lacks it.
-fn select(kind: Kind, window: &mut Window, cx: &mut App) {
-    let Some(dock) = dock(cx) else {
-        return;
-    };
-    let found = panel_named(&dock, kind.name(), cx);
-    match found {
-        Some(panel) => dock.update(cx, |dock, cx| dock.select_panel(panel, window, cx)),
-        None => {
-            let panel = cx.new(|cx| Shipped::new(kind, cx));
-            dock.update(cx, |dock, cx| {
-                dock.add_panel(panel, DockPlacement::Center, None, window, cx)
-            });
-        }
+/// Shows the shipped page `kind` in the page region, making it the first time.
+fn select(kind: Kind, cx: &mut App) {
+    if let Some(regions) = regions(cx) {
+        regions.update(cx, |regions, cx| regions.show_kind(kind, cx));
     }
 }
 
-/// Selects the ask's page in the center, adding it the first time (#1461).
-fn select_ask(window: &mut Window, cx: &mut App) {
-    let Some(dock) = dock(cx) else {
+/// Shows the ask's page in the page region, making it the first time (#1461).
+fn select_ask(cx: &mut App) {
+    let Some(regions) = regions(cx) else {
         return;
     };
-    match panel_named(&dock, crate::card::ASK_PAGE, cx) {
-        Some(panel) => dock.update(cx, |dock, cx| dock.select_panel(panel, window, cx)),
-        None => {
+    regions.update(cx, |regions, cx| {
+        if !regions.show_named(crate::card::ASK_PAGE, cx) {
             let page = cx.new(crate::card::AskPage::new);
-            dock.update(cx, |dock, cx| {
-                dock.add_panel(page, DockPlacement::Center, None, window, cx)
-            });
+            regions.add(std::sync::Arc::new(page), cx);
         }
-    }
-}
-
-fn panel_named(
-    dock: &Entity<DockArea>,
-    name: &str,
-    cx: &App,
-) -> Option<gpui_kit::base::dock::PanelId> {
-    dock.read(cx)
-        .layout(DockPlacement::Center)
-        .into_iter()
-        .flat_map(|tree| tree.panels().collect::<Vec<_>>())
-        .find(|id| {
-            let panel = dock.read(cx).panel(*id);
-            panel.is_some_and(|panel| panel.panel_name(cx) == name)
-        })
+    });
 }
 
 /// An installed view's page in the page region.
-fn page(view: AnyView, window: &mut Window, cx: &mut App) {
-    if !fill_slot(view.clone(), cx) {
-        add_tab(view, window, cx);
-    }
-    let Some(dock) = dock(cx) else {
-        return;
-    };
-    if let Some(panel) = panel_named(&dock, views::EXTENSION, cx) {
-        dock.update(cx, |dock, cx| dock.select_panel(panel, window, cx));
+fn page(view: AnyView, cx: &mut App) {
+    if let Some(regions) = regions(cx) {
+        regions.update(cx, |regions, cx| regions.fill_page(view, cx));
     }
 }
 
@@ -518,7 +463,7 @@ fn page(view: AnyView, window: &mut Window, cx: &mut App) {
 /// it shows none yet. The history stays as it was.
 fn say(words: String, window: &mut Window, cx: &mut App) -> Result<Address, String> {
     if selection(cx).shown.region.is_none() {
-        select(Kind::Home, window, cx);
+        select(Kind::Home, cx);
         selection(cx).shown.region = Some(Region::Shipped(Kind::Home));
     }
     selection(cx).shown.notice = Some(words.clone());
@@ -553,26 +498,26 @@ fn show(address: &Address, window: &mut Window, cx: &mut App) -> Result<Address,
     }
     let (region, notice) = match target {
         Target::Shipped(kind) => {
-            select(kind, window, cx);
+            select(kind, cx);
             (Region::Shipped(kind), None)
         }
         Target::Ask(handle) => {
-            select_ask(window, cx);
+            select_ask(cx);
             crate::card::present_ask(&handle, window, cx);
             #[cfg(feature = "plant-open-writes-event")]
             plant_write(cx);
             (Region::Ask, None)
         }
         Target::Project => {
-            select(Kind::Home, window, cx);
+            select(Kind::Home, cx);
             (Region::Shipped(Kind::Home), None)
         }
         Target::Page(view) => {
-            page(view, window, cx);
+            page(view, cx);
             (Region::Slot, None)
         }
         Target::Closed(words) => {
-            select(Kind::Home, window, cx);
+            select(Kind::Home, cx);
             (Region::Shipped(Kind::Home), Some(words))
         }
         Target::Gone(words) => return say(words, window, cx),
@@ -606,11 +551,13 @@ fn hand_keys(region: Region, window: &mut Window, cx: &mut App) {
     if (views::list_has_keys(window) && !views::narrow()) || crate::words::focused(window) {
         return;
     }
-    let Some(dock) = dock(cx) else {
+    let Some(regions) = regions(cx) else {
         return;
     };
-    let keys = panel_named(&dock, kind.name(), cx)
-        .and_then(|id| dock.read(cx).panel(id).map(|panel| panel.focus_handle(cx)));
+    let keys = regions
+        .read(cx)
+        .page_named(kind.name(), cx)
+        .map(|page| page.focus_handle(cx));
     if let Some(keys) = keys {
         window.focus(&keys, cx);
     }
@@ -680,7 +627,7 @@ pub fn notification(tag: &str, cx: &mut App) -> Result<String, String> {
 /// The planted row click (#1460): its session's page shown by setting the selection, without `open`.
 #[cfg(feature = "plant-row-skips-open")]
 pub fn skip_open(session: &str, window: &mut Window, cx: &mut App) {
-    select(Kind::Session, window, cx);
+    select(Kind::Session, cx);
     let address = Address::session(session);
     let selection = selection(cx);
     match selection.opened.get_mut(selection.at) {
@@ -819,7 +766,7 @@ fn show_page(kind: Kind, name: &str, window: &mut Window, cx: &mut App) {
     if selection(cx).shown.address.as_ref() == Some(&address) {
         return;
     }
-    select(kind, window, cx);
+    select(kind, cx);
     selection(cx).shown = Shown {
         region: Some(Region::Shipped(kind)),
         address: Some(address),

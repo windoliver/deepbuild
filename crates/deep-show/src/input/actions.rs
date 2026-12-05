@@ -126,6 +126,8 @@ pub struct Raw {
     pub pad: Option<Reading>,
     pub family: Option<String>,
     pub motion: Option<[f64; 2]>,
+    pub device: Option<(String, Value)>,
+    pub pen: Option<Value>,
 }
 
 pub fn raw(v: &Value) -> Raw {
@@ -151,6 +153,10 @@ pub fn raw(v: &Value) -> Raw {
         pad: pad().filter(|_| name("type") == Some("pad")),
         family: name("family").map(str::to_string),
         motion: (v.get("delta").and_then(super::point)).filter(|_| name("type") == Some("motion")),
+        device: (name("class").zip(v.get("value")))
+            .filter(|_| name("type") == Some("device"))
+            .map(|(c, value)| (c.to_string(), value.clone())),
+        pen: v.get("pen").filter(|p| p.is_object()).cloned(),
     }
 }
 
@@ -185,7 +191,9 @@ impl Hub<'_> {
     pub(crate) fn bake_for_actions(&mut self, doc: &str) {
         let (now, length) = (self.now, self.track_length(doc));
         let reads = self.forms.get(doc).is_some_and(|form| {
-            let read = |s: &actions::Spec| s.context.is_some() || s.bindings.is_some();
+            let read = |s: &actions::Spec| {
+                s.context.is_some() || s.bindings.is_some() || s.toggle.is_some()
+            };
             actions::controls(form).iter().any(read)
         });
         let Some(panel) = self.scenario.docs.get(doc).cloned() else {
@@ -247,6 +255,7 @@ impl Hub<'_> {
                 writer: Writer::You,
                 serial: Some(wrote.serial),
                 player: None,
+                device: None,
             };
             appended.push(entry.to_json());
             self.tracks
@@ -506,6 +515,7 @@ impl Hub<'_> {
             writer: Writer::You,
             serial: None,
             player: None,
+            device: None,
         };
         self.tracks
             .entry(doc.to_string())

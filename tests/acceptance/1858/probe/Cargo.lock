@@ -167,6 +167,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "taffy",
+ "unicase",
  "unicode-normalization",
 ]
 
@@ -854,6 +855,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
+name = "unicase"
+version = "2.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f"
+
+[[package]]
 name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1013,3 +1020,80 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[patch.unused]]
+name = "accesskit_macos"
+version = "0.26.3"
+
+[[patch.unused]]
+name = "citationberg"
+version = "0.7.0"
+source = "git+https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2f237d25e1dfdedac3f3d1494c496c52d"
+
+[[patch.unused]]
+name = "glamx"
+version = "0.3.1"
+
+[[patch.unused]]
+name = "gpui-pre"
+version = "0.3.14"
+
+[[patch.unused]]
+name = "gpui-pre-apple"
+version = "0.3.14"
+
+[[patch.unused]]
+name = "gpui-pre-macos"
+version = "0.3.14"
+
+[[patch.unused]]
+name = "gpui-pre-windows"
+version = "0.3.14"
+
+[[patch.unused]]
+name = "nalgebra"
+version = "0.35.0"
+
+[[patch.unused]]
+name = "parry2d"
+version = "0.31.1"
+
+[[patch.unused]]
+name = "parry3d"
+version = "0.31.1"
+
+[[patch.unused]]
+name = "quickjs-jit-runtime"
+version = "0.14.1"
+
+[[patch.unused]]
+name = "quickjs-jit-stdlib"
+version = "0.14.1"
+
+[[patch.unused]]
+name = "rapier2d"
+version = "0.36.1"
+
+[[patch.unused]]
+name = "rapier3d"
+version = "0.36.1"
+
+[[patch.unused]]
+name = "resvg"
+version = "0.45.1"
+
+[[patch.unused]]
+name = "symphonia-codec-vorbis"
+version = "0.6.1"
+
+[[patch.unused]]
+name = "tiny-skia"
+version = "0.11.4"
+
+[[patch.unused]]
+name = "mitex-spec"
+version = "0.2.7"
+
+[[patch.unused]]
+name = "mitex-spec-gen"
+version = "0.2.7"

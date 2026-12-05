@@ -8,17 +8,19 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use std::time::Instant;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 use deep_gpu::ring::SlotState;
 use deep_gpu::view::Ui;
 use gpui_kit::*;
 
 pub use deep_app::gpu_view::{unwatch, watch};
+#[cfg(target_os = "macos")]
 pub use deep_replica::headless_context;
 pub use gpui_kit::{HeadlessAppContext, RenderImage};
+pub use image::gpui::frame;
 
 /// The shell's question card in its slot.
 #[derive(Clone, Debug)]
@@ -96,7 +98,7 @@ fn page_picture(cell: u32, colors: &[[u8; 3]], size: [u32; 2]) -> Option<Arc<Ren
         }
     }
     let frame = image::RgbaImage::from_raw(size[0], size[1], bgra)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(frame)])))
+    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
 }
 
 fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
@@ -117,8 +119,25 @@ fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
     }
 }
 
+#[cfg(windows)]
+pub fn headless_context() -> HeadlessAppContext {
+    let mut cx = HeadlessAppContext::with_platform(
+        gpui_kit::platform::current_platform(true).text_system(),
+        std::sync::Arc::new(gpui_kit::assets::Assets),
+        || {
+            gpui_windows::DirectXHeadlessRenderer::new()
+                .map(|r| Some(Box::new(r) as Box<dyn PlatformHeadlessRenderer>))
+        },
+    );
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        deep_app::init(cx);
+    });
+    cx
+}
+
 /// The view's part of the frame, timed: the latch and the paint call (and, planted, the wait).
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn paint_view(p: &mut Paint, ui: &Ui, window: &mut Window) {
     let started = Instant::now();
     if p.waits_on_gpu {
@@ -136,11 +155,15 @@ fn paint_view(p: &mut Paint, ui: &Ui, window: &mut Window) {
         p.size[0] as f32,
         p.size[1] as f32,
     );
-    p.shown = if p.hdr {
+    #[cfg(target_os = "macos")]
+    let painted = if p.hdr {
         deep_app::gpu_view::paint_clear(ui, bounds, window)
     } else {
         deep_app::gpu_view::paint(ui, bounds, window)
     };
+    #[cfg(windows)]
+    let painted = deep_app::gpu_view::paint(ui, bounds, window);
+    p.shown = painted;
     p.ui_time += started.elapsed();
 }
 
@@ -192,10 +215,7 @@ impl Render for Root {
                             );
                         }
                         if let Some(ui) = p.ui.clone() {
-                            #[cfg(target_os = "macos")]
                             paint_view(&mut p, &ui, window);
-                            #[cfg(not(target_os = "macos"))]
-                            let _ = ui;
                         }
                         let paired = if p.pairs_newest {
                             Some(p.current)
@@ -341,6 +361,7 @@ impl Win {
     /// The renderer's image of the whole window, RGBA.
     pub fn capture(&self, cx: &mut HeadlessAppContext) -> Result<image::RgbaImage, String> {
         cx.capture_screenshot(self.handle)
+            .map(image::gpui::from_gpui)
             .map_err(|e| format!("no capture: {e}"))
     }
 

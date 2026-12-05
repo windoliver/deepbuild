@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/people.ts": [
+    {
+      "find": ["    return this.change((db) => db.prepare('DELETE FROM people WHERE person = ?').run(person).changes + db.prepare('DELETE FROM invites WHERE person = ?').run(person).changes);"],
+      "wrong": ["    return this.change((db) => db.prepare('DELETE FROM invites WHERE person = ?').run(person).changes);"]
+    }
+  ]
+}

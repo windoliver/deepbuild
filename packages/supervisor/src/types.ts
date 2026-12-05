@@ -17,7 +17,7 @@ export interface Grant {
   listen?: string[];
   /** Run-as-you (Access): your files and programs, as you. Still no device, and no socket or host it doesn't name. */
   run_as_you?: boolean;
-  /** Folders under a guarded path that are this run's alone, which it may write: a hosted terminal's own, never its neighbours'. Bubblewrap only; Seatbelt's guards are one profile for every run. */
+  /** Folders under a guarded path that are this run's alone, which it may write: a hosted terminal's own, never its neighbours'. */
   own?: string[];
 }
 /** A process to start: what the supervisor would spawn. */
@@ -71,6 +71,7 @@ export interface StartSpec {
    * one, the run is stopped and its exit names the limit.
    */
   limits?: { memory_mb: number; file_mb: number };
+  awake?: true;
 }
 /** A run stopped at one of its limits: which, its value (`max`) and, for memory, the reading that passed it, all in MiB. */
 export interface LimitStop { limit: 'memory_mb' | 'file_mb'; max: number; reading?: number }
@@ -78,7 +79,8 @@ export type Started =
   | { run: string; status: 'started'; pid: number; pgid: number; start: string; leases: { kind: string; key: string }[] }
   | { run: string; status: 'BLOCKED'; cause: 'resource'; kind: string };
 /** evidence: SHA-256 (hex) of the bytes the parent read from the process's stdout and stderr; `limit`: the run was stopped at one (#1409). */
-export interface Exit { run: string; code: number | null; signal: NodeJS.Signals | null; evidence: { stdout: string; stderr: string }; limit?: LimitStop }
+export interface Exit { run: string; code: number | null; signal: NodeJS.Signals | null; evidence: { stdout: string; stderr: string }; limit?: LimitStop; readings?: ProcessReading[] }
+export type ProcessReading = { pid: number; reader: string; text: string } | { pid: number; no_reading: string };
 export interface HostFacts { host: string; platform: NodeJS.Platform; arch: string; cores: number; memory: number }
 export interface Host {
   readonly name: string;
@@ -89,6 +91,7 @@ export interface Host {
   /** The started process's end, once its output has closed. */
   wait(run: string): Promise<Exit>;
   facts(): Promise<HostFacts>;
+  read?(run: string, bound: number): Promise<ProcessReading[]>;
 }
 
 /** A step run in the platform sandbox with DEEP_RESOURCE_KEY set, its folder writable, and what its grant and environment add. */
@@ -125,7 +128,7 @@ export type Plant = 'kept-in-service-cgroup' | 'sandbox-left-to-caller' | 'stops
   // #2399's: a filter's refusals never recorded, one kept per operation whatever the target, and a set kept without the run.
   | 'egress-refusals-unrecorded' | 'egress-refusal-once-per-operation' | 'egress-refusals-seen-without-run'
   // #3220's: a scan that keeps a run's first sample as its peak.
-  | 'scan-keeps-first-sample' | 'stops-by-command-line';
+  | 'scan-keeps-first-sample' | 'stops-by-command-line' | 'unread-unheld-at-low-integrity';
 /**
  * What a run used, read only off the supervisor's scan of its tree (#3220): the highest sum of its processes' memory one
  * scan read, in MiB, and the CPU seconds they used. A tree no scan read, as a run in a sandbox of its own, has neither:
@@ -164,6 +167,8 @@ export interface SupervisorOptions {
   crash?: 'start-recorded' | 'spawned';
 }
 export interface Supervisor extends Host {
+  readonly holdsAwake: boolean;
+  read(run: string, bound: number): Promise<ProcessReading[]>;
   /** Stops every process the run owns that it can prove, releases its leases, runs their cleanup steps and checks. */
   cleanup(run: string): Promise<Cleanup>;
   status(run: string): Promise<RunStatus>;
@@ -178,6 +183,6 @@ export interface Supervisor extends Host {
   follow(run: string, pgid: number): void;
   unfollow(run: string): Promise<Used | undefined>;
   /** While an unblock ask is open or a key is out of its pool: ticks the asks core, reads what the record gained (an answer, a default) and acts on it. */
-  tick(): Promise<void>;
+  tick(): Promise<boolean | void>;
   close(): Promise<void>;
 }

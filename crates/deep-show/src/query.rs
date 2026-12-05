@@ -95,7 +95,7 @@ impl What {
 pub(crate) fn evidence(dir: &str) -> std::path::PathBuf {
     let root = std::path::PathBuf::from(dir);
     let held = root.clone();
-    deep_canvas_effects::source::set_reader(Box::new(move |sha: &str| {
+    deep_effects_source::set_reader(Box::new(move |sha: &str| {
         let (head, tail) = (sha.get(..2)?, sha.get(2..)?);
         std::fs::read_to_string(held.join(head).join(tail)).ok()
     }));
@@ -116,10 +116,10 @@ fn operators_of(doc: &Value, items: &[String]) -> Value {
             );
             continue;
         };
-        let text = deep_canvas_effects::source::read_asset(sha);
+        let text = deep_effects_source::read_asset(sha);
         let lowered = text
             .as_deref()
-            .map(|t| deep_canvas_effects::source::lower(&op, t, &Default::default()));
+            .map(|t| deep_effects_source::lower(&op, t, &Default::default()));
         let row = match lowered {
             Some(Ok(l)) => {
                 let c = deep_canvas_effects::source::canonical_lined(&l.op, &l.lines);
@@ -477,7 +477,7 @@ impl Hub<'_> {
             Some(r) => rows.iter().find(|x| x.rev == r && x.state != "refused")?,
             None => rows.iter().find(|x| x.state == "current")?,
         };
-        Some((row.rev, row.doc.clone()))
+        Some((row.rev, crate::hub::whole_of(rows, row)?.into_owned()))
     }
 
     /// What a document draws: its recipe instances expanded and kept, items of a kind this build

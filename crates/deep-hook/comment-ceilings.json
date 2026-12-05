@@ -6,8 +6,8 @@
   "crates/deep-hook/src/heavy_entry.rs": 3,
   "crates/deep-hook/src/inline.rs": 37,
   "crates/deep-hook/src/lib.rs": 3,
-  "crates/deep-hook/src/main.rs": 218,
-  "crates/deep-hook/src/matcher.rs": 209,
+  "crates/deep-hook/src/main.rs": 216,
+  "crates/deep-hook/src/matcher.rs": 198,
   "crates/deep-hook/src/matcher/deps.rs": 46,
   "crates/deep-hook/src/matcher/forge.rs": 29,
   "crates/deep-hook/src/matcher/paths.rs": 14,
@@ -20,6 +20,6 @@
   "crates/deep-hook/src/tests.rs": 2,
   "crates/deep-hook/src/tool_paths.rs": 21,
   "crates/deep-hook/tests/busy_disk.rs": 28,
-  "crates/deep-hook/tests/cli.rs": 86,
+  "crates/deep-hook/tests/cli.rs": 84,
   "crates/deep-hook/tests/unreadable_payloads.rs": 37
 }

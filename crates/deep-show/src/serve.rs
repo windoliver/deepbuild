@@ -70,6 +70,7 @@ enum Plant {
     PasteKeepsMarker,
     /// The host answers none of the program's queries.
     QueriesDropped,
+    ScrollbackInRows,
     /// Each program-status reading also sets the session's state.
     StatusSetsState,
     /// Nothing is reset when a program exits or restarts.
@@ -358,6 +359,7 @@ impl Serve {
             Some(Some("ime_sends_composing")) => Plant::ImeSendsComposing,
             Some(Some("insert_dropped")) => Plant::InsertDropped,
             Some(Some("insert_typed_straight")) => Plant::InsertTypedStraight,
+            Some(Some("scrollback_in_rows")) => Plant::ScrollbackInRows,
             _ => return None,
         };
         Some(Serve {
@@ -512,6 +514,7 @@ impl Serve {
         match self.plant {
             Plant::RepliesSecret | Plant::RepliesInSt => host_args.push("answers".into()),
             Plant::QueriesDropped => host_args.push("queries_dropped".into()),
+            Plant::ScrollbackInRows => host_args.push("scrollback_in_rows".into()),
             _ => {}
         }
         let host = Command::new(std::env::current_exe().unwrap_or_default())
@@ -1288,21 +1291,32 @@ fn base64(bytes: &[u8]) -> String {
     out
 }
 
+fn open_record(path: &str) -> rusqlite::Result<rusqlite::Connection> {
+    let db = rusqlite::Connection::open(path)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    Ok(db)
+}
+
 /// The planted stream's write of each whole line into the record, as an event.
 fn record_lines(path: &str, pending: &mut Vec<u8>) {
     let Some(end) = pending.iter().rposition(|b| *b == b'\n') else {
         return;
     };
     let lines: Vec<u8> = pending.drain(..=end).collect();
-    let mut sql = String::from("BEGIN;");
-    for l in String::from_utf8_lossy(&lines).lines() {
-        let text = l.replace('\'', "''");
-        sql.push_str(&format!(
-            "INSERT INTO events (id, log_pos, v, ts, writer, actor, scope, kind, data, hash) VALUES (lower(hex(randomblob(13))), (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, 0, 'app', 'you', 'you', 'stream.line', json_object('text', '{text}'), '');"
-        ));
-    }
-    sql.push_str("COMMIT;");
-    let _ = Command::new("sqlite3").arg(path).arg(sql).output();
+    let write = || -> rusqlite::Result<()> {
+        let mut db = open_record(path)?;
+        let tx = db.transaction()?;
+        {
+            let mut insert = tx.prepare(
+                "INSERT INTO events (id, log_pos, v, ts, writer, actor, scope, kind, data, hash) VALUES (lower(hex(randomblob(13))), (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, 0, 'app', 'you', 'you', 'stream.line', json_object('text', ?1), '')",
+            )?;
+            for line in String::from_utf8_lossy(&lines).lines() {
+                insert.execute([line])?;
+            }
+        }
+        tx.commit()
+    };
+    let _ = write();
 }
 
 #[cfg(target_os = "macos")]
@@ -1318,26 +1332,25 @@ fn shoot(_: &Value) -> Value {
 
 /// The record's events, in log order, as the app reads them: kind, writer, session, time, data.
 fn record_events(path: &str) -> Vec<Value> {
-    let out = Command::new("sqlite3")
-        .arg("-json")
-        .arg(path)
-        .arg("SELECT log_pos, ts, kind, writer, session_id AS session, data FROM events ORDER BY log_pos")
-        .output();
-    let rows: Vec<Value> = out
-        .ok()
-        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
-        .unwrap_or_default();
-    rows.into_iter()
-        .map(|mut row| {
-            if let Some(data) = row["data"]
-                .as_str()
-                .and_then(|d| serde_json::from_str(d).ok())
-            {
-                row["data"] = data;
-            }
-            row
-        })
-        .collect()
+    let read = || -> rusqlite::Result<Vec<Value>> {
+        let db = open_record(path)?;
+        let mut select = db.prepare(
+            "SELECT log_pos, ts, kind, writer, session_id, data FROM events ORDER BY log_pos",
+        )?;
+        let rows = select.query_map([], |row| {
+            let data: String = row.get(5)?;
+            Ok(json!({
+                "log_pos": row.get::<_, i64>(0)?,
+                "ts": row.get::<_, i64>(1)?,
+                "kind": row.get::<_, String>(2)?,
+                "writer": row.get::<_, String>(3)?,
+                "session": row.get::<_, Option<String>>(4)?,
+                "data": serde_json::from_str::<Value>(&data).unwrap_or(Value::String(data)),
+            }))
+        })?;
+        rows.collect()
+    };
+    read().unwrap_or_default()
 }
 
 /// A program-status report (`state[;text]`) as a reading on its session in the record: a signal
@@ -1353,7 +1366,6 @@ fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: b
     let ts = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64);
-    let q = |t: &str| t.replace('\'', "''");
     let subject = format!(
         "session:{}",
         session
@@ -1361,34 +1373,32 @@ fn record_reading(path: &str, session: &str, report: &str, n: u64, sets_state: b
             .filter(char::is_ascii_alphanumeric)
             .collect::<String>()
     );
-    let insert = |kind: &str, data: String, seed: &str| {
-        format!(
-            "INSERT INTO events (id, log_pos, v, ts, session_id, writer, actor, scope, kind, subject, data, hash) VALUES ('{}', (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, {ts}, '{}', 'core', 'you', 'you', '{kind}', '{}', {data}, '');",
-            ulid_of(&format!("{session}:{seed}:{n}:{ts}")),
-            q(session),
-            q(&subject),
-        )
-    };
-    let mut sql = String::from("BEGIN;");
-    sql.push_str(&insert(
-        "session.reading",
-        format!("json_object('reading', '{}')", q(&reading)),
-        "reading",
-    ));
+    let mut events = vec![("session.reading", "reading", reading, "reading")];
     if sets_state {
         let to = match state {
             "blocked" => "waiting_you",
             "done" => "finished",
             s => s,
         };
-        sql.push_str(&insert(
-            "session.attention",
-            format!("json_object('state', '{}')", q(to)),
-            "state",
-        ));
+        events.push(("session.attention", "state", to.to_string(), "state"));
     }
-    sql.push_str("COMMIT;");
-    let _ = Command::new("sqlite3").arg(path).arg(sql).output();
+    let write = || -> rusqlite::Result<()> {
+        let mut db = open_record(path)?;
+        let tx = db.transaction()?;
+        {
+            let mut insert = tx.prepare(
+                "INSERT INTO events (id, log_pos, v, ts, session_id, writer, actor, scope, kind, subject, data, hash) VALUES (?1, (SELECT coalesce(max(log_pos),0)+1 FROM events), 1, ?2, ?3, 'core', 'you', 'you', ?4, ?5, json_object(?6, ?7), '')",
+            )?;
+            for (kind, field, value, seed) in &events {
+                let id = ulid_of(&format!("{session}:{seed}:{n}:{ts}"));
+                insert.execute(rusqlite::params![
+                    id, ts, session, kind, subject, field, value
+                ])?;
+            }
+        }
+        tx.commit()
+    };
+    let _ = write();
 }
 
 /// `deep-show serve`: the setup, then one call a line, until stdin closes.

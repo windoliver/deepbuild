@@ -1,23 +1,24 @@
-// The driver run (#37): runtime/driver.mjs started through host@1 against a stack, under the run's deadline, and
+// The driver run (#37, #4373): the deep-journey-cdp engine started through host@1 against a stack, under the run's deadline, and
 // its report read back with the files it wrote. The browser is DeepBuild's own runtime, so it runs as you, reaching
 // only the stack's host; the page it drives is the repo's, served by the stack env-local started from the run's
 // checkout. Nothing here is a verdict.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, type Host } from '@deepbuild/supervisor';
 import type { Box } from './png.js';
 import type { DriverLocator } from './journey.js';
+import type { KeyFact } from './keys.js';
+import type { LayoutFacts, UsedFact } from './layout.js';
 
-const DRIVER = fileURLToPath(new URL('../runtime/driver.mjs', import.meta.url));
 /** The fixed defaults every journey runs with (issue #37, Added Oct 9). */
 export interface Profile { width: number; height: number; locale: string; timezone: string; colorScheme: 'light' | 'dark'; reducedMotion: 'reduce' | 'no-preference' }
 export const PROFILE: Profile = { width: 1280, height: 720, locale: 'en-US', timezone: 'UTC', colorScheme: 'light', reducedMotion: 'reduce' };
 
 interface JobStep { id: string; line: number | null; deadlineMs: number; timeoutMs: number; actions: unknown[]; expects: unknown[] }
 interface JobEnd { id: string; line: number | null; oracle: string; locator?: DriverLocator; text?: string; visible?: boolean }
-export interface Job { url: string; profile: Profile; video: boolean; trace: boolean; settle: boolean; settleMs: number; hold: boolean; masks: DriverLocator[]; steps: JobStep[]; endState: JobEnd[] }
+export interface Job { url: string; profile: Profile; video: boolean; trace: boolean; settle: boolean; layout?: boolean; keys?: { unbounded: boolean; pointer: boolean }; settleMs: number; hold: boolean; virtual_time?: boolean; masks: DriverLocator[]; steps: JobStep[]; endState: JobEnd[] }
 
 interface Control { role: string; name: string; testId?: string }
 interface AnimationEntry { target: Control | null; property: string; from: string; to: string; duration: number | null; delay: number; easing: string }
@@ -29,6 +30,7 @@ interface ReportStep {
   screenshot: string | null; snapshot: string; dom: string[]; animations: AnimationEntry[]; firstFrame: { opacity: number; transform: string } | null;
   masks: { selector: string; box: Box | null; count: number }[]; still: boolean; unstable: Box | null; elements: ScreenElement[];
   expects: { line: number | null; selector: string | null; outcome: string; box: Box | null }[];
+  reached?: boolean; used?: UsedFact[]; layout?: LayoutFacts | null; keys?: KeyFact[];
 }
 interface ReportEnd { id: string; line: number | null; oracle: string; outcome: 'passed' | 'failed' | 'reading'; selector: string | null; box: Box | null; screenshot: string | null; message: string | null; value: string | null; snapshot: string | null }
 type ReportError = { kind: 'uncaught'; message: string; at: number; step: string | null } | { kind: 'request'; url: string; status: number | null; unfinished: boolean; at: number; step: string | null };
@@ -50,8 +52,16 @@ function browsersPath(): string {
   return homes.map((h) => join(h, cache)).find((p) => existsSync(p)) ?? join(homes[0]!, cache);
 }
 const REPO = fileURLToPath(new URL('../../../', import.meta.url));
+function engine(): string {
+  const built = ['release', 'debug'].map((p) => join(REPO, 'target', p, 'deep-journey-cdp')).filter((p) => existsSync(p));
+  if (!built.length) throw Error(`BLOCKED: no journey engine is built under ${join(REPO, 'target')}; run cargo build -p deep-journey-cdp first`);
+  return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
+}
 export function playwrightVersion(): string {
-  try { return (JSON.parse(readFileSync(join(REPO, 'node_modules/playwright/package.json'), 'utf8')) as { version: string }).version; } catch { return 'unknown'; }
+  const read = <T>(f: () => T, fallback: T): T => { try { return f(); } catch { return fallback; } };
+  const crate = read(() => /^version = "([^"]+)"/m.exec(readFileSync(join(REPO, 'crates/deep-journey-cdp/Cargo.toml'), 'utf8'))?.[1], undefined) ?? 'unknown';
+  const browser = read(() => readdirSync(browsersPath()).filter((d) => /^chromium(_headless_shell)?-\d+$/.test(d)).sort((a, b) => Number(b.split('-').pop()) - Number(a.split('-').pop()))[0], undefined) ?? 'unknown';
+  return `deep-journey-cdp ${crate} ${browser}`;
 }
 
 /**
@@ -62,7 +72,7 @@ async function hosted(host: Host, run: string, argv: string[], cwd: string, env:
   const chunks: Buffer[] = [];
   let cause: 'exit' | 'deadline' | 'stop' = 'exit';
   const started = host.start({
-    run, argv, cwd, inherit: false, env: { ...env, PATH: '/usr/bin:/bin', HOME: join(dir, 'home'), TMPDIR: dir, NO_COLOR: '1', DO_NOT_TRACK: '1' },
+    run, argv, cwd, inherit: false, awake: true, env: { ...env, PATH: '/usr/bin:/bin', HOME: join(dir, 'home'), TMPDIR: dir, NO_COLOR: '1', DO_NOT_TRACK: '1' },
     grant: { run_as_you: true, write: [dir], ...(hosts.length ? { hosts } : {}) },
     output: { stdout: (c) => chunks.push(c), stderr: (c) => chunks.push(c) },
   });
@@ -109,7 +119,8 @@ export function prestart(o: PrestartOptions): Prestarted {
   let exited = false;
   // No deadline while the stack comes up: the stack's own ready wait bounds that, and a stack that never comes up cancels the driver.
   const later: { arm?: (ms: number) => void } = {};
-  const running = hosted(o.host, o.run, [process.execPath, DRIVER], dirname(DRIVER), env, dir, o.hosts, o.stop, later).finally(() => { exited = true; });
+  const bin = engine();
+  const running = hosted(o.host, o.run, [bin], dirname(bin), env, dir, o.hosts, o.stop, later).finally(() => { exited = true; });
   return { dir, out, jobFile, running, exited: () => exited, arm: (ms) => later.arm?.(ms), used: false };
 }
 /** Tells a prestarted driver its job won't come (the stack never came up), and waits for it to go. */

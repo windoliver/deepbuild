@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: starts a hub on 5 cores and a leased stand-in build, reads the job pool's pipe and the build's own pipe every 250 ms, then watches the pool's pipe for 60 s with nothing leased" }

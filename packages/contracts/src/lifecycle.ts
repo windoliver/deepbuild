@@ -36,6 +36,7 @@ const LIFECYCLE_GUARDS: Readonly<Record<string, string>> = {
   proven_ended: "its end is proven: every event its proof cites, the holder's end or its processes' ends, is earlier in the log; with none cited, only the core or the holder itself ends it",
   newer_attempt: 'it starts a newer attempt at the same task',
   own_session: "it ends the attempt's own session",
+  no_other_holder: 'no other holder holds a lease on the same host, kind and key that it conflicts with: either one exclusive, outside a pool',
 };
 
 /**

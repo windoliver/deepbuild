@@ -22,7 +22,6 @@ use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::scene::{self, Mark, Planted, Record, Rgb};
 use deep_canvas_marks::scene::{Blend, Drawn, Scope};
-use deep_canvas_marks::story;
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
     bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
@@ -305,7 +304,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
 /// and `y` are its origin as the run places it: (#1215) in a vertical run its column's axis at the
 /// top of its place, with how it stands there, `upright` or `turned`.
 pub(crate) fn glyph_row(g: &deep_text::Glyph, role: Option<&str>, lang: Option<&str>) -> Value {
-    let font = deep_text::face_of(&g.font).map(|f| format!("crates/deep-text/fonts/{}", f.file));
+    let font = deep_text::face_of(&g.font).map(|f| crate::face_path(f.file));
     let mut row = json!({
         "font": font, "size": g.size, "id": g.id, "x": g.origin[0], "y": g.origin[1],
         "grapheme": g.grapheme, "role": role, "lang": lang,
@@ -1066,7 +1065,10 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
-            .filter(|(_, i)| i["kind"] == "marks@1" && i["params"]["mark"] == "text")
+            .filter(|(_, i)| {
+                (i["kind"] == "marks@1" && i["params"]["mark"] == "text")
+                    || data::classes::classed(i)
+            })
             .map(|(id, _)| id.clone())
             .collect(),
     };
@@ -1285,49 +1287,6 @@ fn painted(source: &Pixmap, part: &deep_canvas_marks::fx::Part, scale: f32) -> P
     deep_marks_vello::image(out, size, 1.0, &Default::default())
 }
 
-/// #140: `marks` alone over transparent black at `size` px and zoom 1, as `draw` paints them with
-/// no ground and no status marks; straight alpha.
-pub(crate) fn picture(marks: &[&scene::Drawn], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(size[0], size[1], pixmap.take_rgba8(ImageAlphaType::Alpha))
-        .ok_or_else(|| refused("not_written", "picture"))
-}
-
-/// #506: `marks` over transparent black at `size` px and zoom 1, moved by `shift` px, their
-/// images read from `store` (flat: `<64 hex>`), as the raster draws them: premultiplied alpha.
-pub(crate) fn premultiplied(
-    marks: &[&scene::Drawn],
-    size: [u32; 2],
-    shift: [f64; 2],
-    store: Option<&std::path::Path>,
-) -> Result<image::RgbaImage, Value> {
-    let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
-        return Err(refused("out_of_range", "size"));
-    };
-    let mut p = Painter::on(RenderContext::new_with(w, h, settings()));
-    p.store = store;
-    p.ctx.set_transform(Affine::translate((shift[0], shift[1])));
-    let new_ctx = || RenderContext::new_with(w, h, settings());
-    composite(&mut p, marks, &new_ctx, rasterizer())?;
-    let mut pixmap = Pixmap::new(w, h);
-    p.ctx
-        .render_with(&mut pixmap, &mut p.resources, rasterizer());
-    image::RgbaImage::from_raw(
-        size[0],
-        size[1],
-        pixmap.take_rgba8(ImageAlphaType::AlphaPremultiplied),
-    )
-    .ok_or_else(|| refused("not_written", "picture"))
-}
-
 /// Every look role a document names, in black: geometry needs the outline, never its colors.
 fn any_roles(value: &Value, palette: &mut scene::Palette) {
     match value {
@@ -1346,41 +1305,6 @@ fn any_roles(value: &Value, palette: &mut scene::Palette) {
 
 /// An item's outline at `t` as subpaths of verbs and points in u, its offset applied, with its
 /// box and box points (#221).
-/// The time a set's periods take to mix its rows for this t, alone (#167 AC7).
-fn mix_ms(id: &str, item: &Value) -> Result<f64, scene::Refused> {
-    let path = format!("items/{id}/params");
-    let params = scene::object_or_empty(item.get("params"));
-    let base = || data::base_rows(id, item, &Default::default());
-    let Some(compiled) = story::compiled(id, params, &path, base)? else {
-        return Ok(0.0);
-    };
-    let at = story::at_of(params, &compiled.periods, &path)?;
-    let start = std::time::Instant::now();
-    std::hint::black_box(compiled.periods.at(&compiled.rows, at));
-    Ok(start.elapsed().as_secs_f64() * 1e3)
-}
-
-/// The time standing takes to rank every period of `doc`'s mark sets, alone (#167 AC7).
-pub fn rank_ms(doc: &Map<String, Value>) -> Result<f64, scene::Refused> {
-    let mut total = 0.0;
-    for (id, item) in scene::object_or_empty(doc.get("items")) {
-        let path = format!("items/{id}/params");
-        let params = scene::object_or_empty(item.get("params"));
-        if item["kind"] != "marks@1" || !params.contains_key("transforms") {
-            continue;
-        }
-        let list = story::listed(params, &path)?;
-        if let [("periods", spec, at), ("standing", rank, rank_at), ..] = list.as_slice() {
-            let rows = data::base_rows(id, item, &Default::default())?;
-            let mut periods = story::Periods::compile(&rows, spec, at)?;
-            let start = std::time::Instant::now();
-            periods.rank(&rows, rank, rank_at)?;
-            total += start.elapsed().as_secs_f64() * 1e3;
-        }
-    }
-    Ok(total)
-}
-
 pub fn geometry(
     doc: &Map<String, Value>,
     item: &str,
@@ -1510,7 +1434,11 @@ pub fn geometry(
                     }
                 }
                 Some("scale@1") => {
-                    answer["domain"] = data::domain_report(item, found, &items).map_err(story)?
+                    answer["domain"] = data::domain_report(item, found, &items).map_err(story)?;
+                    let key = data::key_report(item, found, &items, &palette).map_err(story)?;
+                    if let Some((breaks, key)) = key {
+                        (answer["breaks"], answer["key"]) = (breaks, key);
+                    }
                 }
                 Some("axis@1") => {
                     answer["ticks"] = data::ticks_report(item, found, (&items, doc.get("channels")))
@@ -1662,6 +1590,11 @@ pub(crate) fn clock_ms() -> f64 {
 mod composite;
 mod glyphs;
 mod path_answer;
+mod pictures;
+mod timing;
 use composite::composite;
 pub(crate) use glyphs::Glyphs;
 pub use path_answer::*;
+pub(crate) use pictures::{picture, premultiplied};
+use timing::mix_ms;
+pub use timing::rank_ms;

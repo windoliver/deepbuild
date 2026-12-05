@@ -170,6 +170,8 @@ struct Lights {
     fill: vec4<f32>,
     // x: what a world point's distance along the forward axis is measured from.
     fill_view: vec4<f32>,
+    shafts: vec4<f32>,
+    shaft_lights: vec4<u32>,
 };
 
 @group(1) @binding(0) var<uniform> lights: Lights;
@@ -230,15 +232,14 @@ struct Env {
     under: vec4<f32>,
     // The color deep water takes; w: 1 for the planted tint by the depth below the surface.
     under_color: vec4<f32>,
+    air: vec4<f32>,
+    air_light: vec4<f32>,
 };
 
-@group(1) @binding(3) var env_cube: texture_cube<f32>;
+@group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(6) var env_cube_to: texture_cube<f32>;
-// The blurred background's own cubes (#426), from and to: one mip at the blur's roughness.
-@group(1) @binding(18) var env_bg: texture_cube<f32>;
-@group(1) @binding(19) var env_bg_to: texture_cube<f32>;
+@group(1) @binding(19) var air: texture_2d<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 
@@ -648,8 +649,10 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
     let c1 = vec3<f32>(r0.y, r1.y, r2.y);
     let c2 = vec3<f32>(r0.z, r1.z, r2.z);
     // The inverse transpose, by cofactors: right under any scale, a mirror's among them.
-    let cof = normalize(n.x * cross(c1, c2) + n.y * cross(c2, c0) + n.z * cross(c0, c1))
-        * sign(dot(c0, cross(c1, c2)));
+    let adj = n.x * cross(c1, c2) + n.y * cross(c2, c0) + n.z * cross(c0, c1);
+    let moved = vec3<f32>(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+    let kept = select(select(n, moved, dot(moved, moved) > 1e-30), adj, dot(adj, adj) > 1e-30);
+    let cof = normalize(kept) * select(1.0, -1.0, dot(c0, cross(c1, c2)) < 0.0);
     // Coplanar opaque faces of two solids: the one whose ID ranks later is pushed back by 1/64
     // px of its face's depth slope per rank, past the rasterizer's sub-pixel snapping, so ties
     // draw the same way every frame, whatever the submission order (#421).
@@ -663,11 +666,7 @@ fn mesh_out(p: vec3<f32>, n4: vec4<f32>, e: Element, uv: vec4<f32>, tangent: vec
         let k = f32(rank) * (2.384e-7 + slope / 64.0);
         out.pos.z = out.pos.z * select(1.0 - k, 1.0 + k, frame.px.w > 0.5);
     }
-    if (flags & MATERIAL) != 0u {
-        out.normal = cof;
-    } else {
-        out.normal = vec3<f32>(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
-    }
+    out.normal = cof;
     out.color = color;
     out.pick = pick;
     out.world = world;
@@ -1718,8 +1717,8 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
 }
 
 // A local light's visibility at `world` (#446; Light policy: local shadows): PCSS (taps read where each lands, so a
-// disk crosses a cube's faces), Castaño's filter or the tent. Biased as `cascade_lit` is: a flat face along the ray, so
-// its shadow's edge stays put, and by half a texel in depth, never a fixed step, metres far out (#2033).
+// disk crosses a cube's faces; the blur its one-texel floor adds falls on the lit side, so none leaks past a wall's
+// edge), Castaño's filter or the tent. Biased as `cascade_lit` is: flat faces along the ray, half a texel deep (#2033).
 fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
     if l.size.z > 0.5 {
         return tile_lit(l, world, n, px);
@@ -1775,7 +1774,7 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
                 let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
                 lit += textureSampleCompareLevel(local_maps, shadow_cmp, q.uv, q.layer, q.z - bias);
             }
-            lit /= f32(count);
+            lit = saturate((lit / f32(count) - 0.5 * texel / radius) / (1.0 - 0.5 * texel / radius));
         }
     }
     return mix(1.0, lit, l.size.y);
@@ -1868,102 +1867,6 @@ fn fill_at(px: vec2<f32>, world: vec3<f32>) -> u32 {
 fn fill_row(at: u32) -> vec4<f32> {
     return vec4<f32>(bitcast<f32>(light_grid[at]), bitcast<f32>(light_grid[at + 1u]),
         bitcast<f32>(light_grid[at + 2u]), bitcast<f32>(light_grid[at + 3u]));
-}
-
-// The illuminance an area light (a one-sided Lambertian rect or disk) gives at `p` on a surface
-// facing `n`, exactly: Lambert's polygon formula over its face (a disk as a 12-gon of the same
-// area) clipped to the surface's horizon.
-fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) -> vec3<f32> {
-    let c = li.pos.xyz - p;
-    let r = li.right.xyz;
-    let u = li.up.xyz;
-    var poly: array<vec3<f32>, 12>;
-    var count = 4u;
-    if li.right.w > 0.5 {
-        count = 12u;
-        // A 12-gon's circumradius whose area is the disk's: √(2π ÷ (12 sin 30°)).
-        let k = 1.0233267;
-        for (var i = 0u; i < 12u; i++) {
-            let t = f32(i) * PI / 6.0;
-            poly[i] = c + (r * cos(t) + u * sin(t)) * k;
-        }
-    } else {
-        poly[0] = c - r - u;
-        poly[1] = c + r - u;
-        poly[2] = c + r + u;
-        poly[3] = c - r + u;
-    }
-    var clipped: array<vec3<f32>, 16>;
-    var m = 0u;
-    for (var i = 0u; i < count; i++) {
-        let a = poly[i];
-        let b = poly[(i + 1u) % count];
-        let da = dot(a, n);
-        let db = dot(b, n);
-        if da > 0.0 {
-            clipped[m] = a;
-            m++;
-        }
-        if (da > 0.0) != (db > 0.0) {
-            clipped[m] = a + (b - a) * (da / (da - db));
-            m++;
-        }
-    }
-    var sum = 0.0;
-    for (var i = 0u; i < m; i++) {
-        let a = normalize(clipped[i]);
-        let b = normalize(clipped[(i + 1u) % m]);
-        let x = cross(a, b);
-        let len = length(x);
-        if len > 1e-7 {
-            sum += acos(clamp(dot(a, b), -1.0, 1.0)) * dot(x / len, n);
-        }
-    }
-    return radiance * (0.5 * abs(sum));
-}
-
-// What an area light adds: its exact irradiance on the diffuse lobe, and the specular lobes at
-// the point of its face nearest the mirror ray, widened by the face's size with the lobe's
-// energy kept (Karis's representative point).
-fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
-    let dir = li.dir.xyz;
-    if dot(p - li.pos.xyz, dir) <= 0.0 {
-        return vec3<f32>(0.0);
-    }
-    let hx = length(li.right.xyz);
-    let hy = length(li.up.xyz);
-    let disk = li.right.w > 0.5;
-    let area = select(4.0 * hx * hy, PI * hx * hy, disk);
-    // A one-sided Lambertian face of Φ lumens has radiance Φ ÷ (π A); `color` holds Φ ÷ 4π.
-    let radiance = li.color.rgb * 4.0 / area;
-    let e = area_irradiance(li, p, n, radiance);
-    var out = lobes(n, v, n, s, a2, dfg_v).diffuse * e;
-    let rr = reflect(-v, n);
-    let toward = dot(rr, dir);
-    var q = p - dir * dot(p - li.pos.xyz, dir);
-    if toward < -1e-4 {
-        q = p + rr * (dot(li.pos.xyz - p, dir) / toward);
-    }
-    var st = vec2<f32>(dot(q - li.pos.xyz, li.right.xyz) / (hx * hx), dot(q - li.pos.xyz, li.up.xyz) / (hy * hy));
-    if disk {
-        st = st / max(length(st), 1.0);
-    } else {
-        st = clamp(st, vec2<f32>(-1.0), vec2<f32>(1.0));
-    }
-    let at = li.pos.xyz + li.right.xyz * st.x + li.up.xyz * st.y;
-    let d = at - p;
-    let d2 = max(dot(d, d), 1e-8);
-    let l = d * inverseSqrt(d2);
-    let nl = dot(n, l);
-    let facing = dot(-l, dir);
-    if nl > 0.0 && facing > 0.0 {
-        let a = sqrt(sqrt(a2));
-        let wide = clamp(a + 0.5 * sqrt(area / PI) * inverseSqrt(d2), 0.0, 1.0);
-        let a2w = wide * wide * wide * wide;
-        let energy = a2 / max(a2w, 1e-8);
-        out += lobes(n, v, l, s, a2w, dfg_v).spec * energy * radiance * area * facing / d2 * nl;
-    }
-    return out;
 }
 
 // A seeded integer hash to [0, 1).
@@ -2646,6 +2549,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         } else {
             ambient = sky_light(in, facing, s);
         }
+        ambient += grid_light(in, facing, s);
         if !HAS_AMBIENT && planted(P_AMBIENT_NZ) {
             ambient += vec3<f32>(0.01 * to_view(facing).z);
         }

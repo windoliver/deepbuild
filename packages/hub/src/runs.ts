@@ -181,6 +181,7 @@ export class Runs {
 
   /** How many runs are in flight. */
   get size(): number { return this.live.size; }
+  get working(): number { return [...this.live.values()].filter((r) => !r.run.keep).length; }
   /** Resolves once the run has finished and its finish is recorded; at once for a run not in flight. */
   async ended(run: string): Promise<void> { await this.live.get(run)?.done.catch(() => undefined); }
   /** Asks every run in flight to stop. */
@@ -466,7 +467,7 @@ export class Runs {
         const hosts = ports.map(([, port]) => `127.0.0.1:${port}`);
         return this.o.host().start({
           run: run.run, argv: run.argv, cwd: run.cwd, env: { ...env, ...Object.fromEntries(ports.map(([name, port]) => [name, String(port)])) },
-          grant: hosts.length ? { ...run.grant, hosts: [...(run.grant.hosts ?? []), ...hosts] } : run.grant, output, ...(run.keep ? { keep: true } : {}),
+          grant: hosts.length ? { ...run.grant, hosts: [...(run.grant.hosts ?? []), ...hosts] } : run.grant, output, ...(run.keep ? { keep: true } : { awake: true }),
         });
       });
       ended = started.then(async (s) => {
@@ -509,6 +510,17 @@ export class Runs {
         // evidence names what run.finished names.
         const [stdout, stderr] = evidence;
         if (stdout !== undefined && stderr !== undefined) record = { ...record, output: { ...record.output, sha256: { stdout, stderr } } };
+        if (record.reading?.text) {
+          const sink = writer.text({ kind: held ? HELD_OUT : 'run.reading', ...label, ...(held ? { sealed: true as const } : {}) });
+          await sink.write(record.reading.text);
+          const put = await sink.close();
+          const sha = put.status === 'stored' ? (await this.o.stored(put, `${run.run}'s reading`)).sha256 : undefined;
+          if (sha !== undefined) {
+            evidence.push(sha);
+            const was = `reading ${record.reading.sha256}`;
+            record = { ...record, reading: { ...record.reading, sha256: sha }, evidence: record.evidence.map((e) => (e === was ? `reading ${sha}` : e)) };
+          }
+        }
         record = this.o.recorded(run.run, record);
         // Its key (#1018), once it has ended: kept with its finish, so any claim with an equal key reads it, after a restart too.
         const key = run.key ? await this.o.keyed(run.key, run.run, record, used) : undefined;

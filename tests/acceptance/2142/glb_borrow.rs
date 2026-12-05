@@ -76,7 +76,7 @@ fn thirty_quads() -> Quads {
     let mut add_view = |data: &mut Vec<u8>, bytes: Vec<u8>| {
         let at = data.len();
         data.extend_from_slice(&bytes);
-        while data.len() % 4 != 0 {
+        while !data.len().is_multiple_of(4) {
             data.push(0);
         }
         views.push(json!({"buffer": 0, "byteOffset": at, "byteLength": bytes.len()}));
@@ -123,7 +123,7 @@ fn thirty_quads() -> Quads {
 
 fn glb(json: &Value, bin: &[u8]) -> Vec<u8> {
     let mut text = serde_json::to_vec(json).expect("the JSON writes");
-    while text.len() % 4 != 0 {
+    while !text.len().is_multiple_of(4) {
         text.push(b' ');
     }
     let total = 12 + 8 + text.len() + 8 + bin.len();

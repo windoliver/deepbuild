@@ -632,8 +632,9 @@ fn check_inner(
     {
         return Err(issues.clone());
     }
-    let estimate =
-        ctx.weight * crate::table::ns_per_unit() + f64::from(ctx.fetches) * NS_PER_FETCH + extra;
+    let estimate = ctx.weight * crate::table::ns_per_unit(options.table)
+        + f64::from(ctx.fetches) * NS_PER_FETCH
+        + extra;
     match op.cost {
         None if op.origin != Origin::Shipped => {
             return Err(vec![Issue::at_path(

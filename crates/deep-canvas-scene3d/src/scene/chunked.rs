@@ -1,6 +1,8 @@
 use super::*;
 use crate::logic_mesh::{self, Bake, Held, Spec, ROLES};
 
+mod ribbon;
+
 pub(super) type At<'a> = (
     &'a Map<String, Value>,
     &'a Program,
@@ -10,13 +12,7 @@ pub(super) type At<'a> = (
 );
 
 pub(super) fn encode8(v: f64) -> u8 {
-    let v = v.clamp(0.0, 1.0);
-    let e = if v <= 0.0031308 {
-        v * 12.92
-    } else {
-        1.055 * deep_canvas::ops::pow(v, 1.0 / 2.4) - 0.055
-    };
-    (e * 255.0).round() as u8
+    (deep_canvas::color::srgb_encode(v.clamp(0.0, 1.0)) * 255.0).round() as u8
 }
 
 pub(super) fn draw(
@@ -27,6 +23,10 @@ pub(super) fn draw(
     bounds: &mut Vec<Vec3>,
     layer: &mut Layer3,
 ) -> Result<(), Refused> {
+    if item.get("kind").and_then(Value::as_str) == Some(crate::flow3d::KIND) {
+        let at = (map, program, look, outlines, t);
+        return ribbon::draw(items, at, id, item, bounds, layer);
+    }
     let path = format!("items/{id}/params");
     if logic_mesh::Skin::read(id, item).is_some() {
         return Ok(());

@@ -1,7 +1,11 @@
 //! The scene3d canvas module's R2 subset (issue #378): see the crate manifest.
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod arrays;
+pub mod atmosphere;
 pub mod attrs;
+pub mod bake;
 pub mod bevel;
 pub mod bind;
 pub mod build;
@@ -18,18 +22,22 @@ pub mod descriptions;
 pub mod deviation;
 pub mod distribute;
 pub mod dof;
+pub mod emission;
 pub mod emitters;
 pub mod faces;
 pub mod field;
 pub mod fixtures;
 pub mod flare;
 pub mod flow;
+pub mod flow3d;
+pub mod follow;
 pub mod frames;
 /// The look's finish in f64, which the look module owns (#418).
 pub use deep_canvas_marks::finish;
 pub mod geom;
 pub mod gltf;
 pub mod gpu;
+pub mod hdr;
 pub mod hidden;
 pub mod history;
 pub mod hit;
@@ -50,6 +58,7 @@ pub mod mirror;
 pub mod modifiers;
 pub mod module;
 pub mod overlay;
+pub mod pattern;
 mod placing;
 pub mod pointer;
 pub mod points;
@@ -80,6 +89,7 @@ pub mod tints;
 pub mod tracks;
 pub mod trail;
 pub mod tree;
+mod unaimed;
 pub mod uv;
 pub mod vars;
 pub mod views;

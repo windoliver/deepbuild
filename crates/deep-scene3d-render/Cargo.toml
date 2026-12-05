@@ -13,6 +13,8 @@ rust-version = "1.95"
 # reversed Z with an infinite far plane; an object-ID target carries each item's pick ID; one
 # output pass applies the look's exposure and tone map and encodes sRGB into the slot.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 # A material operator's checked graph and the core's WGSL for it (#429).
 deep-canvas-effects = { path = "../deep-canvas-effects" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
@@ -32,9 +34,20 @@ meshopt = "0.7"
 
 [dev-dependencies]
 serde_json = "1"
+# Issue #1997: AC4's blind check test seals the core with the motion module, as the scene3d profile does.
+deep-canvas-motion = { path = "../deep-canvas-motion" }
+sha2 = "0.10"
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
 # Issue #2657: the acceptance tests, written blind in tests/acceptance/2657.
+[[test]]
+name = "acceptance_4388_sliver"
+path = "../../tests/acceptance/4388/sliver.rs"
+
+[[test]]
+name = "acceptance_4388_thin"
+path = "../../tests/acceptance/4388/thin.rs"
+
 [[test]]
 name = "acceptance_2657_side_meshes"
 path = "../../tests/acceptance/2657/side_meshes.rs"
@@ -96,6 +109,18 @@ path = "../../tests/acceptance/3256/twin_shaders.rs"
 
 # Issue #2142: the acceptance tests, written blind in tests/acceptance/2142 (README there).
 [[test]]
+name = "acceptance_2142_fast_path_print"
+path = "../../tests/acceptance/2142/fast_path_print.rs"
+
+[[test]]
+name = "acceptance_2142_range_auto"
+path = "../../tests/acceptance/2142/range_auto.rs"
+
+[[test]]
+name = "acceptance_2142_glb_borrow"
+path = "../../tests/acceptance/2142/glb_borrow.rs"
+
+[[test]]
 name = "acceptance_2142_proxy_hash"
 path = "../../tests/acceptance/2142/proxy_hash.rs"
 
@@ -110,3 +135,46 @@ path = "../../tests/acceptance/2142/proxy_store.rs"
 [[test]]
 name = "acceptance_2142_dead_export"
 path = "../../tests/acceptance/2142/dead_export.rs"
+
+# Issue #1997: AC4's blind redraft, written in tests/acceptance/1997-redraft-ac4 (README there).
+[[test]]
+name = "acceptance_1997_redraft_ac4_zero_direction"
+path = "../../tests/acceptance/1997-redraft-ac4/zero_direction.rs"
+
+[[test]]
+name = "acceptance_1997_redraft_ac4_axis_fit"
+path = "../../tests/acceptance/1997-redraft-ac4/axis_fit.rs"
+
+[[test]]
+name = "acceptance_1997_zero_direction_check"
+path = "../../tests/acceptance/1997-redraft-ac4-b/zero_direction_check.rs"
+
+[[test]]
+name = "acceptance_1997_axis_shadow_fit"
+path = "../../tests/acceptance/1997-redraft-ac4-b/axis_shadow_fit.rs"
+
+# Issue #4390: the acceptance tests, written blind in tests/acceptance/4390 (README there).
+[[test]]
+name = "acceptance_4390_ellipsoid"
+path = "../../tests/acceptance/4390/ellipsoid.rs"
+
+[[test]]
+name = "acceptance_4390_mirror"
+path = "../../tests/acceptance/4390/mirror.rs"
+
+# Issue #4389: the acceptance tests, written blind in tests/acceptance/4389 (README there).
+[[test]]
+name = "acceptance_4389_finite"
+path = "../../tests/acceptance/4389/finite.rs"
+
+[[test]]
+name = "acceptance_4389_indices"
+path = "../../tests/acceptance/4389/indices.rs"
+
+[[test]]
+name = "acceptance_4389_transforms"
+path = "../../tests/acceptance/4389/transforms.rs"
+
+[[test]]
+name = "acceptance_4389_hashes"
+path = "../../tests/acceptance/4389/hashes.rs"

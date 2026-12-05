@@ -1,15 +1,16 @@
 import type { HubEvents } from './hub-capabilities.js';
 import type { SessionStatePort } from './hub-ports.js';
 
+import { createHash, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { isAbsolute, join } from 'node:path';
 
-import { packageDigest, type ExtensionHost } from '@deepbuild/extension-host';
+import { packageDigest, type ExtensionHost, type ProjectTrust } from '@deepbuild/extension-host';
 import { type RecordStore } from '@deepbuild/record';
 
-import { Confirmer } from './confirm.js';
+import { atConsole, Confirmer } from './confirm.js';
 
 import { addGuards } from './guards.js';
 
@@ -17,6 +18,7 @@ import { toolClasses } from './hookmap.js';
 
 import { deepHook, forgeOf, projectIdOf, type Root } from './paths.js';
 import { inviteText, People } from './people.js';
+import { isGatewayScope } from './gateway-tokens.js';
 import { identityAt } from './identity.js';
 
 import { Channels } from './channels.js';
@@ -42,6 +44,7 @@ interface TrustedActionsOptions {
 readonly devices: Devices;
 readonly now: () => number;
 readonly confirmer: Confirmer;
+readonly trust: ProjectTrust;
 readonly extensions: ExtensionHost | undefined;
 readonly channels: Channels | undefined;
 readonly people: People;
@@ -53,9 +56,12 @@ readonly jobKinds: Jobs | undefined;
  };
  events: Pick<HubEvents, "connection" | "append">;
 
-state: () => Pick<SessionStatePort, "agentAbove">;
+state: () => Pick<SessionStatePort, "agentAbove" | "sessions" | "sessionHosts">;
  control: () => Pick<HumanControlPort, "revisionOf">;
 }
+
+const PAIR_CODE_MS = 5 * 60_000;
+const codeHash = (code: string): string => createHash('sha256').update(code.replace(/-/g, '').toUpperCase()).digest('hex');
 
 export class TrustedActions {
  constructor(private readonly options: TrustedActionsOptions) {}
@@ -94,7 +100,8 @@ export class TrustedActions {
     if (plant === 'answer-on-token' || plant === 'answer-on-peer-check') return;
     const why = await this.options.services.confirmer.you(what, { handle, revision, process: context.peer });
     if (why) {
-      throw new Refused(refusal('unconfirmed', '/params/ask', `${handle} stays open: the OS didn't confirm you (${why}). An answer from the CLI counts only once it does; answer again and confirm, or answer on the question card.`, handle, true));
+      const signed = process.platform === 'linux' ? 'An answer counts once the OS confirms you or a device you paired signs it; on a host nobody sits at, sign it with a device you paired at its console.' : 'An answer from the CLI counts only once it does; answer again and confirm, or answer on the question card.';
+      throw new Refused(refusal('unconfirmed', '/params/ask', `${handle} stays open: the OS didn't confirm you (${why}). ${signed}`, handle, true));
     }
   }
 
@@ -127,10 +134,46 @@ export class TrustedActions {
     return { open: (c, spec) => host.openTerminal(c, spec), tab: (c, t) => host.tab(c, t), rawInput: (c, t, text) => host.rawInput(c, t, text) };
   }
 
+  private readonly codes = new Map<string, number>();
+
+  private async atTheConsole(context: CallContext, what: string): Promise<void> {
+    if (process.platform !== 'linux') throw new Refused(refusal('unavailable', '/method', `${what}: a one-time pairing code is for a Linux host nobody sits at; here a device pairs once the OS confirms you.`, process.platform));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `${what}: this deep command runs inside agent session ${agent}'s process tree, and no agent pairs a device. Run deep pair at the host's console.`, 'device.code'));
+    if (this.options.settings.plant === 'pairs-off-console') return;
+    if (context.role === 'cli' && (await atConsole(context.peer, [...this.options.state().sessions.values()].filter((s) => !s.ended && s.pid > 1 && !this.options.state().sessionHosts.has(s.id))))) return;
+    throw new Refused(refusal('role', '/method', `${what}: a device pairs only at this host's own console, a local login on its seat, never from an SSH session, a background service, a terminal an agent session runs on, or over the network. Run deep pair at the console, and pair the device there.`, context.role));
+  }
+
+  async pairCode(_params: Obj, context: CallContext): Promise<Obj> {
+    await this.atTheConsole(context, 'No code was made');
+    const letters = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+    const code = Array.from({ length: 12 }, () => letters[randomInt(letters.length)]).join('');
+    const now = this.options.services.now();
+    for (const [hash, until] of this.codes) if (until <= now) this.codes.delete(hash);
+    const expires = now + PAIR_CODE_MS;
+    this.codes.set(codeHash(code), expires);
+    return { code: code.match(/.{4}/g)!.join('-'), expires };
+  }
+
+  private spendCode(code: unknown): void {
+    const hash = typeof code === 'string' ? codeHash(code) : '';
+    const until = this.codes.get(hash);
+    this.codes.delete(hash);
+    if (until === undefined || until <= this.options.services.now()) throw new Refused(refusal('credential', '/params/code', 'Nothing was paired: that code is not one deep pair made, was used already, or is more than 5 minutes old. Run deep pair at the console for a new one.', null));
+  }
+
   /** Pairs a device's key, once the OS confirms you, so the control token alone can't pair one. */
   async pair(params: Obj, context: CallContext): Promise<Obj> {
     if (typeof params.name !== 'string' || !params.name) throw new Refused(refusal('required', '/params/name', 'Name the device you pair.', params.name));
     const key = checkKey(params.public_key);
+    if (params.code !== undefined) {
+      await this.atTheConsole(context, 'Nothing was paired');
+      this.spendCode(params.code);
+      const device = `device:${ulid(this.options.services.now())}`;
+      this.options.services.devices.pair(device, params.name, key, this.options.services.now());
+      return { device };
+    }
     const why = await this.options.services.confirmer.you(`pair “${params.name.slice(0, 80)}” with DeepBuild, so what it signs answers for you`, { handle: `device:${params.name.slice(0, 80)}`, revision: key, process: context.peer });
     if (why) throw new Refused(refusal('unconfirmed', '', `Nothing was paired: the OS didn't confirm you (${why}).`, params.name, true));
     const device = `device:${ulid(this.options.services.now())}`;
@@ -212,6 +255,17 @@ export class TrustedActions {
     if (typeof person !== 'string' || !person) throw new Refused(refusal('type', '/params/person', 'Name the person as their forge login.', person));
     await this.asYou(context, 'person.revoke', `revoke ${person}'s credentials`, `revoke:${person}`, person);
     return { person, revoked: this.options.services.people.revoke(person) };
+  }
+
+  async gatewayGrant(method: string, params: Obj, context: CallContext): Promise<Obj> {
+    if (method === 'mcp.pair') {
+      if (!isGatewayScope(params.scope)) throw new Refused(refusal('enum', '/params/scope', 'Name the token\'s scope: read_only, propose or work_run.', params.scope));
+      await this.asYou(context, method, `pair an outside agent with this hub's MCP gateway, scope ${params.scope}`, `gateway:${params.scope}`, params.scope);
+      return { scope: params.scope };
+    }
+    if (typeof params.token_id !== 'string' || !params.token_id) throw new Refused(refusal('type', '/params/token_id', 'Name the gateway token by its token_id.', params.token_id));
+    await this.asYou(context, method, `revoke MCP gateway token ${params.token_id}`, `gateway-revoke:${params.token_id}`, params.token_id);
+    return { token_id: params.token_id };
   }
 
   /** A change to who is on a project counts only from your own terminal, never an agent's, once the OS confirms you. */
@@ -330,6 +384,35 @@ export class TrustedActions {
     return load.status === 'refused' ? { status: 'refused', reason: load.reason } : { status: 'restarted', id, version: load.version };
   }
 
+  private async you(context: CallContext, method: string, unchanged: string, what: string, handle: string, revision: string): Promise<void> {
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', `${unchanged}: this counts from the CLI, once the OS confirms you.`, method));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `${unchanged}: this deep command runs inside agent session ${agent}'s process tree, and no agent does this. Run it from your own terminal.`, method));
+    const why = await this.options.services.confirmer.you(what, { handle, revision, process: context.peer });
+    if (why) throw new Refused(refusal('unconfirmed', '', `${unchanged}: ${why}`, method, true));
+  }
+
+  async disableExtension(params: Obj, context: CallContext): Promise<Obj> {
+    const { id } = params;
+    if (typeof id !== 'string' || !id) throw new Refused(refusal('type', '/params/id', 'Name the extension by its ID, owner/name.', id));
+    const extensions = this.options.services.extensions;
+    if (!extensions) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', id, true));
+    if (!(await extensions.loaded()).some((l) => l.id === id)) throw new Refused(refusal('not_found', '/params/id', `No extension ${id} is loaded, so there is nothing to disable.`, id));
+    await this.you(context, 'extension.disable', `Nothing was disabled`, `disable the extension ${id}, stopping what it runs`, `extension:${id}`, id);
+    await extensions.disable(id);
+    return { status: 'disabled', id };
+  }
+
+  async answerTrust(params: Obj, context: CallContext): Promise<Obj> {
+    const { folder, trusted } = params;
+    if (typeof folder !== 'string' || !isAbsolute(folder) || !existsSync(folder)) throw new Refused(refusal('type', '/params/folder', 'Give the project folder as an absolute path that exists.', folder));
+    if (typeof trusted !== 'boolean') throw new Refused(refusal('type', '/params/trusted', 'Say whether the project is trusted, true or false.', trusted));
+    await this.you(context, 'project.trust', `Your trust in ${folder} is unchanged`, `${trusted ? 'trust' : 'stop trusting'} the project ${folder}`, `project:${folder}`, String(trusted));
+    await this.options.services.trust.answer(this.options.events.connection('app'), folder, trusted);
+    if (!trusted) await this.options.services.extensions?.distrusted(folder);
+    return { folder, trusted };
+  }
+
   /** Each view's panel held to panel@1 (#1454), its verdict kept for the app: what failed, in words, or undefined. */
   async panelKits(id: string, unrun = false): Promise<string | undefined> {
     const failed: string[] = [];
@@ -438,6 +521,22 @@ export class TrustedActions {
     if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, 'job.rule', true));
     if (!this.options.services.jobKinds) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', 'job.rule', true));
     return this.options.services.jobKinds.rule(tool, usd);
+  }
+
+  async jobMove(method: 'job.export' | 'job.import', params: Obj, context: CallContext): Promise<Obj> {
+    const { folder } = params;
+    if (typeof folder !== 'string' || !isAbsolute(folder)) throw new Refused(refusal('type', '/params/folder', 'Name the folder by its absolute path.', folder));
+    if (context.role !== 'cli') throw new Refused(refusal('role', '/method', 'Job outputs are exported and imported from your own terminal.', method));
+    const agent = await this.options.state().agentAbove(context.peer);
+    if (agent) throw new Refused(refusal('role', '/method', `Nothing changed: this deep command runs inside agent session ${agent}'s process tree, and no agent moves job outputs between machines. Run it from your own terminal.`, method));
+    if (method === 'job.import') {
+      const what = `take the job outputs and qualification runs exported in ${folder}`;
+      const why = await this.options.services.confirmer.you(what, { handle: `job-import:${folder}`, revision: what });
+      if (why) throw new Refused(refusal('unconfirmed', '/method', `${what} changed nothing: the OS didn't confirm you (${why}).`, method, true));
+    }
+    const jobs = this.options.services.jobKinds;
+    if (!jobs) throw new Refused(refusal('unavailable', '', 'The hub has no extension host yet; try again once it is ready.', method, true));
+    return method === 'job.export' ? jobs.exportTo(folder) : jobs.importFrom(folder);
   }
 
   /** `library.on`, `library.off` and `library.rule` (#1731): yours alone, from your own terminal, once the OS confirms you. */

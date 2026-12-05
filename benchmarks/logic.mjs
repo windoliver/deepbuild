@@ -1,10 +1,10 @@
 // The logic module's metering benchmark (#546; canvas primitives: Logic: work across steps): ns per fuel unit in the
 // app (wasmtime) and in headless Chrome's own WebAssembly engine, from the benchmark program and its one-iteration
-// twin. node benchmarks/logic.mjs [--write]; --write on a reference Mac makes the readings the logic module's step
-// ceilings (crates/deep-logic/metering.json).
+// twin. node benchmarks/logic.mjs [--write]; --write on a reference Mac replaces its own reading in the record of one
+// reading a reference Mac whose largest the step ceilings divide by (crates/deep-logic/metering.json).
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -94,6 +94,9 @@ const record = {
 console.log(JSON.stringify(record, null, 2));
 if (process.argv.includes('--write')) {
   if (!['Mac15,7', 'Mac15,12', 'Mac17,10', 'Mac18,1'].includes(machine.model)) throw Error(`the readings come from a reference Mac; this is ${machine.model}`);
-  writeFileSync(RECORD, `${JSON.stringify(record, null, 2)}\n`);
+  const held = JSON.parse(readFileSync(RECORD, 'utf8'));
+  const others = (held.readings ?? [held]).filter((r) => r.fingerprint?.model !== machine.model);
+  const readings = [...others, record];
+  writeFileSync(RECORD, `${JSON.stringify(readings.length === 1 ? record : { readings }, null, 2)}\n`);
   console.log(`wrote ${RECORD}`);
 }

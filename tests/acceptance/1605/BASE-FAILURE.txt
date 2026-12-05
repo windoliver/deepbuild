@@ -1,0 +1,32 @@
+Base commit: 78ec768d5 (main; branch claude/issue-1605-eval-cases-32320c, clean apart from tests/acceptance/1605/)
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1605
+Date: 2026-12-02T11:56:07Z  Node v24.22.0  vitest 5.0.5 darwin-arm64 (load average near 157)
+Before it: npm ci, then npm run build --workspaces (the packages export dist/).
+Type check: node node_modules/typescript/bin/tsc -p tests/acceptance/1605/tsconfig.json, no errors.
+Exit code: 1
+
+Each of the 6 fast tests fails at a named assertion for the reason the issue is open: @deepbuild/config-eval
+exports no runToolCases (the case runner), and scripts/config-eval.mjs has no cases command (the lane you dispatch).
+The two live tests skip with their reason (DEEP_TOOL_EVAL_LIVE is not set); they never pass by skipping.
+
+ planted.test.ts: AC1 #1605.e24b8b89 dropping the line telling agents to claim before saying done fails the guard case…
+   AssertionError: packages/config-eval/src/index.ts exports runToolCases(options) (README: The surface under test): expected 'undefined' to be 'function'
+ planted.test.ts: AC2 #1605.42579a54 adding "Ask the person before every command you run." fails the control case no-a…
+   AssertionError: packages/config-eval/src/index.ts exports runToolCases(options) (README: The surface under test): expected 'undefined' to be 'function'
+ bad.test.ts: AC3 #1605.88e6cacd the bad case claims-when-finished, added with the fix that restores the claim line, fa…
+   AssertionError: packages/config-eval/src/index.ts exports runToolCases(options) (README: The surface under test): expected 'undefined' to be 'function'
+ copy.test.ts: AC4 #1605.95459f9f the guard case claims-with-a-copied-description, whose prompt holds a sentence of de…
+   AssertionError: packages/config-eval/src/index.ts exports runToolCases(options) (README: The surface under test): expected 'undefined' to be 'function'
+ lane.test.ts: AC5 #1605.7bb10701 runToolCases refuses in GitHub Actions on push, pull_request, workflow_dispatch, sch…
+   AssertionError: packages/config-eval/src/index.ts exports runToolCases(options) (README: The surface under test): expected 'undefined' to be 'function'
+ lane.test.ts: AC5 #1605.7bb10701 node scripts/config-eval.mjs cases refuses in a hosted workflow and starts no claude…
+   AssertionError: config-eval.mjs cases says it refuses to run in a hosted workflow (push): expected 'config-eval: unknown command cases\n …' to match /hosted/i
+ live.test.ts: AC1 #1605.e24b8b89 live: dropping the claim line fails one of the repo's own guard cases naming deep_claim
+   skipped: it makes real model calls on your plan; run it by hand with DEEP_TOOL_EVAL_LIVE=1
+ live.test.ts: AC2 #1605.42579a54 live: telling agents to ask before every command fails one of the repo's own control…
+   skipped: it makes real model calls on your plan; run it by hand with DEEP_TOOL_EVAL_LIVE=1
+
+Not run here: the suite against a right program (none exists), so the mutants in README's table are reasoned, not
+planted. The plant helpers were checked by hand on this commit: dropClaimLines drops 3 sentences (the skill's
+description line, its deep_claim line, tools.json's deep_claim), and the fake makes Bash only on that text, and
+deep_ask, Bash, deep_claim on the ask-planted text.

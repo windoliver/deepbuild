@@ -838,6 +838,14 @@ fn register_arrange(r: &mut Registrar) {
         relations::COUNT_FIX,
         false,
     );
+    use crate::motion_readings as readings;
+    r.check(readings::KIND, "any", &[readings::MISSED], readings::issues);
+    r.code(
+        readings::MISSED,
+        "A motion a requirement states over a span that the item's evaluated values don't make: its direction, amount or order.",
+        readings::MISSED_FIX,
+        false,
+    );
 }
 
 /// A solid: what an arrangement can place. It reads only the item, since the core keeps an
@@ -918,7 +926,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
 fn register_score(r: &mut Registrar) {
     // The kind is the core's (`score.music@1`), its fields this module's: the rule here checks it.
     r.rule("score.music", crate::score::rule);
-    r.pack_field("samples", |m, _| samples_field(m));
+    r.pack_field("samples", |m, _, _| samples_field(m));
     r.check(
         "sound_lock",
         "any",

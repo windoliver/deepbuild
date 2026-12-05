@@ -24,6 +24,12 @@
     "called_by": "deep inbox answer"
   },
   {
+    "method": "definition.add",
+    "since": "R1",
+    "stability": "stable",
+    "called_by": "the return card's Add it"
+  },
+  {
     "method": "views.installed",
     "since": "R1",
     "stability": "preview",
@@ -157,6 +163,15 @@
     "tracking": "#65",
     "preview_since": "R1",
     "decide_by": "R4"
+  },
+  {
+    "method": "device.code",
+    "since": "R1",
+    "stability": "preview",
+    "tracking": "#1339",
+    "preview_since": "R1",
+    "decide_by": "R4",
+    "called_by": "deep pair"
   },
   {
     "method": "device.unpair",
@@ -331,6 +346,46 @@
     "since": "R1",
     "stability": "stable",
     "called_by": "deep install"
+  },
+  {
+    "method": "extension.stage",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.verify",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.activate",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "extension.rollback",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4479",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
+    "method": "view.crashed",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4478",
+    "preview_since": "R6",
+    "decide_by": "R9"
   },
   {
     "method": "pack.rule",

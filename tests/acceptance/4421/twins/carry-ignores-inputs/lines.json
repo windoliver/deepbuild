@@ -1,0 +1,12 @@
+{
+  "packages/verdicts/src/engine.ts": [
+    {
+      "find": [
+        "    return this.runs.filter((r) => this.keyed(c, r) && (r.commit === this.claim.commit || this.carry(c, r.commit)));"
+      ],
+      "wrong": [
+        "    return this.runs.filter((r) => this.keyed(c, r) && (r.commit === this.claim.commit || this.changes.has(r.commit)));"
+      ]
+    }
+  ]
+}

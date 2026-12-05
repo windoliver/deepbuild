@@ -886,6 +886,7 @@ impl Hub<'_> {
                 .collect(),
             status: painted.status.clone().filter(|_| status),
             size: painted.size,
+            camera: painted.camera,
         };
         let caption = self.renderer.caption.take();
         let drawn = if under && deep_canvas_scene3d::scene::has_3d(doc) {
@@ -1277,7 +1278,7 @@ impl Hub<'_> {
                 };
                 let data = face
                     .filter(|f| o.embed && self.font_embeddable(doc, f))
-                    .and_then(|f| eot(f.bytes()));
+                    .and_then(|f| eot(f.bytes()?));
                 let is = data.is_some();
                 if let Some(data) = data {
                     if !fonts
@@ -1385,7 +1386,7 @@ impl Hub<'_> {
                         .is_some_and(|l| !l.is_empty())
             })
         };
-        licensed && editable(face.bytes())
+        licensed && face.bytes().is_some_and(editable)
     }
 }
 

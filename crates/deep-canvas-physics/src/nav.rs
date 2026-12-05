@@ -11,7 +11,7 @@ const WALL: usize = 3;
 const FOLLOWED: [&str; 3] = ["walk", "jump", "drop"];
 const FACE_SLACK: f64 = 1e-9;
 
-type V3 = [f64; 3];
+pub type V3 = [f64; 3];
 
 pub struct Node {
     pub floor: f64,
@@ -50,7 +50,14 @@ impl Bytes<'_> {
     }
 
     fn f32(&mut self) -> Result<f64, String> {
-        Ok(f64::from(f32::from_le_bytes(self.take()?)))
+        let at = self.at;
+        let read = f64::from(f32::from_le_bytes(self.take()?));
+        if !read.is_finite() {
+            return Err(format!(
+                "the graph's float at offset {at} is {read}, and every float nav.reach reads must be finite"
+            ));
+        }
+        Ok(read)
     }
 }
 
@@ -71,6 +78,11 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
     let radius = b.f32()?;
     b.at = 20;
     let climb = b.f32()?;
+    if radius < 0.0 || climb < 0.0 {
+        return Err(format!(
+            "the graph's capsule radius {radius} or its climb {climb} is negative"
+        ));
+    }
     b.at = 64;
     let (node_count, link_count) = (b.u32()?, b.u32()?);
     if version == 2 {
@@ -132,12 +144,15 @@ fn floor_point(node: &Node) -> V3 {
     [0, 1, 2].map(|i| node.polygon.iter().map(|v| v[i]).sum::<f64>() / n)
 }
 
-fn gap_across(polygon: &[V3], p: V3) -> f64 {
+pub fn gap_across(polygon: &[V3], p: V3) -> f64 {
     let edges = || (0..polygon.len()).map(|i| (polygon[i], polygon[(i + 1) % polygon.len()]));
-    let turns: Vec<f64> = edges()
-        .map(|(a, b)| (b[0] - a[0]) * (p[2] - a[2]) - (b[2] - a[2]) * (p[0] - a[0]))
-        .collect();
-    if polygon.len() > 2 && (turns.iter().all(|t| *t >= 0.0) || turns.iter().all(|t| *t <= 0.0)) {
+    let crossings = edges()
+        .filter(|(a, b)| {
+            (a[2] > p[2]) != (b[2] > p[2])
+                && p[0] < a[0] + (p[2] - a[2]) * (b[0] - a[0]) / (b[2] - a[2])
+        })
+        .count();
+    if crossings % 2 == 1 {
         return 0.0;
     }
     let to_edge = |(a, b): (V3, V3)| {
@@ -152,7 +167,7 @@ fn gap_across(polygon: &[V3], p: V3) -> f64 {
     edges().map(to_edge).fold(f64::INFINITY, f64::min)
 }
 
-fn node_under(g: &Graph, p: V3) -> Option<usize> {
+pub fn node_under(g: &Graph, p: V3) -> Option<usize> {
     let near = |n: &Node| (gap_across(&n.polygon, p), (p[1] - n.floor).abs());
     let on = |(across, up): (f64, f64)| across <= g.radius * g.radius && up <= g.climb;
     let mut found: Option<(usize, (f64, f64))> = None;
@@ -165,7 +180,7 @@ fn node_under(g: &Graph, p: V3) -> Option<usize> {
     found.map(|(i, _)| i)
 }
 
-fn turn(rot: &Rot) -> [f64; 4] {
+pub(crate) fn turn(rot: &Rot) -> [f64; 4] {
     let about = |axis: usize, deg: f64| {
         let (h, mut q) = (ops::rad(deg) / 2.0, [0.0; 4]);
         (q[axis], q[3]) = (ops::sin(h), ops::cos(h));
@@ -176,10 +191,13 @@ fn turn(rot: &Rot) -> [f64; 4] {
         Rot::Deg(d) => product(product(about(0, d[0]), about(1, d[1])), about(2, d[2])),
     };
     let length = ops::sqrt(q.iter().map(|x| x * x).sum());
+    if length == 0.0 {
+        return [0.0, 0.0, 0.0, 1.0];
+    }
     q.map(|x| x / length)
 }
 
-fn read_in(pose: &Pose, p: V3) -> V3 {
+pub fn read_in(pose: &Pose, p: V3) -> V3 {
     let [x, y, z, w] = turn(&pose.rot);
     rotate([-x, -y, -z, w], [0, 1, 2].map(|i| p[i] - pose.pos[i]))
 }
@@ -230,7 +248,21 @@ impl Search {
     }
 }
 
-fn search(g: &Graph, start: usize, followed: &[bool], closed: &[bool]) -> Search {
+fn outgoing(g: &Graph) -> Vec<Vec<usize>> {
+    let mut out = vec![Vec::new(); g.nodes.len()];
+    for (i, link) in g.links.iter().enumerate() {
+        out[link.a].push(i);
+    }
+    out
+}
+
+fn search(
+    g: &Graph,
+    out: &[Vec<usize>],
+    start: usize,
+    followed: &[bool],
+    closed: &[bool],
+) -> Search {
     let mut s = Search {
         from: vec![None; g.nodes.len()],
         reached: vec![false; g.nodes.len()],
@@ -241,8 +273,9 @@ fn search(g: &Graph, start: usize, followed: &[bool], closed: &[bool]) -> Search
     s.reached[start] = true;
     let mut queue = VecDeque::from([start]);
     while let Some(at) = queue.pop_front() {
-        for (i, link) in g.links.iter().enumerate() {
-            if link.a == at && followed[link.kind] && !closed[link.b] && !s.reached[link.b] {
+        for &i in &out[at] {
+            let link = &g.links[i];
+            if followed[link.kind] && !closed[link.b] && !s.reached[link.b] {
                 s.reached[link.b] = true;
                 s.from[link.b] = Some((at, i));
                 queue.push_back(link.b);
@@ -293,6 +326,7 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
         followed[kind] = kind != WALL;
     }
     let open = vec![false; g.nodes.len()];
+    let out = outgoing(g);
     let mut pairs: Vec<Pair> = Vec::new();
     for start in list("starts") {
         for goal in list("goals") {
@@ -332,7 +366,7 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
             listed.push(json!({"start": start, "goal": goal, "reachable": false, "nearest": null}));
             continue;
         };
-        let s = search(g, from, &followed, &open);
+        let s = search(g, &out, from, &followed, &open);
         pair.joined = s.reached[to];
         let near = nearest(g, &s, pair.ends.1);
         listed
@@ -374,7 +408,7 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
         let (Some(from), Some(to)) = (node_under(g, ends.0), node_under(g, ends.1)) else {
             continue;
         };
-        let s = search(g, from, &followed, &closed);
+        let s = search(g, &out, from, &followed, &closed);
         if s.reached[to] {
             let (nodes, links) = s.route(to);
             let what = format!("a route joins the start {start} to the goal {goal} with every node inside {} blocked: nodes {nodes:?} by links {links:?}", need["through"]);

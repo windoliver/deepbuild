@@ -20,6 +20,13 @@
       "why": "COMPILED, a set's periods compiled once per content: a memo of a pure function, reused only when its whole input compares equal, at most 64 sets a thread."
     }
   ],
+  "crates/deep-canvas-marks/src/trim_twin.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "LAST_TRIMS, the trim windows the last frame drew, by item id, which #77's planted program trim_keeps_last_frame_length reads and nothing else does. The lint is right: a static item here is state a run could carry on. #77's change added it; the owner accepted it on 2026-12-03 as a planted program's static, like #164's three."
+    }
+  ],
   "crates/deep-canvas-marks/src/vector_field.rs": [
     {
       "finding": "a static item",
@@ -32,27 +39,6 @@
       "finding": "a static item",
       "count": 3,
       "why": "CARRIED, carried paths by content key, at most 512: a memo of a pure function. CLOCK and MAPPED, the clock a binary that times its frames hands in and the tally of points and milliseconds it takes: a timing reading, which no frame draws and no check reads."
-    }
-  ],
-  "crates/deep-canvas-motion/src/rows.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "LATEST_SHOWN, the latest time each kept row was shown, by item id. The lint is right: a static item here is state a run could carry on. #164's change added it, and #4132 moves it out; until then this list holds it."
-    }
-  ],
-  "crates/deep-canvas-physics/src/lib.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "PLANTED_NOW, the physics module's planted program, which deep-show sets. The lint is right: a static item here is state a run could carry on. #164's change added it, and #4132 moves it out; until then this list holds it."
-    }
-  ],
-  "crates/deep-canvas-physics/src/plot.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "FRAMES_DRAWN, the frames drawn so far under the planted series_samples_at_frames. The lint is right: a static item here is state a run could carry on. #164's change added it, and #4132 moves it out; until then this list holds it."
     }
   ],
   "crates/deep-canvas/src/gauge.rs": [
@@ -71,24 +57,14 @@
   ],
   "crates/deep-text/src/fonts.rs": [
     {
-      "finding": "a macro definition",
-      "count": 2,
-      "why": "face_bytes!, once for each target: it passes a face's include_bytes! through on native and expands to no bytes in the web player, so the bundle's file is not compiled in twice (#172). It names no predicate and calls no function."
-    },
-    {
       "finding": "a raw pointer",
       "count": 1,
       "why": "face_of finds a glyph's face by the address of its bytes before it compares them, since a run's glyphs are read every frame and a compare is a pass over the whole file. The answer is the one the compare gives."
     },
     {
-      "finding": "a static item",
-      "count": 1,
-      "why": "PROVIDED, the web player's faces as the bundle gives them (#172): one entry for each face file, the first bytes given kept. Native builds compile the same files in."
-    },
-    {
       "finding": "a target predicate",
-      "count": 7,
-      "why": "The web player's split (#172): on wasm32 a face's bytes come from the bundle through provide, and on native they are compiled in. Both shape from the same eleven files, so a spec shapes to the same glyphs on either."
+      "count": 1,
+      "why": "provide, the web player's door (#172): on wasm32 a face's bytes come from the bundle, and on native from the font folder through the reader, checked against the face's SHA-256 (#4394). Both shape from the same eleven files, so a spec shapes to the same glyphs on either."
     }
   ],
   "crates/deep-text/src/lib.rs": [

@@ -15,16 +15,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use deep_canvas::document::{
     canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
 };
 use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::registry::{core_name, Sealed};
-use deep_canvas::schedule::{
-    Options, Planted as SchedulePlanted, Scheduler, Session as DocSession,
-};
+use deep_canvas::schedule::{Options, Scheduler, Session as DocSession};
 use deep_canvas::show::{
     inline_count, order_issues, stamp, truncated, unreadable_handles, whole_diff, Scope, Writer,
     WriterKind,
@@ -38,11 +36,6 @@ use crate::frames::{op_issue, overflows, unfit_issue};
 use crate::placement::{self, Placement};
 use crate::shared::{self, Clock, CommitFault, Quota, Shared};
 use crate::snapshot::{self, Drawn, Renderer, Unfit};
-use crate::workers::{Priority, Workers};
-
-/// deep_show answers within 2 s: a snapshot whose frame hasn't settled by then is not presented
-/// (Admission and latch; Render-back).
-const SETTLE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// The criteria's wrong programs, each reachable only through the scenario's `planted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,6 +223,7 @@ pub enum Planted {
     Join(crate::joins::Planted),
     /// #525's live worlds' wrong programs.
     Ahead(crate::stepped::Planted),
+    Steps(crate::steps::Planted),
     /// #1250's planted clips.
     Clip(crate::clip::write::Plant),
     /// #202: a kind_rules requirement counts the working agent's own pack rule as its cover.
@@ -344,6 +338,8 @@ pub enum Planted {
     Terminal30PerSecond,
     /// #402: the cell grid draws each patch a frame after the frame it should.
     CellsAFrameLate,
+    CellsOneCellWide,
+    CellsDrawsMidUpdate,
     /// #402: a video stream shows the frames a pause queued when its panel resumes.
     VideoShowsLate,
     /// #402: a video stream drops frames and its counter stays 0.
@@ -434,6 +430,8 @@ pub enum Planted {
     DropFrameEveryTenthMinute,
     /// #499: a canonical seek decodes its frame from the asset's short-GOP proxy.
     SeekReadsProxy,
+    ChecksMatrixAndRangeOnly,
+    Reads16BitPlanesAs8Bit,
     /// #210: a port sends the steps a seek plays again.
     PortSendsOnSeek,
     /// #210: a mute silences the plug-in's output and leaves a sound port's out side sending.
@@ -697,28 +695,27 @@ pub enum Body {
     Undo { patch: String, of: String },
 }
 
+mod back;
 mod bands;
 mod call;
+mod job;
 mod machine;
 mod pack_order;
 mod planted;
 pub(crate) mod presented;
 mod reply;
 mod revise;
+mod schedule_options;
+mod settle;
+pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use job::Job;
 use machine::machine_factor;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
 pub(crate) use reply::{diff_reply, refused_reply};
-
-/// A background job (#857): a playtest batch's replicas of a document's session, or a bake of
-/// one, each evaluated frame after frame at the background priority.
-pub struct Job {
-    pub kind: &'static str,
-    pub replicas: usize,
-    pub document: Value,
-}
+use schedule_options::schedule_options;
 
 /// One revision of a document (Revision).
 pub struct Row {
@@ -731,6 +728,7 @@ pub struct Row {
     pub state: &'static str,
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
+    pub(crate) back: Option<back::Back>,
 }
 
 /// A document's current revision among `revisions`.
@@ -767,6 +765,7 @@ pub struct Hub<'a> {
     pub(crate) inset_pictures: BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
     /// #903: the tour pointer's anchors of the played form last asked for, by control and time.
     pub(crate) tour_anchors: crate::tour::Anchors,
+    pub(crate) shown_before: BTreeMap<String, crate::played::ShownBefore>,
     /// The scheduler every document session shares, with its content-key cache (#387).
     pub sched: Scheduler<'a>,
     /// The scenario's background jobs' progress (#857).
@@ -889,35 +888,6 @@ pub fn flicks(text: &str) -> Option<i64> {
     Time::parse(text).ok()?.resolve(&ctx).ok()
 }
 
-/// The scheduler's options for a scenario: its planted twins and its shuffle.
-fn schedule_options(scenario: &Scenario, startup: &Startup) -> Options {
-    let planted = SchedulePlanted {
-        key_without_locale: scenario.planted == Some(Planted::KeyWithoutLocale),
-        key_without_reduced_motion: scenario.planted == Some(Planted::KeyWithoutReducedMotion),
-        key_hashes: (scenario.planted == Some(Planted::KeyHashesPositions))
-            .then(|| "test.scatter.positions".to_string()),
-        steps_by_name: startup.steps_by_name,
-        key_without_params: scenario.planted == Some(Planted::KeyWithoutParams),
-        checkpoint_nearest: scenario.planted == Some(Planted::CheckpointNearestInDistance),
-        ring_drops_start: false,
-        ring_newest_only: false,
-        merge_by_finish: scenario.planted == Some(Planted::MergesInFinishOrder),
-        admits_frame_json: startup.admits_frame_json,
-        runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
-        forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
-        module: crate::logic::planted_module(scenario.module_planted.clone()),
-    };
-    Options {
-        access_log: startup.test_build,
-        shuffle: scenario.shuffle,
-        planted,
-        timing: None,
-        pool: Some(Arc::new(Workers::at(Priority::Frame))),
-        threads: scenario.threads,
-        hash: scenario.hash,
-    }
-}
-
 impl<'a> Hub<'a> {
     pub fn new(scenario: &'a Scenario, startup: &'a Startup) -> Self {
         #[allow(unused_mut)]
@@ -947,6 +917,7 @@ impl<'a> Hub<'a> {
             forms: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
+            shown_before: BTreeMap::new(),
             renderer: Renderer::new().turning_about_corner(
                 scenario.module_planted.as_deref() == Some("turns_about_corner"),
             ),
@@ -1448,6 +1419,7 @@ impl<'a> Hub<'a> {
             Call::Logic(l) => self.logic_call(l),
             Call::TerrainRays(r) => self.terrain_rays(r),
             Call::PhysicsBake(b) => self.physics_bake(b),
+            Call::Steps(s) => self.steps_call(s),
             Call::SceneQuery(q) => self.scene_query(q),
             Call::Packs => self.packs_reply(),
             Call::InstallPack { id, dir, session } => {
@@ -1605,9 +1577,10 @@ impl<'a> Hub<'a> {
                 },
             },
             Call::World { doc, world } => self.world_call(doc, world),
+            Call::PlayBake { doc, world } => self.play_bake_call(doc, world),
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
-            Call::Presented(panel) => self.presented(panel),
+            Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
             Call::PresentedIndices(panel, from) => self.presented_indices(panel, *from),
             Call::Clip { panel, action } => self.player_action(panel, action),
             Call::Clips(panel) => self.clips_reply(panel),
@@ -1770,12 +1743,13 @@ impl<'a> Hub<'a> {
             );
         // #499: each asset a probing kind names is probed in the decode worker, its probe kept
         // on the document's asset, as the check and the frame read it.
-        let stamped = stamped.map(|mut doc| {
+        let stamped = stamped.and_then(|mut doc| {
             probe_issues.extend(self.probe_assets(&mut doc));
+            probe_issues.extend(self.videos_drawn_by_their_transfer(&doc));
             // #935: a strip or spawn naming a generated sound's asset before its audio.gen passes.
             probe_issues.extend(self.unpassed_sounds(&doc));
             probe_issues.extend(self.stages_in_narration(&doc));
-            doc
+            self.stored_atlases(doc)
         });
         // The document's look (Document envelope: `look: {asset: look@major}`), read from the
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
@@ -1819,7 +1793,7 @@ impl<'a> Hub<'a> {
                 });
                 let built = crate::packs::drawn(&doc, &result.expansions);
                 fresh = Some((result.expansions, (check_ms, rules_ms)));
-                notices = self.notices_reply(&show.doc, &result.notices);
+                notices = self.with_script(&doc, self.notices_reply(&show.doc, &result.notices));
                 skipped = crate::verdict::unknown_items(&result.notices);
                 blocked = self.blocked_in_claim(show, &result.notices);
                 let mut issues = crate::mixdown::score_plan::library_issues(&doc, result.issues);
@@ -2000,6 +1974,7 @@ impl<'a> Hub<'a> {
                 hash,
                 state: if error { "refused" } else { "current" },
                 doc: doc.clone(),
+                back: None,
             };
             self.push_row(&show.doc, row);
         }
@@ -2327,31 +2302,6 @@ impl<'a> Hub<'a> {
                 .iter()
                 .find(|(_, s)| writer.kind == WriterKind::Agent && s.thread == writer.id)
                 .map(|(id, _)| id.clone()),
-        }
-    }
-
-    /// What keeps the frame from settling at `now`, a call admitted at `admitted`: a pipeline it
-    /// would draw with a fallback, items in its rebuild queue, or an asset not decoded. On the CPU
-    /// none of them is left once the draw list is prepared (its assets decoded with it); the fault
-    /// fixture holds one of them.
-    fn unsettled(&self, admitted: Instant, now: Instant) -> Option<Hold> {
-        let fault = self.scenario.fault?;
-        (now < admitted + Duration::from_millis(fault.ms)).then_some(fault.holds)
-    }
-
-    /// Waits, from admission, until the frame has settled or 2 s have passed.
-    fn settle(&self) -> Result<(), ()> {
-        let admitted = Instant::now();
-        let deadline = admitted + SETTLE_TIMEOUT;
-        loop {
-            let now = Instant::now();
-            if self.unsettled(admitted, now).is_none() {
-                return Ok(());
-            }
-            if now >= deadline {
-                return Err(());
-            }
-            std::thread::sleep(Duration::from_millis(1).min(deadline - now));
         }
     }
 

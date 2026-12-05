@@ -45,7 +45,13 @@ fn thread_of<'a>(threads: &'a HashMap<String, String>, session: &'a Value) -> &'
 }
 
 /// The hub methods this reader calls, which the app's hello check lists (`hub::NEEDS`); no other module names them.
-pub const CALLS: [&str; 3] = ["inbox.read", "stream.subscribe", "events.read"];
+pub const CALLS: [&str; 4] = [
+    "inbox.read",
+    "stream.subscribe",
+    "events.read",
+    "numbers.read",
+];
+pub const NUMBERS: &str = CALLS[3];
 
 /// The events one refetch asks for at a time.
 const PAGE: usize = 1000;
@@ -338,6 +344,8 @@ impl View {
                 // When it comes back, which the list reads by its clock (#1462).
                 row["until"] = event["data"]["until"].clone();
             }
+        } else if kind == "ask.handed" {
+            crate::handed::close(&mut self.inbox, &event);
         } else if crate::states::closing().iter().any(|k| k == kind) {
             // The contract's close rule, and the first close to append decides, as in the core; the outcome is the
             // inbox's word for the kind, as the asks core names it.
@@ -1002,6 +1010,10 @@ pub fn history() -> Vec<Value> {
         Some(Source::Local(_, record, _)) => record.to_vec(),
         None => Vec::new(),
     })
+}
+
+pub fn numbers() -> Result<Value, HubError> {
+    crate::hub::call_app(NUMBERS, json!({}))
 }
 
 pub fn with_history<R>(read: impl FnOnce(&[Value]) -> R) -> R {

@@ -5,7 +5,11 @@
 //! on rows and their roving focus (`rows`). #540: the point control (`point`). #542: the text
 //! field (`text`) and the scroll control's steps (`scroll`). #903: the tour's pointer (`tour`).
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod actions;
+pub mod classes;
+pub mod device;
 pub mod keys;
 pub mod kit;
 pub mod look;

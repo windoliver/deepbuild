@@ -36,8 +36,11 @@ for (const dir of readdirSync(join(root, 'packages'))) {
 const sqlite = join(root, 'node_modules', 'better-sqlite3', 'prebuilds', `${process.platform}-${process.arch}.node`);
 // The canvas core `deep export` draws with, beside the hub's module where the hub looks for it (#1495); only a host's
 // own platform package carries one.
-const core = join(root, 'packages', 'hub', 'dist', 'deep-show');
-if (!existsSync(sqlite) || !existsSync(core)) {
+const coreName = process.platform === 'win32' ? 'deep-show.exe' : 'deep-show';
+const core = join(root, 'packages', 'hub', 'dist', coreName);
+const helper = join(root, 'packages', 'supervisor', 'dist', 'helper');
+const needHelper = process.platform !== 'win32' && !existsSync(helper);
+if (!existsSync(sqlite) || !existsSync(core) || needHelper) {
   let platform;
   try {
     platform = dirname(createRequire(join(root, 'package.json')).resolve(`@deepbuild/deep-hook-${process.platform}-${process.arch}/package.json`));
@@ -46,7 +49,8 @@ if (!existsSync(sqlite) || !existsSync(core)) {
     process.exit(1);
   }
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
-  if (existsSync(join(platform, 'bin', 'deep-show'))) link(join(platform, 'bin', 'deep-show'), core);
+  for (const name of [coreName, 'fonts', 'dxcompiler.dll', 'dxil.dll']) if (existsSync(join(platform, 'bin', name))) link(join(platform, 'bin', name), join(dirname(core), name));
+  if (process.platform !== 'win32' && existsSync(join(platform, 'bin', 'deep-supervisor'))) link(join(platform, 'bin', 'deep-supervisor'), helper);
 }
 const git = join(root, 'git', 'cmd');
 if (process.platform === 'win32' && existsSync(git)) process.env.PATH = `${git};${process.env.PATH ?? ''}`;

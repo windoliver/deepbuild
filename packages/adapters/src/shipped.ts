@@ -107,7 +107,7 @@ function readCodexUsage(transcript: readonly JsonValue[]): TurnUsage[] {
 export const claudeParts: AdapterParts = {
   // Claude Code's hooks: a Stop hook can block, a PermissionRequest hook decides and may carry updatedInput, a
   // PreToolUse hook may rewrite the input, and StopFailure fires for a turn that ends in an error.
-  caps: { holdStop: true, wakeIdle: true, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: true, editInput: true, errorTurnHook: true, startTurn: false, versionFromProcess: false, replyUnseen: false },
+  caps: { holdStop: true, wakeIdle: true, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: true, editInput: true, errorTurnHook: true, startTurn: false, versionFromProcess: false, replyUnseen: false, promptUnheld: false, stopNotifies: false },
   unsupported: TERMINAL_ONLY,
   doctor: () => notChecked('claude'),
   readUsage: readClaudeUsage,
@@ -122,7 +122,7 @@ export const claudeParts: AdapterParts = {
   // writes a lasting rule into the agent's settings (#23).
   permissionReply: (answer, request) => {
     if (answer.decision === 'cancel') return { hookSpecificOutput: { hookEventName: 'PermissionRequest' } };
-    if (answer.decision !== 'allow') return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', ...(answer.words ? { message: answer.words } : {}) } } };
+    if (answer.decision !== 'allow') return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'deny', ...(answer.words && answer.ask !== '' ? { message: answer.words } : {}) } } };
     const suggested = isObject(request.payload) && Array.isArray(request.payload.permission_suggestions) ? request.payload.permission_suggestions.filter(isObject) : [];
     const forSession = answer.for === 'session' ? suggested.filter((s) => s.type === 'addRules').map((s) => ({ ...s, destination: 'session' })) : [];
     return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow', ...(forSession.length ? { updatedPermissions: forSession } : {}) } } };
@@ -140,7 +140,7 @@ export const claudeParts: AdapterParts = {
 export const piParts: AdapterParts = {
   // pi's package runs in-process: a tool_call handler can block, sendUserMessage starts a turn or steers in, and only
   // agent_before_settle may continue a run. It has no permission hook, and no hook rewrites a call for the hub.
-  caps: { holdStop: false, wakeIdle: true, steer: true, followUp: true, answerPermission: false, nativeTools: true, mcp: false, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false },
+  caps: { holdStop: false, wakeIdle: true, steer: true, followUp: true, answerPermission: false, nativeTools: true, mcp: false, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false, promptUnheld: true, stopNotifies: false },
   unsupported: { terminal: ['interrupt', 'respond', 'history'] },
   doctor: () => notChecked('pi'),
 };
@@ -148,15 +148,20 @@ export const piParts: AdapterParts = {
 export const paseoParts: AdapterParts = {
   // paseo's plugin runs in paseo's daemon: a turn's end and a permission request reach the hub as notifications it
   // doesn't wait on, the plugin answers a request in paseo on the hub's word, and words go in as a prompt or a steer.
-  caps: { holdStop: false, wakeIdle: true, steer: true, followUp: false, answerPermission: true, nativeTools: false, mcp: true, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false },
+  caps: { holdStop: false, wakeIdle: true, steer: true, followUp: false, answerPermission: true, nativeTools: false, mcp: true, rewrite: false, editInput: false, errorTurnHook: true, startTurn: true, versionFromProcess: false, replyUnseen: false, promptUnheld: true, stopNotifies: true },
   unsupported: { terminal: ['interrupt', 'history'] },
   doctor: () => notChecked('paseo'),
+  permissionReply: (answer) => ({
+    decision: answer.decision,
+    ...(answer.option ? { because: answer.option } : {}),
+    ...(answer.decision === 'deny' ? { message: `DeepBuild denied this${answer.option ? ` by your saved decision ${answer.option}` : ''}.` } : {}),
+  }),
 };
 
 export const codexParts: AdapterParts = {
   // Codex's hooks: a Stop hook can hold the turn and a PermissionRequest hook decides; no hook rewrites or
   // edits a call's input, and a turn that ends in an error fires no hook.
-  caps: { holdStop: true, wakeIdle: false, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: false, editInput: false, errorTurnHook: false, startTurn: false, versionFromProcess: true, replyUnseen: true },
+  caps: { holdStop: true, wakeIdle: false, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: false, editInput: false, errorTurnHook: false, startTurn: false, versionFromProcess: true, replyUnseen: true, promptUnheld: false, stopNotifies: false },
   unsupported: TERMINAL_ONLY,
   doctor: () => notChecked('codex'),
   readUsage: readCodexUsage,

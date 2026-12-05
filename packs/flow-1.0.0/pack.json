@@ -2,12 +2,14 @@
   "name": "flow",
   "version": "1.0.0",
   "license": "Apache-2.0",
-  "description": "flow@1 (#915): flow diagrams. The graph.layout@1 entry sankey, a gen@1 provider that puts nodes in ranks from sources to sinks and stacks each rank; the kind flow.sankey@1, a graph whose bands are as wide as their values times the scale, with its rules flow.balance, flow.forward and flow.band_width and a planted twin per rule. Written by scripts/flow-pack.mjs from src/flow.rs.",
+  "description": "flow@1 (#915): flow diagrams. The graph.layout@1 entry sankey, a gen@1 provider that puts nodes in ranks from sources to sinks and stacks each rank; the kind flow.sankey@1, a graph whose bands are as wide as their values times the scale, with its rules flow.balance, flow.forward and flow.band_width and a planted twin per rule; and (#1051) the kind flow.flow3d@1, a 3D ribbon between two anchors value times the scale m wide whose dashes march from source to sink, with its rules flow.ribbon_width and flow.forward and a twin each. Written by scripts/flow-pack.mjs from src/flow.rs.",
   "requires": {
     "core": ">=0.0.0",
     "modules": {
       "graph": ">=0.0.0",
-      "sandbox": ">=0.0.0"
+      "motion": ">=0.0.0",
+      "sandbox": ">=0.0.0",
+      "scene3d": ">=0.0.0"
     }
   },
   "providers": {
@@ -85,7 +87,8 @@
     ]
   },
   "recipes": {
-    "flow.sankey@1": "sankey@1.json"
+    "flow.sankey@1": "sankey@1.json",
+    "flow.flow3d@1": "flow3d@1.json"
   },
   "kinds": {
     "flow.sankey@1": {
@@ -157,6 +160,53 @@
           "items": 1
         }
       }
+    },
+    "flow.flow3d@1": {
+      "minor": 0,
+      "recipe": "flow.flow3d@1",
+      "children": [],
+      "capabilities": {
+        "pickable": true,
+        "snap": false
+      },
+      "rules": [
+        {
+          "code": "flow.ribbon_width",
+          "expr": "typed == 0",
+          "at": "rest",
+          "fix": "Leave the width out: a ribbon is as wide as its value times the scale.",
+          "refuses": true
+        },
+        {
+          "code": "flow.forward",
+          "expr": "value >= 0",
+          "at": "rest",
+          "fix": "A flow that reverses is two ribbons: give each a value of at least 0, from where it leaves to where it arrives.",
+          "refuses": true
+        }
+      ],
+      "examples": [
+        "22461cca38ff5d2923c6af8c9c7d68f6ec883308106c33f58aa84de5c2b66e34"
+      ],
+      "twins": [
+        {
+          "example": "e344ae11446fd7b0851aa2b0202abe34030bd6e2420142f2a3c5d207e1b148f6",
+          "expect": "flow.ribbon_width"
+        },
+        {
+          "example": "32575aeb5bb6e96fb903a094f0d20bb96114e971044852128b81cbc12939147f",
+          "expect": "flow.forward"
+        }
+      ],
+      "migrate": {},
+      "cost": {
+        "class": "figure",
+        "at_defaults": {
+          "cpu_ms": 0.2,
+          "gpu_ms": 0.5,
+          "items": 1
+        }
+      }
     }
   },
   "assets": [
@@ -182,6 +232,24 @@
       "path": "twins/typed.json",
       "sha256": "aee3bcd3dd15d0f0606c9baf363c71b03e3f5751a0d83e8cd3fe5444a39afb56",
       "size": 1824,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "examples/kettle.json",
+      "sha256": "22461cca38ff5d2923c6af8c9c7d68f6ec883308106c33f58aa84de5c2b66e34",
+      "size": 2049,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/ribbon-typed.json",
+      "sha256": "e344ae11446fd7b0851aa2b0202abe34030bd6e2420142f2a3c5d207e1b148f6",
+      "size": 2065,
+      "license": "Apache-2.0"
+    },
+    {
+      "path": "twins/ribbon-backward.json",
+      "sha256": "32575aeb5bb6e96fb903a094f0d20bb96114e971044852128b81cbc12939147f",
+      "size": 2006,
       "license": "Apache-2.0"
     },
     {

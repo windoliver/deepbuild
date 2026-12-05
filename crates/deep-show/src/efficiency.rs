@@ -14,6 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use deep_canvas_marks::modules::Drawing;
+use deep_cpu_time::process_ns as process_cpu_ns;
 use serde_json::{json, Map, Value};
 
 use crate::hub::{Body, Hub, PatchCall, Planted, Via};
@@ -33,17 +34,6 @@ pub struct Query {
 
 /// The rows a page holds at most.
 pub const PAGE_MAX: usize = 1_000;
-
-/// This process's CPU time, every thread's, in ns: a frame's nodes run on the pool too.
-fn process_cpu_ns() -> u64 {
-    let mut t = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `t` is a valid timespec for the call to fill.
-    unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut t) };
-    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
-}
 
 impl Hub<'_> {
     pub fn settle_patches(&mut self, s: &Settle) -> Value {
@@ -793,12 +783,12 @@ struct Out {
         /// Waits for the pass; its GPU time from its timestamps.
         fn pass_time(&self) -> u64 {
             let Some((_, _, read, period)) = &self.times else {
-                let _ = self.device.device.poll(wgpu::PollType::wait_indefinitely());
+                let _ = deep_gpu::wait::poll(&self.device.device, "efficiency::pass_time");
                 return 0;
             };
             let slice = read.slice(..);
             slice.map_async(wgpu::MapMode::Read, |_| {});
-            let _ = self.device.device.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(&self.device.device, "efficiency::pass_time");
             let ticks = match slice.get_mapped_range() {
                 Ok(data) => {
                     let at = |k: usize| u64::from_le_bytes(data[k..k + 8].try_into().expect("8"));

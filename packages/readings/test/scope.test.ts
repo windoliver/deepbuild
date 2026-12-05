@@ -247,19 +247,20 @@ describe('the baseline', () => {
 });
 
 describe('lifecycle numbers', () => {
-  const pr = (over: Partial<Parameters<typeof lifecycleNumbers>[1][number]>) => ({ number: 1, merged_at: 100 * MIN, issue_opened_at: 0, opened_at: 50 * MIN, reviews: [], ...over });
+  const pr = (over: Partial<Parameters<typeof lifecycleNumbers>[1][number]>) => ({ number: 1, merged_at: 100 * MIN, issue_opened_at: 0, opened_at: 50 * MIN, reviews: [], ready_at: [], ...over });
   const of = (prs: Parameters<typeof lifecycleNumbers>[1]) => Object.fromEntries(lifecycleNumbers('o/r', prs).map((x) => [x.reading, x.value]));
 
-  it('reads issue to merge, first-pass share and first review', () => {
-    const read = of([pr({}), pr({ merged_at: 200 * MIN, reviews: [{ at: 60 * MIN, state: 'CHANGES_REQUESTED' }, { at: 70 * MIN, state: 'APPROVED' }] })]);
+  it('reads issue to merge, first-pass share of the reviewed, the unreviewed count and first review', () => {
+    const read = of([pr({}), pr({ merged_at: 200 * MIN, reviews: [{ at: 60 * MIN, state: 'CHANGES_REQUESTED' }, { at: 70 * MIN, state: 'APPROVED' }] }), pr({ reviews: [{ at: 80 * MIN, state: 'APPROVED' }] })]);
     expect(read['reading:orissuetomerge']).toBe(100 * MIN);
     expect(read['reading:orfirstpass']).toBe(0.5);
+    expect(read['reading:ornotreviewed']).toBe(1);
     expect(read['reading:orfirstreview']).toBe(10 * MIN);
   });
 
   it('a number with nothing to count is missing, never zero', () => {
     expect(of([])).toEqual({});
-    expect(Object.keys(of([pr({ issue_opened_at: null })]))).toEqual(['reading:orfirstpass']);
+    expect(Object.keys(of([pr({ issue_opened_at: null })]))).toEqual(['reading:ornotreviewed']);
   });
 });
 

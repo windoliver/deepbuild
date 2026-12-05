@@ -65,6 +65,7 @@ pub const NEEDS: &[&str] = &[
     crate::record::CALLS[0],
     crate::record::CALLS[1],
     crate::record::CALLS[2],
+    crate::record::CALLS[3],
     "notifications.report",
     "views.shown",
     "views.hidden",
@@ -77,6 +78,8 @@ pub const NEEDS: &[&str] = &[
     "ask.undo",
     "ask.confirm",
     "ask.later",
+    "ask.hand_on",
+    "ask.card",
     "views.installed",
     "command.run",
     "agents.read",
@@ -84,8 +87,12 @@ pub const NEEDS: &[&str] = &[
     "session.rename",
     "signin.open",
     "box.say",
+    "box.read",
+    "session.note",
     "doctor.fix",
     "card.used",
+    "memory.list",
+    "view.crashed",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";

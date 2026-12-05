@@ -22,8 +22,9 @@ import { basename, dirname, join } from 'node:path';
 import type { Delivery } from '@deepbuild/asks';
 import { briefOf, cardOf, headingOf, heldWords, linksOf, pageOf, pageText, repoLink, WORDS, type Brief, type Cost, type Held } from '@deepbuild/briefs';
 import { ulid } from '@deepbuild/record';
-import { bubblewrap, seatbelt } from '@deepbuild/supervisor';
+import { bubblewrap, jobObjectWith, seatbelt, whatWindowsNeeds } from '@deepbuild/supervisor';
 import type { IntakeDeps, IntakeService } from './intake-port.js';
+import { rootOf } from './paths.js';
 import { forgeFetch } from '@deepbuild/github';
 
 type Obj = Record<string, unknown>;
@@ -49,6 +50,9 @@ const TURN_MS = 30 * 60_000;
 const scheduleOf = (key: string): string => `ext.briefs.job_${key.slice(0, 12)}`;
 /** A run of a repeat job, folded from its `schedule.run` events. */
 interface Run { run: string; due: number; ended?: { verdict?: string } }
+interface Confinement { unread: string[]; exitsReadAsZero: boolean }
+const WINDOWS = process.platform === 'win32';
+const READ_ON_WINDOWS = WINDOWS ? " On this Windows machine each sh script is run by DeepBuild's reader of shell lines, not a shell: commands joined by &&, || and ;, if, elif, else and fi, and test or [ with one comparison; no pipe, redirection, $( ), loop or file-name pattern; the programs on its PATH are Windows' own and node." : '';
 /** FAILs in a row at the end of a schedule's runs. */
 function failsOf(runs: readonly Run[]): number {
   let n = 0;
@@ -246,9 +250,9 @@ export class Intake implements IntakeService {
     const { planted, twin, test } = brief.wake;
     const long = [['the wake test', test], [planted.name, planted.before], [planted.name, planted.after], [twin.name, twin.before], [twin.name, twin.after]].find(([, text]) => [...text!].length > WAKE_CAP);
     if (long) return `The wake test of "${heading}" can't be kept: ${long[0]} is longer than ${WAKE_CAP} characters.`;
-    const woke = await wakeTest(test, planted.before, planted.after);
+    const woke = await wakeTest(test, planted.before, planted.after, this.confinement());
     if (woke.answer !== 'new') return `The wake test of "${heading}" stays quiet on its planted change, ${planted.name} (${woke.said}), so it could never wake the job.`;
-    const quiet = await wakeTest(test, twin.before, twin.after);
+    const quiet = await wakeTest(test, twin.before, twin.after, this.confinement());
     if (quiet.answer !== 'nothing new') return `The wake test of "${heading}" wakes on its twin, ${twin.name} (${quiet.said}), so it would wake the model when nothing changed.`;
     return undefined;
   }
@@ -407,21 +411,25 @@ export class Intake implements IntakeService {
 
   // ---- Each pass.
 
-  async due(): Promise<void> {
+  async due(): Promise<boolean> {
     const folds = await this.folds();
+    let pending = false;
     if (!this.restored) {
       this.restored = true;
       for (const f of folds.values()) if (!f.applied && !f.refused) await this.again(f);
     }
     const now = this.o.now();
     for (const f of folds.values()) {
+      pending ||= !f.applied && !f.refused;
       if (!f.applied || !f.ask || !f.brief) continue;
+      pending ||= f.held.size < f.brief.held.length || !!f.brief.every;
       for (const [i, h] of f.brief.held.entries()) {
         if (f.held.has(i) || (h.due !== null && Date.parse(h.due) > now)) continue;
         await this.hold(f, i, h);
       }
       if (f.brief.every && f.made && !f.made.repo) await this.tick(f, now);
     }
+    return pending;
   }
   /**
    * A repeat job's schedule on this pass (the passes never overlap): a run open on the record that this hub isn't
@@ -482,7 +490,7 @@ export class Intake implements IntakeService {
     }
     if (wake && input !== undefined && !first) {
       const lastFile = join(this.jobDir(f.key), 'last');
-      const said = await wakeTest(wake.test, existsSync(lastFile) ? readFileSync(lastFile, 'utf8') : '', input);
+      const said = await wakeTest(wake.test, existsSync(lastFile) ? readFileSync(lastFile, 'utf8') : '', input, this.confinement());
       if (!said.answer) return finish({ verdict: 'FAIL', cause: `The wake test ${WAKE_FILE} failed: ${said.said}` });
       if (said.answer === 'nothing new') {
         this.keep(f.key, input, 'last');
@@ -496,7 +504,7 @@ export class Intake implements IntakeService {
     const work = await this.clone(f.key, folder);
     let woke = 'it has no script of its own yet';
     if (input !== undefined && existsSync(join(work, JOB_SCRIPT))) {
-      const ran = await confined(['/bin/sh', JOB_SCRIPT, join(this.jobDir(f.key), 'next')], work, { read: [this.jobDir(f.key)], write: [work] }, SCRIPT_MS);
+      const ran = await confined(['/bin/sh', JOB_SCRIPT, join(this.jobDir(f.key), 'next')], work, { read: [this.jobDir(f.key)], write: [work] }, SCRIPT_MS, this.confinement());
       if (ran.code === 0) return finish(await this.landed(work, folder, `${JOB_SCRIPT} ran with no model`));
       if (ran.code !== SHAPE_CHANGED) return finish({ verdict: 'FAIL', cause: `Its script ${JOB_SCRIPT} ${ran.said}` });
       woke = `its script ${JOB_SCRIPT} said its input's shape changed${ran.err ? `: ${ran.err.slice(0, 300)}` : ''}`;
@@ -563,7 +571,7 @@ export class Intake implements IntakeService {
     const names = existsSync(dir) ? readdirSync(dir).filter((n) => n.endsWith('.sh')).sort() : [];
     if (!names.length) return { verdict: 'INCONCLUSIVE', cause: `it left no check of its own in ${CHECKS}, so nothing says it did its job.` };
     for (const name of names) {
-      const ran = await confined(['/bin/sh', `${CHECKS}/${name}`], folder, { write: [folder] }, SCRIPT_MS);
+      const ran = await confined(['/bin/sh', `${CHECKS}/${name}`], folder, { write: [folder] }, SCRIPT_MS, this.confinement());
       if (ran.code !== 0) return { verdict: 'FAIL', cause: `its check ${CHECKS}/${name} ${ran.said}.` };
     }
     return { verdict: 'PASS', cause: `its checks passed: ${names.map((n) => `${CHECKS}/${n}`).join(', ')}.` };
@@ -607,6 +615,7 @@ export class Intake implements IntakeService {
   }
   /** Where the hub keeps a repeat job's input as runs read it, outside its workspace. */
   private jobDir(key: string): string { return join(this.o.root, 'jobs', `brief-${key.slice(0, 12)}`); }
+  private confinement(): Confinement { return { unread: [rootOf(this.o.root).appToken], exitsReadAsZero: this.o.plant === 'job-exits-read-as-zero' }; }
   private async dispatch(key: string, due: number): Promise<Run> {
     const run = { run: `run:${ulid(due)}`, due };
     await this.o.appendCore('schedule.run', { ...run, schedule: scheduleOf(key), plugin: PLUGIN, phase: 'dispatched' }, { subject: run.run });
@@ -663,21 +672,23 @@ export class Intake implements IntakeService {
  * A program a model drafted, run with no model: confined by the supervisor's sandbox to the system's programs, its
  * folder and what `grant` names, with no network; its whole process group is killed after `ms` and once it exits.
  */
-async function confined(argv: string[], cwd: string, grant: { read?: string[]; write?: string[] }, ms: number): Promise<{ code: number | null; out: string; err: string; said: string }> {
-  const sandbox = process.platform === 'darwin' ? seatbelt : process.platform === 'linux' ? bubblewrap : undefined;
+async function confined(argv: string[], cwd: string, grant: { read?: string[]; write?: string[] }, ms: number, held: Confinement): Promise<{ code: number | null; out: string; err: string; said: string }> {
+  const sandbox = process.platform === 'darwin' ? seatbelt : process.platform === 'linux' ? bubblewrap : WINDOWS ? jobObjectWith(held.unread) : undefined;
   if (!sandbox) return { code: null, out: '', err: '', said: `can't run: no sandbox runs it on ${process.platform}` };
-  const launch = await sandbox.confine({ argv, cwd, env: { PATH: '/usr/bin:/bin', LANG: 'C', HOME: cwd } }, grant);
-  const child = spawn(launch.argv[0]!, launch.argv.slice(1), { cwd: launch.cwd, env: launch.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const path = WINDOWS ? [join(process.env.SystemRoot ?? 'C:\Windows', 'System32'), dirname(process.execPath)].join(';') : '/usr/bin:/bin';
+  const launch = await sandbox.confine({ argv, cwd, env: { ...whatWindowsNeeds(), PATH: path, LANG: 'C', HOME: cwd } }, grant, `run:${ulid(Date.now())}`);
+  const child = spawn(launch.argv[0]!, launch.argv.slice(1), { cwd: launch.cwd, env: launch.env, detached: !WINDOWS, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   let err = '';
   child.stdout.setEncoding('utf8').on('data', (d: string) => { if (out.length < WAKE_CAP) out += d; });
   child.stderr.setEncoding('utf8').on('data', (d: string) => { if (err.length < WAKE_CAP) err += d; });
-  const kill = (): void => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* gone */ } };
+  const kill = (): void => { try { if (WINDOWS) child.kill('SIGKILL'); else process.kill(-child.pid!, 'SIGKILL'); } catch { /* gone */ } };
   const timer = setTimeout(kill, ms);
-  const [code, signal] = await new Promise<[number | null, string | null]>((done) => {
+  const [exit, signal] = await new Promise<[number | null, string | null]>((done) => {
     child.on('error', () => done([null, 'error']));
     child.on('exit', (c, sig) => done([c, sig]));
   });
+  const code = held.exitsReadAsZero ? 0 : exit;
   clearTimeout(timer);
   // Anything it left behind holding its pipes goes with its group.
   kill();
@@ -689,13 +700,13 @@ async function confined(argv: string[], cwd: string, grant: { read?: string[]; w
  * copy on disk) as the test, reading only that folder and writing nothing, since a model drafted it. Its first line
  * answers `new` or `nothing new`; a non-zero exit, a run past its minute or any other answer is a failure.
  */
-async function wakeTest(test: string, before: string, after: string): Promise<{ answer?: 'new' | 'nothing new'; said: string }> {
+async function wakeTest(test: string, before: string, after: string, held: Confinement): Promise<{ answer?: 'new' | 'nothing new'; said: string }> {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'deep-wake-')));
   try {
     writeFileSync(join(dir, 'wake.sh'), test);
     writeFileSync(join(dir, 'before'), before);
     writeFileSync(join(dir, 'after'), after);
-    const ran = await confined(['/bin/sh', join(dir, 'wake.sh'), join(dir, 'before'), join(dir, 'after')], dir, {}, WAKE_MS);
+    const ran = await confined(['/bin/sh', join(dir, 'wake.sh'), join(dir, 'before'), join(dir, 'after')], dir, {}, WAKE_MS, held);
     if (ran.code !== 0) return { said: `it ${ran.said}` };
     const first = ran.out.split('\n')[0]!.trim().toLowerCase();
     return first === 'new' || first === 'nothing new' ? { answer: first, said: `it answered ${first}` } : { said: `it answered "${first.slice(0, 200)}", which is neither new nor nothing new` };
@@ -714,7 +725,7 @@ function turnPrompt(f: Fold, task: string, criteria: readonly string[], input: s
     `This turn's task: ${task}.${criteria.length ? ` Done means: ${criteria.join('; ')}.` : ''}`,
     input ? `This run's input, as it read it: ${input} (read it; never write it).` : 'This job reads no input of its own.',
     `The model was woken because ${woke}.`,
-    `Leave ${JOB_SCRIPT}, a POSIX sh script run as \`sh ${JOB_SCRIPT} <input>\` in this folder with no model and no network, that does the whole job on a new input and exits ${SHAPE_CHANGED} when the input's shape is not one it knows; and at least one check in ${CHECKS}/*.sh, run here the same way, that exits 0 only when the result is right. Never change ${WAKE_FILE}.`,
+    `Leave ${JOB_SCRIPT}, a POSIX sh script run as \`sh ${JOB_SCRIPT} <input>\` in this folder with no model and no network, that does the whole job on a new input and exits ${SHAPE_CHANGED} when the input's shape is not one it knows; and at least one check in ${CHECKS}/*.sh, run here the same way, that exits 0 only when the result is right. Never change ${WAKE_FILE}.${READ_ON_WINDOWS}`,
   ].join('\n');
 }
 /** Dollars as a card says them: whole dollars bare, else to the cent. */
@@ -754,6 +765,6 @@ function prompt(words: string, sources: readonly Source[], projects: readonly { 
     ' "fits":"<one of their project ids, if this belongs there>" or null,',
     ' "watch":"<for a job that repeats: the link or file named above that each run reads>",',
     ' "wake":{"test":"<a POSIX sh script run as sh test <before> <after> with no network: its first line says new or nothing new>","planted":{"name":"…","before":"…","after":"…"},"twin":{"name":"…","before":"…","after":"…"}}}',
-    'Each line cites the exact words it rests on; one that rests on nothing is dropped. Only their own words make a requirement: a line from a source is that source\'s text. Mark a strong default you chose for them with "default": true and no cites. Anything that costs money or reaches someone outside goes in held, never in a task. For a job that repeats, give watch and a wake test that says new on its planted change and nothing new on its twin, the same input read again.',
+    'Each line cites the exact words it rests on; one that rests on nothing is dropped. Only their own words make a requirement: a line from a source is that source\'s text. Mark a strong default you chose for them with "default": true and no cites. Anything that costs money or reaches someone outside goes in held, never in a task. For a job that repeats, give watch and a wake test that says new on its planted change and nothing new on its twin, the same input read again.' + READ_ON_WINDOWS,
   ].join('\n');
 }

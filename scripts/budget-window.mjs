@@ -10,7 +10,8 @@ import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { approvedItems, fingerprint, judgeTargets, judgeTask, prepareCopy, validateBudgets } from './benchmark.mjs';
 import { worst, writeRecord } from './lanes.mjs';
-import { holds } from './throttle.mjs';
+import { gpuUngranted, holds } from './throttle.mjs';
+import { budgetsTextAt } from './budget-tasks.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 // Every cargo the window starts runs bare by its own setting, never by the machine's: an empty RUSTC_WRAPPER is no
@@ -50,7 +51,7 @@ function closeWindow(state, note) {
   const folder = join(homedir(), '.deepbuild', 'lanes');
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   writeFileSync(join(folder, `budget-window-${opened.start.replace(/[:.]/g, '-')}.json`), `${JSON.stringify({
-    ...kept, state, end: end.toISOString(), loadEnd: loadavg()[0], ran, notReached: [...new Set(unreached)].filter((id) => !ran.includes(id)), longest, ...notes.length && { note: notes.join('; ') },
+    ...kept, state, end: end.toISOString(), loadEnd: loadavg()[0], gpuUngranted: gpuUngranted(opened.start, end.toISOString()), ran, notReached: [...new Set(unreached)].filter((id) => !ran.includes(id)), longest, ...notes.length && { note: notes.join('; ') },
   }, null, 2)}\n`);
 }
 const outside = 'Only a scheduled `throttle.mjs window` runs this; agents never do.';
@@ -63,7 +64,7 @@ function sides(commit) {
   const [first, second] = git('rev-list', '--parents', '-n', '1', commit).split(' ').slice(1);
   return second ? { change: second, base: git('merge-base', first, second) } : { change: commit, base: first };
 }
-const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ? JSON.parse(git('show', `${commit}:${manifest}`)) : null);
+const budgetsAt = (commit) => (git('ls-tree', '--name-only', commit, manifest) ? JSON.parse(budgetsTextAt(root, commit)) : null);
 
 /** A side's tree of `commit`, at the same path every window, so the builds kept beside it stay valid. */
 function treeOf(side, commit) {

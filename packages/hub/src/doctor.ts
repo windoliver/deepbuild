@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { constants, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { access } from 'node:fs/promises';
 import net from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ADAPTERS, readFacts } from '@deepbuild/adapters';
@@ -14,6 +14,7 @@ import { coverage, coveredBy } from './adapter-facts.js';
 import { canvasItems } from './canvas-doctor.js';
 import { appFootprintItem } from './footprint-doctor.js';
 import { wikiItems } from './wiki-doctor.js';
+import { repair } from './doctor-fix.js';
 import { claudeSettings, commands, FORWARDER, installed, readJson, shadowedBy, topLevel } from './claude-settings.js';
 import { call } from './client.js';
 import { deprecatedCalls, rpcTable } from './contracts.js';
@@ -25,7 +26,7 @@ import { majorsApart, outsideContract } from './wire.js';
 import { activePlant as plant } from './plant.js';
 import { counted, rebuilding, replayingOf } from './replay.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
-import { serviceFile } from './service.js';
+import { lingers, serviceFile } from './service.js';
 import { relationItems } from './setup.js';
 import { describe, unrunnable } from './hook-programs.js';
 import { PROOFS, proofsProblem } from './guards.js';
@@ -182,7 +183,9 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
     add('record.kept', 'deepbuild', 'healthy', 'ok', `${kept} holds the record a restore replaced on ${new Date(at.birthtimeMs || at.mtimeMs).toISOString().slice(0, 10)}, ${(bytes / 1e6).toFixed(1)} MB`, `deep restore ${kept} puts it back; remove the folder once you no longer need it.`);
   }
 
-  items.push(serviceItem(root), ...programItems());
+  items.push(serviceItem(root));
+  if (process.platform === 'linux' && existsSync(serviceFile()) && plant() !== 'linger-never-checked') items.push(lingerItem());
+  items.push(...programItems());
   // The ports a worktree's stack leases (env-local, from 3000 up): one must be free for the next stack.
   const free = await firstFree(3000, 3100);
   if (free !== undefined) add('hub.ports', 'deepbuild', 'healthy', 'ok', `port ${free} is free on 127.0.0.1 for the next worktree's stack, leased from 3000 up`, 'Nothing to do.');
@@ -192,7 +195,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   const file = claudeSettings();
   const settings = readJson(file);
   const record = installed(root);
-  items.push(...hookItems(env, options.cwd).filter((i) => i.agent === 'claude-code'));
+  items.push(...hookItems(env, options.cwd).filter((i) => !i.item.startsWith('codex.')));
   if (record) for (const order of hookOrders(settings, commands(record))) add('claude.hook_order', 'claude-code', 'healthy', 'ok', order, 'Nothing to do: Claude Code starts a hook\'s entries together, so none waits on another; this is the order it reads them in.');
   items.push(...relationItems());
   items.push(...deprecatedItems(root));
@@ -236,6 +239,16 @@ function rulesItems(repo: string): Item[] {
   const lost = lostIn(repo, readRuleFiles(repo, null).map((f) => dirname(f.path)), { perFile: p === 'doctor-sums-per-file', linesOnly: p === 'doctor-counts-lines-only' });
   if (!lost.length) return [{ item: 'rules.not_loaded', agent: 'deepbuild', code: 'healthy', level: 'ok', evidence: `every rule line in ${repo} reaches each agent its facts cover, by the agent's own loading`, fix: 'Nothing to do.' }];
   return lost.map((l) => ({ item: 'rules.not_loaded', agent: l.agent, code: 'not_loaded', level: 'fail', evidence: l.why, fix: `${l.fix} Until then DeepBuild sends these rules to ${l.name}'s sessions itself where they fit.` }));
+}
+
+function lingerItem(): Item {
+  const unit = basename(serviceFile());
+  const user = userInfo().username;
+  const item = (code: Item['code'], level: Item['level'], evidence: string, fix: string): Item => ({ item: 'hub.linger', agent: 'deepbuild', code, level, evidence, fix });
+  const on = lingers();
+  if (on) return item('healthy', 'ok', `lingering is on for ${user}, so ${unit} keeps running after your last logout`, 'Nothing to do.');
+  if (on === false) return item('linger_off', 'fail', `lingering is off for ${user}, so systemd stops ${unit}, and the hub with it, at your last logout`, `Run \`loginctl enable-linger ${user}\`, or \`deep setup\`, which turns it on.`);
+  return item('not_checked', 'skip', `loginctl couldn't say whether lingering is on for ${user}, so whether ${unit} outlives your logout isn't known`, `Run \`loginctl show-user ${user} --property=Linger\` by hand.`);
 }
 
 /**
@@ -318,7 +331,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   else {
     // The planted wrong program takes setup's record as the installation and never reads your settings file.
     const missing = plant() === 'doctor-misses-hooks' ? [] : Object.entries(record.hooks).filter(([event, groups]) => groups.some((g) => (g.hooks as Obj[]).some((h) => !present(event, String(h.command))))).map(([event]) => event);
-    const gone = cantRun.filter((u) => u.agent === 'claude-code');
+    const gone = cantRun.filter((u) => u.file === file);
     if (missing.length) add('claude.hooks', 'claude-code', 'hooks_missing', 'fail', `DeepBuild's ${missing.join(', ')} hook entr${missing.length === 1 ? 'y is' : 'ies are'} missing from ${file}, so those hooks don't reach the hub`, 'Run `deep setup`, which writes them back beside yours.');
     else if (gone.length) for (const u of gone) add('claude.hooks', 'claude-code', 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     else add('claude.hooks', 'claude-code', 'healthy', 'ok', `DeepBuild's entries for ${Object.keys(record.hooks).join(', ')} are in ${file}`, 'Nothing to do.');
@@ -328,7 +341,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   if (hooksDisabled(root)) add('codex.hooks_enabled', agent, 'hooks_disabled', 'fail', `${join(recordedHome(root), 'config.toml')} has hooks = false under [features], so DeepBuild's hooks won't run there; setup never flips your setting`, 'Take hooks = false out of [features] if you want DeepBuild to hear Codex sessions.');
   if (installedCodex(root)) {
     const changed = modified(root);
-    const gone = unrunnable(root).filter((u) => u.agent === 'codex');
+    const gone = unrunnable(root).filter((u) => u.file === join(recordedHome(root), 'hooks.json'));
     for (const text of changed) add('codex.hooks', agent, 'hooks_modified', 'fail', text, `Put the entry back as ${root}/codex-hooks.json has it, then approve it once in /hooks if Codex asks.`);
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');
@@ -540,23 +553,27 @@ function summary(items: readonly Item[]): string {
 }
 
 /**
- * `deep doctor [--json] [--prompt]`: the items, one per line, for a person (an item not checked reading "not checked")
+ * `deep doctor [--json] [--prompt] [--fix]`: the items, one per line, for a person (an item not checked reading "not checked")
  * or as doctor.item@1 objects with their item and agent; `also` adds the extensions' items. The exit is the one table's:
  * 2 for a usage error with nothing checked, 1 when any item failed, else 3 when any wasn't checked, else 0.
  */
 export async function doctorCommand(args: readonly string[], also: () => Promise<Item[]>): Promise<number> {
   // The planted wrong program runs whatever flags it is given.
-  if (plant() !== 'doctor-takes-any-flag' && (args.some((a) => a !== '--json' && a !== '--prompt') || new Set(args).size !== args.length)) {
-    process.stderr.write('Usage: deep doctor [--json] [--prompt]\n');
+  if (plant() !== 'doctor-takes-any-flag' && (args.some((a) => a !== '--json' && a !== '--prompt' && a !== '--fix') || new Set(args).size !== args.length)) {
+    process.stderr.write('Usage: deep doctor [--json] [--prompt] [--fix]\n');
     return 2;
   }
   const json = args.includes('--json');
   const agents: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex', deepbuild: 'DeepBuild' };
-  const items = [...(await doctorItems(process.env, { prompt: args.includes('--prompt'), cwd: process.cwd(), said: (sentence) => process.stderr.write(`${sentence}\n`) })), ...(await also())];
+  const said = (sentence: string) => process.stderr.write(`${sentence}\n`);
+  const repairs = args.includes('--fix') ? await repair(await doctorItems(process.env, { prompt: false, cwd: process.cwd(), said }), process.argv[1] ?? '', process.cwd()) : undefined;
+  for (const f of json ? [] : repairs ?? []) console.log(`${f.fixed ? 'Fixed' : 'Not fixed'} ${f.item}: ${f.action}`);
+  const items = [...(await doctorItems(process.env, { prompt: args.includes('--prompt'), cwd: process.cwd(), said })), ...(await also())];
   // A person reads `Fix:` only where something needs fixing, and how to check an item that wasn't (#1455).
   const fixes = (i: Item) => i.level === 'warn' || i.level === 'fail' || (plant() === 'doctor-healthy-fix' && i.item === 'hub.socket');
   const next = (i: Item) => (fixes(i) ? `\n  Fix: ${i.fix}` : i.code === 'not_checked' ? `\n  To check: ${i.fix}` : '');
-  for (const i of items) {
+  if (json && repairs) console.log(JSON.stringify({ fixes: repairs, items }));
+  else for (const i of items) {
     const state = i.code === 'not_checked' ? 'not checked' : i.level.toUpperCase();
     // Its state once, in words; its code name is the JSON's (#1812).
     console.log(json ? JSON.stringify(i) : `${agents[i.agent] ?? i.agent} ${i.item}: ${state}\n  ${i.evidence}${next(i)}`);

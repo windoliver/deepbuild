@@ -588,7 +588,7 @@ const CODE_FIELDS: &[&str] = &[
     "wgsl", "glsl", "hlsl", "msl", "shader", "code", "spirv", "program", "fragment", "vertex",
 ];
 /// An op's own literal fields, which its args may hold beside its ports.
-pub(crate) const LITERAL_FIELDS: &[&str] = &[
+pub const LITERAL_FIELDS: &[&str] = &[
     "value",
     "type",
     "to",
@@ -609,6 +609,12 @@ pub(crate) const LITERAL_FIELDS: &[&str] = &[
     "quad",
     "jitter",
     "metric",
+    "feature",
+    "stops",
+    "axis",
+    "profile",
+    "phase",
+    "scale",
 ];
 /// The look's status roles: no operator reads or writes one (Status guard).
 pub const STATUS_ROLES: &[&str] = &[

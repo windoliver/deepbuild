@@ -763,13 +763,13 @@ export class StopJudging {
     const sized = await this.options.services.sizing.keysIn(session).catch(() => new Set<string>());
     const open = async () => ((await this.options.services.record.raw(`SELECT key, status FROM asks WHERE session_id = ? AND (status = 'answered' OR (status IN ('open', 'later') AND provisional = 0)) AND id NOT IN (SELECT delivery FROM deliveries WHERE outcome = 'delivered')`, [session])) as { key: string; status: string }[])
       .some((a) => a.status === 'answered' || (!sized.has(a.key) && !this.options.services.holds.offers.has(a.key)));
-    if (this.options.settings.plant !== 'no-stop-count' && r.continued >= this.options.delivery().cap()) {
+    if (this.options.settings.plant !== 'no-stop-count' && r.continued >= this.options.delivery().cap(meta.agent)) {
       // One more block would pass Claude Code's cap and be overridden: what would continue the turn waits for its next prompt.
       if (!r.sendBacks.length && !await open()) return undefined;
       r.later.push(...r.sendBacks.splice(0));
       r.capped = true;
       this.options.schedule.askingSoon();
-      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap()} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);
+      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap(meta.agent)} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);
       return undefined;
     }
     if (r.sendBacks.length) {
@@ -1246,7 +1246,7 @@ export class StopJudging {
     try {
       // Joined to the host's job pool (#1016), as a build `deep lease` runs is.
       const env = typeof r.makeflags === 'string' ? { MAKEFLAGS: r.makeflags, CARGO_MAKEFLAGS: r.makeflags } : {};
-      const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', b.command], cwd: b.cwd, env, grant: RUN_AS_YOU, output: { stdout: keep, stderr: keep } });
+      const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', b.command], cwd: b.cwd, env, grant: RUN_AS_YOU, awake: true, output: { stdout: keep, stderr: keep } });
       if (started.status !== 'started') { await this.options.services.heavy.release(own); return { code: null, tail: `BLOCKED: no ${started.kind} free` }; }
       await this.options.services.heavy.started({ ...own, pid: started.pid, pgid: started.pgid, cwd: b.cwd });
       const exit = await this.options.services.host.wait(run);
@@ -1417,7 +1417,7 @@ export class StopJudging {
         const run = `run:${ulid(this.options.services.now())}`;
         let tail = '';
         const keep = (chunk: Buffer): void => { tail = `${tail}${chunk.toString('utf8')}`.slice(-2000); };
-        const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', build], cwd, own_sandbox: true, output: { stdout: keep, stderr: keep } });
+        const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', build], cwd, own_sandbox: true, awake: true, output: { stdout: keep, stderr: keep } });
         if (started.status !== 'started') throw Error(`its checkout's build \`${build}\` found no ${started.kind} free`);
         const exit = await this.options.services.host.wait(run);
         if (exit.code !== 0) throw Error(`its checkout's build \`${build}\` exited ${String(exit.code)}: ${tail.trim().split('\n').slice(-3).join(' ')}`);

@@ -1,0 +1,18 @@
+{
+  "issue": 1370,
+  "criterion": "#1370.252f2c74",
+  "verdict": "looks_right",
+  "who": "implementing agent, by the owner's delegation (AGENTS.md: a taste criterion is delegated)",
+  "when": "2026-12-02T10:20:00Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
+  "screenshots": {
+    "classed-map.png": "5de37e8d7825136546a7c9410f8385ea597d1b91a2296c76c111d12c64476517",
+    "matrix-map.png": "04079162d8bc52648145ed6e9e88dcca937a7ffafbed01b189086ee6a45f975b"
+  },
+  "note": "Each cell is drawn in its key's role; zero is class 1 and NaN the no-data role; legend rows read from the breaks and the unit; the matrix key has y rising upward, high/high at the top right, and both axis labels. The owner overrules by reopening."
+}

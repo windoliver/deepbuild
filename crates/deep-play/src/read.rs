@@ -53,10 +53,18 @@ pub fn item_value(
 
 /// #1918: each item path's value in `s` (`eval`'s `paths`), read as `deep_query` reads one, null
 /// for a path it can't read.
-pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
-    let read = |p: &String| {
+pub fn values(
+    sched: &Scheduler<'_>,
+    s: &Session,
+    paths: &[String],
+    planted: Option<&str>,
+    rows_shown: &mut deep_canvas_motion::rows::Shown,
+) -> Value {
+    #[cfg(not(feature = "physics"))]
+    let _ = planted;
+    let mut read = |p: &String| {
         #[cfg(feature = "physics")]
-        if deep_canvas_physics::planted("replay_reads_world_at_parent_time") {
+        if planted == Some("replay_reads_world_at_parent_time") {
             if let Some(v) = s.document().and_then(|d| world_at_parent_time(d, p, s.t())) {
                 return Some(v);
             }
@@ -90,7 +98,7 @@ pub fn values(sched: &Scheduler<'_>, s: &Session, paths: &[String]) -> Value {
             let held = s.value(sched, "motion.program", None)?;
             let program =
                 held.as_typed::<std::sync::Arc<deep_canvas_motion::program::Program>>()?;
-            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t())?;
+            let params = deep_canvas_motion::rows::shown_params(&program, id, s.t(), rows_shown)?;
             at_field(&params, field.strip_prefix("params/")?).cloned()
         };
         item_value(sched, s, id, field)

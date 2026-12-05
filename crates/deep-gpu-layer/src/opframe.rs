@@ -72,7 +72,7 @@ pub(crate) fn read_buffer(device: &Device, b: &wgpu::Buffer, words: u64) -> Vec<
     enc.copy_buffer_to_buffer(b, 0, &back, 0, size);
     device.queue.submit([enc.finish()]);
     back.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-    let _ = d.poll(wgpu::PollType::wait_indefinitely());
+    let _ = deep_gpu::wait::poll(d, "opframe::read_buffer");
     let v = back
         .slice(..)
         .get_mapped_range()
@@ -86,12 +86,7 @@ pub(crate) fn read_buffer(device: &Device, b: &wgpu::Buffer, words: u64) -> Vec<
 /// alpha dropped to opaque.
 fn srgb8(px: &[f32]) -> Vec<u8> {
     let enc = |x: f32| {
-        let x = x.clamp(0.0, 1.0);
-        let s = if x <= 0.003_130_8 {
-            x * 12.92
-        } else {
-            1.055 * x.powf(1.0 / 2.4) - 0.055
-        };
+        let s = deep_canvas::color::srgb_encode(f64::from(x.clamp(0.0, 1.0)));
         (s * 255.0).round() as u8
     };
     px.chunks(4)
@@ -338,6 +333,11 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
     }
     let doc = json!({"seed": 0, "items": items});
+    let assets = crate::effects::authored::assets_of(call);
+    let images = match crate::effects::operator_images(&doc, &assets) {
+        Ok(i) => i,
+        Err(e) => return e,
+    };
     let res: BTreeMap<String, f64> = ops
         .iter()
         .map(|op| {
@@ -351,7 +351,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         })
         .collect();
     let out = out.to_string();
-    app.worker.call(move |state| {
+    app.worker.run(move |state| {
         let device = state.gpu.device();
         let d = &device.device;
         let mut core = BTreeMap::new();
@@ -405,6 +405,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
         let view = color.create_view(&Default::default());
         let mut ops = DocOps::with(&device, &doc, options, check_options, &[], hooks, core);
+        ops.hold_images(&device, &images);
         let mut dispatches = Vec::new();
         let mut gpu_ns: BTreeMap<String, Vec<f64>> = BTreeMap::new();
         let tail = d.create_texture(&wgpu::TextureDescriptor {
@@ -469,7 +470,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                 ..Default::default()
             }));
             device.queue.submit([enc.finish()]);
-            let _ = d.poll(wgpu::PollType::wait_indefinitely());
+            let _ = deep_gpu::wait::poll(d, "opframe::call");
             // The stamps are resolved once the frame's work is done, in a submission of their own:
             // resolved in the frame's own encoder, Metal reads the last pass's end as 0.
             let resolved = set.as_ref().map(|s| {
