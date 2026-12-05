@@ -83,12 +83,15 @@ export function curvature(positions, faces) {
     const n = v3.cross(v3.sub(b, a), v3.sub(c, a));
     const area2 = Math.hypot(...n);
     if (area2 === 0) continue;
-    [[a, b, c, f[0], f[1], f[2]], [b, c, a, f[1], f[2], f[0]], [c, a, b, f[2], f[0], f[1]]].forEach(([o, p, q, vo, vp, vq]) => {
-      const cot = v3.dot(v3.sub(p, o), v3.sub(q, o)) / area2;
-      edges[at[vp]] = v3.add(edges[at[vp]], v3.sub(q, p), cot);
-      edges[at[vq]] = v3.add(edges[at[vq]], v3.sub(p, q), cot);
+    const corners = [[a, b, c, f[0], f[1], f[2]], [b, c, a, f[1], f[2], f[0]], [c, a, b, f[2], f[0], f[1]]];
+    const cot = corners.map(([o, p, q]) => v3.dot(v3.sub(p, o), v3.sub(q, o)) / area2);
+    const wide = cot.some((x) => x < 0);
+    corners.forEach(([o, p, q, vo, vp, vq], i) => {
+      edges[at[vp]] = v3.add(edges[at[vp]], v3.sub(q, p), cot[i]);
+      edges[at[vq]] = v3.add(edges[at[vq]], v3.sub(p, q), cot[i]);
       normals[at[vo]] = v3.add(normals[at[vo]], n);
-      areas[at[vo]] += area2 / 6;
+      const [op, oq] = [v3.sub(p, o), v3.sub(q, o)];
+      areas[at[vo]] += !wide ? (v3.dot(op, op) * cot[(i + 2) % 3] + v3.dot(oq, oq) * cot[(i + 1) % 3]) / 8 : area2 / (cot[i] < 0 ? 4 : 8);
     });
   }
   return at.map((k) => {

@@ -102,15 +102,17 @@ export function meanCurvature(positions, faces) {
     const n = cross(sub(p[1], p[0]), sub(p[2], p[0]));
     const twice = Math.hypot(...n);
     if (!(twice > 0)) continue;
+    const cots = [0, 1, 2].map((c) => dot(sub(p[(c + 1) % 3], p[c]), sub(p[(c + 2) % 3], p[c])) / twice);
+    const obtuse = cots.findIndex((x) => x < 0);
     for (let c = 0; c < 3; c += 1) {
       const [a, b, o] = [c, (c + 1) % 3, (c + 2) % 3];
-      const cot = dot(sub(p[b], p[a]), sub(p[o], p[a])) / twice;
       const [vb, vo] = [id[f[b]], id[f[o]]];
       for (let k = 0; k < 3; k += 1) {
-        lap[vb][k] += cot * (p[o][k] - p[b][k]);
-        lap[vo][k] += cot * (p[b][k] - p[o][k]);
+        lap[vb][k] += cots[a] * (p[o][k] - p[b][k]);
+        lap[vo][k] += cots[a] * (p[b][k] - p[o][k]);
       }
-      area[id[f[a]]] += twice / 6;
+      const [ab, ao] = [sub(p[b], p[a]), sub(p[o], p[a])];
+      area[id[f[a]]] += obtuse < 0 ? (dot(ab, ab) * cots[o] + dot(ao, ao) * cots[b]) / 8 : twice / (obtuse === a ? 4 : 8);
       for (let k = 0; k < 3; k += 1) normal[id[f[a]]][k] += n[k];
     }
   }
