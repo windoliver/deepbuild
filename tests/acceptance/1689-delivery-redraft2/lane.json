@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each test starts a hub with fake adapters in DEEP_HUB_TEST_FACTS, and four stand-in agent processes that run target/debug/deep-hook and deep mcp against it; a wrong program's run waits out 10 s and 30 s bounds on the record" }

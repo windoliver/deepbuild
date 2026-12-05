@@ -246,6 +246,7 @@
         "readBy": {
           "$ref": "#/$defs/text"
         },
+        "anywhere": { "type": "boolean", "description": "The agent may put a session's file anywhere (pi's --session-dir), so its transcript is not checked against its homes (#1689)." },
         "conformance": {
           "$ref": "#/$defs/text"
         },

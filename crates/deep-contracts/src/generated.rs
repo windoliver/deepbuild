@@ -2451,6 +2451,14 @@ impl Contract for AdapterFactsV2Schema {
     }
 }
 
+deep_contracts::record!(AdapterFactsV2Transcripts {
+    pub readBy: String => req, RULE_3;
+    pub anywhere: bool => opt;
+    pub conformance: String => req, RULE_3;
+    pub home: Vec<String> => req, RULE_43;
+    pub path: String => req, RULE_3;
+} [opt anywhere, req conformance, req home, req path, req readBy]);
+
 deep_contracts::record!(AdapterFactsV2Mapping {
     pub readBy: String => req, RULE_3;
     pub conformance: String => req, RULE_3;
@@ -2501,7 +2509,7 @@ deep_contracts::record!(AdapterFactsV2 {
     pub billing: AdapterFactsBilling => req;
     pub usage: AdapterFactsUsage => req;
     pub questionTools: AdapterFactsQuestionTools => req;
-    pub transcripts: AdapterFactsV10Transcripts => req;
+    pub transcripts: AdapterFactsV2Transcripts => req;
     pub appLinks: AdapterFactsAppLinks => req;
     pub errorTexts: AdapterFactsErrorTexts => req;
     pub events: AdapterFactsEvents => req;

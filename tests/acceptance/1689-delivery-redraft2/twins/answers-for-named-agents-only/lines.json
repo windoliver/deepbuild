@@ -1,0 +1,11 @@
+{
+  "packages/hub/src/answer-delivery.ts": [
+    {
+      "find": ["    if (!rows.length) return undefined;"],
+      "wrong": [
+        "    if (!rows.length) return undefined;",
+        "    if (hook && !['claude-code', 'codex'].includes(this.options.state().sessions.get(hook.session)?.agent ?? '')) return undefined;"
+      ]
+    }
+  ]
+}
