@@ -1,8 +1,11 @@
 import { evaluate, FIELDS, point, points, Refused } from './canvas.mjs';
+import { cast, curvatureCodes, readSource } from './cast.mjs';
 import { rgba } from './png.mjs';
 
 const PLANT = process.env.DEEP_1912_PLANT;
-const MAPS = ['base_color', 'normal', 'metallic', 'roughness', 'emission'];
+const GREEN_DOWN = process.env.DEEP_1913_PLANT === 'green-down';
+const MAPS = ['base_color', 'normal', 'metallic', 'roughness', 'emission', 'curvature'];
+const FROM_ASSET = ['normal', 'curvature'];
 
 const sub = (a, b) => a.map((v, k) => v - b[k]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -166,7 +169,57 @@ function padding(owner, size, reach) {
   return best;
 }
 
+function lowMesh(meshes) {
+  if (meshes.length !== 1) throw new Refused(`an atlas bake reads one mesh, and it was given ${meshes.length}`);
+  const mesh = readJson(meshes[0], 'mesh');
+  if (!Array.isArray(mesh.positions) || !Array.isArray(mesh.faces) || !Array.isArray(mesh.uv1) || mesh.uv1.length !== mesh.positions.length) throw new Refused('the mesh holds positions, faces and one uv1 per vertex');
+  return mesh;
+}
+
+function write(params, texels, owner, coded) {
+  const { size } = params;
+  const padded = padding(owner, size, PLANT === 'no-padding' ? 0 : params.padding ?? 8);
+  const outputs = {};
+  for (const map of MAPS) {
+    if (!params.maps.includes(map)) {
+      outputs[map] = Buffer.alloc(0);
+      continue;
+    }
+    const px = new Uint8Array(size * size * 4);
+    texels.forEach((k, n) => { const c = coded(map, n); if (c) px.set(c, k * 4); });
+    for (const [k, { from }] of padded) px.set(px.subarray(from * 4, from * 4 + 4), k * 4);
+    outputs[map] = rgba(size, px);
+  }
+  return { outputs, padded: padded.size };
+}
+
+function bakeAsset(params, inputs) {
+  const named = ['source', 'cage', 'distance'].filter((k) => params[k] === undefined);
+  if (named.length) throw new Refused(`a bake from an asset names ${named.join(', ')}`);
+  if (params.mode !== 'atlas' || params.tiles !== undefined) throw new Refused('a bake from an asset is an atlas bake into the mesh\'s uv1');
+  const other = params.maps.filter((m) => !FROM_ASSET.includes(m));
+  if (other.length) throw new Refused(`a bake from an asset writes normal and curvature, not ${other.join(', ')}`);
+  const source = readSource(params, inputs.source);
+  const mesh = lowMesh((Array.isArray(inputs.mesh) ? inputs.mesh : [inputs.mesh]).filter((b) => b && b.length));
+  const { owner, where } = chartTexels(mesh, params.size);
+  const texels = [...where.keys()].sort((a, b) => a - b);
+  const got = cast(mesh, source, params, texels.map((k) => [k, owner[k], where.get(k)]));
+  const grey = curvatureCodes(got.curvature, got.hit);
+  const { outputs, padded } = write(params, texels, owner, (map, n) => {
+    if (!got.hit[n]) return null;
+    if (map === 'curvature') return [grey[n], grey[n], grey[n], 255];
+    const [x, y, z] = got.normal.subarray(n * 3, n * 3 + 3);
+    return [...nearestNormal([x, GREEN_DOWN ? -y : y, z]), 255];
+  });
+  const receipt = { from: 'asset', mode: params.mode, size: params.size, maps: params.maps, evaluated: texels.length, padded, missed: got.missed };
+  outputs.receipt = Buffer.from(`${JSON.stringify(receipt)}\n`);
+  return outputs;
+}
+
 function bake(params, inputs) {
+  if (params.from === 'asset') return bakeAsset(params, inputs);
+  const stray = ['source', 'cage', 'distance'].filter((k) => params[k] !== undefined).concat(params.maps.includes('curvature') ? ['maps: curvature'] : []);
+  if (stray.length) throw new Refused(`a bake from the document takes no ${stray.join(', ')}: they read a source mesh`);
   const document = readJson(inputs.document, 'document');
   const material = materialOf(params, document);
   const { size } = params;
@@ -175,12 +228,7 @@ function bake(params, inputs) {
   if (tile && params.tiles?.tile === undefined) throw new Refused('a tile bake names its tile in tiles.tile');
   if (!tile && params.tiles !== undefined) throw new Refused('an atlas bake takes no tiles');
   if (tile && meshes.length) throw new Refused('a tile bake reads no mesh');
-  if (!tile && meshes.length !== 1) throw new Refused(`an atlas bake reads one mesh, and it was given ${meshes.length}`);
-  let mesh;
-  if (!tile) {
-    mesh = readJson(meshes[0], 'mesh');
-    if (!Array.isArray(mesh.positions) || !Array.isArray(mesh.faces) || !Array.isArray(mesh.uv1) || mesh.uv1.length !== mesh.positions.length) throw new Refused('the mesh holds positions, faces and one uv1 per vertex');
-  }
+  const mesh = tile ? null : lowMesh(meshes);
   const periodic = tile && params.tiles.periodic === true;
   const { texels, owner, out } = tile ? tilePoints(size, params.tiles.tile) : atlasPoints(mesh, size);
   const surfaces = evaluate({
@@ -188,22 +236,8 @@ function bake(params, inputs) {
     period: periodic ? [params.tiles.tile, params.tiles.tile] : null,
     clamps: periodic && PLANT === 'blur-clamps',
   }, out);
-  const reach = PLANT === 'no-padding' ? 0 : params.padding ?? 8;
-  const padded = tile ? new Map() : padding(owner, size, reach);
-  const slot = new Int32Array(size * size).fill(-1);
-  texels.forEach((k, n) => { slot[k] = n; });
-  const outputs = {};
-  for (const map of MAPS) {
-    if (!params.maps.includes(map)) {
-      outputs[map] = Buffer.alloc(0);
-      continue;
-    }
-    const px = new Uint8Array(size * size * 4);
-    texels.forEach((k, n) => px.set(texel(map, surfaces.subarray(n * FIELDS, n * FIELDS + FIELDS)), k * 4));
-    for (const [k, { from }] of padded) px.set(px.subarray(from * 4, from * 4 + 4), k * 4);
-    outputs[map] = rgba(size, px);
-  }
-  const receipt = { mode: params.mode, size, maps: params.maps, evaluated: texels.length, padded: padded.size };
+  const { outputs, padded } = write(params, texels, tile ? new Int32Array(0) : owner, (map, n) => texel(map, surfaces.subarray(n * FIELDS, n * FIELDS + FIELDS)));
+  const receipt = { mode: params.mode, size, maps: params.maps, evaluated: texels.length, padded };
   outputs.receipt = Buffer.from(`${JSON.stringify(receipt)}\n`);
   return outputs;
 }
@@ -214,7 +248,14 @@ const { params, inputs = {} } = JSON.parse(Buffer.concat(chunks).toString('utf8'
 let answer;
 try {
   const decode = (v) => (Array.isArray(v) ? v.map((x) => Buffer.from(String(x), 'base64')) : Buffer.from(String(v ?? ''), 'base64'));
-  const wrote = bake(params, { document: decode(inputs.document), mesh: decode(inputs.mesh ?? []) });
+  const one = (name) => {
+    const files = [inputs[name] ?? []].flat();
+    if (files.length !== 1) throw new Refused(`a bake from the ${params.from === 'asset' ? 'asset' : 'document'} reads one ${name}, and it was given ${files.length}`);
+    return decode(files[0]);
+  };
+  const unread = params.from === 'asset' ? 'document' : 'source';
+  if ([inputs[unread] ?? []].flat().length) throw new Refused(`a bake from the ${params.from === 'asset' ? 'asset' : 'document'} reads no ${unread}`);
+  const wrote = bake(params, { document: params.from === 'asset' ? null : one('document'), mesh: decode(inputs.mesh ?? []), source: params.from === 'asset' ? one('source') : null });
   answer = { outputs: Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, b.toString('base64')])) };
 } catch (e) {
   if (!(e instanceof Refused)) throw e;

@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { evaluate, FIELDS, point, points } from '../tool/canvas.mjs';
+import { readGlb, recast } from './rays.mjs';
 
 const SHOWN = 3;
 
@@ -55,7 +56,9 @@ const show = (v) => `(${Array.from(v).join(', ')})`;
 
 function read(job, outputs) {
   const params = job.params;
-  const document = JSON.parse(Buffer.from(String(job.inputs?.document ?? ''), 'base64').toString('utf8'));
+  const asset = params.from === 'asset';
+  const first = (name) => Buffer.from(String([job.inputs?.[name] ?? ''].flat()[0] ?? ''), 'base64');
+  const document = asset ? null : JSON.parse(first('document').toString('utf8'));
   const meshes = [job.inputs?.mesh ?? []].flat().filter(Boolean).map((m) => JSON.parse(Buffer.from(String(m), 'base64').toString('utf8')));
   const maps = {};
   for (const map of params.maps) {
@@ -63,10 +66,11 @@ function read(job, outputs) {
     if (got.w !== params.size || got.h !== params.size) throw Error(`${map} is ${got.w} × ${got.h}, not ${params.size} × ${params.size}`);
     maps[map] = got.px;
   }
-  const material = params.mode === 'tile'
+  const material = asset ? null : params.mode === 'tile'
     ? params.tiles.materials[0]
     : Object.entries(document.items ?? {}).find(([, i]) => i?.kind === 'material@1')?.[0];
-  return { params, document, mesh: meshes[0], maps, material };
+  const source = asset ? readGlb(params, first('source')) : null;
+  return { params, document, mesh: meshes[0], maps, material, source };
 }
 
 function inside(mesh, size) {
@@ -143,8 +147,66 @@ function tileSpot(size, tile) {
   };
 }
 
+const degrees = (a, b) => (Math.acos(Math.max(-1, Math.min(1, a.reduce((s, v, k) => s + v * b[k], 0)))) * 180) / Math.PI;
+const decoded = (px, k, flip) => {
+  const n = [0, 1, 2].map((c) => (px[k * 4 + c] * 2) / 255 - 1);
+  if (flip) n[1] = -n[1];
+  const l = Math.hypot(...n);
+  return l > 0 ? n.map((v) => v / l) : [0, 0, 0];
+};
+
+function checkCast(r) {
+  const { size, cage } = r.params;
+  const found = inside(r.mesh, size);
+  const texels = [...found.keys()].sort((a, b) => a - b);
+  const cast = recast(r.mesh, r.source, r.params, texels.map((k) => found.get(k)), (face, w) => {
+    const p = r.mesh.faces[face].map((v) => r.mesh.positions[v]);
+    const flat = normalOf(p);
+    const smooth = r.mesh.normals && r.mesh.faces[face].map((v) => r.mesh.normals[v]);
+    const sum = smooth ? [0, 1, 2].map((c) => w[0] * smooth[0][c] + w[1] * smooth[1][c] + w[2] * smooth[2][c]) : flat;
+    const n = Math.hypot(...sum) > 0 ? sum.map((v) => v / Math.hypot(...sum)) : flat;
+    const tw = uvTangent(p, r.mesh.faces[face].map((v) => r.mesh.uv1[v]), flat);
+    const along = tw.slice(0, 3).reduce((s, v, k) => s + v * n[k], 0);
+    const lt = tw.slice(0, 3).map((v, k) => v - along * n[k]);
+    const t = lt.map((v) => v / Math.hypot(...lt));
+    const b = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]].map((v) => -tw[3] * v);
+    return { at: [0, 1, 2].map((c) => w[0] * p[0][c] + w[1] * p[1][c] + w[2] * p[2][c]), n, t, b };
+  });
+  const out = [];
+  const missed = texels.filter((_, s) => !cast[s].hit);
+  if (missed.length) {
+    const chartOf = charts(r.mesh);
+    const named = [...new Set(missed.map((k) => chartOf[found.get(k).face]))].sort((a, b) => a - b);
+    const gap = cast.reduce((g, c) => (!c.hit && c.gap !== null && c.gap > g ? c.gap : g), -1);
+    const fix = gap >= 0 ? `a cage of ${(Math.ceil(gap * 1e5) / 1e5).toFixed(5)} m fixes it` : 'no cage within distance fixes it';
+    out.push(`bake.texels: ${missed.length} of ${texels.length} covered texels (${((missed.length / texels.length) * 100).toFixed(2)}%) missed the source from a cage of ${cage} m; the largest gap is ${gap >= 0 ? `${gap.toFixed(6)} m` : 'past distance'}, so ${fix}; they lie in charts ${named.join(', ')}`);
+  }
+  const hits = texels.map((k, s) => [k, cast[s]]).filter(([, c]) => c.hit);
+  if (r.maps.normal && hits.length) {
+    const angles = (flip) => hits.map(([k, c]) => degrees(decoded(r.maps.normal, k, flip), c.normal.map((v) => v / Math.hypot(...c.normal)))).sort((a, b) => a - b);
+    const share = (list) => list.filter((a) => a <= 3).length / list.length;
+    const [plain, flipped] = [angles(false), angles(true)];
+    if (share(plain) < 0.99) {
+      const convention = share(flipped) >= 0.99 ? `; read with green as −Y, ${(share(flipped) * 100).toFixed(2)}% are within 3°: a normal_convention error (convention error), green written as −Y where +y was asked` : '';
+      out.push(`bake.texels: normal decodes within 3° of the source's normal at ${(share(plain) * 100).toFixed(2)}% of ${hits.length} hit texels, under 99%; its 99th-percentile texel is ${plain[Math.floor(0.99 * (plain.length - 1))].toFixed(2)}° off${convention}`);
+    }
+  }
+  if (r.maps.curvature && hits.length) {
+    const sizes = hits.map(([, c]) => Math.abs(c.dh)).sort((a, b) => a - b);
+    const scale = sizes[Math.floor(0.99 * (sizes.length - 1))];
+    let shown = 0;
+    for (const [k, c] of hits) {
+      const want = Math.round(Math.min(1, Math.max(0, scale > 0 ? 0.5 + (0.5 * c.dh) / scale : 0.5)) * 255);
+      const got = Array.from(r.maps.curvature.subarray(k * 4, k * 4 + 4));
+      if (off(got, [want, want, want, 255]) > 1 && shown++ < SHOWN) out.push(`bake.texels: curvature texel (${k % size}, ${Math.floor(k / size)}) is ${show(got)}, the source's curvature recast is ${want}`);
+    }
+  }
+  return out;
+}
+
 export function checkTexels(spec) {
   const r = read(spec.job, spec.outputs);
+  if (r.params.from === 'asset') return checkCast(r);
   const { size } = r.params;
   if (r.params.mode === 'tile') {
     const periodic = r.params.tiles.periodic === true;
