@@ -1014,6 +1014,7 @@ impl TextSpec {
             gap: self.gap as f32,
             indent: self.indent as f32,
             flow: self.flow,
+            scope: 0,
         })
     }
 
@@ -1025,39 +1026,6 @@ impl TextSpec {
             deep_text::Flow::Horizontal => None,
         }
     }
-}
-
-/// #1215: a text's `flow`, `upright` and `combine_upright` (canvas primitives: Text `text@1`):
-/// columns are the box's height long; `upright` and `combine_upright` are read in vertical flow
-/// only, and a `combine_upright` above 4, which would set a run wider than its column, is refused.
-fn flow_of(params: &Map<String, Value>, path: &str) -> Result<deep_text::Flow, Refused> {
-    let rl = match params.get("flow") {
-        None => return Ok(deep_text::Flow::Horizontal),
-        Some(Value::String(f)) if f == "horizontal" => return Ok(deep_text::Flow::Horizontal),
-        Some(Value::String(f)) if f == "vertical_rl" => true,
-        Some(Value::String(f)) if f == "vertical_lr" => false,
-        Some(_) => return refuse("bad_doc", format!("{path}/params/flow")),
-    };
-    let upright = match params.get("upright") {
-        None => false,
-        Some(Value::String(u)) if u == "auto" => false,
-        Some(Value::String(u)) if u == "all" => true,
-        Some(_) => return refuse("bad_doc", format!("{path}/params/upright")),
-    };
-    let combine = match params.get("combine_upright") {
-        None => 2,
-        Some(n) => match n.as_u64().filter(|n| *n <= 4) {
-            Some(n) => n as u8,
-            None => return refuse("bad_doc", format!("{path}/params/combine_upright")),
-        },
-    };
-    let height = params.get("box").and_then(|b| num(b.get("h")));
-    Ok(deep_text::Flow::Vertical(deep_text::Columns {
-        rl,
-        upright,
-        combine,
-        height: height.map(|h| h as f32),
-    }))
 }
 
 /// One mark to draw, in logical u at zoom 1.
@@ -3934,6 +3902,7 @@ pub enum Planted {
     /// #2053's `path` twin: each light's height kept from the frame before.
     LightStaleHeight,
     TrimKeepsLastFrameLength,
+    Vertical(deep_text::vertical::Planted),
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -4546,7 +4515,7 @@ fn text_marks(
     let tokened = code
         .as_ref()
         .filter(|_| shown.is_none() && !params.contains_key("text"));
-    let spec = text_spec_of(id, params, shown, ctx.ty, text)?;
+    let spec = text_spec_of(id, params, shown, ctx.ty, text)?.planted(ctx.planted);
     let color = role(
         ctx.palette,
         Some(&color_role),
@@ -4620,6 +4589,7 @@ pub use kinds::{module_of, DATA_KINDS, KINDS};
 use placed::*;
 use scopes::{ancestor_scope, is_under, scopes_of};
 pub(crate) use text_reads::{counter_of, template_of};
+use text_reads::flow_of;
 
 /// #467: an item's marks with what its paint builds from their coverage (Paint: drop; Paint:
 /// shade, `kind: inner`; Paint: glow, bevel and satin). A drop without blur is the item's own

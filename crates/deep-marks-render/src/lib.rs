@@ -995,6 +995,10 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         return Some(Answer::Now(raster::crosshair(&doc, item, x)));
     }
     if command == "raster" {
+        let vertical = input
+            .get("planted")
+            .and_then(Value::as_str)
+            .and_then(asset::vertical_plant);
         let (planted, encoded_luma, spans_apart) = match input.get("planted") {
             None => (Planted::None, false, false),
             Some(Value::String(p)) if p == "arc_closed_along_chord" => {
@@ -1018,6 +1022,11 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             Some(Value::String(p)) if p == "tiles_in_row_order" => {
                 (Planted::AtlasRowOrder, false, false)
             }
+            Some(Value::String(_)) if vertical.is_some() => (
+                Planted::Vertical(vertical.unwrap_or_default()),
+                false,
+                false,
+            ),
             Some(Value::String(p))
                 if p == "write_fades_fills_from_start"
                     || p == "import_skips_clip_path"
@@ -1034,8 +1043,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "cap_counts_copies_only"
                     || p == "decoder_ignores_orientation"
                     || p == "applies_image_gamma"
-                    || p == "skips_linear_light"
-                    || asset::vertical_plant(p).is_some() =>
+                    || p == "skips_linear_light" =>
             {
                 (Planted::None, false, false)
             }
@@ -1115,9 +1123,6 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
             hit: None,
         };
         let mut request = request;
-        // #1215: the line's planted vertical shaper, for this line alone; its runs are cached apart.
-        let plant = input.get("planted").and_then(Value::as_str);
-        deep_text::vertical::plant(plant.and_then(asset::vertical_plant).unwrap_or_default());
         request.hit = match input.get("hit") {
             None => None,
             Some(v) => Some(point(v)?),
@@ -1139,7 +1144,6 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         );
         request.vectors = vectors;
         let mut answer = refused_by_check(&checked).unwrap_or_else(|| raster::answer(request));
-        deep_text::vertical::plant(deep_text::vertical::Planted::default());
         deep_text_gpui::plant_ignores_opsz(false);
         if answer.get("ok") == Some(&Value::Bool(true)) {
             answer["shaped"] = json!(deep_text::cache::take_log().len());

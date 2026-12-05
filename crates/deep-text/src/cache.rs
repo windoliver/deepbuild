@@ -8,7 +8,6 @@
 //! either, and counts its hits and misses. A run a document still draws stays alive in that
 //! document; eviction only drops the cache's own hold.
 
-use std::cell::Cell;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -61,7 +60,7 @@ impl ShapeKey {
                 .width
                 .filter(|_| planted == Some(Planted::WidthKeyed))
                 .map(f32::to_bits),
-            scope: SCOPE.with(Cell::get),
+            scope: spec.scope,
         }
     }
 
@@ -120,7 +119,7 @@ impl Key {
                     c.upright,
                     c.combine,
                     c.height.filter(|_| !spec.bound).map(f32::to_bits),
-                    crate::vertical::planted().bits(),
+                    c.planted.bits(),
                 ),
             },
         }
@@ -347,10 +346,6 @@ impl Cache {
 // cache: entries 2 * ENTRIES, bytes 2 * BOUND
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Mutex::default);
 
-thread_local! {
-    static SCOPE: Cell<u64> = const { Cell::new(0) };
-}
-
 fn cache() -> MutexGuard<'static, Cache> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -362,11 +357,6 @@ pub fn plant(planted: Planted) {
 
 pub(crate) fn planted() -> Option<Planted> {
     cache().planted
-}
-
-/// The planted cache per document: runs this thread shapes from now are keyed apart under `scope`.
-pub fn scope(scope: u64) {
-    SCOPE.with(|s| s.set(scope));
 }
 
 /// Starts recording every shaping, for [`take_log`].

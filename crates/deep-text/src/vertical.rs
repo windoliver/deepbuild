@@ -16,7 +16,6 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
 use icu_properties::props::VerticalOrientation;
@@ -49,6 +48,9 @@ pub struct Columns {
     /// `box.h`: the column's length, which columns break at and the fit check reads; `None` is
     /// auto, so only a hard break starts a column.
     pub height: Option<f32>,
+    /// #1215's planted vertical shaper, none but on a binary's `planted` input; its runs are
+    /// cached apart from honest ones.
+    pub planted: Planted,
 }
 
 impl Columns {
@@ -59,6 +61,7 @@ impl Columns {
             upright: false,
             combine: 2,
             height: None,
+            planted: Planted::default(),
         }
     }
 }
@@ -85,23 +88,6 @@ pub struct Planted {
     pub never_turns: bool,
     /// The font's `vert` substitution is never applied.
     pub skips_vert: bool,
-}
-
-static PLANTED: AtomicU8 = AtomicU8::new(0);
-
-/// Sets the process's planted vertical shaper; its runs are cached apart from honest ones.
-pub fn plant(p: Planted) {
-    PLANTED.store(p.bits(), Ordering::Relaxed);
-}
-
-/// The planted vertical shaper this process runs, none unless a binary's input set one.
-pub fn planted() -> Planted {
-    let bits = PLANTED.load(Ordering::Relaxed);
-    Planted {
-        horizontal: bits & 1 != 0,
-        never_turns: bits & 2 != 0,
-        skips_vert: bits & 4 != 0,
-    }
 }
 
 impl Planted {
@@ -223,7 +209,7 @@ fn ranges(text: &str) -> Vec<Range<usize>> {
 
 /// Each grapheme's mode: digit runs set across first, then by the orientation of its first code
 /// point, or upright under `upright: all`.
-fn modes(text: &str, graphemes: &[Range<usize>], cols: Columns, planted: Planted) -> Vec<Mode> {
+fn modes(text: &str, graphemes: &[Range<usize>], cols: Columns) -> Vec<Mode> {
     let digit = |r: &Range<usize>| {
         let g = &text[r.clone()];
         g.len() == 1 && g.as_bytes()[0].is_ascii_digit()
@@ -232,7 +218,7 @@ fn modes(text: &str, graphemes: &[Range<usize>], cols: Columns, planted: Planted
         let first = text[g.clone()].chars().next().unwrap_or(' ');
         if first.is_control() || Properties::get(first).is_mandatory_linebreak() {
             Mode::Break
-        } else if cols.upright || planted.never_turns {
+        } else if cols.upright || cols.planted.never_turns {
             Mode::Upright
         } else {
             match orientation(first) {
@@ -295,9 +281,9 @@ impl Shaper {
     /// graphemes that stand upright), its columns broken at UAX #14's opportunities, every glyph
     /// placed in its column.
     pub(crate) fn columns(&mut self, spec: &Spec<'_>, text: &str, cols: Columns) -> Shaped {
-        let planted = planted();
+        let planted = cols.planted;
         let graphemes = ranges(text);
-        let modes = modes(text, &graphemes, cols, planted);
+        let modes = modes(text, &graphemes, cols);
         // The stretches shaped with `vert`: the graphemes that stand upright or may take a
         // vertical form, adjacent ones joined.
         let mut upright: Vec<Range<usize>> = Vec::new();

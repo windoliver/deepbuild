@@ -48,3 +48,11 @@ impl Canonical for Run {
         s.shown.encode(out);
     }
 }
+
+pub(super) fn scoped<'a>(spec: deep_text::Spec<'a>, planted: Option<&str>) -> deep_text::Spec<'a> {
+    let scope = planted
+        .and_then(|p| p.strip_prefix("run_per_document:"))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    deep_text::Spec { scope, ..spec }
+}

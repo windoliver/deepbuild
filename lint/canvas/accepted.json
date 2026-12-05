@@ -69,13 +69,6 @@
       "why": "LISTED, the gauges a process has used (#1431), one entry for each Gauge static. Only the footprint reading reads it."
     }
   ],
-  "crates/deep-text/src/cache.rs": [
-    {
-      "finding": "a static item",
-      "count": 2,
-      "why": "SCOPE, the thread's scope under #856's planted cache per document, which deep-show sets when its scenario plants it. The lint is right that a run could carry it on; #4131 moves it to a value."
-    }
-  ],
   "crates/deep-text/src/fonts.rs": [
     {
       "finding": "a macro definition",
@@ -103,13 +96,6 @@
       "finding": "a target predicate",
       "count": 1,
       "why": "provide is exported for the web player alone (#172), as fonts.rs has it."
-    }
-  ],
-  "crates/deep-text/src/vertical.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "PLANTED, #1215's planted vertical shaper, which deep-marks-render sets for one line and resets. The lint is right that a run could carry it on; #4131 moves it to a value."
     }
   ]
 }

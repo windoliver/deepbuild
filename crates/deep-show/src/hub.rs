@@ -1369,9 +1369,7 @@ impl<'a> Hub<'a> {
                 _ => None,
             };
             if let Some(doc) = doc {
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                std::hash::Hash::hash(doc, &mut h);
-                deep_text::cache::scope(std::hash::Hasher::finish(&h) | 1);
+                schedule_options::scope_document(&mut self.sched.options, doc);
             }
         }
         // #1415: a session call its state's cell refuses is answered with the cell's code.
