@@ -46,12 +46,23 @@ pub const PLANTED: [&str; 11] = [
     "play_bake_poses_only",
 ];
 
+pub const SPEED_PLANTED: [&str; 7] = [
+    "angular_velocity_in_rad",
+    "joint_velocity_reads_coordinate",
+    "joint_velocity_reads_zero",
+    "joint_velocity_crossing_at_step",
+    "joint_velocity_on_any_joint",
+    "joint_velocity_from_last_step",
+    "step_hash_holds_joint_velocity",
+];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted(Option<&'static str>);
 
 impl Planted {
     pub fn module(name: Option<&str>) -> Planted {
-        Planted(name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied()))
+        let known = || PLANTED.iter().chain(SPEED_PLANTED.iter());
+        Planted(name.and_then(|n| known().find(|p| **p == n).copied()))
     }
 
     pub fn is(self, name: &str) -> bool {

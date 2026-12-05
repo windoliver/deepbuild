@@ -39,8 +39,8 @@ mod character;
 mod dim2;
 mod follow;
 mod forces;
-mod hits;
 pub mod fp;
+mod hits;
 mod inputs;
 mod joints;
 mod kinematic;
@@ -223,6 +223,9 @@ pub struct Rapier {
     step_flicks: i64,
     /// #523's planted twin, if any.
     pub twin: Twin,
+    pub module: deep_canvas_physics::Planted,
+    last_coordinates: Vec<(String, f64)>,
+    coordinates_after_step: Vec<(String, f64)>,
     motors: Vec<(String, ImpulseJointHandle, JointKind, Motor)>,
     /// #2310: every articulated joint, by ID, with its kind; and those whose motor target a
     /// channel sets.
@@ -1051,11 +1054,13 @@ impl Backend for Rapier {
         self.moved.clear();
         let (turns, flips) = self.turns(targets)?;
         let resting = self.vehicles.resting(&self.world);
+        let before_inputs = self.readings();
         self.apply(inputs)?;
         self.walk();
         let before = self.before();
         let start = self.start();
-        let watched = self.readings();
+        self.last_coordinates = std::mem::take(&mut self.coordinates_after_step);
+        let watched = self.speeds_before_inputs(self.readings(), before_inputs);
         self.aim(targets, &turns);
         self.push(targets);
         self.spring_half_kicks(targets);
@@ -1120,6 +1125,7 @@ impl Backend for Rapier {
         self.last.extend(faults);
         let faults = self.nan_faults();
         self.last.extend(faults);
+        self.hold_coordinates_after_step();
         // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
         // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
         // and a seek from any checkpoint pass through the same states.
@@ -1243,6 +1249,8 @@ impl Backend for Rapier {
 
     fn restore(&mut self, cp: &Checkpoint) -> Result<(), Box<Refusal>> {
         tally("restore");
+        self.last_coordinates.clear();
+        self.coordinates_after_step.clear();
         self.placed.clear();
         self.moved.clear();
         let pin = self.pin();
