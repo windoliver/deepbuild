@@ -26,6 +26,7 @@ pub mod field;
 pub mod fixtures;
 pub mod flare;
 pub mod flow;
+pub mod flow3d;
 pub mod follow;
 pub mod frames;
 /// The look's finish in f64, which the look module owns (#418).
@@ -53,6 +54,7 @@ pub mod mirror;
 pub mod modifiers;
 pub mod module;
 pub mod overlay;
+pub mod pattern;
 mod placing;
 pub mod pointer;
 pub mod points;

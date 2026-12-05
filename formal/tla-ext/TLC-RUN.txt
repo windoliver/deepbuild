@@ -20,3 +20,96 @@ Error: Invariant NoIndirectCycle is violated.
 ## CompositionTypeAndPinSafety.unloaded-passed.cfg
 Error: Invariant UnloadedUserNeverMarkedPassed is violated.
 266 states generated, 264 distinct states found, 260 states left on queue.
+
+# TLC on ModularCleanUnloadAndIsolation.tla, 2026-12-03 UTC, openjdk version "27.0.1.1" 2026-11-17, tla2tools 2.19
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> ModularCleanUnloadAndIsolation.tla
+
+## ModularCleanUnloadAndIsolation.cfg
+Model checking completed. No error has been found.
+60129 states generated, 6368 distinct states found, 0 states left on queue.
+
+## ModularCleanUnloadAndIsolation.keeps-route.cfg
+Error: Invariant ZeroLeakedResourcesOnUnload is violated.
+23 states generated, 23 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.keeps-timer.cfg
+Error: Invariant ZeroLeakedResourcesOnUnload is violated.
+23 states generated, 23 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.keeps-leases.cfg
+Error: Invariant ZeroLeakedResourcesOnUnload is violated.
+23 states generated, 23 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.unheld-removal.cfg
+Error: Invariant NoDanglingRequiredDependent is violated.
+77 states generated, 59 distinct states found, 33 states left on queue.
+
+## ModularCleanUnloadAndIsolation.order-dependent.cfg
+Error: Invariant OrderIndependentComposition is violated.
+37 states generated, 34 distinct states found, 21 states left on queue.
+
+## ModularCleanUnloadAndIsolation.safe-reads-corrupt.cfg
+Error: Invariant SafeModeRecoveryGuaranteed is violated.
+16 states generated, 16 distinct states found, 12 states left on queue.
+
+## ModularCleanUnloadAndIsolation.saves-over-unreadable.cfg
+Error: Invariant SafeModeRecoveryGuaranteed is violated.
+57 states generated, 43 distinct states found, 26 states left on queue.
+
+## ModularCleanUnloadAndIsolation.asks-unanswered.cfg
+Error: Temporal properties were violated.
+39385 states generated, 4248 distinct states found, 0 states left on queue.
+
+# TLC on SelfExtendAtomicLifecycle.tla, 2026-12-03 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> SelfExtendAtomicLifecycle.tla
+
+## SelfExtendAtomicLifecycle.cfg
+Model checking completed. No error has been found.
+18 states generated, 16 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.unlocked.cfg
+Error: Invariant GlobalGraphAcyclicUnderConcurrency is violated.
+24 states generated, 20 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.drops-previous.cfg
+Error: Invariant AtomicRollbackPreservesPrevious is violated.
+17 states generated, 16 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.forgets-on-restart.cfg
+Error: Invariant AtomicRollbackPreservesPrevious is violated.
+19 states generated, 18 distinct states found, 0 states left on queue.
+
+## SelfExtendAtomicLifecycle.save-per-package.cfg
+Error: Invariant NoPartialMultiReplace is violated.
+17 states generated, 15 distinct states found, 0 states left on queue.
+
+# TLC on PackRegistryAndHotReload.tla, 2026-12-04 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 1 -config <cfg> PackRegistryAndHotReload.tla
+
+## PackRegistryAndHotReload.cfg
+Model checking completed. No error has been found.
+742 states generated, 268 distinct states found, 0 states left on queue.
+
+## PackRegistryAndHotReload.caches-not-checked.cfg
+Error: Invariant NoPermanentPackStuckCache is violated.
+28 states generated, 24 distinct states found, 11 states left on queue.
+
+## PackRegistryAndHotReload.reload-unverified.cfg
+Error: Invariant PackDiskIntegrityVerified is violated.
+253 states generated, 125 distinct states found, 28 states left on queue.
+
+## PackRegistryAndHotReload.shared-tmp.cfg
+Error: Invariant PackDiskIntegrityVerified is violated.
+211 states generated, 116 distinct states found, 35 states left on queue.
+
+## PackRegistryAndHotReload.unsynced.cfg
+Error: Invariant PackDiskIntegrityVerified is violated.
+124 states generated, 73 distinct states found, 20 states left on queue.
+
+## PackRegistryAndHotReload.no-breaker.cfg
+Error: Invariant CrashCircuitBreakerProtectsCore is violated.
+165 states generated, 87 distinct states found, 23 states left on queue.
+
+## PackRegistryAndHotReload.waits-on-ui.cfg
+Error: Invariant CrashCircuitBreakerProtectsCore is violated.
+8 states generated, 8 distinct states found, 6 states left on queue.

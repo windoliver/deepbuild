@@ -893,7 +893,11 @@ mod menu_bar {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "tray_windows.rs"]
+mod menu_bar;
+
+#[cfg(not(any(target_os = "macos", windows)))]
 mod menu_bar {
     pub fn set_dock_icon() {}
     pub fn show_title(_: &str) {}

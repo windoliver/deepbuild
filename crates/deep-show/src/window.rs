@@ -354,7 +354,7 @@ pub(crate) fn picture(mut rgba: Vec<u8>, size: [u16; 2]) -> Option<Arc<RenderIma
         p.swap(0, 2);
     }
     let frame = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)?;
-    Some(Arc::new(RenderImage::new([image::Frame::new(frame)])))
+    Some(Arc::new(RenderImage::new([image::gpui::frame(frame)])))
 }
 
 pub(crate) fn refused(code: &str) -> Value {

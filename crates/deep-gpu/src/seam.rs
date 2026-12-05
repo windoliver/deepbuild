@@ -308,9 +308,45 @@ fn memory(a: &wgpu::Adapter) -> u64 {
     0
 }
 
+#[cfg(windows)]
+fn dxc() -> Option<String> {
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(DXC)));
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    let sdk = std::env::var_os("ProgramFiles(x86)").map(|programs| {
+        std::path::Path::new(&programs)
+            .join("Windows Kits")
+            .join("10")
+            .join("Redist")
+            .join("D3D")
+            .join(arch)
+            .join(DXC)
+    });
+    [beside, sdk]
+        .into_iter()
+        .flatten()
+        .find(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[cfg(windows)]
+pub const DXC: &str = "dxcompiler.dll";
+
 pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = backends;
+    #[cfg(windows)]
+    match dxc() {
+        Some(dxc_path) => {
+            desc.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::DynamicDxc { dxc_path }
+        }
+        None => desc.backends.remove(wgpu::Backends::DX12),
+    }
     desc.backend_options.noop.enable = backends == wgpu::Backends::NOOP;
     desc.flags
         .remove(wgpu::InstanceFlags::VALIDATION_INDIRECT_CALL);

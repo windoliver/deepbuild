@@ -1035,6 +1035,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "decoder_ignores_orientation"
                     || p == "font_skips_digest"
                     || p == "font_system_fallback"
+                    || p == "applies_image_gamma"
+                    || p == "skips_linear_light"
                     || asset::vertical_plant(p).is_some() =>
             {
                 (Planted::None, false, false)

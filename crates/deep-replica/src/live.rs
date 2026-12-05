@@ -183,7 +183,7 @@ mod live {
                 if let Ok(mut last) = WAITING.lock() {
                     *last = waiting;
                 }
-                if (frame - FRAMES) % REACTIVATE == 0 {
+                if (frame - FRAMES).is_multiple_of(REACTIVATE) {
                     cx.activate(true);
                 }
             }

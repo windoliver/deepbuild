@@ -8,7 +8,6 @@
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -18,6 +17,7 @@ use deep_canvas::canon::sha256_hex;
 use serde_json::{json, Value};
 
 use crate::hub::Hub;
+use crate::processes::InGroup;
 
 /// How long the page may take to measure the piece before the part reads as not run.
 const DEADLINE: Duration = Duration::from_secs(3600);
@@ -161,15 +161,11 @@ pub fn measure(chrome: &Path, files: &Files, request: &Value) -> Result<Value, V
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .process_group(0)
-        .spawn();
+        .spawn_in_group();
     let out = match started {
         Ok(mut child) => {
             let got = results.recv_timeout(DEADLINE);
-            // Chrome and its helpers are its own process group: stopped by its PID.
-            // SAFETY: kill sends a signal to the process group this call started; no memory is
-            // touched.
-            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+            crate::processes::stop(&child);
             let _ = child.wait();
             match got {
                 Ok(body) => read_post(&body),

@@ -78,6 +78,7 @@ use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surf
 use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
+use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
@@ -85,6 +86,10 @@ use crate::mesh::{Mesh, MESHES};
 pub use crate::module::{
     draw_offscreen, draw_offscreen_texture, timed, AfterFrame, Counts, HdrFrame, Module3,
     PostFrame, Profiler, Shared, LIGHT, PYRAMID_NS_PER_PX,
+};
+pub use crate::op::{
+    fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
+    SCENE_FRAGMENT_STORAGE_BUFFERS,
 };
 use crate::passes::{geometry_pass, glass_pass, per_pixel_pass, resolve_ids};
 pub use crate::planted::Planted;
@@ -674,7 +679,7 @@ fn solid_record(
         };
         [
             (o.t as f32).to_bits(),
-            op::seed(o.doc_seed, &s.id),
+            deep_canvas_effects::surface::item_seed(o.doc_seed, &s.id),
             (opacity as f32).to_bits(),
             0,
         ]
@@ -1371,14 +1376,6 @@ fn read_list(device: &Device, view: &cull::View) -> Vec<u32> {
         .take(count as usize)
         .copied()
         .collect()
-}
-
-fn view_name(k: usize) -> String {
-    match k {
-        cull::CAMERA => "view".to_string(),
-        cull::KEY_MAP => "key".to_string(),
-        k => format!("cascade{}", k - cull::CASCADES),
-    }
 }
 
 /// A batch's name: its (prototype mesh key, material).

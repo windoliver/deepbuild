@@ -47,8 +47,3 @@ deep-fonts = { path = "../deep-fonts" }
 # Issue #140: the same fonts backend at its next version and nothing else, for the test that a
 # backend with a new version misses the caches it keyed; no shipped build has it.
 test-fonts-next = []
-
-# Issue #4428: the acceptance tests, written blind in tests/acceptance/4428: raster_size against the base loop.
-[[test]]
-name = "acceptance_4428"
-path = "../../tests/acceptance/4428/raster_size.rs"

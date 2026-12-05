@@ -82,3 +82,41 @@ test('a test inside checks-command\'s package, or one naming it, gets deep-js-li
   }
   assert.deepEqual(selectBinaries(dir, ['tests/acceptance/12/hub.test.mjs']).target, ['deep-hook', 'deep-show']);
 });
+
+test('a test inside the evidence store\'s package, or one naming it, gets deep-evidence and is in hub; one naming it and checks-command gets both helpers', (t) => {
+  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
+  const dir = repo(t, {
+    ...crate('deep-js-list'), ...crate('deep-evidence'),
+    'packages/evidence/test/parts.test.ts': "import { test } from 'vitest';\nimport { openEvidenceStore } from '../src/index.js';\ntest('opens', () => openEvidenceStore({ root: '' }));\n",
+    'packages/evidence/src/index.ts': 'export const openEvidenceStore = (..._: unknown[]) => ({});\n',
+    'tests/acceptance/13/both.test.ts': "import { test } from 'vitest';\nimport { openEvidenceStore } from '@deepbuild/evidence';\nimport { runCommandCheck } from '@deepbuild/checks-command';\ntest('both', () => [openEvidenceStore(), runCommandCheck()]);\n",
+  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list", "crates/deep-evidence"]\nresolver = "2"\n');
+  const selected = selectBinaries(dir, ['packages/evidence/test/parts.test.ts']);
+  assert.deepEqual([selected.target, selected.hub], [['deep-evidence'], ['packages/evidence/test/parts.test.ts']]);
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/13/both.test.ts']).target, ['deep-js-list', 'deep-evidence']);
+});
+
+test('a test laying out the installed tree gets the binaries that tree copies from the checkout', (t) => {
+  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
+  const dir = repo(t, {
+    'tests/acceptance/12/installed.test.mjs': `${start}test('installs', () => spawnSync(process.execPath, [join(REPO, 'scripts', 'install-prefix.mjs'), '--prefix', 'p']));\n`,
+    'tests/acceptance/13/other.test.mjs': `${start}test('prefixes', () => spawnSync(process.execPath, ['scripts/my-install-prefix.mjs']));\n`,
+    ...crate('deep-js-list'), ...crate('deep-evidence'),
+  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list", "crates/deep-evidence"]\nresolver = "2"\n');
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/12/installed.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list', 'deep-evidence']);
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/13/other.test.mjs']).target, []);
+});
+
+test('suites named by a template over a list of names, as #1891 AC4 runs the hub\'s, are followed: one reaching checks-command gets deep-js-list', (t) => {
+  const crate = (name) => ({ [`crates/${name}/Cargo.toml`]: `[package]\nname = "${name}"\nversion = "0.0.0"\nedition = "2021"\n`, [`crates/${name}/src/main.rs`]: 'fn main() {}\n' });
+  const suites = (names) => `${start}const SUITES = [${names.map((n) => `'${n}'`).join(', ')}].map((name) => \`packages/hub/test/\${name}.test.ts\`);\ntest('suites', () => spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...SUITES]));\n`;
+  const dir = repo(t, {
+    ...crate('deep-js-list'),
+    'packages/hub/test/late.test.ts': "import { test } from 'vitest';\nimport { runCommandCheck } from '@deepbuild/checks-command';\ntest('late', () => runCommandCheck());\n",
+    'packages/hub/test/plain.test.ts': "import { test } from 'vitest';\ntest('plain', () => undefined);\n",
+    'tests/acceptance/14/suites.test.mjs': suites(['plain', 'late']),
+    'tests/acceptance/15/suites.test.mjs': suites(['plain', 'gone']),
+  }, '[workspace]\nmembers = ["crates/deep-hook", "crates/deep-show", "crates/deep-js-list"]\nresolver = "2"\n');
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/14/suites.test.mjs']).target, ['deep-hook', 'deep-show', 'deep-js-list']);
+  assert.deepEqual(selectBinaries(dir, ['tests/acceptance/15/suites.test.mjs']).target, ['deep-hook', 'deep-show']);
+});

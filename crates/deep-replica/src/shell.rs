@@ -1,7 +1,6 @@
 //! Opening the app's shell in a window and reading its panels back.
 
-use deep_app::views::{Layout, Shell};
-use gpui_kit::base::dock::{DockArea, DockPlacement};
+use deep_app::views::{Layout, Regions, Shell};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::*;
 use gpui_shell::{dock::ScriptPanel, ScriptView};
@@ -93,37 +92,34 @@ pub fn open_with_card(
     (handle, slot)
 }
 
-/// The panels in one region, in tree order, by name.
-pub fn panel_names(dock: &DockArea, placement: DockPlacement, cx: &App) -> Vec<&'static str> {
-    dock.layout(placement)
-        .map(|tree| {
-            tree.panels()
-                .filter_map(|id| dock.panel(id))
-                .map(|panel| panel.panel_name(cx))
-                .collect()
-        })
-        .unwrap_or_default()
+/// The list's panel, then the pages, by name.
+pub fn panel_names(regions: &Regions, cx: &App) -> (Vec<&'static str>, Vec<&'static str>) {
+    let list = regions
+        .list()
+        .map(|list| list.panel_name(cx))
+        .into_iter()
+        .collect();
+    let pages = regions
+        .pages()
+        .iter()
+        .map(|page| page.panel_name(cx))
+        .collect();
+    (list, pages)
 }
 
-/// The script panel named `name`, wherever the dock holds it.
-pub fn script_panel(dock: &DockArea, name: &str, cx: &App) -> Option<Entity<ScriptPanel>> {
-    [
-        DockPlacement::Center,
-        DockPlacement::Left,
-        DockPlacement::Right,
-        DockPlacement::Bottom,
-    ]
-    .into_iter()
-    .filter_map(|placement| dock.layout(placement))
-    .flat_map(|tree| tree.panels().collect::<Vec<_>>())
-    .filter_map(|id| dock.panel(id))
-    .find(|panel| panel.panel_name(cx) == name)
-    .and_then(|panel| {
-        panel
-            .as_any()
-            .downcast_ref::<Entity<ScriptPanel>>()
-            .cloned()
-    })
+/// The script panel named `name`, in the list or among the pages.
+pub fn script_panel(regions: &Regions, name: &str, cx: &App) -> Option<Entity<ScriptPanel>> {
+    regions
+        .list()
+        .into_iter()
+        .chain(regions.pages())
+        .find(|panel| panel.panel_name(cx) == name)
+        .and_then(|panel| {
+            panel
+                .as_any()
+                .downcast_ref::<Entity<ScriptPanel>>()
+                .cloned()
+        })
 }
 
 /// What a drawn script view described, as text.

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { lintRoot } from './lint-root.mjs';
 
 const FOLDERS = ['scripts', 'packages/jobs'];
 const SOURCE = /\.(?:mjs|cjs|js|mts|cts|ts)$/;
@@ -9,14 +9,9 @@ const STARTED_BY_REAL_PATH = new Set(['packages/jobs/typeset/tool/typeset.mjs', 
 const STARTED_BY_REAL_PATH_GUARD = 'if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)';
 const COMPARES = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED main guard: --root takes a folder\n  Fix: node scripts/main-guard-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs, some } = lintRoot('main guard', 'main-guard-lint');
 
-const files = (dir) => !existsSync(dir) ? [] : readdirSync(dir).flatMap((name) => {
+const files = (dir) => readdirSync(dir).flatMap((name) => {
   if (name === 'node_modules') return [];
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path) : SOURCE.test(name) && !name.endsWith('.d.ts') && !name.endsWith('.d.mts') ? [path] : [];
@@ -64,8 +59,9 @@ function findings(path, text) {
 
 const fails = [];
 let read = 0;
-for (const folder of FOLDERS) {
-  for (const file of files(join(root, folder))) {
+needs(FOLDERS[0]);
+for (const folder of FOLDERS.filter((name) => existsSync(join(root, name)))) {
+  for (const file of folder === FOLDERS[0] ? some(files(join(root, folder)), `script under ${folder}`) : files(join(root, folder))) {
     read += 1;
     const path = relative(root, file).replaceAll('\\', '/');
     for (const { line, guard } of findings(path, readFileSync(file, 'utf8'))) {

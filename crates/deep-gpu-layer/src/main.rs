@@ -54,6 +54,7 @@ mod liveview;
 mod lod;
 mod look_ops;
 mod marks2d;
+mod material_at;
 mod op_transition;
 mod opframe;
 mod parity;
@@ -90,7 +91,7 @@ mod video;
 mod view3d;
 mod waiver;
 mod warm;
-#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -131,6 +132,7 @@ pub enum Planted {
     NoDivergenceRule,
     BackdropAfterSeeThrough,
     PeriodFirstOctave,
+    VoronoiTrigHash,
     /// #458's wrong programs (tests/acceptance/458/pairs/README.md: Planted programs): an
     /// `instance@1`'s elements write nothing to the velocity target; the GPU layer composites a
     /// group whose blend is multiply as screen.
@@ -702,6 +704,7 @@ impl Planted {
             "no_divergence_rule" => Planted::NoDivergenceRule,
             "backdrop_after_see_through" => Planted::BackdropAfterSeeThrough,
             "period_first_octave" => Planted::PeriodFirstOctave,
+            "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "light_sum_clamped" => Planted::LightSumClamped,
@@ -1165,6 +1168,7 @@ impl App {
         match self.backend {
             Backend::Noop => "noop",
             Backend::Gpu if cfg!(target_os = "macos") => "metal",
+            Backend::Gpu if cfg!(windows) => "dx12",
             Backend::Gpu => "gpu",
         }
     }

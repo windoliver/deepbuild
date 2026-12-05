@@ -43,7 +43,8 @@ deep-canvas-graph = { path = "../deep-canvas-graph" }
 deep-marks-vello = { path = "../deep-marks-vello" }
 deep-text = { path = "../deep-text" }
 deep-text-gpui = { path = "../deep-text-gpui", default-features = false }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
+image = { package = "deep-pixels", path = "../deep-pixels" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #373: goldens and snapshots render with Vello CPU, its f32 pipeline at the scalar SIMD
 # level (the scalar level on every platform comes from deep-text's fearless_simd feature). Issue
@@ -60,8 +61,10 @@ deep-gpu = { path = "../deep-gpu" }
 # Vello CPU's glyphs already use, at its version and features.
 skrifa = { version = "0.44", default-features = false, features = ["autohint_shaping"] }
 
-# The GPU ledger the GPUI patch adds to the Metal renderer: frame command buffers and their time.
 [target.'cfg(target_os = "macos")'.dependencies]
+# #4454: the facade's GPUI frames and captures, only where gpui-kit is.
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
+# The GPU ledger the GPUI patch adds to the Metal renderer: frame command buffers and their time.
 deep-replica = { path = "../deep-replica" }
 deep-text-gpui = { path = "../deep-text-gpui" }
 deep-marks-gpui = { path = "../deep-marks-gpui" }
@@ -107,3 +110,8 @@ path = "../../tests/acceptance/2660/shape.rs"
 [[test]]
 name = "acceptance_2660_ac5_counts"
 path = "../../tests/acceptance/2660-ac5/counts.rs"
+
+# Issue #4428: the acceptance tests, written blind in tests/acceptance/4428: raster_size against the base loop.
+[[test]]
+name = "acceptance_4428"
+path = "../../tests/acceptance/4428/raster_size.rs"

@@ -4,7 +4,7 @@
 
 extern crate self as deep_contracts;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 // Written by generateRust in @deepbuild/contracts; the acceptance tests hold it equal to the generator's output.
@@ -13,6 +13,9 @@ use std::fmt::Write;
 #[rustfmt::skip]
 pub mod generated;
 pub use generated::roundtrip;
+
+mod regex;
+use regex::{compile, run, Inst};
 
 /// A JSON value. An object keeps its members in the order read; RFC 8785 text sorts them.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,8 +31,35 @@ pub enum Value {
 /// A generated type's JSON form: decoding refuses a missing field, an unlisted field or a wrong type,
 /// naming the field's JSON Pointer.
 pub trait Contract: Sized {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String>;
-    fn to_json(&self) -> Value;
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String>;
+    fn write_json(&self, out: &mut String);
+
+    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+        Self::read(Doc::of(&jcs(value))?.root(), &Path::Root(at))
+    }
+}
+
+pub enum Path<'a> {
+    Root(&'a str),
+    Key(&'a Path<'a>, &'a str),
+    Index(&'a Path<'a>, usize),
+}
+
+impl std::fmt::Display for Path<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Path::Root(at) => f.write_str(at),
+            Path::Key(at, key) => write!(f, "{at}/{}", key.replace('~', "~0").replace('/', "~1")),
+            Path::Index(at, i) => write!(f, "{at}/{i}"),
+        }
+    }
+}
+
+fn here(at: &Path) -> String {
+    match at {
+        Path::Root("") => "/".to_string(),
+        _ => at.to_string(),
+    }
 }
 
 /// A `seq`: on the wire a canonical decimal string from 0 to 2^63 - 1, in code a 64-bit integer.
@@ -47,18 +77,6 @@ impl Seq {
     }
 }
 
-fn pointer(at: &str, key: &str) -> String {
-    format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"))
-}
-
-fn here(at: &str) -> &str {
-    if at.is_empty() {
-        "/"
-    } else {
-        at
-    }
-}
-
 pub fn parse(text: &str) -> Result<Value, String> {
     read(text, false)
 }
@@ -70,19 +88,87 @@ pub fn parse_lossy(text: &str) -> Result<Value, String> {
 }
 
 fn read(text: &str, lossy: bool) -> Result<Value, String> {
-    let mut parser = Parser {
-        bytes: text.as_bytes(),
-        at: 0,
-        lossy,
-        replaced: false,
-    };
-    parser.space();
-    let value = parser.value(0)?;
-    parser.space();
-    if parser.at != parser.bytes.len() {
-        return Err(parser.error("text after the value"));
+    Ok(tree(Doc::read(text, lossy)?.root(), lossy))
+}
+
+fn tree(node: Node<'_>, lossy: bool) -> Value {
+    match node.first() {
+        b'n' => Value::Null,
+        b't' => Value::Bool(true),
+        b'f' => Value::Bool(false),
+        b'"' => Value::String(node.decoded(lossy).unwrap_or_default().into_owned()),
+        b'[' => Value::Array(
+            node.items()
+                .into_iter()
+                .flatten()
+                .map(|item| tree(item, lossy))
+                .collect(),
+        ),
+        b'{' => object(node, lossy),
+        _ => Value::Number(node.number().unwrap_or(f64::NAN)),
     }
-    Ok(value)
+}
+
+fn object(node: Node<'_>, lossy: bool) -> Value {
+    /// The most members an object's keys are scanned for a repeat, before a table holds them.
+    const SCANNED: usize = 16;
+    let mut members: Vec<(String, Value)> = Vec::new();
+    // A table of the keys only once a scan of them would cost more: most objects are small.
+    let mut index = OpenAddressedKeys::default();
+    for (key, item) in node.members().into_iter().flatten() {
+        let key = key.into_owned();
+        let value = tree(item, lossy);
+        // As JSON.parse does, a repeated key keeps its last value.
+        let at = if index.slots.is_empty() {
+            members.iter().position(|(k, _)| *k == key)
+        } else {
+            index.find(&members, &key)
+        };
+        match at {
+            Some(i) => members[i].1 = value,
+            None => {
+                members.push((key, value));
+                if members.len() > SCANNED {
+                    index.hold(&members);
+                }
+            }
+        }
+    }
+    Value::Object(members)
+}
+
+#[derive(Default)]
+struct OpenAddressedKeys {
+    hasher: std::hash::RandomState,
+    slots: Vec<usize>,
+}
+
+impl OpenAddressedKeys {
+    fn slot(&self, members: &[(String, Value)], key: &str) -> usize {
+        let mask = self.slots.len() - 1;
+        let mut i = std::hash::BuildHasher::hash_one(&self.hasher, key) as usize & mask;
+        while self.slots[i] != usize::MAX && members[self.slots[i]].0 != key {
+            i = (i + 1) & mask;
+        }
+        i
+    }
+
+    fn find(&self, members: &[(String, Value)], key: &str) -> Option<usize> {
+        Some(self.slots[self.slot(members, key)]).filter(|&i| i != usize::MAX)
+    }
+
+    fn hold(&mut self, members: &[(String, Value)]) {
+        if members.len() * 2 <= self.slots.len() {
+            let i = self.slot(members, &members[members.len() - 1].0);
+            self.slots[i] = members.len() - 1;
+            return;
+        }
+        self.slots = vec![usize::MAX; (members.len() * 4).next_power_of_two()];
+        for (place, (key, _)) in members.iter().enumerate() {
+            let i = self.slot(members, key);
+            self.slots[i] = place;
+        }
+    }
 }
 
 struct Parser<'a> {
@@ -92,9 +178,11 @@ struct Parser<'a> {
     lossy: bool,
     /// Set when a lone surrogate was read as U+FFFD.
     replaced: bool,
+    spans: Vec<(usize, usize)>,
 }
 
 impl Parser<'_> {
+    #[cold]
     fn error(&self, what: &str) -> String {
         format!("not JSON: {what} at byte {}", self.at)
     }
@@ -111,34 +199,23 @@ impl Parser<'_> {
 
     fn expect(&mut self, byte: u8) -> Result<(), String> {
         if self.peek() != Some(byte) {
-            return Err(self.error(&format!("expected {:?}", byte as char)));
+            return Err(self.expected(byte));
         }
         self.at += 1;
         Ok(())
     }
 
-    fn value(&mut self, depth: usize) -> Result<Value, String> {
-        if depth > 256 {
-            return Err(self.error("nesting too deep"));
-        }
-        match self.peek() {
-            Some(b'{') => self.object(depth),
-            Some(b'[') => self.array(depth),
-            Some(b'"') => self.string().map(Value::String),
-            Some(b't') => self.word("true", Value::Bool(true)),
-            Some(b'f') => self.word("false", Value::Bool(false)),
-            Some(b'n') => self.word("null", Value::Null),
-            Some(b'-' | b'0'..=b'9') => self.number(),
-            _ => Err(self.error("expected a value")),
-        }
+    #[cold]
+    fn expected(&self, byte: u8) -> String {
+        self.error(&format!("expected {:?}", byte as char))
     }
 
-    fn word(&mut self, word: &str, value: Value) -> Result<Value, String> {
+    fn word(&mut self, word: &str) -> Result<(), String> {
         if !self.bytes[self.at..].starts_with(word.as_bytes()) {
             return Err(self.error("expected a value"));
         }
         self.at += word.len();
-        Ok(value)
+        Ok(())
     }
 
     fn digits(&mut self) -> usize {
@@ -149,7 +226,7 @@ impl Parser<'_> {
         self.at - start
     }
 
-    fn number(&mut self) -> Result<Value, String> {
+    fn number(&mut self) -> Result<(), String> {
         let start = self.at;
         if self.peek() == Some(b'-') {
             self.at += 1;
@@ -176,7 +253,7 @@ impl Parser<'_> {
         }
         let text = std::str::from_utf8(&self.bytes[start..self.at]).map_err(|e| e.to_string())?;
         match text.parse::<f64>() {
-            Ok(number) if number.is_finite() => Ok(Value::Number(number)),
+            Ok(number) if number.is_finite() => Ok(()),
             _ => Err(self.error("a number with no finite double")),
         }
     }
@@ -194,8 +271,13 @@ impl Parser<'_> {
     }
 
     fn string(&mut self) -> Result<String, String> {
-        self.expect(b'"')?;
         let mut out = Vec::new();
+        self.text(&mut out, true)?;
+        String::from_utf8(out).map_err(|e| e.to_string())
+    }
+
+    fn text(&mut self, out: &mut Vec<u8>, keep: bool) -> Result<(), String> {
+        self.expect(b'"')?;
         loop {
             // The run up to the next quote, escape or control character goes over in one copy.
             let start = self.at;
@@ -206,7 +288,9 @@ impl Parser<'_> {
             {
                 self.at += 1;
             }
-            out.extend_from_slice(&self.bytes[start..self.at]);
+            if keep {
+                out.extend_from_slice(&self.bytes[start..self.at]);
+            }
             let byte = self
                 .peek()
                 .ok_or_else(|| self.error("an unterminated string"))?;
@@ -259,93 +343,64 @@ impl Parser<'_> {
                         }
                         _ => return Err(self.error("an unknown escape")),
                     };
-                    let mut buffer = [0; 4];
-                    out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
+                    if keep {
+                        let mut buffer = [0; 4];
+                        out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
+                    }
                 }
                 _ => return Err(self.error("a control character in a string")),
             }
         }
-        String::from_utf8(out).map_err(|e| e.to_string())
+        Ok(())
     }
 
-    fn array(&mut self, depth: usize) -> Result<Value, String> {
-        self.expect(b'[')?;
-        let mut items = Vec::new();
+    fn skip(&mut self, depth: usize) -> Result<(), String> {
+        if depth > 256 {
+            return Err(self.error("nesting too deep"));
+        }
+        let (close, object) = match self.peek() {
+            Some(b'{') => (b'}', true),
+            Some(b'[') => (b']', false),
+            Some(b'"') => return self.text(&mut Vec::new(), false),
+            Some(b't') => return self.word("true"),
+            Some(b'f') => return self.word("false"),
+            Some(b'n') => return self.word("null"),
+            Some(b'-' | b'0'..=b'9') => return self.number(),
+            _ => return Err(self.error("expected a value")),
+        };
+        let span = self.spans.len();
+        self.spans.push((self.at, 0));
+        self.at += 1;
         self.space();
-        if self.peek() == Some(b']') {
+        if self.peek() == Some(close) {
             self.at += 1;
-            return Ok(Value::Array(items));
+            self.spans[span].1 = self.at;
+            return Ok(());
         }
         loop {
             self.space();
-            items.push(self.value(depth + 1)?);
+            if object {
+                self.replaced = false;
+                self.text(&mut Vec::new(), false)?;
+                // Two keys apart by their lone halves would read as one, and keep one value of the two: refused.
+                if self.replaced {
+                    return Err(self.error("a lone surrogate in a key"));
+                }
+                self.space();
+                self.expect(b':')?;
+                self.space();
+            }
+            self.skip(depth + 1)?;
             self.space();
             match self.peek() {
                 Some(b',') => self.at += 1,
-                Some(b']') => {
+                Some(c) if c == close => {
                     self.at += 1;
-                    return Ok(Value::Array(items));
+                    self.spans[span].1 = self.at;
+                    return Ok(());
                 }
+                _ if object => return Err(self.error("expected , or }")),
                 _ => return Err(self.error("expected , or ]")),
-            }
-        }
-    }
-
-    fn object(&mut self, depth: usize) -> Result<Value, String> {
-        /// The most members an object's keys are scanned for a repeat, before a table holds them.
-        const SCANNED: usize = 16;
-        self.expect(b'{')?;
-        let mut members: Vec<(String, Value)> = Vec::new();
-        // A table of the keys only once a scan of them would cost more: most objects are small.
-        let mut index: Option<HashMap<String, usize>> = None;
-        self.space();
-        if self.peek() == Some(b'}') {
-            self.at += 1;
-            return Ok(Value::Object(members));
-        }
-        loop {
-            self.space();
-            self.replaced = false;
-            let key = self.string()?;
-            // Two keys apart by their lone halves would read as one, and keep one value of the two: refused.
-            if self.replaced {
-                return Err(self.error("a lone surrogate in a key"));
-            }
-            self.space();
-            self.expect(b':')?;
-            self.space();
-            let value = self.value(depth + 1)?;
-            // As JSON.parse does, a repeated key keeps its last value.
-            let at = match &index {
-                Some(index) => index.get(&key).copied(),
-                None => members.iter().position(|(k, _)| *k == key),
-            };
-            match at {
-                Some(i) => members[i].1 = value,
-                None => {
-                    if let Some(index) = &mut index {
-                        index.insert(key.clone(), members.len());
-                    }
-                    members.push((key, value));
-                    if index.is_none() && members.len() > SCANNED {
-                        index = Some(
-                            members
-                                .iter()
-                                .enumerate()
-                                .map(|(i, (k, _))| (k.clone(), i))
-                                .collect(),
-                        );
-                    }
-                }
-            }
-            self.space();
-            match self.peek() {
-                Some(b',') => self.at += 1,
-                Some(b'}') => {
-                    self.at += 1;
-                    return Ok(Value::Object(members));
-                }
-                _ => return Err(self.error("expected , or }")),
             }
         }
     }
@@ -391,8 +446,14 @@ fn write_value(value: &Value, out: &mut String) {
     }
 }
 
-fn write_string(text: &str, out: &mut String) {
+pub fn write_string(text: &str, out: &mut String) {
     out.push('"');
+    let plain = |b: &u8| *b >= 0x20 && *b != b'"' && *b != b'\\';
+    if text.as_bytes().iter().all(plain) {
+        out.push_str(text);
+        out.push('"');
+        return;
+    }
     for c in text.chars() {
         match c {
             '"' => out.push_str("\\\""),
@@ -485,285 +546,708 @@ fn number(n: f64) -> String {
     format!("{sign}{body}")
 }
 
-/// An object's members, refusing any member whose key the type doesn't list.
-pub fn members<'a>(
-    value: &'a Value,
-    at: &str,
-    listed: &[&str],
-) -> Result<&'a [(String, Value)], String> {
-    let Value::Object(members) = value else {
-        return Err(format!("{}: expected an object", here(at)));
-    };
-    if let Some((key, _)) = members
-        .iter()
-        .find(|(key, _)| !listed.contains(&key.as_str()))
-    {
-        return Err(format!("{}: field is not listed", pointer(at, key)));
-    }
-    Ok(members)
+pub struct Doc<'a> {
+    text: &'a str,
+    root: usize,
+    spans: Vec<(usize, usize)>,
 }
 
-pub fn required<T: Contract>(
-    members: &[(String, Value)],
-    at: &str,
-    key: &str,
-) -> Result<T, String> {
-    let path = pointer(at, key);
-    match members.iter().find(|(k, _)| k == key) {
-        Some((_, value)) => T::from_json(value, &path),
+impl<'a> Doc<'a> {
+    #[inline]
+    pub fn of(text: &'a str) -> Result<Doc<'a>, String> {
+        Doc::read(text, false)
+    }
+
+    fn read(text: &'a str, lossy: bool) -> Result<Doc<'a>, String> {
+        let mut parser = Parser {
+            bytes: text.as_bytes(),
+            at: 0,
+            lossy,
+            replaced: false,
+            spans: Vec::new(),
+        };
+        parser.space();
+        let root = parser.at;
+        parser.skip(0)?;
+        parser.space();
+        if parser.at != parser.bytes.len() {
+            return Err(parser.error("text after the value"));
+        }
+        Ok(Doc {
+            text,
+            root,
+            spans: parser.spans,
+        })
+    }
+
+    #[inline]
+    pub fn root(&self) -> Node<'_> {
+        Node::at(self.text, &self.spans, self.root)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Node<'a> {
+    text: &'a str,
+    spans: &'a [(usize, usize)],
+    at: usize,
+    end: usize,
+}
+
+const fn space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
+}
+
+impl<'a> Node<'a> {
+    #[inline]
+    fn at(text: &'a str, spans: &'a [(usize, usize)], at: usize) -> Node<'a> {
+        let bytes = text.as_bytes();
+        let end = match bytes[at] {
+            b'{' | b'[' => {
+                let i = spans.partition_point(|&(start, _)| start < at);
+                spans[i].1
+            }
+            b'"' => {
+                let mut end = at + 1;
+                loop {
+                    match bytes[end] {
+                        b'"' => break end + 1,
+                        b'\\' => end += 2,
+                        _ => end += 1,
+                    }
+                }
+            }
+            _ => {
+                let mut end = at;
+                while end < bytes.len()
+                    && !matches!(bytes[end], b',' | b'}' | b']')
+                    && !space(bytes[end])
+                {
+                    end += 1;
+                }
+                end
+            }
+        };
+        Node {
+            text,
+            spans,
+            at,
+            end,
+        }
+    }
+
+    fn first(self) -> u8 {
+        self.text.as_bytes()[self.at]
+    }
+
+    fn next(self, mut at: usize) -> usize {
+        let bytes = self.text.as_bytes();
+        while at < bytes.len() && space(bytes[at]) {
+            at += 1;
+        }
+        at
+    }
+
+    pub fn source(self) -> &'a str {
+        &self.text[self.at..self.end]
+    }
+
+    pub fn is_null(self) -> bool {
+        self.first() == b'n'
+    }
+
+    pub fn bool(self) -> Option<bool> {
+        match self.first() {
+            b't' => Some(true),
+            b'f' => Some(false),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    pub fn number(self) -> Option<f64> {
+        matches!(self.first(), b'-' | b'0'..=b'9')
+            .then(|| self.source().parse().unwrap_or(f64::NAN))
+    }
+
+    pub fn str(self) -> Option<std::borrow::Cow<'a, str>> {
+        self.decoded(false)
+    }
+
+    fn decoded(self, lossy: bool) -> Option<std::borrow::Cow<'a, str>> {
+        if self.first() != b'"' {
+            return None;
+        }
+        let raw = &self.text[self.at + 1..self.end - 1];
+        if !raw.as_bytes().contains(&b'\\') {
+            return Some(std::borrow::Cow::Borrowed(raw));
+        }
+        let mut parser = Parser {
+            bytes: self.text.as_bytes(),
+            at: self.at,
+            lossy,
+            replaced: false,
+            spans: Vec::new(),
+        };
+        parser.string().ok().map(std::borrow::Cow::Owned)
+    }
+
+    pub fn value(self) -> Value {
+        tree(self, false)
+    }
+
+    fn list(self, open: u8) -> Option<List<'a>> {
+        (self.first() == open).then(|| List {
+            node: self,
+            at: self.next(self.at + 1),
+        })
+    }
+
+    pub fn items(self) -> Option<impl Iterator<Item = Node<'a>>> {
+        self.list(b'[').map(|list| list.map(|(_, item)| item))
+    }
+
+    pub fn members(self) -> Option<impl Iterator<Item = (std::borrow::Cow<'a, str>, Node<'a>)>> {
+        self.list(b'{')
+            .map(|list| list.map(|(key, item)| (key.and_then(Node::str).unwrap_or_default(), item)))
+    }
+
+    pub fn entries(self) -> Option<Vec<(std::borrow::Cow<'a, str>, Node<'a>)>> {
+        let mut entries: Vec<(std::borrow::Cow<'a, str>, Node<'a>)> = Vec::new();
+        for (key, item) in self.members()? {
+            match entries.iter_mut().find(|(k, _)| *k == key) {
+                Some(entry) => entry.1 = item,
+                None => entries.push((key, item)),
+            }
+        }
+        Some(entries)
+    }
+}
+
+struct List<'a> {
+    node: Node<'a>,
+    at: usize,
+}
+
+impl<'a> Iterator for List<'a> {
+    type Item = (Option<Node<'a>>, Node<'a>);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let bytes = self.node.text.as_bytes();
+        if matches!(bytes[self.at], b'}' | b']') {
+            return None;
+        }
+        let (text, spans) = (self.node.text, self.node.spans);
+        let mut key = None;
+        let mut at = self.at;
+        if self.node.first() == b'{' {
+            let name = Node::at(text, spans, at);
+            key = Some(name);
+            at = self.node.next(self.node.next(name.end) + 1);
+        }
+        let item = Node::at(text, spans, at);
+        let after = self.node.next(item.end);
+        self.at = if bytes[after] == b',' {
+            self.node.next(after + 1)
+        } else {
+            after
+        };
+        Some((key, item))
+    }
+}
+
+pub fn decode<T: Contract>(text: &str) -> Result<T, String> {
+    T::read(Doc::of(text)?.root(), &Path::Root(""))
+}
+
+pub fn encode<T: Contract>(
+    node: Node<'_>,
+    rule: Option<&dyn Rule>,
+    out: &mut String,
+) -> Result<(), String> {
+    let at = Path::Root("");
+    if let Some(rule) = rule {
+        rule.check(node, &at)?;
+    }
+    T::read(node, &at)?.write_json(out);
+    Ok(())
+}
+
+pub fn slots<'a, const N: usize>(
+    node: Node<'a>,
+    at: &Path<'_>,
+    listed: [&str; N],
+) -> Result<[Option<Node<'a>>; N], String> {
+    let mut slots = [None; N];
+    fill(node, at, &listed, &mut slots)?;
+    Ok(slots)
+}
+
+fn fill<'a>(
+    node: Node<'a>,
+    at: &Path<'_>,
+    listed: &[&str],
+    slots: &mut [Option<Node<'a>>],
+) -> Result<(), String> {
+    let Some(members) = node.members() else {
+        return Err(format!("{}: expected an object", here(at)));
+    };
+    for (key, item) in members {
+        match listed.iter().position(|k| *k == key) {
+            Some(i) => slots[i] = Some(item),
+            None => return Err(format!("{}: field is not listed", Path::Key(at, &key))),
+        }
+    }
+    Ok(())
+}
+
+pub fn req<T: Contract>(slot: Option<Node<'_>>, at: &Path<'_>, key: &str) -> Result<T, String> {
+    let path = Path::Key(at, key);
+    match slot {
+        Some(node) => T::read(node, &path),
         None => Err(format!("{path}: required field is missing")),
     }
 }
 
-pub fn optional<T: Contract>(
-    members: &[(String, Value)],
-    at: &str,
+pub fn opt<T: Contract>(
+    slot: Option<Node<'_>>,
+    at: &Path<'_>,
     key: &str,
 ) -> Result<Option<T>, String> {
-    match members.iter().find(|(k, _)| k == key) {
-        Some((_, value)) => T::from_json(value, &pointer(at, key)).map(Some),
-        None => Ok(None),
-    }
+    slot.map(|node| T::read(node, &Path::Key(at, key)))
+        .transpose()
 }
 
-pub fn constant(value: &Value, at: &str, text: &str) -> Result<(), String> {
-    if jcs(value) == jcs(&parse(text)?) {
+pub fn rule(
+    slot: Option<Node<'_>>,
+    at: &Path<'_>,
+    key: &str,
+    rule: &dyn Rule,
+) -> Result<(), String> {
+    slot.map_or(Ok(()), |node| rule.check(node, &Path::Key(at, key)))
+}
+
+pub fn constant(node: Node<'_>, at: &Path<'_>, text: &str) -> Result<(), String> {
+    if node.source() == text || jcs(&node.value()) == text {
         Ok(())
     } else {
         Err(format!("{}: expected {text}", here(at)))
     }
 }
 
-pub fn string<'a>(value: &'a Value, at: &str) -> Result<&'a str, String> {
-    match value {
-        Value::String(s) => Ok(s),
-        _ => Err(format!("{}: expected a string", here(at))),
-    }
+pub fn string<'a>(node: Node<'a>, at: &Path<'_>) -> Result<std::borrow::Cow<'a, str>, String> {
+    node.str()
+        .ok_or_else(|| format!("{}: expected a string", here(at)))
 }
 
-/// A union's tag, as RFC 8785 text.
-pub fn tag(value: &Value, at: &str, key: &str) -> Result<String, String> {
-    let Value::Object(members) = value else {
+pub fn tag(node: Node<'_>, at: &Path<'_>, key: &str) -> Result<String, String> {
+    let Some(entries) = node.entries() else {
         return Err(format!("{}: expected an object", here(at)));
     };
-    match members.iter().find(|(k, _)| k == key) {
-        Some((_, tag)) => Ok(jcs(tag)),
-        None => Err(format!("{}: required field is missing", pointer(at, key))),
+    match entries.into_iter().find(|(k, _)| k == key) {
+        Some((_, tag)) => Ok(jcs(&tag.value())),
+        None => Err(format!("{}: required field is missing", Path::Key(at, key))),
     }
 }
 
-impl Contract for Value {
-    fn from_json(value: &Value, _: &str) -> Result<Self, String> {
-        Ok(value.clone())
+pub struct Members<'a> {
+    out: &'a mut String,
+    open: bool,
+}
+
+impl<'a> Members<'a> {
+    pub fn open(out: &'a mut String) -> Self {
+        Members { out, open: false }
     }
-    fn to_json(&self) -> Value {
-        self.clone()
+
+    pub fn req<T: Contract>(&mut self, key: &str, value: &T) {
+        self.out.push(if self.open { ',' } else { '{' });
+        self.open = true;
+        write_string(key, self.out);
+        self.out.push(':');
+        value.write_json(self.out);
+    }
+
+    pub fn opt<T: Contract>(&mut self, key: &str, value: &Option<T>) {
+        if let Some(value) = value {
+            self.req(key, value);
+        }
+    }
+
+    pub fn close(self) {
+        self.out.push_str(if self.open { "}" } else { "{}" });
+    }
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! key {
+    ($field:ident) => {
+        stringify!($field)
+    };
+    ($field:ident $key:literal) => {
+        $key
+    };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! slot {
+    (req $type:ty) => { $type };
+    (opt $type:ty) => { Option<$type> };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! ruled {
+    ($at:ident $field:ident ($($key:literal)?)) => {};
+    ($at:ident $field:ident ($($key:literal)?) $rule:ident) => {
+        $crate::rule($field, $at, $crate::key!($field $($key)?), &$rule)?;
+    };
+}
+
+#[macro_export]
+macro_rules! record {
+    ($name:ident { $(pub $field:ident: $type:ty => $kind:ident $($key:literal)? $(, $rule:ident)?;)* } [$($wkind:ident $wfield:ident $($wkey:literal)?),*]) => {
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct $name {
+            $(pub $field: $crate::slot!($kind $type),)*
+        }
+
+        impl $crate::Contract for $name {
+            fn read(node: $crate::Node<'_>, at: &$crate::Path<'_>) -> Result<Self, String> {
+                let [$($field),*] = $crate::slots(node, at, [$($crate::key!($field $($key)?)),*])?;
+                $($crate::ruled!(at $field ($($key)?) $($rule)?);)*
+                Ok(Self { $($field: $crate::$kind($field, at, $crate::key!($field $($key)?))?,)* })
+            }
+            fn write_json(&self, out: &mut String) {
+                #[allow(unused_mut)]
+                let mut members = $crate::Members::open(out);
+                $(members.$wkind($crate::key!($wfield $($wkey)?), &self.$wfield);)*
+                members.close();
+            }
+        }
+    };
+}
+
+#[macro_export]
+macro_rules! enumeration {
+    ($name:ident [$($value:literal => Ok(Self::$variant:ident)),*]) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum $name {
+            $($variant,)*
+        }
+
+        impl $name {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),*];
+
+            pub fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $value,)*
+                }
+            }
+        }
+
+        impl $crate::Contract for $name {
+            fn read(node: $crate::Node<'_>, at: &$crate::Path<'_>) -> Result<Self, String> {
+                match &*$crate::string(node, at)? {
+                    $($value => Ok(Self::$variant),)*
+                    other => Err(format!("{at}: {other:?} is not one of the listed values")),
+                }
+            }
+            fn write_json(&self, out: &mut String) {
+                $crate::write_string(self.as_str(), out);
+            }
+            #[inline]
+            fn from_json(value: &$crate::Value, at: &str) -> Result<Self, String> {
+                match value {
+                    $($crate::Value::String(s) if s == $value => Ok(Self::$variant),)*
+                    $crate::Value::String(other) => Err(format!("{at}: {other:?} is not one of the listed values")),
+                    _ => Err(format!("{}: expected a string", if at.is_empty() { "/" } else { at })),
+                }
+            }
+        }
+    };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! present {
+    ({$($on:tt)*} {$($off:tt)*}) => { $($on)* };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! absent {
+    ({$($on:tt)*} {$($off:tt)*}) => { $($off)* };
+}
+
+#[cfg(not(feature = "hook"))]
+pub use crate::absent as hook;
+#[cfg(not(feature = "hub"))]
+pub use crate::absent as hub;
+#[cfg(not(feature = "app"))]
+pub use crate::absent as app;
+#[cfg(not(feature = "canvas"))]
+pub use crate::absent as canvas;
+#[cfg(feature = "hook")]
+pub use crate::present as hook;
+#[cfg(feature = "hub")]
+pub use crate::present as hub;
+#[cfg(feature = "app")]
+pub use crate::present as app;
+#[cfg(feature = "canvas")]
+pub use crate::present as canvas;
+
+impl Contract for Value {
+    fn read(node: Node<'_>, _: &Path<'_>) -> Result<Self, String> {
+        Ok(node.value())
+    }
+    fn write_json(&self, out: &mut String) {
+        write_value(self, out);
     }
 }
 
 impl Contract for bool {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match value {
-            Value::Bool(b) => Ok(*b),
-            _ => Err(format!("{}: expected a boolean", here(at))),
-        }
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        node.bool()
+            .ok_or_else(|| format!("{}: expected a boolean", here(at)))
     }
-    fn to_json(&self) -> Value {
-        Value::Bool(*self)
+    fn write_json(&self, out: &mut String) {
+        out.push_str(if *self { "true" } else { "false" });
     }
 }
 
 impl Contract for i64 {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match value {
-            // As the TypeScript validator does: an integer both languages hold exactly, within ±(2^53 - 1).
-            Value::Number(n) if n.fract() == 0.0 && n.abs() <= 9007199254740991.0 => Ok(*n as i64),
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        match node.number() {
+            Some(n) if n.fract() == 0.0 && n.abs() <= 9007199254740991.0 => Ok(n as i64),
             _ => Err(format!(
                 "{}: expected an integer within ±(2^53 - 1)",
                 here(at)
             )),
         }
     }
-    fn to_json(&self) -> Value {
-        Value::Number(*self as f64)
+    fn write_json(&self, out: &mut String) {
+        let _ = write!(out, "{self}");
     }
 }
 
 impl Contract for f64 {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match value {
-            Value::Number(n) => Ok(*n),
-            _ => Err(format!("{}: expected a number", here(at))),
-        }
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        node.number()
+            .ok_or_else(|| format!("{}: expected a number", here(at)))
     }
-    fn to_json(&self) -> Value {
-        Value::Number(*self)
+    fn write_json(&self, out: &mut String) {
+        out.push_str(&number(*self));
     }
 }
 
 impl Contract for String {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        string(value, at).map(str::to_string)
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        string(node, at).map(std::borrow::Cow::into_owned)
     }
-    fn to_json(&self) -> Value {
-        Value::String(self.clone())
+    fn write_json(&self, out: &mut String) {
+        write_string(self, out);
     }
 }
 
 impl Contract for Seq {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
         let canonical = |s: &str| {
             s == "0"
                 || (s.starts_with(|c: char| ('1'..='9').contains(&c))
                     && s.bytes().all(|b| b.is_ascii_digit()))
         };
-        match value {
-            Value::String(s) if canonical(s) => s
+        match node.str() {
+            Some(s) if canonical(&s) => s
                 .parse::<i64>()
                 .map(Seq)
                 .map_err(|_| format!("{}: a seq runs to 9223372036854775807", here(at))),
             _ => Err(format!("{}: a seq is a canonical decimal string", here(at))),
         }
     }
-    fn to_json(&self) -> Value {
-        Value::String(self.0.to_string())
+    fn write_json(&self, out: &mut String) {
+        let _ = write!(out, "\"{}\"", self.0);
     }
 }
 
 impl<T: Contract> Contract for Option<T> {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match value {
-            Value::Null => Ok(None),
-            _ => T::from_json(value, at).map(Some),
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        if node.is_null() {
+            return Ok(None);
         }
+        T::read(node, at).map(Some)
     }
-    fn to_json(&self) -> Value {
-        self.as_ref().map_or(Value::Null, Contract::to_json)
+    fn write_json(&self, out: &mut String) {
+        match self {
+            Some(value) => value.write_json(out),
+            None => out.push_str("null"),
+        }
     }
 }
 
 impl<T: Contract> Contract for Vec<T> {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match value {
-            Value::Array(items) => items
-                .iter()
-                .enumerate()
-                .map(|(i, item)| T::from_json(item, &format!("{at}/{i}")))
-                .collect(),
-            _ => Err(format!("{}: expected an array", here(at))),
-        }
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        let Some(items) = node.items() else {
+            return Err(format!("{}: expected an array", here(at)));
+        };
+        items
+            .enumerate()
+            .map(|(i, item)| T::read(item, &Path::Index(at, i)))
+            .collect()
     }
-    fn to_json(&self) -> Value {
-        Value::Array(self.iter().map(Contract::to_json).collect())
+    fn write_json(&self, out: &mut String) {
+        out.push('[');
+        for (i, item) in self.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            item.write_json(out);
+        }
+        out.push(']');
     }
 }
 
 impl<T: Contract> Contract for BTreeMap<String, T> {
-    fn from_json(value: &Value, at: &str) -> Result<Self, String> {
-        match value {
-            Value::Object(members) => members
-                .iter()
-                .map(|(key, item)| Ok((key.clone(), T::from_json(item, &pointer(at, key))?)))
-                .collect(),
-            _ => Err(format!("{}: expected an object", here(at))),
-        }
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        let Some(entries) = node.entries() else {
+            return Err(format!("{}: expected an object", here(at)));
+        };
+        entries
+            .into_iter()
+            .map(|(key, item)| Ok((key.to_string(), T::read(item, &Path::Key(at, &key))?)))
+            .collect()
     }
-    fn to_json(&self) -> Value {
-        Value::Object(
-            self.iter()
-                .map(|(key, item)| (key.clone(), item.to_json()))
-                .collect(),
-        )
+    fn write_json(&self, out: &mut String) {
+        let mut sorted: Vec<(&String, &T)> = self.iter().collect();
+        sorted.sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+        out.push('{');
+        for (i, (key, item)) in sorted.into_iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            write_string(key, out);
+            out.push(':');
+            item.write_json(out);
+        }
+        out.push('}');
     }
 }
 
-/// One step of a schema pattern's program, which `@deepbuild/contracts` compiles from the pattern: a
-/// class of code point ranges, a fork, a jump, or the match.
-#[derive(Debug)]
-pub enum Inst {
-    Char(&'static [(u32, u32)]),
-    Split(usize, usize),
-    Jmp(usize),
-    Match,
+pub trait Pattern: Sync {
+    fn matches(&self, text: &str) -> bool;
 }
 
-/// Whether a pattern's program matches all of `text`. A Pike VM: it runs every thread in step over the
-/// code points, so it takes time linear in the text whatever the pattern.
-pub fn matches(program: &[Inst], text: &str) -> bool {
-    // seen[pc] is the step a thread last reached pc in, so each step runs each pc once.
-    let mut seen = vec![usize::MAX; program.len()];
-    let mut current = Vec::new();
-    let mut next = Vec::new();
-    let add = |list: &mut Vec<usize>, seen: &mut [usize], start: usize, step: usize| {
-        let mut stack = vec![start];
-        while let Some(pc) = stack.pop() {
-            if seen[pc] == step {
-                continue;
-            }
-            seen[pc] = step;
-            match program[pc] {
-                Inst::Jmp(to) => stack.push(to),
-                Inst::Split(x, y) => {
-                    stack.push(y);
-                    stack.push(x);
-                }
-                _ => list.push(pc),
-            }
+pub struct Program {
+    source: &'static str,
+    compiled: std::sync::OnceLock<Vec<Inst>>,
+}
+
+impl Program {
+    pub const fn new(source: &'static str) -> Self {
+        Program {
+            source,
+            compiled: std::sync::OnceLock::new(),
         }
+    }
+}
+
+impl Pattern for Program {
+    fn matches(&self, text: &str) -> bool {
+        run(self.compiled.get_or_init(|| compile(self.source)), text)
+    }
+}
+
+pub struct Hex(pub &'static str, pub usize);
+
+impl Pattern for Hex {
+    fn matches(&self, text: &str) -> bool {
+        text.strip_prefix(self.0).is_some_and(|hex| {
+            hex.len() == self.1 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+    }
+}
+
+pub struct Handle(pub &'static [&'static str], pub bool);
+
+impl Pattern for Handle {
+    fn matches(&self, text: &str) -> bool {
+        handle(text, self.0, self.1)
+    }
+}
+
+pub struct Word(pub &'static [(u8, u8)], pub &'static [(u8, u8)]);
+
+impl Pattern for Word {
+    fn matches(&self, text: &str) -> bool {
+        let within = |set: &[(u8, u8)], b: u8| set.iter().any(|&(lo, hi)| (lo..=hi).contains(&b));
+        text.as_bytes().split_first().is_some_and(|(first, rest)| {
+            within(self.0, *first) && rest.iter().all(|b| within(self.1, *b))
+        })
+    }
+}
+
+pub struct Line;
+
+impl Pattern for Line {
+    fn matches(&self, text: &str) -> bool {
+        !text.is_empty() && !text.contains('\n')
+    }
+}
+
+fn handle(text: &str, kinds: &[&str], named: bool) -> bool {
+    let Some((kind, rest)) = text.split_once(':') else {
+        return false;
     };
-    add(&mut current, &mut seen, 0, 0);
-    for (step, c) in text.chars().enumerate() {
-        next.clear();
-        for &pc in &current {
-            if let Inst::Char(ranges) = program[pc] {
-                if ranges
+    let (id, name) = match rest.split_once('#') {
+        Some((id, name)) if named => (id, Some(name.as_bytes())),
+        _ => (rest, None),
+    };
+    kinds.contains(&kind)
+        && !id.is_empty()
+        && id.bytes().all(|b| b.is_ascii_alphanumeric())
+        && name.is_none_or(|name| {
+            name.first().is_some_and(u8::is_ascii_alphanumeric)
+                && name
                     .iter()
-                    .any(|&(lo, hi)| (lo..=hi).contains(&(c as u32)))
-                {
-                    add(&mut next, &mut seen, pc + 1, step + 1);
-                }
-            }
-        }
-        std::mem::swap(&mut current, &mut next);
-        if current.is_empty() {
-            return false;
-        }
-    }
-    current.iter().any(|&pc| matches!(program[pc], Inst::Match))
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        })
 }
 
-/// A listed string format the Rust types check; `seq` is the `Seq` type's own.
 #[derive(Debug)]
 pub enum Format {
     Ulid,
 }
 
-/// What a schema says of a value beyond its type: a string's length, format and pattern, a number's range,
-/// an array's length and items, a map's keys and values. A record, a union, an enum and a constant check
-/// themselves when they decode.
-#[derive(Debug)]
-pub enum Rule {
-    String {
-        min: Option<usize>,
-        max: Option<usize>,
-        format: Option<Format>,
-        pattern: Option<&'static [Inst]>,
-    },
-    Number {
-        min: Option<f64>,
-        max: Option<f64>,
-    },
-    Array {
-        min: Option<usize>,
-        max: Option<usize>,
-        items: Option<&'static Rule>,
-    },
-    Map {
-        keys: &'static [Inst],
-        values: Option<&'static Rule>,
-    },
-    Nullable(&'static Rule),
+pub trait Rule: Sync {
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String>;
 }
+
+pub struct StringRule {
+    pub min: Option<usize>,
+    pub max: Option<usize>,
+    pub format: Option<Format>,
+    pub pattern: Option<&'static dyn Pattern>,
+}
+
+pub struct NumberRule {
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+}
+
+pub struct ArrayRule {
+    pub min: Option<usize>,
+    pub max: Option<usize>,
+    pub items: Option<&'static dyn Rule>,
+}
+
+pub struct MapRule {
+    pub keys: &'static dyn Pattern,
+    pub values: Option<&'static dyn Rule>,
+}
+
+pub struct Nullable(pub &'static dyn Rule);
 
 fn ulid(text: &str) -> bool {
     let bytes = text.as_bytes();
@@ -774,76 +1258,91 @@ fn ulid(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b.is_ascii_uppercase() && !b"ILOU".contains(b)))
 }
 
-/// Refuses a value its rule refuses, naming its JSON Pointer. A value of the wrong type passes here and is
-/// refused when it decodes.
-pub fn check(value: &Value, at: &str, rule: &Rule) -> Result<(), String> {
-    let refused = |what: &str| Err(format!("{}: {what}", here(at)));
-    match (rule, value) {
-        (Rule::Nullable(_), Value::Null) => Ok(()),
-        (Rule::Nullable(inner), _) => check(value, at, inner),
-        (
-            Rule::String {
-                min,
-                max,
-                format,
-                pattern,
-            },
-            Value::String(s),
-        ) => {
-            if matches!(format, Some(Format::Ulid)) && !ulid(s) {
-                return refused("not a ulid");
-            }
-            if pattern.is_some_and(|p| !matches(p, s)) {
-                return refused("does not match the pattern");
-            }
-            let length = s.chars().count();
-            if min.is_some_and(|m| length < m) || max.is_some_and(|m| length > m) {
-                return refused("length is out of range");
-            }
-            Ok(())
+fn refused(at: &Path<'_>, what: &str) -> Result<(), String> {
+    Err(format!("{}: {what}", here(at)))
+}
+
+pub struct Ulid;
+
+impl Rule for Ulid {
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
+        match node.str() {
+            Some(s) if !ulid(&s) => refused(at, "not a ulid"),
+            _ => Ok(()),
         }
-        (Rule::Number { min, max }, Value::Number(n)) => {
-            if min.is_some_and(|m| *n < m) || max.is_some_and(|m| *n > m) {
-                return refused("out of range");
-            }
-            Ok(())
-        }
-        (Rule::Array { min, max, items }, Value::Array(values)) => {
-            if min.is_some_and(|m| values.len() < m) || max.is_some_and(|m| values.len() > m) {
-                return refused("item count is out of range");
-            }
-            match items {
-                Some(rule) => values
-                    .iter()
-                    .enumerate()
-                    .try_for_each(|(i, item)| check(item, &format!("{at}/{i}"), rule)),
-                None => Ok(()),
-            }
-        }
-        (Rule::Map { keys, values }, Value::Object(members)) => {
-            members.iter().try_for_each(|(key, item)| {
-                if !matches(keys, key) {
-                    return Err(format!(
-                        "{}: key does not match the pattern",
-                        pointer(at, key)
-                    ));
-                }
-                values.map_or(Ok(()), |rule| check(item, &pointer(at, key), rule))
-            })
-        }
-        _ => Ok(()),
     }
 }
 
-/// Checks a record's member against its rule, when the record has it.
-pub fn check_member(
-    members: &[(String, Value)],
-    at: &str,
-    key: &str,
-    rule: &Rule,
-) -> Result<(), String> {
-    match members.iter().find(|(k, _)| k == key) {
-        Some((_, value)) => check(value, &pointer(at, key), rule),
-        None => Ok(()),
+impl Rule for Nullable {
+    #[inline]
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
+        if node.is_null() {
+            return Ok(());
+        }
+        self.0.check(node, at)
+    }
+}
+
+impl Rule for StringRule {
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
+        let Some(s) = node.str() else { return Ok(()) };
+        if matches!(self.format, Some(Format::Ulid)) && !ulid(&s) {
+            return refused(at, "not a ulid");
+        }
+        if self.pattern.is_some_and(|p| !p.matches(&s)) {
+            return refused(at, "does not match the pattern");
+        }
+        let length = s.chars().count();
+        if self.min.is_some_and(|m| length < m) || self.max.is_some_and(|m| length > m) {
+            return refused(at, "length is out of range");
+        }
+        Ok(())
+    }
+}
+
+impl Rule for NumberRule {
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
+        match node.number() {
+            Some(n) if self.min.is_some_and(|m| n < m) || self.max.is_some_and(|m| n > m) => {
+                refused(at, "out of range")
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Rule for ArrayRule {
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
+        let Some(values) = node.items() else {
+            return Ok(());
+        };
+        let count = values.count();
+        if self.min.is_some_and(|m| count < m) || self.max.is_some_and(|m| count > m) {
+            return refused(at, "item count is out of range");
+        }
+        match self.items {
+            Some(rule) => node
+                .items()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .try_for_each(|(i, item)| rule.check(item, &Path::Index(at, i))),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Rule for MapRule {
+    fn check(&self, node: Node<'_>, at: &Path<'_>) -> Result<(), String> {
+        let Some(entries) = node.entries() else {
+            return Ok(());
+        };
+        entries.into_iter().try_for_each(|(key, item)| {
+            let path = Path::Key(at, &key);
+            if !self.keys.matches(&key) {
+                return Err(format!("{path}: key does not match the pattern"));
+            }
+            self.values.map_or(Ok(()), |rule| rule.check(item, &path))
+        })
     }
 }
