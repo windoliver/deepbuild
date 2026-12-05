@@ -41,7 +41,12 @@ impl Rapier {
                             .shape()
                             .cast_ray_and_get_normal(c.position(), ray, *max, true)?,
                     };
-                    Some((i.time_of_impact, ray.point_at(i.time_of_impact), i.normal))
+                    let toi = if i.time_of_impact.is_sign_negative() && i.time_of_impact == 0.0 {
+                        c.shape().cast_ray(c.position(), ray, *max, true)?
+                    } else {
+                        i.time_of_impact
+                    };
+                    Some((toi, ray.point_at(toi), i.normal))
                 }
                 Ok((s, at, motion)) if *motion == Vector::ZERO => {
                     parry_query::intersection_test(at, s.as_ref(), c.position(), c.shape())
