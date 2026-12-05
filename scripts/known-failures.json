@@ -369,6 +369,27 @@
       "redraft": "tests/acceptance/4395-redraft-planted/"
     },
     {
+      "id": "tests/acceptance/4630/beside.test.mjs › #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one › #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: this first draft's Node neighbour submits 12.5 ticks a second of about 21.5 ms, which ioreg credits at 0.11-0.15 of the GPU on Mac17,10 under load ~200, so it never reaches the 0.5 the test asks for; tests/acceptance/4630-redraft/ draws with a native Metal neighbour and reads its preconditions. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/4630/tree.test.mjs › #4630.195516f0 gpu_others counts only processes outside the run's tree › #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: this first draft's Node neighbour read 0.27-0.55 outside the tree, under the 0.5 asked, because ioreg under-credits its long submissions; tests/acceptance/4630-redraft/ reads 0.62-0.76 for the same case. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/4630/tree.test.mjs › #4630.195516f0 gpu_others counts only processes outside the run's tree › #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: with the display awake, the child's load stretches WindowServer's accounted GPU time (0.37-0.45 against 0.09-0.17 with none started), which this first draft reads as the child's; tests/acceptance/4630-redraft/ holds the case with its preconditions read. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
       "id": "tests/acceptance/3262/ac3-script.test.mjs › AC3 #3262.693f8038 on #3222's 16-session script, every reply of the canvas side equals the reply of a fresh hub that plays every kept call",
       "note": "",
       "reason": "retired by a blind redraft under the canvas epic #241: the first draft holds every reply to a fresh hub that plays the kept calls in a world without the sessions that ended, where those calls are refused, and a session's end now changes no document, so the side keeps the ended session's revisions and writer layer as the record holds them (issue 4212's Scope); tests/acceptance/3262-redraft-4212/ is its test and passes on the work. It still runs and reads as LISTED.",

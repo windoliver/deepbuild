@@ -33,6 +33,11 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "the mirror's flip, which mirror.rs writes as one [f32; 4], with no host struct",
     ),
     (
+        "exposure/finite.wgsl",
+        "Params",
+        "the non-finite count's size, last writer and rotation, which finite.rs writes as one [u32; 4], with no host struct",
+    ),
+    (
         "exposure.wgsl",
         "Partial",
         "the reduction's partial sums, which its compute pass writes and the host reads back",

@@ -853,6 +853,16 @@ test('a path dependency outside the workspace is linted like the crate that reac
   assert.match(output, /^FAIL canvas-lint: stubs\/helper\/src\/lib\.rs:2:\d+ .*Instant::now/m, output);
 });
 
+test('the font folder reader is out of scope and only test code or a binary root may name it (#4394)', (t) => {
+  const reader = { 'deep-fonts': 'pub fn started() -> u64 {\n    std::time::Instant::now().elapsed().as_nanos() as u64\n}\n' };
+  const tested = lint(t, `${TWIN}\n#[cfg(test)]\nuse deep_fonts as _;\n`, { stubs: reader });
+  assert.equal(tested.status, 0, tested.output);
+  const named = lint(t, `${TWIN}\nuse deep_fonts as _;\n`, { stubs: reader });
+  assert.equal(named.status, 1, named.output);
+  assert.match(named.output, /^FAIL canvas-lint: deep-canvas-planted\/src\/lib\.rs:\d+:\d+ deep-fonts outside a binary root or test code/m, named.output);
+  assert.doesNotMatch(named.output, /stubs\/deep-fonts/, named.output);
+});
+
 test('a symlinked module file that leaves the crate fails the canvas lint', (t) => {
   const lib = TWIN.replace('pub mod ops;', 'pub mod ops;\nmod linked;');
   const { status, output } = lint(t, lib, { symlink: true });

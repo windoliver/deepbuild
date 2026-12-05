@@ -7,7 +7,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use icu_properties::props::BidiClass;
-use parley::fontique::{Collection, CollectionOptions, SourceCache};
+use parley::fontique::{Collection, CollectionOptions, FontInfoOverride, SourceCache};
 use parley::setting::Tag;
 use parley::{
     Alignment, AlignmentOptions, BaseDirection, FontContext, FontData, FontFamily, FontFamilyName,
@@ -247,7 +247,7 @@ impl std::hash::Hash for Span {
 pub fn advance_em(family: &str) -> Option<f32> {
     use skrifa::MetadataProvider;
     let face = FACES.iter().find(|f| f.family == family)?;
-    let font = skrifa::FontRef::new(face.bytes()).ok()?;
+    let font = skrifa::FontRef::new(face.bytes()?).ok()?;
     let em = f32::from(font.head().ok()?.units_per_em().max(1));
     let glyph = font.charmap().map('0')?;
     let metrics = font.glyph_metrics(
@@ -261,7 +261,7 @@ pub fn advance_em(family: &str) -> Option<f32> {
 /// OS/2 table; `None` for a face without one.
 fn script_metrics(family: &str, shift: Shift) -> Option<[f32; 2]> {
     let face = FACES.iter().find(|f| f.family == family)?;
-    let font = skrifa::FontRef::new(face.bytes()).ok()?;
+    let font = skrifa::FontRef::new(face.bytes()?).ok()?;
     let em = f32::from(font.head().ok()?.units_per_em().max(1));
     let os2 = font.os2().ok()?;
     let [size, offset] = match shift {
@@ -430,6 +430,34 @@ pub struct Fit {
 pub struct Shaper {
     pub(crate) fonts: FontContext,
     pub(crate) layout: LayoutContext<()>,
+    registered: Vec<bool>,
+}
+
+fn needing_glyphs(text: &str) -> Vec<&str> {
+    let mut graphemes = crate::unicode::grapheme_clusters(text);
+    graphemes.retain(|g| g.chars().any(contributes_to_shaping));
+    graphemes.sort_unstable();
+    graphemes.dedup();
+    graphemes
+}
+
+fn contributes_to_shaping(c: char) -> bool {
+    use icu_properties::props::{GeneralCategory, Script};
+    let props = Properties::get(c);
+    let category = props.general_category();
+    !matches!(
+        category,
+        GeneralCategory::Control
+            | GeneralCategory::LineSeparator
+            | GeneralCategory::ParagraphSeparator
+    ) && !(category == GeneralCategory::Format && props.script() != Script::Inherited)
+}
+
+fn maps_whole(charmap: &skrifa::charmap::Charmap<'_>, grapheme: &str) -> bool {
+    grapheme
+        .chars()
+        .filter(|&c| contributes_to_shaping(c))
+        .all(|c| charmap.map(c).is_some_and(|g| g.to_u32() != 0))
 }
 
 impl Default for Shaper {
@@ -441,29 +469,76 @@ impl Default for Shaper {
 impl Shaper {
     /// A shaper over the bundled fonts and nothing else: no system fonts are loaded.
     pub fn new() -> Self {
-        let mut collection = Collection::new(CollectionOptions {
-            shared: false,
-            system_fonts: false,
-        });
-        for face in FACES {
-            collection.register_fonts(fonts::blob(face), None);
-        }
         Shaper {
             fonts: FontContext {
-                collection,
+                collection: Collection::new(CollectionOptions {
+                    shared: false,
+                    system_fonts: false,
+                }),
                 source_cache: SourceCache::default(),
             },
             layout: LayoutContext::new(),
+            registered: vec![false; FACES.len()],
         }
     }
 
     /// The family names the shaper knows: the bundled ones.
     pub fn families(&mut self) -> Vec<String> {
-        self.fonts
-            .collection
-            .family_names()
-            .map(str::to_owned)
-            .collect()
+        let mut names: Vec<String> = Vec::new();
+        for face in FACES {
+            if !names.iter().any(|n| n == face.family) {
+                names.push(face.family.to_owned());
+            }
+        }
+        names
+    }
+
+    pub(crate) fn register(&mut self, families: &[&str], text: &str) {
+        let pending = FACES
+            .iter()
+            .zip(&self.registered)
+            .any(|(face, done)| !done && families.contains(&face.family));
+        if !pending {
+            return;
+        }
+        let mut open: Option<Vec<&str>> = None;
+        for (k, family) in families.iter().enumerate() {
+            let open = match open.as_mut() {
+                Some(open) if open.is_empty() => return,
+                Some(open) => Some(open),
+                None if k + 1 < families.len() => Some(open.insert(needing_glyphs(text))),
+                None => None,
+            };
+            let mut maps = Vec::new();
+            for (i, face) in FACES.iter().enumerate() {
+                if face.family != *family {
+                    continue;
+                }
+                if !self.registered[i] {
+                    let Some(blob) = fonts::blob(face) else {
+                        continue;
+                    };
+                    let named = FontInfoOverride {
+                        family_name: Some(face.family),
+                        ..FontInfoOverride::default()
+                    };
+                    self.fonts.collection.register_fonts(blob, Some(named));
+                    self.registered[i] = true;
+                }
+                maps.extend(face.bytes());
+            }
+            if let Some(open) = open {
+                use skrifa::MetadataProvider;
+                let fonts: Vec<skrifa::FontRef<'_>> = maps
+                    .iter()
+                    .filter_map(|bytes| skrifa::FontRef::new(bytes).ok())
+                    .collect();
+                let charmaps: Vec<_> = fonts.iter().map(|font| font.charmap()).collect();
+                if !charmaps.is_empty() {
+                    open.retain(|g| !charmaps.iter().all(|charmap| maps_whole(charmap, g)));
+                }
+            }
+        }
     }
 
     /// The layout of `text` in the spec's style, `vert` applied to the byte ranges `vert` names
@@ -502,6 +577,16 @@ impl Shaper {
         starts: &[usize],
         (optical, vert): (bool, &[std::ops::Range<usize>]),
     ) -> Layout<()> {
+        let lists = std::iter::once(spec.family)
+            .chain(spans.iter().filter_map(|s| s.family))
+            .collect::<Vec<_>>();
+        for family in lists {
+            let list: Vec<&str> = std::iter::once(family)
+                .chain(spec.fallback.iter().copied())
+                .map(fonts::shaped_in)
+                .collect();
+            self.register(&list, text);
+        }
         let decide = LineBreaks::new(text).into_override();
         let mut builder = self
             .layout

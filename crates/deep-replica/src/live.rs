@@ -10,6 +10,8 @@
 //! of that frame, with the menu bar's title), after `{"ready": true, "at"}` once the reader has reached the hub. It
 //! runs until stopped.
 
+use deep_fonts as _;
+
 fn main() {
     #[cfg(target_os = "macos")]
     std::process::exit(live::run());

@@ -65,6 +65,9 @@ const acceptedList = 'lint/canvas/accepted.json';
 const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
 const colorCrates = ['deep-codecs', 'deep-gpu-layer', 'deep-scene3d-render', 'deep-effects-render'];
+const outOfScope = {
+  'deep-fonts': "The font folder's reader (#4394): it maps a face's file and hands deep-text the bytes, which deep-text checks against the face's SHA-256 before a text is shaped in it, so nothing it reads reaches a check unverified. Only a binary root or test code may name it.",
+};
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
 // The one file in a scope crate that may name libm: everything else reaches it through this module.
@@ -169,6 +172,7 @@ function readScope(list) {
   const walk = (id) => {
     if (closure.has(id) || thirdParty.has(id)) return;
     const pkg = packages.get(id);
+    if (!pkg.source && Object.hasOwn(outOfScope, pkg.name)) return;
     // A path crate is in scope whether or not it's a workspace member: its code compiles into
     // the crate just the same (a listed release at vendor/<name> aside). A sourced package is listed instead, and
     // keyed by package, not name: Cargo can resolve one crate at two versions for two crates in
@@ -449,6 +453,7 @@ function scanLibm(scope) {
     const rootAlias = /\b(std|core)\s+as\b/g;
     const rootGroup = /\b(std|core)\s*::\s*\{/g;
     const selfAlias = /\bself\s+as\b/;
+    const outOfScopeName = new RegExp(`\\b(?:${Object.keys(outOfScope).map((name) => name.replace(/-/g, '_')).join('|')})\\b`, 'g');
     // Every Rust file under the crate, whatever Cargo target paths point at, but not its build output.
     // A symlink is refused: rustc follows it, the walk doesn't, and it can leave the crate.
     const crateReal = realpathSync(crateRoot);
@@ -534,6 +539,7 @@ function scanLibm(scope) {
       for (const match of code.matchAll(archModule)) report('FAIL', `${where(match.index)} the arch module, whose intrinsics and asm! read hardware clocks and entropy and compute per platform`, fixes.finding);
       const integrationTest = testRoots.some((file) => samePath(file, path));
       const binary = binRoots.some((file) => samePath(file, path));
+      for (const match of code.matchAll(outOfScopeName)) if (!binary && !integrationTest && !inTest(match.index)) report('FAIL', `${where(match.index)} ${match[0].replace(/_/g, '-')} outside a binary root or test code: ${outOfScope[match[0].replace(/_/g, '-')]}`, fixes.finding);
       if (!binary && !integrationTest) {
         for (const match of code.matchAll(streamName)) report('FAIL', `${where(match.index)} the ${match[1]} stream, the process's own input and output, which a binary root alone reads and writes`, fixes.finding);
       }

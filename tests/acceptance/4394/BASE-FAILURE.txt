@@ -1,0 +1,76 @@
+Base commit: d26dfa8e4da8f6a668dfa588174955517ff49d90 (origin/main, detached)
+Run in this worktree at the base, which holds only these test files (uncommitted). No Rust test, so there is no [[test]] entry.
+Machine: Mac17,10 (a reference Mac), macOS 27.2 arm64, 18 cores, Node v26.14.0, rustc 1.99.1 (58cf8f9c3 2026-10-13)
+PATH: ~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin first; CARGO_TARGET_DIR=<worktree>/target
+vitest 5.0.5, from the main checkout's installed node_modules (linked for the run, then removed), with a scratch
+config naming tests/vitest-setup.ts.
+
+Expected reasons at the base:
+- AC1: every face is compiled into every binary, so HEAD == base and nothing shrinks. Each of the 11 faces ships
+  inside both deep-app and deep-panel-host in DeepBuild.app, and there is no Contents/Resources/fonts.
+- AC2: both dormant faces are compiled into the mapped executable. The raster answer has no fonts_loaded.
+- AC3: the base reads no font folder, so a tampered or missing file is drawn, never refused. The planted values
+  font_skips_digest and font_system_fallback don't exist (bad_input).
+
+== 1. NO_COLOR=1 vitest run --config <scratch> --root . --no-file-parallelism   (the three files of tests/acceptance/4394)
+Date: 2026-12-03T19:54:49Z to 20:05:22Z  one-minute load before { 58.36 36.78 50.50 } after { 31.46 49.28 53.93 }
+Builds were already warm from earlier cargo builds at both sides; the merge base is built from its git archive under
+target/acceptance-4394/base/d26dfa8e4.../.
+Result: 20 tests, 11 failed, 9 passed, exit 1.
+
+READING stripped sizes (base d26dfa8e4 -> head d26dfa8e4): deep-app 196364896 -> 196364896 (0 smaller); deep-show 376949216 -> 376932704 (16512 smaller); deep-replica 204512520 -> 204512520 (0 smaller); deep-canvas-render 155605864 -> 155605864 (0 smaller)
+READING DeepBuild.app zip (ditto -c -k, as scripts/release.mjs zips it): 166077516 bytes; the 8 MB compressed figure is recorded, not judged (owner ruling 2026-12-03); load 35.89 on 18 cores
+(The 16,512 bytes on deep-show come from the two sides' different source paths, not from fonts.)
+
+size.test.ts (5 tests | 3 failed)
+  × AC1 each of the four is at least 13,000,000 bytes smaller stripped: FAIL, expected.
+      "deep-app: ... 0 smaller", "deep-show: ... 16512 smaller", "deep-replica: ... 0 smaller", "deep-canvas-render: ... 0 smaller"
+  × AC1 no stripped binary holds any face's bytes: FAIL, expected. 44 entries, all 11 faces in each of the 4 binaries.
+  × AC1 DeepBuild.app ships each font once as Contents/Resources/fonts/<file>: FAIL, expected. 11 entries, e.g.
+      "Inter-Regular.ttf ships 2 times: ~/.../target/DeepBuild.app/Contents/MacOS/deep-app (inside), .../deep-panel-host (inside)"
+  ✓ AC1 twin: the size check refuses the base against itself and a binary 12.9 MB smaller.
+  ✓ AC1 twin: the once check refuses the base's deep-app beside a fonts folder (each face twice, 11 of 11) and a folder missing NotoEmoji.
+
+mapping.test.ts (9 tests | 4 failed; one fixed and rerun, see 2)
+  × AC2 deep-canvas-render, Latin caption, maps 0 bytes of the two faces: FAIL, expected.
+      "NotoSansSC-Regular.otf's bytes are compiled into deep-canvas-render, which the process maps", the same for NotoEmoji-Regular.ttf
+  × AC2 Latin-only deep-drive replica on Needs you maps 0 bytes: FAIL, expected.
+      "NotoSansSC-Regular.otf's bytes are compiled into deep-drive, which the process maps", the same for NotoEmoji-Regular.ttf
+  × AC2 Han and Arabic fallback loads < 5 ms: FAIL, expected (missing surface).
+      "SURFACE MISSING: the raster answer's fonts_loaded names NotoSansSC-Regular.otf once, got undefined"
+      (Under this load the reading would read INCONCLUSIVE even with the surface present, never PASS.)
+  × AC2 #1550 Chinese and Arabic cards match the base's pixels: FAILED IN THE TEST'S OWN HELPER, not for a criterion.
+      "the ask's row shows for card-chinese.events.jsonl: expected undefined to be defined". At the base the card is
+      already open at launch, with no row to click. Fixed in helpers.ts cardShot: click the row only if it shows, then
+      wait for the option as before. Rerun in 2.
+  ✓ AC2 twin: after a Han caption the same process is named for NotoSansSC-Regular.otf.
+  ✓ AC2 twin: the merge base's deep-canvas-render is refused, both faces compiled in.
+  ✓ AC2 twin: the budget refuses 5 ms and 9 ms and calls a loaded or non-reference reading INCONCLUSIVE.
+  ✓ AC2 the Han, Arabic and four-script captions are byte-identical to the base's pixels and faces (base vs base, as expected).
+  ✓ AC2 twin: a caption moved one pixel hashes differently.
+
+refusal.test.ts (6 tests | 4 failed)
+  × AC3 tampered NotoSansSC-Regular.otf is refused, the same in two runs: FAIL, expected.
+      "line 0 was drawn, not refused, from crates/deep-text/fonts/NotoSansSC-Regular.otf"
+  × AC3 missing NotoSansArabic and tampered InterVariable are refused: FAIL, expected.
+      "line 0 was drawn, not refused, from crates/deep-text/fonts/NotoSansArabic-Regular.ttf, crates/deep-text/fonts/InterVariable.ttf"
+  × AC3 planted font_skips_digest: FAIL, expected (missing surface). "SURFACE MISSING: ... draws: {"ok":false,"code":"bad_input"}"
+  × AC3 planted font_system_fallback: FAIL, expected (missing surface). "SURFACE MISSING: ... draws: {"ok":false,"code":"bad_input"}"
+  ✓ AC3 an intact folder draws the Han caption from NotoSansSC-Regular.otf and no font outside the bundled faces.
+  ✓ AC3 twin: the merge base, which ignores the folder, draws beside a tampered one, and the refusal check fails it.
+
+== 2. Rerun of the one fixed test: NO_COLOR=1 vitest run --config <scratch> --root . tests/acceptance/4394/mapping.test.ts -t "question cards"
+Date: 2026-12-03T20:07:04Z to 20:07:17Z  one-minute load before { 14.57 38.21 49.06 } after { 13.73 37.25 48.59 }
+  ✓ AC2 opening the #1550 Chinese and Arabic question cards in the replica draws byte-identical pixels to the base's replica (base vs base).
+Result: 1 passed, 8 skipped, exit 0.
+
+Planted twins refused at the base:
+- AC1: the size check refuses the base against itself (4 of 4) and 12.9 MB smaller. The once check refuses faces
+  compiled in plus a folder (11 of 11) and a missing face. The honest bundle check also refuses the base bundle (11 of 11).
+- AC2: the mapping check refuses the base binary (both faces compiled in) and sees NotoSansSC once it is drawn. The
+  budget refuses 5 ms and 9 ms. The pixel check refuses a one-pixel move.
+- AC3: the refusal check fails the merge base drawing a tampered face. The skip-digest and system-fallback twins
+  can't run at the base (bad_input, a missing surface): they are ready, not yet proven to be refused. Each asserts the
+  plant draws, then that the refusal check fails it, and the system twin also asserts a glyph from outside the bundled faces.
+
+AC4: not run here. The suites are named in README.md and left unchanged.

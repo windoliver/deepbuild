@@ -1,5 +1,7 @@
 //! The scene3d canvas module's R2 subset (issue #378): see the crate manifest.
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod arrays;
 pub mod atmosphere;
 pub mod attrs;
